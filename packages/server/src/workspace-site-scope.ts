@@ -10,6 +10,8 @@ export const workspaceSiteScope = new AsyncLocalStorage<{
   cache: PublishedCache
   renderer: Renderer
   workspace?: { id: number; key: string }
+  /** Story 721: a preview in the workspace, which shows its drafts rather than its site. */
+  drafts?: boolean
 }>()
 
 /** The workspace whose site the request being answered is on; undefined on the site itself. */

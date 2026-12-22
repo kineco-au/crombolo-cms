@@ -1006,7 +1006,7 @@ export function registerDocumentHandlers(
       }
       const query = new URLSearchParams({ id: key, culture: culture ?? '', segment: segment ?? '' })
       const headers = new Headers({ 'content-type': 'application/json' })
-      for (const cookie of preview.enter()) headers.append('set-cookie', cookie)
+      for (const cookie of await preview.enter(ctx.principal)) headers.append('set-cookie', cookie)
       return new Response(
         JSON.stringify({
           url: `preview?${query.toString()}`,

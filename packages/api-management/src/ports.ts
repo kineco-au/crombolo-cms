@@ -202,8 +202,11 @@ export interface DynamicRootPort {
 export const APP_PREVIEW_PROVIDER = 'cromboloAppPreview'
 
 export interface PreviewPort {
-  /** `Set-Cookie` values that enter preview for the signed-in editor. */
-  enter(): string[]
+  /**
+   * `Set-Cookie` values that enter preview for the signed-in editor, in the workspace the
+   * request works in (story 721).
+   */
+  enter(principal?: Principal): string[] | Promise<string[]>
   /** `Set-Cookie` values that leave it. */
   exit(): string[]
   /**

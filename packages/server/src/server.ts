@@ -183,6 +183,7 @@ import {
   type RememberedAnswer,
   RememberedAnswers,
   type Renderer,
+  type RenderResult,
   type RequestMember,
   readDeferredAddress,
   rememberedHeaders,
@@ -199,7 +200,7 @@ import {
 import { loadSchemaDirectory, type SyncReport, validateForms } from '@crombolo/schema'
 import { choicesFor } from '@crombolo/transfer'
 import type { Server } from 'bun'
-import { createNodeLookup } from './access.ts'
+import { createNodeLookup, workspaceDocumentChain } from './access.ts'
 import { actionScaffold } from './action-modules.ts'
 import { ACTION_FLASH_COOKIE, actionRoutes } from './actions.ts'
 import { actionModuleText, changeActionFolder, readActions } from './actions-api.ts'
@@ -362,6 +363,13 @@ import {
   previewGroupsValue,
   previewStandIn,
 } from './preview-visitor.ts'
+import {
+  PREVIEW_WORKSPACE_COOKIE,
+  PREVIEW_WORKSPACE_SECONDS,
+  previewWorkspaceCookie,
+  readPreviewWorkspace,
+  signPreviewWorkspace,
+} from './preview-workspace.ts'
 import { principalOf } from './principal.ts'
 import { provenanceProblem } from './provenance.ts'
 import {
@@ -603,7 +611,6 @@ import {
   lockedRefusal,
   mayUse,
   onOrigin,
-  pageSitePath,
   runInWorkspace,
   SENT_READ_ONLY,
   STAGED_WHOLE,
@@ -2167,16 +2174,31 @@ export async function createServer(
 
   const nodeLookup = createNodeLookup(db)
 
+  /** Whether `principal` may read a page: Main's, or one the workspace made (story 721). */
+  async function mayReadDraft(principal: Principal, key: string, workspace?: { id: number }) {
+    if (await canReadDocument(principal, key, nodeLookup)) return true
+    if (!workspace) return false
+    const made = await workspaceDocumentChain(db, workspace.id, key)
+    return made !== undefined && canReadDocumentAt(principal, made.chain, made.trashed)
+  }
+
   /**
    * A document's latest saved version, as preview shows it, in the published
-   * tree's context — or undefined when `principal` may not read it.
+   * tree's context — or undefined when `principal` may not read it. In a workspace
+   * (story 721), the workspace's draft, in its published tree's context.
    */
-  async function draftModel(key: string, requested: string | null, principal: Principal) {
-    if (!(await canReadDocument(principal, key, nodeLookup))) return undefined
+  async function draftModel(
+    key: string,
+    requested: string | null,
+    principal: Principal,
+    workspace?: { id: number },
+  ) {
+    if (!(await mayReadDraft(principal, key, workspace))) return undefined
     const draft = await loadDraftNode(db, key, {
       nodeState: schema.nodeState,
       nodeId: schema.nodeId,
       environment: config.environment,
+      ...(workspace ? { workspace: workspace.id } : {}),
     })
     if (!draft) return undefined
     const snapshot = await cache.snapshot()
@@ -2409,6 +2431,11 @@ export async function createServer(
     membersSource,
     cache,
     previewInApp: appPreview,
+    // Declared further down, with the preview links.
+    previewInWorkspace: {
+      enter: (principal) => previewInWorkspace.enter(principal),
+      exit: () => previewInWorkspace.exit(),
+    },
     schema,
     mediaFiles,
     email,
@@ -3820,6 +3847,12 @@ export async function createServer(
     if (besideWorkspaceSites(path, paths.backOfficePath)) return next()
     const hosts = workspaceHostsOf()
     const named = hosts?.parse(url.host)
+    // Story 721: a preview in a workspace, at the site's own address, shows its drafts.
+    if (!named) {
+      const place = await previewPlaceOf(request)
+      if (place && 'workspace' in place)
+        return inWorkspaceOf(place.workspace, path, next, { drafts: true })
+    }
     if (hosts && !named) return next()
     // Story 447: Main's way in is swapped for its cookie at the site's own address.
     if (!named && carriesSharedWayIn(request, url)) return next()
@@ -3869,8 +3902,19 @@ export async function createServer(
         },
       })
     }
+    return inWorkspaceOf(workspace, path, next)
+  }
+
+  /** A request answered from a workspace's site, or with `drafts`, its preview (story 721). */
+  async function inWorkspaceOf(
+    workspace: { id: number; key: string },
+    path: string,
+    next: () => Promise<Response>,
+    options: { drafts?: boolean } = {},
+  ): Promise<Response> {
     const site = await workspaceSites.siteFor({ id: workspace.id, key: workspace.key })
-    const response = await workspaceSiteScope.run(site, async () => {
+    const scope = options.drafts ? { ...site, drafts: true } : site
+    const response = await workspaceSiteScope.run(scope, async () => {
       if (path === '/robots.txt')
         return new Response('User-agent: *\nDisallow: /\n', {
           headers: { 'content-type': 'text/plain; charset=utf-8' },
@@ -3954,24 +3998,23 @@ export async function createServer(
     if (!UUID_PATTERN.test(document))
       return Response.json({ title: 'Name the page by its key' }, { status: 400 })
     const standing = await previewUser(db, { key: principal.id })
-    if (!standing || !(await canReadDocument(principal, document, nodeLookup)))
-      return Response.json({ title: 'You may not read this page' }, { status: 403 })
     const key = normaliseUuid(document)
-    // Story 379: a page in a workspace is looked at on the workspace's site.
-    if (typeof asked.workspace === 'string' && UUID_PATTERN.test(asked.workspace)) {
-      const workspace = await new WorkspaceRepository(db).byKey(asked.workspace)
-      if (!workspace || !mayUse(workspace, principal))
+    // Story 721: a link made in a workspace shows the workspace's draft, as one made in Main shows Main's.
+    let workspace: Workspace | undefined
+    if (asked.workspace !== undefined && asked.workspace !== null && asked.workspace !== '') {
+      const found =
+        typeof asked.workspace === 'string' && UUID_PATTERN.test(asked.workspace)
+          ? await new WorkspaceRepository(db).byKey(asked.workspace)
+          : undefined
+      if (found?.state !== 'open' || !(await mayPreviewIn(found, principal)))
         return Response.json({ title: 'There is no such workspace' }, { status: 404 })
-      const shown = await cache.byKey(key, culture)
-      const url = await workspaceOpenUrl(workspace, principal, pageSitePath(shown?.url), request)
-      if (!url) return Response.json({ title: 'You may not read this page' }, { status: 403 })
-      return Response.json(
-        { url, expiresAt: new Date(Date.now() + WORKSPACE_HANDOFF_SECONDS * 1000).toISOString() },
-        { headers: { 'cache-control': PRIVATE_NO_STORE } },
-      )
+      workspace = found
     }
-    const page = await (await draftCache()).byKey(key, culture)
-    const published = await cache.byKey(key, culture)
+    if (!standing || !(await mayReadDraft(principal, document, workspace)))
+      return Response.json({ title: 'You may not read this page' }, { status: 403 })
+    const shown = workspace ? (await workspaceSites.siteFor(workspace)).cache : cache
+    const published = await shown.byKey(key, culture)
+    const page = workspace ? undefined : await (await draftCache()).byKey(key, culture)
     const expires = Date.now() + PREVIEW_LINK_SECONDS * 1000
     const token = signPreviewLink(previewSecret, {
       user: standing.id,
@@ -3980,9 +4023,11 @@ export async function createServer(
       culture,
       expires,
       id: crypto.randomUUID(),
+      ...(workspace ? { workspace: workspace.key } : {}),
     })
     const url = new URL(published?.url ?? `/${key}`, publicOrigin(request, config))
     url.searchParams.set(PREVIEW_LINK_PARAM, token)
+    const said = culture ? `A preview link, for ${culture}` : 'A preview link'
     await recordAudit(db, {
       category: 'content',
       action: 'PreviewLink',
@@ -3992,7 +4037,7 @@ export async function createServer(
       entityType: 'Document',
       entityKey: key,
       entityName: page?.name ?? published?.name ?? null,
-      detail: culture ? `A preview link, for ${culture}` : 'A preview link',
+      detail: workspace ? `${said}, in the workspace "${workspace.name}"` : said,
       ...clientAddress(request),
     })
     return Response.json(
@@ -4034,6 +4079,7 @@ export async function createServer(
             stamp: claims.stamp,
             document: claims.document,
             culture: claims.culture,
+            ...(claims.workspace ? { workspace: claims.workspace } : {}),
             expires: Date.now() + PREVIEW_LINK_COOKIE_SECONDS * 1000,
           }),
           config.secureCookies,
@@ -4055,7 +4101,83 @@ export async function createServer(
       principal: await principalFrom(identity),
       document: claims.document,
       culture: claims.culture,
+      ...(claims.workspace ? { workspace: claims.workspace } : {}),
     }
+  }
+
+  /** Story 721: who may preview a workspace's drafts: its members, its approvers, an administrator. */
+  async function mayPreviewIn(workspace: Workspace, principal: Principal): Promise<boolean> {
+    return (
+      mayUse(workspace, principal) ||
+      principal.isAdmin ||
+      (await workspacesApi.looksRound(principal, workspace))
+    )
+  }
+
+  /** Whether two workspace keys, either absent for Main, name the same. */
+  const sameWorkspaceKey = (a: string | undefined, b: string | undefined) =>
+    (a ? normaliseUuid(a) : null) === (b ? normaliseUuid(b) : null)
+
+  type PreviewPlace = { workspace: Workspace } | { gone: true } | undefined
+  const previewPlaces = new WeakMap<Request, Promise<PreviewPlace>>()
+
+  /**
+   * Story 721: the workspace whose drafts a preview shows, named by the cookie beside
+   * Umbraco's or by a used preview link; `gone` once it is merged or discarded, or no
+   * longer the person's to see; undefined for Main's. Read once for each request.
+   */
+  function previewPlaceOf(request: Request): Promise<PreviewPlace> {
+    const known = previewPlaces.get(request)
+    if (known) return known
+    const place = findPreviewPlace(request)
+    previewPlaces.set(request, place)
+    return place
+  }
+
+  async function findPreviewPlace(request: Request): Promise<PreviewPlace> {
+    if (!workspacesOn(config)) return undefined
+    const named = readCookie(request, PREVIEW_WORKSPACE_COOKIE)
+    const linked = readCookie(request, PREVIEW_LINK_COOKIE)
+    if (!named && !linked) return undefined
+    const editor = readCookie(request, PREVIEW_COOKIE) ? await authenticate(request) : undefined
+    let asked: { principal: Principal; workspace: string } | undefined
+    if (editor) {
+      const claims = named ? readPreviewWorkspace(previewSecret, named) : undefined
+      if (!claims) return undefined
+      const standing = await previewUser(db, { key: editor.id })
+      if (standing?.id !== claims.user || standing.stamp !== claims.stamp) return undefined
+      asked = { principal: editor, workspace: claims.workspace }
+    } else {
+      const link = await linkedPreview(request)
+      if (!link?.workspace) return undefined
+      asked = { principal: link.principal, workspace: link.workspace }
+    }
+    const workspace = UUID_PATTERN.test(asked.workspace)
+      ? await new WorkspaceRepository(db).byKey(asked.workspace)
+      : undefined
+    if (workspace?.state !== 'open' || !(await mayPreviewIn(workspace, asked.principal)))
+      return { gone: true }
+    return { workspace }
+  }
+
+  /** Story 721: the cookie naming the workspace a preview entered in the request's workspace shows. */
+  const previewInWorkspace = {
+    async enter(principal: Principal | undefined): Promise<string> {
+      const workspace = currentWorkspace()
+      const standing =
+        principal && workspace ? await previewUser(db, { key: principal.id }) : undefined
+      if (!workspace || !standing) return previewWorkspaceCookie(null, config.secureCookies)
+      return previewWorkspaceCookie(
+        signPreviewWorkspace(previewSecret, {
+          user: standing.id,
+          stamp: standing.stamp,
+          workspace: workspace.key,
+          expires: Date.now() + PREVIEW_WORKSPACE_SECONDS * 1000,
+        }),
+        config.secureCookies,
+      )
+    },
+    exit: () => previewWorkspaceCookie(null, config.secureCookies),
   }
 
   /** The editor a site request comes from, read from the request as it was asked (story 446). */
@@ -4238,19 +4360,26 @@ export async function createServer(
 
   /** A File's draft, as a browser would show it, to an editor previewing it. */
   async function previewFileItem(request: Request, url: URL): Promise<Response | undefined> {
+    // Story 721: in a workspace's preview, its draft; on its site, what would go live.
+    const site = workspaceSiteScope.getStore()
+    if (site && !site.drafts) return undefined
+    const workspace = site?.drafts ? site.workspace : undefined
     const editor = readCookie(request, PREVIEW_COOKIE) ? await editorOf(request) : undefined
     const link = editor ? undefined : await linkedPreview(request)
     const principal = editor ?? link?.principal
     if (!principal) return undefined
+    const place = await previewPlaceOf(siteRequestAsked.getStore() ?? request)
+    if (place && 'gone' in place) return undefined
     const key =
       UUID_PATH.exec(url.pathname)?.[1] ??
       (await cache.resolve(url.host, url.pathname))?.content.key
     if (!key) return undefined
     if (link && normaliseUuid(key) !== normaliseUuid(link.document)) return undefined
+    if (link && !sameWorkspaceKey(link.workspace, workspace?.key)) return undefined
     // A published page is no File, and its draft is read once, by the page's own preview.
     const published = await cache.byKey(key)
     if (published && !isFileTreeAlias(published.contentType.alias)) return undefined
-    const draft = await draftModel(key, null, principal)
+    const draft = await draftModel(key, null, principal, workspace)
     if (!draft || !isFileTreeAlias(draft.contentTypeAlias)) return undefined
     const unkept = { 'cache-control': PRIVATE_NO_STORE }
     // A Folder, like a folder File, has nothing to show.
@@ -7279,18 +7408,29 @@ export async function createServer(
    * backoffice's preview app frames `/<document key>`; a routed URL renders the
    * draft of the page it resolves to.
    */
-  async function renderPreview(request: Request, pathname: string, host: string) {
+  async function renderPreview(
+    request: Request,
+    pathname: string,
+    host: string,
+  ): Promise<RenderResult | undefined> {
+    // Story 721: a workspace's site shows what would go live; its preview, its drafts.
+    const site = workspaceSiteScope.getStore()
+    if (site && !site.drafts) return undefined
     const editor = readCookie(request, PREVIEW_COOKIE) ? await editorOf(request) : undefined
     // Story 368: else a used preview link, for its one page.
     const link = editor ? undefined : await linkedPreview(request)
     const principal = editor ?? link?.principal
     if (!principal) return undefined
+    const place = await previewPlaceOf(siteRequestAsked.getStore() ?? request)
+    if (place && 'gone' in place) return { status: 'notFound' }
+    const workspace = site?.drafts ? site.workspace : undefined
+    if (link && !sameWorkspaceKey(link.workspace, workspace?.key)) return undefined
     const byKey = UUID_PATH.exec(pathname)
     const key = byKey?.[1] ?? (await cache.resolve(host, pathname))?.content.key
     if (!key) return undefined
     if (link && normaliseUuid(key) !== normaliseUuid(link.document)) return undefined
     const culture = link ? link.culture : new URL(request.url).searchParams.get('culture')
-    const draft = await draftModel(key, culture, principal)
+    const draft = await draftModel(key, culture, principal, workspace)
     if (!draft) return undefined
     // The visitor: signed out, or a stand-in member of groups the editor chose (story 443).
     const member = link ? undefined : await previewMember(request, principal)

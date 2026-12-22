@@ -480,7 +480,8 @@ export async function loadDraftNode(
 ): Promise<PublishedNode | undefined> {
   const repo = new DocumentRepository(db, options)
   const node = await repo.nodes.byKey(key)
-  if (!node || node.objectType !== repo.objectType) return undefined
+  // Story 721: in a workspace, a page made there too.
+  if (!node || !repo.sees(node)) return undefined
   const draft = await repo.load(node)
   if (!draft) return undefined
   const invariant = draft.variants.find((v) => v.culture === null) ?? draft.variants[0]

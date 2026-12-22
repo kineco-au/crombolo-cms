@@ -103,6 +103,23 @@ export function createNodeLookup(db: Db): NodeLookup {
   }
 }
 
+/** Story 721: where a page a workspace made sits, as `documents` answers for Main's. */
+export async function workspaceDocumentChain(
+  db: Db,
+  workspaceId: number,
+  key: string,
+): Promise<NodeChain | undefined> {
+  if (!/^[0-9a-f-]{32,36}$/i.test(key)) return undefined
+  const rows = await db.q
+    .selectFrom('node')
+    .select(['id', 'unique_id', 'path', 'trashed'])
+    .where('node_object_type', '=', ObjectTypes.WorkspaceDocument)
+    .where('workspace_id', '=', workspaceId)
+    .where('unique_id', '=', normaliseUuid(key))
+    .execute()
+  return (await chains(db, rows)).get(normaliseUuid(key))
+}
+
 /**
  * A user's languages, their groups' start nodes per tree (story 339), and group
  * verbs; from the given groups instead while a session views as them (story 314).

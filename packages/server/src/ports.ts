@@ -181,14 +181,28 @@ function createServerPort(config: CromboloConfig, canSendUserLinks: () => boolea
 /** Umbraco's preview cookie; with a signed-in editor it turns on draft rendering. */
 export const PREVIEW_COOKIE = 'UMB_PREVIEW'
 
-function createPreviewPort(config: CromboloConfig, inApp?: PreviewPort['inApp']): PreviewPort {
+function createPreviewPort(
+  config: CromboloConfig,
+  inApp?: PreviewPort['inApp'],
+  inWorkspace?: PreviewInWorkspace,
+): PreviewPort {
   return {
-    enter: () => [
+    enter: async (principal) => [
       serializeCookie({ name: PREVIEW_COOKIE, value: 'preview', secure: config.secureCookies }),
+      ...(inWorkspace ? [await inWorkspace.enter(principal)] : []),
     ],
-    exit: () => [expireCookie(PREVIEW_COOKIE, config.secureCookies)],
+    exit: () => [
+      expireCookie(PREVIEW_COOKIE, config.secureCookies),
+      ...(inWorkspace ? [inWorkspace.exit()] : []),
+    ],
     inApp,
   }
+}
+
+/** Story 721: the cookie naming the workspace a preview shows, set or cleared as it is entered. */
+export interface PreviewInWorkspace {
+  enter(principal: Principal | undefined): Promise<string>
+  exit(): string
 }
 
 function createManifestPort(
@@ -486,6 +500,7 @@ export interface DepsOptions {
   cache?: PublishedCache
   /** Where a page previews in the site's app (story 053); unset, Preview is Umbraco's own. */
   previewInApp?: PreviewPort['inApp']
+  previewInWorkspace?: PreviewInWorkspace
   schema?: SchemaBoot
   /** Uploaded files; one is made on `config.mediaDir` when omitted. */
   mediaFiles?: MediaFileStore
@@ -542,7 +557,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
   const sendUserLink = () => resolveUserLinkSender(options.config, email)
   const deps: ManagementApiDeps = {
     server: createServerPort(options.config, () => Boolean(sendUserLink())),
-    preview: createPreviewPort(options.config, options.previewInApp),
+    preview: createPreviewPort(options.config, options.previewInApp, options.previewInWorkspace),
     // Without an app to preview in, Preview in app contributes no extension.
     manifests: createManifestPort(
       options.paths,

@@ -115,6 +115,8 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   'GetTreeDictionaryChildren',
   'GetTreeDictionaryAncestors',
   'GetDocumentById',
+  // Story 721: a preview asked for in a workspace shows the workspace's draft.
+  'GetDocumentByIdPreviewUrl',
   'GetItemDocument',
   'GetTreeDocumentRoot',
   'GetTreeDocumentChildren',

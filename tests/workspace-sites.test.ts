@@ -381,22 +381,24 @@ describe(`a workspace's site (${dialectUnderTest})`, () => {
     expect(await (await browser(h).get('http://localhost/')).text()).not.toContain('Sale home')
   })
 
-  test('the preview link takes a workspace: it opens the page on its site', async () => {
+  test("the preview link takes a workspace: it shows the workspace's draft (story 721)", async () => {
     const { h, send, opened, home, saveView } = await site()
     const sale = await opened('Spring sale')
-    await retitle(send, home, sale.key, 'Sale home')
-    await saveView('/parts/heading.tsx', 'export default () => <h1>Sale home</h1>\n', sale.key)
+    await retitle(send, home, sale.key, 'Sale home', false)
+    await saveView('/parts/heading.tsx', 'export default () => <h1>Sale heading</h1>\n', sale.key)
     const link = (await (
       await send('POST', `${BACKOFFICE}/crombolo/api/preview-link`, {
         document: home,
         workspace: sale.key,
       })
     ).json()) as { url: string }
+    expect(new URL(link.url).host).toBe('localhost')
     const visitor = browser(h)
     expect((await visitor.get(link.url)).status).toBe(303)
-    expect(await (await visitor.get(`http://${label(sale.key)}.preview.test/`)).text()).toContain(
-      'Sale home',
-    )
+    const shown = await (await visitor.get(`http://localhost/${home}`)).text()
+    expect(shown).toContain('Sale heading')
+    // Its site shows what would go live: the change was not published there.
+    expect((await visitor.get(`http://${label(sale.key)}.preview.test/`)).status).toBe(404)
   })
 })
 

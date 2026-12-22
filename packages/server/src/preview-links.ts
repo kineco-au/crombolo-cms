@@ -30,6 +30,8 @@ export interface PreviewLinkClaims {
   culture: string | null
   /** Milliseconds since the epoch. */
   expires: number
+  /** Story 721: the workspace whose draft it shows; absent, Main's. */
+  workspace?: string
 }
 
 type Purpose = 'link' | 'cookie'
@@ -59,6 +61,7 @@ function read(secret: string, purpose: Purpose, token: string, now: number) {
       typeof claims.stamp !== 'string' ||
       typeof claims.document !== 'string' ||
       (claims.culture !== null && typeof claims.culture !== 'string') ||
+      (claims.workspace !== undefined && typeof claims.workspace !== 'string') ||
       typeof claims.expires !== 'number' ||
       claims.expires <= now
     )
