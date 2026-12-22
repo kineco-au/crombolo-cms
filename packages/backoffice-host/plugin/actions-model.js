@@ -55,18 +55,24 @@ export function addressAfter(pathname, search, { from, to }) {
   return opened.kind === 'module' ? actionModuleHref(moved) : newActionHref(moved)
 }
 
-/** What the row (`folder`, path `''`), a folder or a module offers; nothing where read-only. */
-export function actionChoices(kind, path, editable) {
+/**
+ * What the row (`folder`, path `''`), a folder or a module offers; nothing where read-only.
+ * Folders are made, renamed and deleted only where `folders` (Main, not a workspace).
+ */
+export function actionChoices(kind, path, editable, folders = true) {
   if (!editable) return []
   const making = [
     { verb: 'new', label: 'New action', icon: 'icon-add', quick: true },
-    { verb: 'new-folder', label: 'New folder…', icon: 'icon-folder' },
+    ...(folders ? [{ verb: 'new-folder', label: 'New folder…', icon: 'icon-folder' }] : []),
   ]
   const own = [
     { verb: 'rename', label: 'Rename…', icon: 'icon-edit' },
     { verb: 'delete', label: 'Delete', icon: 'icon-trash' },
   ]
-  return [...(kind === 'folder' ? making : []), ...(path ? own : [])]
+  return [
+    ...(kind === 'folder' ? making : []),
+    ...(path && (kind !== 'folder' || folders) ? own : []),
+  ]
 }
 
 /** A module's file name from what was typed: `.ts`, or the extension it has, unless one is given. */
@@ -187,8 +193,6 @@ export function moduleOfAction(list, id) {
 
 /** Why a module opens read-only, in the screen's words; undefined when it may be saved. */
 export const actionsReadOnlyWords = (because) =>
-  because === 'workspace'
-    ? 'Actions are changed in Main.'
-    : because === 'locked'
-      ? "Actions are kept with the site's code, which can't be changed on this site."
-      : undefined
+  because === 'locked'
+    ? "Actions are kept with the site's code, which can't be changed on this site."
+    : undefined

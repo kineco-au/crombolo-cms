@@ -1,8 +1,8 @@
 /**
  * Story 645: Actions, a row of Components: the modules under `components/actions/`, in
  * their folders, each opening its screen, and the row itself the list of them. Made, renamed
- * and deleted here (story 713), always in Main: in a workspace they are greyed, since a
- * workspace holds no copy of them.
+ * and deleted here (story 713); in a workspace, its own copy of them (story 722), whose
+ * folders are made in Main.
  */
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
@@ -184,7 +184,12 @@ export default class CromboloActionsTreeElement extends UmbLitElement {
 
   /** A row's "…" and, for a row that makes one, "+", as the Forms tree draws them. */
   #menu(kind, path, label) {
-    const choices = actionChoices(kind, path, this._list.editable)
+    const choices = actionChoices(
+      kind,
+      path,
+      this._list.editable,
+      this._list.foldersEditable !== false,
+    )
     if (choices.length === 0) return nothing
     const id = `menu-${this.#popovers.length}`
     const run = (choice) => () => {
@@ -255,9 +260,8 @@ export default class CromboloActionsTreeElement extends UmbLitElement {
     const count = this._list.modules.length
     const children = actionsUnder(this._list).length > 0
     const open = this._open.has('')
-    const greyed = this._list.readOnlyBecause === 'workspace'
     const opened = openedAt(location.pathname, location.search)?.kind
-    const tree = html`<uui-menu-item-list class=${greyed ? 'greyed' : ''}>
+    const tree = html`<uui-menu-item-list>
       <uui-menu-item
         label=${`Actions ${count}`}
         href=${url(ACTIONS_HREF)}
@@ -303,10 +307,6 @@ export default class CromboloActionsTreeElement extends UmbLitElement {
       font-size: var(--uui-type-small-size);
       line-height: 1.5;
       color: var(--uui-color-danger-standalone);
-    }
-    .greyed {
-      --uui-menu-item-color: var(--uui-color-text-alt);
-      color: var(--uui-color-text-alt);
     }
   `
 }

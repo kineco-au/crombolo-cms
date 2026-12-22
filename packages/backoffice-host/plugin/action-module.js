@@ -1,8 +1,9 @@
 /**
  * Story 645: one action module, opened from Components' Actions row: its code, its actions
- * and where each is used, saved in Main. In a workspace, or where code is locked, it opens
- * read-only and says why. A new one (story 713) starts with an action in it, and is made when
- * it is saved.
+ * and where each is used, saved where the tab is: Main, or the workspace's copy (story 722),
+ * with the top of the screen any other file's has there ("Changed in Main"). Where code is
+ * locked it opens read-only and says why. A new one (story 713) starts with an action in it,
+ * and is made when it is saved.
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
@@ -25,6 +26,7 @@ import {
   usedByHref,
 } from './actions-model.js'
 import { actionButtons } from './dialog-actions.js'
+import './screen-banner.js'
 import './type-file-editor.js'
 import { WORKSPACE_CHOSEN } from './workspace-contract.js'
 
@@ -205,12 +207,20 @@ export default class CromboloActionModuleElement extends UmbLitElement {
     const words = actionsReadOnlyWords(this._because)
     const editable = !this._because
     const count = this._module?.actions.length ?? 0
+    // While the update view asks something it takes the screen's place, as on any file's screen.
+    const banner = making
+      ? nothing
+      : html`<crombolo-screen-banner
+          .entityType=${'partial-view'}
+          .unique=${`/actions/${this._path}`}
+        ></crombolo-screen-banner>`
     return html`<umb-body-layout headline=${name}>
       ${
         making
           ? nothing
           : html`<uui-tag slot="action-menu" look="secondary">${actionsCount(count)}</uui-tag>`
       }
+      ${banner}
       ${
         words
           ? html`<p class="locked" role="status"><uui-icon name="icon-lock"></uui-icon>${words}</p>`
@@ -246,6 +256,12 @@ export default class CromboloActionModuleElement extends UmbLitElement {
     :host {
       display: block;
       height: 100%;
+    }
+    crombolo-screen-banner {
+      margin-bottom: var(--uui-size-space-4);
+    }
+    crombolo-screen-banner[fills] ~ * {
+      display: none;
     }
     #layout {
       display: grid;
