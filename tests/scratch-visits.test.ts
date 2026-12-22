@@ -1,6 +1,7 @@
 /**
  * Story 726: a tester's visit is a signed cookie, set by the first write a wrapped action
  * keeps; a page the visit's store holds is drawn from a node made of what the store has.
+ * Story 734: what a post keeps is the back-office person's posting, none for a link's holder.
  */
 import { describe, expect, test } from 'bun:test'
 import {
@@ -51,7 +52,11 @@ describe("a visit's cookie", () => {
     let started: string | undefined
     const wrote = await scratch.within(request, 'spring', async () => {
       started = scratch.here(true)?.visit
-      expect(scratch.here(false)).toEqual({ visit: started as string, workspace: 'spring' })
+      expect(scratch.here(false)).toEqual({
+        visit: started as string,
+        workspace: 'spring',
+        person: null,
+      })
       return new Response('ok', { headers: { 'set-cookie': 'other=1' } })
     })
     const cookies = wrote.headers.getSetCookie()
@@ -66,10 +71,25 @@ describe("a visit's cookie", () => {
     const scratch = createScratch({ db: undefined as never, secret: SECRET, secure: false })
     const request = withCookie(`${SCRATCH_COOKIE}=${signVisit(SECRET, VISIT)}`)
     const answer = await scratch.within(request, '', async () => {
-      expect(scratch.here(true)).toEqual({ visit: VISIT, workspace: '' })
+      expect(scratch.here(true)).toEqual({ visit: VISIT, workspace: '', person: null })
       return new Response('ok')
     })
     expect(answer.headers.getSetCookie()).toEqual([])
+  })
+
+  test('what a post keeps is the person posting’s (story 734)', async () => {
+    const scratch = createScratch({ db: undefined as never, secret: SECRET, secure: false })
+    const request = new Request('http://site.test/crombolo/actions/a', { method: 'POST' })
+    const person = 'aaaa0000-0000-4000-8000-000000000734'
+    await scratch.within(
+      request,
+      'spring',
+      async () => {
+        expect(scratch.here(true)).toMatchObject({ workspace: 'spring', person })
+        return new Response('ok')
+      },
+      person,
+    )
   })
 })
 
