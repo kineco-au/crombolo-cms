@@ -142,7 +142,8 @@ describe('in a site folder', () => {
     expect(shown.type).toBe('news')
     expect(shown.variants.map((v) => [v.culture, v.name]).sort()).toEqual([
       ['en-US', 'Spring'],
-      ['fr-FR', 'Histoire'],
+      // The page the blueprint came from is beside it, called that in French.
+      ['fr-FR', 'Histoire (1)'],
     ])
     expect(shown.values).toEqual(
       expect.arrayContaining([

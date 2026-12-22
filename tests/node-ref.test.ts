@@ -83,7 +83,11 @@ describe(`naming a node (${dialectUnderTest})`, () => {
     // Two siblings of one name, to prove ambiguity is refused rather than guessed.
     const twins = await make('Twins', null)
     await make('Same', twins)
-    await make('Same', twins)
+    // As a site from before 0.108.0 may have them (story 739).
+    const second = await make('Same', twins)
+    await new DocumentRepository(h.server.db, {
+      nodeState: h.server.schema.nodeState,
+    }).rename(second, [{ culture: null, name: 'Same' }])
     // A branch with a trashed child, so the bin can be shown to be excluded.
     const retired = await make('Retired', null)
     const gone = await make('Gone', retired)

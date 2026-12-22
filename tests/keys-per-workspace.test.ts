@@ -68,7 +68,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     count: 2,
     why: "Main's document type; people by key name either copy's creator",
   },
-  'packages/data/src/repositories/documents.ts': { count: 1, why: "Main's object type only" },
+  'packages/data/src/repositories/documents.ts': {
+    count: 2,
+    why: "Main's object type only; Main's copy of a page the workspace has its own of",
+  },
   'packages/data/src/repositories/dynamic-roots.ts': { count: 1, why: "Main's document type" },
   'packages/data/src/repositories/media-access.ts': {
     count: 2,

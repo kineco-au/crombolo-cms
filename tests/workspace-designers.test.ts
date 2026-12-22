@@ -476,9 +476,12 @@ describe(`a page that varies by language, saved in a workspace (${dialectUnderTe
     const there = await make('Forår', workspace.key)
     expect(there.status, await there.clone().text()).toBe(201)
 
-    for (const made of [shared, there]) {
+    for (const [made, last] of [
+      [shared, 'Anden'],
+      [there, 'Tredje'],
+    ] as const) {
       const key = made.headers.get('umb-generated-resource') as string
-      for (const name of ['Første', 'Anden']) {
+      for (const name of ['Første', last]) {
         const document = (await (
           await send('GET', `${V1}/document/${key}`, undefined, workspace.key)
         ).json()) as { values: unknown[]; variants: Array<{ culture: string | null }> }
@@ -497,7 +500,7 @@ describe(`a page that varies by language, saved in a workspace (${dialectUnderTe
       const now = (await (
         await send('GET', `${V1}/document/${key}`, undefined, workspace.key)
       ).json()) as { variants: Array<{ culture: string | null; name: string }> }
-      expect(now.variants.find((v) => v.culture === 'da-DK')?.name).toBe('Anden')
+      expect(now.variants.find((v) => v.culture === 'da-DK')?.name).toBe(last)
     }
   }, 30_000)
 })

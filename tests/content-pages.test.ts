@@ -235,9 +235,11 @@ export const pageBlocks = dataType({
     expect(shown('/Home')).not.toHaveProperty('references')
   }, 30_000)
 
-  test('refused, with nothing made: a taken name, a place the type is not allowed, a bad value', () => {
+  test('refused, with nothing made: a place the type is not allowed, a bad value', () => {
     const refused = ERROR_KINDS.refused.exitCode
-    expect(cli('content', 'new', '/Home/Visit us', '--type', 'contentPage').code).toBe(refused)
+    // A name taken is not: it would be made under a free one.
+    const beside = ok('content', 'new', '/Home/Visit us', '--type', 'contentPage', '--dry-run')
+    expect(beside.out).toContain('would make  /Home/Visit us (1)')
     const placed = cli('content', 'new', '/Home/Aside', '--type', 'note')
     expect(placed.code).toBe(refused)
     expect(placed.out).toContain('--allow-child note')
