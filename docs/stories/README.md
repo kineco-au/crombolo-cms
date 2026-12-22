@@ -306,6 +306,7 @@ it.
 | `736` | Server actions and interception are documented and walked through | must | M | backlog | 722–735 |
 | `737` | The walkthroughs come in a command-line and a back-office way | must | L | backlog | 736 |
 | `738` | Off the live site, a checkout makes a temporary order in place of the shop's | must | M | backlog | 726, 734 |
+| `739` | Two pages of one name beside each other leave a site holding a change it can't pass on | must | M | backlog | |
 
 ### Epic T — Types and templates
 
