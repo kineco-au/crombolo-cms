@@ -143,6 +143,12 @@ actions: { held: uatIsReal }
 - **So an operation held on the live site is a warning in the log,** each time: the action and
   what it `does`, never what it `shows`, which may be someone's address. Nothing is listed to the
   visitor there, who is answered as if it had been performed.
+- **And it is checked before a post ever arrives.** At a start, at each new generation of the
+  views, and in `crombolo components check`, the config's rule and each action's are asked what
+  they would answer on the live site, and one that would hold is a warning naming the action. A
+  rule given to a single `perform` cannot be found without running the action, so that one is
+  caught only by the warning when it first holds. A rule is asked once there, so one that changes
+  its answer with the time or a setting is caught only for the answer it gave.
 - A rule in an action is draft code like the rest, so a workspace can change it for itself. The
   config's is changed only by a deploy.
 - The Actions tree says which actions carry a rule of their own, since it cannot say what a
@@ -262,7 +268,9 @@ expect(held.map((h) => h.does)).toEqual(['Register a member', 'Send an email'])
     draft runs for real. Once an operation is wrapped it is held there, so an editor who tests a
     form in the preview no longer gets its email. Nothing changes for code that wraps nothing.
 15. **A rule that holds on the live site by mistake.** The visitor is answered as if the email
-    went, and only the log says it did not. `/health` and `crombolo status` could say so too.
+    went, and only the log says it did not. The check at a start finds the config's rule and an
+    action's, not one given to a single operation. `/health` and `crombolo status` could say so
+    too.
 16. **A workspace named in code.** A rule that names a workspace breaks when someone renames it, or
     opens another with that name. It may need more to go on than a name (open decision 10).
 17. **Old code stays loaded.** A changed action's earlier code stays in memory until its process
@@ -368,8 +376,9 @@ Stage two, run in the preview:
    a workspace stopped, over memory or failing.
 9. `perform`: the request's place read as `site()` reads it, the types that require `whenHeld`,
    `preview` and `workspace` in an action's context, and its behaviour in a job and in a template.
-   The rule for held, the three places it can be replaced, and the warning when one holds on the
-   live site.
+   The rule for held, the three places it can be replaced, the warning when one holds on the
+   live site, and the check of the config's and each action's rule at a start, at each
+   generation and in `crombolo components check`.
 10. `simulated`: `site` and `cart` that list each write and answer in its shape, with the reads
     that find a held write for the length of the post.
 11. The list of what was held, on a workspace's site and in every preview, the mark in the Actions
