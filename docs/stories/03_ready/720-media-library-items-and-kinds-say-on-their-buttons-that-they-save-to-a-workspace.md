@@ -39,8 +39,9 @@ move, sort or delete. The server refuses `Crombolo-Draft-In-Main` on anything wi
 
 ## Design
 
-Artboard 36 of the "Approvals per workspace" board, as for pages. No new board unless an item's bar
-differs from a page's.
+Artboard 36 of the "Approvals per workspace" board, as for pages, by the maintainer's choice
+(2026-12-22): *Save without approval* is one more item in the *Save* menu and opens the reason
+dialog story `716` shows before *Publish without approval*. No new board.
 
 ## Acceptance criteria
 
