@@ -16,6 +16,7 @@ import {
   PREVIEW_LABEL_CLASS,
   route,
 } from '@crombolo/common'
+import { PRODUCT_CATALOGUE_TYPE_KEY } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { labelIn } from '../packages/server/src/preview-label.ts'
 import {
@@ -164,14 +165,15 @@ async function site(config: Record<string, unknown> = {}) {
   const page = async (
     name: string,
     parent: string | null = null,
-    { live = true, workspace }: { live?: boolean; workspace?: string } = {},
+    { live = true, workspace, of = type }: { live?: boolean; workspace?: string; of?: string } = {},
   ) => {
     const created = await h.call(`${V1}/document`, {
       method: 'POST',
       headers: inside(workspace),
       body: JSON.stringify({
         ...values(name, '100'),
-        documentType: { id: type },
+        ...(of === type ? {} : { values: [] }),
+        documentType: { id: of },
         parent: parent ? { id: parent } : null,
       }),
     })
@@ -469,6 +471,7 @@ describe(`Exit preview, for a link's holder (${dialectUnderTest})`, () => {
       '/nothing-here',
       '/crombolo/scratch/orders/one',
       '//evil.example/',
+      '/.//evil.example/',
       '/\\evil.example',
       'https://evil.example/',
       'javascript:alert(1)',
@@ -477,8 +480,11 @@ describe(`Exit preview, for a link's holder (${dialectUnderTest})`, () => {
       expect([page, await from(page)]).toEqual([page, '/'])
     // A page by its key goes to its address; what a route or a file answers is there live too.
     expect(await from(`/${s.cottage}`)).toMatch(/\/cottage\/?$/)
-    for (const page of ['/', '/tools/finder?a=1', '/sandboxed.html'])
+    await s.page('Shop', null, { of: PRODUCT_CATALOGUE_TYPE_KEY })
+    await s.h.server.commerceHandles?.readAll()
+    for (const page of ['/', '/tools/finder?a=1', '/sandboxed.html', '/shop/colombia-coffee'])
       expect(await from(page)).toBe(page)
+    expect(await from('/shop/no-such-product')).toBe('/')
   }, 60_000)
 
   test("leaves a workspace for the page's live address, and other access as it was", async () => {
