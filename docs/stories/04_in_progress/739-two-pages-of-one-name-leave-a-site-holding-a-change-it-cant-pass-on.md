@@ -93,4 +93,10 @@ the pages is renamed on the copy.
 
 **Tests.** `tests/page-names.test.ts` (between two sites, one after the other),
 `tests/page-names-cli.test.ts`, and cases in `tests/linked-workspaces.test.ts`,
-`tests/content-import.test.ts`, `tests/content-check.test.ts`, `tests/interceptable-scratch.test.ts`.
+`tests/content-import.test.ts`, `tests/content-check.test.ts`, `tests/interceptable-scratch.test.ts`. Pages given other names or
+expectations where the rule changed what they made: `large-change-sets`, `workspace-designers`,
+`content-blueprints-cli`, `content-pages`, `content-workspace-cli`, `node-ref`. The full SQLite suite: 8,240 pass, 30
+skipped, 8 failures, of which six were those files' and `keys-per-workspace`'s, since fixed and
+passing, and two come from stories before this one (`packaging`: the CLI's manifest does not name
+`@crombolo/common`; `settings-list`: `CROMBOLO_KINDS`). Not run: Postgres, the browser suite and
+the integration suite.
