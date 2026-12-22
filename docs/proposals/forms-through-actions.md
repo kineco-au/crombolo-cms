@@ -76,6 +76,10 @@ properties a visitor may fill:
 <Form type={member} fields={['name', 'email', 'tradingName']} action={apply} />
 ```
 
+A property whose words a visitor should not see takes others beside it,
+`{ property: 'tradingName', caption: 'Your company' }`, and a form over the member type may ask for
+`password`, handed to the action alone (story `741`).
+
 Without the list it is refused. A member type or a page type carries properties a visitor must
 never set, and a property added for editors must never appear on the public site because of it.
 The server accepts only the named properties, whatever else is posted.

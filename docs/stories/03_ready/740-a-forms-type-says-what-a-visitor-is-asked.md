@@ -47,8 +47,8 @@ Taken 2026-12-22, the first two asked on their own:
 
    `all` or `any` holds several. The operators are today's ten, three renamed in the maintainer's
    words: `equals` (`is`), `notEquals` (`isNot`), `contains`, `notContains` (`doesNotContain`),
-   `startsWith`, `endsWith`, `greaterThan`, `lessThan`, and `isEmpty` and `isNotEmpty`, which take `true`. A field takes one
-   of `showWhen` and `hideWhen`, naming fields before it, as today.
+   `startsWith`, `endsWith`, `greaterThan`, `lessThan`, and `isEmpty` and `isNotEmpty`, which take
+   `true`. A field takes one of `showWhen` and `hideWhen`, naming fields before it, as today.
 
 Settled from the code, told to the maintainer:
 
@@ -65,7 +65,9 @@ Settled from the code, told to the maintainer:
    buttons, checkbox list and upload. A built-in e-mail data type is added, as none exists.
    Today's `dataConsent` is a mandatory true/false; `hidden` is a text property the template draws
    hidden; `titleAndDescription` and `richText` are the template's.
-8. **In the back office** it is shown by the builder (story `747`), in the same release; this story
+8. **On the type itself,** since the server enforces them: `minimumSubmitSeconds`, the timing guard,
+   and `maxEntries`, the cap on entries, as a form's file has them today.
+9. **In the back office** it is shown by the builder (story `747`), in the same release; this story
    adds no screen.
 
 ## Acceptance criteria
@@ -75,6 +77,7 @@ Settled from the code, told to the maintainer:
 - [ ] A form's type's properties take `showWhen`, `hideWhen`, `autocomplete`, `choices`, `source`
       and the limits of decision 1; any other kind of type refuses them, naming the property.
       `sensitive` is taken on a form's and a member type's.
+- [ ] A form's type takes `minimumSubmitSeconds` and `maxEntries`; no other kind of type does.
 - [ ] The compiler refuses a choice or a limit on a kind of input that has none.
 - [ ] A condition with each of the ten operators, `all`, `any` and `hideWhen` answers as today's
       does; a test of each, and of a condition on a hidden field.

@@ -26,6 +26,11 @@ checked against that workspace's type, and what it does is intercepted off the l
 developer wrapped it (stories `725`, `726`). `/crombolo/forms/<key>`, the form's token and its
 signed cookie are not used by a form's type.
 
+A form over the member type may ask for a password (story `741`), which is `entry.password` and
+never among `entry.values`. Found while planning, 2026-12-22: `site().members.register` takes a
+name, an e-mail address, a sign-in name, a password and a type, and no properties
+(`SiteMemberInput`), so a sign-up form's other answers need a second call today.
+
 ## Decisions
 
 Open, each to be asked on its own when this story is planned:
@@ -37,7 +42,9 @@ Open, each to be asked on its own when this story is planned:
 3. **The default action off the live site:** wrapped, so its entry is a temporary record
    (proposed, with story `744`); or real, as an unwrapped action's writes are.
 4. **The names:** `formAction`, `entry.accept()`, `entry.refuse()`, `entry.values`.
-5. **How the server knows which properties `<Form>` named** over an editors' type: in the signed
+5. **The cap and the timing guard** (`maxEntries`, `minimumSubmitSeconds`, story `740`): refused
+   before the action's code, as today (proposed).
+6. **How the server knows which properties `<Form>` named** over an editors' type: in the signed
    field an action's form already carries (proposed).
 
 ## Acceptance criteria
@@ -48,6 +55,11 @@ Open, each to be asked on its own when this story is planned:
       that the page shows with what was typed; a test of each kind of refusal.
 - [ ] A posted field that is not one of the type's properties, or not one `<Form>` named, never
       reaches the action; a test posting a crafted field to a form over the member type.
+- [ ] A password asked for over the member type reaches the action as `entry.password`, checked
+      against the site's rules, and is in no entry, log, e-mail, temporary record's listing or
+      answer; a test of each.
+- [ ] `site().members.register` takes the type's properties, checked as `update` checks them, so a
+      sign-up form registers a member in one call.
 - [ ] `entry.accept()` stores the entry and answers with the thank-you or a redirect;
       `entry.refuse()` answers with the errors given.
 - [ ] A form with no action is accepted by the default one.

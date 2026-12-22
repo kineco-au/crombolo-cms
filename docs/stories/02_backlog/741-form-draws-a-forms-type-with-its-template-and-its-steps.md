@@ -31,17 +31,29 @@ rules and the script for conditions, as today.
 
 ## Decisions
 
-Open, each to be asked on its own when this story is planned:
+Taken 2026-12-22, the first two asked on their own:
 
-1. **The visitor's words over an editors' type:** `fields` takes a caption beside a property
-   (`{ property: 'email', caption: 'Your email' }`) (proposed); or the template alone carries them.
-2. **The step's name:** `<FormStep>` (proposed), or `<FormPage>` kept.
-3. **A mandatory field the template leaves out:** drawn after its markup and reported by the
-   check, as today (proposed).
-4. **The thank-you:** a part of the template's props, drawn by `<Form>` where the template places
-   none (proposed).
-5. **Each allowed editor's public input:** its markup, and whether a site may replace it for every
-   form (`default.tsx`'s job today).
+1. **A visitor's words over a type editors also use go beside the property,** and only where they
+   differ: `fields={['name', { property: 'tradingName', caption: 'Your company' }]}`. A plain name
+   takes the type's own label. The longer form takes `caption`, `help`, `mandatoryMessage` and
+   `regexMessage`, and the server's messages use them, so a label and its error agree. A form's own
+   type needs no `fields`: `<Form type={enquiry} />`.
+2. **A form over the member type may ask for a password,** for its action alone. A member's name,
+   e-mail address, sign-in name and password are the account's and not properties of the type, so
+   `fields` takes `name`, `email`, `username` and `password` for a member type. The password is
+   checked against the site's rules, handed to the action apart (`entry.password`, story `742`), and
+   never stored in an entry, sent in an e-mail or drawn again after an error. No other type, and no
+   form's type, may ask for one.
+
+Settled from the code, told to the maintainer:
+
+3. **`<FormStep>`** is a step's name, with `title`, and `next` and `back` for its buttons' words.
+4. **A mandatory field the template leaves out** is drawn after its markup and reported by the
+   check, as today.
+5. **The thank-you is the template's:** its props carry `sent`, and it draws what it likes. A form
+   with no template says "Thank you". `submit` is drawn as it is or with words, `{submit('Send')}`.
+6. **Every form at once** is restyled in `components/forms/default.tsx`. `<Form>`'s `components` and
+   `className`, deprecated already, are not carried over.
 
 ## Acceptance criteria
 
@@ -49,6 +61,13 @@ Open, each to be asked on its own when this story is planned:
       and `default.tsx`, each field whole or from its parts, typed from the type's file.
 - [ ] Over a type that is not a form's, `fields` is required: without it the render is refused,
       naming the type, and `crombolo types check` reports it at its file and line.
+- [ ] `fields` takes a plain name or a property with a visitor's words, and a message about that
+      field says the visitor's words; a test of each kind of message.
+- [ ] Over the member type `fields` takes the account's name, e-mail address, sign-in name and
+      password. A password in `fields` over any other type is refused by the render and by
+      `crombolo types check`. Its input is never drawn with a value, after an error included.
+- [ ] A template is told that the form was sent and draws its own thank-you; a form without one
+      says "Thank you".
 - [ ] `<FormStep>` shows one step at a time; *Next* has the server check the fields of the step
       shown and no others, storing nothing; a step whose fields are all hidden is skipped; without
       JavaScript every step shows.
