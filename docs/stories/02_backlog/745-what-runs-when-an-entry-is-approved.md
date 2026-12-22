@@ -46,7 +46,7 @@ Settled from the code, told to the maintainer:
 ## Design
 
 "An approved entry whose next step failed", on the board "Forms rework: screens for 0.109.0"
-(https://claude.ai/artifact/NGzHCP8QmsjTCd7SkZKF5Z). Awaiting approval.
+(https://claude.ai/artifact/NGzHCP8QmsjTCd7SkZKF5Z). Approved 2026-12-22.
 
 ## Acceptance criteria
 
