@@ -889,7 +889,7 @@ export interface WorkspaceRequestsOptions {
       defaults?: Readonly<Record<string, string>>
     },
   ): Promise<
-    | { ok: true; changeId: string; choices?: ChangeChoice[] }
+    | { ok: true; changeId: string; choices?: ChangeChoice[]; warnings?: string[] }
     | { ok: false; refusals: string[]; blockers: string[] }
   >
   /** Story 672: whether this site lets an administrator publish without approval. */
@@ -1784,6 +1784,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       workflows: string[]
       request: WorkspaceRequestView | null
       choices?: ChangeChoice[]
+      warnings?: string[]
     }> {
       const reason = asked.reason.trim()
       const refused = asked.turningOff
@@ -1958,6 +1959,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         workflows: passedOver.map((w) => w.name),
         request: await view(principal, (await records().byId(request.id)) as WorkspaceRequest),
         ...(merged.choices?.length ? { choices: merged.choices } : {}),
+        ...(merged.warnings ? { warnings: merged.warnings } : {}),
       }
     },
 

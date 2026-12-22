@@ -8,6 +8,7 @@
 import { type DocumentValue, normaliseUuid, ObjectTypes, sameValue } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
+  type Arrival,
   appendCacheInstruction,
   type ChangeChoice,
   type ChangeItemInput,
@@ -21,10 +22,14 @@ import {
   keepMergedComments,
   LinkedWorkspaceRepository,
   Locks,
+  type Named,
+  type NameTaken,
+  nameTakenWords,
   type PageAccess,
   PagesInHand,
   PublicAccessRepository,
   ReadAhead,
+  type SaveDocumentInput,
   type ScheduleEntryAt,
   type ServedLanguage,
   type StagedChange,
@@ -159,6 +164,10 @@ export type WorkspaceMergeOutcome =
       rehearsed: boolean
       /** The change it was recorded as (story 381). */
       changeId?: string
+      /** Story 739: the names Main gained since, each with the one its page has instead. */
+      named?: NameTaken[]
+      /** What `named` says to a person. */
+      warnings?: string[]
     }
   | { ok: false; blockers: string[]; plan: MergePlan }
 
@@ -327,9 +336,37 @@ async function planFor(
   }
   const plan = planWorkspaceMerge(pages, pending, where)
   plan.findings.push(...(await sharedNoLongerFits(reader, db, plan)))
+  plan.findings.push(...(await stillBeside(shared, workspace, plan)))
   const linked = await linkedConflicts(shared, db, workspace, plan)
   if (linked.length > 0) plan.linked = linked
   return plan
+}
+
+/** Story 739: the pages a site file or a change brought two of one name of, which stay so. */
+const broughtTogether = (workspace: Workspace): ReadonlySet<string> =>
+  new Set((workspace.stagedChanges ?? []).flatMap((c) => c.together ?? []))
+
+/**
+ * Story 739: a page a staged change brought beside one here of the same name, as it still is:
+ * where it came from it has that name, and another given it here would part the two.
+ */
+async function stillBeside(
+  shared: DocumentRepository,
+  workspace: Workspace,
+  plan: MergePlan,
+): Promise<MergeFinding[]> {
+  const beside = new Set((workspace.stagedChanges ?? []).flatMap((c) => c.beside ?? []))
+  if (beside.size === 0) return []
+  const { taken } = await namesAtMerge(shared, plan, broughtTogether(workspace))
+  return taken
+    .filter((t) => beside.has(t.key))
+    .map((t) => ({
+      id: `same-address:${t.key}`,
+      key: t.key,
+      name: t.asked,
+      blocking: true,
+      says: `"${t.asked}" is at the address of another page here: rename one of them first.`,
+    }))
 }
 
 /**
@@ -652,6 +689,7 @@ export async function runWorkspaceMerge(
         const refusals: string[] = []
         const scheduled: string[] = []
         const done: Done['done'] = []
+        const named: NameTaken[] = []
         const pages: PageChange[] = []
         const items: ChangeItemInput[] = []
         const applying = new Set((options.appliedChanges ?? []).map((c) => c.key))
@@ -739,6 +777,8 @@ export async function runWorkspaceMerge(
             },
             merged,
             done,
+            named,
+            together: broughtTogether(workspace),
             pages,
             removed: items,
             refuse: (says) =>
@@ -849,6 +889,7 @@ export async function runWorkspaceMerge(
           done,
           rehearsed: options.rehearse === true,
           changeId,
+          ...(named.length > 0 ? { named, warnings: named.map(nameTakenWords) } : {}),
         }
         if (options.rehearse) throw new Rehearsed()
       }),
@@ -903,6 +944,68 @@ function takenAccess(plan: PageMergePlan): PageAccess | null | undefined {
   return field ? ((field.mine ?? null) as PageAccess | null) : undefined
 }
 
+/** A parent's key by its node; null for the top level. */
+const keyIn = (shared: DocumentRepository) => async (id: number | null) =>
+  id === null || id === SystemNodes.Root ? null : ((await shared.nodes.byId(id))?.key ?? null)
+
+/** A plan's names for a page, in each of its languages, as its save has them. */
+const NAME_FIELD = '@name'
+const namesOf = (plan: PageMergePlan): Named[] =>
+  saveOf(plan, undefined).variants.map(({ culture, name }) => ({ culture, name }))
+
+/**
+ * Story 739: the names of the pages a plan makes, renames or moves, each beside those that will
+ * be there once all of it is done: one Main gained since the workspace opened keeps its name,
+ * and the workspace's page takes a free one. What the plan takes away or moves on stands in the
+ * way of none. Two of `together` that share a name keep it.
+ */
+async function namesAtMerge(
+  shared: DocumentRepository,
+  plan: MergePlan,
+  together: ReadonlySet<string>,
+): Promise<{ names: Map<string, Named[]>; taken: NameTaken[] }> {
+  const keyOf = keyIn(shared)
+  const ofPages = plan.pending.filter((p) => (p.pending.objectKind ?? 'document') === 'document')
+  const going = new Set<string>()
+  const placed = new Map<string, string | null>()
+  for (const { pending } of ofPages) {
+    if (pending.key === null) continue
+    const key = normaliseUuid(pending.key)
+    if (pending.kind === 'trash' || pending.kind === 'delete') going.add(key)
+    if (pending.kind === 'move') placed.set(key, await keyOf(pending.targetParentId))
+  }
+  const arrivals: Arrival[] = []
+  for (const each of plan.pages) {
+    const key = normaliseUuid(each.page.key)
+    if (each.page.kind !== 'document' || going.has(key)) continue
+    const moved = placed.has(key)
+    const given = new Set(
+      each.take
+        .filter((f) => f.field.startsWith(NAME_FIELD) && !sameValue(f.mine, f.theirs))
+        .map((f) => f.field.slice(NAME_FIELD.length + 1)),
+    )
+    if (!each.page.made && !moved && given.size === 0) continue
+    const node = each.page.made ? undefined : await shared.nodes.byKey(key)
+    if (node?.trashed && !moved) continue
+    arrivals.push({
+      key,
+      parentKey: moved
+        ? (placed.get(key) as string | null)
+        : node
+          ? await keyOf(node.parentId)
+          : each.page.parentKey && normaliseUuid(each.page.parentKey),
+      names: namesOf(each),
+      ...(each.page.made || moved ? {} : { gave: (n) => given.has(n.culture ?? '') }),
+    })
+  }
+  for (const [key, parentKey] of placed)
+    if (!going.has(key) && !arrivals.some((a) => a.key === key)) {
+      const names = await shared.names(key)
+      if (names.length > 0) arrivals.push({ key, parentKey, names })
+    }
+  return shared.namesArriving(arrivals, { without: going, together })
+}
+
 /** One workspace's plan, written into Main through its own save, publish, move and delete. */
 async function apply(
   sharedAll: DocumentRepository,
@@ -911,6 +1014,9 @@ async function apply(
   record: (event: DocumentEvent) => Promise<void>,
   options: WorkspaceMergeOptions,
   out: Pick<Done, 'merged' | 'done'> & {
+    /** Story 739: the names it could not have, and the pages staged with others of their name. */
+    named: NameTaken[]
+    together: ReadonlySet<string>
     /** Story 664: what is published or taken down later, by page, as its schedule. */
     timed: Map<string, { key: string; name: string; entries: ScheduleEntryAt[] }>
     pages: PageChange[]
@@ -925,8 +1031,7 @@ async function apply(
     misplacedAccepted?(): boolean
   },
 ): Promise<void> {
-  const keyOf = async (id: number | null) =>
-    id === null || id === SystemNodes.Root ? null : ((await sharedAll.nodes.byId(id))?.key ?? null)
+  const keyOf = keyIn(sharedAll)
   const types = new ContentTypeRepository(tx)
   const refuseAt = (name: string, why: string) => {
     // Story 492: a staged change's page arrives where the change has it, once that is accepted.
@@ -937,6 +1042,17 @@ async function apply(
     const page = await sharedAll.byKey(key)
     const why = page ? await types.placementRefusal(page.contentTypeKey, page.parentKey) : undefined
     if (why) refuseAt(name, why)
+  }
+  const given = await namesAtMerge(sharedAll, plan, out.together)
+  out.named.push(...given.taken)
+  /** A moved page's name where it goes, live with it where the page is and may be. */
+  const nameWhere = async (key: string) => {
+    const names = given.names.get(normaliseUuid(key))
+    if (!names || plan.pages.some((p) => normaliseUuid(p.page.key) === normaliseUuid(key))) return
+    await sharedAll.rename(key, names, {
+      userId: options.userId,
+      publishName: (await options.publishRefusal?.(key, 'publish')) === undefined,
+    })
   }
   // Story 430: out of the recycle bin first, as a page in it cannot be published.
   const outOfBin = new Map<
@@ -953,7 +1069,8 @@ async function apply(
     if (!node?.trashed) continue
     const from = { parentKey: await keyOf(node.parentId ?? null), trashed: true }
     const before = await shared.eventMarkers(pending.key)
-    await shared.move(pending.key, await keyOf(pending.targetParentId))
+    await shared.move(pending.key, await keyOf(pending.targetParentId), { keepNames: true })
+    await nameWhere(pending.key)
     await record({ type: 'moved', key: pending.key, from })
     outOfBin.set(pending.nodeId, { from, before })
   }
@@ -1000,8 +1117,11 @@ async function apply(
       // Each kind through its own repository: pages, media, Library items (story 390).
       const shared = writer.ofKind(page.kind)
       const before = page.made ? undefined : await start.ofKind(page.kind).eventMarkers(page.key)
-      if (page.made || pagePlan.take.some((f) => f.field !== '@access')) {
-        const save = saveOf(pagePlan, options.userId)
+      const names = given.names.get(normaliseUuid(page.key))
+      const called = names?.[0]?.name ?? pagePlan.name
+      if (page.made || names || pagePlan.take.some((f) => f.field !== '@access')) {
+        const save: SaveDocumentInput = { ...saveOf(pagePlan, options.userId), keepNames: true }
+        if (names) save.variants = names.map((name) => ({ ...name, segment: null }))
         // Story 456: blocks the merged definitions no longer offer where the workspace put them.
         const taken = new Set(pagePlan.take.flatMap((f) => (f.value ? [f.value.alias] : [])))
         for (const error of await shared.validate(save, null, 'blocks'))
@@ -1052,7 +1172,7 @@ async function apply(
           takenDown.push(page.key)
         }
       }
-      out.merged.push({ key: page.key, name: pagePlan.name, published, unpublished })
+      out.merged.push({ key: page.key, name: called, published, unpublished })
       out.pages.push({
         key: page.key,
         kind: page.kind,
@@ -1215,7 +1335,8 @@ async function apply(
       }
       const to = await keyOf(pending.targetParentId)
       if (!left) {
-        await shared.move(key, to)
+        await shared.move(key, to, { keepNames: true })
+        await nameWhere(key)
         await record({ type: 'moved', key, from })
       }
       if ((pending.objectKind ?? 'document') === 'document') await misplaced(key, pending.name)

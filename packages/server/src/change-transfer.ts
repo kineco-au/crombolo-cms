@@ -15,6 +15,7 @@ import type { DocumentAggregate } from '@crombolo/core'
 import { isFileObjectKey, normaliseUuid, ObjectTypes, validationPath } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
+  type Arrival,
   appliedWith,
   type ChangeApproval,
   type ChangeChoice,
@@ -32,9 +33,14 @@ import {
   isDatabaseFile,
   isWorkspaceMember,
   LEFT_OUT_PREFIX,
+  type Named,
+  NamesThere,
   type NodeRow,
+  nameIn,
+  nameTakenWords,
   ORDER_PREFIX,
   type PageAccess,
+  type PageBelow,
   type PagePlace,
   PLACE_PREFIX,
   PublicAccessRepository,
@@ -556,6 +562,11 @@ const basesJoined = (
   for (const [key, fields] of Object.entries(now)) out[key] = { ...out[key], ...fields }
   return out
 }
+
+const variantsOf = (state: ChangePageState) =>
+  state.names && Object.keys(state.names).length > 0
+    ? Object.entries(state.names).map(([culture, name]) => ({ culture, segment: null, name }))
+    : [{ culture: null, segment: null, name: state.name }]
 
 /** Story 460: who may see a page, as a field of its state. */
 export const ACCESS_FIELD = '@access'
@@ -1367,6 +1378,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const sharedText = async (path: string) => (await options.schema()?.textNow?.(path)) ?? null
     /** Story 439: each change's bases, for the fields it brought that this site changed since. */
     const basesOf = new Map<string, Record<string, Record<string, unknown>>>()
+    const madeHere = new Set<string>()
     const filedOf = new Map<string, Filed[]>()
     for (const { change, media } of todo) {
       const bases: Record<string, Record<string, unknown>> = {}
@@ -1472,7 +1484,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         }
         return n
       }
-      const job = stagingJob(workspace, change)
+      const job = stagingJob(workspace, change, madeHere)
       const ordered =
         change.kind === 'site'
           ? [
@@ -1542,6 +1554,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           )
       }
     }
+    // Story 739: seen once all are staged, as one may rename, move or bin what another met.
+    const names = await namesMet(
+      workspace,
+      todo.map((b) => b.change),
+      madeHere,
+    )
+    conflicts.push(...names.conflicts)
     const staged = [...(workspace.stagedChanges ?? [])]
     for (const { change } of todo) {
       // Story 395: a schedule is set on Shared by the merge (story 423), which drops a workspace's.
@@ -1549,6 +1568,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         p.after?.schedule ? [{ key: p.key, kind: p.kind, entries: p.after.schedule }] : [],
       )
       const bases = basesOf.get(change.key) ?? {}
+      const named = names.of.get(change.key)
       const already = staged.findIndex((s) => normaliseUuid(s.key) === normaliseUuid(change.key))
       // Story 730: what the other end's workspace brought before, with what it brings now.
       const before = linked ? staged[already] : undefined
@@ -1565,6 +1585,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           ...(Object.keys(bases).length > 0 ? { bases: basesJoined(before?.bases, bases) } : {}),
           ...(filedOf.get(change.key)?.length
             ? { filed: [...(before?.filed ?? []), ...(filedOf.get(change.key) ?? [])] }
+            : {}),
+          ...(named?.beside.length ? { beside: [...(before?.beside ?? []), ...named.beside] } : {}),
+          ...(named?.together.length
+            ? { together: [...(before?.together ?? []), ...named.together] }
             : {}),
           ...(change.openPages && change.openPages.length > 0
             ? { openPages: change.openPages }
@@ -1828,7 +1852,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
    * What staging a change's pages reads of them all, once (story 607). A page is read ahead as
    * it was before the change reached it; one the job has written is read again.
    */
-  function stagingJob(workspace: Workspace, change: ChangeBundle) {
+  function stagingJob(workspace: Workspace, change: ChangeBundle, madeHere: Set<string>) {
     const settled = new ReadAhead()
     const reads = { ...expecting(change.pages.map((p) => p.key)), settled }
     reads.pages.expect(
@@ -1895,7 +1919,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         }
       },
       /** A page was made, with no children yet. */
-      made: (page: ChangeBundlePage) => childless.add(normaliseUuid(page.key)),
+      made(page: ChangeBundlePage) {
+        childless.add(normaliseUuid(page.key))
+        madeHere.add(normaliseUuid(page.key))
+      },
       /** A page as it stood before the job wrote it. */
       read: (kind: PageKind, here = false) => repo(kind, here ? workspace.id : undefined, reads),
       pages: reads.pages,
@@ -2114,7 +2141,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // Story 411: one restored from the bin, deleted here for good, is made again.
       if (page.action === 'update' && page.before && !page.restored && moved(label)) return
       const waits = await filing?.lacks(page)
-      const clash = waits ? undefined : await sameAddress(page, after.name, job)
+      // Story 739: a page's is seen once all of them are staged (`namesMet`).
+      const clash =
+        waits || page.kind === 'document' ? undefined : await sameAddress(page, after.name, job)
       if (clash) {
         conflict(label, `${label} was made here too, as "${clash}", at the same address.`)
         return
@@ -2138,6 +2167,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           parentKey: waits ? null : page.parentKey,
           values: after.values,
           variants: variantsOf(after),
+          keepNames: true,
         })
         if (after.published && !page.draft)
           await doing('publish', () => made.publish(page.key, null, { answer: false }))
@@ -2167,7 +2197,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         return
       }
       const waits = await filing?.lacks(page)
-      await doing('move', () => here.move(page.key, waits ? null : page.parentKey))
+      await doing('move', () =>
+        here.move(page.key, waits ? null : page.parentKey, { keepNames: true }),
+      )
       if (waits) filing?.file(page, null)
       await doing('place', () => placeAmong(here, page, job))
       if (page.restored) return
@@ -2227,6 +2259,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           parentKey: now.parentKey,
           values: values as never,
           variants,
+          keepNames: true,
         },
         { answer: false },
       )
@@ -2250,7 +2283,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       if (now.parentKey === page.beforeParentKey || outOfBin || (await excused())) {
         if (await filing?.lacks(page)) filing?.file(page, now.parentKey)
         else {
-          await doing('move', () => here.move(page.key, page.parentKey))
+          await doing('move', () => here.move(page.key, page.parentKey, { keepNames: true }))
           await doing('place', () => placeAmong(here, page, job))
         }
       } else {
@@ -2360,11 +2393,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     )
   }
 
-  const variantsOf = (state: ChangePageState) =>
-    state.names && Object.keys(state.names).length > 0
-      ? Object.entries(state.names).map(([culture, name]) => ({ culture, segment: null, name }))
-      : [{ culture: null, segment: null, name: state.name }]
-
   /** Whether the workspace takes the page, or one above it, out of the bin. */
   async function comingOut(workspace: Workspace, node: { id: number; path: string }) {
     const branch = new Set(node.path.split(',').map(Number)).add(node.id)
@@ -2424,7 +2452,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     return false
   }
 
-  /** The name of another page already at the address a new one would take. */
+  /** The name of another item already at the address a new one would take. */
   async function sameAddress(
     page: ChangeBundlePage,
     name: string,
@@ -2440,7 +2468,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             .select(['unique_id', 'text', 'parent_id'])
             .where('workspace_id', 'is', null)
             .where('text', 'in', names)
-            // Story 593: a page beside pages, not beside the type it shares a name with.
+            // Story 593: an item beside its own kind, not beside the type it shares a name with.
             .where('node_object_type', '=', PAGE_OBJECT_TYPES[page.kind])
             .execute(),
           (row) => String(row.text),
@@ -2454,6 +2482,96 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         Number(s.parent_id) === Number(parentId) && normaliseUuid(String(s.unique_id)) !== page.key,
     )
     return clash ? String(clash.text) : undefined
+  }
+
+  /**
+   * Story 739: the pages these changes made, renamed or moved beside another of the same name,
+   * as the workspace has them all now. One beside a page the changes did not bring is a conflict
+   * and keeps its name until either has another, as where it came from it has that name. Two the
+   * changes brought together were so where they came from, and stay so.
+   */
+  async function namesMet(
+    workspace: Workspace,
+    changes: readonly ChangeBundle[],
+    made: ReadonlySet<string>,
+  ) {
+    const conflicts: ChangeConflict[] = []
+    const of = new Map<string, { beside: string[]; together: string[] }>()
+    /** Each page brought, by which change, and the languages it was named in; all when undefined. */
+    const brought = new Map<string, { change: ChangeBundle; named?: Set<string | null> }>()
+    for (const change of changes)
+      for (const page of change.pages) {
+        const key = normaliseUuid(page.key)
+        if (page.kind !== 'document' || !page.after || (brought.has(key) && made.has(key))) continue
+        if (made.has(key) || page.beforeParentKey !== undefined) {
+          brought.set(key, { change })
+          continue
+        }
+        const before = page.before ? variantsOf(page.before) : []
+        const earlier = brought.get(key)
+        const named = new Set(
+          variantsOf(page.after)
+            .filter((v) => nameIn(before, v.culture) !== v.name)
+            .map((v) => v.culture),
+        )
+        if (named.size === 0 || (earlier && !earlier.named)) continue
+        brought.set(key, { change, named: named.union(earlier?.named ?? new Set()) })
+      }
+    if (brought.size === 0) return { conflicts, of }
+    const here = repo('document', workspace.id)
+    const parents = new Set(
+      (await new WorkspaceRepository(db).pending(workspace.id)).flatMap((p) =>
+        p.kind === 'move' && p.targetParentId !== null ? [p.targetParentId] : [],
+      ),
+    )
+    for (const keys of inChunks(brought.keys()))
+      for (const node of await here.nodes.byKeys(keys)) parents.add(node.parentId)
+    const below = grouped(await here.pagesBelow([...parents]), (page) => page.parentId)
+    for (const pages of below.values()) {
+      const others = new NamesThere(pages.flatMap((p) => (brought.has(p.key) ? [] : [p.names])))
+      const fellows = pages.filter((p) => brought.has(p.key))
+      const sharing = new Set<string>()
+      for (const some of [fellows, [...fellows].reverse()]) {
+        const before = new NamesThere()
+        for (const page of some) {
+          if (page.names.some((n) => before.has(n))) sharing.add(page.key)
+          before.add(page.names)
+        }
+      }
+      for (const page of fellows) {
+        const { change, named } = brought.get(page.key) as {
+          change: ChangeBundle
+          named?: Set<string | null>
+        }
+        const gave = page.names.filter((n) => !named || named.has(n.culture))
+        const met = gave.find((n) => others.has(n))
+        const entry = of.get(change.key) ?? { beside: [], together: [] }
+        of.set(change.key, entry)
+        if (met && !(await alreadySo(page))) {
+          entry.beside.push(page.key)
+          conflicts.push({
+            change: change.key,
+            item: `"${met.name}"`,
+            says: `"${change.name ?? change.key}": ${
+              made.has(page.key)
+                ? `"${met.name}" was made here too, as "${met.name}", at the same address.`
+                : `"${met.name}" is at the address of another page here.`
+            }`,
+          })
+        }
+        if (sharing.has(page.key)) entry.together.push(page.key)
+      }
+    }
+    return { conflicts, of }
+  }
+
+  /** Whether Main has a page where the workspace has it, and called as it is there. */
+  async function alreadySo(page: PageBelow): Promise<boolean> {
+    const main = repo('document')
+    const node = await main.nodes.byKey(page.key)
+    if (!node || !main.sees(node) || node.parentId !== page.parentId) return false
+    const names = await main.names(page.key)
+    return page.names.every((n) => nameIn(names, n.culture) === n.name)
   }
 
   /**
@@ -2492,7 +2610,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         ...(staged.notes ? { notes: staged.notes } : {}),
       }
     const merged = await mergeStaged(workspace, principal, run, staged.skipped)
-    return merged.ok && staged.notes ? { ...merged, notes: staged.notes } : merged
+    return merged.ok && staged.notes
+      ? { ...merged, notes: [...staged.notes, ...(merged.notes ?? [])] }
+      : merged
   }
 
   /** A staged workspace's merge, recording each change it applies. */
@@ -2541,7 +2661,18 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         conflicts: outcome.blockers.map((says) => ({ change: workspace.key, item: '', says })),
         workspace: workspace.key,
       }
-    return { ok: true, skipped, changeId: outcome.changeId ?? null }
+    // Story 739: what a page it brought is called here, where one of its name was.
+    const named = (outcome.named ?? []).map((n) => ({
+      change: workspace.key,
+      item: n.key,
+      says: nameTakenWords(n),
+    }))
+    return {
+      ok: true,
+      skipped,
+      changeId: outcome.changeId ?? null,
+      ...(named.length > 0 ? { notes: named } : {}),
+    }
   }
 
   /**
@@ -2887,6 +3018,44 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   }
 
   /**
+   * Story 739: the pages an import makes, renames or moves beside one here of the same name,
+   * which its file does not carry, each with the free name it takes. Two in the file keep theirs.
+   */
+  async function namesInFile(
+    after: SiteSnapshot,
+    base: SiteSnapshot,
+  ): Promise<Map<string, Named[]>> {
+    const arrivals = Object.entries(after.pages).flatMap(([key, page]): Arrival[] => {
+      if (page.kind !== 'document') return []
+      const here = base.pages[key]
+      const was = here && variantsOf(here.state)
+      return [
+        {
+          key,
+          parentKey: page.parentKey,
+          names: variantsOf(page.state).map(({ culture, name }) => ({ culture, name })),
+          ...(was && here.parentKey === page.parentKey
+            ? { gave: (n: Named) => nameIn(was, n.culture) !== n.name }
+            : {}),
+        },
+      ]
+    })
+    return (
+      await repo('document').namesArriving(arrivals, {
+        together: new Set(arrivals.map((a) => a.key)),
+      })
+    ).names
+  }
+
+  /** A page's names, as its state says them. */
+  const called = (names: readonly Named[]): Pick<ChangePageState, 'name' | 'names'> => ({
+    name: names[0]?.name ?? '',
+    ...(names.some((n) => n.culture !== null)
+      ? { names: Object.fromEntries(names.map((n) => [n.culture as string, n.name])) }
+      : {}),
+  })
+
+  /**
    * Story 399: a site bundle staged into a workspace as a change, measured from a base: the
    * source's last merged staging, the site as a change left it, or the site now. What the
    * base had and the bundle lacks is deleted only with `prune`.
@@ -3079,6 +3248,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
     // Story 695: an import publishes only with `publish`, and never takes a page down; a field
     // its answers keep is this site's.
+    const free =
+      input.asImport && !input.prune ? await namesInFile(after, base) : new Map<string, Named[]>()
     if (input.asImport)
       for (const [key, page] of Object.entries(after.pages)) {
         const kept = input.asImport.keep?.get(key)
@@ -3094,11 +3265,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             ],
           }
         }
+        const names = free.get(key)
         const was = here?.state.published ?? false
         after.pages[key] = {
           ...page,
           state: {
             ...page.state,
+            ...(names ? called(names) : {}),
             published: was || (input.asImport.publish && page.state.published),
           },
         }

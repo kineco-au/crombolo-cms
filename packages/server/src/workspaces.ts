@@ -1432,7 +1432,7 @@ export function createWorkspacesApi(
           'Merge',
           one,
           withChoices(
-            `Merged "${one.name}"${together}: ${outcome.merged.length} page(s), ${outcome.done.length} move(s) or delete(s)`,
+            `Merged "${one.name}"${together}: ${outcome.merged.length} page(s), ${outcome.done.length} move(s) or delete(s)${namesSaid(outcome.warnings)}`,
             recorded,
           ),
           client,
@@ -1440,6 +1440,10 @@ export function createWorkspacesApi(
     }
     return json({ ...outcome, ...(recorded.length > 0 ? { choices: recorded } : {}) })
   }
+
+  /** Story 739: the names a merge's pages could not have, for its audit. */
+  const namesSaid = (warnings: readonly string[] | undefined) =>
+    warnings ? `. ${warnings.join(' ')}` : ''
 
   /**
    * Story 664: a workspace sent for approval: rehearsed as a merge by its sender as it is
@@ -1467,6 +1471,7 @@ export function createWorkspacesApi(
     merged?: number
     done?: number
     choices?: ChangeChoice[]
+    warnings?: string[]
   }> => {
     const merging = options.merge?.()
     if (!merging) return { refusals: [], blockers: ['Merging is not available here.'] }
@@ -1521,6 +1526,7 @@ export function createWorkspacesApi(
       merged: outcome.merged.length,
       done: outcome.done.length,
       ...(recorded.length > 0 ? { choices: recorded } : {}),
+      ...(outcome.warnings ? { warnings: outcome.warnings } : {}),
     }
   }
 
@@ -1562,12 +1568,17 @@ export function createWorkspacesApi(
         'Merge',
         fresh,
         withChoices(
-          `Merged "${fresh.name}" ${run.imported ? 'as it was imported' : `${run.withoutApproval ? 'without the approval of' : 'on approval through'} ${run.approvals}`}: ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s)`,
+          `Merged "${fresh.name}" ${run.imported ? 'as it was imported' : `${run.withoutApproval ? 'without the approval of' : 'on approval through'} ${run.approvals}`}: ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s)${namesSaid(done.warnings)}`,
           done.choices ?? [],
         ),
         { ipAddress: null, forwardedFor: null },
       )
-      return { ok: true, changeId: done.changeId, choices: done.choices ?? [] }
+      return {
+        ok: true,
+        changeId: done.changeId,
+        choices: done.choices ?? [],
+        ...(done.warnings ? { warnings: done.warnings } : {}),
+      }
     },
   })
 
