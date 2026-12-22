@@ -192,6 +192,7 @@ export const UNDOABLE_VERBS: ReadonlySet<string> = new Set([
   'key',
   'urls',
   'address',
+  'records',
 ])
 
 const FLAG_SKIPPED = new Set(['--profile', '--env', '--stdin', '--output', '--json'])
@@ -228,11 +229,13 @@ export const verbOf = (command: string): string => command.split(' ').at(-1) ?? 
  * workspace made, where `domains undo` does not; `workspace copy` replaces the target's own
  * change, and with `--move` undoes it in the first workspace (story 678); `workspace update`
  * replaces the workspace's copy of an item with Main's, `--keep main` its own edits (story 679).
+ * `workspace records --clear` destroys a person's temporary records (story 734).
  */
 export const DESTRUCTIVE_COMMANDS: ReadonlySet<string> = new Set([
   'workspace undo',
   'workspace copy',
   'workspace update',
+  'workspace records',
 ])
 
 export function isDestructive(command: Pick<CommandInfo, 'name' | 'effects'>): boolean {

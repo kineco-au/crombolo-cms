@@ -13,7 +13,8 @@ point at `docs/stories/`.
   the scratch store, each by its name and kind, with a toggle per kind and its count, and
   *Clear*, which asks first, destroys them. Nobody else's are listed, an administrator's view
   included, and a link holder's are on no page. `crombolo workspace records <name>` lists them,
-  `--kind member|page` one kind, `--clear` destroys them, `-o json`. Migration 156,
+  `--kind member|page` one kind, `--clear` destroys them, `-o json`; for MCP clients it is
+  marked destructive. Migration 156,
   `AddScratchRecordPeople`.
 
 - **An action wrapped whole writes to a scratch store off the live site (726).**

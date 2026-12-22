@@ -87,7 +87,13 @@ describe('the tools', () => {
     }
     // Story 678: an undo or copy between workspaces can delete or replace work; a domain's undo can't.
     // Story 679: updating an item from Main replaces the workspace's copy; a content update doesn't.
-    for (const name of ['workspace_undo', 'workspace_copy', 'workspace_update'])
+    // Story 734: a person's temporary records, cleared, are gone.
+    for (const name of [
+      'workspace_undo',
+      'workspace_copy',
+      'workspace_update',
+      'workspace_records',
+    ])
       expect(tool(name).annotations.destructiveHint).toBe(true)
     expect(tool('domains_undo').annotations.destructiveHint).toBe(false)
     expect(tool('content_update').annotations.destructiveHint).toBe(false)

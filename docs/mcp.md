@@ -102,7 +102,8 @@ Each tool is one command, made from the command line's own description of itself
   workspace made where `domains undo` deletes nothing, `workspace copy`, which replaces the
   other workspace's change and, with `--move`, undoes it in the first (story 678), and
   `workspace update`, which replaces the workspace's copy of an item with Main's changes in it
-  and, with `--keep main`, its own edits (story 679), where `content update` does not.
+  and, with `--keep main`, its own edits (story 679), where `content update` does not, and
+  `workspace records`, whose `--clear` destroys your temporary records (story 734).
 
 The tools are promised as the commands are (story `618`): a tool's name, inputs and outputs change
 only when its command's do.
