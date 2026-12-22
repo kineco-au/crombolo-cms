@@ -31,7 +31,7 @@ export async function resend(form: FormData) {
 }
 `
 
-const PART = `import * as join from '../actions/join.ts'
+const PART = `import * as join from '../../actions/join.ts'
 
 export default function JoinForm() {
   return <form action={join.register}><button>Join</button></form>
@@ -42,7 +42,7 @@ test('Actions lists what each has intercepted, as a module’s panel does, and t
   page,
 }) => {
   await signIn(page)
-  const folder = `joining${Math.random().toString(36).slice(2, 7)}`
+  const name = `joining${Math.random().toString(36).slice(2, 7)}`
   const at = (path: string) => `${FILES}/${encodeURIComponent(path)}`
   const make = async (parent: string, name: string, content: string) => {
     const made = await page.request.post(FILES, {
@@ -50,8 +50,10 @@ test('Actions lists what each has intercepted, as a module’s panel does, and t
     })
     expect(made.status(), await made.text()).toBe(201)
   }
-  const made = await page.request.post(`${FILES}/folder`, { data: { name: folder, parent: null } })
+  const made = await page.request.post(`${FILES}/folder`, { data: { name, parent: null } })
   expect(made.status(), await made.text()).toBe(201)
+  // A folder made at the top of the Components tree goes in components/shared.
+  const folder = `shared/${name}`
   try {
     await make(`/${folder}`, 'mail.ts', MAIL)
     await make('/actions', 'join.ts', JOIN.replace('./mail.ts', `../${folder}/mail.ts`))
@@ -110,7 +112,7 @@ test('Actions lists what each has intercepted, as a module’s panel does, and t
     ])
     await expect(panel.getByRole('link', { name: 'Send an email' }).first()).toHaveAttribute(
       'href',
-      new RegExp(`partial-view/edit/%2F${folder}%2Fmail%25dot%25ts$`),
+      new RegExp(`partial-view/edit/%2Fshared%2F${name}%2Fmail%25dot%25ts$`),
     )
   } finally {
     for (const path of [`/${folder}/join-form.tsx`, '/actions/join.ts', `/${folder}/mail.ts`])
