@@ -52,8 +52,11 @@ Taken 2026-12-22:
       `feature` of each set so the index and the feature pages lead to both.
 - [ ] The walkthrough page type and the index carry the way each is done, grouped per decision 4,
       and each of a pair links to the other. A test of the index's two groups and of the links.
-- [ ] Every walkthrough's other-language pages checked: one whose text is still English is
-      translated or its language left out, as the maintainer chooses with the copy.
+- [ ] Every walkthrough, the new ones included, has its Spanish page translated: title, summary,
+      intro, stages and steps, with commands, code, labels quoted from the back office and output
+      left as they are; the index's Spanish summaries too. Today all 19 Spanish pages are the
+      English text under a Spanish title (decided 2026-12-22: translate, not drop). The build
+      takes the Spanish from a source of its own rather than rendering the English twice.
 - [ ] Each step checked against the built back office and commands, against
       `bun run site demo/crombolo`; "You'll see" lines quote screens and output exactly; back-office
       steps name what is on the screen, in its words.
@@ -734,4 +737,897 @@ Taking someone's rights away asks who gets their workspaces. Choose a **New owne
 In **Settings**, **Workflows**, switch a workflow off. Each workspace waiting on it is **Accept**ed or **Reject**ed first. Turn them all off at the top; choose to **Keep it** or **Remove it** under **Workflow configuration**.
 
 > You'll see the site work as if approvals were never set up.
+````
+
+Batch 3, approved 2026-12-22: the files below, each back-office half opening with its short command-line stage for what is code. The Spanish pages are translated (above).
+
+### a-contact-form.md
+
+````markdown
+---
+title: A contact form
+summary: Build a form, put it on a page, and read what people send.
+order: 3
+start: your-first-site
+feature: forms-and-workflows
+way: command-line
+pair: a-contact-form-in-the-back-office
+---
+
+A form is built with commands and picked on a page, and what people send is kept for you to read.
+
+## Build the form
+
+### Stop the site
+
+Press Ctrl+C in the terminal running the site, so the next commands can change it.
+
+> You'll see the site stop, and the prompt return.
+
+### Add a contact form
+
+Make a form and pick it on the home page.
+
+```sh
+bunx crombolo forms new contact --name "Contact us"
+bunx crombolo forms field add contact message --type long-answer --caption Message --mandatory
+bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form"
+bunx crombolo content update /Home --set contactForm=contact --publish
+```
+
+> You'll see `added the form "Contact us"`, the field it gains, then `saved /Home` and `published`.
+
+## Show it
+
+### Show the form
+
+Change the page's view so it draws the form.
+
+```tsx components/content-types/contentPage.tsx
+import { Form, type PageProps } from '@crombolo/crombolo'
+import type { contentPage } from './contentPage.type.ts'
+
+export default function Page({ model, submission }: PageProps<typeof contentPage>) {
+  return (
+    <html lang="en">
+      <body>
+        <h1>{model.text('title')}</h1>
+        <Form form={model.value('contactForm')} submission={submission} />
+      </body>
+    </html>
+  )
+}
+```
+
+> You'll see nothing yet: the view is checked when the site starts.
+
+> **Does your page show blocks already?** Keep its `<Blocks>` line, and add the `<Form>` line below it.
+
+### Start the site
+
+Start the site again, with a new password to note.
+
+```sh
+bun start
+```
+
+> You'll see the form at <http://localhost:8080/>. Fill it in and send it.
+
+## Read what comes in
+
+### List the entries
+
+In another terminal, list what people sent through the form.
+
+```sh
+bunx crombolo forms entries contact
+```
+
+> You'll see the entry you sent, with its message [check: `forms entries` while the site runs, and the line it prints]. `--csv entries.csv` writes them all to a file.
+
+### Where next
+
+[Forms](/docs/guides/forms/) covers every field type, pages, conditions, and sending an e-mail when a form comes in.
+````
+
+### a-contact-form-in-the-back-office.md
+
+````markdown
+---
+title: A contact form in the back office
+summary: Build a form, put it on a page, and read what people send.
+order: 3
+start: your-first-site
+feature: forms-and-workflows
+way: back-office
+pair: a-contact-form
+---
+
+You will build a form in the back office, put it on the home page, and read what people send.
+
+## Get the page ready
+
+### Let the page show a form
+
+A page shows a form through its view, which is code. Stop the site with Ctrl+C, give the page a field that picks a form, and start it again.
+
+```sh
+bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form"
+```
+
+```tsx components/content-types/contentPage.tsx
+import { Form, type PageProps } from '@crombolo/crombolo'
+import type { contentPage } from './contentPage.type.ts'
+
+export default function Page({ model, submission }: PageProps<typeof contentPage>) {
+  return (
+    <html lang="en">
+      <body>
+        <h1>{model.text('title')}</h1>
+        <Form form={model.value('contactForm')} submission={submission} />
+      </body>
+    </html>
+  )
+}
+```
+
+```sh
+bun start
+```
+
+> You'll see the site start, with a new password to note. Sign in to the back office with it.
+
+## Build the form
+
+### Make the form
+
+Open **Site**, then **Components**, then **Forms** [check: Forms is a row of Components], and choose **Create**. Name it *Contact us*. Choose **Add a field** [check: a new form starts with a page and a group to add it to], give it the caption *Message*, choose the type **Long answer** and switch on **Required**. Choose **Save**.
+
+> You'll see *Contact us* in the list of forms, with one field.
+
+### Give it its words
+
+Open **Library** and create a *Contact us* form there [check: the Library's Create menu, and the type's name]. Write its heading and the thank-you people see once they send it [check: the Library form's field names], and choose **Save and publish**.
+
+> You'll see it in the Library, published.
+
+## Show it
+
+### Put it on the page
+
+Open **Content**, then **Home**. Under **Contact form**, choose the form you made in the Library, and choose **Save and publish**.
+
+> You'll see the form at <http://localhost:8080/>. Fill it in and send it.
+
+## Read what comes in
+
+### Find the entry
+
+Open the **Inbox**, then **Form entries**.
+
+> You'll see the entry you sent, with its message. The form's own **Entries** tab, in **Forms**, opens the same list.
+
+### Where next
+
+[Forms](/docs/guides/forms/) covers every field type, pages, conditions, and sending an e-mail when a form comes in.
+````
+
+### members-only-pages.md
+
+````markdown
+---
+title: Members-only pages
+summary: Keep a page for signed-in members of a group, with a sign-in page for everyone else.
+order: 12
+start: your-first-site
+feature: private-pages
+way: command-line
+pair: members-only-pages-in-the-back-office
+---
+
+Members are the people who sign in to your site, not its back office. You will make a group of them, a page only they can see, and a sign-in page for everyone else.
+
+## Set it up
+
+### Stop the site
+
+Press Ctrl+C in the terminal running the site, so the next commands can change it.
+
+> You'll see the site stop, and the prompt return.
+
+### Add a kind of member, and a group
+
+Say what a member holds, and make a group for the bakery's customers.
+
+```sh
+bunx crombolo types new member-type member --name Member
+bunx crombolo members groups new Customers
+```
+
+> You'll see `added the member type "Member"`, then `made the member group Customers`.
+
+### Add the pages
+
+Make a type for the sign-in page, then put a sign-in page and a members' page beneath the home page.
+
+```sh
+bunx crombolo types new content-type signInPage --name "Sign-in page"
+bunx crombolo types update contentPage --allow-child contentPage --allow-child signInPage
+bunx crombolo content new "/Home/Sign in" --type signInPage --set title="Sign in" --publish
+bunx crombolo content new /Home/Members --type contentPage --set title=Members --publish
+```
+
+> You'll see `created components/content-types/signInPage.tsx`, then `made /Home/Sign in (Sign-in page)` and `made /Home/Members (Page)`, each followed by `published`.
+
+### Keep the page for members
+
+Let only the Customers group see the members' page. Anyone not signed in gets the sign-in page, and a member outside the group the home page.
+
+```sh
+bunx crombolo content access set /Home/Members --group Customers --login-page "/Home/Sign in" --no-access-page /Home
+```
+
+> You'll see `/Home/Members is now for Customers.` `bunx crombolo content access show /Home/Members` shows who may see it.
+
+### Add a member
+
+Add a customer, with a password made for them.
+
+```sh
+bunx crombolo members new ana@example.com --type member --name "Ana Lee" --group Customers --password
+```
+
+> You'll see `made Ana Lee <ana@example.com>, a member`, then their password and `(shown once)`. Note it: it isn't shown again.
+
+## Show it
+
+### Show the sign-in form
+
+Change the sign-in page's view to draw the sign-in form. Once in, a member is taken back to the page they asked for.
+
+```tsx components/content-types/signInPage.tsx
+import { type PageProps, SignInForm } from '@crombolo/crombolo'
+import type { signInPage } from './signInPage.type.ts'
+
+export default function SignInPage({ model, culture }: PageProps<typeof signInPage>) {
+  return (
+    <html lang={culture ?? 'en'}>
+      <body>
+        <h1>{model.text('title')}</h1>
+        <SignInForm />
+      </body>
+    </html>
+  )
+}
+```
+
+> You'll see nothing yet: the view is checked when the site starts.
+
+### See it served
+
+Start the site again, with a new password to note.
+
+```sh
+bun start
+```
+
+> You'll see the sign-in form at <http://localhost:8080/members>, at the members' own address. Sign in as ana@example.com with the password you noted for Ana, and the same address shows the members' page.
+
+### Where next
+
+[Content types](/docs/guides/schema-as-code/) covers giving members fields of their own, and [Configuration](/docs/guides/configuration/) signing them in through Entra or another identity provider.
+````
+
+### members-only-pages-in-the-back-office.md
+
+````markdown
+---
+title: Members-only pages in the back office
+summary: Keep a page for signed-in members of a group, with a sign-in page for everyone else.
+order: 12
+start: your-first-site
+feature: private-pages
+way: back-office
+pair: members-only-pages
+---
+
+Members are the people who sign in to your site, not its back office. You will make a group of them, a page only they can see, and a sign-in page for everyone else.
+
+## Get the site ready
+
+### Add a kind of member, and a sign-in page
+
+What a member holds, and the page that signs them in, are code. Stop the site with Ctrl+C, add both, and let pages sit beneath the home page.
+
+```sh
+bunx crombolo types new member-type member --name Member
+bunx crombolo types new content-type signInPage --name "Sign-in page"
+bunx crombolo types update contentPage --allow-child contentPage --allow-child signInPage
+```
+
+> You'll see `added the member type "Member"`, then `created components/content-types/signInPage.tsx`.
+
+### Show the sign-in form
+
+Change the sign-in page's view to draw the sign-in form. Once in, a member is taken back to the page they asked for.
+
+```tsx components/content-types/signInPage.tsx
+import { type PageProps, SignInForm } from '@crombolo/crombolo'
+import type { signInPage } from './signInPage.type.ts'
+
+export default function SignInPage({ model, culture }: PageProps<typeof signInPage>) {
+  return (
+    <html lang={culture ?? 'en'}>
+      <body>
+        <h1>{model.text('title')}</h1>
+        <SignInForm />
+      </body>
+    </html>
+  )
+}
+```
+
+```sh
+bun start
+```
+
+> You'll see the site start, with a new password to note. Sign in to the back office with it.
+
+## Set it up
+
+### Make a group
+
+Open **Members**, then **Member Groups**, and choose **Create** [check: the Members section and its tree's words]. Name it *Customers* and choose **Save**.
+
+> You'll see *Customers* among the member groups.
+
+### Add the pages
+
+Open **Site**, then **Content**. Beneath **Home**, create a **Sign-in page** named *Sign in*, and a **Page** named *Members*, each with its title, and choose **Save and publish** on each.
+
+> You'll see *Sign in* and *Members* beneath **Home**.
+
+### Keep the page for members
+
+Open *Members*, and from its actions choose **Public Access**. Choose **Group based protection** and the group **Customers**. Under **Login Page** choose *Sign in*, under **Error Page** choose *Home*, and save. [check: the Public Access dialog as built; the words are Umbraco's own]
+
+> You'll see that *Members* is now protected. Anyone not signed in gets the sign-in page, and a member outside the group the home page.
+
+### Add a member
+
+Open **Members** and choose **Create**, then **Member** [check: the member type's name in the Create menu, and where the password is set]. Name the member *Ana Lee*, with the e-mail ana@example.com, a password you note, and the group **Customers**. Choose **Save**.
+
+> You'll see *Ana Lee* among the members.
+
+## See it served
+
+### Sign in as a member
+
+Open <http://localhost:8080/members>.
+
+> You'll see the sign-in form, at the members' own address. Sign in as ana@example.com with the password you gave Ana, and the same address shows the members' page.
+
+### Where next
+
+[Content types](/docs/guides/schema-as-code/) covers giving members fields of their own, and [Configuration](/docs/guides/configuration/) signing them in through Entra or another identity provider.
+````
+
+### a-site-in-several-languages.md
+
+````markdown
+---
+title: A site in several languages
+summary: Add French and German, write one yourself, send the other to a translator, and let visitors switch.
+order: 11
+start: your-first-site
+feature: languages, sending-for-translation
+way: command-line
+pair: a-site-in-several-languages-in-the-back-office
+---
+
+You will add French and German to the site, each at its own address. You write the French yourself; the German goes to a translator as a file, and comes back for review before it is published. A switcher on each page links to the others.
+
+## Add the languages
+
+### Stop the site
+
+Press Ctrl+C in the terminal running the site, so the next commands can change it.
+
+> You'll see the site stop, and the prompt return.
+
+### Add French and German
+
+Add both languages, each showing English where a page has nothing in it yet.
+
+```sh
+bunx crombolo languages add fr-FR --fallback en-US
+bunx crombolo languages add de-DE --fallback en-US
+```
+
+> You'll see `French (France) (fr-FR)`, then `German (Germany) (de-DE)`, each added to the site's languages.
+
+### Let pages vary by language
+
+Let a page, and its title, be written once for each language.
+
+```sh
+bunx crombolo types update contentPage --vary-by-culture
+bunx crombolo types property update contentPage title --vary-by-culture
+```
+
+> You'll see `varies by language`, first for the page, then for its title.
+
+### Give each language its address
+
+Serve French under `/fr/` and German under `/de/`, leaving English at `/`.
+
+```sh
+bunx crombolo domains set /Home --host /fr=fr-FR --host /de=de-DE
+```
+
+> You'll see `wrote    domains.ts`, the file that keeps the site's addresses, and the home page bound to `/fr` and `/de`.
+
+## Write the French yourself
+
+### Write the home page in French
+
+Give the home page a French name and title, and publish them.
+
+```sh
+bunx crombolo content update /Home --culture fr-FR --name Accueil --set title=Accueil --publish
+```
+
+> You'll see `saved  /Home`, `named "Accueil"`, then `published`. The English page is left as it was.
+
+## Send the German to a translator
+
+### See what is behind
+
+Ask which languages of the home page still need translating.
+
+```sh
+bunx crombolo translation status /Home
+```
+
+> You'll see `de-DE  not translated`.
+
+### Send the home page
+
+Send the page to be translated into German, as a job.
+
+```sh
+bunx crombolo translation send /Home --to de-DE
+```
+
+> You'll see the job's id, then `Home, German (Germany)` and `waiting for its translation`.
+
+### Write it out for the translator
+
+Write the job as an XLIFF file, the format translators' tools read, naming it by its page and language.
+
+```sh
+bunx crombolo translation export /Home --to de-DE --out home-de.xlf
+```
+
+> You'll see `wrote    home-de.xlf`. Send that file to your translator.
+
+### Add the translation
+
+The translator adds the German after each English text, as a `<target>`. Do as they would: add the two `<target>`s to `home-de.xlf`. Your file has the job's id where this one shows `JOB-ID`.
+
+```xml home-de.xlf
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en-US" trgLang="de-DE">
+  <file id="f1" original="crombolo:JOB-ID/11cf175e-b870-5d86-ba03-2a5cc57a3c52">
+    <notes><note>Home</note></notes>
+    <unit id="u1" name="Name">
+      <segment id="s1"><source xml:space="preserve">Home</source><target xml:space="preserve">Startseite</target></segment>
+    </unit>
+    <unit id="u2" name="Title">
+      <segment id="s1"><source xml:space="preserve">Home</source><target xml:space="preserve">Willkommen</target></segment>
+    </unit>
+  </file>
+</xliff>
+```
+
+> You'll see nothing yet: the file is checked when it is taken back.
+
+### Take it back
+
+Take the translation back into a workspace of its own, where it waits for review. The file says which job it is for.
+
+```sh
+bunx crombolo translation import home-de.xlf
+```
+
+> You'll see `Home: 2 text(s), 2 taken`, and the job `in review in the workspace "Translation: Home, German (Germany)"`. Nothing on the site has changed yet.
+
+### Look it over
+
+See what the translation changes.
+
+```sh
+bunx crombolo workspace diff "Translation: Home, German (Germany)"
+```
+
+> You'll see the home page's `title` and its German name, `@name:de-DE`.
+
+### Merge and publish it
+
+Bring the translation into the site, and publish the German.
+
+```sh
+bunx crombolo translation merge /Home --to de-DE --yes
+bunx crombolo content publish /Home --culture de-DE
+```
+
+> You'll see `merged`, then `1 page(s) published in de-DE.`
+
+### Check it is up to date
+
+Ask again which languages are behind.
+
+```sh
+bunx crombolo translation status /Home
+```
+
+> You'll see `de-DE  up to date`. Change the English later, and German shows as behind, ready to send again.
+
+## Let visitors switch
+
+### Add a language switcher
+
+Change the page's view so each page links to itself in the other languages.
+
+```tsx components/content-types/contentPage.tsx
+import type { PageProps } from '@crombolo/crombolo'
+import type { contentPage } from './contentPage.type.ts'
+
+const NAMES: Record<string, string> = { 'en-US': 'English', 'fr-FR': 'Français', 'de-DE': 'Deutsch' }
+
+export default function ContentPage({ model, culture, urls }: PageProps<typeof contentPage>) {
+  const languages = urls.alternates(model).filter((version) => version.culture)
+  return (
+    <html lang={culture ?? 'en'}>
+      <body>
+        <nav aria-label="Languages">
+          {languages.map((version) => (
+            <a href={version.url} hreflang={version.culture} lang={version.culture}>
+              {NAMES[version.culture as string] ?? version.culture}
+            </a>
+          ))}
+        </nav>
+        <h1>{model.text('title')}</h1>
+      </body>
+    </html>
+  )
+}
+```
+
+> You'll see nothing yet: the view is checked when the site starts.
+
+> **Does your page show blocks or a form already?** Keep those lines, and add the `languages` line and the `<nav>`.
+
+### See it served
+
+Start the site again, with a new password to note.
+
+```sh
+bun start
+```
+
+> You'll see the home page in English at <http://localhost:8080/>, in French at <http://localhost:8080/fr/> and in German at <http://localhost:8080/de/>, each with links to the other two.
+
+### Where next
+
+[Content types](/docs/guides/schema-as-code/#languages-and-addresses) covers changing, ordering and removing languages, and making one the default.
+````
+
+### a-site-in-several-languages-in-the-back-office.md
+
+````markdown
+---
+title: A site in several languages in the back office
+summary: Add French and German, write one yourself, send the other to a translator, and let visitors switch.
+order: 11
+start: your-first-site
+feature: languages, sending-for-translation
+way: back-office
+pair: a-site-in-several-languages
+---
+
+You will add French and German to the site, each at its own address. You write the French yourself; the German goes to a translator as a file, and comes back for review before it is published. A switcher on each page links to the others.
+
+## Add the languages
+
+### Add French and German
+
+In the back office, open **Settings**, then **Languages**, and choose **Create** [check: the Languages list's button]. Choose *French (France)*, and under **Fall back language** choose *English (United States)*. Choose **Save**. Do the same for *German (Germany)*.
+
+> You'll see French and German beside English in the list.
+
+## Get the site ready
+
+### Let pages vary by language
+
+Which fields vary by language, each language's address, and the switcher on each page are code. Stop the site with Ctrl+C, and set them up for the new languages.
+
+```sh
+bunx crombolo types update contentPage --vary-by-culture
+bunx crombolo types property update contentPage title --vary-by-culture
+bunx crombolo domains set /Home --host /fr=fr-FR --host /de=de-DE
+```
+
+> You'll see `varies by language`, first for the page, then for its title, then `wrote    domains.ts`.
+
+### Add a language switcher
+
+Change the page's view so each page links to itself in the other languages.
+
+```tsx components/content-types/contentPage.tsx
+import type { PageProps } from '@crombolo/crombolo'
+import type { contentPage } from './contentPage.type.ts'
+
+const NAMES: Record<string, string> = { 'en-US': 'English', 'fr-FR': 'Français', 'de-DE': 'Deutsch' }
+
+export default function ContentPage({ model, culture, urls }: PageProps<typeof contentPage>) {
+  const languages = urls.alternates(model).filter((version) => version.culture)
+  return (
+    <html lang={culture ?? 'en'}>
+      <body>
+        <nav aria-label="Languages">
+          {languages.map((version) => (
+            <a href={version.url} hreflang={version.culture} lang={version.culture}>
+              {NAMES[version.culture as string] ?? version.culture}
+            </a>
+          ))}
+        </nav>
+        <h1>{model.text('title')}</h1>
+      </body>
+    </html>
+  )
+}
+```
+
+```sh
+bun start
+```
+
+> You'll see the site start, with a new password to note. Sign in to the back office with it.
+
+## Write the French yourself
+
+### Write the home page in French
+
+Open **Site**, then **Content**, then **Home**. Switch the page to French at the top [check: the language switch's words], name it *Accueil*, give it the title *Accueil*, and choose **Save and publish**, with French ticked.
+
+> You'll see the French page published. The English page is left as it was.
+
+## Send the German to a translator
+
+### Send the home page
+
+From the actions beside **Home**, choose **New translation job**. Under **Languages** tick German, and choose **Send**.
+
+> You'll see the job in **Translations**, waiting for its translation.
+
+### Write it out for the translator
+
+Open the job and choose **Download file**.
+
+> You'll see `translation.xlf` downloaded. Send that file to your translator.
+
+### Add the translation
+
+The translator adds the German after each English text, as a `<target>`. Do as they would: in the file [check: the downloaded file reads as `translation export` writes it], add `<target xml:space="preserve">Startseite</target>` after the name's `<source>`, and `<target xml:space="preserve">Willkommen</target>` after the title's.
+
+> You'll see nothing yet: the file is checked when it is taken back.
+
+### Take it back
+
+Open the job again, choose **Upload translation**, and pick the file.
+
+> You'll see the job *In review*, in a workspace of its own. Nothing on the site has changed yet.
+
+### Look it over and merge it
+
+Open the job's workspace from its state [check: *In review* opens it], look at what the translation changes, and choose **Merge into Main**.
+
+> You'll see the home page's German name and title merged into Main.
+
+### Publish the German
+
+Open **Home**, switch it to German, and choose **Save and publish**, with German ticked.
+
+> You'll see the German page published.
+
+## Let visitors switch
+
+### See it served
+
+Open the site in each language.
+
+> You'll see the home page in English at <http://localhost:8080/>, in French at <http://localhost:8080/fr/> and in German at <http://localhost:8080/de/>, each with links to the other two.
+
+### Where next
+
+[Content types](/docs/guides/schema-as-code/#languages-and-addresses) covers changing, ordering and removing languages, and making one the default.
+````
+
+### webhooks.md
+
+````markdown
+---
+title: Webhooks
+summary: Tell another service whenever a page is published.
+order: 9
+start: your-first-site
+feature: webhooks
+way: command-line
+pair: webhooks-in-the-back-office
+---
+
+A webhook calls an address of yours when something changes on the site.
+
+## Set it up
+
+### Stop the site
+
+Press Ctrl+C in the terminal running the site, so the next commands can change it.
+
+> You'll see the site stop, and the prompt return.
+
+### Send a webhook
+
+Tell another service whenever a page is published.
+
+```sh
+bunx crombolo webhooks new published --url https://example.test/hook --event content-published
+```
+
+> You'll see `added the webhook "published"`. `bunx crombolo webhooks events` lists the other events.
+
+### Where next
+
+Start the site again with `bun start`. [Users and groups](/docs/guides/users-and-groups/#webhooks) covers sending a secret with each call, and choosing which pages count.
+````
+
+### webhooks-in-the-back-office.md
+
+````markdown
+---
+title: Webhooks in the back office
+summary: Tell another service whenever a page is published.
+order: 9
+start: your-first-site
+feature: webhooks
+way: back-office
+pair: webhooks
+---
+
+A webhook calls an address of yours when something changes on the site.
+
+## Set it up
+
+### Send a webhook
+
+In the back office, open **Settings**, then **Webhooks**, and choose **Create webhook** [check: the list's button]. Under **URL** give `https://example.test/hook`, under **Events** choose **Content Published**, and choose **Save** [check: the editor's save button].
+
+> You'll see the webhook in the list, **Enabled**. Its **Deliveries** list each call it makes.
+
+### Where next
+
+[Users and groups](/docs/guides/users-and-groups/#webhooks) covers sending a secret with each call, and choosing which pages count.
+````
+
+### pages-and-blocks.md
+
+````markdown
+---
+title: Pages and blocks
+summary: Give a page a list of blocks editors can add to, and put a second page beneath the first.
+order: 2
+start: your-first-site
+feature: blocks
+way: command-line
+---
+
+Blocks are the pieces a page is built from. You will make one, let a page hold a list of them, and write the views that show it.
+
+## Set it up
+
+### Stop the site
+
+Press Ctrl+C in the terminal running the site, so the next commands can change it.
+
+> You'll see the site stop, and the prompt return.
+
+### Make a block
+
+Add a highlight block with a heading, as a piece that can go on any page.
+
+```sh
+bunx crombolo types new data-type shortText --editor textstring --max-chars 80
+bunx crombolo types new content-type highlight --element --name Highlight --no-view
+bunx crombolo types property add highlight heading --type shortText --name Heading
+```
+
+> You'll see each command say what it added: a data type, then the element type "Highlight", which gains "heading".
+
+### Put blocks on the page
+
+Give the page a list of blocks, and let pages sit beneath it.
+
+```sh
+bunx crombolo types new data-type pageBlocks --editor block-list --block highlight
+bunx crombolo types property add contentPage blocks --type pageBlocks --name Blocks
+bunx crombolo types update contentPage --allow-child contentPage
+```
+
+> You'll see `The content type "Page" gains "blocks"`, then that it allows page beneath it.
+
+## Show it
+
+### Make the views
+
+Write a view for the block.
+
+```sh
+bunx crombolo components new --block highlight
+```
+
+> You'll see `created components/content-types/highlight.tsx`.
+
+### Show the blocks
+
+Change the two views so the page shows its blocks, and the block its heading.
+
+```tsx components/content-types/contentPage.tsx
+import { Blocks, type PageProps } from '@crombolo/crombolo'
+import type { contentPage } from './contentPage.type.ts'
+
+export default function Page({ model }: PageProps<typeof contentPage>) {
+  return (
+    <html lang="en">
+      <body>
+        <h1>{model.text('title')}</h1>
+        <Blocks items={model.value('blocks')} />
+      </body>
+    </html>
+  )
+}
+```
+
+```tsx components/content-types/highlight.tsx
+import type { BlockProps } from '@crombolo/crombolo'
+import type { highlight } from './highlight.type.ts'
+
+export default function HighlightBlock({ content }: BlockProps<typeof highlight>) {
+  return <h2 class="highlight">{content.text('heading')}</h2>
+}
+```
+
+> You'll see nothing yet: the views are checked when the site starts.
+
+### Start the site
+
+Start the site again, with a new password to note.
+
+```sh
+bun start
+```
+
+> You'll see `Crombolo is running`. The home page at <http://localhost:8080/> has no blocks yet.
+
+## Fill it in
+
+### Add a block and a page
+
+In the back office, open **Home**. Under **Blocks**, choose **Add content** [check: or *Add Highlight*, with one block allowed], pick **Highlight**, write the heading *Sourdough, baked daily* and choose **Create** [check: the block's own button]. Choose **Save and publish**. Then open the actions beside **Home** in the tree, choose **Create**, then **Page**. Name it *Visit us*, give it the title *Visit us*, and choose **Save and publish**.
+
+> You'll see the home page at <http://localhost:8080/> with its highlight, and the new page at <http://localhost:8080/visit-us>. `bunx crombolo site show` lists everything the site holds.
+
+### Where next
+
+[Content types](/docs/guides/schema-as-code/) covers every kind of field, and [Content files](/docs/guides/content-files/) keeps pages as files in your repository.
 ````
