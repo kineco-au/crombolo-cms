@@ -32,6 +32,21 @@ export interface ScratchPlace {
   workspace: string
   /** Story 734: the back-office person posting, by their user key; none for a link's holder. */
   person?: string | null
+  /** Story 728: kept here in place of the table, while an action is tried. */
+  held?: HeldScratch
+}
+
+/** A scratch store held in memory, plain enough to write to a file (story 728). */
+export interface HeldScratch {
+  records: HeldScratchRecord[]
+}
+
+export interface HeldScratchRecord {
+  kind: ScratchKind
+  key: string
+  email: string | null
+  username: string | null
+  data: unknown
 }
 
 const lower = (text: string | null | undefined) => (text ? text.trim().toLowerCase() : null)
@@ -77,6 +92,26 @@ const COLUMNS = [
   'seen_at',
 ] as const
 
+/** The record a store held in memory has, as a row is read; undefined for none. */
+const heldRecord = <T>(
+  at: ScratchPlace,
+  held: HeldScratch,
+  matches: (record: HeldScratchRecord) => boolean,
+): ScratchRecord<T> | undefined => {
+  const found = held.records.find(matches)
+  if (!found) return undefined
+  const now = new Date()
+  return {
+    ...found,
+    visit: at.visit,
+    workspace: at.workspace,
+    person: null,
+    data: structuredClone(found.data) as T,
+    madeAt: now,
+    seenAt: now,
+  }
+}
+
 /** A visit's records in a workspace, of one kind or all, oldest first; none once it has lapsed. */
 export async function scratchRecords<T = unknown>(
   db: Db,
@@ -104,6 +139,8 @@ export async function scratchRecord<T = unknown>(
   key: string,
   now = Date.now(),
 ): Promise<ScratchRecord<T> | undefined> {
+  if (at.held)
+    return heldRecord<T>(at, at.held, (r) => r.kind === kind && r.key === key.toLowerCase())
   const row = await db.q
     .selectFrom('scratch_record')
     .select(COLUMNS)
@@ -124,6 +161,8 @@ export async function scratchMemberBy<T = unknown>(
   value: string,
   now = Date.now(),
 ): Promise<ScratchRecord<T> | undefined> {
+  if (at.held)
+    return heldRecord<T>(at, at.held, (r) => r.kind === 'member' && r[field] === lower(value))
   const row = await db.q
     .selectFrom('scratch_record')
     .select(COLUMNS)
@@ -199,6 +238,21 @@ export async function keepScratchRecord(
   },
   now = Date.now(),
 ): Promise<void> {
+  if (at.held) {
+    const key = record.key.toLowerCase()
+    const others = at.held.records.filter((r) => r.kind !== record.kind || r.key !== key)
+    at.held.records = [
+      ...others,
+      {
+        kind: record.kind,
+        key,
+        email: lower(record.email),
+        username: lower(record.username),
+        data: JSON.parse(JSON.stringify(record.data)),
+      },
+    ]
+    return
+  }
   const seen = DbDate.toDb(new Date(now))
   const values = {
     email: lower(record.email),

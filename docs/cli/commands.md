@@ -2570,13 +2570,39 @@ crombolo components gaps
 
 **Fails with:** `usage`, `internal`.
 
+### `crombolo components intercept`
+
+Try a server action as anywhere but the live site runs it, and see what was intercepted. Each run acts again.
+
+```
+crombolo components intercept <action> [--scratch <scratch>] [--member <member>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `action` | string | The action's id, account.register, then its form's fields as field=value. Required. |
+| `--scratch` | string | The file the scratch store is read from and written back to; made when missing. |
+| `--member` | string | Who is signed in: a member the store holds, or the site's, by e-mail or key. |
+
+**Output** (single, with `-o json`):
+
+- `action` (string)
+- `result` (object)
+- `intercepted` (array of object)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `io`.
+
 ### `crombolo components list`
 
 What is in components/, and which type declares each. Changes nothing.
 
 ```
-crombolo components list
+crombolo components list [--actions]
 ```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--actions` | boolean | Each server action: what uses it, and what it has intercepted off the live site. |
 
 **Output** (bounded, with `-o json`):
 
@@ -2585,6 +2611,9 @@ crombolo components list
 - `kind` (string)
 - `declaredBy` (array of string)
 - `actions` (array of string)
+- `usedBy` (array of string)
+- `intercepted` (array of string)
+- `rule` (string)
 
 **Fails with:** `usage`, `internal`.
 

@@ -1,7 +1,18 @@
 import { join, sep } from 'node:path'
-import { ACTIONS_DIR, actionModules, listComponents } from '@crombolo/server'
+import {
+  ACTIONS_DIR,
+  type ActionModule,
+  actionModules,
+  actionUseNamer,
+  type CromboloConfig,
+  interceptedWords,
+  listComponents,
+  NOTHING_WORDS,
+  RULE_WORDS,
+} from '@crombolo/server'
+import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { typeTemplates } from '../../support/components.ts'
+import { declaredTypes, typeTemplates } from '../../support/components.ts'
 import { here } from '../../support/describe.ts'
 import { siteConfig } from '../../support/site.ts'
 
@@ -15,6 +26,15 @@ interface Item {
 
 export default class ComponentsList extends BaseCommand {
   static override summary = 'what is in components/, and which type declares each'
+  static override examples = [
+    '<%= config.bin %> components list',
+    '<%= config.bin %> components list --actions',
+  ]
+  static override flags = {
+    actions: Flags.boolean({
+      summary: 'each server action: what uses it, and what it has intercepted off the live site',
+    }),
+  }
   static override access = 'none' as const
   static override spec = {
     effects: 'read_only',
@@ -27,12 +47,32 @@ export default class ComponentsList extends BaseCommand {
       { name: 'declaredBy', type: 'array', items: { type: 'string' } },
       // Story 645: an action module's actions by id, each an endpoint anyone can post to.
       { name: 'actions', type: 'array', items: { type: 'string' } },
+      {
+        name: 'usedBy',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'with --actions, one item an action: the page types and components using it',
+      },
+      {
+        name: 'intercepted',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'with --actions, what is intercepted off the live site; empty for nothing',
+      },
+      {
+        name: 'rule',
+        type: 'string',
+        nullable: true,
+        enum: ['default', 'own', null],
+        description: 'with --actions, whose rule says where; null with nothing intercepted',
+      },
     ],
   } as const
 
   async run() {
-    await this.parse(ComponentsList)
+    const { flags } = await this.parse(ComponentsList)
     const config = await siteConfig()
+    if (flags.actions) return { items: this.#actions(config) }
     const templates = typeTemplates(config)
     const actionsDir = join(config.componentsDir, ACTIONS_DIR)
     const found = listComponents(config.componentsDir).filter(
@@ -70,5 +110,49 @@ export default class ComponentsList extends BaseCommand {
       })
     }
     return { items }
+  }
+
+  /** Story 728: each action, as the back office's Actions lists them. */
+  #actions(config: CromboloConfig) {
+    const { modules } = actionModules(config.componentsDir)
+    const types = new Map(declaredTypes(config).map((type) => [type.alias, type]))
+    const named = actionUseNamer(config.componentsDir, types)
+    const usedBy = (action: ActionModule['actions'][number]) => [
+      ...new Map(action.usedBy.map((use) => [use.path, named(use).name])).values(),
+    ]
+    const items = modules.flatMap((module) =>
+      module.actions.map((action) => ({
+        alias: `${ACTIONS_DIR}/${module.path.replace(/\.(tsx|ts|jsx|js)$/, '')}`,
+        path: here(join(config.componentsDir, ACTIONS_DIR, ...module.path.split('/'))),
+        kind: 'action' as const,
+        declaredBy: [],
+        actions: [action.id],
+        usedBy: usedBy(action),
+        intercepted: interceptedWords(action.intercepted),
+        rule: action.intercepted.rule,
+      })),
+    )
+    if (items.length === 0) {
+      this.say(`Nothing in ${here(join(config.componentsDir, ACTIONS_DIR))}.`)
+      return items
+    }
+    const rows = [
+      ['ACTION', 'USED BY', 'INTERCEPTED', 'RULE'],
+      ...items.map((item) => [
+        item.actions.join(),
+        item.usedBy.join(', '),
+        item.intercepted.join(', ') || NOTHING_WORDS,
+        item.rule ? RULE_WORDS[item.rule] : '',
+      ]),
+    ]
+    const widths = [0, 1, 2].map((n) => Math.max(...rows.map((row) => row[n]?.length ?? 0)) + 3)
+    for (const row of rows)
+      this.say(
+        row
+          .map((cell, n) => cell.padEnd(widths[n] ?? 0))
+          .join('')
+          .trimEnd(),
+      )
+    return items
   }
 }

@@ -193,6 +193,7 @@ export const UNDOABLE_VERBS: ReadonlySet<string> = new Set([
   'urls',
   'address',
   'records',
+  'intercept',
 ])
 
 const FLAG_SKIPPED = new Set(['--profile', '--env', '--stdin', '--output', '--json'])
@@ -202,7 +203,12 @@ const FLAG_SKIPPED = new Set(['--profile', '--env', '--stdin', '--output', '--js
  * there: these flags are left out of a tool, and a command that reads or writes a
  * file by name (`FILE_ARGS`, or one of `FILE_COMMANDS`) is no tool at all.
  */
-export const REMOTE_DROPPED_FLAGS: ReadonlySet<string> = new Set(['--set-file', '--file', '--csv'])
+export const REMOTE_DROPPED_FLAGS: ReadonlySet<string> = new Set([
+  '--set-file',
+  '--file',
+  '--csv',
+  '--scratch',
+])
 export const FILE_ARGS: ReadonlySet<string> = new Set([
   'file',
   'dir',

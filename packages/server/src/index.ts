@@ -1,6 +1,12 @@
 export { ACTIONS_DIR } from '@crombolo/common'
-export { duplicateTemplates, templatesIn } from '@crombolo/render'
+export { duplicateTemplates, isInterceptableAction, templatesIn } from '@crombolo/render'
 export { createNodeLookup } from './access.ts'
+export {
+  type ActionInterception,
+  interceptedWords,
+  NOTHING_WORDS,
+  RULE_WORDS,
+} from './action-interceptions.ts'
 export {
   type ActionModule,
   actionModules,
@@ -8,6 +14,7 @@ export {
   actionScaffold,
 } from './action-modules.ts'
 export * from './actions.ts'
+export { actionUseNamer } from './actions-api.ts'
 export * from './actions-before.ts'
 export * from './adapters/audit.ts'
 export * from './adapters/blueprints.ts'
@@ -164,6 +171,14 @@ export {
   type StagedContent,
   type StagedImport,
 } from './import-staging.ts'
+export {
+  type Intercept,
+  type InterceptedRun,
+  type InterceptOptions,
+  NotTriedError,
+  type ScratchStore,
+  type TriedAction,
+} from './intercept.ts'
 export * from './islands.ts'
 export * from './job-wake.ts'
 export * from './jobs.ts'
@@ -294,6 +309,7 @@ export * from './site-public.ts'
 export * from './site-queries.ts'
 export * from './site-replace.ts'
 export * from './site-sections.ts'
+export { siteToTry } from './site-to-try.ts'
 export * from './site-trust.ts'
 export * from './status.ts'
 export * from './status-pages.ts'

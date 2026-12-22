@@ -222,7 +222,10 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
     )
 
   const principal = async () =>
-    deps.as ?? (deps.actAs ? apiUserPrincipal(db, deps.actAs, { used: true }) : undefined)
+    deps.as ??
+    (deps.actAs
+      ? apiUserPrincipal(db, deps.actAs, { used: !deps.scratch?.here(false)?.held })
+      : undefined)
 
   /**
    * Who a write is, inside a route, an action, a job or an event; a refusal elsewhere. A

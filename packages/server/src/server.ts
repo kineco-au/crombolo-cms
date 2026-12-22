@@ -210,6 +210,7 @@ import { actionScaffold } from './action-modules.ts'
 import {
   ACTION_FLASH_COOKIE,
   type ActionPlace,
+  type ActionRegistry,
   type ActionRun,
   actionRoutes,
   PLACE_FIELD,
@@ -490,6 +491,7 @@ import {
   type ImportToStage,
   importNote,
 } from './import-staging.ts'
+import { createIntercept, type Intercept } from './intercept.ts'
 import {
   answerIntercepted,
   INTERCEPTED_COOKIE,
@@ -746,6 +748,10 @@ export interface ServerHandle {
   workspaceProcesses: WorkspaceProcesses | undefined
   /** Story 682: hands open workspaces over as a change takes their owner's rights away. */
   workspaceHandover: WorkspaceHandover
+  /** The serving generation's actions, by id (story 644). */
+  actions(): ActionRegistry | undefined
+  /** Runs an action as anywhere but the live site would, storing and sending nothing (story 728). */
+  intercept: Intercept
   /**
    * A remote-protocol request as `principal`, in this process (story 386): how a
    * command run in a site's folder reaches its workspaces and changes, as it would a
@@ -8689,6 +8695,13 @@ export async function createServer(
     workspaceHandover,
     pluginApiRoutes,
     remoteRoutes: remote.routes,
+    actions: core.currentActions,
+    intercept: createIntercept({
+      db,
+      scratch,
+      siteFor: siteServicesFor,
+      membersElsewhere: core.membersSource !== undefined,
+    }),
     importStaging: {
       stager: (principal, asked) => stagerFor(principal, asked),
       stagedFrom: (bundleId) => importStaging.stagedFrom(bundleId),

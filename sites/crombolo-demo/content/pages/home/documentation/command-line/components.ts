@@ -17,9 +17,14 @@ export default page(contentPage, {
 <h2 id="components-gaps"><code>crombolo components gaps</code></h2>
 <p>The gaps marked in templates, with their reasons. Changes nothing.</p>
 <pre><code>crombolo components gaps</code></pre>
+<h2 id="components-intercept"><code>crombolo components intercept</code></h2>
+<p>Try a server action as anywhere but the live site runs it, and see what was intercepted. Each run acts again.</p>
+<pre><code>crombolo components intercept &lt;action&gt; [--scratch &lt;scratch&gt;] [--member &lt;member&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>action</code></td><td>The action's id, account.register, then its form's fields as field=value. Required.</td></tr><tr><td><code>--scratch</code></td><td>The file the scratch store is read from and written back to; made when missing.</td></tr><tr><td><code>--member</code></td><td>Who is signed in: a member the store holds, or the site's, by e-mail or key.</td></tr></tbody></table>
 <h2 id="components-list"><code>crombolo components list</code></h2>
 <p>What is in components/, and which type declares each. Changes nothing.</p>
-<pre><code>crombolo components list</code></pre>
+<pre><code>crombolo components list [--actions]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--actions</code></td><td>Each server action: what uses it, and what it has intercepted off the live site.</td></tr></tbody></table>
 <h2 id="components-new"><code>crombolo components new</code></h2>
 <p>Components/&lt;alias&gt;.tsx; the alias may carry folders. Each run acts again.</p>
 <pre><code>crombolo components new [&lt;alias&gt;] [--block &lt;block&gt;] [--folder] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
@@ -41,9 +46,14 @@ export default page(contentPage, {
 <h2 id="components-gaps"><code>crombolo components gaps</code></h2>
 <p>The gaps marked in templates, with their reasons. Changes nothing.</p>
 <pre><code>crombolo components gaps</code></pre>
+<h2 id="components-intercept"><code>crombolo components intercept</code></h2>
+<p>Try a server action as anywhere but the live site runs it, and see what was intercepted. Each run acts again.</p>
+<pre><code>crombolo components intercept &lt;action&gt; [--scratch &lt;scratch&gt;] [--member &lt;member&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>action</code></td><td>The action's id, account.register, then its form's fields as field=value. Required.</td></tr><tr><td><code>--scratch</code></td><td>The file the scratch store is read from and written back to; made when missing.</td></tr><tr><td><code>--member</code></td><td>Who is signed in: a member the store holds, or the site's, by e-mail or key.</td></tr></tbody></table>
 <h2 id="components-list"><code>crombolo components list</code></h2>
 <p>What is in components/, and which type declares each. Changes nothing.</p>
-<pre><code>crombolo components list</code></pre>
+<pre><code>crombolo components list [--actions]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--actions</code></td><td>Each server action: what uses it, and what it has intercepted off the live site.</td></tr></tbody></table>
 <h2 id="components-new"><code>crombolo components new</code></h2>
 <p>Components/&lt;alias&gt;.tsx; the alias may carry folders. Each run acts again.</p>
 <pre><code>crombolo components new [&lt;alias&gt;] [--block &lt;block&gt;] [--folder] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>

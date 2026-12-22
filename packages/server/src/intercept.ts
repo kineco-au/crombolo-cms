@@ -1,0 +1,178 @@
+/**
+ * Story 728: an action tried from a test or the command line, as Main's preview would run it:
+ * everything it wraps is intercepted, whatever its rule says, and whatever it writes through
+ * `site()`, wrapped or not, is kept in a store held in memory. docs/rendering.md, "Trying an
+ * action".
+ */
+import { type ActionContext, type InterceptedOperation, isOutcome } from '@crombolo/common'
+import { normaliseUuid } from '@crombolo/core'
+import { type Db, type HeldScratch, MemberRepository } from '@crombolo/data'
+import {
+  interceptionScope,
+  type RequestMember,
+  requestScope,
+  type SiteCommerce,
+  type SiteMembers,
+  type SiteServices,
+  triedScope,
+} from '@crombolo/render'
+import { requestCookies } from './middleware.ts'
+import type { Scratch } from './scratch.ts'
+import { withSiteWrites } from './site-content.ts'
+import type { ScratchMember } from './site-members.ts'
+
+/** What a tried action wrote through `site()`, plain enough to keep as JSON for the next step. */
+export type ScratchStore = HeldScratch
+
+export interface InterceptOptions {
+  /** The store of an earlier step, which this one reads and adds to; a new one without. */
+  scratch?: ScratchStore
+  /** Who is signed in, by key, e-mail or sign-in name: a member of the store's, or the site's. */
+  member?: string
+}
+
+export interface InterceptedRun<R = unknown> {
+  /** What the action answered, a `redirect()` or `notFound()` it threw included. */
+  result: R
+  /** What was intercepted, in order. */
+  intercepted: InterceptedOperation[]
+  scratch: ScratchStore
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: an action of any form, any context
+export type TriedAction = (formData: FormData, context: any) => unknown
+
+/** An action asked for what cannot be tried without storing or sending it. */
+export class NotTriedError extends Error {}
+
+export const CART_NOT_TRIED =
+  'It changes the cart, which only the shop can do: try it in a preview.'
+export const MEMBERS_NOT_TRIED =
+  "It changes a member, and this site's members are on another site: try it on a test site."
+
+export interface InterceptDeps {
+  db: Db
+  scratch: Pick<Scratch, 'against'>
+  siteFor(member: RequestMember | undefined): () => SiteServices
+  /** Whether another site holds the members, whose writes go there and not to a store. */
+  membersElsewhere: boolean
+}
+
+/** Runs an action as it is tried: nothing it wraps, or writes through `site()`, is real. */
+export function createIntercept(deps: InterceptDeps) {
+  const memberNamed = async (
+    named: string,
+    store: ScratchStore,
+  ): Promise<RequestMember | undefined> => {
+    const asked = named.trim().toLowerCase()
+    const held = store.records.find(
+      (r) => r.kind === 'member' && [r.key, r.email, r.username].includes(asked),
+    )
+    if (held) {
+      const { deleted, name, username, email, groups } = held.data as ScratchMember
+      return deleted ? undefined : { key: held.key, name, username, email, roles: groups }
+    }
+    const members = new MemberRepository(deps.db)
+    const found =
+      (/^[0-9a-f-]{36}$/.test(asked) ? await members.byKey(normaliseUuid(asked)) : undefined) ??
+      (await members.byEmail(asked)) ??
+      (await members.byUsername(named.trim()))
+    return (
+      found && {
+        key: found.key,
+        name: found.name,
+        username: found.username,
+        email: found.email,
+        roles: found.roles,
+      }
+    )
+  }
+
+  return async function intercept(
+    name: string,
+    action: TriedAction,
+    form: FormData,
+    options: InterceptOptions = {},
+  ): Promise<InterceptedRun> {
+    const scratch: ScratchStore = options.scratch ?? { records: [] }
+    const member = options.member ? await memberNamed(options.member, scratch) : undefined
+    if (options.member && !member)
+      throw new NotTriedError(`There is no member "${options.member}".`)
+    let refused: NotTriedError | undefined
+    const refuse = (why: string) => async (): Promise<never> => {
+      refused = new NotTriedError(why)
+      throw refused
+    }
+    const real = deps.siteFor(member)()
+    const site = triedServices(real, refuse, deps.membersElsewhere)
+    const request = new Request('http://localhost/')
+    const context: ActionContext<SiteServices, RequestMember> = {
+      url: new URL(request.url),
+      cookies: requestCookies(request),
+      setCookie: () => {},
+      site: () => site,
+      member: async () => member,
+      signal: new AbortController().signal,
+      preview: true,
+      workspace: undefined,
+    }
+    const intercepted: InterceptedOperation[] = []
+    const run = () =>
+      interceptionScope(
+        { place: { preview: true, workspace: undefined }, intercepted, always: true },
+        () =>
+          requestScope(
+            { headers: request.headers, host: 'localhost' },
+            () => site,
+            () =>
+              withSiteWrites({ via: `action ${name}`, source: 'request' }, () =>
+                triedScope(async () => action(form, context)),
+              ),
+          ),
+      )
+    let result: unknown
+    try {
+      result = await deps.scratch.against(scratch, run)
+    } catch (error) {
+      // `redirect()` and `notFound()` throw their outcome, as in a post.
+      if (!refused && !isOutcome(error)) throw error
+      result = error
+    }
+    if (refused) throw refused
+    return { result, intercepted, scratch }
+  }
+}
+
+export type Intercept = ReturnType<typeof createIntercept>
+
+/** The site's services with what no store can hold refused: the shop's carts, members elsewhere. */
+function triedServices(
+  real: SiteServices,
+  refuse: (why: string) => () => Promise<never>,
+  membersElsewhere: boolean,
+): SiteServices {
+  const instead = <T extends object>(of: T, names: readonly (keyof T)[], why: string): T =>
+    new Proxy(of, {
+      get: (target, name) =>
+        names.includes(name as keyof T) ? refuse(why) : Reflect.get(target, name),
+    })
+  const { carts } = real.commerce
+  return {
+    ...real,
+    commerce: carts
+      ? new Proxy(real.commerce, {
+          get: (target, name: keyof SiteCommerce) =>
+            name === 'carts'
+              ? instead(carts, ['create', 'add', 'update', 'remove', 'discount'], CART_NOT_TRIED)
+              : Reflect.get(target, name),
+        })
+      : real.commerce,
+    members: membersElsewhere
+      ? instead<SiteMembers>(
+          real.members,
+          ['update', 'addToGroups', 'removeFromGroups', 'delete'],
+          MEMBERS_NOT_TRIED,
+        )
+      : real.members,
+  }
+}

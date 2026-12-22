@@ -14,6 +14,7 @@ import { isActionName, templatesIn } from '@crombolo/render'
 import {
   ACTION_NAME_SAID,
   type ActionModule,
+  type ActionUsedBy,
   actionFoldersOf,
   actionModules,
   actionModulesOf,
@@ -60,6 +61,21 @@ export interface ActionUseShown {
   typeKey?: string
 }
 
+/** Names each use of an action: a type's template by the type, by its alias, else the file. */
+export function actionUseNamer(
+  componentsDir: string,
+  types: ReadonlyMap<string, { name: string; key?: string }>,
+): (use: ActionUsedBy) => ActionUseShown {
+  const byPath = new Map<string, string>()
+  for (const [alias, path] of templatesIn(componentsDir, 'type')) byPath.set(`${path}.tsx`, alias)
+  return (use) => {
+    const type = types.get(byPath.get(use.path) ?? '')
+    if (type) return { ...use, name: type.name, kind: 'template', typeKey: type.key }
+    const file = use.path.split('/').pop() as string
+    return { ...use, name: file.replace(/\.(tsx|ts|jsx|js)$/, ''), kind: 'component' }
+  }
+}
+
 export async function readActions(options: {
   db: Db
   componentsDir: string
@@ -71,18 +87,10 @@ export async function readActions(options: {
   const { modules, folders } = options.workspaceFiles
     ? workspaceModules(options.workspaceFiles)
     : actionModules(options.componentsDir)
-  const byPath = new Map<string, string>()
-  for (const [alias, path] of templatesIn(options.componentsDir, 'type'))
-    byPath.set(`${path}.tsx`, alias)
-  const types = new Map(
-    (await new ContentTypeRepository(options.db).all()).map((type) => [type.alias, type]),
+  const named = actionUseNamer(
+    options.componentsDir,
+    new Map((await new ContentTypeRepository(options.db).all()).map((type) => [type.alias, type])),
   )
-  const named = (use: { path: string; shown: string }): ActionUseShown => {
-    const type = types.get(byPath.get(use.path) ?? '')
-    if (type) return { ...use, name: type.name, kind: 'template', typeKey: type.key }
-    const file = use.path.split('/').pop() as string
-    return { ...use, name: file.replace(/\.(tsx|ts|jsx|js)$/, ''), kind: 'component' }
-  }
   return {
     modules: modules.map((module) => ({
       ...module,

@@ -127,6 +127,7 @@ interface Listed {
       id: string
       name: string
       usedBy: Array<{ path: string; name: string; kind: string; typeKey?: string; shown: string }>
+      intercepted?: { whole: boolean; operations: unknown[]; rule: string | null }
     }>
   }>
   folders: string[]
@@ -251,10 +252,16 @@ describe('the back office’s words for actions', () => {
   test('the tree: folders first, then modules, one level at a time', () => {
     expect(actionsUnder(listed, '')).toEqual([
       { kind: 'folder', path: 'shop', name: 'shop' },
-      { kind: 'module', path: 'cart.ts', name: 'cart.ts', count: 1 },
+      { kind: 'module', path: 'cart.ts', name: 'cart.ts', count: 1, intercepts: false },
     ])
     expect(actionsUnder(listed, 'shop')).toEqual([
-      { kind: 'module', path: 'shop/newsletter.ts', name: 'newsletter.ts', count: 0 },
+      {
+        kind: 'module',
+        path: 'shop/newsletter.ts',
+        name: 'newsletter.ts',
+        count: 0,
+        intercepts: false,
+      },
     ])
     expect(openedFor('/crombolo/section/content/structure', '')).toEqual([])
     expect(
@@ -590,6 +597,7 @@ describe('actions in Components (story 645)', () => {
         usedBy: [
           { path: 'parts/add-button.tsx', shown: 'addOne', name: 'add-button', kind: 'component' },
         ],
+        intercepted: { whole: false, operations: [], rule: null },
       },
       {
         id: 'cart.remove',
@@ -603,6 +611,7 @@ describe('actions in Components (story 645)', () => {
             typeKey,
           },
         ],
+        intercepted: { whole: false, operations: [], rule: null },
       },
     ])
     expect(listed.modules[1]?.actions.map((a) => a.id)).toEqual(['shop/newsletter.join'])

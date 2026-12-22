@@ -88,7 +88,7 @@
         "description": "the published cache on every node"
       },
       "components": {
-        "description": "the components in components/: check, list, new"
+        "description": "the components in components/: check, list, new, intercept"
       },
       "content": {
         "description": "pages and Library elements: make them, change their values and blocks, move and publish them"

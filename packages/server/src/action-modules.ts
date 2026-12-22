@@ -9,6 +9,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, posix, relative, sep } from 'node:path'
 import { ACTIONS_DIR } from '@crombolo/common'
 import { isActionName } from '@crombolo/render'
+import { type ActionInterception, interceptionReader } from './action-interceptions.ts'
 import { foldersIn } from './definition-folders.ts'
 
 const MODULE = /\.(ts|tsx|js|jsx)$/
@@ -193,6 +194,14 @@ export interface ActionUsedBy {
   shown: string
 }
 
+/** An action as its code says: its id, where it is used and what it has intercepted (story 728). */
+export interface ListedAction {
+  id: string
+  name: string
+  usedBy: ActionUsedBy[]
+  intercepted: ActionInterception
+}
+
 /** One action module, as the back office and `crombolo components list` show it. */
 export interface ActionModule {
   /** Its path under `components/actions/`: `cart.ts`, `shop/cart.ts`. */
@@ -200,13 +209,12 @@ export interface ActionModule {
   /** Its folder there, `''` at the top. */
   folder: string
   name: string
-  /** Each action it exports, with its id and where it is used. */
-  actions: Array<{ id: string; name: string; usedBy: ActionUsedBy[] }>
+  actions: ListedAction[]
 }
 
 /**
  * The site's action modules, read from the files under `components/actions/`, each action
- * with the templates and components that import it.
+ * with the templates and components that import it and what it has intercepted.
  */
 export function actionModules(componentsDir: string): {
   modules: ActionModule[]
@@ -232,6 +240,7 @@ const isModuleFile = (path: string) => MODULE.test(path) && !path.endsWith('.d.t
 export function actionModulesOf(files: ReadonlyMap<string, string>): ActionModule[] {
   const uses = new Map<string, ActionUsedBy[]>()
   const under = `${ACTIONS_DIR}/`
+  const interceptedIn = interceptionReader(files)
   for (const [path, source] of files) {
     if (path.startsWith(under) || !isModuleFile(path)) continue
     for (const use of actionUses(source, path)) {
@@ -257,6 +266,7 @@ export function actionModulesOf(files: ReadonlyMap<string, string>): ActionModul
           id: `${key}.${name}`,
           name,
           usedBy: uses.get(`${key}.${name}`) ?? [],
+          intercepted: interceptedIn(`${under}${path}`, name),
         })),
       }
     })

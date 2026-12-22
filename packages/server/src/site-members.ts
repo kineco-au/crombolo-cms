@@ -511,7 +511,9 @@ export function createSiteMembers(deps: SiteMembersDeps) {
         const who = await caller()
         if (who instanceof Outcome) return who
         if (who.kind !== 'member') return Outcome.forbidden('No member is signed in.')
-        const member = await members.byKey(who.key)
+        const held = await heldAt(scratching()?.here(false), who.key)
+        if (held && !held.deleted) return ok(await shownHeld(who, normaliseUuid(who.key), held))
+        const member = held ? undefined : await members.byKey(who.key)
         return member ? ok(await shown(who, member)) : Outcome.forbidden('No member is signed in.')
       },
 

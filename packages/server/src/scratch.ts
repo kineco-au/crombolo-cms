@@ -11,6 +11,7 @@ import {
   clearScratchVisit,
   clearScratchWorkspace,
   type Db,
+  type HeldScratch,
   holdsScratch,
   type ScratchPlace,
   sweepScratchRecords,
@@ -37,6 +38,8 @@ interface VisitScope {
   person: string | null
   /** A visit this request started, for the cookie its answer sets. */
   started?: string
+  /** Story 728: the store an action is tried against, in place of a visit's. */
+  held?: HeldScratch
 }
 
 const visits = new AsyncLocalStorage<VisitScope>()
@@ -71,6 +74,8 @@ export interface Scratch {
     run: () => Promise<Response>,
     person?: string | null,
   ): Promise<Response>
+  /** Story 728: runs an action being tried against a store held in memory, for no visit. */
+  against<T>(held: HeldScratch, run: () => T): T
   /** Where a scratch write goes now; with `start`, a visit is started when there is none. */
   here(start: boolean): ScratchPlace | undefined
   /** The visit a request names, its store's hour moved on; undefined when it names none. */
@@ -114,9 +119,13 @@ export function createScratch(options: { db: Db; secret: string; secure: boolean
       })
     },
 
+    against: (held, run) =>
+      visits.run({ visit: undefined, workspace: '', person: null, held }, run),
+
     here(start) {
       const scope = visits.getStore()
       if (!scope) return undefined
+      if (scope.held) return { visit: '', workspace: '', held: scope.held }
       const visit = scope.visit ?? scope.started
       const person = scope.person
       if (visit) return { visit, workspace: scope.workspace, person }

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { DeliveryApiOptions } from '@crombolo/api-delivery'
@@ -1307,6 +1308,15 @@ function installsElsewhereFromEnv(): Pick<CromboloConfig, 'installsElsewhere'> {
   if (!message) return {}
   const url = setting('CROMBOLO_INSTALLS_ELSEWHERE_URL')
   return { installsElsewhere: { message, ...(url ? { url } : {}) } }
+}
+
+/** The config of the site in `dir`: its `crombolo.config.ts`, then environment, then defaults. */
+export async function loadSiteConfig(dir: string): Promise<CromboloConfig> {
+  const file = join(dir, 'crombolo.config.ts')
+  const overrides = existsSync(file)
+    ? ((await import(file)).default as Partial<CromboloConfig>)
+    : {}
+  return loadConfig(overrides, dir)
 }
 
 /** Builds the effective config: explicit values, then environment, then defaults. */

@@ -42,6 +42,7 @@
     "./navigation": "./src/navigation.ts",
     "./headers": "./src/headers.ts",
     "./server": "./src/server.ts",
+    "./testing": "./src/testing.ts",
     "./middleware": "./src/middleware.ts",
     "./routes": "./src/routes.ts",
     "./islands-react": "./src/islands-react.ts",

@@ -3202,6 +3202,50 @@
       "errors": ["usage", "internal"]
     },
     {
+      "name": "components intercept",
+      "description": "try a server action as anywhere but the live site runs it, and see what was intercepted",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "action",
+          "type": "string"
+        },
+        {
+          "name": "result",
+          "type": "object",
+          "description": "what it answered: ok, with value or redirect; or status, message, errors"
+        },
+        {
+          "name": "intercepted",
+          "type": "array",
+          "description": "each operation intercepted, in order: does, and shows where it gives one",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "description": "the action's id, account.register, then its form's fields as field=value"
+        },
+        {
+          "name": "--scratch",
+          "type": "string",
+          "description": "the file the scratch store is read from and written back to; made when missing"
+        },
+        {
+          "name": "--member",
+          "type": "string",
+          "description": "who is signed in: a member the store holds, or the site's, by e-mail or key"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "io"]
+    },
+    {
       "name": "components list",
       "description": "what is in components/, and which type declares each",
       "effects": "read_only",
@@ -3233,6 +3277,36 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "usedBy",
+          "type": "array",
+          "description": "with --actions, one item an action: the page types and components using it",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "intercepted",
+          "type": "array",
+          "description": "with --actions, what is intercepted off the live site; empty for nothing",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "rule",
+          "type": "string",
+          "nullable": true,
+          "enum": ["default", "own", null],
+          "description": "with --actions, whose rule says where; null with nothing intercepted"
+        }
+      ],
+      "args": [
+        {
+          "name": "--actions",
+          "type": "boolean",
+          "description": "each server action: what uses it, and what it has intercepted off the live site"
         }
       ],
       "errors": ["usage", "internal"]

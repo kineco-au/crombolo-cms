@@ -796,6 +796,10 @@
     ],
     "deprecated": []
   },
+  "@crombolo/crombolo/testing": {
+    "names": ["intercept", "type InterceptedRun", "type InterceptOptions", "type ScratchStore"],
+    "deprecated": []
+  },
   "@crombolo/crombolo/middleware": {
     "names": [
       "type CookieOptions",

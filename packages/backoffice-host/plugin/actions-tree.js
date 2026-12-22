@@ -37,6 +37,18 @@ const RELOADS = ['crombolo:definitions-changed', ACTIONS_CHANGED, WORKSPACE_CHOS
 /** How the workspace's marks name a module or folder: by its path in the components' files. */
 const markedAs = (path) => (path ? `/actions/${path}` : '/actions')
 
+/** Story 728: a module that has something intercepted. */
+const INTERCEPTS = html`<svg
+  slot="badge"
+  class="intercepts"
+  role="img"
+  aria-label="Intercepted off the live site"
+  viewBox="0 0 24 24"
+>
+  <circle cx="12" cy="12" r="9"></circle>
+  <path d="M10 9v6M14 9v6"></path>
+</svg>`
+
 const url = (path) => {
   const at = new URL(path, document.baseURI)
   return at.pathname + at.search
@@ -262,6 +274,7 @@ export default class CromboloActionsTreeElement extends UmbLitElement {
           <umb-icon slot="icon" name="icon-flash"></umb-icon>
           <span slot="label">${entry.name}</span>
           <crombolo-item-marks slot="label" .unique=${markedAs(entry.path)}></crombolo-item-marks>
+          ${entry.intercepts ? INTERCEPTS : nothing}
           ${this.#menu('module', entry.path, entry.name)}
         </uui-menu-item>`
       },
@@ -305,6 +318,14 @@ export default class CromboloActionsTreeElement extends UmbLitElement {
     .count {
       color: var(--uui-color-text-alt);
       font-size: var(--uui-type-small-size);
+    }
+    .intercepts {
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: var(--uui-color-text-alt);
+      stroke-width: 2;
+      stroke-linecap: round;
     }
     .ask {
       display: flex;

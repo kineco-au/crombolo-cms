@@ -52,6 +52,8 @@ export interface InterceptionScope {
   siteRule?(): Promise<boolean>
   /** Told of a rule that threw or answered something other than true or false. */
   ruleFailed?(whose: string, what: string): void
+  /** Everything wrapped is intercepted, and no rule is asked: an action being tried (story 728). */
+  always?: true
 }
 
 /** Kept on `globalThis`, so a site's copy of this module and the server's share one store. */
@@ -83,8 +85,13 @@ export function interceptedSoFar(): readonly InterceptedOperation[] {
 /**
  * Adds what was intercepted elsewhere for this request, such as a workspace's process. On the
  * live site it is only told, never listed: the visitor is answered as if it had been performed.
+ * A write a tried action does not wrap is not listed, since a preview would make it.
  */
 export function recordIntercepted(operation: InterceptedOperation): void {
+  if (scratch.getStore() !== 'unlisted') list(operation)
+}
+
+function list(operation: InterceptedOperation): void {
   const scope = store.getStore()
   if (!scope) return
   if (!isLivePlace(scope.place)) scope.intercepted.push(operation)
@@ -230,6 +237,7 @@ async function intercepts(
   scope: InterceptionScope,
   own: { rule: unknown; whose: string } | undefined,
 ): Promise<boolean> {
+  if (scope.always) return true
   if (own) return interceptsAt(scope, own.rule, own.whose)
   const ofAction = actionRule.getStore()
   if (ofAction) return interceptsAt(scope, ofAction, 'given to its action')
@@ -273,21 +281,31 @@ type OptionsFor<R> = [R] extends [void]
 /**
  * Kept on `globalThis` too: set while a wrapped action runs where it is intercepted, `ruled`
  * by its rule, which may be on the live site, or `true` for a call a workspace's process made.
+ * `unlisted` is an action being tried, wrapped or not (story 728).
  */
 const SCRATCH_KEY = Symbol.for('crombolo.scratch-scope')
-if (!shared[SCRATCH_KEY]) shared[SCRATCH_KEY] = new AsyncLocalStorage<true | 'ruled'>()
-const scratch = shared[SCRATCH_KEY] as AsyncLocalStorage<true | 'ruled'>
+type ScratchMark = true | 'ruled' | 'unlisted'
+if (!shared[SCRATCH_KEY]) shared[SCRATCH_KEY] = new AsyncLocalStorage<ScratchMark>()
+const scratch = shared[SCRATCH_KEY] as AsyncLocalStorage<ScratchMark>
 
 /** Whether the code running now is a wrapped action where it is intercepted, whose writes are scratch. */
 export function inScratch(): boolean {
   const marked = scratch.getStore()
-  if (marked === 'ruled') return store.getStore() !== undefined
+  if (marked === 'ruled' || marked === 'unlisted') return store.getStore() !== undefined
   return marked === true && !isLivePlace(store.getStore()?.place ?? LIVE_PLACE)
 }
 
 /** Runs code as a wrapped action's: a call a workspace's process made from inside one. */
 export function scratchScope<T>(run: () => T): T {
   return scratch.run(true, run)
+}
+
+/**
+ * Runs an action being tried (story 728): whatever it writes through `site()` is scratch, and
+ * what it does not wrap is not listed as intercepted.
+ */
+export function triedScope<T>(run: () => T): T {
+  return scratch.run('unlisted', run)
 }
 
 /** Marks an action wrapped whole, for the tools that list them. */
@@ -382,7 +400,7 @@ async function operation<T>(
       : undefined
   if (!(await intercepts(scope, own))) return await run()
   const shows = showsText(options?.shows)
-  recordIntercepted({ does, ...(shows !== undefined ? { shows } : {}) })
+  list({ does, ...(shows !== undefined ? { shows } : {}) })
   const stand = options?.whenIntercepted
   return (
     stand ? await stand({ preview: place.preview, workspace: place.workspace }) : undefined

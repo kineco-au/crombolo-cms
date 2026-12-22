@@ -102,6 +102,49 @@ export const componentHref = (path) =>
 export const usedByHref = (use) =>
   use.kind === 'template' && use.typeKey ? templateHref(use.typeKey) : componentHref(use.path)
 
+/** What uses an action, each file once. */
+export const usersOf = (action) => [
+  ...new Map((action.usedBy ?? []).map((use) => [use.path, use])).values(),
+]
+
+/** Where a file under `components/` opens: an action module's screen, or the code editor. */
+export const codeHref = (path) =>
+  path.startsWith('actions/')
+    ? actionModuleHref(path.slice('actions/'.length))
+    : componentHref(path)
+
+/**
+ * Story 728: what an action has intercepted off the live site, in order: its own writes when it
+ * is wrapped whole, then each operation, with the file it is wrapped in. Empty for nothing.
+ * `ours` is said in Crombolo's words, not the code's.
+ *
+ * @returns {Array<{ says: string, path?: string, ours?: true }>}
+ */
+export function interceptedOf(action) {
+  const { whole, operations = [] } = action.intercepted ?? {}
+  return [
+    ...(whole ? [{ says: 'Site and cart', ours: true }] : []),
+    ...operations.map(({ does, path }) =>
+      does === null ? { says: 'An operation', path, ours: true } : { says: does, path },
+    ),
+  ]
+}
+
+/** Whether a module has something intercepted, as the tree marks it. */
+export const interceptsAny = (module) =>
+  module.actions.some((action) => interceptedOf(action).length > 0)
+
+const RULES = { default: 'Default', own: 'Its own' }
+
+/** An action's rule for where it is intercepted, and its file when its own; none for nothing. */
+export const ruleOf = (action) => {
+  const { rule, rulePath } = action.intercepted ?? {}
+  return rule ? { says: RULES[rule], path: rulePath } : undefined
+}
+
+/** Words as they read within a line. */
+export const midLine = (words) => `${words.slice(0, 1).toLowerCase()}${words.slice(1)}`
+
 /** The folders and modules one level under `folder` (`''` the top), folders first. */
 export function actionsUnder(list, folder = '') {
   const folders = (list?.folders ?? []).filter(
@@ -115,6 +158,7 @@ export function actionsUnder(list, folder = '') {
       path: m.path,
       name: m.name,
       count: m.actions.length,
+      intercepts: interceptsAny(m),
     })),
   ]
 }

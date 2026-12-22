@@ -3,7 +3,7 @@
  * and where each is used, saved where the tab is: Main, or the workspace's copy (story 722),
  * with the top of the screen any other file's has there ("Changed in Main"). Where code is
  * locked it opens read-only and says why. A new one (story 713) starts with an action in it,
- * and is made when it is saved.
+ * and is made when it is saved. Story 728: what each action has intercepted, and by whose rule.
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
@@ -20,10 +20,15 @@ import {
   actionModuleHref,
   actionsCount,
   actionsReadOnlyWords,
+  codeHref,
+  interceptedOf,
+  midLine,
   moduleFileName,
   movedPath,
   openedAt,
+  ruleOf,
   usedByHref,
+  usersOf,
 } from './actions-model.js'
 import { actionButtons } from './dialog-actions.js'
 import './screen-banner.js'
@@ -170,6 +175,33 @@ export default class CromboloActionModuleElement extends UmbLitElement {
     </uui-form-layout-item>`
   }
 
+  /** Words, linked to the file they are about when that is another than this one. */
+  #from({ says, path }) {
+    return path && path !== `actions/${this._path}`
+      ? html`<a href=${url(codeHref(path))}>${says}</a>`
+      : says
+  }
+
+  #intercepted(action) {
+    const found = interceptedOf(action)
+    const rule = ruleOf(action)
+    return html`<span class="used"
+        >Intercepted:
+        ${
+          found.length === 0
+            ? 'nothing'
+            : found.map(
+                (one, n) =>
+                  html`${n > 0 ? ', ' : ''}${this.#from(one.ours ? { ...one, says: midLine(one.says) } : one)}`,
+              )
+        }</span
+      >${
+        rule
+          ? html`<span class="used">Rule: ${this.#from({ ...rule, says: midLine(rule.says) })}</span>`
+          : nothing
+      }`
+  }
+
   #actions() {
     const actions = this._module?.actions ?? []
     return html`<aside aria-labelledby="actions-heading">
@@ -182,13 +214,14 @@ export default class CromboloActionModuleElement extends UmbLitElement {
               action.usedBy.length > 0
                 ? html`<span class="used"
                     >Used by
-                    ${action.usedBy.map(
+                    ${usersOf(action).map(
                       (use, n) =>
                         html`${n > 0 ? ', ' : ''}<a href=${url(usedByHref(use))}>${use.name}</a>`,
                     )}</span
                   >`
                 : nothing
             }
+            ${this.#intercepted(action)}
           </li>`,
         )}
       </ul>
@@ -289,28 +322,37 @@ export default class CromboloActionModuleElement extends UmbLitElement {
     }
     aside {
       grid-area: aside;
-      padding: var(--uui-size-space-4);
+      overflow: hidden;
       border: 1px solid var(--uui-color-border);
       border-radius: var(--uui-border-radius);
       background: var(--uui-color-surface);
       align-self: flex-start;
     }
     aside h2 {
-      margin: 0 0 var(--uui-size-space-3);
+      margin: 0;
+      padding: var(--uui-size-space-3) var(--uui-size-space-4);
+      background: var(--uui-box-header-background, var(--uui-color-surface));
+      color: var(--uui-box-header-color, var(--uui-color-text));
       font-size: var(--uui-type-default-size);
     }
     aside ul {
       list-style: none;
       margin: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: var(--uui-size-space-3);
+      padding: 0 var(--uui-size-space-4) var(--uui-size-space-2);
     }
     aside li {
       display: flex;
       flex-direction: column;
       gap: var(--uui-size-space-1);
+      padding: var(--uui-size-space-3) 0;
+      border-bottom: 1px solid var(--uui-color-border);
+    }
+    aside li:last-child {
+      border-bottom: 0;
+    }
+    aside code {
+      font-weight: 700;
+      overflow-wrap: anywhere;
     }
     .used {
       color: var(--uui-color-text-alt);

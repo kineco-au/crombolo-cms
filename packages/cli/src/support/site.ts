@@ -1,20 +1,14 @@
 /** The site the CLI runs in: the current directory and its `crombolo.config.ts`. */
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { type CromboloConfig, loadConfig } from '@crombolo/server'
+import { type CromboloConfig, loadSiteConfig } from '@crombolo/server'
 
 export const cwd = (): string => process.cwd()
 
 export const siteConfig = (): Promise<CromboloConfig> => siteConfigAt(cwd())
 
 /** The config of the site in `dir`, as a command run there reads it. */
-export async function siteConfigAt(dir: string): Promise<CromboloConfig> {
-  const file = join(dir, 'crombolo.config.ts')
-  const overrides = existsSync(file)
-    ? ((await import(file)).default as Partial<CromboloConfig>)
-    : {}
-  return loadConfig(overrides, dir)
-}
+export const siteConfigAt = (dir: string): Promise<CromboloConfig> => loadSiteConfig(dir)
 
 export const hasSite = (): boolean => existsSync(join(cwd(), 'crombolo.config.ts'))
 
