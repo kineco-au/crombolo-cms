@@ -19,33 +19,50 @@ The entries store stays (`form_entry`, `form_entry_value`, [`forms.md`](../../fo
 form's key (story `751`), so entries already held stay where they are. Entries are never stored as
 content.
 
-The Inbox's *Form entries* (story `542`) is drawn from the type: the list's columns from its
-properties, an entry opened read only with the type's labels and editors, sensitive answers held
-back from anyone without the permission, approve, reject, reopen, delete and export as today. The
+The Inbox's *Form entries* (stories `542`, `632`) is one narrow list of everything, an entry a line
+of its answers, with the one chosen open beside it. An open entry names each answer by its field's
+alias today; from here on by the type's own words. Sensitive answers are held back from anyone
+without the permission, and approve, reject, reopen, delete and export are as today. The
 live site's entries stay on the live side (stories `545`, `547`, `548`).
 
-Off the live site, an entry accepted inside a wrapped action is a temporary record of the visit, of
-a new kind, *Entries* (stories `726`, `734`).
+Off the live site, an entry is a temporary record of the visit (story `742`), of a new kind, *Entries* (stories `726`, `734`).
 
 ## Decisions
 
-Open, each to be asked on its own when this story is planned:
+Taken 2026-12-22, the first two asked on their own:
 
-1. **The commands' name:** `crombolo entries …` (proposed), with `crombolo forms entries …` kept
-   as a deprecated name for a release; or the old name kept.
-2. **The table's names:** `form_entry.form_key` left as it is, holding a type's key (proposed);
-   or renamed by a migration.
-3. **Entries of a type since deleted:** listed under its last name with what was stored, as
-   orphaned entries are today (proposed).
-4. **The permissions:** today's Form entries and See sensitive answers kept as they are
-   (proposed).
-5. **Screens and words:** the list and an entry drawn from a type, and the *Entries* kind on the
-   Temporary records tab. Needs a design board, approved in planning.
+1. **A table once one form is chosen.** Its columns are the form's first four short answers, in its
+   own order, then State and Received, newest first. Long answers, files and sensitive answers are
+   never columns. A row opens the whole entry, with *Back to the list* keeping the filters and the
+   page. With all forms, and everywhere else, the Inbox is the list it is today.
+2. **A form over a type editors also use leaves an entry, under a name of its own:**
+   `<Form type={member} name="Trade sign-up" fields={[…]} />`, and `{ fields, name }` for
+   `site().entries.store` (story `743`). The Inbox lists, filters and exports it by that name, apart
+   from another form over the same type. Without a name it is refused at the render and by
+   `crombolo types check`. Such a form has no approval, cap or minimum time, which are a form's own
+   type's. Deleting a member does not delete the entry their sign-up left, and the docs say so.
+
+Settled from the code, told to the maintainer:
+
+3. **The commands** are `crombolo entries …`; `crombolo forms entries …` still works, deprecated, for
+   a release.
+4. **The tables' names and the permissions** are as they are, `form_key` holding the type's key.
+5. **An open entry shows its answers as text,** as today, in the type's words, and not in the type's
+   editors, which read worse when they cannot be changed.
+6. **Entries of a type since deleted** are listed under its last name with what was stored.
+
+## Design
+
+"One form's entries are a table" and "An entry opened from the table", on the board "Forms rework:
+screens for 0.109.0" (https://claude.ai/artifact/NGzHCP8QmsjTCd7SkZKF5Z). Awaiting approval. The
+*Entries* kind on the Temporary records tab is a toggle like the others there (story `734`).
 
 ## Acceptance criteria
 
-- [ ] An entry stored for a form's type, or for named fields of another type, lists in the Inbox
-      with columns from the type, and opens read only with the type's labels and editors.
+- [ ] With one form chosen its entries are a table, as designed; with all forms the list is as
+      today. A row opens the entry whole in the type's words, and back returns to the same page.
+- [ ] Two forms over the member type list, filter and export apart, each by its name; one with no
+      name is refused, naming the type.
 - [ ] Filters by form, state, language and what the answers say; *Export CSV* with a form chosen;
       a sensitive answer never in a row, an entry or an export for someone without the permission.
 - [ ] Approve, reject, reopen and delete, each audited as today.

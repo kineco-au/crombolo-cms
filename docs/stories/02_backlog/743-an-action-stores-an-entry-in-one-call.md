@@ -20,8 +20,8 @@ false, every value of a multiple choice, a file through the upload rules) and ch
 post is checked. `site().entries.store(type, values)` takes values a developer has reshaped.
 Each answers as every other `site()` call does, with the entry or with errors per field.
 
-A type that is not a form's needs its fields named, `{ fields: ['name', 'email'] }`, and is refused
-without them. A posted field matching no property is ignored. The spam guards are `<Form>`'s: a
+A type that is not a form's needs its fields named and a name for its entries (story `744`),
+`{ fields: ['name', 'email'], name: 'Trade sign-up' }`, and is refused without them. A posted field matching no property is ignored. The spam guards are `<Form>`'s: a
 form written by hand gets the action's protection alone.
 
 ## Decisions
@@ -53,7 +53,8 @@ Settled from the code, told to the maintainer:
       and refuses with errors per field; a test of each kind of property and each refusal.
 - [ ] Given `FormData`, only the type's properties are read; the action's own signed fields and any
       other posted field are left out of the entry.
-- [ ] A type that is not a form's is refused without `fields`, and with them stores only those.
+- [ ] A type that is not a form's is refused without `fields` and `name`, and stores only those
+      fields, under that name.
 - [ ] It answers a `Result`: the entry's key and values, or 422 with errors per field, returned from
       an action as it is and shown by the page. A page's render is refused.
 - [ ] A posted field matching no property is named in the log in development, and never on a live

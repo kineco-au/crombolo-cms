@@ -60,6 +60,7 @@ Settled from the code, told to the maintainer:
       and `default.tsx`, each field whole or from its parts, typed from the type's file.
 - [ ] Over a type that is not a form's, `fields` is required: without it the render is refused,
       naming the type, and `crombolo types check` reports it at its file and line.
+- [ ] Over a type that is not a form's, `name` is required too (story `744`), and refused without it.
 - [ ] `fields` takes a plain name or a property with a visitor's words, and a message about that
       field says the visitor's words; a test of each kind of message.
 - [ ] Over the member type `fields` takes the account's name, e-mail address, sign-in name and

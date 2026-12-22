@@ -73,7 +73,7 @@ export const tradeApplication = formType({
 properties a visitor may fill:
 
 ```tsx
-<Form type={member} fields={['name', 'email', 'tradingName']} action={apply} />
+<Form type={member} name="Trade sign-up" fields={['name', 'email', 'tradingName']} action={apply} />
 ```
 
 A property whose words a visitor should not see takes others beside it,
@@ -200,8 +200,8 @@ await site().entries.store(callbackRequest, { name, phone: normalised(phone) })
   converted form's type keeps the form's key, so entries already held stay where they are.
 - **Never stored as content,** so what visitors sent stays out of a site's export, a workspace and
   a push between sites.
-- **In the Inbox, as now, drawn from the type:** the list's columns from its properties; an entry
-  opened read-only with the type's own labels and editors; sensitive answers held back from anyone
+- **In the Inbox, as now, drawn from the type:** one form's entries a table of its first short
+  answers; an entry opened read only in the type's own words; sensitive answers held back from anyone
   without the permission; approve, reject, delete and export, each with its command.
 - **The live site's entries stay on the live side** (stories `542`, `547`).
 - **Off the live site** an accepted entry, its action wrapped or not, is a temporary record of the visit, of a new kind,
