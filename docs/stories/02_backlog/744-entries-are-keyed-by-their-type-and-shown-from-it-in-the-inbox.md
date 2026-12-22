@@ -13,7 +13,6 @@ so that reviewing entries is as it was, whichever way the form was made.
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
 2026-12-23: a form is a type, a template and an action.
-action.
 
 The entries store stays (`form_entry`, `form_entry_value`, [`forms.md`](../../forms.md),
 "Entries"), keyed by the type where it was keyed by the form; a converted form's type keeps the

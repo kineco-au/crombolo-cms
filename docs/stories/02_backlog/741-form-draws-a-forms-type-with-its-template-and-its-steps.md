@@ -13,7 +13,6 @@ so that how a form looks and flows is all in one place.
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
 2026-12-23: a form is a type, a template and an action.
-action.
 
 `<Form type={…}>` draws every property of a form's type; over a type editors also use it draws
 only the properties named in `fields`, and is refused without them. The template is story `096`'s

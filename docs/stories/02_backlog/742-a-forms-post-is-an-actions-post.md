@@ -13,7 +13,6 @@ a form is run, checked and tried in a workspace exactly as an action is.
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
 2026-12-23: a form is a type, a template and an action.
-action.
 
 `formAction(type, fn)` makes an action that is handed the entry already checked: mandatory,
 patterns, choices and conditions applied, hidden fields' answers discarded, uploads through the

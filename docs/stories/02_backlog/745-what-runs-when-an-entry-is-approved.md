@@ -13,7 +13,6 @@ waits for approval does its work then and not when it is sent.
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
 2026-12-23: a form is a type, a template and an action.
-action.
 
 Today a form with `requiresApproval` stores its entry as submitted and runs the handlers bound
 to approval when an editor approves ([`forms.md`](../../forms.md), "Entries"). With no handler list,

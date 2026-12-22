@@ -13,7 +13,6 @@ site using it loses nothing at the upgrade.
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
 2026-12-23: a form is a type, a template and an action.
-action.
 
 A server bundle can add field types and handler types to forms today
 ([`forms.md`](../../forms.md), "Types from a bundle"), a handler running in the bundle's own

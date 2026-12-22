@@ -13,7 +13,6 @@ with one call each, so that what the built-in handlers did needs no handler.
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
 2026-12-23: a form is a type, a template and an action.
-action.
 
 The three handlers (`sendEmail`, `sendToUrl`, `saveAsContent`, [`forms.md`](../../forms.md),
 "Handlers") become calls an action makes, each already wrapped so that it is intercepted off the

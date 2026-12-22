@@ -14,7 +14,6 @@ can take any part of it further.
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
 2026-12-23: a form is a type, a template and an action.
-action.
 
 The designer for forms is rebuilt as a tool whose output is the three files.
 

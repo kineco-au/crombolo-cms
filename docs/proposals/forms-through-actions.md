@@ -170,18 +170,19 @@ export const apply = interceptable(
 ### An entry from any action, in one call
 
 ```ts
-// the whole posted form
-export const callback = async (form: FormData) => {
+// the whole posted form, when storing is all the action does
+export const callback = (form: FormData) => site().entries.store(callbackRequest, form)
+
+// and with more to do
+export async function callback(form: FormData) {
   const stored = await site().entries.store(callbackRequest, form)
-  if (!stored.ok) return stored.refused
+  if (!stored.isOk()) return stored
+  await tellReception(stored.value)
   return ok()
 }
 
 // values, where the developer reshapes them
 await site().entries.store(callbackRequest, { name, phone: normalised(phone) })
-
-// when storing is all the action does
-export const callback = storeEntry(callbackRequest)
 ```
 
 - **Given the posted form,** it takes only what the type declares, converts each answer by its
@@ -317,7 +318,7 @@ Each is asked when its story is planned.
 8. **A page left open across the upgrade:** the old address answers for one release, handing the
    post to the converted form's action (proposed); or it is refused with a message to reload.
 9. **The names:** `formType`, `formAction`, `entry.accept()`, `entry.refuse()`,
-   `site().entries.store`, `storeEntry`, `onApproved`, `<FormStep>`. `showWhen` and `equals` were taken with story `740`.
+   `site().entries.store`, `onApproved`, `<FormStep>`. `showWhen` and `equals` were taken with story `740`.
 10. **Screens and words:** the builder, the Inbox drawn from a type, and the *Entries* kind of
     temporary record. Each needs a design board.
 

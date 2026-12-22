@@ -13,7 +13,6 @@ named beforehand, so that my forms, their entries and the pages showing them kee
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
 2026-12-23: a form is a type, a template and an action.
-action.
 
 Each `components/forms/**/<alias>.form.ts` becomes a form's type of the same key and alias; a
 template where the form had more than one group, columns, pages, presentational or hidden fields

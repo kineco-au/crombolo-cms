@@ -13,7 +13,6 @@ shape of what is sent are declared once, in the words every other type uses.
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
 2026-12-23: a form is a type, a template and an action.
-action.
 
 `formType` is a kind of type beside `pageType`, `blockType`, `mediaType` and `memberType`
 (`packages/crombolo/src/schema.ts`): one made to be filled in by a visitor, every property a

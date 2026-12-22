@@ -13,7 +13,6 @@ there is one way to make a form and nothing left to keep right beside it.
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
 2026-12-23: a form is a type, a template and an action.
-action.
 
 Removed, with their tests, docs and words:
 

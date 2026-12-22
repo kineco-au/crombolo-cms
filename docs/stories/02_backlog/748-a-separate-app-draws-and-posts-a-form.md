@@ -13,7 +13,6 @@ back, so that a headless site has forms as it does today.
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
 2026-12-23: a form is a type, a template and an action.
-action.
 
 Today an app reads `forms/{key}` from the Delivery API, which hands it the fields and a token,
 and posts to `/crombolo/forms/<key>` with the Delivery API's CORS origins

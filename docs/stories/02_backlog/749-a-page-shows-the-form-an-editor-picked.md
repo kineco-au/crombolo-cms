@@ -13,7 +13,6 @@ placing a form stays my job and not a developer's.
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
 2026-12-23: a form is a type, a template and an action.
-action.
 
 Today a `formPicker` property holds a form's key and hands the view its definition, and a
 Library form (story `239`) is an element of a type derived from each form, carrying a heading and
