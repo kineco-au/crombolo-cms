@@ -14,7 +14,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_SCRATCH_RECORDS,
+  STATE_SCRATCH_RECORD_PEOPLE,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -223,10 +223,11 @@ describe('upgrading from the previous release', () => {
       'GiveWorkspacesMainsActions',
       'AddJobPlaces',
       'AddScratchRecords',
+      'AddScratchRecordPeople',
     ])
-    expect(await readState(db)).toBe(STATE_SCRATCH_RECORDS)
+    expect(await readState(db)).toBe(STATE_SCRATCH_RECORD_PEOPLE)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.108.0', steps: 106 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.108.0', steps: 107 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

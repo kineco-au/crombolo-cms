@@ -930,6 +930,7 @@ export interface CoreTables {
     id: Generated<number>
     kind: string
     made_at: Timestamp
+    person: string | null
     record_key: string
     seen_at: Timestamp
     username: string | null

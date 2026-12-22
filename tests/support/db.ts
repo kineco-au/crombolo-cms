@@ -331,8 +331,20 @@ export const SCRATCH_RECORDS_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddScratchRecords'",
 ]
 
+/** The statements that undo 156 (story 734): no scratch record says whose it is. */
+export const SCRATCH_RECORD_PEOPLE_REWIND: readonly string[] = [
+  'ALTER TABLE scratch_record DROP COLUMN person',
+  "DELETE FROM migration_history WHERE name = 'AddScratchRecordPeople'",
+]
+
+/** Undoes 156 (story 734): whose each scratch record is. */
+export async function undoScratchRecordPeople(db: Db): Promise<void> {
+  for (const statement of SCRATCH_RECORD_PEOPLE_REWIND) await db.exec(statement)
+}
+
 /** Undoes 155 (story 726): the scratch store. */
 export async function undoScratchRecords(db: Db): Promise<void> {
+  await undoScratchRecordPeople(db)
   for (const statement of SCRATCH_RECORDS_REWIND) await db.exec(statement)
 }
 

@@ -19,6 +19,8 @@ export interface ScratchRecord<T = unknown> {
   key: string
   email: string | null
   username: string | null
+  /** The back-office person whose post kept it, by their user key; null for a link's holder. */
+  person: string | null
   data: T
   madeAt: Date
   seenAt: Date
@@ -28,10 +30,13 @@ export interface ScratchRecord<T = unknown> {
 export interface ScratchPlace {
   visit: string
   workspace: string
+  /** Story 734: the back-office person posting, by their user key; none for a link's holder. */
+  person?: string | null
 }
 
 const lower = (text: string | null | undefined) => (text ? text.trim().toLowerCase() : null)
 const cutoff = (now: number) => DbDate.toDb(new Date(now - SCRATCH_LASTS_MS))
+const removed = (result: { numDeletedRows?: bigint | number }) => Number(result.numDeletedRows ?? 0)
 
 type Row = {
   visit: string
@@ -40,6 +45,7 @@ type Row = {
   record_key: string
   email: string | null
   username: string | null
+  person: string | null
   data: string
   made_at: Date | string
   seen_at: Date | string
@@ -52,6 +58,7 @@ const recordOf = <T>(row: Row): ScratchRecord<T> => ({
   key: row.record_key,
   email: row.email,
   username: row.username,
+  person: row.person,
   data: JSON.parse(row.data) as T,
   madeAt: DbDate.fromDb(row.made_at) ?? new Date(0),
   seenAt: DbDate.fromDb(row.seen_at) ?? new Date(0),
@@ -64,6 +71,7 @@ const COLUMNS = [
   'record_key',
   'email',
   'username',
+  'person',
   'data',
   'made_at',
   'seen_at',
@@ -128,6 +136,56 @@ export async function scratchMemberBy<T = unknown>(
   return row ? recordOf<T>(row as Row) : undefined
 }
 
+/**
+ * Story 734: the records a person's own visits made in a workspace, of one kind or all, oldest
+ * first; another person's, and a link holder's, are never among them.
+ */
+export async function scratchRecordsOf<T = unknown>(
+  db: Db,
+  workspace: string,
+  person: string,
+  kind?: ScratchKind,
+  now = Date.now(),
+): Promise<ScratchRecord<T>[]> {
+  const rows = await db.q
+    .selectFrom('scratch_record')
+    .select(COLUMNS)
+    .where('workspace', '=', workspace)
+    .where('person', '=', lower(person) ?? '')
+    .where('seen_at', '>=', cutoff(now))
+    .$if(kind !== undefined, (q) => q.where('kind', '=', kind as string))
+    .orderBy('id')
+    .execute()
+  return rows.map((row) => recordOf<T>(row as Row))
+}
+
+/**
+ * Story 734: destroys what a person's own visits made in a workspace, and answers how many
+ * records went and the visits they were made in.
+ */
+export async function clearScratchOf(
+  db: Db,
+  workspace: string,
+  person: string,
+): Promise<{ cleared: number; visits: string[] }> {
+  const who = lower(person) ?? ''
+  const held = await db.q
+    .selectFrom('scratch_record')
+    .select('visit')
+    .distinct()
+    .where('workspace', '=', workspace)
+    .where('person', '=', who)
+    .execute()
+  const cleared = removed(
+    await db.q
+      .deleteFrom('scratch_record')
+      .where('workspace', '=', workspace)
+      .where('person', '=', who)
+      .executeTakeFirst(),
+  )
+  return { cleared, visits: held.map((row) => row.visit) }
+}
+
 /** Keeps a record, or its new state; the visit's other records are seen now too. */
 export async function keepScratchRecord(
   db: Db,
@@ -145,6 +203,7 @@ export async function keepScratchRecord(
   const values = {
     email: lower(record.email),
     username: lower(record.username),
+    person: lower(at.person),
     data: JSON.stringify(record.data),
     seen_at: seen,
   }
@@ -186,8 +245,6 @@ export async function holdsScratch(db: Db, visit: string, now = Date.now()): Pro
     .executeTakeFirst()
   return row !== undefined
 }
-
-const removed = (result: { numDeletedRows?: bigint | number }) => Number(result.numDeletedRows ?? 0)
 
 /** Destroys what a visit holds, in a workspace or everywhere, and answers how many went. */
 export async function clearScratchVisit(

@@ -155,6 +155,7 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
       'GiveWorkspacesMainsActions',
       'AddJobPlaces',
       'AddScratchRecords',
+      'AddScratchRecordPeople',
     ])
 
     const [due] = await new FormHandlerRepository(db).due(new Date())

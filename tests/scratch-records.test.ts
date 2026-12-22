@@ -17,6 +17,7 @@ import {
   SCRATCH_LASTS_MS,
   scratchMemberBy,
   scratchRecord,
+  scratchRecordPeopleMigration,
   scratchRecords,
   scratchRecordsMigration,
   sweepScratchRecords,
@@ -60,7 +61,7 @@ describe(`migration 155, before and after (${dialectUnderTest})`, () => {
     await undoScratchRecords(db)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       jobPlacesMigration.to,
-      scratchRecordsMigration.to,
+      scratchRecordPeopleMigration.to,
     ])
     await expect(db.query('SELECT * FROM scratch_record')).rejects.toThrow()
     await migrate(db, cromboloPlan, { by: 'test' })
