@@ -35,7 +35,7 @@ Pide la dirección que muestra el sitio tal como está en el espacio de trabajo.
 bunx crombolo workspace address "Visit us"
 ```
 
-> Verás una dirección. Añade *:8080* después de *localhost* en ella y ábrela: la página de inicio dice *Fresh every morning*.
+> Verás una dirección. Ábrela: la página de inicio dice *Fresh every morning*.
 
 ## Mantente al día con Main
 

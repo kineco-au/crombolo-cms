@@ -94,7 +94,8 @@ at a time" and says "a step at a time", as nine have few or no commands; its Spa
 
 #### work-in-a-workspace.md
 
-The address a local site prints has no port, so it does not open as printed. `conflicts` names who changed it only for a change merged from a workspace.
+`conflicts` names who changed it only for a change merged from a workspace. (The address a local site
+prints had no port; it was fixed before the release, so that step reads as approved.)
 
 Before:
 
@@ -105,7 +106,7 @@ Before:
 After:
 
 ````markdown
-> You'll see an address. Add *:8080* after *localhost* in it and open it, and the home page reads *Fresh every morning*.
+> You'll see an address. Open it, and the home page reads *Fresh every morning*.
 ````
 
 Before:

@@ -40,7 +40,7 @@ Get the address that shows the site as the workspace has it.
 bunx crombolo workspace address "Visit us"
 ```
 
-> You'll see an address. Add *:8080* after *localhost* in it and open it, and the home page reads *Fresh every morning*.
+> You'll see an address. Open it, and the home page reads *Fresh every morning*.
 
 ## Keep up with Main
 
