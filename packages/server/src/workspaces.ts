@@ -3031,30 +3031,31 @@ export function createWorkspacesApi(
     // Story 376: its definition files, brought up to Main's, and a file's conflict answered.
     read(
       ':key/files',
-      inOne(async ({ principal }, { found, heldToAccess }) => {
+      inOne(async ({ principal, request }, { found, heldToAccess }) => {
         const schema = options.schema?.()
         if (!schema) return undefined
+        const held = (await new WorkspaceFileRepository(db).changes(found.id))
+          .filter((c) => !isWorkflowKey(c.path))
+          .filter((c) => !heldToAccess || fileRefusals(principal, { [c.path]: true }).length === 0)
+        // Story 723: with `listed=true`, only the paths, so the bar counts them without a merge plan.
+        if (new URL(request.url).searchParams.get('listed') === 'true')
+          return json({ changes: held.map((c) => ({ path: schema.shown(c.path) })) })
         const planned = await schema.plan(found.id)
         const behind = await schema.behindMain(found.id)
         return json({
-          changes: (await new WorkspaceFileRepository(db).changes(found.id))
-            .filter((c) => !isWorkflowKey(c.path))
-            .filter(
-              (c) => !heldToAccess || fileRefusals(principal, { [c.path]: true }).length === 0,
-            )
-            .map((c) => ({
-              path: schema.shown(c.path),
-              // Story 677: as the Changes panel names it, and the tree it is in.
-              name: fileName(c.now ?? c.base, c.path),
-              where: filePlace(c.path),
-              class: c.class ?? 'none',
-              added: c.base === null,
-              removed: c.now === null,
-              // Read only as the site starts (story 377): it takes effect when merged.
-              ...(c.path.startsWith('site/') ? { takesEffect: 'at merge' } : {}),
-              // Story 679: Main has changed it since the workspace's copy began.
-              ...(behind.has(c.path) ? { changedInMain: true } : {}),
-            })),
+          changes: held.map((c) => ({
+            path: schema.shown(c.path),
+            // Story 677: as the Changes panel names it, and the tree it is in.
+            name: fileName(c.now ?? c.base, c.path),
+            where: filePlace(c.path),
+            class: c.class ?? 'none',
+            added: c.base === null,
+            removed: c.now === null,
+            // Read only as the site starts (story 377): it takes effect when merged.
+            ...(c.path.startsWith('site/') ? { takesEffect: 'at merge' } : {}),
+            // Story 679: Main has changed it since the workspace's copy began.
+            ...(behind.has(c.path) ? { changedInMain: true } : {}),
+          })),
           conflicts: planned.conflicts,
           problems: [...planned.problems, ...planned.refusals],
         })

@@ -998,6 +998,14 @@ describe('a workspace’s actions merge with it (story 723)', () => {
     )
     expect(diff.files[0]?.merged).toBe(merged)
 
+    // What the bar counts to offer Merge: its files by path, read without a merge plan.
+    const listed = (await (
+      await send('GET', `${WORKSPACES}/${sale.key}/files?listed=true`)
+    ).json()) as { changes: Array<{ path: string }>; conflicts?: unknown }
+    expect(listed).toEqual({
+      changes: [{ path: CART_KEY }, { path: 'components/parts/add-button.tsx' }],
+    })
+
     const preview = await merging(send, sale.key)
     expect(preview.notes).toBeUndefined()
     expect(preview.files.writes).toEqual([CART_KEY, 'components/parts/add-button.tsx'])
