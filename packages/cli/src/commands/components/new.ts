@@ -17,7 +17,6 @@ import {
   EMAIL_FOLDER,
   emailScaffold,
   isSafeAlias,
-  MAIN_ONLY_DETAIL,
   templatesIn,
 } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
@@ -127,15 +126,13 @@ export default class ComponentsNew extends BaseCommand {
     }
   }
 
-  /** A server action's module (story 713): `components/actions/<name>.ts`, in Main alone. */
+  /** A server action's module (story 713): `components/actions/<name>.ts`; story 722: or a workspace's. */
   async #action(
     alias: string,
     config: Awaited<ReturnType<typeof siteConfig>>,
     flags: KindFlags & { folder?: boolean },
   ) {
     if (flags.folder) this.fail('usage', 'An action is one file, not a folder.')
-    if (flags.workspace !== undefined && flags.workspace.trim().toLowerCase() !== 'main')
-      this.fail('refused', MAIN_ONLY_DETAIL)
     const problem = actionPathProblem(
       config.componentsDir,
       `${alias.slice(ACTIONS_DIR.length + 1)}.ts`,
