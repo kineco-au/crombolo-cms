@@ -39,17 +39,20 @@ Settled, told to the maintainer:
    entries* is the first, and names no action.
 4. **The markup it writes** draws each field whole, in the type's order, then the button and the
    thank-you: what the form would look like with no markup, as a start to change from.
-5. **Forms in Components' tree** lists the forms' files. The editor's panel names the form's type and
-   action, each a link, its fields, any the markup leaves out marked, and its entries.
+5. **Forms in Components' tree** lists the forms' files. The editor fills the column edge to edge, with
+   no border or space around it. A panel at its right names the form's type and action, each a link,
+   its fields, any the markup leaves out marked *Not placed*, and its entries. The panel opens and
+   closes, and stays as each person left it (the maintainer's, with the design).
 6. **A form's type** is made and edited in the type designer, listed with the content types. A field
    of one has its choices, its limits, *Sensitive*, *Autocomplete* and *Show it when* among its
    settings, and only the inputs a visitor can fill are offered.
 
 ## Design
 
-"New form", "New form, over the member type", "A form opens in the editor" and "A field's settings,
-in a form's type", on the board "Forms rework: screens for 0.109.0"
-(https://claude.ai/artifact/NGzHCP8QmsjTCd7SkZKF5Z). Awaiting approval.
+"New form", "New form, over the member type", "A form opens in the editor", "The editor with its panel
+closed" and "A field's settings, in a form's type", on the board "Forms rework: screens for 0.109.0"
+(https://claude.ai/artifact/NGzHCP8QmsjTCd7SkZKF5Z). Approved 2026-12-22,
+with the editor as decision 5 has it.
 
 ## Acceptance criteria
 
@@ -58,6 +61,8 @@ in a form's type", on the board "Forms rework: screens for 0.109.0"
 - [ ] Over the member type nothing is written that was not ticked, and *Create* waits for one to be.
 - [ ] An action written for another type is not offered. A name whose file is there is refused,
       naming it.
+- [ ] The editor fills its column at any width of the window, with the panel open and closed. The panel
+      opens and closes from the keyboard too, and is as it was left on the next form and the next visit.
 - [ ] The editor's panel says the form's type, action, fields and entries, follows the file as it is
       changed, and marks a field the markup leaves out.
 - [ ] A form's type is made in the type designer from nothing, with a dropdown's choices, a number's
