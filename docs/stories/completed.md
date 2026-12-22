@@ -641,6 +641,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `722` | A workspace holds its own copy of the site's actions | should | L | done | 645, 679 |
 | `723` | A workspace's actions merge with it | should | M | done | 722 |
 | `724` | A post is run by the workspace whose page drew the form | should | L | done | 722, 723 |
+| `725` | A developer wraps an operation so that it happens only on the live site | should | M | done | 724 |
 
 
 ### Epic T — Types and templates
