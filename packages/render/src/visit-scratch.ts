@@ -1,6 +1,6 @@
 /**
  * What `whenIntercepted` is handed to keep a wrapped operation's own records in (story 733):
- * the tester's visit's scratch store, by the developer's kinds. docs/rendering.md, "A record of
+ * the tester's visit's scratch store, by the developer's kinds. docs/actions.md, "A record of
  * your own".
  */
 

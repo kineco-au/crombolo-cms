@@ -2,7 +2,7 @@
  * A page as a visit's scratch store has it (story 726, decision 8): drawn at its address for
  * that visit alone. A page the store changed shows the change; one it made and published is
  * there; one it unpublished or deleted is not found. Lists, navigation and counts are the live
- * site's. docs/rendering.md, "Performed only on the live site".
+ * site's. docs/actions.md, "Performed only on the live site".
  */
 import { normaliseUuid, toPublishedValue } from '@crombolo/core'
 import {

@@ -1,7 +1,7 @@
 /**
  * What a post off the live site did not perform (story 725): where it was posted from, each
  * operation `interceptable` held back, and the card the page shows its poster afterwards.
- * docs/rendering.md, "Performed only on the live site".
+ * docs/actions.md, "Performed only on the live site".
  */
 
 /** Where a request was made: the live site is no preview and no workspace. */

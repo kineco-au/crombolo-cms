@@ -1,7 +1,7 @@
 /**
  * Story 728: an action tried from a test or the command line, as Main's preview would run it:
  * everything it wraps is intercepted, whatever its rule says, and whatever it writes through
- * `site()`, wrapped or not, is kept in a store held in memory. docs/rendering.md, "Trying an
+ * `site()`, wrapped or not, is kept in a store held in memory. docs/actions.md, "Trying an
  * action".
  */
 import { type ActionContext, type InterceptedOperation, isOutcome } from '@crombolo/common'

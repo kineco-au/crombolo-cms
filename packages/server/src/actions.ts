@@ -3,7 +3,7 @@
  * handlers' pipeline, so CSRF, the rate limit, the time limit and the signal
  * are theirs. A form post is answered with a 303 back, its result in a signed
  * flash cookie; a call asking for JSON with the result itself.
- * docs/rendering.md, "Server actions".
+ * docs/actions.md, "Server actions".
  */
 
 import {

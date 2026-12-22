@@ -3,7 +3,7 @@
  * `site()` anywhere but the live site, kept for the tester's visit in a table of its own and
  * never in the live tables. A visit is a signed cookie the first such write sets; its store
  * lasts an hour after its last request, and ends at Exit preview and when its workspace is
- * merged or discarded. docs/rendering.md, "Performed only on the live site".
+ * merged or discarded. docs/actions.md, "Performed only on the live site".
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { expireCookie, readCookie, serializeCookie } from '@crombolo/auth'

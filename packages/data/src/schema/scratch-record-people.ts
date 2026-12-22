@@ -2,7 +2,7 @@
  * Migration 156 — whose a scratch record is (story 734): the back-office person whose post
  * kept it, by their user key, so a workspace's page lists a person's own temporary records
  * and nobody else's. A link's holder is nobody's: their records are on no page.
- * docs/rendering.md, "Performed only on the live site".
+ * docs/actions.md, "Performed only on the live site".
  */
 import type { Db } from '../database.ts'
 import type { Migration } from '../migrations.ts'

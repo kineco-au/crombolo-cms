@@ -1,7 +1,7 @@
 /**
  * What a visit's scratch store keeps, served to that visit alone (story 733): an intercepted
  * e-mail as it would look, and an upload a wrapped operation took. Both came from elsewhere, so
- * neither may run anything in the site's origin. docs/rendering.md, "Following a journey".
+ * neither may run anything in the site's origin. docs/actions.md, "Following a journey".
  */
 import { SCRATCH_EMAILS_PATH, SCRATCH_FILES_PATH } from '@crombolo/common'
 import { type Db, type ScratchPlace, scratchRecord } from '@crombolo/data'

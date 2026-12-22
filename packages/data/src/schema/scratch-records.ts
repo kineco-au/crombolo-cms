@@ -4,7 +4,7 @@
  * the live tables; `workspace` is the workspace's key, empty for Main's preview. Shared by every
  * node of a site; destroyed an hour after the visit's last request, at Exit preview, and when
  * its workspace is merged or discarded.
- * docs/rendering.md, "Performed only on the live site".
+ * docs/actions.md, "Performed only on the live site".
  */
 import type { Db } from '../database.ts'
 import type { Migration } from '../migrations.ts'

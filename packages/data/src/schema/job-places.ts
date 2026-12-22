@@ -2,7 +2,7 @@
  * Migration 154 — a job knows where it was queued from (story 725): `preview` and `workspace`
  * of the post that queued it, so an operation it wraps in `interceptable` is intercepted as it
  * would have been in the post. A job queued on the live site, or by nothing, has neither, and
- * performs. docs/rendering.md, "Performed only on the live site".
+ * performs. docs/actions.md, "Performed only on the live site".
  */
 import type { Db } from '../database.ts'
 import type { Migration } from '../migrations.ts'

@@ -2,7 +2,7 @@
  * Story 725: where a request or a job is, for `interceptable`, the line logged for each
  * operation it intercepts, and the card that lists them to whoever posted, carried to the
  * page in a signed cookie that lasts a minute and goes once the page has shown it.
- * docs/rendering.md, "Performed only on the live site".
+ * docs/actions.md, "Performed only on the live site".
  */
 import { expireCookie } from '@crombolo/auth'
 import {

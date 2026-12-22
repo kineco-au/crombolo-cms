@@ -544,7 +544,7 @@ export interface CromboloConfig {
   /**
    * Story 727: where what the site's code wraps in `interceptable` is intercepted, in place
    * of the default, everywhere but the live site. An action's own rule and an operation's win
-   * over it. docs/rendering.md, "Performed only on the live site".
+   * over it. docs/actions.md, "Performed only on the live site".
    */
   interceptIn?: InterceptRule
   /** How long a route handler may take before it answers 504; 0 for no limit. */

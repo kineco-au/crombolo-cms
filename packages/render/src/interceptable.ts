@@ -4,7 +4,7 @@
  * the job, so a helper wrapped once is safe wherever it is called from. Given an action
  * (story 726), what it writes through `site()` off the live site goes to the scratch store.
  * Where to intercept is a rule a developer may replace (story 727), per operation, per action
- * or for the site. docs/rendering.md, "Performed only on the live site".
+ * or for the site. docs/actions.md, "Performed only on the live site".
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {

@@ -3,7 +3,7 @@
  * session is a row of the store, so nothing in the browser names it: it is found by the visit's
  * own signed cookie, off the live site, and ends with the store. Their reset links are the
  * store's too, and the e-mail carrying one is kept to be seen, never sent.
- * docs/rendering.md, "Following a journey".
+ * docs/actions.md, "Following a journey".
  */
 import {
   antiforgeryToken,

@@ -1,7 +1,7 @@
 /**
  * A generation's server actions (story 644): the modules under
  * `components/actions/`, loaded from the same snapshot as the views that use
- * them. docs/rendering.md, "Server actions".
+ * them. docs/actions.md, "Server actions".
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'

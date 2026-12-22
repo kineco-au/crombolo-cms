@@ -2,7 +2,7 @@
  * Server actions (story 219): a function on the server that a form posts to,
  * or an island calls. Each export of a module under `components/actions/` is
  * one, its id the module's path there and the export's name, `profile.save`
- * (story 644). docs/rendering.md, "Server actions".
+ * (story 644). docs/actions.md, "Server actions".
  */
 import { type InterceptedOperation, showIntercepted } from './intercepted.ts'
 import type { FieldError, OutcomeStatus, Result } from './result.ts'

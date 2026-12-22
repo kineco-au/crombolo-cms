@@ -2,7 +2,7 @@
  * A developer's own records in the visit's scratch store (story 733): what `whenIntercepted`
  * keeps with `scratch.put`, by the developer's kinds, and the uploads in them. In a job or
  * wherever else there is no visit, they last as long as what is running.
- * docs/rendering.md, "A record of your own".
+ * docs/actions.md, "A record of your own".
  */
 import { SCRATCH_FILES_PATH } from '@crombolo/common'
 import {

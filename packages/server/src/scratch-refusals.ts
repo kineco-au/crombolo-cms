@@ -1,7 +1,7 @@
 /**
  * A real record is never made to refer to a temporary one (story 733, decision 5): a write
  * through Crombolo's own services, or a job, given the key of something only the visit's scratch
- * store has. A developer's own SQL cannot be read. docs/rendering.md, "Following a journey".
+ * store has. A developer's own SQL cannot be read. docs/actions.md, "Following a journey".
  */
 import { type Db, type ScratchPlace, scratchRecords } from '@crombolo/data'
 import { listedRecord } from './scratch-listed.ts'

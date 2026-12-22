@@ -45,7 +45,7 @@ export interface RuntimeAttributes {
   ref?: unknown
   /**
    * A form's address, or one of the site's server actions, which the form then
-   * posts to (story 219; docs/rendering.md, "Server actions").
+   * posts to (story 219; docs/actions.md, "Server actions").
    */
   action?: string | ActionLike | null
   /** A button's or submit input's own address, or a server action, for that button alone. */
