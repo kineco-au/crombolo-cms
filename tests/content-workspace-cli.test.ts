@@ -19,6 +19,7 @@ import {
   ownWorkspaceName,
   pageRequestsRemovedMigration,
   rolledBackToMigration,
+  scratchRecordPeopleMigration,
   scratchRecordsMigration,
   WorkspaceRepository,
   webhooksInDatabaseMigration,
@@ -307,7 +308,7 @@ describe('content commands in a named workspace', () => {
         .execute()
       await undoRolledBackTo(db)
       await db.exec("DELETE FROM migration_history WHERE name = 'NameOwnWorkspaces'")
-      await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?)', [
+      await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?)', [
         approvalNoticesMigration.to,
         rolledBackToMigration.to,
         analyticsFiguresMigration.to,
@@ -317,6 +318,7 @@ describe('content commands in a named workspace', () => {
         workspaceActionsMigration.to,
         jobPlacesMigration.to,
         scratchRecordsMigration.to,
+        scratchRecordPeopleMigration.to,
       ])
       await migrate(db, cromboloPlan, { by: 'test' })
     })
