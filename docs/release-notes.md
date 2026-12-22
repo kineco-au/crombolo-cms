@@ -26,7 +26,7 @@ point at `docs/stories/`.
   `preview`, `workspace`, `workspaceKey` and `workflows` (the aliases of the workflows covering
   the workspace; in Main none of the last three) and answering `true` to intercept, can be given
   to one operation (`interceptable(does, run, { interceptIn })`), to a whole action
-  (`interceptable(action, { interceptIn })`) and for the site, as `actions: { interceptIn }` in
+  (`interceptable(action, { interceptIn })`) and for the site, as a top-level `interceptIn` in
   `crombolo.config.ts`; the nearest wins, and the default still intercepts everywhere but the
   live site. A rule is asked on the live site too: an operation it intercepts there is a
   warning in the log each time, the visitor answered as if it had been performed and shown

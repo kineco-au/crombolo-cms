@@ -46,7 +46,7 @@ const log = logger('intercepted')
 
 /** Story 727: the site's rule for where to intercept, and what a rule is told of a workspace. */
 export interface SiteInterception {
-  /** `actions.interceptIn` in the site's config; none for the default. */
+  /** `interceptIn` in the site's config; none for the default. */
   readonly rule?: InterceptRule
   /** The key and covering workflows of a place's workspace. */
   facts(place: InterceptPlace): Promise<InterceptPlaceFacts>
@@ -141,7 +141,7 @@ export function liveInterceptions(
   if (site?.intercepts) {
     found.config = true
     found.warnings.push(
-      `actions.interceptIn ${SITE_RULE_WORDS} would intercept on the live site${failure(site.failed)}: what it covers would not be performed there.`,
+      `interceptIn ${SITE_RULE_WORDS} would intercept on the live site${failure(site.failed)}: what it covers would not be performed there.`,
     )
   }
   for (const id of actions?.ids ?? []) {
@@ -154,7 +154,7 @@ export function liveInterceptions(
     found.warnings.push(
       own !== undefined
         ? `The action ${id} would be intercepted on the live site by its interceptIn${failure(asked.failed)}.`
-        : `The action ${id} would be intercepted on the live site by actions.interceptIn ${SITE_RULE_WORDS}.`,
+        : `The action ${id} would be intercepted on the live site by interceptIn ${SITE_RULE_WORDS}.`,
     )
   }
   return found

@@ -2560,7 +2560,7 @@ interceptable('Send an email', () => transport.sendMail(mail), { interceptIn: ua
 export const register = interceptable(async (form, { site }) => { … }, { interceptIn: uatIsReal })
 
 // the whole site, in crombolo.config.ts
-export default defineConfig({ actions: { interceptIn: uatIsReal } })
+export default defineConfig({ interceptIn: uatIsReal })
 ```
 
 - **What a rule is told** (`InterceptRulePlace`): `preview`; `workspace`, its name;
@@ -2588,7 +2588,7 @@ export default defineConfig({ actions: { interceptIn: uatIsReal } })
   config's) are asked what they would answer on the live site, with no workspace, key or
   workflows, and one that would intercept is a warning naming it: `The action
   account.register would be intercepted on the live site by its interceptIn.`, and
-  `actions.interceptIn in crombolo.config.ts would intercept on the live site: what it covers
+  `interceptIn in crombolo.config.ts would intercept on the live site: what it covers
   would not be performed there.` `crombolo status` says the same, and `-o json` has
   `interceptOnLive`: `{ config, actions }`. `/health` says nothing of it. A rule given to a
   single operation cannot be found without running it, so that one is caught by the warning

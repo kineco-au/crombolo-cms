@@ -138,7 +138,7 @@ export async function checkComponents(options: {
   siteDir: string
   /** Component aliases the schema declares, from `allProperties`'s neighbours. */
   declaredComponents?: readonly string[]
-  /** Story 727: `actions.interceptIn` in the site's config. */
+  /** Story 727: `interceptIn` in the site's config. */
   siteRule?: unknown
 }): Promise<ComponentCheckReport> {
   const components = listComponents(options.componentsDir)

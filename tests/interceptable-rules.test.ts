@@ -340,10 +340,10 @@ describe('the checks ask each rule as the live site would (story 727)', () => {
     expect(config.config).toBe(true)
     expect(config.actions).toEqual(['rules.broken', 'rules.mistaken', 'rules.wrapped'])
     expect(config.warnings[0]).toBe(
-      'actions.interceptIn in crombolo.config.ts would intercept on the live site: what it covers would not be performed there.',
+      'interceptIn in crombolo.config.ts would intercept on the live site: what it covers would not be performed there.',
     )
     expect(config.warnings).toContain(
-      'The action rules.wrapped would be intercepted on the live site by actions.interceptIn in crombolo.config.ts.',
+      'The action rules.wrapped would be intercepted on the live site by interceptIn in crombolo.config.ts.',
     )
     expect(told).toEqual([{ preview: false }])
   })

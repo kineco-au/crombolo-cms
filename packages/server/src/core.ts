@@ -409,7 +409,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   await bundleGrants.refresh()
   // Story 187: the site's and its bundles' background jobs, on one queue. The
   // owners are read when the runner asks, once everything below is built.
-  const interception = siteInterception(config.actions?.interceptIn)
+  const interception = siteInterception(config.interceptIn)
   const jobRunner = createJobRunner({
     db,
     nodeId: config.nodeId,
@@ -565,7 +565,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   const actions = actionGenerations({
     warn: (message) => renderLog.warning('{message}', { message }),
     error: (message) => renderLog.error('{message}', { message }),
-    siteRule: config.actions?.interceptIn,
+    siteRule: config.interceptIn,
   })
   const snapshots = new ViewSnapshots({
     sourceDir: config.componentsDir,

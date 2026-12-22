@@ -38,7 +38,7 @@ Taken 2026-12-22, each asked on its own:
 
 ## Acceptance criteria
 
-- [ ] `interceptIn` is taken on one operation, on `interceptable(action, { interceptIn })` and as
+- [x] `interceptIn` is taken on one operation, on `interceptable(action, { interceptIn })` and as
       a top-level `interceptIn` in the site's config. The nearest wins.
 - [x] The default never intercepts on the live site. A developer's rule is asked everywhere.
 - [x] An operation intercepted on the live site writes a warning to the log each time: the action
@@ -98,9 +98,9 @@ renders and jobs as well as actions.
 - **Words a person sees** (logs and CLI):
   - `Intercepted "<does>" on the live site, from <from>: a rule for where to intercept answered true there` (warning, `crombolo.intercepted`)
   - `interceptIn <given to "<does>" | given to its action | in crombolo.config.ts> <threw: … | answered …, not true or false | is not a function>; intercepted in <place> to be safe, from <from>` (warning)
-  - `actions.interceptIn in crombolo.config.ts would intercept on the live site[ (it …)]: what it covers would not be performed there.`
+  - `interceptIn in crombolo.config.ts would intercept on the live site[ (it …)]: what it covers would not be performed there.`
   - `The action <id> would be intercepted on the live site by its interceptIn[ (it …)].`
-  - `The action <id> would be intercepted on the live site by actions.interceptIn in crombolo.config.ts.`
+  - `The action <id> would be intercepted on the live site by interceptIn in crombolo.config.ts.`
 - **Deviations.** A job keeps the post's place, not an action's rule (a function cannot be
   stored): what it wraps is asked by its own rule, the config's or the default. An action its
   rule intercepts on the live site keeps its writes in the scratch store under Main's (`''`),
@@ -111,7 +111,11 @@ renders and jobs as well as actions.
   and empty list; a process's questions answered from the node's scope; `liveInterceptions`,
   each generation's warnings, `checkComponents`, and `siteStatus` naming each action whose rule
   would intercept (`interceptOnLive`). `tests/interceptable-action.test.ts`: its
-  type check's `@ts-expect-error` moved to the argument now refused. The real-process test of
-  the config's rule (UAT in Main's action and its own process, the key and covering workflows,
-  the live site's warnings, the start and `siteStatus`) is written but cannot run until the
-  config key is settled: the server refuses to start.
+  type check's `@ts-expect-error` moved to the argument now refused.
+  `tests/interceptable-rules-posts.test.ts` (a real process): the config's rule letting a
+  workspace named UAT perform, in Main's action and in its own process, and another workspace
+  intercept; an action's own rule told the workspace's name, key and the covering workflow
+  (`codeReview`, covering types and code), and on the live site none of the three; a config rule
+  intercepting on the live site warned of at the real boot (the config's line and the action
+  `notes.made`'s), answered as if performed and listing nothing, a warning each time, a whole
+  action's write kept aside with no live page made, and `siteStatus`'s `interceptOnLive`.

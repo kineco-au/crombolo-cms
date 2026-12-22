@@ -230,7 +230,7 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
   status.warnings.push(...webhookFilesLeft(config.schemaDir).map(webhookFileLeftSays))
   // Story 727: the rules for where to intercept, asked as the live site would ask them.
   const live = liveInterceptions(
-    config.actions?.interceptIn,
+    config.interceptIn,
     await loadActions(config.componentsDir).catch(() => undefined),
   )
   status.interceptOnLive = { config: live.config, actions: live.actions }

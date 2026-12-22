@@ -77,7 +77,7 @@ export default class ComponentsCheck extends BaseCommand {
       componentsDir: config.componentsDir,
       siteDir: config.siteDir,
       declaredComponents: [...typeTemplates(config).keys()],
-      siteRule: config.actions?.interceptIn,
+      siteRule: config.interceptIn,
     })
     const templates = report.declared.length
     this.say(

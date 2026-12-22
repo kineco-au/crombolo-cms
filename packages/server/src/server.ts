@@ -2854,7 +2854,7 @@ export async function createServer(
         idleMs: config.workspaceProcessIdleMinutes * 60_000,
         memoryMb: config.workspaceProcessMemoryMb,
         renderMs: config.workspaceRenderSeconds * 1000,
-        siteRule: config.actions?.interceptIn !== undefined,
+        siteRule: config.interceptIn !== undefined,
         services: {
           queries: queryNames(config.queries),
           ...(core.commerceCache
