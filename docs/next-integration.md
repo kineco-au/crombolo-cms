@@ -27,10 +27,10 @@ wraps the typed Delivery API client for server components.
 | `resolvePage(path)` | the same, ended with Next's `redirect`, `permanentRedirect`, `notFound`, `unauthorized` or `forbidden` |
 | `notFoundPage()` | the site's not-found page for a hostname |
 | `host`, `culture`, `startItem` | the root and language a lookup resolves for, as the site's domains pick them |
-| Draft Mode | reads give drafts, with the editor's preview token |
+| Draft Mode | reads give drafts, with the editor's preview token, and `cart` is a preview's |
 | `member()` | the signed-in member's reads with their token, never kept, and their session; undefined for a visitor |
 | `fresh` | reads revalidated by ETag on every call, for a page rendered per request or a route handler. On Next 15 a page under `generateStaticParams` may not use them: read them in a route handler the browser asks ([`delivery-api.md`](delivery-api.md), "What a visit asks for, in the browser") |
-| `cart` | the site's carts by id, never kept, for server actions that keep the id in the app's own cookie ([`commerce.md`](commerce.md#the-cart), story `576`) |
+| `cart` | the site's carts by id, never kept, for server actions that keep the id in the app's own cookie ([`commerce.md`](commerce.md#the-cart), story `576`). In Draft Mode its `checkoutUrl` makes and shows a temporary order, never the shop's checkout ([`commerce.md`](commerce.md#from-an-app), story `756`) |
 | `metadata(item, extra)`, `metadataOf()` | Next's `Metadata` from a page's search and sharing details |
 | `analytics({ startItem })` | the analytics tool set up in Crombolo, kept as the other reads are; undefined in Draft Mode ([`analytics.md`](analytics.md#a-front-end-built-apart), story `626`) |
 | `revalidate(keys)` | clears every kept answer holding those keys |

@@ -6,6 +6,17 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A shop previewed in an app checks out to a temporary order (756).** In Next's Draft Mode,
+  `@crombolo/next-integration`'s `cart` was read and changed as the live site's, so its checkout
+  was the shop's payment page. It is now a preview's, as the pages are. The checkout address the
+  Delivery API gives an app previewing drafts, or a workspace by its link, carries a pass that
+  works once within 10 minutes and lets that browser in to the order it makes and nothing else, so the
+  order shows on Crombolo's address without a sign-in there; until now that address was a 404 to
+  the app's visitor. "Back to the shop" goes to the app. Any app using
+  `@crombolo/delivery-client` with `preview` has it. No migration. *Upgrade notes:* update
+  `@crombolo/next-integration` with the site. An app that kept a preview's `checkoutUrl` rather
+  than reading the cart as its page is drawn should read it again, as the pass runs out.
+
 - **A page made, renamed or moved beside one of its name takes a free one (739).** Two pages at one
   place could have one name, so one address, and the change that made the second was refused on a
   copy of the site holding the same history. The second is now called "Team (1)", as a copy is: in

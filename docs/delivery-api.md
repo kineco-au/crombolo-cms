@@ -507,7 +507,11 @@ keeps nothing (story `576`, [`commerce.md`](commerce.md#the-cart)):
 On a workspace's site, and for a `Preview: true` request (with the key or a preview token, as for a
 page; `@crombolo/delivery-client` sends it on reads and changes alike), the cart's `checkoutUrl` is
 Crombolo's own, which makes a temporary order in place of the shop's
-([`commerce.md`](commerce.md#checking-out-off-the-live-site), story `738`).
+([`commerce.md`](commerce.md#checking-out-off-the-live-site), story `738`). For a `Preview: true`
+request, and one with a workspace's link in its header, that address carries a pass, used once
+within 10 minutes, which lets the visitor's browser in to the order's page and nothing else
+([`commerce.md`](commerce.md#from-an-app), story `756`): read the cart as its page is drawn, and
+link to `checkoutUrl` as it is given.
 
 A change answers `{ cart }`, `null` once the shop has forgotten it; a `400` for a body that
 is not a change, and a `503` with `{ message }`, in words for the visitor, when the shop is
@@ -763,7 +767,8 @@ tool set up in Settings and counts each page the app moves to; nothing in Draft 
 1. The handler checks the token with a route lookup, which answers 401 for a
    bad one.
 2. It turns on Draft Mode and keeps the token in an http-only cookie.
-3. Reads then send `Preview: true` with that token.
+3. Reads then send `Preview: true` with that token, and so does `crombolo.cart`, whose checkout
+   makes a temporary order in place of the shop's ("The shop's cart" above, story 756).
 
 **Revalidation.** A webhook posts Crombolo's payload (`--payload crombolo`,
 [`webhooks.md`](webhooks.md)) to `/api/crombolo/revalidate`. A webhook is each

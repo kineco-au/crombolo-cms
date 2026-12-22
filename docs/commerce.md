@@ -458,6 +458,35 @@ nothing else.
   `crombolo workspace records <name> --kind order`. Its page is its visit's alone, a 404 to
   another visit, another workspace and the live site, and goes with the visit.
 
+### From an app
+
+Someone previewing a shop in an app of its own (Next's Draft Mode, a single-page app) is previewing
+there, not on Crombolo's host, where the order's page is. So the `checkoutUrl` the Delivery API
+gives a `Preview: true` request, or one with a workspace's link in its header, carries a **pass**
+(story 756), and the app does nothing but link to it:
+
+- **What it is.** `&pass=<token>`, signed with a key of its own derived from the preview key, naming
+  the cart, the workspace if the app is previewing one, and a single-use id
+  (`packages/server/src/order-pass.ts`). It lasts 10 minutes; every read of the cart gives a new one.
+- **What it opens.** Following it makes the cart's order and goes to it, on a closed site too. It
+  leaves a cookie, `crombolo_order_visit`, sent to `/crombolo/scratch/` alone, which names a visit
+  of its own: that browser sees the orders it made, on a reload as well, until the visit's hour is
+  over or its workspace is merged or discarded. It is no preview of the site: every other page is the live
+  site's, no draft is shown, and what it does there is performed.
+- **Used once.** The order it makes uses it (`single_use_token`). A browser reading ahead, an item
+  sold out and a shop that is down do not. Followed again in the same browser it goes to the order
+  it made. Changed, run out, used, for another cart, or on another workspace's address or Main's
+  when it is a workspace's, it is answered 404: "This checkout link has run out. Check out again
+  from the shop."
+- **"Back to the shop"** goes to the app: the scheme and host of its preview address
+  (`deliveryApi.preview.url`, or `urls.commerceCart`, else another type's). With none set it is
+  the site's shop, and is left out where the site is closed or it is a workspace's order.
+- **The app's cart stays full,** as the app keeps its id itself.
+- **The page** is the site's template on an open site, for Main. On a closed site, and for a
+  workspace's order, it is Crombolo's plain page: a layout's styles, scripts and links are not open
+  to that browser.
+- **On no list.** Nobody is signed in, so it is on no one's *Temporary records* tab.
+
 ### The order's template
 
 The page is drawn by `components/content-types/commerceCart/temporaryOrder.tsx`, beside the Cart's
@@ -491,7 +520,7 @@ export default function TemporaryOrder({ model, nav, order }: PageProps) {
 | `lines` | each `title` (the product's, with its variant's), `quantity`, `price` for the line, and the cart's `product` and `variant` |
 | `quantity`, `subtotal`, `total` | as the cart gives them |
 | `discount` | `codes`, those that applied, and `amount`, what they took off; `null` for no discount |
-| `shopUrl` | the way back: the first Product catalogue, else the home page; the Cart page for a refused checkout |
+| `shopUrl` | the way back: the first Product catalogue, else the home page; the Cart page for a refused checkout; [the app](#from-an-app) for an app's |
 
 **What a code took off.** A cart says which codes applied and its two totals, never what each
 code took, so `discount` is every code and the one difference between subtotal and total.
