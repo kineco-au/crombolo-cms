@@ -366,6 +366,7 @@ import { noNodesPage } from './no-nodes.ts'
 import { NotImplementedLog } from './not-implemented.ts'
 import { overview, readOverviewQuery } from './overview.ts'
 import { createDeps, PREVIEW_COOKIE, resolveUserLinkSender } from './ports.ts'
+import { isNavigation, mayLabel, PREVIEW_EXIT_PAGE, withPreviewLabel } from './preview-label.ts'
 import {
   PREVIEW_LINK_COOKIE,
   PREVIEW_LINK_COOKIE_SECONDS,
@@ -474,6 +475,7 @@ import {
   type InterceptPlace,
   isLivePlace,
   isScratchPath,
+  PREVIEW_EXIT_PATH,
   SCRATCH_CHECKOUT_PATH,
   SCRATCH_ORDERS_PATH,
   type SiteRoute,
@@ -2538,10 +2540,12 @@ export async function createServer(
       enter: (principal) => previewInWorkspace.enter(principal),
       exit: () => previewInWorkspace.exit(),
     },
-    // A used link into Main ends with the preview, or the site would go on being one.
+    // A used link ends with the preview, or the site would go on being one.
     endPreview: async (request) => [
       await scratch.end(request),
-      ...((await mainPreviewLink(request)) ? [previewLinkCookie(null, config.secureCookies)] : []),
+      ...(readCookie(request, PREVIEW_LINK_COOKIE)
+        ? [previewLinkCookie(null, config.secureCookies)]
+        : []),
     ],
     schema,
     mediaFiles,
@@ -3412,6 +3416,9 @@ export async function createServer(
       return Response.json(status, { status: status.ok ? 200 : 503 })
     }
 
+    // Story 757: a preview link's holder leaving, on a closed site too.
+    if (pathname === PREVIEW_EXIT_PATH) return leavePreview(request)
+
     // Everything the editor talks to, answered only by a node that serves it. A
     // `web` node falls straight through to the public site, so the backoffice,
     // the Management API and the sign-in routes are not merely unauthorised
@@ -3509,10 +3516,117 @@ export async function createServer(
     }
     // Story 446: the site's code is never shown the back office's cookies.
     const seen = forSite(request)
-    return withInterceptedList(
+    return asLinkHolder(
       request,
-      await siteRequestAsked.run(request, () => inVisit(seen, () => siteRoute(seen, url))),
+      url,
+      await withInterceptedList(
+        request,
+        await siteRequestAsked.run(request, () => inVisit(seen, () => siteRoute(seen, url))),
+      ),
     )
+  }
+
+  /**
+   * Story 757: a page to whoever used a preview link, with the label that says so and leaves the
+   * preview, for as long as the link lasts; every other answer as it is. An editor previewing
+   * from the back office has the bar there, and a workspace's site opened some other way is not
+   * the link's preview.
+   */
+  async function asLinkHolder(request: Request, url: URL, answer: Response): Promise<Response> {
+    if (!readCookie(request, PREVIEW_LINK_COOKIE)) return answer
+    const response = missingPage(request, url, answer)
+    if (!mayLabel(request, response)) return answer
+    const link = await linkedPreview(request)
+    if (!link || (readCookie(request, PREVIEW_COOKIE) && (await editorOf(request)))) return answer
+    const site = workspaceSiteScope.getStore()
+    const place = link.workspace ? await previewPlaceOf(request) : undefined
+    // A link into a workspace since merged or discarded answers every page as gone: a way out too.
+    const gone = place !== undefined && 'gone' in place
+    const shown = link.workspace ? (site ? Boolean(site.drafts) : gone) : !site
+    if (!shown) return answer
+    return withPreviewLabel(request, response, {
+      ...(place && 'workspace' in place ? { workspace: place.workspace.name } : {}),
+      page: request.method === 'GET' ? `${url.pathname}${url.search}` : '/',
+    })
+  }
+
+  /**
+   * "Not Found" as a page, for a label to be on: a site with no page for it answers plain text,
+   * and to the holder of a link into a workspace that is gone that is every page.
+   */
+  function missingPage(request: Request, url: URL, answer: Response): Response {
+    const plain = (answer.headers.get('content-type') ?? '').startsWith('text/plain')
+    if (answer.status !== 404 || !plain || !isNavigation(request)) return answer
+    if (!isSitePath(url.pathname, config.backOfficePath)) return answer
+    const headers = new Headers(answer.headers)
+    headers.set('content-type', 'text/html; charset=utf-8')
+    return new Response(genericStatusPage({ status: 404, name: 'notFound', errors: [] }), {
+      status: 404,
+      headers,
+    })
+  }
+
+  /**
+   * Story 757: *Exit preview*. The used link's cookie goes, with what its visit kept, and the
+   * browser to the same page on the live site. A post from the site's own pages alone, so no
+   * address and no other site ends a preview. A back-office session, its own preview and a
+   * workspace's access are other cookies, and stay.
+   */
+  async function leavePreview(request: Request): Promise<Response> {
+    const refuse = (status: number, headers: Record<string, string> = {}) =>
+      new Response(null, { status, headers: { 'cache-control': PRIVATE_NO_STORE, ...headers } })
+    if (request.method !== 'POST') return refuse(405, { allow: 'POST' })
+    if (!isSameOrigin(request, config.applicationUrl || undefined)) return refuse(403)
+    const page = (await request.formData().catch(() => undefined))?.get(PREVIEW_EXIT_PAGE)
+    const location = await livePageOf(request, typeof page === 'string' ? page : '')
+    const headers = new Headers({ location, 'cache-control': PRIVATE_NO_STORE })
+    headers.append('set-cookie', await scratch.end(request))
+    headers.append('set-cookie', previewLinkCookie(null, config.secureCookies))
+    return new Response(null, { status: 303, headers })
+  }
+
+  /**
+   * Where a page of the preview is on the live site: the page itself, at the address it has
+   * there, or whatever else answers the address, such as a route; else the home page.
+   */
+  async function livePageOf(request: Request, asked: string): Promise<string> {
+    const home = '/'
+    const path = localReturnUrl(asked)
+    if (!path) return home
+    const url = new URL(path, request.url)
+    const { pathname, host } = url
+    const place = await previewPlaceOf(request)
+    const shown =
+      place && 'workspace' in place
+        ? (await workspaceSites.siteFor(place.workspace)).cache
+        : sharedCache
+    const byKey = UUID_PATH.exec(pathname)?.[1]
+    const found = byKey ? undefined : await shown.resolve(host, pathname)
+    const key = byKey ?? found?.content.key
+    if (key) {
+      const there = byKey ? undefined : await sharedCache.resolve(host, pathname)
+      if (there && normaliseUuid(there.content.key) === normaliseUuid(key)) return path
+      const culture = found?.culture ?? (await linkedPreview(request))?.culture ?? null
+      const live = await sharedCache.byKey(normaliseUuid(key), culture)
+      return live && live.url !== '#' ? withQuery(live.url, url.href) : home
+    }
+    if (siteRoutes.match(pathname) || publicFiles.has(pathname)) return path
+    return (await isProductPage(host, pathname)) ? path : home
+  }
+
+  /** Whether an address beneath a catalogue is one of the shop's products (story 570). */
+  async function isProductPage(host: string, pathname: string): Promise<boolean> {
+    const trimmed = pathname.replace(/\/+$/, '')
+    const slash = trimmed.lastIndexOf('/')
+    const handle = trimmed.slice(slash + 1)
+    if (!core.commerceHandles || !handle) return false
+    const parent = await sharedCache.resolve(host, trimmed.slice(0, slash) || '/')
+    if (parent?.content.contentType.alias !== PRODUCT_CATALOGUE_TYPE_ALIAS) return false
+    try {
+      return Boolean(await core.commerceHandles.productAt(decodeURIComponent(handle).toLowerCase()))
+    } catch {
+      return false
+    }
   }
 
   /**
@@ -4803,9 +4917,13 @@ export async function createServer(
     })
     const answered = () =>
       siteRequestAsked.run(request, () => scratch.asVisit(at, () => scratchOrders(seen, url)))
-    const response = await withInterceptedList(
+    const response = await asLinkHolder(
       request,
-      await (workspace ? inWorkspaceOf(workspace, url.pathname, answered) : answered()),
+      url,
+      await withInterceptedList(
+        request,
+        await (workspace ? inWorkspaceOf(workspace, url.pathname, answered) : answered()),
+      ),
     )
     if (!pass) return response
     // The address still holds the pass, where the answer is no redirect away from it.

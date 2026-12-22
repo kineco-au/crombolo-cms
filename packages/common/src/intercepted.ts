@@ -68,6 +68,13 @@ export const INTERCEPTED_HEADING = 'Intercepted, not performed'
 /** The card's own class, so a page draws one at a time. */
 export const INTERCEPTED_CLASS = 'crombolo-intercepted'
 
+/**
+ * Story 757: the label a preview link's holder sees on every page, which holds the card too, so
+ * that on a phone one is above the other. And where its *Exit preview* posts.
+ */
+export const PREVIEW_LABEL_CLASS = 'crombolo-preview'
+export const PREVIEW_EXIT_PATH = '/crombolo/preview/exit'
+
 const escapeText = (value: string) =>
   value.replace(
     /[&<>"']/g,
@@ -144,5 +151,6 @@ export function showIntercepted(operations: readonly InterceptedOperation[]): vo
   const body = globalThis.document?.body
   if (!body || operations.length === 0) return
   for (const old of body.querySelectorAll(`dialog.${INTERCEPTED_CLASS}`)) old.remove()
-  body.insertAdjacentHTML('beforeend', interceptedCard(operations))
+  const beside = body.querySelector(`.${PREVIEW_LABEL_CLASS}`) ?? body
+  beside.insertAdjacentHTML('beforeend', interceptedCard(operations))
 }

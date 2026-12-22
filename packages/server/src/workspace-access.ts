@@ -13,7 +13,7 @@
  * API call.
  */
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
-import { ACTIONS_PATH, isScratchPath } from '@crombolo/common'
+import { ACTIONS_PATH, isScratchPath, PREVIEW_EXIT_PATH } from '@crombolo/common'
 import { DELIVERY_API_PREFIX, FIXED_DELIVERY_API_PREFIX } from '@crombolo/core'
 import { ISLAND_LOADER_PATH, ISLANDS_PATH, splitHashedAddress } from '@crombolo/render'
 import { MEMBER_ROUTE_PREFIX } from './member-auth.ts'
@@ -139,6 +139,7 @@ const under = (path: string, prefix: string) => path === prefix || path.startsWi
  */
 export function besideWorkspaceSites(path: string, backOfficePath: string): boolean {
   if (path.startsWith(DELIVERY_API_PREFIX) || under(path, FIXED_DELIVERY_API_PREFIX)) return false
+  if (path === PREVIEW_EXIT_PATH) return true
   if (path.startsWith(`${ACTIONS_PATH}/`)) return false
   if (path.startsWith(`${MEMBER_ROUTE_PREFIX}/`) || isScratchPath(path)) return false
   if (path.startsWith(`${ISLANDS_PATH}/`) || isIslandLoader(path)) return false
