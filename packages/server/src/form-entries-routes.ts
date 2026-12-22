@@ -16,7 +16,7 @@ import {
 } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
 import { deleteFormEntries, formEntriesCsv } from './form-entries-api.ts'
-import { formsByKey, parseEntryState, redactSensitive } from './forms.ts'
+import { formsByKey, openFields, parseEntryState, redactSensitive, searchFor } from './forms.ts'
 import { type EntryFilters, entryFiltersOf } from './inbox-query.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 
@@ -63,12 +63,14 @@ export const reviewed = (form: SchemaForm | undefined) => form?.requiresApproval
 
 /**
  * Entries of every form, or one, newest first: those waiting for review (`you`), those decided
- * (`done`), or every one, a form's that nobody reviews among them.
+ * (`done`), or every one, a form's that nobody reviews among them. Without `sensitive`, a
+ * search matches only what its reader is shown.
  */
 export function entriesShown(
   db: Db,
   forms: readonly SchemaForm[],
   asked: EntryFilters,
+  sensitive: boolean,
   skip: number,
   take: number,
 ): Promise<{ total: number; items: FormEntry[] }> {
@@ -93,7 +95,7 @@ export function entriesShown(
     ...(state ? { state } : {}),
     ...(asked.language ? { culture: asked.language } : {}),
     ...(asked.library ? { libraryKey: asked.library === 'none' ? null : asked.library } : {}),
-    ...(asked.search ? { search: asked.search } : {}),
+    ...(asked.search ? searchFor(forms, asked.search, sensitive) : {}),
     includeSpam: asked.includeSpam,
     skip,
     take,
@@ -104,7 +106,7 @@ const SAYS = 120
 
 /** The start of an entry's answers on one line, the sensitive ones and files left out. Pure. */
 export function saysOf(entry: FormEntry, form: SchemaForm | undefined, sensitive: boolean): string {
-  // A form deleted since no longer says which of its fields are sensitive.
+  // A form deleted since says nothing here, whoever asks.
   if (!form) return ''
   const line = shownEntry(entry, form, sensitive)
     .values.filter((value) => !value.redacted && !value.file)
@@ -114,7 +116,7 @@ export function saysOf(entry: FormEntry, form: SchemaForm | undefined, sensitive
   return line.length > SAYS ? `${line.slice(0, SAYS - 1)}…` : line
 }
 
-/** The entry as the lists show it: its sensitive values withheld, and its files marked. Pure. */
+/** The entry as the lists show it: what its reader may not see withheld, its files marked. Pure. */
 export function shownEntry(
   entry: FormEntry,
   form: SchemaForm | undefined,
@@ -221,6 +223,7 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
     const since = query.get('from')
     const until = query.get('to')
     const library = query.get('library')
+    const search = query.get('search')
     const form = byKey().get(key)
     const page = await entries().list({
       formKey: key,
@@ -229,7 +232,7 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
       culture: query.get('language') || undefined,
       from: since ? new Date(since) : undefined,
       to: until ? new Date(until) : undefined,
-      search: query.get('search') || undefined,
+      ...(search ? searchFor(form ? [form] : [], search, access.sensitive) : {}),
       includeSpam: query.get('includeSpam') === 'true',
       skip: number(query.get('skip'), 0),
       take: number(query.get('take'), 100, 1000) || 100,
@@ -251,16 +254,17 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
     const skip = number(url.searchParams.get('skip'), 0)
     const take = number(url.searchParams.get('take'), 25, 100) || 25
     const known = byKey()
-    const page = await entriesShown(db, options.forms(), asked, skip, take)
-    const all = await entriesShown(db, options.forms(), { show: asked.show }, 0, 1)
+    const { sensitive } = access
+    const page = await entriesShown(db, options.forms(), asked, sensitive, skip, take)
+    const all = await entriesShown(db, options.forms(), { show: asked.show }, sensitive, 0, 1)
     return Response.json(
       {
         total: page.total,
         count: all.total,
         languages: asked.form ? await entries().languages(asked.form) : [],
         items: page.items.map((entry) => ({
-          ...shownEntry(entry, known.get(entry.formKey), access.sensitive),
-          says: saysOf(entry, known.get(entry.formKey), access.sensitive),
+          ...shownEntry(entry, known.get(entry.formKey), sensitive),
+          says: saysOf(entry, known.get(entry.formKey), sensitive),
         })),
       },
       { headers: NO_STORE },
@@ -356,13 +360,21 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
     return updated
   }
 
-  async function file(request: Request, url: URL, entry: FormEntry): Promise<Response> {
+  async function file(
+    request: Request,
+    url: URL,
+    entry: FormEntry,
+    access: EntryAccess,
+  ): Promise<Response> {
     const src = url.searchParams.get('src') ?? ''
-    // Only a file this entry was sent with: never any other address the store holds.
-    const field = byKey().get(entry.formKey)
+    // Only a file this entry was sent with: never any other address the store holds. One its
+    // reader may not see is answered as one that is not there.
+    const form = byKey().get(entry.formKey)
+    const shown = openFields(form)
     const fileFields = new Set(
-      (field ? allFormFields(field) : [])
+      (form ? allFormFields(form) : [])
         .filter((f) => f.type === 'fileUpload')
+        .filter((f) => access.sensitive || shown.has(f.alias.toLowerCase()))
         .map((f) => f.alias),
     )
     const sent = entry.values.some(
@@ -414,11 +426,11 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
       }
       return said(405, 'Read or delete.')
     }),
-    any('entries/:id/:part', 'allowed', async ({ request, url }, { id, part }) => {
+    any('entries/:id/:part', 'allowed', async ({ request, url, access }, { id, part }) => {
       const entry = await entries().byId(id as string)
       if (!entry) return said(404, 'There is no such entry.')
       if (part !== 'file') return undefined
-      return reading(request) ? file(request, url, entry) : readOnly()
+      return reading(request) ? file(request, url, entry, access) : readOnly()
     }),
   ])
 

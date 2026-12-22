@@ -66,6 +66,11 @@ export interface Dialect {
   /** Terms are already folded words: letters and digits only. */
   fullTextQuery(terms: readonly string[]): string
   /**
+   * The texts as rows of `value`, for an `IN` over a list of any length: one parameter,
+   * where each text as its own would run past what a statement takes. Parenthesised.
+   */
+  textRows(texts: readonly string[]): RawBuilder<string>
+  /**
    * SQL that moves a table's identity past rows inserted with explicit ids, or
    * undefined where the engine does that itself.
    */
@@ -140,6 +145,7 @@ export const sqliteDialect: Dialect = {
     FROM (SELECT rowid AS id, -bm25(search_document_fts, 10.0, 1.0) AS score
           FROM search_document_fts WHERE search_document_fts MATCH ${query} LIMIT -1) f
     JOIN search_document sd ON sd.id = f.id${inCulture(culture)} GROUP BY sd.node_id)`,
+  textRows: (texts) => sql<string>`(SELECT j.value FROM json_each(${JSON.stringify(texts)}) AS j)`,
   fullTextQuery: (terms) => terms.map((term) => `"${term}"*`).join(' AND '),
   siteSearchMatches: (query) => sql<SiteSearchHitRow>`(SELECT rowid AS row_id,
       -bm25(site_search_document_fts, 10.0, 5.0, 2.0, 1.0) AS score
@@ -194,6 +200,9 @@ export const postgresDialect: Dialect = {
   ) => sql<FullTextHit>`(SELECT sd.node_id AS node_id, MAX(ts_rank(sd.terms, q)) AS score
     FROM search_document sd, to_tsquery('simple', ${query}) q
     WHERE sd.terms @@ q${inCulture(culture)} GROUP BY sd.node_id)`,
+  // The text first, so a driver that serialises a jsonb parameter does not quote it again.
+  textRows: (texts) =>
+    sql<string>`(SELECT t.value FROM jsonb_array_elements_text((${JSON.stringify(texts)}::text)::jsonb) AS t(value))`,
   fullTextQuery: (terms) => terms.map((term) => `${term}:*`).join(' & '),
   // ts_rank's weights run D, C, B, A: the same 1, 2, 5, 10 as SQLite's bm25 weights.
   siteSearchMatches: (query) => sql<SiteSearchHitRow>`(SELECT s.id AS row_id,

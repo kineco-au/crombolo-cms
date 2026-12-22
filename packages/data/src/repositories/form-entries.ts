@@ -74,6 +74,12 @@ export interface FormEntryQuery {
   to?: Date
   /** Matched against any value, which is what the list's search box does. */
   search?: string
+  /**
+   * The only fields `search` may match, by form key, lower-cased: for someone who may not see
+   * sensitive answers, those they may see. A form or field left out is never matched; without
+   * it, every answer is.
+   */
+  searchable?: ReadonlyMap<string, Iterable<string>>
   includeSpam?: boolean
   skip?: number
   take?: number
@@ -160,6 +166,9 @@ function group(rows: readonly ValueRow[]): Map<string, FormEntryValue[]> {
   return out
 }
 
+/** A form's field as one text, its alias in lower case. */
+const fieldOf = (formKey: string, alias: string) => `${formKey}/${alias}`
+
 export class FormEntryRepository {
   #db: Db
   constructor(db: Db) {
@@ -207,6 +216,13 @@ export class FormEntryRepository {
     const forms = query.formKey === undefined ? undefined : [query.formKey].flat()
     const states = query.state ? [query.state].flat() : undefined
     if (forms?.length === 0 || states?.length === 0) return { total: 0, items: [] }
+    const asked = forms && new Set(forms)
+    const fields =
+      search !== undefined && query.searchable
+        ? [...query.searchable].flatMap(([key, aliases]) =>
+            !asked || asked.has(key) ? [...aliases].map((alias) => fieldOf(key, alias)) : [],
+          )
+        : undefined
     const matching = this.#db.q
       .selectFrom('form_entry')
       .$if(forms !== undefined, (q) => q.where('form_key', 'in', forms as string[]))
@@ -228,13 +244,21 @@ export class FormEntryRepository {
       .$if(search !== undefined, (q) =>
         q.where('id', 'in', (eb) =>
           eb
-            .selectFrom('form_entry_value')
-            .select('entry_id')
+            .selectFrom('form_entry_value as v')
+            .innerJoin('form_entry as e', 'e.id', 'v.entry_id')
+            .select('v.entry_id')
             .where((v) =>
               v.or([
-                v(v.fn('lower', ['value']), 'like', search as string),
-                v(v.fn('lower', ['label']), 'like', search as string),
+                v(v.fn('lower', ['v.value']), 'like', search as string),
+                v(v.fn('lower', ['v.label']), 'like', search as string),
               ]),
+            )
+            .$if(fields !== undefined, (q) =>
+              q.where(
+                sql<string>`e.form_key || '/' || lower(v.field_alias)`,
+                'in',
+                this.#db.dialect.textRows(fields as string[]),
+              ),
             ),
         ),
       )

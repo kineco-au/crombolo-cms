@@ -11,7 +11,7 @@
  */
 
 import type { FormTypes } from '@crombolo/core'
-import type { FormEntryState } from '@crombolo/data'
+import type { FormEntryQuery, FormEntryState } from '@crombolo/data'
 import { allFormFields, type SchemaForm, storingFormFields } from '@crombolo/schema'
 
 /** A form as the picker and the tree list it. */
@@ -78,7 +78,30 @@ export function formsByKey(forms: readonly SchemaForm[]): Map<string, SchemaForm
 }
 
 /**
- * Redacts the values of sensitive fields unless the reader may see them.
+ * The fields whose answers anyone who reads entries may see, lower-cased: those the form has now
+ * and does not mark sensitive. None of a form that is gone: nothing says any longer which were.
+ */
+export function openFields(form: SchemaForm | undefined): Set<string> {
+  const fields = form ? allFormFields(form) : []
+  const sensitive = new Set(fields.filter((f) => f.sensitive).map((f) => f.alias.toLowerCase()))
+  return new Set(fields.map((f) => f.alias.toLowerCase()).filter((alias) => !sensitive.has(alias)))
+}
+
+/** An entries search as its reader may run it: over every answer, or over the open fields alone. */
+export function searchFor(
+  forms: readonly SchemaForm[],
+  search: string,
+  maySeeSensitive: boolean,
+): Pick<FormEntryQuery, 'search' | 'searchable'> {
+  if (maySeeSensitive) return { search }
+  return {
+    search,
+    searchable: new Map(forms.map((form) => [form.key ?? form.alias, openFields(form)])),
+  }
+}
+
+/**
+ * Redacts what is not an open field's unless the reader may see sensitive answers.
  *
  * Done here rather than in the UI: the values must not reach a browser that is
  * not allowed them, so the redaction is on the way out of the server.
@@ -88,13 +111,9 @@ export function redactSensitive(
   form: SchemaForm | undefined,
   maySeeSensitive: boolean,
 ): { fieldAlias: string; values: string[]; labels?: string[]; redacted: boolean }[] {
-  const sensitive = new Set(
-    (form ? allFormFields(form) : [])
-      .filter((field) => field.sensitive)
-      .map((field) => field.alias.toLowerCase()),
-  )
+  const shown = openFields(form)
   return entry.values.map((value) => {
-    const hide = !maySeeSensitive && sensitive.has(value.fieldAlias.toLowerCase())
+    const hide = !maySeeSensitive && !shown.has(value.fieldAlias.toLowerCase())
     return {
       fieldAlias: value.fieldAlias,
       values: hide ? [] : value.values,

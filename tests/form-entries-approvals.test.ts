@@ -724,6 +724,46 @@ describe(`two sites, the working copy's live site holding its entries (${dialect
     expect(calls.filter((call) => call.method !== 'GET').length).toBe(3)
   })
 
+  test('the live side’s search finds nothing by what this site withholds (story 758)', async () => {
+    const { holding, copy } = await sites()
+    const there = await holding.add(CONTACT_KEY, 'jo@example.com', [
+      { fieldAlias: 'orderNumber', values: ['A-1234'] },
+      { fieldAlias: 'gone', values: ['Bluebell'] },
+    ])
+    const old = await holding.entries.create({
+      formKey: '9c4a7d1e-2542-4b2a-9f31-6d8e2c5a7b40',
+      formAlias: 'deleted',
+      culture: null,
+      pageKey: null,
+      ipHash: null,
+      userAgent: null,
+      values: [{ fieldAlias: 'email', values: ['foxglove@example.com'] }],
+    })
+    const reader = await asGroup(copy.h, 'entryReader', ['Crombolo.FormEntry.Read'])
+    const lists = (by: Harness, search: string) =>
+      Promise.all(
+        [`forms/${CONTACT_KEY}?`, `forms/${old.formKey}?`, 'entries?show=everything&'].map(
+          async (path) =>
+            (await by.json<{ total: number }>(`${LIVE_ENTRIES}/${path}search=${search}`)).total,
+        ),
+      )
+    expect(await lists(reader, 'jo@example')).toEqual([1, 0, 1])
+    for (const [search, admins] of [
+      ['a-12', [1, 0, 1]],
+      ['bluebell', [1, 0, 1]],
+      ['foxglove', [0, 1, 1]],
+    ] as const) {
+      expect(await lists(reader, search), search).toEqual([0, 0, 0])
+      // The person cannot ask for them past their own site.
+      expect(await lists(reader, `${search}&sensitive=true`), search).toEqual([0, 0, 0])
+      expect(await lists(copy.h, search), search).toEqual([...admins])
+    }
+    for (const entry of [there, old]) {
+      const read = await (await reader.call(`${LIVE_ENTRIES}/entries/${entry.id}`)).text()
+      expect(read).not.toMatch(/A-1234|Bluebell|foxglove/)
+    }
+  })
+
   test('the live side needs Form entries, as this side does', async () => {
     const { copy, entryCalls } = await sites()
     const writer = await signInAsGroup(copy.h, 'writer', 'writer-547@example.com')

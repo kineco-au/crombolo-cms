@@ -294,7 +294,7 @@ export function createInbox({
 
   async function entriesListed(principal: Principal, query: InboxQuery, limit: number) {
     const { sensitive } = entryAccess(principal)
-    const page = await entriesShown(db, forms(), query, 0, limit)
+    const page = await entriesShown(db, forms(), query, sensitive, 0, limit)
     const byKey = formsByKey(forms())
     return {
       total: page.total,
