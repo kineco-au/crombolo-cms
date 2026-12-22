@@ -782,6 +782,29 @@ export function createWorkspaceSchema(
     }
   }
 
+  /**
+   * Story 730: a file two workspaces changed, by line; a type its lines do not merge, as a
+   * type, where neither side's word is taken over the other's: merged from either side it
+   * must come out the same.
+   */
+  async function mergedWithCopy(
+    key: string,
+    base: string | null,
+    mine: string | null,
+    theirs: string | null,
+  ): Promise<{ text: string | null } | undefined> {
+    if (!isDatabaseFile(key)) {
+      const byLine = mergeFile(base, mine, theirs)
+      const reads = !byLine?.text || !isDefinitionKey(key) || !unreadable(key, byLine.text)
+      if (byLine && reads) return byLine
+      if (!definedKindOfKey(key)) return undefined
+    }
+    const one = await mergedForUpdate({ key, base, mine: theirs, now: mine })
+    const other = await mergedForUpdate({ key, base, mine, now: theirs })
+    const lines = (merged: { text: string | null }) => (merged.text ?? '').split('\n').sort().join()
+    return one && other && lines(one) === lines(other) ? one : undefined
+  }
+
   /** Whether the site keeps its list of files; when it does, it is brought to the disk first. */
   const reconcile = async (): Promise<boolean> => {
     if ((await new SiteFileRepository(db).currentTree()) === undefined) return false
@@ -800,6 +823,12 @@ export function createWorkspaceSchema(
     keyFor,
     /** Whether the site's code is locked, so no file of code changes here (story 653). */
     codeLocked: () => contentFilesLocked(config),
+
+    /**
+     * Story 730: one file changed in a workspace and in its copy on another site, merged from
+     * what the two agreed as a merge merges it; undefined where a person settles it.
+     */
+    merged: mergedWithCopy,
 
     /** Story 399: every file a workspace copies, as Main has it now, by its key. */
     copiedNow: (handle: Db = db) => sharedCopied(handle),

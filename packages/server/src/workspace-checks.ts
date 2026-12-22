@@ -199,6 +199,9 @@ export function skippedPages(pages: readonly PageResult[]): NotChecked[] {
   )
 }
 
+/** How a conflict with a workspace's copy on another site is named (story 730). */
+export const LINKED_ITEM = 'linked:'
+
 export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
   const { db } = options
   const errors = new WorkspaceErrorRepository(db)
@@ -443,6 +446,18 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
           other: await lastChangeOf({ path: f.path }),
         })
       }
+      // Story 730: with its copy on another site, each named so an answer says which it settles.
+      for (const c of plan?.linked ?? [])
+        out.push({
+          kind: c.kind,
+          item: `${LINKED_ITEM}${c.kind === 'file' ? c.key : `${c.key}#${c.field}`}`,
+          name: c.name,
+          base: c.base,
+          mine: c.mine,
+          theirs: c.theirs,
+          other: null,
+          site: c.site,
+        })
       return out
     },
   }

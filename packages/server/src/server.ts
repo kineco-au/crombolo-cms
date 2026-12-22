@@ -344,6 +344,7 @@ import { mayGrant } from './grant-policy.ts'
 import { HOST_TOKEN_SECONDS, issueHostToken, reusedHostTokens } from './host-token.ts'
 import { canEncodeAvif, ImageProcessor, parseImagingQuery } from './imaging.ts'
 import type { BackgroundJobs } from './jobs.ts'
+import { createLinkedWorkspaces } from './linked-workspaces.ts'
 import { createLivePublished } from './live-published.ts'
 import { createLiveReceived } from './live-received.ts'
 import { createLiveReload, createTypeWatch, watchDirectory } from './live-reload.ts'
@@ -1739,6 +1740,7 @@ export async function createServer(
       ),
     workspaces: () => workspacesApi,
     changes: () => (workspacesOn(config) ? changeTransfer : undefined),
+    linked: () => (workspacesOn(config) ? linkedWorkspaces : undefined),
     stager: (principal, asked) => stagerFor(principal, asked),
     changeRoutes: () => ({
       handle: (request: Request, principal: Principal, rest: string) =>
@@ -2903,6 +2905,7 @@ export async function createServer(
     membersHeldAt: () => membersSource?.source,
     // Story 458: a staged workspace sent back to where its changes were made.
     changes: () => (workspacesOn(config) ? changeTransfer : undefined),
+    linked: () => (workspacesOn(config) ? linkedWorkspaces : undefined),
     mayPull: (principal) => may(principal, RemotePermissions.Pull),
     mayApplyChanges: (principal) => mayApplyChanges(principal, config.applyChangesBy, may),
     locked: () => contentLocked(config),
@@ -3077,6 +3080,14 @@ export async function createServer(
       return out
     },
   })
+  // Story 730: a workspace linked to its copy on another site.
+  const linkedWorkspaces = createLinkedWorkspaces({
+    db,
+    repository: { nodeState: core.schema.nodeState, nodeId: core.schema.nodeId },
+    changes: () => (workspacesOn(config) ? changeTransfer : undefined),
+    media: mediaFiles,
+    schema: () => workspaceSchema,
+  })
   /** Story 695: why this person may not send or merge an import's locked workspace, if not. */
   const importRights = async (principal: Principal, workspace: Workspace) => {
     if (!mayApplyChanges(principal, config.applyChangesBy, may))
@@ -3108,6 +3119,7 @@ export async function createServer(
     db,
     config,
     changes: () => (workspacesOn(config) ? changeTransfer : undefined),
+    linked: () => (workspacesOn(config) ? linkedWorkspaces : undefined),
     problem: (status, body) =>
       Response.json(
         {

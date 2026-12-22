@@ -10,7 +10,7 @@
  */
 
 import type { Principal } from '@crombolo/api-management/domain'
-import { REMOVED_PAGE_PREFIX } from '@crombolo/content'
+import { previewWorkspaceMerge, REMOVED_PAGE_PREFIX } from '@crombolo/content'
 import type { DocumentAggregate } from '@crombolo/core'
 import { isFileObjectKey, normaliseUuid, ObjectTypes, validationPath } from '@crombolo/core'
 import {
@@ -93,7 +93,7 @@ import type { MediaFileStore } from './media-files.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import { choicesFor, type DeclaredChoice, settleChoices, userGroupsOf } from './merge-choices.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
-import { holdStaged, sweepStaged } from './staged-media.ts'
+import { holdStaged, openStaged, sweepStaged } from './staged-media.ts'
 import { readUdt, type UdtItem } from './udt.ts'
 import { fileName } from './workspace-marks.ts'
 import { changeFileProblem, MEMBER_TYPE_PLACE, WORKFLOW_PLACE } from './workspace-schema.ts'
@@ -118,8 +118,8 @@ function typeKeyIn(path: string, text: string): string | undefined {
   return normaliseUuid(typeKeyFor(kind, alias))
 }
 
-type PageKind = ChangeBundlePage['kind']
-const PAGE_KINDS: readonly PageKind[] = ['document', 'media', 'element', 'blueprint']
+export type PageKind = ChangeBundlePage['kind']
+export const PAGE_KINDS: readonly PageKind[] = ['document', 'media', 'element', 'blueprint']
 const PAGE_OBJECT_TYPES: Record<PageKind, string> = {
   document: ObjectTypes.Document,
   media: ObjectTypes.Media,
@@ -488,19 +488,20 @@ export interface ChangeTransferOptions {
 
 type ApplyNotSent = { message: string; items: string[] }
 
-const fieldOf = (v: {
+export const fieldOf = (v: {
   alias: string
   culture: string | null
   segment: string | null
   environment?: string | null
 }) => `${v.alias}|${v.culture ?? ''}|${v.segment ?? ''}|${v.environment ?? ''}`
 /** A field as a staged change names it, as a workspace's merge does: no empty environment. */
-const mergeFieldOf = (field: string) => (field.startsWith('@') ? field : field.replace(/\|$/, ''))
+export const mergeFieldOf = (field: string) =>
+  field.startsWith('@') ? field : field.replace(/\|$/, '')
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 const MEDIA_URL = /\/media\/[^"'\s?#\\]+/g
 const UUID = /[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}/gi
 
-function stateOf(doc: DocumentAggregate): ChangePageState {
+export function stateOf(doc: DocumentAggregate): ChangePageState {
   const invariant = doc.variants.find((v) => v.culture === null) ?? doc.variants[0]
   const names: Record<string, string> = {}
   for (const v of doc.variants) if (v.culture) names[v.culture] = v.name
@@ -533,7 +534,7 @@ function placeOn(page: ChangeBundlePage, place: { before: PagePlace; after: Page
 }
 
 /** Every field of a page's state, values and names alike, by one key. */
-function fieldsOf(state: ChangePageState | null): Map<string, unknown> {
+export function fieldsOf(state: ChangePageState | null): Map<string, unknown> {
   const out = new Map<string, unknown>()
   if (!state) return out
   out.set('@name', state.name)
@@ -546,8 +547,18 @@ function fieldsOf(state: ChangePageState | null): Map<string, unknown> {
   return out
 }
 
+/** What two stagings of one change each found of the fields this site changed since. Pure. */
+const basesJoined = (
+  before: NonNullable<StagedChange['bases']> = {},
+  now: NonNullable<StagedChange['bases']>,
+) => {
+  const out = { ...before }
+  for (const [key, fields] of Object.entries(now)) out[key] = { ...out[key], ...fields }
+  return out
+}
+
 /** Story 460: who may see a page, as a field of its state. */
-const ACCESS_FIELD = '@access'
+export const ACCESS_FIELD = '@access'
 
 /** A field as a conflict names it to a person. */
 const fieldSaid = (field: string) =>
@@ -567,7 +578,7 @@ const namedByChange = (change: Pick<ChangeBundle, 'pages'>) => {
   return { has: (url: string) => named.has(url) || named.has(url.replace(/^\/media\//, '')) }
 }
 /** The store key a carried file is kept under: a media URL's, or a File upload's own. */
-const carriedKey = (media: MediaFileStore, url: string) =>
+export const carriedKey = (media: MediaFileStore, url: string) =>
   isFileObjectKey(url) ? url : media.key(url)
 
 /** Why a change cannot be exported, as the remote says it. */
@@ -679,11 +690,18 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     return [...out].filter((k) => k && k !== self)
   }
 
-  async function mediaBytes(urls: Iterable<string>): Promise<Map<string, Uint8Array>> {
+  async function mediaBytes(
+    urls: Iterable<string>,
+    workspaceKey?: string,
+  ): Promise<Map<string, Uint8Array>> {
     const out = new Map<string, Uint8Array>()
     for (const url of urls) {
       const key = carriedKey(options.media, url)
-      const file = key ? await options.media.store.get(key) : undefined
+      // A file a staged change brought waits with its workspace until the merge (story 659).
+      const file = key
+        ? ((workspaceKey ? await openStaged(options.media.store, workspaceKey, key) : undefined) ??
+          (await options.media.store.get(key)))
+        : undefined
       if (file) out.set(url, new Uint8Array(await file.bytes()))
     }
     return out
@@ -1048,6 +1066,32 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       pages.push(out)
     }
+    // Story 730: where it moved a page Main holds, to a place either site knows by its key.
+    const going = new Set(
+      pendings.flatMap((p) =>
+        (p.kind === 'trash' || p.kind === 'delete') && p.key ? [p.key] : [],
+      ),
+    )
+    for (const pending of pendings) {
+      if (pending.kind !== 'move' || !pending.key || going.has(pending.key)) continue
+      const { nodes } = repo('document', undefined, reads)
+      const node = await nodes.byId(pending.nodeId)
+      const kind = PAGE_KINDS.find((k) => PAGE_OBJECT_TYPES[k] === node?.objectType)
+      const doc =
+        kind && !node?.trashed ? await repo(kind, undefined, reads).byKey(pending.key) : undefined
+      if (!kind || !doc) continue
+      const parent =
+        pending.targetParentId !== null && pending.targetParentId > 0
+          ? await nodes.byId(pending.targetParentId)
+          : undefined
+      let page = pages.find((p) => p.key === pending.key)
+      if (!page) {
+        page = pageOf(pending.key, kind, 'update', doc, doc, doc, null)
+        pages.push(page)
+      }
+      page.beforeParentKey = doc.parentKey
+      page.parentKey = parent ? normaliseUuid(parent.key) : null
+    }
     for (const pending of pendings) {
       if (pending.kind !== 'delete' && pending.kind !== 'trash') continue
       if (!pending.key) continue
@@ -1069,7 +1113,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       openPages: (workspace.stagedChanges ?? []).flatMap((c) => c.openPages ?? []),
       folders: await foldersAbove(pages),
     })
-    return { change: bundle, media: await mediaBytes(bundle.media) }
+    return { change: bundle, media: await mediaBytes(bundle.media, workspace.key) }
   }
 
   /** Every page edited since a point, as one change: each as it stood then, and now. */
@@ -1145,12 +1189,19 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     refuseWaiting = false,
     /** Story 729: a new workspace's name another open workspace has is refused. */
     refuseTakenName = false,
+    /**
+     * Story 730: brought by the link between two workspaces, so never skipped as held; `into`
+     * takes it however it stands, and keeps being locked or open to work in.
+     */
+    linked = false,
   ): Promise<StageOutcome> {
     const changes = new ChangeRepository(db)
     const keys = bundles.map((b) => b.change.key)
     // Story 421: a change staged into this workspace already counts as here, as one held does.
     const stagedHere = new Set((into?.stagedChanges ?? []).map((s) => normaliseUuid(s.key)))
-    const held = new Set([...(await changes.held(keys)), ...stagedHere])
+    const held = linked
+      ? new Set<string>()
+      : new Set([...(await changes.held(keys)), ...stagedHere])
     const skipped = keys.filter((k) => held.has(normaliseUuid(k)))
     const todo = bundles.filter((b) => !held.has(normaliseUuid(b.change.key)))
     const conflicts: ChangeConflict[] = []
@@ -1498,16 +1549,23 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         p.after?.schedule ? [{ key: p.key, kind: p.kind, entries: p.after.schedule }] : [],
       )
       const bases = basesOf.get(change.key) ?? {}
-      if (!staged.some((s) => s.key === change.key))
-        staged.push({
+      const already = staged.findIndex((s) => normaliseUuid(s.key) === normaliseUuid(change.key))
+      // Story 730: what the other end's workspace brought before, with what it brings now.
+      const before = linked ? staged[already] : undefined
+      if (already < 0 || linked)
+        staged.splice(already < 0 ? staged.length : already, already < 0 ? 0 : 1, {
+          ...before,
           key: change.key,
           name: change.name,
+          ...(linked ? { linked: true as const } : {}),
           ...(change.covered ? { covered: change.covered } : {}),
           ...(change.approvals?.length ? { approvals: change.approvals } : {}),
           ...(change.choices?.length ? { choices: change.choices } : {}),
           ...(schedules.length > 0 ? { schedules } : {}),
-          ...(Object.keys(bases).length > 0 ? { bases } : {}),
-          ...(filedOf.get(change.key)?.length ? { filed: filedOf.get(change.key) } : {}),
+          ...(Object.keys(bases).length > 0 ? { bases: basesJoined(before?.bases, bases) } : {}),
+          ...(filedOf.get(change.key)?.length
+            ? { filed: [...(before?.filed ?? []), ...(filedOf.get(change.key) ?? [])] }
+            : {}),
           ...(change.openPages && change.openPages.length > 0
             ? { openPages: change.openPages }
             : {}),
@@ -1533,7 +1591,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             await store.rebase(workspace.id, file.path, await sharedText(file.path), file.now)
     }
     // Story 458: sent back to where a change staged here was made, it is worked in here.
-    await workspaces.setStaged(workspace.id, staged, !todo.some((b) => b.change.kind === SENT_BACK))
+    await workspaces.setStaged(
+      workspace.id,
+      staged,
+      linked && into ? into.stagedAsCame : !todo.some((b) => b.change.kind === SENT_BACK),
+    )
     const notes = [
       ...(await groupsLacking(todo)),
       ...todo.flatMap(({ change }) =>
@@ -3253,8 +3315,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   }
 
   return {
+    /** Story 460: who may see a page as a workspace has it. */
+    accessIn: (workspace: Workspace, key: string) =>
+      accessHere(repo('document', workspace.id), key),
     exportChange,
     exportWorkspace,
+    /** Story 730: what a workspace and its copy on another site changed apart, still to settle. */
+    linkedConflicts: async (workspace: Workspace) =>
+      (await previewWorkspaceMerge(db, options.repository, workspace)).linked ?? [],
     exportSince,
     stage,
     stageSite,

@@ -187,11 +187,20 @@ export interface ChangeBundle {
   /** Media files it carries, by their address. */
   media: string[]
   /**
+   * Story 730: in a linked workspace's change, what stands as the two sides last agreed
+   * though it is not among its items: a conflict still to settle where it was made, or what
+   * Main there holds already. Absent otherwise.
+   */
+  asAgreed?: AsAgreed[]
+  /**
    * Story 411: the parents whose children it reordered, with their keys in the new
    * order and the order it found.
    */
   orders?: ChangeOrder[]
 }
+
+/** Story 730: a page, one field of it, or a file that stands as two linked workspaces agreed. */
+export type AsAgreed = { page: string; field?: string } | { path: string }
 
 /** Story 462: an extension a change touches the items of, by its id, at a version. */
 export interface ChangeExtension {

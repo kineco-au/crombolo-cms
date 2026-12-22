@@ -135,7 +135,7 @@ export interface WorkspaceMerging {
       rehearse?: boolean
       /** Story 383: the identity its change takes, and the changes from other sites it applies. */
       changeKey?: string
-      appliedChanges?: ReadonlyArray<{ key: string; name: string | null }>
+      appliedChanges?: ReadonlyArray<{ key: string; name: string | null; linked?: true }>
       /**
        * Story 664: the workspace's request was approved, so what it publishes and takes down
        * is not asked about again; with `publishAt`, each is scheduled for that time instead.

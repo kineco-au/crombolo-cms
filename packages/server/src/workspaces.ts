@@ -43,6 +43,7 @@ import {
   inChunks,
   isPlainKey,
   isWorkspaceMember,
+  LinkedWorkspaceRepository,
   MAIN_WORKSPACE_KEY,
   NodeRepository,
   type NodeSchemaState,
@@ -64,9 +65,15 @@ import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { ApprovalRefused, type Approvals } from './approvals.ts'
 import { vouchedWorkspaceOf } from './bundle-api.ts'
 import { areaOfFile } from './change-areas.ts'
-import type { ChangeTransfer } from './change-transfer.ts'
+import type { ChangeTransfer, StageOutcome } from './change-transfer.ts'
 import { DefinitionsRefused, isWorkflowKey } from './definition-tree.ts'
 import { workflowsCovering } from './kinds-in-main.ts'
+import {
+  isLinkedState,
+  type LinkedWorkspaces,
+  LinkRefused,
+  linkAsked,
+} from './linked-workspaces.ts'
 import { lockedWrite } from './locked-writes.ts'
 import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
@@ -177,6 +184,8 @@ const WORKSPACE_READS = new Set([
   'request',
   // Story 734: the person's own temporary records, whoever else it is shared with.
   'records',
+  // Story 730: which workspace on which other site it is linked to.
+  'link',
 ])
 const POSTED_READS = new Set(['check', 'open'])
 
@@ -357,6 +366,8 @@ export interface WorkspaceView {
   conflicts: number
   /** Story 416: a change from another site, staged to be looked at and applied. */
   staged: boolean
+  /** Story 730: its copy on another site, by the site and its name there; absent for none. */
+  linked?: { site: string; name: string }
   /** Story 664: sent for approval and waiting, so read only until it is decided. */
   sent: boolean
   /** Story 667: listed because the person asking decides its waiting request, to look round it. */
@@ -538,6 +549,8 @@ export const SENT = { title: 'Waiting for approval', detail: SENT_READ_ONLY } as
 
 /** Story 664: what is still done to a workspace waiting for approval: looking, sharing, its request. */
 const OPEN_WHILE_SENT = new Set([
+  // Story 730: what another site took of it, or that it is linked no longer, changes nothing in it.
+  'link',
   // Story 734: a tester's temporary records are not what is approved.
   'records',
   'check',
@@ -1156,6 +1169,15 @@ const planView = (plan: MergePlan) => ({
     ...(p.conflict ? { conflict: p.conflict } : {}),
   })),
   conflicts: plan.conflicts.map((c) => ({ ...c, words: fieldWords(c.field) })),
+  // Story 730: conflicts with its copy on another site, named for it.
+  ...(plan.linked
+    ? {
+        linked: plan.linked.map((c) => ({
+          ...c,
+          ...(c.field === undefined ? {} : { words: fieldWords(c.field) }),
+        })),
+      }
+    : {}),
   findings: plan.findings,
 })
 
@@ -1237,6 +1259,8 @@ export function createWorkspacesApi(
     shared?: () => SharedRoutes | undefined
     /** Story 458: changes moved between sites, for a staged workspace's send-back. */
     changes?: () => Pick<ChangeTransfer, 'sendBack' | 'lastChanges'> | undefined
+    /** Story 730: a workspace linked to its copy on another site. */
+    linked?: () => LinkedWorkspaces | undefined
     /** Story 458: whether someone may take changes from this site, as a send-back does. */
     mayPull?: (principal: Principal) => boolean
     /**
@@ -1598,14 +1622,22 @@ export function createWorkspacesApi(
   }
 
   /** A workspace as its routes answer it, with what it has in conflict (story 407). */
-  const viewed = async (workspace: Workspace, principal: Principal) =>
-    viewOf(
+  const viewed = async (workspace: Workspace, principal: Principal) => ({
+    ...viewOf(
       workspace,
       principal,
       (await workspaces.conflictCounts([workspace.id])).get(workspace.id) ?? 0,
       mayApply,
       mayMerge(workspace, principal, mayApply) && (await coveredByWorkflow(workspace)),
-    )
+    ),
+    ...linkedTo(workspace, await linkedNames()),
+  })
+
+  const linkedNames = () => new LinkedWorkspaceRepository(db).openLinks()
+  const linkedTo = (workspace: Workspace, links: Awaited<ReturnType<typeof linkedNames>>) => {
+    const link = links.get(workspace.key)
+    return link ? { linked: { site: link.site.name, name: link.name } } : {}
+  }
 
   /** A page Main rendered that failed, kept with its errors under the key `shared`. */
   const noteShared = async (pages: readonly Pick<PageResult, 'ok' | 'url' | 'error'>[]) => {
@@ -2528,6 +2560,24 @@ export function createWorkspacesApi(
     })
   }
 
+  /** Story 730: a link's refusal, or an answer to its conflict staging would not take. */
+  const linkRefused = (error: unknown): Response => {
+    if (!(error instanceof LinkRefused)) throw error
+    return refused(error.message, error.status)
+  }
+  const notTaken = (outcome: StageOutcome | undefined, missing: string) =>
+    !outcome
+      ? refused(missing, 404)
+      : outcome.refused || outcome.conflicts.length > 0
+        ? json(
+            {
+              message: outcome.conflicts[0]?.says ?? 'It could not be taken.',
+              refusals: outcome.conflicts.map((c) => c.says),
+            },
+            409,
+          )
+        : undefined
+
   /** Merging, a page's conflict and a pending item all need a merge that can still happen. */
   const mergeable = async (found: Workspace) => {
     const merging = options.merge?.()
@@ -2644,6 +2694,7 @@ export function createWorkspacesApi(
           ...every.filter((w) => reviewing.has(w.id) && !shown.includes(w)),
         ]
         const counts = await workspaces.conflictCounts(listed.map((w) => w.id))
+        const links = await linkedNames()
         // Story 664: asked only of those this person could otherwise merge.
         const stored = await readWorkflows(db)
         const covered = new Set<number>()
@@ -2656,6 +2707,7 @@ export function createWorkspacesApi(
             MAIN_VIEW,
             ...listed.map((w) => ({
               ...viewOf(w, principal, counts.get(w.id) ?? 0, mayApply, covered.has(w.id)),
+              ...linkedTo(w, links),
               ...(reviewing.has(w.id) ? { reviewing: true } : {}),
             })),
           ],
@@ -2881,6 +2933,103 @@ export function createWorkspacesApi(
           return json(await viewed((await workspaces.byKey(found.key)) as Workspace, principal))
         }
         return new Response(null, { status: 405 })
+      }),
+    ),
+
+    // Story 730: the links that ended here, by the workspace's name, for the other end to be told.
+    read(
+      'linked/ended',
+      guarded(async ({ principal }) => {
+        const linked = options.linked?.()
+        if (!linked) return undefined
+        return json({
+          items: (await linked.ended(principal)).map((l) => ({
+            key: l.workspaceKey,
+            name: l.ended?.name ?? '',
+          })),
+        })
+      }),
+    ),
+    // Story 730: what a workspace is linked to and what each side lacks of the other's; with
+    // `agreed=true` what the two agreed, for an end that missed an exchange. One that ended
+    // says how, to whoever was in it, until the other end is told.
+    read(
+      ':key/link',
+      guarded(async ({ request, principal, parts, workspace }) => {
+        const linked = options.linked?.()
+        if (!linked) return undefined
+        const key = normaliseUuid(parts()[0] as string)
+        const ended = (await linked.ended(principal)).find((l) => l.workspaceKey === key)
+        if (ended?.ended)
+          return json({
+            workspace: { key, name: ended.ended.name, state: ended.ended.how },
+            link: null,
+            ended: {
+              how: ended.ended.how,
+              site: ended.site,
+              workspace: ended.otherKey,
+              name: ended.otherName,
+            },
+          })
+        // One no longer here at all, and not remembered, ended as a discarded one did.
+        if (UUID.test(key) && !(await linked.known(key)))
+          return json({ workspace: null, link: null, ended: { how: 'discarded' } })
+        const w = await workspace()
+        if (w instanceof Response) return w
+        const link = w.found.state === 'open' ? await linked.view(w.found) : undefined
+        const agreed = new URL(request.url).searchParams.get('agreed') === 'true' && w.usable
+        return json({
+          workspace: { key: w.found.key, name: w.found.name, state: w.found.state },
+          link: link ?? null,
+          ...(agreed && link ? { agreed: (await linked.linkOf(w.found))?.agreed } : {}),
+        })
+      }),
+    ),
+    // Story 730: this end keeps what the other answered: `{ workspace, name, site, revision,
+    // agreed, toBring }`. It changes nothing the workspace holds.
+    write(
+      'PUT',
+      ':key/link',
+      'allowed',
+      inOne(async ({ body }, { found, usable }) => {
+        const linked = options.linked?.()
+        if (!linked) return undefined
+        if (!usable) return refused('Only its members change a workspace.', 403)
+        if (found.state === 'merged') return refused('This workspace was merged already.', 409)
+        const asked = await body()
+        const link = linkAsked(asked)
+        const { revision, agreed, toBring } = asked
+        if (!link || !Number.isInteger(revision) || Number(revision) < 1 || !isLinkedState(agreed))
+          return refused('Name the workspace it is linked to, its site and what they agreed.', 400)
+        try {
+          await linked.record(found, {
+            ...link,
+            revision: Number(revision),
+            agreed,
+            toBring: Number.isInteger(toBring) ? Math.max(0, Number(toBring)) : 0,
+          })
+        } catch (error) {
+          return linkRefused(error)
+        }
+        return json({ linked: true })
+      }),
+    ),
+    // Story 730: linked no longer, as the other end was merged or discarded, or has been told.
+    write(
+      'DELETE',
+      ':key/link',
+      'allowed',
+      guarded(async ({ principal, parts, workspace }) => {
+        const linked = options.linked?.()
+        if (!linked) return undefined
+        const key = normaliseUuid(parts()[0] as string)
+        if (!(await linked.ended(principal)).some((l) => l.workspaceKey === key)) {
+          const w = await workspace()
+          if (w instanceof Response) return w
+          if (!w.usable) return refused('Only its members change a workspace.', 403)
+        }
+        await linked.remove(key)
+        return new Response(null, { status: 204 })
       }),
     ),
 
@@ -3433,14 +3582,23 @@ export function createWorkspacesApi(
         // Stories 653, 654: only a file in conflict, in one place, by someone who may change it.
         const key = schema.keyFor(path)
         if (!isPlainKey(key)) return refused('That file is not in one place.', 400)
-        if (!(await schema.plan(found.id)).conflicts.some((c) => schema.keyFor(c.path) === key))
-          return refused('That file has no conflict to answer.', 409)
+        const linked = asked.linked === true ? options.linked?.() : undefined
+        const inConflict = linked
+          ? await linked.fileInConflict(found, key)
+          : (await schema.plan(found.id)).conflicts.some((c) => schema.keyFor(c.path) === key)
+        if (!inConflict) return refused('That file has no conflict to answer.', 409)
         const own = fileRefusals(principal, { [key]: true }, !!found.stagedChanges)
         if (own.length > 0) return json({ message: own[0], refusals: own }, 403)
         if (schema.codeLocked() && CODE_FILE_AREAS.has(areaOfFile(key)))
           return refused('The site’s code is locked, so this file is not changed here.', 409)
-        if (!(await schema.resolve({ id: found.id, key: found.key }, path, answer)))
+        if ('text' in answer && /^(<{7}|={7}|>{7})/m.test(answer.text))
           return refused('The text still holds conflict markers.', 400)
+        // Story 730: one with its copy on another site, rather than with Main.
+        if (linked) {
+          const outcome = await linked.settleFile(found, key, answer, principal)
+          return notTaken(outcome, 'That file has no conflict to answer.') ?? json({ ok: true })
+        }
+        await schema.resolve({ id: found.id, key: found.key }, path, answer)
         const still = (await schema.plan(found.id)).conflicts.map((c) => c.path)
         await workspaces.settled(found.id, { files: { keep: still } })
         return json({ ok: true })
@@ -3522,7 +3680,7 @@ export function createWorkspacesApi(
     any(
       ':key/conflicts/*member',
       'content',
-      inOne(async ({ request, body }, { found }, _sub, member) => {
+      inOne(async ({ request, principal, body }, { found }, _sub, member) => {
         if (!member) {
           const staged = stagedRefusal(found, request)
           if (staged) return staged
@@ -3536,6 +3694,16 @@ export function createWorkspacesApi(
         if (asked.answers && typeof asked.answers === 'object')
           for (const [field, side] of Object.entries(asked.answers as Record<string, unknown>))
             if (side === 'mine' || side === 'theirs') answers[field] = side
+        // Story 730: one with its copy on another site, rather than with Main.
+        if (asked.linked === true) {
+          const outcome = UUID.test(page)
+            ? await options.linked?.()?.settlePage(found, page, answers, principal)
+            : undefined
+          return (
+            notTaken(outcome, 'That page has no conflict to answer.') ??
+            json(planView(await merging.preview(found)))
+          )
+        }
         const docs = new DocumentRepository(db, { nodeState: options.nodeState }).inWorkspace(
           found.id,
         )

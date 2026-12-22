@@ -252,6 +252,7 @@ export interface RemoteOptions {
   workspaces?: WorkspaceRouteOptions['workspaces']
   /** Moving changes between sites (story 383): absent where workspaces are off. */
   changes?: ChangeRouteOptions['changes']
+  linked?: ChangeRouteOptions['linked']
   /** A change's detail and revert (story 386). */
   changeRoutes?: ChangeRouteOptions['changeRoutes']
   /** Story 549: the site's own tables and its extensions', for its working copy's Data. */
@@ -587,6 +588,7 @@ export function createRemote(options: RemoteOptions): Remote {
         db,
         config,
         changes: options.changes,
+        ...(options.linked ? { linked: options.linked } : {}),
         ...(options.changeRoutes ? { changeRoutes: options.changeRoutes } : {}),
         problem,
         atLeast,

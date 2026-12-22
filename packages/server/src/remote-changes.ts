@@ -28,6 +28,13 @@ import {
   stagedName,
 } from './change-transfer.ts'
 import type { CromboloConfig } from './config.ts'
+import {
+  type LinkAsked,
+  type LinkedOutcome,
+  type LinkedWorkspaces,
+  LinkRefused,
+  linkAsked,
+} from './linked-workspaces.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, type Params, read, routeTable, write } from './route-table.ts'
 import { cancelExpected, expectImport } from './site-files.ts'
@@ -45,6 +52,8 @@ export interface ChangeRouteOptions {
   db: Db
   config: CromboloConfig
   changes: () => ChangeTransfer | undefined
+  /** Story 730: a workspace linked to its copy on another site; none where it is not offered. */
+  linked?: () => LinkedWorkspaces | undefined
   problem(status: number, body: Problem): Response
   atLeast(level: 'read' | 'content' | 'all'): boolean
   notAtLevel(level: 'read' | 'content' | 'all', what: string): Response
@@ -231,6 +240,50 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
     }
   }
 
+  /** Story 730: the link a request names, as JSON. */
+  const linkOf = (named: string): LinkAsked | undefined => {
+    try {
+      return linkAsked(JSON.parse(named))
+    } catch {
+      return undefined
+    }
+  }
+
+  /** Story 730: what a linked workspace takes, or why it takes nothing. */
+  const throughLink = async (
+    run: () => Promise<LinkedOutcome>,
+  ): Promise<LinkedOutcome | Response> => {
+    try {
+      return await run()
+    } catch (error) {
+      if (!(error instanceof LinkRefused)) throw error
+      if (!error.sentBy) return problem(error.status, { code: error.code, title: error.message })
+      return Response.json(
+        { refused: true, code: error.code, title: error.message, sentBy: error.sentBy },
+        { status: error.status },
+      )
+    }
+  }
+
+  const linkedAnswer = (done: LinkedOutcome, checking: boolean) =>
+    Response.json(
+      {
+        workspace: checking ? null : (done.workspace?.key ?? null),
+        ...(done.workspace ? { name: done.workspace.name } : {}),
+        skipped: done.skipped,
+        conflicts: done.conflicts,
+        pages: done.pages,
+        files: done.files,
+        actions: changedActions(done.staged),
+        ...(done.link ? { link: done.link } : {}),
+        ...(done.refused ? { refused: true } : {}),
+        ...(done.nameTaken ? { nameTaken: done.nameTaken } : {}),
+        ...(done.notes ? { notes: done.notes } : {}),
+        ...(done.waiting ? { waiting: done.waiting } : {}),
+      },
+      { status: done.conflicts.length > 0 && !checking ? 409 : done.refused ? 409 : 200 },
+    )
+
   const off = () =>
     problem(404, {
       code: 'not-enabled',
@@ -279,7 +332,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
   const routes = routeTable<RemoteContext>([
     read('workspaces/:key/change', (context, params) =>
       isId(params.key)
-        ? taking(async (transfer, _, { key }) => {
+        ? taking(async (transfer, { url }, { key }) => {
             const workspace = await new WorkspaceRepository(options.db).byKey(
               normaliseUuid(key as string),
             )
@@ -299,7 +352,11 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
                 code: 'not-found',
                 title: 'There is no such open workspace here',
               })
-            const out = await transfer.exportWorkspace(workspace)
+            const linked =
+              url.searchParams.get('linked') === 'true' ? options.linked?.() : undefined
+            const out = linked
+              ? await linked.send(workspace)
+              : await transfer.exportWorkspace(workspace)
             return packed(out.change, out.media)
           })(context, params)
         : undefined,
@@ -480,9 +537,41 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
               'It carries templates, the site\'s own code, or a stylesheet that loads a module, which needs "Install code on this site" (Crombolo.Remote.InstallCode).',
             items: code,
           })
+        const linked = options.linked?.()
+        const named = url.searchParams.get('link')
+        const link = named === null ? undefined : linkOf(named)
+        if (named !== null && (!link || !linked || received.change.kind !== 'workspace'))
+          return problem(400, {
+            code: 'bad-link',
+            title: 'Name the workspace it is linked to, and its site, as `link`',
+          })
+        const checking = url.searchParams.get('check') === 'true'
+        if (link && linked && (link.to !== undefined || !checking)) {
+          const done = await throughLink(async () =>
+            checking
+              ? linked.check(received, link, principal)
+              : linked.receive(received, link, principal),
+          )
+          if (done instanceof Response) return done
+          if (!checking && url.searchParams.get('editable') === 'true' && done.workspace)
+            await new WorkspaceRepository(options.db).setStaged(
+              done.workspace.id,
+              done.workspace.stagedChanges,
+              false,
+            )
+          return linkedAnswer(done, checking)
+        }
         // Story 386: what applying it here would do, staged and set aside again.
-        if (url.searchParams.get('check') === 'true') {
-          const outcome = await transfer.stage([received], principal, undefined, true, false, true)
+        if (checking) {
+          const outcome = await transfer.stage(
+            [received],
+            principal,
+            undefined,
+            true,
+            false,
+            true,
+            link !== undefined,
+          )
           const workspaces = new WorkspaceRepository(options.db)
           if (outcome.workspace)
             await workspaces.discard(outcome.workspace.id, principal.id, { quiet: true })
@@ -602,7 +691,13 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
   return {
     capabilities(): string[] {
       // Story 729: `changes-named` stages a change under its own name, refusing one taken.
-      return options.changes() && options.atLeast('read') ? ['changes', 'changes-named'] : []
+      if (!options.changes() || !options.atLeast('read')) return []
+      return [
+        'changes',
+        'changes-named',
+        // Story 730: a workspace's change updates the one it is linked to.
+        ...(options.linked?.() && options.atLeast('content') ? ['workspace-links'] : []),
+      ]
     },
 
     routes,
