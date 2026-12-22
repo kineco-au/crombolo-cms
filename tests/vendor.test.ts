@@ -100,6 +100,15 @@ describe("Umbraco's name", () => {
     expect(rebrandModule('<h1>Installing Umbraco</h1>')).toBe('<h1>Installing Crombolo</h1>')
   })
 
+  test('has the article its first letter takes, in English', () => {
+    expect(rebrandModule('<div>An Umbraco site</div>')).toBe('<div>A Crombolo site</div>')
+    expect(rebrandDictionary("a: 'An Umbraco site, in an Umbraco cloud'", { english: true })).toBe(
+      "a: 'A Crombolo site, in a Crombolo cloud'",
+    )
+    // German's "an" is "to".
+    expect(rebrandDictionary("a: 'Daten an Umbraco senden'")).toBe("a: 'Daten an Crombolo senden'")
+  })
+
   test('is left where code compares it or it is part of an identifier', () => {
     for (const source of [
       "forProviderName: 'Umbraco',",

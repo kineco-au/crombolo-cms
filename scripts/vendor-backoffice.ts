@@ -341,6 +341,9 @@ const ADDRESS = /(https?:\/\/[^\s'"<>]+)/
 /** French elides `de` before a vowel; Crombolo opens on a consonant. */
 const ELIDED = /\bd(?:'|\\'|\u2019|\\u2019)(?=[Uu]mbraco)/g
 
+/** English says "an Umbraco site" but "a Crombolo site"; German's "an Umbraco" is "to Umbraco". */
+const ARTICLE = /\b([Aa])n(?= Umbraco\b)/g
+
 /** One dictionary string with the name replaced in every grammatical form. */
 function rebrandProse(text: string): string {
   return text
@@ -369,9 +372,11 @@ function isWholeLiteral(source: string, start: number, length: number): boolean 
 
 /** A vendored module with Umbraco's name replaced wherever a person reads it. */
 export function rebrandModule(source: string): string {
-  return source.replace(PRODUCT_NAME, (match, offset: number) =>
-    isWholeLiteral(source, offset, match.length) ? match : 'Crombolo',
-  )
+  return source
+    .replace(ARTICLE, '$1')
+    .replace(PRODUCT_NAME, (match, offset: number, whole: string) =>
+      isWholeLiteral(whole, offset, match.length) ? match : 'Crombolo',
+    )
 }
 
 /**
@@ -380,8 +385,8 @@ export function rebrandModule(source: string): string {
  * keys are the client's identifiers and are left, as are addresses. A string before a
  * colon is a key, but for a conditional's first answer.
  */
-export function rebrandDictionary(source: string): string {
-  return source.replace(
+export function rebrandDictionary(source: string, options: { english?: boolean } = {}): string {
+  return (options.english ? source.replace(ARTICLE, '$1') : source).replace(
     STRING_LITERAL,
     (literal, quote: string, text: string, colon = '', at: number) =>
       colon && !/\?\s*$/.test(source.slice(Math.max(0, at - 80), at))
@@ -393,18 +398,20 @@ export function rebrandDictionary(source: string): string {
 /** Rebrands every vendored module and dictionary in place; returns how many files changed. */
 function rebrandVendored(): number {
   let changed = 0
-  const rewrite = (pattern: string, rebrand: (source: string) => string) => {
+  const rewrite = (pattern: string, rebrand: (source: string, file: string) => string) => {
     for (const file of new Bun.Glob(pattern).scanSync({ cwd: OUT })) {
       const path = join(OUT, file)
       const source = readFileSync(path, 'utf8')
-      const updated = rebrand(source)
+      const updated = rebrand(source, file)
       if (updated === source) continue
       writeFileSync(path, updated)
       changed += 1
     }
   }
   rewrite('{apps,packages,libs}/**/*.js', rebrandModule)
-  rewrite('assets/lang/*.js', rebrandDictionary)
+  rewrite('assets/lang/*.js', (source, file) =>
+    rebrandDictionary(source, { english: /^en\b/.test(basename(file)) }),
+  )
   return changed
 }
 

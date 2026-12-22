@@ -471,6 +471,7 @@ point at `docs/stories/`.
   does; the flag was ignored for member and media types.
 - **`crombolo workflows update` and `workflows stage update`** no longer list `output text` among what
   they changed.
+- **The languages screen says "A Crombolo site"**, not "An".
 
 ### Migrations
 
