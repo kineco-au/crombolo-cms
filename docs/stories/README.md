@@ -158,7 +158,6 @@ requests, only server-side and build-time front ends can call it.
 | `315` | A typed SDK for extensions | could | L | ready | 308 |
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | backlog | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
-| `758` | A sensitive answer is held back from search, and once its form or field is gone | must | S | in progress | — |
 
 ### Epic J — Forms
 
@@ -311,8 +310,8 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | ready | 368, 592, 714 |
 | `735` | Server actions in workspaces are tested end to end | must | M | in progress | 722, 723, 724, 725, 726, 727, 728, 733, 734 |
-| `736` | Server actions and interception are documented and walked through | must | M | backlog | 722–735 |
-| `737` | The walkthroughs come in a command-line and a back-office way | must | L | backlog | 736 |
+| `736` | Server actions and interception are documented and walked through | must | M | in progress | 722–735 |
+| `737` | The walkthroughs come in a command-line and a back-office way | must | L | in progress | 736 |
 
 ### Epic T — Types and templates
 

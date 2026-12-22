@@ -293,6 +293,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `656` | A merge keeps to a page's approval | should | M | done | — |
 | `659` | A change's media waits for the merge | should | M | done | — |
 | `663` | Every area and permission is named as it is shown | must | L | done | 650 |
+| `758` | A sensitive answer is held back from search, and once its form or field is gone | must | S | done | — |
 
 ### Epic J — Forms
 
