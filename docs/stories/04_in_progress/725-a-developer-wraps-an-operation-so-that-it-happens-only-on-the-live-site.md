@@ -30,20 +30,24 @@ intercepted there too.
 Decided (maintainer, 2026-12-22): the names `interceptable`, `whenIntercepted` and `shows`; wrapped
 only, in Main's preview too; the table above as the default.
 
-Open, to be asked before building:
+Taken 2026-12-22, each asked on its own:
 
-1. **Code that is not an action** (the proposal's "Not yet covered", 1): a route handler,
-   middleware, a content event and a template may wrap an operation as an action may (proposed); or
-   actions and what they call alone.
-2. **A job** (2): it has no request. It takes `preview` and `workspace` from the post that queued it
-   (proposed); or always performs.
-3. **A log line** for each intercepted operation off the live site, without what it `shows`
-   (proposed); or none.
+1. **Wherever there is a request:** an action, a route handler, middleware, and a content event set
+   off by a request may wrap an operation, and it is intercepted where that request was made.
+2. **A job takes the place of the post that queued it:** it is queued with that post's `preview`
+   and `workspace`, and a wrapped operation in it is intercepted as it would have been in the post.
+   A job with no post behind it, and any operation with no request and no job, performs.
+3. **Every intercepted operation is logged at info,** naming the workspace or the preview, the
+   action or job, and what it `does`, never what it `shows`.
+
+Defaults, from the plan: the card closes with its own button and is gone on the next page; `shows`
+is shown as text, or as JSON when it is an object.
 
 ## Design
 
-"After a post, the page lists what was intercepted", on the board "Story 645: server actions in the
-back office". To be approved before building.
+Approved 2026-12-22, with the heading "Intercepted, not performed": "After a post, the page lists
+what was intercepted", on the board "Story 645: server actions in the back office"
+(https://claude.ai/artifact/RpLqH6Hy5e7nebncCjUi3Q).
 
 ## Acceptance criteria
 
@@ -57,7 +61,12 @@ back office". To be approved before building.
       on a workspace's site, in its preview and in Main's preview. Whoever posted sees it and nobody
       else. It is not stored.
 - [ ] An action that wraps nothing is untouched, in a workspace, in a preview and on the live site.
-- [ ] Per decisions 1 to 3.
+- [ ] An operation wrapped in a route handler, middleware or a content event set off by a request is
+      intercepted as one in an action is, and a test holds each.
+- [ ] A job queued by a post carries its `preview` and `workspace` (a migration, its `release`
+      0.108.0, undone in every test rewind), and its wrapped operation is intercepted and logged; one
+      queued on the live site, or by nothing, performs.
+- [ ] One info line per intercepted operation, holding nothing of what it `shows`.
 - [ ] No command: it is a function for site code. Story `728` adds the command that tries an action.
 - [ ] Tests on SQLite and Postgres of each row of the table, and a browser test of the list.
 - [ ] `docs/rendering.md`, `docs/writing-components.md` and the release notes, which say what
