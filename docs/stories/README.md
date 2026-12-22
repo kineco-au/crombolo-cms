@@ -308,6 +308,7 @@ it.
 | `734` | A workspace's page lists the temporary records a tester's visit made | should | M | backlog | 726 |
 | `735` | Server actions in workspaces are tested end to end | must | M | backlog | 722, 723, 724, 725, 726, 727, 728, 733, 734 |
 | `736` | Server actions and interception are documented and walked through | must | M | backlog | 722–735 |
+| `737` | The walkthroughs come in a command-line and a back-office way | must | L | backlog | 736 |
 
 ### Epic T — Types and templates
 
