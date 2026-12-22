@@ -701,6 +701,8 @@ export const workspacesApi = {
   /** Story 677: one page, `{ page }`, or file, `{ path }`, put back as Main has it. */
   undo: (key, item) => call(`/${key}/changes`, { method: 'DELETE', body: item }),
   files: (key) => call(`/${key}/files`),
+  /** Story 723: its changed files by path alone, read without a merge plan. */
+  listedFiles: (key) => call(`/${key}/files?listed=true`),
   /** Story 679: what one change differs from Main's by, and what both changed since. */
   changeDiff: (key, item) => call(`/${key}/changes/diff?${itemQuery(item)}`),
   /** Story 679: "Update from Main" for one item, `{ page | path, answers? }`. */
@@ -759,4 +761,20 @@ export const workspacesApi = {
     call(`/${key}/without-approval`, { method: 'POST', body: { reason } }),
   /** The request it waits on, if any, and its earlier ones, newest first. */
   request: (key) => call(`/${key}/request`),
+}
+
+/**
+ * Story 723: how many changes a workspace holds to merge, from `changes` (its pages, moves and
+ * deletes) and `files` (`files?listed=true`: templates, actions and every other file). Pure.
+ */
+export const heldCount = (changes, files) =>
+  (changes?.items ?? []).length + (files?.changes ?? []).length
+
+/** Story 723: what a workspace holds to merge, read: its pages and its files. */
+export async function heldIn(key) {
+  const [changes, files] = await Promise.all([
+    workspacesApi.changes(key).catch(() => ({ items: [] })),
+    workspacesApi.listedFiles(key).catch(() => ({ changes: [] })),
+  ])
+  return heldCount(changes, files)
 }

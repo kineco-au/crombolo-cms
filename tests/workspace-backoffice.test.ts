@@ -126,6 +126,7 @@ import {
   fileLink,
   filtered,
   headerFor,
+  heldCount,
   inkOn,
   inWorkspace,
   itemQuery,
@@ -289,6 +290,17 @@ describe('the switch, in the browser', () => {
     // Someone else's: only its owner shares it; the site says who may delete it.
     expect(at('b').share).toEqual({ enabled: false, why: expect.stringContaining('owner') })
     expect(at('b').remove).toEqual({ enabled: true })
+    // Story 723: a workspace holding one action and no page has something to merge.
+    const held = heldCount({ items: [] }, { changes: [{ path: 'components/actions/cart.ts' }] })
+    expect(held).toBe(1)
+    expect(at('a', { changes: held }).merge).toEqual({ enabled: true })
+    expect(
+      menuFor({ current: { key: 'a', name: 'Sale' }, workspaces, changes: held } as never).map(
+        (i: { action: string }) => i.action,
+      ),
+    ).toContain('merge')
+    expect(heldCount({ items: [{ key: 'p' }] }, undefined)).toBe(1)
+    expect(heldCount(undefined, undefined)).toBe(0)
   })
 })
 

@@ -18,6 +18,7 @@ import {
   colourOf,
   controlsFor,
   currentWorkspace,
+  heldIn,
   menuFor,
   rereading,
   tabWorkspace,
@@ -447,9 +448,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
     const named = chosen ? this.#workspaces.find((w) => w.key === chosen.key) : undefined
     if (named && named.name !== chosen.name) chooseWorkspace({ ...chosen, name: named.name })
     const current = this.#current()
-    this._changes = current
-      ? ((await workspacesApi.changes(current.key).catch(() => ({ items: [] }))).items ?? []).length
-      : 0
+    this._changes = current ? await heldIn(current.key) : 0
     // Story 668: sent for approval, or sent back, the bar says so.
     this._state = (
       await requestOf(current ? this.#workspaces.find((w) => w.key === current.key) : undefined)
@@ -679,9 +678,7 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     if (!this.#mine.enabled) return
     this.#workspaces = (await workspacesApi.list().catch(() => ({ items: [] }))).items ?? []
     const current = here()
-    this.#changes = current
-      ? ((await workspacesApi.changes(current.key).catch(() => ({ items: [] }))).items ?? []).length
-      : 0
+    this.#changes = current ? await heldIn(current.key) : 0
     this.#request = await requestOf(
       current ? this.#workspaces.find((w) => w.key === current.key) : undefined,
     )

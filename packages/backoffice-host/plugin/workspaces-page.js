@@ -18,6 +18,7 @@ import {
   controlsFor,
   fileLink,
   givenColour,
+  heldCount,
   inkOn,
   mergeRows,
   mergeSections,
@@ -212,15 +213,18 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     }
     if (chosenView() === 'merge' || chosenView() === 'changes') return this.#plan(view)
     this._merge = undefined
-    const [members, changes] = await Promise.all([
+    const [members, changes, files] = await Promise.all([
       workspacesApi.members(view.key).catch(() => ({ items: [], groups: [] })),
       workspacesApi.changes(view.key).catch(() => ({ items: [] })),
+      workspacesApi.listedFiles(view.key).catch(() => ({ changes: [] })),
     ])
     if (this._chosen === view.key)
       this._detail = {
         members: members.items ?? [],
         groups: members.groups ?? [],
         changes: changes.items ?? [],
+        // Story 723: what Merge counts, its files with its pages.
+        held: heldCount(changes, files),
       }
   }
 
@@ -750,11 +754,11 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     const current = here()
     const owner = view.mine === true
     const inIt = current?.key === view.key
-    const { changes, members } = this._detail
+    const { changes, members, held } = this._detail
     const { merge, remove } = controlsFor({
       current: view,
       workspaces: this.#workspaces,
-      changes: changes.length,
+      changes: held ?? changes.length,
     })
     return html`<section class="detail"><div class="head">
         ${owner ? this.#colourPicker(view) : html`<span class="dot" style=${`background:${colourOf(view.key)}`}></span>`}
@@ -913,7 +917,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         <h2>${readOnly ? `Changes in ${view.name}` : staged ? `Apply ${view.name}` : `Merge ${view.name} into Main`}</h2>
       </div>
       <div class="chips">
-        <span class="chip">${count(plan.pages?.length ?? 0, 'page')}</span>
+        ${plan.pages?.length > 0 ? html`<span class="chip">${count(plan.pages.length, 'page')}</span>` : nothing}
         ${pending.length > 0 ? html`<span class="chip">${count(pending.length, 'move or delete', 'moves or deletes')}</span>` : nothing}
         ${conflicts.length > 0 ? html`<span class="chip warn">${count(conflicts.length, 'conflict')}${readOnly ? '' : ' to settle'}</span>` : nothing}
         ${findings.length > 0 && !readOnly ? html`<span class="chip">${count(findings.length, 'thing')} to accept</span>` : nothing}
@@ -1026,7 +1030,11 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
             </div>`
           : nothing
       }
-      <div class="field wide">
+      ${
+        // Story 723: its actions alone are listed above, so this is left out.
+        items > 0 && items === actionRows.length
+          ? nothing
+          : html`<div class="field wide">
         <h3>What it changes <span class="hint">open one to see it before and after</span></h3>
         ${
           items === 0
@@ -1103,7 +1111,8 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                 )}
               </div>`
         }
-      </div>
+      </div>`
+      }
     </div></section>
       ${
         readOnly
