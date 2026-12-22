@@ -827,6 +827,8 @@ export interface ServerOptions {
   lastRestart?: () => LastRestart | undefined
   /** Off, a node hears of file changes only through instructions, as on a network folder. */
   watchSiteFiles?: boolean
+  /** A command's server, in a folder whose site may be running: it leaves the site its views. */
+  besideSite?: boolean
   /** Opens the database in place of connecting to the configured one. */
   openDatabase?: () => Promise<Db>
   /** Runs the MCP endpoint's `crombolo` calls (story 643); a test gives its own. */
@@ -881,6 +883,7 @@ export async function createServer(
   const core = await createCore(config, {
     openDatabase: serverOptions.openDatabase,
     asBefore669: serverOptions.asBefore669,
+    besideSite: serverOptions.besideSite,
     memory: serverOptions.memory,
     // Declared further down; read only as a request is answered.
     settingsScope: () => settingsScope,

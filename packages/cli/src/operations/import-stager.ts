@@ -37,7 +37,10 @@ export function importStager(config: CromboloConfig, asked: ImportStagerOptions 
     const given = asked.server ?? lent ?? made
     if (given || !make) return given
     const { createServer } = await import('@crombolo/server')
-    made ??= await createServer({ ...config, role: 'web' }, { watchSiteFiles: false })
+    made ??= await createServer(
+      { ...config, role: 'web' },
+      { watchSiteFiles: false, besideSite: true },
+    )
     return made
   }
   const stage = async (input: ImportToStage): Promise<ImportStageOutcome> => {

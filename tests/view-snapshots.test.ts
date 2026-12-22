@@ -404,6 +404,29 @@ describe('a snapshot directory', () => {
     expect(readdirSync(where.cacheDir)).toEqual([taken.status().hash as string])
   })
 
+  test('is left as it is by a command run beside the site, which goes on rendering from it', async () => {
+    const where = site()
+    const { taken, time } = await snapshots(where)
+    const serving = taken.directory() as string
+    writeFileSync(join(where.sourceDir, 'homePage.tsx'), view('changed by the command'))
+    const beside = new ViewSnapshots({
+      sourceDir: where.sourceDir,
+      cacheDir: where.cacheDir,
+      limits: { minSwapIntervalMs: 0, keep: 0 },
+      link: true,
+      beside: true,
+    })
+    await beside.prepare()
+    expect(beside.directory()).not.toBe(serving)
+    expect(await Bun.file(join(serving, 'homePage.tsx')).text()).toBe(view('first'))
+
+    writeFileSync(join(where.sourceDir, 'homePage.tsx'), view('changed again'))
+    await beside.refresh()
+    expect(existsSync(join(serving, 'homePage.tsx'))).toBe(true)
+    // The site takes the command's generation as its own.
+    expect(await look(taken, time)).toBe(beside.directory() as string)
+  })
+
   test('is refused inside the views it copies, which would snapshot itself', () => {
     const where = site()
     expect(

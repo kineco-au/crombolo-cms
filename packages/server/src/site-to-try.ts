@@ -16,6 +16,6 @@ export function siteToTry(config: CromboloConfig): Promise<ServerHandle> {
     none
       ? { ...quiet, role: 'api', runJobs: false, sqliteFile: ':memory:' }
       : { ...quiet, role: 'web' },
-    { watchSiteFiles: false },
+    { watchSiteFiles: false, besideSite: true },
   )
 }

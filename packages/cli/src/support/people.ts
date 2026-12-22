@@ -98,7 +98,7 @@ function handoverFor(db: Db, config: CromboloConfig) {
   const handover: WorkspaceHandover = {
     async change(asked) {
       if (!(await ownsOpenWorkspaces(db, asked.people))) return plain.change(asked)
-      site ??= createServer({ ...config, role: 'web' }, { watchSiteFiles: false })
+      site ??= createServer({ ...config, role: 'web' }, { watchSiteFiles: false, besideSite: true })
       return (await site).workspaceHandover.change(asked)
     },
   }

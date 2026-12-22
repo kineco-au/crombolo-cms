@@ -19,6 +19,13 @@ point at `docs/stories/`.
   walkthrough's Spanish page is in Spanish; until now it was the English under a Spanish title.
   Only the site about Crombolo has them: `demo/crombolo` ships without. No migration.
 
+- **A command run beside a running site no longer makes its pages answer 404 (386).** A
+  `crombolo workspace …` command, `components intercept`, an import that stages a workspace, or a
+  change to rights that moves workspaces, run in the folder of a site that is running, cleared the
+  copies of its templates the site was serving from. Its pages could answer 404 until the command
+  had made them again or, where the site's files had changed since, until the site took its new
+  templates. The command now leaves them. No migration.
+
 - **A shop previewed in an app checks out to a temporary order (756).** In Next's Draft Mode,
   `@crombolo/next-integration`'s `cart` was read and changed as the live site's, so its checkout
   was the shop's payment page. It is now a preview's, as the pages are. The checkout address the

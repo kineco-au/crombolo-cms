@@ -205,7 +205,10 @@ export async function workSite(
   if (options.needsPerson && !signedInPerson())
     throw new CliError('auth', `${options.needsPerson} Sign in first.`, { hint: 'crombolo login' })
   const config = await siteConfig()
-  const server = await createServer({ ...config, role: 'web' }, { watchSiteFiles: false })
+  const server = await createServer(
+    { ...config, role: 'web' },
+    { watchSiteFiles: false, besideSite: true },
+  )
   const person = await localPerson(server)
   const env = config.remote.environment
   const folder = process.cwd()

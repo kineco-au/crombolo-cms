@@ -196,6 +196,8 @@ export interface CoreHooks {
    * seed covered pages there. Never set by a site.
    */
   asBefore669?: boolean
+  /** Whether a site may be running in this folder, whose views are left where they are. */
+  besideSite?: boolean
   /** Story 544: where a settings request works, for an extension's redirects. */
   settingsScope?: () => SettingsScope
   /** A site's stylesheets and scripts, or its `public/` folder, changed elsewhere (story 285). */
@@ -575,6 +577,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     sourceDir: config.componentsDir,
     cacheDir: config.componentsCacheDir,
     limits: { ...(config.development ? DEVELOPMENT_LIMITS : {}), ...config.componentsSnapshot },
+    beside: hooks.besideSite,
     onProblem: (message) => renderLog.error('{message}', { message }),
     // Only a change: every boot takes a generation, and saying so each time is
     // noise. The start banner names the one a node came up on.

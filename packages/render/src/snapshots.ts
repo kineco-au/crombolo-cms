@@ -65,6 +65,9 @@ export const SNAPSHOT_LIMITS: SnapshotLimits = {
   maxBytes: 20 * 1024 * 1024,
 }
 
+/** Generations left on disk by a process beside a running site, whose own is among the newest. */
+const KEPT_BESIDE = 20
+
 /**
  * Development wants to see an edit at once and does not need the burst floor.
  *
@@ -127,6 +130,11 @@ export interface SnapshotOptions {
    * from it. Linking is the faster on Linux and the slower on macOS (story 528).
    */
   link?: boolean
+  /**
+   * Whether a site may be running from the same `cacheDir`, as beside a command run in its
+   * folder: what is there may be what it serves, so a start clears nothing and more is kept.
+   */
+  beside?: boolean
 }
 
 /**
@@ -203,6 +211,7 @@ export class ViewSnapshots {
   #taken: Map<string, Taken> | undefined
   /** Unchanged files are copied rather than linked: chosen, or the filesystem will not link. */
   #copy: boolean
+  #beside: boolean
   /** Every hash this process has imported from: returning to one costs nothing. */
   #loaded = new Set<string>()
   #gateHash: string | undefined
@@ -220,7 +229,9 @@ export class ViewSnapshots {
   constructor(options: SnapshotOptions) {
     this.#sourceDir = options.sourceDir
     this.#cacheDir = options.cacheDir
+    this.#beside = options.beside === true
     this.#limits = { ...SNAPSHOT_LIMITS, ...options.limits }
+    if (this.#beside) this.#limits.keep = Math.max(this.#limits.keep, KEPT_BESIDE)
     this.#onProblem = options.onProblem ?? (() => {})
     this.#onSwap = options.onSwap ?? (() => {})
     this.#transform = options.transform
@@ -266,8 +277,9 @@ export class ViewSnapshots {
     // Everything, not just the partials: a generation a previous process
     // imported is not in this one's registry, so keeping it buys nothing and a
     // fresh boot is the only safe moment to delete what `--watch` is watching.
-    for (const name of readdirSync(this.#cacheDir))
-      rmSync(join(this.#cacheDir, name), { recursive: true, force: true })
+    if (!this.#beside)
+      for (const name of readdirSync(this.#cacheDir))
+        rmSync(join(this.#cacheDir, name), { recursive: true, force: true })
     await this.#check()
     await this.settle()
   }

@@ -195,6 +195,13 @@ views it has, refusing newer ones, and saying so in its log and on `/health`,
 which stays `ok` so a stale template cannot drain the whole set. See
 [How a changed view reaches a running site](#how-a-changed-view-reaches-a-running-site) for the settings.
 
+**A command in the folder of a running site leaves it its views.** A start clears the snapshot
+directory, since what an earlier process imported is no use to it. A command that makes a server
+of its own in the site's folder (`crombolo workspace …`, `ServerOptions.besideSite`) shares that
+directory with the site, so it clears nothing, uses the generation there when the tree is the
+same, and keeps the newest 20 rather than three. Until 0.108 it cleared the one the site was
+serving, and every page answered 404 until the site took another.
+
 **A new generation copies only what changed (story 528).** The node keeps, in
 memory, each file of its current generation as it read it: size, mtime, the hash
 of its bytes, and where it and what its transform wrote (an island's source, a
