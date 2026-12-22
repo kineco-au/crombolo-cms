@@ -107,6 +107,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
+| `754` | An action signs a member in | should | M | ready | 733 |
 
 ### Epic E — Cross-cutting
 
@@ -309,8 +310,7 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | ready | 368, 592, 714 |
 | `732` | A workspace started from another site's Main in one command | could | S | in progress | 729, 730, 731 |
-| `733` | A tester follows a journey of several posts off the live site | should | M | in progress | 726 |
-| `735` | Server actions in workspaces are tested end to end | must | M | backlog | 722, 723, 724, 725, 726, 727, 728, 733, 734 |
+| `735` | Server actions in workspaces are tested end to end | must | M | ready | 722, 723, 724, 725, 726, 727, 728, 733, 734 |
 | `736` | Server actions and interception are documented and walked through | must | M | backlog | 722–735 |
 | `737` | The walkthroughs come in a command-line and a back-office way | must | L | backlog | 736 |
 | `738` | Off the live site, a checkout makes a temporary order in place of the shop's | must | M | in progress | 726, 734 |

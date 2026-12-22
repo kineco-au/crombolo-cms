@@ -46,11 +46,10 @@ server actions in the back office" (https://claude.ai/artifact/RpLqH6Hy5e7nebncC
 
 ## Acceptance criteria
 
-- [ ] A wrapped action signing in a member the store holds starts a session for that member, for
-      this visit alone: `member` in a page's and an action's context is the scratch member, and
-      pages only members see open.
-      *Met by the site's sign-in form, not from an action: Crombolo gives an action no way to sign
-      anyone in, on the live site or off it. See Implementation, "Left for a decision".*
+- [x] Signing in a member the store holds, through the site's sign-in form, starts a session for
+      that member, for this visit alone: `member` in a page's and an action's context is the
+      scratch member, and pages only members see open. (Reworded 2026-12-22, the maintainer's
+      choice: an action has no way to sign anyone in, live or not, which is story `754`.)
 - [x] Signing in a member the live site has is real, as today. Signing out ends either.
 - [x] A scratch member's session ends with the store, and is never a session on the live site.
 - [x] A password reset, an e-mail confirmation and a change of details work for a scratch member:
@@ -126,11 +125,11 @@ Taken by the build:
 - The password's hash is in the file `components intercept --scratch` writes, when the action
   registers one with a password.
 
-Left for a decision:
+Found while building:
 
 - **Signing in from an action.** `site().members` has no `signIn`, so "a wrapped action signing in"
   has nothing to intercept. The journey is followed with `SignInForm`. An action that signs in
-  would be a new operation on the live site too.
+  would be a new operation on the live site too: story `754`.
 - **An upload through `site()`.** There is none: the proposal supposed one. An upload is kept by
   the operation that stores it, wrapped, with `scratch.put`.
 - **An e-mail that confirms an address.** Crombolo sends none; a site's own keeps its token with

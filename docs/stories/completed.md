@@ -645,6 +645,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `726` | A developer wraps an action so that its writes go to a scratch store off the live site | should | L | done | 725 |
 | `727` | The rule for where to intercept can be replaced | should | M | done | 725, 726 |
 | `728` | A developer sees what each action has intercepted | should | M | done | 725, 726, 727 |
+| `733` | A tester follows a journey of several posts off the live site | should | M | done | 726 |
 | `730` | A workspace is linked to its copy on another site, and a push or pull updates it | should | L | done | 729 |
 | `734` | A workspace's page lists the temporary records a tester's visit made | should | M | done | 726 |
 | `729` | A pushed workspace keeps its name and can land open to work in | should | M | done | 457, 658 |
