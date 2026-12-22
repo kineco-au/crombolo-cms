@@ -153,6 +153,22 @@ export async function reserved() {
   }))
 }
 
+/** A site's own confirmation of an address: Crombolo has none, so its token is kept as it would be. */
+export async function confirm(form) {
+  const token = text(form, 'token')
+  if (!token)
+    return ok(await interceptable('Send a confirmation', live, {
+      whenIntercepted: async ({ scratch }) => {
+        await scratch.put('confirmation', 't-1', { member: text(form, 'key') })
+        return 't-1'
+      },
+    }))
+  const held = await interceptable('Read a confirmation', live, {
+    whenIntercepted: ({ scratch }) => scratch.get('confirmation', token),
+  })
+  return ok({ confirmed: held?.member ?? null })
+}
+
 export const photograph = interceptable(async (form, { site }) => {
   const file = form.get('photo')
   const src = await interceptable('Store a photo', live, {
@@ -699,6 +715,17 @@ describe(`a wrapped operation's own records (story 733, ${dialectUnderTest})`, (
       })
       expect(String((await tester.act('reserved')).value)).toContain("Crombolo's own kinds")
     }, 60_000)
+
+  test('a link the site makes itself, such as one confirming an address, is the visit’s', async () => {
+    const s = await site()
+    const key = await s.opened('Spring')
+    const tester = await onSite(s, key)
+    const ada = await tester.register()
+    const token = String((await tester.act('confirm', { key: ada })).value)
+    const other = await onSite(s, key)
+    expect((await other.act('confirm', { token })).value).toEqual({ confirmed: null })
+    expect((await tester.act('confirm', { token })).value).toEqual({ confirmed: ada })
+  }, 60_000)
 
   test('are on the Temporary records tab under the developer’s kind, for their person alone', async () => {
     const s = await site()

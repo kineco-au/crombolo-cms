@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management'
 import { route } from '@crombolo/common'
 import type { Result } from '@crombolo/core'
-import { AuditLog, MemberRepository } from '@crombolo/data'
+import { AuditLog, keepScratchRecord, MemberRepository } from '@crombolo/data'
 import type { SiteMembers, SiteServices } from '@crombolo/render'
 import { createSiteMembers, shapeProblem, withSiteWrites } from '@crombolo/server'
 import { bootServer, type Harness, signedInServer, V1 } from './support/harness.ts'
@@ -389,6 +389,46 @@ describe('groups the config lists', () => {
     expect(await roles()).toEqual(['Members', 'Moderators'])
     expect((await inRoute(() => member.removeFromGroups(ada, ['Members']))).isOk()).toBe(true)
     expect(await roles()).toEqual(['Moderators'])
+  })
+})
+
+describe('a live member and a temporary one (story 733)', () => {
+  test('the live one is refused what refers to the other, and is otherwise as they were', async () => {
+    const { h, ada, stored } = await site()
+    const db = h.server.db
+    const place = { visit: crypto.randomUUID(), workspace: '' }
+    const zoe = crypto.randomUUID()
+    await keepScratchRecord(db, place, {
+      kind: 'member',
+      key: zoe,
+      data: { made: true, deleted: false, name: 'Zoe', email: 'zoe@example.test' },
+    })
+    const members = createSiteMembers({
+      db,
+      nodeState: h.server.schema.nodeState,
+      scratch: { here: () => place, visiting: () => place },
+    })(async () => ({
+      kind: 'member',
+      key: ada,
+      name: 'ada',
+      username: 'ada',
+      email: 'ada@example.test',
+    }))
+    const change = (address: string) =>
+      withSiteWrites({ via: 'action x', source: 'request' }, () =>
+        members.update(ada, { properties: { address } }),
+      )
+    const refused = await change(`see ${zoe.toUpperCase()}`)
+    expect(refused.isOk()).toBe(false)
+    expect((refused as { errors?: unknown }).errors).toEqual([
+      {
+        field: 'address',
+        message: "Zoe is a temporary record and can't be saved outside this preview.",
+      },
+    ])
+    expect((await stored(ada)).address).toBe('1 Oak Lane')
+    expect((await change('2 Elm Road')).isOk()).toBe(true)
+    expect((await stored(ada)).address).toBe('2 Elm Road')
   })
 })
 

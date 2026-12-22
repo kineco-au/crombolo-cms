@@ -4,11 +4,15 @@
  * Story 734: what a post keeps is the back-office person's posting, none for a link's holder.
  */
 import { describe, expect, test } from 'bun:test'
+import { route } from '@crombolo/common'
+import { createJobRunner } from '@crombolo/server'
+import { createRoutes, type DeclaredRoute } from '../packages/server/src/routes.ts'
 import {
   carriesVisit,
   createScratch,
   readVisit,
   SCRATCH_COOKIE,
+  type Scratch,
   signVisit,
 } from '../packages/server/src/scratch.ts'
 import {
@@ -18,6 +22,7 @@ import {
   scratchNode,
 } from '../packages/server/src/scratch-pages.ts'
 import type { ScratchPage } from '../packages/server/src/site-content.ts'
+import { migratedDb } from './support/db.ts'
 
 const SECRET = 'a-form-secret'
 const VISIT = '0b6c1e2a-9f3d-4c5e-8a7b-1c2d3e4f0726'
@@ -90,6 +95,97 @@ describe("a visit's cookie", () => {
       },
       person,
     )
+  })
+})
+
+describe('who a visit is anything to (story 733)', () => {
+  const VISITING = { visit: VISIT, workspace: 'spring', person: null }
+  const visit = (run: (scratch: Scratch) => Promise<Response>, live = false) => {
+    const scratch = createScratch({ db: undefined as never, secret: SECRET, secure: false })
+    const request = withCookie(`${SCRATCH_COOKIE}=${signVisit(SECRET, VISIT)}`)
+    return scratch.within(request, 'spring', () => run(scratch), null, live)
+  }
+
+  test('the request off the live site it names, and never the live site', async () => {
+    await visit(async (scratch) => {
+      expect(scratch.visiting()).toEqual(VISITING)
+      return new Response('ok')
+    })
+    await visit(async (scratch) => {
+      expect(scratch.visiting()).toBeUndefined()
+      // A developer's rule may still intercept there, and keep what it wrote.
+      expect(scratch.here(false)).toEqual(VISITING)
+      return new Response('ok')
+    }, true)
+    const none = createScratch({ db: undefined as never, secret: SECRET, secure: false })
+    expect(none.visiting()).toBeUndefined()
+  })
+
+  test("the site's own routes and actions, and never a bundle's", async () => {
+    const asked: Record<string, unknown> = {}
+    const declared = (owner: string): DeclaredRoute => ({
+      owner,
+      route: route(`/${owner.replaceAll(' ', '-')}`, { GET: async () => new Response('ok') }),
+    })
+    for (const owner of ['the site', 'the action shop.pay', 'visits'])
+      await visit(async (scratch) => {
+        const entry = declared(owner)
+        const routes = createRoutes([entry], {
+          backOfficePath: '/umbraco',
+          timeoutMs: 0,
+          defaultPerMinute: 1000,
+          siteFor: () => () => ({}),
+          session: async () => {
+            asked[owner] = scratch.visiting()
+            return undefined
+          },
+          callerAddress: () => 'peer',
+          statusPage: async () => new Response(null),
+          logError: () => {},
+          showDetails: false,
+        })
+        const url = new URL(entry.route.path, 'http://site.test')
+        return routes.invoke(entry, new Request(url), url, {})
+      })
+    expect(asked).toEqual({
+      'the site': VISITING,
+      'the action shop.pay': VISITING,
+      visits: undefined,
+    })
+  })
+
+  test('nothing to a job a request of it woke', async () => {
+    const db = await migratedDb()
+    let seen: unknown = 'not run'
+    const scratch = createScratch({ db, secret: SECRET, secure: false })
+    const runner = createJobRunner({
+      db,
+      nodeId: 'a',
+      owners: () => [
+        {
+          id: 'site',
+          handlers: new Map([
+            [
+              'shop.pay',
+              async () => {
+                seen = [scratch.visiting(), scratch.here(true)]
+              },
+            ],
+          ]),
+          schedules: [],
+          context: () => ({}),
+          on: () => true,
+        },
+      ],
+    })
+    const request = withCookie(`${SCRATCH_COOKIE}=${signVisit(SECRET, VISIT)}`)
+    await scratch.within(request, 'spring', async () => {
+      await runner.jobsFor('site', null).enqueue('shop.pay')
+      await runner.runDue()
+      return new Response('ok')
+    })
+    expect(seen).toEqual([undefined, undefined])
+    await db.close()
   })
 })
 
