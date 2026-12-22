@@ -4,6 +4,8 @@
  * listed on the page, checked as the real write is, found by a later post of the same visit,
  * its pages drawn as the store has them for that visit alone, and never in the live tables or
  * the workspace. Exit preview, a merge, a discard and an hour without a visit end it.
+ * Story 734: what a post keeps is its poster's, listed on the workspace's page for them alone
+ * and cleared by them.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -24,6 +26,7 @@ import {
   ORIGIN,
   signedInServer,
   signIn,
+  signInAsGroup,
   V1,
 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -139,6 +142,7 @@ async function site() {
       schemaWritable: true,
       workspaces: true,
       workspacesHost: '{workspace}.preview.test',
+      links: { maxDays: 30 },
       // A real process: a database file another process opens (story 378).
       sqliteFile: join(root, 'site.sqlite'),
       apiClient: CLIENT,
@@ -614,5 +618,142 @@ describe(`a visit's store ends (story 726, ${dialectUnderTest})`, () => {
     expect(merged.status, await merged.clone().text()).toBeLessThan(300)
     await Bun.sleep(50)
     expect(await s.rows()).toBe(0)
+  })
+})
+
+describe(`a workspace's temporary records, the person's own (story 734, ${dialectUnderTest})`, () => {
+  type Records = {
+    total: number
+    kinds: Array<{ kind: string; count: number }>
+    items: Array<{ kind: string; name: string; detail: string | null; state: string }>
+  }
+  const records = async (who: Harness, key: string, query = '') => {
+    const read = await who.call(`${WORKSPACES}/${key}/records${query}`)
+    expect(read.status, await read.clone().text()).toBe(200)
+    return (await read.json()) as Records
+  }
+  /** A browser let into a workspace's site by `who`, through its open handoff. */
+  const openedBy = async (s: Site, who: Harness, key: string) => {
+    const opening = await who.call(`${WORKSPACES}/${key}/open`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: '/' }),
+    })
+    expect(opening.status, await opening.clone().text()).toBe(200)
+    const b = browser(s.h)
+    expect((await b.get(((await opening.json()) as { url: string }).url)).status).toBe(303)
+    return b
+  }
+
+  test('are listed by name and kind for the person whose visit made them, and nobody else', async () => {
+    const s = await site()
+    const key = await s.opened('Spring sale')
+    const host = s.hostOf(key)
+    const writer = await signInAsGroup(s.h, 'writer')
+    const writerKey = (await writer.json<{ id: string }>(`${V1}/user/current`)).id
+    const shared = await s.send('POST', `${WORKSPACES}/${key}/members`, { userKey: writerKey })
+    expect(shared.status, await shared.clone().text()).toBeLessThan(300)
+
+    const mine = await onSite(s, key)
+    await answered(
+      await act(mine.fetch, host, `${host}/cottage`, 'shop.change', { key: s.cottage, price: '9' }),
+    )
+    await answered(
+      await act(mine.fetch, host, `${host}/cottage`, 'shop.register', {
+        email: 'ada@example.test',
+      }),
+    )
+    const theirs = await openedBy(s, writer, key)
+    await answered(
+      await act(theirs.fetch, host, `${host}/cottage`, 'shop.change', {
+        key: s.cottage,
+        price: '8',
+      }),
+    )
+    // A link's holder is nobody's: their records are on no page.
+    const link = await s.send('POST', `${WORKSPACES}/${key}/links`, { days: 1 })
+    expect(link.status, await link.clone().text()).toBeLessThan(300)
+    const holder = browser(s.h)
+    expect((await holder.get(((await link.json()) as { url: string }).url)).status).toBe(303)
+    await answered(
+      await act(holder.fetch, host, `${host}/cottage`, 'shop.change', {
+        key: s.cottage,
+        price: '7',
+      }),
+    )
+    expect(await s.rows()).toBe(4)
+
+    expect(await records(s.h, key)).toEqual({
+      total: 2,
+      kinds: [
+        { kind: 'member', count: 1 },
+        { kind: 'page', count: 1 },
+      ],
+      items: [
+        expect.objectContaining({ kind: 'page', name: 'Cottage', detail: null, state: 'changed' }),
+        expect.objectContaining({
+          kind: 'member',
+          name: 'Ada',
+          detail: 'ada@example.test',
+          state: 'made',
+        }),
+      ],
+    })
+    const pages = await records(s.h, key, '?kind=page')
+    expect(pages.items.map((r) => r.kind)).toEqual(['page'])
+    expect(pages.kinds).toHaveLength(2)
+    expect((await records(writer, key)).items).toEqual([
+      expect.objectContaining({ kind: 'page', name: 'Cottage' }),
+    ])
+    // An administrator not in it sees none of theirs.
+    const admin = await signInAsGroup(s.h, 'admin', 'second-admin@example.com')
+    expect(await records(admin, key)).toEqual({ total: 0, kinds: [], items: [] })
+    const unknown = await s.h.call(`${WORKSPACES}/${key}/records?kind=order`)
+    expect(unknown.status).toBe(400)
+  })
+
+  test('Clear destroys the person’s own, and leaves everyone else’s', async () => {
+    const s = await site()
+    const key = await s.opened('Spring sale')
+    const other = await s.opened('Summer')
+    for (const where of [key, other]) {
+      const host = s.hostOf(where)
+      const tester = await onSite(s, where)
+      await answered(
+        await act(tester.fetch, host, `${host}/cottage`, 'shop.change', {
+          key: s.cottage,
+          price: '9',
+        }),
+      )
+    }
+    // The first is nobody's, as one kept before story 734 is; a later visit's is the person's.
+    await s.db.exec('UPDATE scratch_record SET person = NULL WHERE visit = ?', [
+      (
+        await s.db.query<{ visit: string }>(
+          'SELECT visit FROM scratch_record WHERE workspace = ? ORDER BY id',
+          [key],
+        )
+      )[0]?.visit,
+    ])
+    const later = await onSite(s, key)
+    await answered(
+      await act(later.fetch, s.hostOf(key), `${s.hostOf(key)}/cottage`, 'shop.change', {
+        key: s.cottage,
+        price: '5',
+      }),
+    )
+    expect(await s.rows()).toBe(3)
+    expect((await records(s.h, key)).total).toBe(1)
+    const cleared = await s.h.call(`${WORKSPACES}/${key}/records`, { method: 'DELETE' })
+    expect(cleared.status, await cleared.clone().text()).toBe(200)
+    expect(await cleared.json()).toEqual({ cleared: 1 })
+    expect((await records(s.h, key)).total).toBe(0)
+    expect((await records(s.h, other)).total).toBe(1)
+    expect(await s.rows()).toBe(2)
+    // A stranger to the workspace is refused.
+    const writer = await signInAsGroup(s.h, 'writer')
+    expect((await writer.call(`${WORKSPACES}/${key}/records`, { method: 'DELETE' })).status).toBe(
+      404,
+    )
   })
 })

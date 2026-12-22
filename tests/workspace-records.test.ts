@@ -1,0 +1,123 @@
+/**
+ * Story 734: a person's temporary records as the workspace's page and the command line list
+ * them, each by its name and kind, and the Temporary records tab's toggles, a kind turned off
+ * hiding its records.
+ */
+import { describe, expect, test } from 'bun:test'
+import type { ScratchRecord } from '@crombolo/data'
+import {
+  recordToggles,
+  recordWords,
+  shownRecords,
+} from '../packages/backoffice-host/plugin/workspace-records-model.js'
+import { isScratchKind, kindCounts, listedRecord } from '../packages/server/src/scratch-listed.ts'
+
+const at = new Date('2026-12-22T10:00:00Z')
+const record = (kind: 'page' | 'member', data: unknown): ScratchRecord => ({
+  visit: 'v',
+  workspace: 'w',
+  kind,
+  key: `${kind}-key`,
+  email: null,
+  username: null,
+  person: 'p',
+  data,
+  madeAt: at,
+  seenAt: at,
+})
+
+const ada = {
+  made: true,
+  deleted: false,
+  name: 'Ada Lovelace',
+  email: 'ada@example.test',
+}
+const page = (more: object) => ({
+  made: false,
+  deleted: false,
+  published: true,
+  variants: [
+    { culture: 'fr', segment: null, name: 'Offre' },
+    { culture: null, segment: null, name: 'Spring offer' },
+  ],
+  ...more,
+})
+
+describe('a record as it is listed', () => {
+  test('a member by their name, told apart by their e-mail address', () => {
+    expect(listedRecord(record('member', ada))).toEqual({
+      kind: 'member',
+      key: 'member-key',
+      name: 'Ada Lovelace',
+      detail: 'ada@example.test',
+      state: 'made',
+      madeAt: at.toISOString(),
+    })
+    expect(listedRecord(record('member', { ...ada, name: '' })).name).toBe('ada@example.test')
+  })
+
+  test('a page by its invariant name, made, changed or deleted', () => {
+    expect(listedRecord(record('page', page({})))).toMatchObject({
+      name: 'Spring offer',
+      detail: null,
+      state: 'changed',
+    })
+    expect(listedRecord(record('page', page({ made: true }))).state).toBe('made')
+    expect(listedRecord(record('page', page({ deleted: true }))).state).toBe('deleted')
+    const french = page({ variants: [{ culture: 'fr', segment: null, name: 'Offre' }] })
+    expect(listedRecord(record('page', french)).name).toBe('Offre')
+  })
+
+  test('each kind it holds counted, in the toggles’ order; one it lacks left out', () => {
+    expect(kindCounts([{ kind: 'page' }, { kind: 'member' }, { kind: 'page' }])).toEqual([
+      { kind: 'member', count: 1 },
+      { kind: 'page', count: 2 },
+    ])
+    expect(kindCounts([{ kind: 'page' }])).toEqual([{ kind: 'page', count: 1 }])
+    expect(kindCounts([])).toEqual([])
+  })
+
+  test('a kind is a member or a page', () => {
+    expect(isScratchKind('member')).toBe(true)
+    expect(isScratchKind('page')).toBe(true)
+    expect(isScratchKind('order')).toBe(false)
+    expect(isScratchKind(undefined)).toBe(false)
+  })
+})
+
+describe('the Temporary records tab', () => {
+  const kinds = [
+    { kind: 'member', count: 1 },
+    { kind: 'page', count: 2 },
+  ]
+  const items = [
+    { kind: 'member', name: 'Ada Lovelace', detail: 'ada@example.test', state: 'made' },
+    { kind: 'page', name: 'Spring offer', detail: null, state: 'made' },
+    { kind: 'page', name: 'Cottage', detail: null, state: 'changed' },
+  ]
+
+  test('a toggle for each kind, with its count, on until turned off', () => {
+    expect(recordToggles(kinds)).toEqual([
+      { kind: 'member', label: 'Members', count: 1, on: true },
+      { kind: 'page', label: 'Pages', count: 2, on: true },
+    ])
+    expect(recordToggles(kinds, new Set(['page'])).map((t) => t.on)).toEqual([true, false])
+  })
+
+  test('a kind turned off hides its records, and its count stays', () => {
+    const hidden = new Set(['page'])
+    expect(shownRecords(items, hidden).map((r) => r.name)).toEqual(['Ada Lovelace'])
+    expect(shownRecords(items).length).toBe(3)
+    expect(recordToggles(kinds, hidden)[1]?.count).toBe(2)
+  })
+
+  test('each record says its kind, and what tells it apart', () => {
+    expect(items.map(recordWords)).toEqual([
+      'Member, ada@example.test',
+      'Page, new',
+      'Page, changed',
+    ])
+    expect(recordWords({ ...items[0], state: 'deleted' })).toBe('Member, ada@example.test, deleted')
+    expect(recordWords({ ...items[0], state: 'changed' })).toBe('Member, ada@example.test, changed')
+  })
+})

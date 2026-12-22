@@ -2,14 +2,17 @@
  * Story 726: migration 155 and the scratch store's rows. What a wrapped action wrote off the
  * live site is kept by the tester's visit and the workspace it was in, never in the live
  * tables; another visit finds none of it; it lasts an hour after the visit's last request,
- * and goes with its visit or its workspace.
+ * and goes with its visit or its workspace. Story 734: migration 156, each record the
+ * back-office person's whose post kept it, listed and cleared for them alone.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
+  clearScratchOf,
   clearScratchVisit,
   clearScratchWorkspace,
   cromboloPlan,
   type Db,
+  DbDate,
   holdsScratch,
   jobPlacesMigration,
   keepScratchRecord,
@@ -20,10 +23,16 @@ import {
   scratchRecordPeopleMigration,
   scratchRecords,
   scratchRecordsMigration,
+  scratchRecordsOf,
   sweepScratchRecords,
   touchScratchVisit,
 } from '@crombolo/data'
-import { dialectUnderTest, migratedDb, undoScratchRecords } from './support/db.ts'
+import {
+  dialectUnderTest,
+  migratedDb,
+  undoScratchRecordPeople,
+  undoScratchRecords,
+} from './support/db.ts'
 
 const dbs: Db[] = []
 afterEach(async () => {
@@ -143,5 +152,103 @@ describe(`the scratch store's rows (${dialectUnderTest})`, () => {
     expect(await holdsScratch(db, ADA.visit)).toBe(true)
     await clearScratchVisit(db, ADA.visit)
     expect(await holdsScratch(db, ADA.visit)).toBe(false)
+  })
+})
+
+describe('migration 156 (story 734)', () => {
+  test('is an expand step in this release, after 155', () => {
+    expect(scratchRecordPeopleMigration).toMatchObject({
+      name: 'AddScratchRecordPeople',
+      kind: 'expand',
+      release: '0.108.0',
+      from: scratchRecordsMigration.to,
+    })
+  })
+
+  test(`adds whose each record is, none for one kept before it (${dialectUnderTest})`, async () => {
+    const db = await fresh()
+    await undoScratchRecordPeople(db)
+    await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
+      scratchRecordsMigration.to,
+      scratchRecordPeopleMigration.to,
+    ])
+    await db.exec(
+      "INSERT INTO scratch_record (visit, workspace, kind, record_key, data, made_at, seen_at) VALUES (?, 'spring', 'page', 'p', '{}', ?, ?)",
+      [ADA.visit, DbDate.toDb(new Date()), DbDate.toDb(new Date())],
+    )
+    await migrate(db, cromboloPlan, { by: 'test' })
+    expect((await scratchRecords(db, ADA))[0]?.person).toBeNull()
+  })
+})
+
+describe(`a person's own records (story 734, ${dialectUnderTest})`, () => {
+  const ADA_KEY = 'AAAA0000-0000-4000-8000-000000000734'
+  const GRACE_KEY = 'bbbb0000-0000-4000-8000-000000000734'
+  const MEMBER = 'c0c0c0c0-0000-4000-8000-000000000734'
+
+  test('are listed across their visits in the workspace; nobody else’s, nor a link holder’s', async () => {
+    const db = await fresh()
+    const later = { visit: '0b6c1e2a-9f3d-4c5e-8a7b-1c2d3e4f0003', workspace: 'spring' }
+    await keepScratchRecord(db, { ...ADA, person: ADA_KEY }, { kind: 'page', key: PAGE, data: {} })
+    await keepScratchRecord(
+      db,
+      { ...later, person: ADA_KEY },
+      { kind: 'member', key: MEMBER, email: 'ada@example.test', data: {} },
+    )
+    await keepScratchRecord(
+      db,
+      { ...ADA, workspace: 'summer', person: ADA_KEY },
+      { kind: 'page', key: PAGE, data: {} },
+    )
+    await keepScratchRecord(
+      db,
+      { ...GRACE, person: GRACE_KEY },
+      { kind: 'page', key: PAGE, data: {} },
+    )
+    await keepScratchRecord(
+      db,
+      { ...GRACE, visit: `${GRACE.visit.slice(0, -1)}9` },
+      {
+        kind: 'page',
+        key: PAGE,
+        data: {},
+      },
+    )
+    const ada = await scratchRecordsOf(db, 'spring', ADA_KEY.toLowerCase())
+    expect(ada.map((r) => [r.kind, r.visit])).toEqual([
+      ['page', ADA.visit],
+      ['member', later.visit],
+    ])
+    expect(ada[0]?.person).toBe(ADA_KEY.toLowerCase())
+    expect(await scratchRecordsOf(db, 'spring', ADA_KEY, 'member')).toHaveLength(1)
+    expect(await scratchRecordsOf(db, 'spring', GRACE_KEY)).toHaveLength(1)
+    expect(await scratchRecordsOf(db, 'autumn', ADA_KEY)).toEqual([])
+    const lapsed = Date.now() + 2 * SCRATCH_LASTS_MS
+    expect(await scratchRecordsOf(db, 'spring', ADA_KEY, undefined, lapsed)).toEqual([])
+  })
+
+  test('Clear destroys theirs in the workspace alone, answering the visits they were in', async () => {
+    const db = await fresh()
+    await keepScratchRecord(db, { ...ADA, person: ADA_KEY }, { kind: 'page', key: PAGE, data: {} })
+    await keepScratchRecord(
+      db,
+      { ...ADA, person: ADA_KEY },
+      { kind: 'member', key: MEMBER, data: {} },
+    )
+    await keepScratchRecord(
+      db,
+      { ...ADA, workspace: 'summer', person: ADA_KEY },
+      { kind: 'page', key: PAGE, data: {} },
+    )
+    await keepScratchRecord(
+      db,
+      { ...GRACE, person: GRACE_KEY },
+      { kind: 'page', key: PAGE, data: {} },
+    )
+    expect(await clearScratchOf(db, 'spring', ADA_KEY)).toEqual({ cleared: 2, visits: [ADA.visit] })
+    expect(await scratchRecordsOf(db, 'spring', ADA_KEY)).toEqual([])
+    expect(await scratchRecordsOf(db, 'summer', ADA_KEY)).toHaveLength(1)
+    expect(await scratchRecordsOf(db, 'spring', GRACE_KEY)).toHaveLength(1)
+    expect(await clearScratchOf(db, 'spring', ADA_KEY)).toEqual({ cleared: 0, visits: [] })
   })
 })
