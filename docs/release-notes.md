@@ -63,6 +63,15 @@ point at `docs/stories/`.
   that site's words, saying how many changes were brought, rather than ending as a conflict with
   none named. No migration.
 
+- **Someone who opened a preview link can leave the preview (757).** While the link lasts, every
+  page has a small label at the bottom left, "Preview", or "Preview of Spring" from a link into a
+  workspace, with *Exit preview*. It ends the preview at once, destroys the visit's temporary
+  records, and goes to the same page on the live site, or to the home page where that has none. It needs
+  no script, and is in no page of the live site, no cached page, and not in an editor's own
+  preview. *Exit preview* in the back office now ends a used link into a workspace as well as one
+  into Main. The address `/crombolo/preview/exit` is Crombolo's. No migration. *Upgrade notes:*
+  nothing to do.
+
 - **Off the live site, a checkout makes a temporary order in place of the shop's (738).** On a
   workspace's site, in its preview and in Main's preview, every checkout address a cart gives
   (`cart().checkoutUrl`, an island's cart, the Delivery API's `commerce/cart`) is Crombolo's own.
@@ -83,7 +92,7 @@ point at `docs/stories/`.
   over or *Exit preview*, which ends it too; middleware's `context.preview` is `true` there. A
   link into a workspace is as it was. A form on a not-found or error page posts from where that
   page was drawn too: in a preview, the back office's included, it was the live site's. *Upgrade note:* whoever opened a link and then wants the
-  live site in the same browser waits for it to end, or uses a private window.
+  live site in the same browser presses *Exit preview* on any of its pages (757, above).
 
 - **`@crombolo/delivery-client` says an app is previewing on cart changes too (738),** as it did on
   reads, and the Delivery API takes a preview token for a cart as it does for a page. A preview

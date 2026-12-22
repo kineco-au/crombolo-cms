@@ -683,7 +683,9 @@ Main's. The workspace's site (above) keeps showing what would go live at the mer
   its token and its cookie: the page's draft as the workspace has it, at the page's address in
   the workspace (or `/<key>`), and every other page as the workspace's site has it. It is asked
   for by the same people, `404` "There is no such workspace" otherwise, and audited as *A
-  preview link, in the workspace "<name>"*.
+  preview link, in the workspace "<name>"*. Its holder sees "Preview of <name>" on every page, with
+  *Exit preview*, which goes to the page on the live site (story 757,
+  [rendering](rendering.md#preview)).
 - **Code:** `findPreviewPlace` and `inWorkspaceOf` in `server.ts` run the request in the
   workspace's scope with `drafts` set (`workspace-site-scope.ts`), and `renderPreview` and
   `draftModel` read the draft through `loadDraftNode` with the workspace. Without `drafts`, a

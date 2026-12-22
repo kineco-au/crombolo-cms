@@ -1739,8 +1739,26 @@ back-office sign-in, for a tool with a browser of its own:
 - **The whole site is a preview** to that browser while the cookie lasts, the published pages
   included (story 738): what the site's code wraps is
   [intercepted](#performed-only-on-the-live-site), and a cart's checkout makes a temporary order.
-  Nothing on the page ends it: it ends with the cookie's 30 minutes, or at *Exit preview* in the
-  same browser. Until then, use another browser, or a private window, for the live site.
+- **It says so, and can be left** (story 757): every page has a small label at the bottom left,
+  "Preview", or "Preview of Spring" from a link into a workspace, with *Exit preview*; on a phone it
+  is above the "Intercepted, not performed" card, whatever the card's height. It lasts as long as
+  the link.
+  - **Markup, its own styles and a form**, with no script (`preview-label.ts`), added as the answer
+    leaves: a template neither draws it nor sees it, and the site's own CSS does not reach it. Under
+    a policy that allows no inline styles it is unstyled, as the card is, and works.
+  - **On pages alone.** Not in a part of a page a script fetched, a page in a frame, a file served
+    in a sandbox, or anything but HTML (the Delivery API, a feed, a sitemap). A page with it is
+    `private, no-store`, with no ETag. A plain-text "Not Found", from a site with no page for it, is
+    sent to the link's holder as a page.
+  - **Not for an editor** previewing from the back office, who has *Exit preview* there, nor on a
+    workspace's site opened from the back office or by a workspace's link.
+  - **Leaving** posts to `/crombolo/preview/exit`: from the site's own pages only (403 from
+    another site; any method but POST is a 405, and ends nothing). It clears the link's cookie,
+    destroys what the visit's scratch store kept, and goes to the same page on the live site: at
+    its live address where a workspace gave it another, else the home page where the live site has no such
+    page. A back-office session and a workspace's access are left as they were. A link into a
+    workspace since merged or discarded, whose every page is "Not Found", can be left too.
+  - *Exit preview* in the back office ends a used link too, whichever it was for.
 - **In a workspace:** `{ document, workspace }` makes a link to the workspace's draft, its
   published pages elsewhere (story 721,
   [`workspaces.md`](workspaces.md#previews-in-a-workspace-story-721)).
@@ -2535,7 +2553,8 @@ export const register = interceptable(async (form, { site }) => {
   An operation the action calls that is not `site()`'s is performed, unless it is wrapped with
   `interceptable(does, run)` too. A read that costs, or is counted, is made.
 - **How long it lasts.** An hour after the visit's last request; each request moves it on, at
-  most once a minute. Exit preview ends the visit's store at once and clears its cookie, and a
+  most once a minute. Exit preview, in the back office or on a [preview link](#preview)'s pages,
+  ends the visit's store at once and clears its cookie, and a
   workspace's merge or discard ends every visit's store in it. Rows an hour old are deleted
   every five minutes by the node that runs jobs (`sweepScratchRecords`). The visit's session,
   links, e-mails, files and a developer's own records are rows of the same table, so they end
