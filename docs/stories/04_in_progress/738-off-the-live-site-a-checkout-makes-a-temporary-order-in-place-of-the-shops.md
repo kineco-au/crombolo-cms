@@ -108,19 +108,30 @@ Taken by the build:
 - A real record naming an order is refused in story 733's words: "The order is a temporary record
   and can't be saved outside this preview."
 - A `Preview: true` request to the Delivery API is a preview, so its cart's address is Crombolo's.
+  A cart is read and changed by the key or a preview token, as a page is read, and
+  `@crombolo/delivery-client` sends `Preview` and the token on cart changes as on reads.
+- **A used preview link into Main (story 368) is Main's preview,** on every page the browser opens
+  while its cookie lasts (`previewsMain` and `mainPreviewLink` in `server.ts`, on the same
+  `linkedPreview` that decides whether it shows the draft). It was the live site to stories 725
+  to 727. The place of a render, an action, a route and middleware, the visit's scratch store and
+  the forms' signed field all follow it; the published pages beside its draft are
+  `private, no-store` and not counted. *Exit preview* ends it. A link into a workspace is as it
+  was.
 
 Limits:
 
 - A front end built apart keeps the cart's id itself, so its cart is not emptied, and its visitor
   sees the order only where their browser is let into the workspace's site or is in the preview at
   Crombolo's address; elsewhere the address is a 404. The shop is not reached either way.
-- A page seen through a preview link (story 368) counts as the live site, as it does for
-  `interceptable`, so its cart's checkout is the shop's.
+- `@crombolo/next-integration`'s `cart` does not ask as a preview in Draft Mode, so there its
+  checkout is still the shop's.
+- A page a workspace's own process draws, as it changed a component, fails on a React island and
+  leaves an `<Island>` unmounted, on `main` as here, since story 378.
 
 Words a person sees: the design's; "Place an order" and "3 items, £115.20" on the card; "Orders"
 and "Order" on the tab.
 
 Tests, on SQLite: `temporary-orders` (a site in this process and a real workspace process),
-`temporary-orders-cli`, `workspace-records`, and the existing files of what was touched: 909 pass in
-71 files. The order's page, the refusal, the card and the tab were looked at once in Chromium by a
+`temporary-orders-cli`, `preview-link-intercepts`, `delivery-client`, `workspace-records`, and the
+existing files of what was touched: 1092 pass and 2 skipped in 96 files. The order's page, the refusal, the card and the tab were looked at once in Chromium by a
 throwaway script. The full suites, Postgres and the browser suite are not run here.
