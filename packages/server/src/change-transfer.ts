@@ -70,7 +70,7 @@ import {
   loadBundle,
   type PageSchedule,
 } from '@crombolo/transfer'
-import { type ChangedActions, changedActions, isActionPath } from './action-modules.ts'
+import { type ChangedActions, changedActions } from './action-modules.ts'
 import { fileClass } from './adapters/change-recording.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import {
@@ -985,9 +985,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
   /** An open workspace, as the change its merge will be: it keeps the workspace's key. */
   async function exportWorkspace(workspace: Workspace) {
-    // Story 645: an action the workspace changed itself goes nowhere; a staged change's does.
     const files: ChangeBundleFile[] = (await new WorkspaceFileRepository(db).changes(workspace.id))
-      .filter((c) => (workspace.stagedChanges || !isActionPath(c.path)) && !isWorkflowKey(c.path))
+      .filter((c) => !isWorkflowKey(c.path))
       .map((c) => ({
         path: c.path,
         kind: c.path.startsWith('schema/') ? 'definition' : 'file',

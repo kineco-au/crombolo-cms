@@ -537,6 +537,8 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
               workspace: outcome.workspace?.key ?? null,
               skipped: outcome.skipped,
               conflicts: outcome.conflicts,
+              // Story 723: its action modules apart, as the check lists them.
+              actions: changedActions(received.change.files),
               // Story 462: refused before anything was staged, as the check says.
               ...(outcome.refused ? { refused: true } : {}),
               ...(outcome.notes ? { notes: outcome.notes } : {}),

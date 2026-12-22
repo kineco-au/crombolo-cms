@@ -18,10 +18,6 @@ const DISPOSE = 'dispose'
 export const isActionPath = (path: string): boolean =>
   path.startsWith(`components/${ACTIONS_DIR}/`) && MODULE.test(path) && !path.endsWith('.d.ts')
 
-/** What a merge says of an action a workspace changed itself, which it leaves out (story 723 merges them). */
-export const actionLeftOutSaid = (path: string): string =>
-  `${path} is not merged: actions are changed in Main.`
-
 /** A module's key, its path under `components/actions/` without its extension: `shop/cart`. */
 export const actionModuleKey = (path: string): string =>
   path
@@ -138,6 +134,46 @@ export function actionUses(source: string, file: string): ActionUse[] {
     if (defaulted) add({ module, name: 'default', shown: defaulted })
   }
   return out
+}
+
+/**
+ * The action modules a component's source imports, by their path under `components/`
+ * (`actions/cart.ts`), whether or not it reads any of their actions. `file` is its path there.
+ */
+export function actionImports(source: string, file: string): string[] {
+  const out = new Set<string>()
+  for (const match of withoutComments(source).matchAll(IMPORT)) {
+    const spec = match[3] as string
+    if (!spec.startsWith('.')) continue
+    const target = posix.normalize(posix.join(posix.dirname(file), spec))
+    if (target.startsWith(`${ACTIONS_DIR}/`)) out.add(target)
+  }
+  return [...out]
+}
+
+/**
+ * Story 723: each component among `files` (by path under `components/`, with its text) that
+ * imports one of the action modules `removed` names, with the module it imports.
+ */
+export function removedActionsInUse(
+  files: ReadonlyMap<string, string>,
+  removed: readonly string[],
+): Array<{ file: string; module: string }> {
+  const kept = new Set(
+    [...files.keys()].filter((path) => path.startsWith(`${ACTIONS_DIR}/`)).map(actionModuleKey),
+  )
+  const gone = new Map(
+    removed.map((path) => [actionModuleKey(path), path] as const).filter(([key]) => !kept.has(key)),
+  )
+  const out: Array<{ file: string; module: string }> = []
+  for (const [path, source] of files) {
+    if (!isModuleFile(path)) continue
+    for (const target of actionImports(source, path)) {
+      const module = gone.get(actionModuleKey(target))
+      if (module) out.push({ file: path, module })
+    }
+  }
+  return out.sort((a, b) => a.file.localeCompare(b.file) || a.module.localeCompare(b.module))
 }
 
 function filesIn(root: string, dir = root, out: string[] = []): string[] {

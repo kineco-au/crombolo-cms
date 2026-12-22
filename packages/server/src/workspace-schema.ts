@@ -62,7 +62,7 @@ import {
 } from '@crombolo/schema'
 import { isPlainFilePath } from '@crombolo/transfer'
 import { merge as mergeLines } from 'node-diff3'
-import { isActionPath } from './action-modules.ts'
+import { isActionPath, removedActionsInUse } from './action-modules.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { applyDictionaryLines, WORKSPACE_DICTIONARY } from './adapters/workspace-dictionary.ts'
 import { WORKSPACE_FILE_LIMIT } from './adapters/workspace-file-port.ts'
@@ -139,11 +139,6 @@ export interface FileMergePlan {
   befores: Record<string, string | null>
   /** Story 604: the pages the merge deletes, by key. */
   leaving?: string[]
-  /**
-   * Story 645: the action modules the workspace holds changed that the merge leaves out:
-   * actions are changed in Main, so only a change staged from another site carries one.
-   */
-  actionsLeftOut?: string[]
 }
 
 /** An area of files a workspace holds, besides its definitions (story 377). */
@@ -504,7 +499,22 @@ export function createWorkspaceSchema(
         }
       }
       const report = await checkComponents({ componentsDir: components, siteDir: dir })
-      return report.problems.map((p) => `${p.file}: ${p.message}`)
+      // Story 723: a component still importing an action the merge removes, said as that.
+      const removed = own.filter(([key, text]) => text === null && isActionPath(key))
+      const orphans =
+        removed.length === 0
+          ? []
+          : removedActionsInUse(
+              filesOfArea({ ...area, dir: components }),
+              removed.map(([key]) => key),
+            ).map((o) => ({
+              file: `components/${o.file}`,
+              message: `imports ${o.module}, which this merge removes.`,
+            }))
+      const named = new Set(orphans.map((o) => o.file))
+      return [...orphans, ...report.problems.filter((p) => !named.has(p.file))].map(
+        (p) => `${p.file}: ${p.message}`,
+      )
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -886,16 +896,8 @@ export function createWorkspaceSchema(
     /** Each changed file merged with Main's now: what would be written, and what conflicts. */
     async plan(workspaceId: number, handle: Db = db): Promise<FileMergePlan> {
       const held = await new WorkspaceFileRepository(handle).changes(workspaceId)
-      // Story 645: an action a workspace changed itself is not merged until story 723; one a
-      // staged change carries is the change's own, and is.
-      const staged = Boolean(
-        (await new WorkspaceRepository(handle).byId(workspaceId))?.stagedChanges,
-      )
-      const actionsLeftOut = staged
-        ? []
-        : held.filter((c) => isActionPath(c.path)).map((c) => c.path)
       // Story 674: a workflow is set in Main; a copy a workspace holds from before is never merged.
-      const changes = held.filter((c) => !actionsLeftOut.includes(c.path) && !isWorkflowKey(c.path))
+      const changes = held.filter((c) => !isWorkflowKey(c.path))
       const schema = await sharedFiles(handle)
       // Stories 392, 544: the dictionary and the settings are rows, read as the workspace's file holds them.
       const rows = new Map<string, string | null>()
@@ -1035,7 +1037,6 @@ export function createWorkspaceSchema(
         items: costed,
         befores,
         leaving: [...leaving],
-        actionsLeftOut,
       }
     },
 
