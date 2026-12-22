@@ -5,6 +5,7 @@
  * a conflict is listed and settled where it arrived; a workspace waiting for approval there
  * takes nothing, naming the way back; and once either end closes, the link ends saying so.
  */
+import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -74,6 +75,26 @@ const valueIn = (site: string, workspace: string, alias: string) =>
     '--workspace',
     workspace,
   ).values.find((v) => v.property === alias)?.value
+interface Listed {
+  items: Array<{ name: string }>
+}
+/** The link a site keeps, every column: what the two agreed and what is unsettled among them. */
+const linkRow = (site: string) => {
+  const db = new Database(join(at(site), 'site.sqlite'), { readonly: true })
+  try {
+    return db.query('SELECT * FROM linked_workspace').get() as Record<string, unknown>
+  } finally {
+    db.close()
+  }
+}
+const addressed = (address: string | null) => {
+  const db = new Database(join(at('a'), 'site.sqlite'))
+  try {
+    db.query('UPDATE linked_workspace SET site_address = ?').run(address)
+  } finally {
+    db.close()
+  }
+}
 interface Linked {
   site: string
   name: string
@@ -199,12 +220,70 @@ describe('a linked workspace from the command line (story 730)', () => {
     expect(ok('a', 'workspace', 'pull', 'Spring', '--yes').out).toContain('Nothing to bring')
     expect(ok('a', 'workspace', 'status', 'Spring').out).toContain('b.example, up to date')
 
-    // Only where it is linked, either way.
-    for (const args of [push('--to', 'c'), ['workspace', 'pull', 'Spring', '--from', 'c']]) {
-      const elsewhere = cli('a', args)
-      expect(elsewhere.code, elsewhere.all).toBe(8)
-      expect(elsewhere.all).toContain('"Spring" is linked to "Spring there" on b.example')
-    }
+    // Pulled only from where it is linked.
+    const elsewhere = cli('a', ['workspace', 'pull', 'Spring', '--from', 'c'])
+    expect(elsewhere.code, elsewhere.all).toBe(8)
+    expect(elsewhere.all).toContain(
+      '"Spring" is linked to "Spring there" on b.example, so it is pulled from there and nowhere else.',
+    )
+  }, 240_000)
+
+  test('pushed to another site it is a copy there, not linked, as it stands here; the link is as it was', () => {
+    // Unsettled with the linked end, the copy has this workspace's own text.
+    edit('a', 'Spring', 'title=Ours at a')
+    edit('b', 'Spring there', 'title=Theirs at b')
+    expect(cli('a', ['workspace', 'pull', 'Spring', '--yes']).code).toBe(22)
+    const before = linkRow('a')
+    expect(before).toMatchObject({ other_name: 'Spring there' })
+    expect(before.conflicts).not.toBeNull()
+
+    const stays =
+      'not linked: this is a second site, and "Spring" stays linked to "Spring there" on b.example'
+    const dry = ok('a', ...push('--to', 'c'))
+    expect(dry.out).toContain('would open "Spring" there, locked until opened to work in')
+    expect(dry.out).toContain(stays)
+    expect(json<Listed>('c', 'workspace', 'list').items.some((w) => w.name === 'Spring')).toBe(
+      false,
+    )
+    const sent = ok('a', ...push('--to', 'c', '--yes'))
+    expect(sent.out).toContain('sent: "Spring" there, locked until opened to work in')
+    expect(sent.out).toContain(stays)
+    expect(valueIn('c', 'Spring', 'title')).toBe('Ours at a')
+    expect(linkOf('c', 'Spring')).toBeUndefined()
+    expect(linkRow('a')).toEqual(before)
+
+    // Again to the same site, its name is taken there.
+    const again = cli('a', push('--to', 'c', '--yes'))
+    expect(again.code, again.all).toBe(8)
+    expect(again.all).toContain('A workspace called "Spring" is open there already')
+    expect(linkRow('a')).toEqual(before)
+    ok('c', 'workspace', 'discard', 'Spring', '--yes')
+    expect(
+      json<{ linked: boolean; toSend: number | null; workspace: string }>(
+        'a',
+        ...push('--to', 'c', '--yes'),
+      ),
+    ).toMatchObject({ linked: false, toSend: null })
+    ok('c', 'workspace', 'discard', 'Spring', '--yes')
+
+    // A link with no address for its site, as a hosted one has none for a folder, is not taken
+    // for another's.
+    const address = before.site_address as string
+    addressed(null)
+    expect(ok('a', ...push('--to', 'c')).out).toContain(stays)
+    expect(cli('a', ['workspace', 'pull', 'Spring', '--from', 'c', '--yes']).code).toBe(8)
+    expect(ok('a', ...push('--to', 'b')).out).toContain('Nothing to send: "Spring there"')
+    addressed(address)
+    expect(linkRow('a')).toEqual(before)
+
+    // The next with no site named goes to the link.
+    const item = `linked:${HOME}#title||`
+    ok('a', 'workspace', 'resolve', 'Spring', item, '--mine')
+    expect(json<{ to: string; linked: boolean }>('a', ...push('--yes'))).toMatchObject({
+      to: 'b.example › local (main)',
+      linked: true,
+    })
+    expect(valueIn('b', 'Spring there', 'title')).toBe('Ours at a')
   }, 240_000)
 
   test('a conflict is listed and settled where it arrived', () => {
@@ -239,6 +318,10 @@ describe('a linked workspace from the command line (story 730)', () => {
     expect(said.all).toContain('"Spring there" is waiting for approval on b.example, sent by you.')
     expect(said.all).toContain(command)
     expect(valueIn('b', 'Spring there', 'title')).toBe('Theirs')
+    // The request is there: another site takes a copy all the same.
+    ok('a', ...push('--to', 'c', '--yes'))
+    expect(valueIn('c', 'Spring', 'title')).toBe('After it was sent')
+    ok('c', 'workspace', 'discard', 'Spring', '--yes')
     ok('a', 'workspace', 'withdraw', 'Spring there', '--profile', 'b')
     ok('a', ...push('--yes'))
     expect(valueIn('b', 'Spring there', 'title')).toBe('After it was sent')

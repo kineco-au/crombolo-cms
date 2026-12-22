@@ -117,31 +117,33 @@ export const siteArgs = (
 
 /** Which way a command goes, with the words and flags it says it in. */
 export const WAYS = {
-  push: { flag: '--to', env: '--to-env', done: 'pushed there', nothing: 'Nothing was sent.' },
+  push: { flag: '--to', env: '--to-env', nothing: 'Nothing was sent.' },
   pull: {
     flag: '--from',
     env: '--from-env',
-    done: 'pulled from there',
     nothing: 'Nothing was brought.',
   },
 } as const
 export type Way = keyof typeof WAYS
 
-/** The site a link leads to: by the profile given, held to the link, or the one that reaches it. */
+/**
+ * The site a link leads to, by the profile that reaches it or the one given. One given that is
+ * another site is refused for a pull; for a push it is `another`, which is sent a copy.
+ */
 export async function linkedSite(
   way: Way,
   chosen: Chosen,
-  link: { site: LinkSite; name: string },
+  link: { site: LinkSite; name: string; workspace?: string },
   given: { profile?: string; env?: string },
   source: { profile?: string; env?: string },
-): Promise<{ site: WorkSite; flags: { profile?: string; env?: string } }> {
+): Promise<{ site: WorkSite; flags: { profile?: string; env?: string }; another: boolean }> {
   const { workSite } = await import('./work-site.ts')
-  const { flag, done } = WAYS[way]
+  const { flag } = WAYS[way]
   const elsewhere = () =>
     new CliError(
       'refused',
-      `"${chosen.name}" is linked to "${link.name}" on ${link.site.name}, so it is ${done} and nowhere else.`,
-      { hint: `crombolo workspace ${way} "${chosen.name}"${siteArgs(source)}` },
+      `"${chosen.name}" is linked to "${link.name}" on ${link.site.name}, so it is pulled from there and nowhere else.`,
+      { hint: `crombolo workspace pull "${chosen.name}"${siteArgs(source)}` },
     )
   const { address, environment } = link.site
   if (given.profile === undefined) {
@@ -156,10 +158,16 @@ export async function linkedSite(
             : `Name that site with ${flag} <name>.`,
         },
       )
-    if (given.env !== undefined && environment !== null && given.env !== environment)
-      throw elsewhere()
+    if (given.env !== undefined && environment !== null && given.env !== environment) {
+      if (way === 'pull') throw elsewhere()
+      throw new CliError(
+        'usage',
+        `"${chosen.name}" is linked to "${link.name}" on ${link.site.name}, in ${environment}, not ${given.env}.`,
+        { hint: `Name the site too, to send a copy there: --to ${profile} --to-env ${given.env}` },
+      )
+    }
     const flags = { profile, ...(environment ? { env: environment } : {}) }
-    return { site: await workSite(flags), flags }
+    return { site: await workSite(flags), flags, another: false }
   }
   const choice = chooseSite({ profile: given.profile, env: given.env }, { mayDefault: false })
   if (address !== null && choice) {
@@ -168,12 +176,32 @@ export async function linkedSite(
         ? placeOf(choice.path) === placeOf(address)
         : sameHost(choice.url, choice.answersAs, address) &&
           (given.env === undefined || environment === null || given.env === environment)
-    if (!same) throw elsewhere()
+    if (!same) {
+      if (way === 'pull') throw elsewhere()
+      const flags = { profile: given.profile, ...(given.env ? { env: given.env } : {}) }
+      return { site: await workSite(flags), flags, another: true }
+    }
   }
   const env = given.env ?? (choice?.kind === 'hosted' ? (environment ?? undefined) : undefined)
   const flags = { profile: given.profile, ...(env ? { env } : {}) }
   const site = await workSite(flags)
-  return { site, flags }
+  if (address !== null || (await isLinkedTo(site, link))) return { site, flags, another: false }
+  if (way === 'push') return { site, flags, another: true }
+  await site.close()
+  throw elsewhere()
+}
+
+/**
+ * Whether a site is the one a link names, where the link has no address for it, as a hosted
+ * site has none for a folder: it goes by that name, or it has the workspace there.
+ */
+async function isLinkedTo(
+  site: WorkSite,
+  link: { site: LinkSite; workspace?: string },
+): Promise<boolean> {
+  if (site.link.name === link.site.name) return true
+  if (link.workspace === undefined || !site.offers(LINKS)) return false
+  return (await linkAt(site, link.workspace))?.workspace?.key === link.workspace
 }
 
 /** How one end names its own site to the other: a folder's path is told only to this machine. */

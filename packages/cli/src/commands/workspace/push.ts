@@ -30,7 +30,7 @@ export default class WorkspacePush extends BaseCommand {
   static override summary =
     'send a workspace from here to its copy on another site, where it is looked at and merged; it never merges'
   static override description =
-    'The first push opens a workspace there under the same name and links the two. Every one after it updates that workspace with what changed here since the two last agreed, and needs no --to. What both changed differently is left there to settle: `crombolo workspace conflicts` lists it. A workspace waiting for approval there takes nothing until it is withdrawn or decided.'
+    'The first push opens a workspace there under the same name and links the two. Every one after it updates that workspace with what changed here since the two last agreed, and needs no --to. With --to naming another site it sends that one a copy, which is not linked, and leaves the link as it is. What both changed differently is left there to settle: `crombolo workspace conflicts` lists it. A workspace waiting for approval there takes nothing until it is withdrawn or decided.'
   static override examples = [
     '<%= config.bin %> workspace push "Spring sale" --to riverside --to-env production --yes',
     '<%= config.bin %> workspace push "Spring sale" --to riverside --editable --yes',
@@ -40,7 +40,8 @@ export default class WorkspacePush extends BaseCommand {
   static override flags = {
     ...siteFlags,
     to: Flags.string({
-      summary: 'the site it goes to, by its profile; not needed once it is linked to one',
+      summary:
+        'the site it goes to, by its profile; not needed once it is linked to one, and another then takes a copy',
       helpValue: '<name>',
     }),
     'to-env': Flags.string({ summary: 'its environment', helpValue: '<id>' }),
@@ -86,9 +87,16 @@ export default class WorkspacePush extends BaseCommand {
         const chosen = found as Chosen
         const own = await linkAt(site, chosen.key)
         if (own?.ended?.site && own.ended.workspace) {
-          const link = { site: own.ended.site, name: own.ended.name ?? chosen.name }
+          const link = {
+            site: own.ended.site,
+            name: own.ended.name ?? chosen.name,
+            workspace: own.ended.workspace,
+          }
           const other = await linkedSite('push', chosen, link, given, flags)
           try {
+            // Closed here, it has nothing to send a site besides the one it was linked to.
+            if (other.another)
+              this.fail('refused', `"${chosen.name}" was ${own.ended.how} here. Nothing was sent.`)
             return await linkEnded(
               'push',
               site,
@@ -104,6 +112,8 @@ export default class WorkspacePush extends BaseCommand {
         if (own?.link) {
           const other = await linkedSite('push', chosen, own.link, given, flags)
           try {
+            if (other.another)
+              return await this.#first(site, chosen, other.site, editable, flags, own.link)
             return await this.#update(site, chosen, own.link, other, editable, flags.yes)
           } finally {
             await other.site.close()
@@ -126,13 +136,17 @@ export default class WorkspacePush extends BaseCommand {
     )
   }
 
-  /** The first push: a workspace opened there, and the two linked where that site can be. */
+  /**
+   * The first push to a site: a workspace opened there, and the two linked where that site can
+   * be. One that `keeps` a link elsewhere sends a copy as it stands here, which is not linked.
+   */
   async #first(
     site: WorkSite,
     chosen: Chosen,
     there: WorkSite,
     editable: boolean,
     flags: { profile?: string; env?: string; yes: boolean },
+    keeps?: Link,
   ) {
     const landing = editable ? 'open to work in' : 'locked until opened to work in'
     this.say(`  → ${there.where()}`)
@@ -145,9 +159,16 @@ export default class WorkspacePush extends BaseCommand {
       )
     // Story 730: an older site at either end takes it as before, and the two are not linked.
     const older = [site, there].find((one) => !one.offers(LINKS))
-    const answered = older
-      ? await sentUnlinked(site, chosen, there, editable, flags.yes)
-      : await exchange({ site, ...chosen }, { site: there }, { check: !flags.yes, editable })
+    const second = () => {
+      if (keeps)
+        this.say(
+          `  not linked: this is a second site, and "${chosen.name}" stays linked to "${keeps.name}" on ${keeps.site.name}`,
+        )
+    }
+    const answered =
+      older || keeps
+        ? await sentUnlinked(site, chosen, there, editable, flags.yes)
+        : await exchange({ site, ...chosen }, { site: there }, { check: !flags.yes, editable })
     const { body } = answered
     if (body.nameTaken)
       this.fail(
@@ -164,6 +185,7 @@ export default class WorkspacePush extends BaseCommand {
       for (const n of body.notes ?? []) this.say(`  note  ${n.says}`)
       const name = body.name ?? chosen.name
       this.say(`  would open "${name}" there, ${landing}`)
+      second()
       this.say('  Nothing was sent: --yes sends it.')
       this.changedNothing = true
       return {
@@ -188,6 +210,7 @@ export default class WorkspacePush extends BaseCommand {
       this.say(`  sent: "${name ?? chosen.name}" there, ${landing} (${body.workspace})`)
     else this.say('  nothing was staged there')
     if (body.link) this.say(`  linked to "${name}" on ${there.link.name}`)
+    else if (keeps) second()
     else if (older && body.workspace)
       this.say(`  not linked: ${older.where()} needs a newer crombolo`)
     return {
@@ -273,7 +296,7 @@ export default class WorkspacePush extends BaseCommand {
   }
 }
 
-/** Story 729's push, to or from a site that links no workspaces. */
+/** Story 729's push: to or from a site that links no workspaces, or besides the one linked. */
 async function sentUnlinked(
   site: WorkSite,
   chosen: Chosen,
