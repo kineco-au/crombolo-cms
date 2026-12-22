@@ -1368,6 +1368,11 @@ describe('story 434: workspaces that make the same page, and a type staged elsew
     await source.close()
     return { bundles, typeKey, pageKey }
   }
+  /** Story 729: a staged workspace renamed, so the same change can open another. */
+  const renameFirst = async (target: Awaited<ReturnType<typeof site>>, key: string) => {
+    const answer = await target.send('PATCH', `${WORKSPACES}/${key}`, { name: 'First' })
+    expect(answer.status, await answer.clone().text()).toBe(200)
+  }
   const stage = async (target: Awaited<ReturnType<typeof site>>, bundle: Bytes, into?: string) => {
     const answer = await target.put(bundle, into ? `?stage=true&into=${into}` : '?stage=true')
     return {
@@ -1425,6 +1430,8 @@ describe('story 434: workspaces that make the same page, and a type staged elsew
     await giveAdminsInstallCode(target.h)
     const first = await stage(target, bundles.type)
     expect((await stage(target, bundles.page, first.workspace)).status).toBe(200)
+    // Story 729: an open workspace's name is refused, so the first is renamed.
+    await renameFirst(target, first.workspace)
     const second = await stage(target, bundles.type)
     // The type change made its type in the second workspace too; the page is its own copy.
     const again = await stage(target, bundles.page, second.workspace)
@@ -1446,6 +1453,7 @@ describe('story 434: workspaces that make the same page, and a type staged elsew
     await giveAdminsInstallCode(target.h)
     const first = await stage(target, bundles.type)
     await stage(target, bundles.page, first.workspace)
+    await renameFirst(target, first.workspace)
     const second = await stage(target, bundles.type)
     const again = await stage(target, bundles.page, second.workspace)
     // Opened to edit, its copy renamed: the name is what the two disagree on.

@@ -403,6 +403,12 @@ for (const kind of ['document-blueprint', 'element'] as const) {
       const refused = await here.put('changes?stage=true', older, 409)
       expect(refused.conflicts).toMatchObject([{ item: '"Sale"' }])
       expect(await here.row(sale)).toBeUndefined()
+      // Story 729: the first is still open under the change's name, so it is renamed first.
+      await here.db.q
+        .updateTable('workspace')
+        .set({ name: 'Sale, first try' })
+        .where('key', '=', refused.workspace)
+        .execute()
 
       const mine = await here.folder('Spring', null, kind)
       await here.db.q
