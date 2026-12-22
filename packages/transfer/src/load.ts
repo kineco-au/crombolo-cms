@@ -52,6 +52,7 @@ import {
   BUNDLE_TYPE_MISSING,
   blankedManifest,
   bundleIntegrity,
+  CHANGES_MANIFEST,
   MANIFEST_FILE,
   MEDIA_DIR,
   MEDIA_MANIFEST,
@@ -416,6 +417,7 @@ function parseManifest(text: string, problems: BundleProblem[]): BundleManifest 
     blobs: [],
     ...(raw.mediaManifest === MEDIA_MANIFEST ? { mediaManifest: MEDIA_MANIFEST } : {}),
     ...(raw.publicManifest === PUBLIC_MANIFEST ? { publicManifest: PUBLIC_MANIFEST } : {}),
+    ...(raw.changesManifest === CHANGES_MANIFEST ? { changesManifest: CHANGES_MANIFEST } : {}),
     ...(isRecord(raw.carries) ? { carries: parseCarries(raw.carries, problems) } : {}),
     ...(raw.people !== undefined && parsePeopleBlock(raw.people)
       ? { people: parsePeopleBlock(raw.people) as PeopleBlock }
@@ -582,6 +584,41 @@ function readPublicManifest(
   return { files, text }
 }
 
+/**
+ * `changes.json` (story 731), read and checked: undefined when the bundle has none, and a
+ * problem when `bundle.json` says it has and it is missing or malformed.
+ */
+function readChangesManifest(
+  dir: string,
+  manifest: BundleManifest,
+  problems: BundleProblem[],
+): { held: string[]; text: string } | undefined {
+  const file = join(dir, CHANGES_MANIFEST)
+  if (!manifest.changesManifest) {
+    if (existsSync(file))
+      problems.push({ file: CHANGES_MANIFEST, message: 'bundle.json does not declare this file' })
+    return undefined
+  }
+  if (!existsSync(file)) {
+    problems.push({ file: CHANGES_MANIFEST, message: 'bundle.json declares it, and it is missing' })
+    return undefined
+  }
+  const text = readFileSync(file, 'utf8')
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch {
+    problems.push({ file: CHANGES_MANIFEST, message: 'not valid JSON' })
+    return undefined
+  }
+  const held = isRecord(raw) && Array.isArray(raw.held) ? raw.held : undefined
+  if (!held || held.some((key) => typeof key !== 'string' || key.length === 0)) {
+    problems.push({ file: CHANGES_MANIFEST, message: 'has no list of change keys' })
+    return undefined
+  }
+  return { held: held as string[], text }
+}
+
 /** A media key that stays inside `media/`. */
 const isSafeKey = (key: string): boolean => isPlainFilePath(key)
 
@@ -688,6 +725,12 @@ export function loadBundle(dir: string): LoadedBundle {
   if (listed) {
     manifest.blobs = listed.blobs
     read.push({ path: MEDIA_MANIFEST, text: listed.text })
+  }
+
+  const changes = readChangesManifest(dir, manifest, problems)
+  if (changes) {
+    manifest.heldChanges = changes.held
+    read.push({ path: CHANGES_MANIFEST, text: changes.text })
   }
 
   // A blob the manifest says it carries has to be here, and has to be the file

@@ -11,7 +11,13 @@
  */
 import { rename, rm } from 'node:fs/promises'
 import { discoverBundles, readRecord } from '@crombolo/backoffice-host/registry'
-import { type Db, NodeRepository, type NodeRow, ObjectTypes } from '@crombolo/data'
+import {
+  ChangeRepository,
+  type Db,
+  NodeRepository,
+  type NodeRow,
+  ObjectTypes,
+} from '@crombolo/data'
 import {
   BUNDLE_SECTIONS,
   type BundleFile,
@@ -86,6 +92,8 @@ export interface SiteExportResult {
   media: { carried: number; bytes: number; missing: string[]; omitted: boolean }
   /** How many distinct email addresses `--anonymise` replaced. */
   anonymised?: number
+  /** Story 731: how many changes the site holds, which the file lists for its copies to hold. */
+  changes: number
   /**
    * With `withSiteData`: the tables carried and their rows. `emptied` names, as
    * `owner.table`, each table `--anonymise` had no rule for, which travels empty.
@@ -252,6 +260,8 @@ export async function exportSite(
     },
   }
   const publicFiles = publicSources(config.publicDir)
+  // Story 731: so a copy holds the changes this site holds; the keys say nothing of the content.
+  const heldChanges = await new ChangeRepository(db).heldKeys()
   const seal =
     (siteData || options.sealContent) && options.passphrase
       ? newSeal(options.passphrase)
@@ -266,6 +276,7 @@ export async function exportSite(
       content: options.sealContent ? 'sealed' : 'open',
       public: publicFiles,
       bundleType: 'site',
+      heldChanges,
     },
   )
 
@@ -362,6 +373,7 @@ export async function exportSite(
     ...(schema ? { schema } : {}),
     media: { carried: stored.size, bytes, missing, omitted: !withMedia },
     ...(anonymised !== undefined ? { anonymised } : {}),
+    changes: heldChanges.length,
     ...(siteData
       ? {
           siteData: {

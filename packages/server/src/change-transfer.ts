@@ -3139,6 +3139,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       depends: [],
       files,
       pages,
+      // Story 731: an import of a whole site holds, once merged, the changes its site held.
+      ...(input.asImport && set.manifest.scope === 'site' && set.manifest.heldChanges
+        ? { includes: set.manifest.heldChanges.filter((key) => key.length <= 36) }
+        : {}),
     })
     if (!mayStage(change))
       return refused(

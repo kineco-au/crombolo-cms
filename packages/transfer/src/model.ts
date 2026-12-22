@@ -312,6 +312,13 @@ export interface BundleManifest {
   /** The public files, read from `public.json`; `carries.public` holds their paths. */
   publicFiles?: PublicFile[]
   /**
+   * `changes.json`, on a whole site (story 731): the keys of the changes its site held, at
+   * the package root and inside the hash. Absent on a file made before 0.108.0.
+   */
+  changesManifest?: string
+  /** The keys, read from `changes.json`: an import holds them as its site did. */
+  heldChanges?: string[]
+  /**
    * The files this bundle carries beyond its content and media, by section, in
    * path order — the structure and the views that make a bundle installable
    * into a site that has neither.

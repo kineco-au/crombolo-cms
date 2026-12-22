@@ -208,6 +208,7 @@ export function writeManifest(manifest: BundleManifest): string {
     // this file, which holds the hash, only says that there is one (story 195).
     ...(manifest.blobs.length > 0 ? { mediaManifest: MEDIA_MANIFEST } : {}),
     ...(manifest.publicManifest ? { publicManifest: manifest.publicManifest } : {}),
+    ...(manifest.changesManifest ? { changesManifest: manifest.changesManifest } : {}),
     // Absent on a content-only bundle, so version 1 output is unchanged.
     ...(manifest.carries && Object.keys(manifest.carries).length > 0
       ? { carries: sortedCarries(manifest.carries) }
@@ -255,6 +256,14 @@ export const MEDIA_DIR = 'media'
 
 /** The media manifest, at the package root beside `bundle.json` (story 195). */
 export const MEDIA_MANIFEST = 'media.json'
+
+/** Story 731: the changes a whole site's site held, at the package root beside `bundle.json`. */
+export const CHANGES_MANIFEST = 'changes.json'
+
+/** `changes.json`: the keys of the changes a site holds, sorted. */
+export function writeChangesManifest(keys: readonly string[]): string {
+  return json({ held: [...new Set(keys)].sort() })
+}
 
 /**
  * A carried media file's address: `bundle://<id>/media/<key>`, absolute and
@@ -374,6 +383,8 @@ export interface WriteOptions {
   public?: readonly PublicSource[]
   /** What the bundle is (story 306), when the set's manifest does not say already. */
   bundleType?: BundleType
+  /** Story 731: a whole site's held changes, by key, which `changes.json` lists. */
+  heldChanges?: readonly string[]
 }
 
 /** Without values, media files or usernames: what `omitted` writes. Pure. */
@@ -517,6 +528,8 @@ function planBundle(
     siteData: siteData?.block,
     seal: seal && (sealing || people || siteData) ? seal.params : undefined,
     content: content === 'open' ? undefined : content,
+    changesManifest: options.heldChanges ? CHANGES_MANIFEST : undefined,
+    heldChanges: options.heldChanges ? [...new Set(options.heldChanges)].sort() : undefined,
     integrity: '',
   }
   const media: BundleFile[] =
@@ -532,6 +545,9 @@ function planBundle(
       ...(people?.files ?? []),
       ...(siteData?.files ?? []),
       ...media,
+      ...(options.heldChanges
+        ? [{ path: CHANGES_MANIFEST, text: writeChangesManifest(options.heldChanges) }]
+        : []),
       ...(publicFiles.length > 0
         ? [{ path: PUBLIC_MANIFEST, text: writePublicManifest(publicFiles) }]
         : []),

@@ -330,6 +330,63 @@ export class ChangeRepository {
   }
 
   /**
+   * Story 731: every change this site holds, by key, sorted: what `held` answers for each.
+   * A people run and an import still expected are no change.
+   */
+  async heldKeys(): Promise<string[]> {
+    const applied = await this.#db.q
+      .selectFrom('applied_change as a')
+      .leftJoin('content_transfer_run as r', 'r.id', 'a.run_id')
+      .select(['a.change_key', 'r.status'])
+      .execute()
+    const fromElsewhere = new Set(applied.map((r) => String(r.change_key)))
+    const made = await this.#db.q
+      .selectFrom('content_transfer_run')
+      .select(['change_key', 'bundle_id'])
+      .where('status', '<>', EXPECTED)
+      .where((eb) =>
+        eb.or([eb('change_kind', 'is', null), eb('change_kind', 'not in', [...PEOPLE_RUN_KINDS])]),
+      )
+      .execute()
+    return [
+      ...new Set([
+        ...applied.filter((r) => r.status !== 'reverted').map((r) => String(r.change_key)),
+        ...made
+          .map((r) => normaliseUuid(String(r.change_key ?? r.bundle_id)))
+          .filter((k) => !fromElsewhere.has(k)),
+      ]),
+    ].sort()
+  }
+
+  /**
+   * Story 731: records each of these changes, held where a whole site was copied from, as
+   * applied here by run `runId`, the copy's import. One this site holds already is left as it
+   * is, so undoing the copy takes away only what it brought.
+   */
+  async heldWith(keys: readonly string[], runId: string): Promise<void> {
+    // A key longer than a change's own, an import's bundle id, has no row to be held in.
+    const wanted = [...new Set(keys.map(normaliseUuid))].filter((key) => key.length <= 36)
+    const at = DbDate.toDb(new Date())
+    for (const some of inChunks(wanted)) {
+      const held = await this.held(some)
+      const rows = some
+        .filter((key) => !held.has(key))
+        .map((key) => ({ change_key: key, run_id: runId, name: null, applied_at: at }))
+      if (rows.length === 0) continue
+      // Reverted where it was applied, it is held again by the copy's run.
+      await this.#db.q
+        .deleteFrom('applied_change')
+        .where(
+          'change_key',
+          'in',
+          rows.map((r) => r.change_key),
+        )
+        .execute()
+      await this.#db.q.insertInto('applied_change').values(rows).execute()
+    }
+  }
+
+  /**
    * Story 560: when this site took each of these changes it holds, made here or applied here,
    * by key; one it doesn't hold is absent. Ordered as `AppliedChange.appliedAt` is.
    */

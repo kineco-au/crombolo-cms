@@ -186,6 +186,11 @@ export interface BundleSummary {
   package: { name: string; version: string }
   /** The site's code the package carries, which an import leaves alone (story 192). */
   carriesCode: boolean
+  /**
+   * Story 731, a whole site: how many changes its site held, which an import holds too; null
+   * where the file does not say, as one made before 0.108.0 does not.
+   */
+  changes?: number | null
 }
 
 /** A bundle found and read: its package, and the payload inside it. */
@@ -360,6 +365,9 @@ function summarise(bundle: ResolvedBundle): BundleSummary {
     blobBytes: carried.reduce((total, blob) => total + (blob.size ?? 0), 0),
     package: { name: bundle.package.packageName, version: bundle.package.version },
     carriesCode: (set.manifest.carries?.code?.length ?? 0) > 0,
+    ...(set.manifest.scope === 'site'
+      ? { changes: set.manifest.heldChanges ? set.manifest.heldChanges.length : null }
+      : {}),
   }
 }
 
@@ -1294,6 +1302,9 @@ async function installBundleContentAs(
           if (extension) await recordExtensionItems(tx, extension, shippedPages, carried)
           await recordPruned(tx, imported.runId, pruned)
           if (replacing) await new ChangeRepository(tx).markReplacing(imported.runId)
+          // Story 731: a copy holds the changes the site it was taken from held.
+          if (manifest.scope === 'site' && manifest.heldChanges)
+            await new ChangeRepository(tx).heldWith(manifest.heldChanges, imported.runId)
           return imported
         }),
       ),
