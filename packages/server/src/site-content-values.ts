@@ -88,9 +88,9 @@ export function fromDocumentValues(
 }
 
 /** A page's name: one, or one per culture where its type varies. */
-export function documentName(
-  document: Pick<DocumentAggregate, 'variants'>,
-): string | Record<string, string> {
+export function documentName(document: {
+  variants: readonly Pick<DocumentAggregate['variants'][number], 'culture' | 'segment' | 'name'>[]
+}): string | Record<string, string> {
   const named = document.variants.filter((v) => !v.segment)
   if (named.length === 1 && !named[0]?.culture) return named[0]?.name ?? ''
   return Object.fromEntries(named.map((v) => [v.culture ?? '', v.name]))

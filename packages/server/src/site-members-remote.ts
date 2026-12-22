@@ -32,6 +32,8 @@ const includes = (list: readonly string[], name: string) =>
 
 type Caller = MembersCaller | { kind: 'job'; via: string }
 
+export const REGISTERED_THERE = "This site's members are registered on the site that holds them."
+
 /** A failure from the other site, as `site().members` answers one: refused, in its words. */
 function answered(error: unknown): Outcome<403> {
   if (error instanceof MembersSourceError) return Outcome.forbidden(error.message)
@@ -214,6 +216,8 @@ export function createRemoteSiteMembers(
     }
 
     return {
+      // Story 726: a member is registered on the site that holds them.
+      register: async () => Outcome.forbidden(REGISTERED_THERE),
       async me() {
         const who = await caller()
         if (who instanceof Outcome) return who

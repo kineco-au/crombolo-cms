@@ -28,6 +28,7 @@ import type {
 } from '@crombolo/render'
 import { recordIntercepted, withPageStylesheet } from '@crombolo/render'
 import type { CommerceCache } from './commerce-cache.ts'
+import { scratchNodeOf } from './scratch-pages.ts'
 import type {
   ChildAct,
   ChildActed,
@@ -165,6 +166,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     const answer: ServiceAnswer = (await one.serving.get(message.id)?.({
       path: message.path,
       args: message.args,
+      ...(message.scratch ? { scratch: true as const } : {}),
     })) ?? {
       kind: 'error',
       message: 'The page has been answered.',
@@ -362,10 +364,13 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
         const site = request.site as (() => SiteServices) | undefined
         // A call comes back outside the request: made in its context, so on this workspace.
         const inRequest = AsyncLocalStorage.snapshot()
+        // Story 726: a page the visit's scratch store holds is drawn from the store's node.
+        const scratchNode = scratchNodeOf(content)
         const answer = await render(
           workspace,
           {
             key: content.key,
+            ...(scratchNode ? { node: scratchNode, url: content.url } : {}),
             culture,
             draft: request.preview === true,
             request: plainOf(request),

@@ -10,6 +10,7 @@ import type { Db } from '@crombolo/data'
 import {
   type FormFieldRenderer,
   type FormFieldRenderProps,
+  inScratch,
   markPersonal,
   type PublishedCache,
   type RequestMember,
@@ -22,6 +23,7 @@ import {
   type SiteMembers,
   type SiteQueries,
   type SiteServices,
+  scratchScope,
   servicesScope,
 } from '@crombolo/render'
 import type { CommerceCache } from './commerce-cache.ts'
@@ -39,6 +41,8 @@ export interface ServicesInit {
 export interface ServiceCall {
   path: string[]
   args: unknown[]
+  /** Story 726: made inside a wrapped action, whose writes are the visit's scratch store's. */
+  scratch?: true
 }
 
 export type ServiceAnswer = { personal: boolean } & (
@@ -59,6 +63,7 @@ type Methods<T> = Record<keyof T, true>
 /** What a process may ask of each service; a query's module and name are the site's own. */
 const CALLS = {
   members: {
+    register: true,
     me: true,
     get: true,
     byEmail: true,
@@ -142,7 +147,7 @@ export async function answerService(
     const value = await servicesScope({ culture, url, request, personal }, async () => {
       const method = methodOf(options.site?.(), options.fields, options.shop, call.path)
       if (!method) throw new Error(`site().${call.path.join('.')} is not one of its services.`)
-      return method(...call.args)
+      return call.scratch ? scratchScope(() => method(...call.args)) : method(...call.args)
     })
     const said = { personal: personal.value }
     if (isOutcome(value))
@@ -194,7 +199,7 @@ export function createProcessServices(options: {
     const call =
       (...path: string[]) =>
       async (...args: unknown[]) =>
-        read(await ask({ path, args }))
+        read(await ask({ path, args, ...(inScratch() ? { scratch: true as const } : {}) }))
     const service = <T>(name: Service) =>
       Object.fromEntries(Object.keys(CALLS[name]).map((key) => [key, call(name, key)])) as T
     const queries = Object.fromEntries(

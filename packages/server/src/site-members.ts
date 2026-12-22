@@ -6,11 +6,14 @@
  * docs/rendering.md, "Members".
  */
 import type { Principal } from '@crombolo/api-management'
+import { hashPassword, passwordConfigJson } from '@crombolo/auth'
 import {
+  DEFAULT_PASSWORD_CONFIGURATION,
   type DocumentValue,
   dateFromText,
   type FieldError,
   hasAccessToSensitiveData,
+  isValidPassword,
   normaliseUuid,
   ObjectTypes,
   Outcome,
@@ -23,15 +26,25 @@ import {
   DataTypeRepository,
   type Db,
   type DocumentRepositoryOptions,
+  keepScratchRecord,
   type MemberCredentials,
   MemberRepository,
+  type ScratchPlace,
   StaleRevisionError,
+  scratchMemberBy,
+  scratchRecord,
   WriteRejectedError,
 } from '@crombolo/data'
-import { markPersonal, type SiteMember, type SiteMembers } from '@crombolo/render'
+import {
+  inScratch,
+  markPersonal,
+  recordIntercepted,
+  type SiteMember,
+  type SiteMembers,
+} from '@crombolo/render'
 import { recordAudit } from './adapters/audit.ts'
 import { MANAGED_MEMBER, mayChange } from './managed-members.ts'
-import { apiUserPrincipal, siteWriteScope } from './site-content.ts'
+import { apiUserPrincipal, NO_VISIT, siteWriteScope } from './site-content.ts'
 
 export interface SiteMembersDeps {
   db: Db
@@ -40,7 +53,39 @@ export interface SiteMembersDeps {
   /** The API user jobs and event handlers act as, from `members.actAs`. */
   actAs?: string
   groups?: { selfService?: readonly string[]; managed?: readonly string[] }
+  /** Story 726: the member type `register` makes when none is named. */
+  registrationType?: string
+  /** Story 726: where a wrapped action's member writes go off the live site. */
+  scratch?: { here(start: boolean): ScratchPlace | undefined }
 }
+
+/** A member as a visit's scratch store holds them (story 726). */
+export interface ScratchMember {
+  /** The store made them: there is no live member of this key. */
+  made: boolean
+  deleted: boolean
+  type: string
+  typeKey: string
+  name: string
+  email: string
+  username: string
+  approved: boolean
+  /** Group names. */
+  groups: string[]
+  values: DocumentValue[]
+}
+
+/** What a member write in a wrapped action does, as the page lists it. */
+export const SCRATCH_MEMBER_WORDS = {
+  register: 'Register a member',
+  update: 'Change a member',
+  join: 'Add a member to groups',
+  leave: 'Take a member out of groups',
+  delete: 'Delete a member',
+} as const
+
+export const EMAIL_TAKEN = 'Another member has that e-mail address.'
+export const USERNAME_TAKEN = 'Another member has that sign-in name.'
 
 /** Who is asking, as `site.members` acts for them. */
 export type MembersCaller =
@@ -202,15 +247,133 @@ export function createSiteMembers(deps: SiteMembersDeps) {
       })
     }
 
+    // Story 726: a wrapped action's member writes off the live site, kept in the visit's store.
+    const NOWHERE: ScratchPlace = { visit: '', workspace: '' }
+    const scratching = () => (deps.scratch && inScratch() ? deps.scratch : undefined)
+    const heldAt = (place: ScratchPlace | undefined, key: string) =>
+      place && UUID.test(key)
+        ? scratchRecord<ScratchMember>(db, place, 'member', normaliseUuid(key)).then((r) => r?.data)
+        : Promise.resolve(undefined)
+    const shownHeld = async (
+      who: MembersCaller,
+      key: string,
+      held: ScratchMember,
+    ): Promise<SiteMember> => {
+      const readable = new Set(
+        (await types.resolveProperties(held.typeKey))
+          .filter((p) => mayRead(who, p))
+          .map((p) => p.alias),
+      )
+      return {
+        key,
+        type: held.type,
+        name: held.name,
+        username: held.username,
+        email: held.email,
+        groups: held.groups,
+        approved: held.approved,
+        properties: Object.fromEntries(
+          held.values
+            .filter((v) => readable.has(v.alias) && !v.culture && !v.segment && !v.environment)
+            .map((v) => [v.alias, v.value]),
+        ),
+      }
+    }
+    /** The member as the store has them, else as the live site does; undefined when neither. */
+    const baseOf = async (place: ScratchPlace, key: string) => {
+      const held = await heldAt(place, key)
+      if (held) return held.deleted ? undefined : { held, live: undefined }
+      const member = UUID.test(key) ? await members.byKey(key) : undefined
+      const stored = member ? await members.content.byKey(member.key) : undefined
+      if (!member || !stored) return undefined
+      const base: ScratchMember = {
+        made: false,
+        deleted: false,
+        type: member.contentTypeAlias,
+        typeKey: member.contentTypeKey,
+        name: member.name,
+        email: member.email,
+        username: member.username,
+        approved: member.isApproved,
+        groups: [...member.roles],
+        values: stored.values.map((v) => ({ ...v })),
+      }
+      return { held: base, live: member }
+    }
+    const keep = async (
+      key: string,
+      member: ScratchMember,
+      does: keyof typeof SCRATCH_MEMBER_WORDS,
+    ) => {
+      const place = deps.scratch?.here(true)
+      if (!place) return Outcome.forbidden(NO_VISIT)
+      await keepScratchRecord(db, place, {
+        kind: 'member',
+        key: normaliseUuid(key),
+        email: member.email,
+        username: member.username,
+        data: member,
+      })
+      recordIntercepted({ does: SCRATCH_MEMBER_WORDS[does], shows: member.email })
+      return ok({ key: normaliseUuid(key) })
+    }
+    /** Whether an e-mail address or sign-in name is a real member's, or the visit's own one's. */
+    const taken = async (field: 'email' | 'username', value: string, exceptKey?: string) => {
+      if (await members.taken(field, value, exceptKey)) return true
+      const place = scratching()?.here(false)
+      const held = place ? await scratchMemberBy<ScratchMember>(db, place, field, value) : undefined
+      return Boolean(
+        held &&
+          !held.data.deleted &&
+          (!exceptKey || normaliseUuid(held.key) !== normaliseUuid(exceptKey)),
+      )
+    }
+
     const find = async (
       allowed: (who: MembersCaller) => boolean,
       look: () => Promise<MemberCredentials | undefined>,
+      held?: () => Promise<{ key: string; member: ScratchMember } | undefined>,
     ) => {
       const who = await caller()
       if (who instanceof Outcome) return who
       if (!allowed(who)) return notTheirs()
+      const fromStore = await held?.()
+      if (fromStore)
+        return fromStore.member.deleted
+          ? Outcome.notFound('There is no such member.')
+          : ok(await shownHeld(who, fromStore.key, fromStore.member))
       const member = await look()
-      return member ? ok(await shown(who, member)) : Outcome.notFound('There is no such member.')
+      if (!member) return Outcome.notFound('There is no such member.')
+      // Found by what the visit's own copy of them no longer holds, or deleted there.
+      if (await heldAt(scratching()?.here(false), member.key))
+        return Outcome.notFound('There is no such member.')
+      return ok(await shown(who, member))
+    }
+    /** A member the store made, as the checks of a change read one. */
+    const emptyOf = (key: string, held: ScratchMember) =>
+      ({
+        key: normaliseUuid(key),
+        contentTypeKey: held.typeKey,
+        contentTypeAlias: held.type,
+        name: held.name,
+        email: held.email,
+        username: held.username,
+        isApproved: held.approved,
+        isLockedOut: false,
+        roles: held.groups,
+      }) as unknown as MemberCredentials
+
+    /** The visit's member a read names by key, e-mail or sign-in name, in a wrapped action. */
+    const heldBy = (field: 'key' | 'email' | 'username', value: string) => async () => {
+      const place = scratching()?.here(false)
+      if (!place) return undefined
+      const record =
+        field === 'key'
+          ? UUID.test(value)
+            ? await scratchRecord<ScratchMember>(db, place, 'member', normaliseUuid(value))
+            : undefined
+          : await scratchMemberBy<ScratchMember>(db, place, field, value)
+      return record ? { key: record.key, member: record.data } : undefined
     }
 
     const regroup = async (key: string, names: readonly string[], joining: boolean) => {
@@ -223,6 +386,19 @@ export function createSiteMembers(deps: SiteMembersDeps) {
         return Outcome.forbidden(
           `This site's code may not change who is in ${closed.map((n) => `"${n}"`).join(', ')}.`,
         )
+      const scratch = scratching()
+      if (scratch) {
+        const base = await baseOf(scratch.here(false) ?? NOWHERE, key)
+        if (!base) return Outcome.notFound('There is no such member.')
+        if (base.live && keptOutside(who, base.live)) return Outcome.forbidden(MANAGED_MEMBER)
+        const keys = await groupKeysByName(db)
+        if (names.some((name) => !keys.has(lower(name))))
+          return Outcome.notFound('One of those groups no longer exists.')
+        const groups = joining
+          ? [...base.held.groups, ...names.filter((n) => !includes(base.held.groups, n))]
+          : base.held.groups.filter((g) => !includes(names, g))
+        return keep(key, { ...base.held, groups }, joining ? 'join' : 'leave')
+      }
       const member = UUID.test(key) ? await members.byKey(key) : undefined
       if (!member) return Outcome.notFound('There is no such member.')
       if (keptOutside(who, member)) return Outcome.forbidden(MANAGED_MEMBER)
@@ -242,6 +418,95 @@ export function createSiteMembers(deps: SiteMembersDeps) {
     }
 
     return {
+      async register(input) {
+        const scope = siteWriteScope()
+        if (!scope)
+          return Outcome.forbidden(
+            'A page render reads members and never changes them: write from an action, a route, a job or an event.',
+          )
+        if (scope.source === 'job') {
+          const who = await caller()
+          if (who instanceof Outcome) return who
+        }
+        const errors: FieldError[] = []
+        const email = String(input?.email ?? '').trim()
+        const username = String(input?.username ?? '').trim() || email
+        const name = String(input?.name ?? '').trim() || username
+        if (!EMAIL.test(email))
+          errors.push({ field: 'email', message: 'That is not an e-mail address.' })
+        else if (await taken('email', email)) errors.push({ field: 'email', message: EMAIL_TAKEN })
+        if (username !== email && (await taken('username', username)))
+          errors.push({ field: 'username', message: USERNAME_TAKEN })
+        if (input?.password !== undefined && !isValidPassword(input.password))
+          errors.push({
+            field: 'password',
+            message: `A password must be at least ${DEFAULT_PASSWORD_CONFIGURATION.minimumPasswordLength} characters.`,
+          })
+        const alias = input?.type ?? deps.registrationType ?? 'Member'
+        const type = await types.byAlias(alias)
+        if (!type) errors.push({ field: 'type', message: `There is no member type "${alias}".` })
+        if (errors.length > 0 || !type)
+          return Outcome.unprocessableContent(errors, 'This member could not be registered.')
+        const key = crypto.randomUUID()
+        if (scratching())
+          return (
+            await keep(
+              key,
+              {
+                made: true,
+                deleted: false,
+                type: type.alias,
+                typeKey: type.key,
+                name,
+                email,
+                username,
+                approved: true,
+                groups: [],
+                values: [],
+              },
+              'register',
+            )
+          ).isOk()
+            ? ok({ key, name, email, username })
+            : Outcome.forbidden(NO_VISIT)
+        const created = await members.create(
+          {
+            key,
+            contentTypeKey: type.key,
+            componentKey: null,
+            parentKey: null,
+            values: [],
+            variants: [{ culture: null, segment: null, name }],
+          },
+          {
+            email,
+            username,
+            isApproved: true,
+            isLockedOut: false,
+            ...(input.password !== undefined
+              ? {
+                  passwordHash: await hashPassword(input.password),
+                  passwordConfig: passwordConfigJson(),
+                }
+              : {}),
+            groupKeys: [],
+          },
+        )
+        const through = `, through ${scope.via}`
+        await recordAudit(db, {
+          category: 'member',
+          action: 'Register',
+          source: scope.source,
+          userKey: null,
+          userName: name,
+          entityType: 'Member',
+          entityKey: created.key,
+          entityName: name,
+          detail: `Registered${through}`,
+        })
+        return ok({ key: created.key, name, email, username })
+      },
+
       async me() {
         const who = await caller()
         if (who instanceof Outcome) return who
@@ -254,16 +519,19 @@ export function createSiteMembers(deps: SiteMembersDeps) {
         find(
           (who) => who.kind === 'user' || isSelf(who, key),
           async () => (UUID.test(key) ? members.byKey(key) : undefined),
+          heldBy('key', key),
         ),
       byEmail: (email) =>
         find(
           (who) => who.kind === 'user' || lower(who.email) === lower(email),
           () => members.byEmail(email.trim()),
+          heldBy('email', email),
         ),
       byUsername: (username) =>
         find(
           (who) => who.kind === 'user' || lower(who.username) === lower(username),
           () => members.byUsername(username.trim()),
+          heldBy('username', username),
         ),
 
       async list(options = {}) {
@@ -292,20 +560,32 @@ export function createSiteMembers(deps: SiteMembersDeps) {
         const who = await writer()
         if (who instanceof Outcome) return who
         if (who.kind === 'member' && !isSelf(who, key)) return notTheirs()
-        const member = UUID.test(key) ? await members.byKey(key) : undefined
-        const stored = member ? await members.content.byKey(member.key) : undefined
+        const scratch = scratching()
+        const base = scratch ? await baseOf(scratch.here(false) ?? NOWHERE, key) : undefined
+        const member = scratch
+          ? base && { ...(base.live ?? emptyOf(key, base.held)), name: base.held.name }
+          : UUID.test(key)
+            ? await members.byKey(key)
+            : undefined
+        const stored = scratch
+          ? base && { values: base.held.values, revision: undefined }
+          : member
+            ? await members.content.byKey(member.key)
+            : undefined
         if (!member || !stored) return Outcome.notFound('There is no such member.')
-        if (keptOutside(who, member)) return Outcome.forbidden(MANAGED_MEMBER)
+        if ((!scratch || base?.live) && keptOutside(who, member))
+          return Outcome.forbidden(MANAGED_MEMBER)
+        const currentEmail = base?.held.email ?? member.email
 
         const errors: FieldError[] = []
         const email = change.email?.trim()
-        if (email !== undefined && email !== member.email) {
+        if (email !== undefined && email !== currentEmail) {
           if (who.kind === 'member')
             errors.push({ field: 'email', message: 'You cannot change your e-mail address here.' })
           else if (!EMAIL.test(email))
             errors.push({ field: 'email', message: 'That is not an e-mail address.' })
-          else if (await members.taken('email', email, member.key))
-            errors.push({ field: 'email', message: 'Another member has that e-mail address.' })
+          else if (await taken('email', email, member.key))
+            errors.push({ field: 'email', message: EMAIL_TAKEN })
         }
         const name = change.name?.trim()
         if (name === '') errors.push({ field: 'name', message: 'A name is needed.' })
@@ -347,6 +627,12 @@ export function createSiteMembers(deps: SiteMembersDeps) {
           for (const message of error.messages) errors.push({ field: error.alias, message })
         if (errors.length > 0)
           return Outcome.unprocessableContent(errors, 'Some of this could not be saved.')
+        if (scratch && base)
+          return keep(
+            member.key,
+            { ...base.held, name: name || base.held.name, email: email ?? currentEmail, values },
+            'update',
+          )
         try {
           const saved = await members.update(
             member.key,
@@ -381,6 +667,13 @@ export function createSiteMembers(deps: SiteMembersDeps) {
         if (who instanceof Outcome) return who
         if (who.kind === 'member')
           return Outcome.forbidden('A member cannot delete their account: queue a job that does.')
+        const scratch = scratching()
+        if (scratch) {
+          const base = await baseOf(scratch.here(false) ?? NOWHERE, key)
+          if (!base) return Outcome.notFound('There is no such member.')
+          if (base.live && keptOutside(who, base.live)) return Outcome.forbidden(MANAGED_MEMBER)
+          return keep(key, { ...base.held, deleted: true }, 'delete')
+        }
         const member = UUID.test(key) ? await members.byKey(key) : undefined
         if (member && keptOutside(who, member)) return Outcome.forbidden(MANAGED_MEMBER)
         if (!member || !(await members.delete(member.key)))

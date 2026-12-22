@@ -37,6 +37,7 @@ import {
   RedirectRepository,
   SITE_OWNER,
   UserGroupRepository,
+  type Workspace,
 } from '@crombolo/data'
 import {
   DEFAULT_MEDIA_CACHE_MEGABYTES,
@@ -44,11 +45,13 @@ import {
   deferredTransform,
   enableComponentStack,
   ISLANDS_PATH,
+  inScratch,
   islandTransform,
   MEMBER_EXTERNAL_SIGN_IN_PATH,
   MediaCache,
   PublishedCache,
   Renderer,
+  recordIntercepted,
   setFormFieldTypes,
   setFormTokenSigner,
   ViewSnapshots,
@@ -155,6 +158,7 @@ import { withRemoteMedia } from './remote-media.ts'
 import { lockGate } from './route-table.ts'
 import { bootSchema, CacheInstructionPoller, type CachePollerOptions } from './schema.ts'
 import { useSchemaStore } from './schema-store.ts'
+import { createScratch, SCRATCH_JOB_PREFIX, SCRATCH_JOB_WORDS } from './scratch.ts'
 import { usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
 import { siteBackOfficeProblems } from './site-backoffice.ts'
@@ -1328,6 +1332,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     throw new Error(
       `The config's members.groups names ${noGroups.map((g) => `"${g}"`).join(', ')}, which is no member group.`,
     )
+  // Story 726: what a wrapped action writes off the live site, kept for the tester's visit.
+  const scratch = createScratch({ db, secret: formSecret, secure: config.secureCookies })
   const siteMembersFor = membersSource
     ? createRemoteSiteMembers({ db, source: membersSource, groups: config.members?.groups })
     : createSiteMembers({
@@ -1336,7 +1342,14 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         nodeId: schema.nodeId,
         actAs: config.members?.actAs,
         groups: config.members?.groups,
+        registrationType: config.memberRegistrationType,
+        scratch,
       })
+  const scratchContent = {
+    here: scratch.here,
+    checks: operations.checks,
+    checksIn: (workspace: Workspace) => operations.checksIn(workspace),
+  }
   // Story 543: the site's code reads a locked site's content and never writes it.
   const siteContentLocked = () =>
     contentLocked(config)
@@ -1362,6 +1375,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       db,
       documents: operations.documents,
       documentsIn: (workspace) => operations.documentsIn(workspace),
+      scratch: scratchContent,
       actAs: config.content?.actAs,
       nodeState: schema.nodeState,
       nodeId: schema.nodeId,
@@ -1372,6 +1386,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         db,
         documents: operations.documents,
         documentsIn: (workspace) => operations.documentsIn(workspace),
+        scratch: scratchContent,
         as: principal,
         nodeState: schema.nodeState,
         nodeId: schema.nodeId,
@@ -1379,9 +1394,18 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       }),
     queries: createSiteQueries({ queries: config.queries, chain: siteChains[0] }),
     jobs: (queuedBy) => ({
-      enqueue: async (name, payload) =>
-        jobRunner.jobsFor(SITE_OWNER, await queuedBy()).enqueue(name, payload),
-      status: (id) => jobRunner.jobsFor(SITE_OWNER, null).status(id),
+      enqueue: async (name, payload) => {
+        // Story 726: a job a wrapped action queues off the live site is listed, not queued.
+        if (inScratch()) {
+          recordIntercepted({ does: SCRATCH_JOB_WORDS, shows: name })
+          return `${SCRATCH_JOB_PREFIX}${crypto.randomUUID()}`
+        }
+        return jobRunner.jobsFor(SITE_OWNER, await queuedBy()).enqueue(name, payload)
+      },
+      status: async (id) =>
+        id.startsWith(SCRATCH_JOB_PREFIX)
+          ? undefined
+          : jobRunner.jobsFor(SITE_OWNER, null).status(id),
     }),
   })
   const siteJobs = siteJobHandlers(config.jobs)
@@ -1563,6 +1587,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     schema,
     forms,
     formSecret,
+    scratch,
     publishedSource,
     mediaCache,
     cacheOptions,

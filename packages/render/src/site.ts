@@ -120,11 +120,37 @@ export interface SiteMemberChange {
   properties?: Readonly<Record<string, unknown>>
 }
 
+/** A new member (story 726): an e-mail address, and the rest from it when not given. */
+export interface SiteMemberInput {
+  email: string
+  /** Their sign-in name: their e-mail address when not given. */
+  username?: string
+  /** Their sign-in name when not given. */
+  name?: string
+  /** Held to the site's password rules; without one they cannot sign in until they set one. */
+  password?: string
+  /** A member type's alias: the one the site registers visitors as when not given. */
+  type?: string
+}
+
+/** A member just registered. */
+export interface SiteMemberMade {
+  key: string
+  name: string
+  email: string
+  username: string
+}
+
 /**
  * Members, acting as whoever is asking: a member reaches their own record only,
  * and a job or an event handler is the API user `members.actAs` names.
  */
 export interface SiteMembers {
+  /**
+   * Story 726: registers a member, as a sign-up form does: from an action, a route, a job or
+   * an event, whoever is asking. Refused for an e-mail address or a sign-in name taken.
+   */
+  register(input: SiteMemberInput): Promise<Result<SiteMemberMade, 403 | 422>>
   /** The signed-in member. */
   me(): Promise<Result<SiteMember, 403>>
   get(key: string): Promise<Result<SiteMember, 403 | 404>>

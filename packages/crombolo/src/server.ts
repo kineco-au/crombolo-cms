@@ -2,7 +2,7 @@
  * The site's own services for page code (story 206): `site()`, acting as the
  * visitor, and the `Result` its services return. And what a site's named
  * queries are written against (story 189). And `interceptable`, an operation performed
- * only on the live site (story 725).
+ * only on the live site (story 725), or an action whose writes off it are scratch (story 726).
  */
 export {
   assertSafeLocation,
@@ -47,6 +47,8 @@ export {
   type SiteMedia,
   type SiteMember,
   type SiteMemberChange,
+  type SiteMemberInput,
+  type SiteMemberMade,
   type SiteMemberQuery,
   type SiteMembers,
   type SiteQueries,
