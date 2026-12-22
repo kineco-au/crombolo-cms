@@ -45,9 +45,9 @@ Taken 2026-12-22, the first two asked on their own:
    reason:    { …, hideWhen: { field: 'topic', equals: 'Sales' } },
    ```
 
-   `all` or `any` holds several. The operators are today's ten, `is` and `isNot` now `equals` and
-   `notEquals` (the maintainer's words): `contains`, `doesNotContain`, `startsWith`, `endsWith`,
-   `greaterThan`, `lessThan`, and `isEmpty` and `isNotEmpty`, which take `true`. A field takes one
+   `all` or `any` holds several. The operators are today's ten, three renamed in the maintainer's
+   words: `equals` (`is`), `notEquals` (`isNot`), `contains`, `notContains` (`doesNotContain`),
+   `startsWith`, `endsWith`, `greaterThan`, `lessThan`, and `isEmpty` and `isNotEmpty`, which take `true`. A field takes one
    of `showWhen` and `hideWhen`, naming fields before it, as today.
 
 Settled from the code, told to the maintainer:
