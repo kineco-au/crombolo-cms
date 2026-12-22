@@ -231,6 +231,9 @@ const steps: Record<Step, () => Promise<unknown>> = {
     )
     expect(rendered).toMatchObject({ status: 'ok', views: 'workspace' })
     expect(rendered.html).toContain('<footer data-new')
+    // Story 755: its islands were built for it too, in the same memory.
+    const built = "find / -path '*-workspaces/*/.islands/out/manifest.json' 2>/dev/null | wc -l"
+    expect(site.exec('sh', '-c', built).trim()).toBe('1')
   },
   // Story 718: with room for one server, not two.
   'crombolo restart, once used': async () => {

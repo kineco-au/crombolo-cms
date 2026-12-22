@@ -84,6 +84,8 @@ short:
   | --- | --- | --- | --- |
   | a process for each build, as it is | 27 MB more, 31 MB with 21 | as before the first | 85 ms |
   | the workspace's own process | 14 MB more, 19 MB with 21 | 46 MB more, 50 MB with 21, most of it given back once idle | 20 ms |
+
+  In the 512 MB site above, a workspace's page with its islands built held 397 MB at its most.
 - **A restart is a short outage on 1 GB or less.** There is no room for two servers there, so the
   old one stops before the new one starts, and the site is down for about two seconds
   ("Restarting", below).

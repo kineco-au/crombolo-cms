@@ -343,6 +343,24 @@ describe(`islands on a workspace's site (story 755, ${dialectUnderTest})`, () =>
     expect((await mine.on(manifest)).status).toBe(404)
   }, 30_000)
 
+  test('on a closed site, whoever is let into the workspace has them, and nobody else', async () => {
+    const s = await site({ config: { siteAccess: 'users' } as Partial<CromboloConfig> })
+    const key = await s.opened('Spring sale', { '/shared/words.ts': WORDS.replace('mains', 'c') })
+    const { on } = await s.visitor(key)
+    const linked = await s.previewer(key)
+    for (const [get, path] of [
+      [on, '/'],
+      [linked.get, `/${s.home}`],
+    ] as const) {
+      const { html, manifest } = await drawn(get, path)
+      expect(await codeOf(get, manifest, 'shared/counter.tsx')).toContain('c-counter')
+      const loader = /src="(\/crombolo\/islands\.[^"]+)"/.exec(html)?.[1] as string
+      expect((await get(loader)).status).toBe(200)
+      for (const at of [ORIGIN, hostOf(key)])
+        expect((await browser(s.h).get(`${at}${manifest}`)).status).not.toBe(200)
+    }
+  }, 30_000)
+
   test('a node that did not draw the page builds them when asked', async () => {
     const s = await site()
     const key = await s.opened('Spring sale', { '/shared/words.ts': WORDS.replace('mains', 'x') })

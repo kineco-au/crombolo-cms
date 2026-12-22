@@ -361,6 +361,9 @@ each figure is the most seen, with its budget:
 | published cache rebuild | 341 | 273 of 315 | 286 of 360 | 118 of 150 |
 | an extension's screen and a workspace's page | 502 | 433 of 500 | 255 of 320 | 107 of 135 |
 
+Since story `755` that step builds the workspace's islands too, and checks that it did: in three runs
+on 2026-12-22 it held 384 to 397, within what is above, and the site was never close to its limit.
+
 Before story `698` it did not fit: the first start held 490 MB, and the last step was killed.
 
 **Large-site budgets** — `tests/load/large-site.bench.ts` (stories `086` and
