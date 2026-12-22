@@ -28,13 +28,18 @@ Decided (maintainer, 2026-12-22): a draft action runs where the workspace's temp
 with what they have; no sandbox and no new process; `preview` and `workspace` are in an action's
 context.
 
-Open, to be asked before building:
+Taken 2026-12-22, each asked on its own:
 
-1. **Where a write lands** (the proposal's open decision 2): `content` and `queries` in the
-   workspace's copy, as one of its changes, and a form's entries, `members`, `jobs`, `commerce` and
-   the cart in Main for real (proposed); or content too written to Main.
-2. **Who may post** (open decision 4): a workspace's members and a preview link's holder
-   (proposed); or only members.
+1. **A page write lands in the workspace.** `site().content` writes from a draft action are the
+   workspace's changes, made as the `content.actAs` user and recorded "Through action <id>", as
+   Main's are. Members, a form's entries, jobs, commerce, the cart and the site's own tables stay
+   Main's, for real, unless the developer wraps them (stories `725`, `726`).
+2. **Anyone let in may post:** the workspace's members, a share link's holder, a preview link's
+   holder, its approvers and administrators.
+
+Defaults, from the plan: a workspace that takes no edits (sent for approval, or locked) refuses a
+draft action's page write with the words it already uses; a share link's holder is recorded in the
+audit as the link; no new screen, so no board.
 
 ## Acceptance criteria
 
@@ -48,7 +53,12 @@ Open, to be asked before building:
       `undefined` in Main.
 - [ ] A workspace that is stopped, over its memory (story `699`) or failing answers the post with an
       error a person understands, naming the workspace. It never falls back to Main's action.
-- [ ] Per decision 1, where each write through `site()` lands; per decision 2, who may post.
+- [ ] A page made, changed, published or deleted through `site().content` by a draft action is a
+      change of the workspace, listed by `workspace diff`, "Through action <id>" in its history,
+      and Main is untouched; members, entries, jobs, commerce and the cart are written to Main.
+- [ ] A workspace that takes no edits refuses the page write with its existing words.
+- [ ] A member, a share link's holder, a preview link's holder, an approver and an administrator
+      may post; anyone else is refused as a request to the workspace's site is. A test for each.
 - [ ] No command: a post comes from a page. Story `728` adds the command that tries an action.
 - [ ] Tests on SQLite and Postgres on a real workspace process, and a browser test of a form changed
       with its action.
