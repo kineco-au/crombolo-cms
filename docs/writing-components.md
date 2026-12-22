@@ -615,9 +615,12 @@ namespace import's `cart.add`, or a name imported by itself.
 A workspace holds its own copy of the actions (story 722): in one, the Actions row lists the
 workspace's modules, made, saved, renamed and deleted there under the same rules, each it has
 not changed following Main's; folders are made in Main. A workspace's preview renders with its
-own modules, so a template importing one it made compiles, but a post from it still runs Main's
-action until story 724, and its merge leaves its own changes to actions out until story 723
-([`workspaces.md`](workspaces.md)). `crombolo components new actions/<name> --workspace <name>`
+own modules, so a template importing one it made compiles, and its merge carries them (story
+723). A form on its site or in its preview posts to the workspace's own action (story 724), so a
+field added to a form and to the action that reads it are tried together before the merge. The
+action is told `preview` and `workspace` in its context. What it writes through
+`site().content` is one of the workspace's changes; everything else it does, an email, a job, a
+member's change, a payment, is real ([`workspaces.md`](workspaces.md), "Posts to its actions"). `crombolo components new actions/<name> --workspace <name>`
 writes one into a workspace. A change that
 adds, changes or removes one lists it apart from its templates, as an endpoint anyone can
 post to ([`changes.md`](changes.md)). `crombolo components list` names each module as

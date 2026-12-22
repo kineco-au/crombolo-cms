@@ -280,8 +280,8 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   409 "Folders are the site’s, and are changed in Main.". An action is code, so a workflow
   covering *Types and code* covers it. *Undo change*, *Copy to another workspace*, *Update from
   Main*, the diff and the conflict view treat it as any other file, and its screen has the
-  "Changed in Main" line any file's has. A post from the workspace's site still runs Main's
-  action until story 724. At the upgrade to 0.108.0, migration 153 gave every open workspace
+  "Changed in Main" line any file's has. A post from the workspace's site runs the workspace's own
+  action (story 724, below). At the upgrade to 0.108.0, migration 153 gave every open workspace
   without a staged change Main's actions, replacing a copy hidden since story 645, changed or not.
 - **Its actions merge with it (story 723).** An action module merges by line with Main's as any
   other component does, and one changed in both on the same line is settled in the conflict
@@ -303,13 +303,59 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   pages (`GET …/workspaces/{key}/files?listed=true`, their paths without a merge plan), so one
   holding only an action is merged as one holding a page; its merge view then shows the Actions
   group alone.
+- **Posts to its actions (story 724).** `/crombolo/actions/{id}` on a workspace's site, and in
+  its preview, answers from the workspace's own actions, where its templates are drawn and with
+  what they have: in its process (below), or on the node where it has none. One that changed no
+  component posts to Main's, as the workspace.
+  - **Where a form was drawn.** Every action form a workspace's site or a preview (a
+    workspace's or Main's) draws carries a hidden field, `__place`, and an island's action
+    carries it as `$place`, which the browser posts with the call. It names the workspace, or
+    none, and whether it was a preview, signed with a key derived from the site's form key
+    (`signActionPlace` in `actions.ts`). The live site's forms carry none.
+  - **Run by the field, never by a cookie.** A post is run by the workspace its field names,
+    and only where the request was let into that workspace's site or preview: one naming
+    another workspace, or a workspace the browser is not let into, is answered as a stranger to
+    its site is, 404 "There is no such workspace, or it is not yours to see.". A field that does
+    not verify is refused 403, "This form could not be checked. Load the page again and send it
+    again.". A post with no field runs Main's action, so on a site with no workspace hosts a
+    browser holding a workspace's cookie still posts a live page's form to Main; on a
+    workspace's own host it is refused 403, "This form was not drawn by this site. Load the
+    page again and send it again.". `postToAction` in `server.ts`.
+  - **Who may post:** whoever its site or preview lets in: its members, a share link's holder, a
+    preview link's holder, its approvers, and an administrator who asked to read it. Each post
+    it runs is audited, `ActionPosted` on the workspace, "The action notes.save", with ", from a
+    preview" and, for a link's holder, who is not known, ", through a link made by Ada" (or "a
+    preview link"), in place of the person.
+  - **What it reaches.** A page made, changed, published, unpublished or deleted through
+    `site().content` is one of the workspace's changes, made as the `content.actAs` API user and
+    audited "In the workspace "Spring sale". Through action notes.write", listed by its diff and
+    `workspace diff`, and Main is untouched (`withWorkspaceContent` in `site-content.ts`). Its
+    reads are the workspace's pages too. A workspace waiting for approval refuses the write,
+    "Waiting for approval, so it can't be changed.", and one holding a staged change, "A staged
+    change is not edited here: change it where it was made and stage it again.", as `forbidden`.
+    Members, jobs, the shop, the cart and the site's own tables (named queries) are Main's, for
+    real: a draft action that sends an email or queues a job does so. Stories `725` and `726`
+    let its developer have them intercepted.
+  - **When it cannot answer.** A workspace whose process is stopped for the site's memory (story
+    699), ends on its own, runs over its time, or has no actions that loaded answers 503 with
+    words naming it, as a page for a browser and problem JSON for a call: "The workspace "Spring
+    sale" could not answer: previews are off for now.", "The workspace "Spring sale" stopped on
+    its own (exit code 3).". It never falls back to Main's action. An action that throws is a
+    500 with a reference, as in Main, its log naming the workspace.
+  - **In the process.** The node settles the field, who may post, CSRF, the rate limit and the
+    member, then sends the form (files included) and the request's plain values to the process
+    (`act` in `workspace-processes.ts` and `workspace-render-child.ts`), which runs the action of
+    the generation its pages are drawn with. Its `site()` calls come back to the node, made in
+    the post's context, so its page writes land in the workspace. Cookies it sets are set on the
+    answer. The process's time limit is a render's.
+  - **No command:** a post comes from a page. Story `728` adds one that tries an action.
 - **Its own views.** A workspace that changed a component renders with a tree of its
   own (`workspace-views.ts`): its whole copy of the components written into a folder
   under `<componentsCacheDir>-workspaces/<key>/`, with a snapshot over it, so an
   unchanged template importing a changed component renders the changed one, and each
   save is read fresh at a new path with nothing restarted. Its actions are its own (story
   722), so a template importing one it made or changed compiles, and a generation whose
-  actions fail their checks is not taken. One that changed none renders
+  actions fail their checks is not taken; a post runs that generation's (story 724). One that changed none renders
   with Main's, and opening one builds nothing. The tree lives in the workspace's own
   process (below).
 - **A process of its own (story 378).** A workspace that changed a view renders in a Bun
@@ -585,6 +631,9 @@ Main's. The workspace's site (above) keeps showing what would go live at the mer
   renders with the workspace's templates, views, stylesheets and scripts, in the workspace's
   process where it changed a view (story 378), with the site's services (717, 719), and stops
   with the other previews while the site is short of memory (699): "Previews are off for now".
+- **Its forms post to its actions (story 724).** A form in the preview posts to the workspace's
+  own action, told `preview: true`, and the page it returns to shows what it answered
+  (`actionState()`), as Main's preview now does too ("Posts to its actions", above).
 - **How the workspace is known.** The back office asks for a page's preview address
   (`GET …/document/{id}/preview-url`) with the tab's `Crombolo-Workspace` header, which 716's
   *Save and preview* into a new or chosen workspace sends too. Asked in a workspace, the answer

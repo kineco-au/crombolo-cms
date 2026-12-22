@@ -2339,8 +2339,9 @@ export default function ProfilePage() {
   ([`actions-in-workers.md`](proposals/actions-in-workers.md)).
 - **The form.** `<form action={fn}>` renders `method="post"
   action="/crombolo/actions/{id}"` and two hidden fields: `__return`, the page's
-  own path, and `__antiforgery`, the member's token while one is signed in. Both
-  are taken out before the action sees the form. `<button formAction={fn}>`
+  own path, and `__antiforgery`, the member's token while one is signed in; a page a
+  workspace or a preview draws adds a third, `__place` (story 724, below). All are
+  taken out before the action sees the form. `<button formAction={fn}>`
   posts the same form to another action.
 - **The post** runs through route handlers' pipeline: CSRF, the rate limit, the
   time limit and the signal ([Route handlers](#route-handlers)). Inside it,
@@ -2371,10 +2372,28 @@ export default function ProfilePage() {
   once it polls. A CDN's copies are purged by the publish webhook
   ([`operations.md`](operations.md), "Purging on publish").
 - **Where:** on `all` and `web` nodes, never on an `api` node.
+- **Where it was posted from** (story 724): an action's context has `preview`, true when the
+  form was drawn for an editor looking at a draft, in Main's preview or a workspace's, and
+  `workspace`, the name of the workspace whose page drew it, or `undefined` in Main. They are
+  for the rare action that has to branch; the live site is `preview: false` with no workspace.
+
+  ```ts
+  export async function save(formData: FormData, { preview, workspace }: ActionContext) {
+    return ok({ name: String(formData.get('name') ?? ''), tried: preview || workspace !== undefined })
+  }
+  ```
 - **In a workspace** (story 722), its own copy of the modules is loaded with its views, so a
   template importing one it made or changed compiles and the generation's checks run on them.
-  A post from its site still runs Main's action, by the same id, until story 724
-  ([`workspaces.md`](workspaces.md)).
+  A post from its site or its preview runs the workspace's own action, where its pages are
+  drawn (story 724). Each form a workspace or a preview draws carries a signed field,
+  `__place`, and an island's action its `$place`, naming where; the post is run there, never
+  chosen by a cookie, and one naming somewhere the browser was not let in is refused. Its
+  `site().content` writes are the workspace's changes; members, jobs, the shop, the cart and
+  the site's tables are Main's, for real. A workspace that cannot answer says so, naming
+  itself, and never falls back to Main's action ([`workspaces.md`](workspaces.md), "Posts to
+  its actions").
+- **In a preview,** the page returned to shows what the action answered, as the live site's
+  does (story 724).
 
 ## Islands
 

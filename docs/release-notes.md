@@ -6,6 +6,26 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A post is run by the workspace whose page drew the form (724).** A form on a workspace's
+  site, or in its preview, now posts to the workspace's own action, run where its templates are
+  drawn: in its own process, or as Main's where it changed no component. Every action form a
+  workspace or a preview draws carries a signed hidden field, `__place`, and an island's action
+  carries it too, saying where it was drawn; the post is run there, never chosen by a cookie, so
+  a live page's form posted from a browser holding a workspace's cookie still runs Main's
+  action. A field that does not verify, or that names a workspace the browser was not let into,
+  is refused. An action's context now has `preview` and `workspace`. Pages a workspace's action
+  makes, changes, publishes or deletes through `site().content` are the workspace's changes,
+  made as the `content.actAs` user and audited "Through action <id>"; a workspace waiting for
+  approval or holding a staged change refuses them in its own words. Members, jobs, the shop,
+  the cart and the site's tables stay Main's, for real. Anyone let into the workspace's site or
+  preview may post, and each post is audited as `ActionPosted` on the workspace, a link's holder
+  as the link. A workspace that is stopped for the site's memory, ends on its own or runs over
+  its time answers 503 naming itself, and never falls back to Main's action. Main's preview now
+  shows what an action answered, and its forms tell the action `preview: true`. No migration;
+  nothing for an operator to do. A draft action that does something real, an email or a
+  payment, does it from a workspace's site too: stories 725 and 726 let a developer have it
+  intercepted.
+
 - **A workspace's actions merge with it (723).** An action a workspace changed, made or removed
   is now merged with the rest of its changes, by line as any other component, a conflict
   settled in the conflict view; one Main changed and the workspace did not is left as Main has
