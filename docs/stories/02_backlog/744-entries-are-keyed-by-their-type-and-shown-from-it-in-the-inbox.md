@@ -50,17 +50,27 @@ Settled from the code, told to the maintainer:
 5. **An open entry shows its answers as text,** as today, in the type's words, and not in the type's
    editors, which read worse when they cannot be changed.
 6. **Entries of a type since deleted** are listed under its last name with what was stored.
+7. **A sensitive answer is never displayed to someone without See sensitive answers** (the
+   maintainer's condition on the design). To them it is *Withheld* in an open entry and is in no
+   list, search, export, temporary record, card, log or e-mail. In a table or a list it is shown to
+   nobody, the permission held or not: it is read only in the open entry. A field newly marked
+   sensitive is held back in the entries stored before it was.
 
 ## Design
 
 "One form's entries are a table" and "An entry opened from the table", on the board "Forms rework:
-screens for 0.109.0" (https://claude.ai/artifact/NGzHCP8QmsjTCd7SkZKF5Z). Awaiting approval. The
-*Entries* kind on the Temporary records tab is a toggle like the others there (story `734`).
+screens for 0.109.0" (https://claude.ai/artifact/NGzHCP8QmsjTCd7SkZKF5Z). Approved 2026-12-22,
+with decision 7. The *Entries* kind on the Temporary records tab is a toggle like the others there (story `734`).
 
 ## Acceptance criteria
 
 - [ ] With one form chosen its entries are a table, as designed; with all forms the list is as
       today. A row opens the entry whole in the type's words, and back returns to the same page.
+- [ ] Decision 7, with a test of each place for someone with the permission and someone without: the
+      table, the mixed list, an open entry, a search that names a sensitive answer and finds nothing,
+      the CSV, the commands, the live side, the temporary records and the card. The same for an entry
+      whose form or field has since been deleted, which shows none of its answers that were
+      sensitive.
 - [ ] Two forms over the member type list, filter and export apart, each by its name; one with no
       name is refused, naming the type.
 - [ ] Filters by form, state, language and what the answers say; *Export CSV* with a form chosen;
