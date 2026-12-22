@@ -98,8 +98,8 @@ address of the Structure tab opens Settings.
   **Properties**, closed at the side, lists the type's properties, its compositions'
   included, with "Find…"; choosing one writes `{model.value('alias')}` at the cursor.
 - **A property the type has not got is underlined:** "Blog Post has no property
-  'subtitle'." The editor is given the type's file and `@crombolo/crombolo/schema`
-  (`<backoffice>/crombolo/api/editor-types`), so it agrees with `crombolo types check`.
+  'subtitle'." The editor is given the type's file and what a site's code imports from
+  `@crombolo/crombolo` (`<backoffice>/crombolo/api/editor-types`), so it agrees with `crombolo types check`.
   A template not typed from its type's file gets no underline.
 - **Source** is the file the type is defined in. Design and Source
   edit the same file: a comment written in Source is still there after a save from

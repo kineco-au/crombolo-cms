@@ -12,6 +12,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DEFAULT_BACKOFFICE_PATH } from '@crombolo/core'
@@ -83,7 +84,8 @@ const source = (file: string) => Bun.file(`packages/backoffice-host/${file}`).te
  * that the test image does not have.
  */
 async function typecheck(view: string, jsxImportSource = '@crombolo/crombolo'): Promise<string[]> {
-  const root = mkdtempSync(join(process.cwd(), 'output', 'editor-tsc-'))
+  // Outside the repo, whose own packages would answer for one the editor is not served.
+  const root = mkdtempSync(join(tmpdir(), 'editor-tsc-'))
   dirs.push(root)
   const libs = await editorTypeLibs({ schemaDir: schemaFiles() })
   for (const lib of libs) await Bun.write(join(root, lib.path.replace('file:///', '')), lib.content)
@@ -163,9 +165,11 @@ describe('the declarations the view editor checks a view against', () => {
       .filter((name) => name.endsWith('.ts'))
       .sort()
 
-    // With the definition helpers, which `@crombolo/crombolo/schema` names (story 501).
-    expect(served).toEqual([...onDisk, 'schema.ts'].sort())
-    expect(onDisk).not.toContain('schema.ts')
+    // With the package's other entries: the definition helpers of `@crombolo/crombolo/schema`
+    // (story 501), and what an action, a component and a browser file import.
+    const entries = ['client.ts', 'routes.ts', 'schema.ts', 'server.ts', 'testing.ts']
+    expect(served).toEqual([...onDisk, ...entries].sort())
+    for (const entry of entries) expect(onDisk).not.toContain(entry)
     expect(onDisk).toContain('model.ts')
     expect(onDisk).toContain('loose/jsx-runtime.ts')
   })
@@ -288,6 +292,53 @@ export default function BlogPost({ model }: PageProps<typeof blogPost>) {
     expect(propertyMissing("Cannot find name 'x'.", 'Blog post')).toBeUndefined()
     const quoted = `Argument of type '"subtitle"' is not assignable to parameter of type '"title" | { readonly description: "The site's landing page"; }'.`
     expect(propertyMissing(quoted, 'Home Page')).toBe("Home Page has no property 'subtitle'.")
+  }, 60_000)
+})
+
+describe('what a site’s code imports besides the views’ module', () => {
+  const ACTION = `import { type ActionContext, Outcome, ok } from '@crombolo/crombolo/routes'
+
+export async function save(form: FormData, { site, member }: ActionContext) {
+  const name = String(form.get('name') ?? '')
+  if (!name) return Outcome.unprocessableContent([{ field: 'name', message: 'Give a name.' }])
+  await member()
+  void site()
+  return ok({ name })
+}
+`
+
+  test('an action is checked, its context and answers typed', async () => {
+    expect(await typecheck(ACTION)).toEqual([])
+    const wrong = await typecheck(
+      ACTION.replace('await member()', 'await members()')
+        .replace('{ site, member }', '{ site, members }')
+        .replace('Outcome.unprocessableContent', 'Outcome.unprocessable'),
+    )
+    expect(wrong).toHaveLength(2)
+    expect(wrong[0]).toContain("'members' does not exist on type")
+    expect(wrong[1]).toContain("'unprocessable' does not exist on type")
+  }, 60_000)
+
+  test('every entry a component, an action, a browser file or a test imports is found', async () => {
+    expect(
+      await typecheck(`import { clientAction } from '@crombolo/crombolo/client'
+import { cookies } from '@crombolo/crombolo/headers'
+import { notFound } from '@crombolo/crombolo/navigation'
+import { route } from '@crombolo/crombolo/routes'
+import { interceptable, ok, site } from '@crombolo/crombolo/server'
+import { intercept } from '@crombolo/crombolo/testing'
+
+export const all = [clientAction, cookies, notFound, route, ok, site, intercept]
+export const charge = (id: string) =>
+  interceptable('Charge a card', async () => ({ id }), {
+    whenIntercepted: ({ scratch }) => scratch.put('charge', id, { id }),
+  })
+`),
+    ).toEqual([])
+    const refused = await typecheck(`import { interceptable } from '@crombolo/crombolo/server'
+export const charge = () => interceptable('Charge a card', async () => ({ id: 'ch_1' }))
+`)
+    expect(refused).toHaveLength(1)
   }, 60_000)
 })
 

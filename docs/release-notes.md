@@ -101,6 +101,11 @@ point at `docs/stories/`.
   call said `interceptable<Promise<…>>(…)`. The type is now the operation's alone. Code that says
   it still compiles. No migration.
 
+- **The code editor knows what an action imports.** In the back office,
+  `@crombolo/crombolo/routes`, `/server`, `/client` and `/testing` were underlined as not found.
+  They are now served to the editor, so an action's context, `Outcome` and `ok` are completed and
+  checked. It adds 43 KB to the 1.6 MB of types the editor fetches when they change. No migration.
+
 - **Off the live site, a checkout makes a temporary order in place of the shop's (738).** On a
   workspace's site, in its preview and in Main's preview, every checkout address a cart gives
   (`cart().checkoutUrl`, an island's cart, the Delivery API's `commerce/cart`) is Crombolo's own.

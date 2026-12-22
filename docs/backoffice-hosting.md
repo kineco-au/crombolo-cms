@@ -746,9 +746,13 @@ editor asks as it opens. In three parts:
 - **The types are served, not guessed.** `GET
   <backoffice>/crombolo/api/editor-types` (signed in) returns
   `@crombolo/render`'s own sources — the package ships them, and they are what
-  `@crombolo/crombolo` re-exports to a view, so they cannot drift from it — plus the
-  site's type files, read fresh on every request. monaco
-  holds them as extra libs under `file:///node_modules/crombolo/`, which is where
+  `@crombolo/crombolo` re-exports to a view, so they cannot drift from it — plus
+  `@crombolo/crombolo`'s other entries a site's code imports (`/schema`, `/routes`, `/server`,
+  `/client` and `/testing`, beside `/headers` and `/navigation`), `@crombolo/common`'s
+  sources, which an action's types are made of, and the
+  site's type files, read fresh on every request. What only `@crombolo/server` or
+  `@crombolo/core` holds is not served, and is untyped in the editor. monaco
+  holds them as extra libs under `file:///node_modules/@crombolo/crombolo/`, which is where
   TypeScript's own directory-index lookup arrives from a bare
   `import … from '@crombolo/crombolo'`: no import map, and no `paths` entry, because the
   editor has neither a base URL nor a working directory to resolve one against.
