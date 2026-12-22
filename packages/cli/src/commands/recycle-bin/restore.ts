@@ -69,7 +69,7 @@ export default class RecycleBinRestore extends BaseCommand {
       const item = pickBinItem(await site.bin(kinds), args.item)
       const named = flags.to === undefined ? undefined : await site.place(item.kind, flags.to)
       if (named === undefined) refuseGonePlace(item)
-      await site.restore(this, item, named)
+      const { name = item.name, warnings = [] } = await site.restore(this, item, named)
       const to =
         named !== undefined
           ? named
@@ -77,7 +77,8 @@ export default class RecycleBinRestore extends BaseCommand {
             ? { key: item.from.key, name: item.from.path ?? item.from.key }
             : null
       this.say(`  restored ${item.name} to ${to ? to.name : 'the top level'}`)
-      return { item: { key: item.key, name: item.name, kind: item.kind }, to }
+      for (const warning of warnings) this.say(`  ${warning}`)
+      return { item: { key: item.key, name, kind: item.kind }, to }
     })
   }
 }

@@ -53,6 +53,12 @@ export default class TranslationMerge extends BaseCommand {
       { name: 'blockers', type: 'array', items: { type: 'string' } },
       { name: 'changeId', type: 'string', nullable: true },
       choicesField,
+      {
+        name: 'warnings',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'the names pages could not have, and what they are called (story 739)',
+      },
     ],
     outcomes: ['conflicts_found', 'lossy_unaccepted'],
     errors: ['usage', 'auth', 'not_found', 'conflict', 'refused', 'confirmation_required'],

@@ -7212,6 +7212,12 @@
           "type": "string"
         },
         {
+          "name": "name",
+          "type": "string",
+          "nullable": true,
+          "description": "the name it was given, with --name"
+        },
+        {
           "name": "changed",
           "type": "boolean"
         },
@@ -20481,6 +20487,14 @@
           "items": {
             "type": "object"
           }
+        },
+        {
+          "name": "warnings",
+          "type": "array",
+          "description": "the names pages could not have, and what they are called (story 739)",
+          "items": {
+            "type": "string"
+          }
         }
       ],
       "confirmation_bypass_arg": "--yes",
@@ -23944,6 +23958,36 @@
           "description": "each file in schema/webhooks/, no longer read: delete it from the repository",
           "items": {
             "type": "string"
+          }
+        },
+        {
+          "name": "sameNames",
+          "type": "array",
+          "description": "the pages beside another of the same name, for one to be renamed (story 739)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "culture",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "place",
+                "type": "string"
+              },
+              {
+                "name": "pages",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
           }
         },
         {
@@ -27724,6 +27768,14 @@
           "description": "each extension's choice for the merge, default where nobody answered (story 696)",
           "items": {
             "type": "object"
+          }
+        },
+        {
+          "name": "warnings",
+          "type": "array",
+          "description": "the names pages could not have, and what they are called (story 739)",
+          "items": {
+            "type": "string"
           }
         }
       ],

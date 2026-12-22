@@ -3991,6 +3991,7 @@ crombolo content update <page> [--set <set>] [--set-file <set-file>] [--culture 
 
 - `key` (string)
 - `path` (string)
+- `name` (string)
 - `changed` (boolean)
 - `published` (boolean)
 - `workspace` (string)
@@ -5150,6 +5151,7 @@ crombolo translation merge <job> [--profile <profile>] [--env <env>] [--to <to>]
 - `blockers` (array of string)
 - `changeId` (string)
 - `choices` (array of object)
+- `warnings` (array of string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `confirmation_required`.
 
@@ -7727,6 +7729,7 @@ crombolo workspace merge <workspaces> [--profile <profile>] [--env <env>] [--inc
 - `changeId` (string)
 - `actions` (array of object)
 - `choices` (array of object)
+- `warnings` (array of string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`, `confirmation_required`.
 
@@ -10445,6 +10448,11 @@ crombolo upgrade check [--fix] [--set <set>] [--backup-taken]
   - `workspace` (string)
   - `files` (array of string)
 - `webhookFiles` (array of string)
+- `sameNames` (array of object)
+  - `name` (string)
+  - `culture` (string)
+  - `place` (string)
+  - `pages` (array of string)
 - `unstatedSkip` (array of object)
   - `workflow` (string)
   - `file` (string)

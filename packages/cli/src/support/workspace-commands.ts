@@ -85,6 +85,8 @@ export interface Merged {
   changedNothing: boolean
   /** Story 696: each extension's choice it records, or would. */
   choices: RecordedChoice[]
+  /** Story 739: the names Main gained since, each with the one its page has instead. */
+  warnings?: string[]
 }
 
 /** Merges workspaces into Main, or only says what it would without `yes`; says each line. */
@@ -114,6 +116,7 @@ export async function mergeWorkspaces(
     message?: string
     changeId?: string
     choices?: RecordedChoice[]
+    warnings?: string[]
   }
   // Story 696: a choice or option the site does not know.
   if (response.status === 400)
@@ -132,19 +135,30 @@ export async function mergeWorkspaces(
     }
   }
   const chosen = answer.choices ?? []
+  const warnings = answer.warnings ?? []
   if (rehearse) {
     io.say(`  it would merge${flags.yes ? '' : ': --yes merges it'}`)
     sayChoices(io, chosen)
-    return { merged: false, blockers: [], changeId: null, changedNothing: true, choices: chosen }
+    for (const warning of warnings) io.say(`  ${warning}`)
+    return {
+      merged: false,
+      blockers: [],
+      changeId: null,
+      changedNothing: true,
+      choices: chosen,
+      warnings,
+    }
   }
   io.say('  merged')
   sayChoices(io, chosen)
+  for (const warning of warnings) io.say(`  ${warning}`)
   return {
     merged: true,
     blockers: [],
     changeId: answer.changeId ?? null,
     changedNothing: false,
     choices: chosen,
+    warnings,
   }
 }
 
@@ -196,6 +210,7 @@ export async function mergeWithoutApproval(
     workflows?: string[]
     request?: { changeKey: string | null } | null
     choices?: RecordedChoice[]
+    warnings?: string[]
   }
   const without = (answer.workflows ?? []).map((w) => `"${w}"`).join(', ')
   const chosen = answer.choices ?? []
@@ -208,11 +223,13 @@ export async function mergeWithoutApproval(
   }
   io.say(`  merged without the approval of ${without}`)
   sayChoices(io, chosen)
+  for (const warning of answer.warnings ?? []) io.say(`  ${warning}`)
   return {
     merged: true,
     blockers: [],
     changeId: answer.request?.changeKey ?? null,
     changedNothing: false,
     choices: chosen,
+    warnings: answer.warnings ?? [],
   }
 }

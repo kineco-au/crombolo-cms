@@ -1,7 +1,7 @@
 /** What the `types` commands share: loading `schema/`, applying it, and the upgrade check. */
 import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
-import { allSchemaStates, openPageRequestSays } from '@crombolo/data'
+import { allSchemaStates, openPageRequestSays, type PagesOfOneName } from '@crombolo/data'
 import {
   allProperties,
   hashSchemaSet,
@@ -147,6 +147,10 @@ export function parseSet(pairs: readonly string[]): Record<string, unknown> {
   return out
 }
 
+/** Story 739: pages of one name beside each other, for their owner to rename one. Pure. */
+export const sameNameSays = ({ name, culture, place, pages }: PagesOfOneName): string =>
+  `${pages.length} pages ${place === '/' ? 'at the top level' : `under ${place}`} are called "${name}"${culture ? ` in ${culture}` : ''}: rename one of them (${pages.join(', ')})`
+
 /** What the deployed `schema/` would do to this database's data: the check an upgrade runs. */
 export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<string, unknown>) {
   const report = await ops.upgradeCheck(config, { set })
@@ -177,6 +181,7 @@ export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<s
       `  webhooks  the workspace "${held.workspace}" changes ${held.files.join(', ')}: the upgrade takes its changes out, since a webhook is made on each environment`,
     )
   for (const file of report.webhookFiles) io.say(`  webhooks  ${webhookFileLeftSays(file)}`)
+  for (const held of report.sameNames) io.say(`  names    ${sameNameSays(held)}`)
   if (!report.siteChecked)
     io.say(
       'The site schema is checked once the framework migrations have run (`crombolo upgrade`).',

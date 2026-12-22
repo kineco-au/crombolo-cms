@@ -63,6 +63,12 @@ export default class WorkspaceMerge extends BaseCommand {
       // Story 723: the action modules it merges, or would, with their actions' ids.
       { name: 'actions', type: 'array', items: { type: 'object' } },
       choicesField,
+      {
+        name: 'warnings',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'the names pages could not have, and what they are called (story 739)',
+      },
     ],
     outcomes: ['conflicts_found', 'lossy_unaccepted'],
     errors: ['usage', 'auth', 'not_found', 'refused', 'conflict', 'confirmation_required'],

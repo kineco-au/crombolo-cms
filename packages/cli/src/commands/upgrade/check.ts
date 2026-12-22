@@ -27,6 +27,7 @@ export default class UpgradeCheck extends BaseCommand {
     '--fix backs up, then applies the additive part and every conversion early, so the cut-over is short.',
     'A site keeping server actions in actions/ is named with each module and what imports it; --fix moves them into components/actions/, unless one is already there.',
     'A group file or an extension naming an area or permission as it was before 0.105 is named with what each is now; --fix rewrites the group files.',
+    'Pages beside another of the same name are listed with where they are, and changed by nothing here: rename one of them, as a change holding both cannot be passed on to another copy of the site.',
   ].join('\n\n')
   static override flags = {
     fix: Flags.boolean({
@@ -115,6 +116,20 @@ export default class UpgradeCheck extends BaseCommand {
         items: { type: 'string' },
       },
       {
+        name: 'sameNames',
+        type: 'array',
+        description: 'the pages beside another of the same name, for one to be renamed (story 739)',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'name', type: 'string' },
+            { name: 'culture', type: 'string', nullable: true },
+            { name: 'place', type: 'string' },
+            { name: 'pages', type: 'array', items: { type: 'string' } },
+          ],
+        },
+      },
+      {
         name: 'unstatedSkip',
         type: 'array',
         description: 'each workflow whose file does not say publishersMaySkip, now off (story 671)',
@@ -183,6 +198,7 @@ export default class UpgradeCheck extends BaseCommand {
         workflowChanges: report.workflowChanges,
         webhookChanges: report.webhookChanges,
         webhookFiles: report.webhookFiles,
+        sameNames: report.sameNames,
         unstatedSkip,
         retiredSettings: retired,
       }

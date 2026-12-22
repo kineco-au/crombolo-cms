@@ -25,6 +25,7 @@ import {
   ownerTablesIn,
   type PlannedStep,
   pageRequestsOpen,
+  pagesOfOneName,
   pauseWrites,
   pendingMigrations,
   planUpgrade,
@@ -655,6 +656,8 @@ export async function upgradeCheck(
       workflowChanges: workflowsOn ? await workflowChangesInWorkspaces(db) : [],
       webhookChanges: await webhookChangesInWorkspaces(db),
       webhookFiles: webhookFilesLeft(config.schemaDir),
+      // Before the first migration there is nothing to read.
+      sameNames: await pagesOfOneName(db).catch(() => []),
       bundles: bundles.map((bundle) => ({
         id: bundle.id,
         name: bundle.name,

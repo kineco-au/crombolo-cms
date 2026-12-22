@@ -132,12 +132,13 @@ export default class ContentRollback extends BaseCommand {
         for (const note of notes) this.say(`  ${note}`)
         const dryRun = flags['dry-run'] === true
         if (dryRun) this.changedNothing = true
-        else
-          await site.rollback(history.page, entry.id, {
-            publish: flags.publish,
-            skipApproval: false,
-            ...scope,
-          })
+        const { name = history.page.name, warnings = [] } = dryRun
+          ? {}
+          : await site.rollback(history.page, entry.id, {
+              publish: flags.publish,
+              skipApproval: false,
+              ...scope,
+            })
         const what = properties
           ? properties.map((p) => `${p.alias}${p.culture ? ` (${p.culture})` : ''}`).join(', ')
           : cultures
@@ -146,13 +147,14 @@ export default class ContentRollback extends BaseCommand {
         this.say(
           `  ${dryRun ? 'would restore' : 'restored'} ${what} of ${history.page.name} from version ${entry.id} (${describeVersion(entry)}) as its draft`,
         )
+        for (const warning of warnings) this.say(`  ${warning}`)
         if (!dryRun && site.workspace) this.say(heldIn(site.workspace))
         else if (!dryRun)
           this.say(
             flags.publish ? '  published' : '\nA draft: `crombolo content publish` takes it live.',
           )
         return {
-          page: history.page,
+          page: { ...history.page, name },
           version: entry.id,
           workspace: site.workspace?.name ?? null,
           ...(cultures && !properties ? { cultures } : {}),

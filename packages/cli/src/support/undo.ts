@@ -6,7 +6,7 @@
  */
 import type { Refusal } from '@crombolo/content'
 import type { RestoreNote, RollbackPlan } from '@crombolo/core'
-import { DocumentRepository, looksLikeKey } from '@crombolo/data'
+import { DocumentRepository, looksLikeKey, type NameTaken } from '@crombolo/data'
 import {
   type BinItem,
   type BinKind,
@@ -75,12 +75,21 @@ export interface UndoSite {
     page: History['page'],
     id: string,
     options: { publish: boolean; skipApproval: boolean } & RollbackScope,
-  ): Promise<void>
+  ): Promise<Renamed>
   keep(id: string, keep: boolean): Promise<void>
   bin(kinds: readonly BinKind[], olderThanDays?: number): Promise<BinItem[]>
   place(kind: BinKind, ref: string): Promise<Place>
-  restore(io: Io, item: BinItem, to: Place | undefined): Promise<void>
+  restore(io: Io, item: BinItem, to: Place | undefined): Promise<Renamed>
 }
+
+/** Story 739: a page put back beside one of its name: what it is called now, and why. */
+export interface Renamed {
+  name?: string
+  warnings?: string[]
+}
+
+const renamed = (done: { named?: NameTaken[]; warnings?: string[] }): Renamed =>
+  done.named?.[0] ? { name: done.named[0].name, warnings: done.warnings } : {}
 
 /** What each part needs of a hosted site, in the words its refusal uses. */
 const CAPABILITIES = {
@@ -175,19 +184,20 @@ export async function withUndo<T>(
           const elements = await siteElementOperations(db, config, scoped)
           const rolled = await elements.rollback(actor, id, scope)
           if (!rolled.ok) throw refusal(rolled)
-          if (!options.publish) return
+          if (!options.publish) return {}
           const published = await elements.publish(actor, page.key, null)
           if (!published.ok)
             throw refusal({ ...published, reason: `${NOT_PUBLISHED} ${published.reason}` })
-          return
+          return {}
         }
         const { operations } = await siteDocumentOperations(db, config, scoped)
         const rolled = await operations.rollback(actor, id, { overwrite: true }, scope)
         if (!rolled.ok) throw refusal(rolled)
-        if (!options.publish) return
+        if (!options.publish) return renamed(rolled)
         const published = await operations.publishMany(actor, [page.key], null, 'publish')
         if (!published.ok)
           throw refusal({ ...published, reason: `${NOT_PUBLISHED} ${published.reason}` })
+        return renamed(rolled)
       },
       async keep(id, keep) {
         if (!(await new DocumentRepository(db).setPreventCleanup(id, keep)))
@@ -211,6 +221,7 @@ export async function withUndo<T>(
                 target,
               )
         if (!done.ok) throw refusal(done)
+        return renamed(done)
       },
     })
   } finally {
@@ -274,7 +285,12 @@ async function hostedUndo(site: HostedSite, needs: keyof typeof CAPABILITIES): P
       }
     },
     async rollback(_page, id, options) {
-      await send(`content/versions/${id}/rollback`, 'POST', options)
+      const { page, warnings } = await send<{ page?: { name: string }; warnings?: string[] }>(
+        `content/versions/${id}/rollback`,
+        'POST',
+        options,
+      )
+      return warnings ? { name: page?.name, warnings } : {}
     },
     async keep(id, keep) {
       await send(`content/versions/${id}/keep`, 'PUT', { keep })
@@ -292,17 +308,22 @@ async function hostedUndo(site: HostedSite, needs: keyof typeof CAPABILITIES): P
       return { key, name: key }
     },
     async restore(io, item, to) {
-      const answer = await send<{ queued?: string }>(`recycle-bin/${item.key}/restore`, 'POST', {
+      const answer = await send<{
+        queued?: string
+        item?: { name: string }
+        warnings?: string[]
+      }>(`recycle-bin/${item.key}/restore`, 'POST', {
         ...(to !== undefined ? { target: to?.key ?? null } : {}),
       })
-      if (!answer.queued) return
+      if (!answer.queued)
+        return answer.warnings ? { name: answer.item?.name, warnings: answer.warnings } : {}
       io.say(`  restoring ${item.name}: a large branch, restored in the background`)
       for (;;) {
         await Bun.sleep(POLL_MS)
         const job = await client.json<{ state: string; error: string | null }>(
           `${env}/recycle-bin/jobs/${answer.queued}`,
         )
-        if (job.state === 'succeeded') return
+        if (job.state === 'succeeded') return {}
         if (job.state === 'failed')
           throw new CliError('refused', `${item.name} could not be restored: ${job.error ?? ''}`)
       }

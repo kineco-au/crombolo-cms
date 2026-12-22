@@ -57,6 +57,12 @@ export default class ContentUpdate extends BaseCommand {
     outputFields: [
       { name: 'key', type: 'string' },
       { name: 'path', type: 'string' },
+      {
+        name: 'name',
+        type: 'string',
+        nullable: true,
+        description: 'the name it was given, with --name',
+      },
       { name: 'changed', type: 'boolean' },
       { name: 'published', type: 'boolean' },
       workspaceField,
@@ -125,7 +131,7 @@ export default class ContentUpdate extends BaseCommand {
             io.say('\nNothing was changed (--dry-run).')
             return { key: doc.key, path: page.path, changed: false, published: false, workspace }
           }
-          await savePage(
+          const named = await savePage(
             io,
             site,
             doc.key,
@@ -141,6 +147,9 @@ export default class ContentUpdate extends BaseCommand {
           return {
             key: doc.key,
             path: page.path,
+            ...(flags.name === undefined
+              ? {}
+              : { name: named.find((n) => n.culture === culture)?.name ?? flags.name }),
             changed: true,
             published: flags.publish === true,
             workspace,

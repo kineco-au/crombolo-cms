@@ -1,5 +1,5 @@
-import { normaliseUuid, ObjectTypes } from '@crombolo/core'
-import { NodeRepository } from '@crombolo/data'
+import { normaliseUuid } from '@crombolo/core'
+import { DocumentRepository, NodeRepository, nameTakenWords } from '@crombolo/data'
 import { seedKey, segmentOf } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -23,7 +23,7 @@ export default class ContentNew extends BaseCommand {
   static override summary =
     'make a page, with its values, under the page its path names; or a Library element'
   static override description = [
-    "The path's last part is the new page's name and the rest is where it goes: `/Home/Visit us` makes \"Visit us\" under Home, and `/About` makes one at the top level. The page's type has to be allowed there.",
+    "The path's last part is the new page's name and the rest is where it goes: `/Home/Visit us` makes \"Visit us\" under Home, and `/About` makes one at the top level. The page's type has to be allowed there. Where a page there has the name already, it takes a free one, `Visit us (1)`, and says so.",
     'Values are given in the shorthand content files use: Markdown for rich text, a path for a picked page or media item, JSON for a toggle, a number or a list. The page is a draft until it is published: --publish publishes it too, through any approval its workflow asks for.',
     "--blueprint starts it from a blueprint, a page's values saved as a starting point for new pages of its type: its values and its other languages come with it, and --set changes what it gives. The blueprint's type is the page's, so --type can be left out.",
     'It is made with the key a content file at that path would have, so the same command makes the same page in every environment.',
@@ -126,19 +126,6 @@ export default class ContentNew extends BaseCommand {
           hint: `\`crombolo types update ${parent ? parent.type.alias : type.alias} ${parent ? `--allow-child ${type.alias}` : '--at-root'}\` allows it.`,
         })
       const nodes = new NodeRepository(site.db, { workspace: site.workspace?.id })
-      const parentId = parent ? (await nodes.byKey(parent.doc.key))?.id : -1
-      const taken =
-        parentId === undefined
-          ? []
-          : await nodes.childrenNamed(parentId, [ObjectTypes.Document], name, site.workspace?.id)
-      if (taken.length > 0)
-        throw new CliError(
-          'refused',
-          `Nothing was made: there is already a page "${name}" there.`,
-          {
-            hint: '`crombolo content update` changes it.',
-          },
-        )
       const segments = [...parts, name].map(segmentOf)
       const derived = seedKey(`content/${segments.join('/')}`)
       const key = (await nodes.byKey(derived)) ? crypto.randomUUID() : derived
@@ -152,21 +139,28 @@ export default class ContentNew extends BaseCommand {
         flags.culture ?? null,
       )
       const culture = type.variesByCulture ? (flags.culture ?? site.languages[0] ?? null) : null
-      const path = `/${[...parts, name].join('/')}`
+      // Story 739: beside one of its name it takes a free one, as the back office's does.
+      const variants = await new DocumentRepository(site.db, {
+        workspace: site.workspace?.id,
+      }).freeNamesAt(key, parent?.doc.key ?? null, variantsOf(start?.variants ?? [], culture, name))
+      const called = variants[0]?.name ?? name
+      const path = `/${[...parts, called].join('/')}`
       this.say(
         `  ${flags['dry-run'] ? 'would make' : 'made'}  ${path}  (${type.name})${blueprint ? `  from the blueprint "${blueprint.name}"` : ''}`,
       )
       for (const v of values) this.say(`    ${v.alias}${v.culture ? ` (${v.culture})` : ''}`)
+      if (called !== name)
+        this.say(`  ${nameTakenWords({ key, culture, asked: name, name: called })}`)
       if (flags['dry-run']) {
         this.say('\nNothing was changed (--dry-run).')
-        return { key, name, path, changed: false, published: false, workspace }
+        return { key, name: called, path, changed: false, published: false, workspace }
       }
       const input = {
         key,
         contentTypeKey: type.key,
         parentKey: parent?.doc.key ?? null,
         values,
-        variants: variantsOf(start?.variants ?? [], culture, name),
+        variants,
       }
       const actor = pageActor(flags['skip-approval'], flags['without-approval'], flags.reason)
       // Made and published in one step: a page that cannot be published is not left behind.
@@ -175,7 +169,14 @@ export default class ContentNew extends BaseCommand {
         : await site.operations.create(actor, input)
       if (!created.ok) throw refusedPage(created)
       saySaved(this, site.workspace, flags.publish === true)
-      return { key, name, path, changed: true, published: flags.publish === true, workspace }
+      return {
+        key,
+        name: called,
+        path,
+        changed: true,
+        published: flags.publish === true,
+        workspace,
+      }
     }, flags)
   }
 }

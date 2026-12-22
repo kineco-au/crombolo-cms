@@ -21,6 +21,7 @@ import {
   isOfType,
   LanguageRepository,
   looksLikeKey,
+  nameTakenWords,
   resolveNodeRef,
   type Workspace,
 } from '@crombolo/data'
@@ -289,7 +290,9 @@ export async function savePage(
     ? await site.operations.saveAndPublish(actor, key, input, null, { overwrite: true })
     : await site.operations.save(actor, key, input, { overwrite: true })
   if (!saved.ok) throw refusedPage(saved)
+  for (const named of saved.named ?? []) io.say(`  ${nameTakenWords(named)}`)
   saySaved(io, site.workspace, flags.publish === true)
+  return saved.named ?? []
 }
 
 /** A draft saved in a workspace, and in Main. */

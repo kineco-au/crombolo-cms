@@ -168,13 +168,15 @@ function reportSelection(
   workspace?: Workspace,
 ) {
   const changed = new Set(result.changed)
+  const given = new Map((result.named ?? []).map((n) => [n.key, n.name]))
   const out = items.map((node) => ({
     key: node.key,
-    name: nameOf(node),
+    name: given.get(node.key) ?? nameOf(node),
     changed: changed.has(node.key),
   }))
   for (const item of out)
     io.say(`  ${item.changed ? (dryRun ? words.would : words.did) : words.already}  ${item.name}`)
+  for (const warning of result.warnings ?? []) io.say(`  ${warning}`)
   return {
     items: out,
     changed: !dryRun && out.some((item) => item.changed),
