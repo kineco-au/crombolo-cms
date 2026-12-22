@@ -58,11 +58,16 @@ test('a page is sent, and its translation taken back for review', async ({ page,
       file.replace(/<source[^>]*>([\s\S]*?)<\/source>/g, '$&<target>DA $1</target>'),
     ),
   })
-  await expect(screen).toContainText('In review')
+  const row = screen.locator('.job', { hasText: name })
+  const inReview = row.getByRole('button', { name: 'In review', exact: true })
+  await expect(inReview).toBeVisible()
   await page.screenshot({ path: 'output/translations.png' })
-  await screen.getByRole('button', { name: 'In review', exact: true }).click()
+  await inReview.click()
   await expect(page).toHaveURL(/section\/content\/workspaces\?workspace=/)
-  await expect(page.getByText(`Translation: ${name}`).first()).toBeVisible()
+  // Its page, not the list beside it, which shows ten at a time.
+  await expect(
+    page.locator('crombolo-workspaces-page').getByRole('textbox', { name: 'Name', exact: true }),
+  ).toHaveValue(`Translation: ${name}, Danish`)
 
   // Left in review it would wait in everyone's Inbox for the rest of the suite.
   const job = new URL(jobUrl).searchParams.get('job')
