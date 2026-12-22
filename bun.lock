@@ -251,7 +251,7 @@
         "@crombolo/extension": "workspace:*",
       },
       "peerDependencies": {
-        "@crombolo/crombolo": ">=0.107.0",
+        "@crombolo/crombolo": ">=0.108.0",
       },
     },
     "packages/extension": {
@@ -381,7 +381,7 @@
         "@crombolo/extension": "workspace:*",
       },
       "peerDependencies": {
-        "@crombolo/crombolo": ">=0.107.0",
+        "@crombolo/crombolo": ">=0.108.0",
       },
     },
     "packages/transfer": {

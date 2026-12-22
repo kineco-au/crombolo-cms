@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.108.0 — 2026-12-22
+
+Tried beside 0.107.0.
+
 - **A guide to server actions (736).** `docs/actions.md` goes from an action and its form to changing
   both in a workspace, `interceptable` for what should happen only on the live site, a tester's journey
   through a wrapped action, a rule of your own for where to intercept, and trying an action from a test or
