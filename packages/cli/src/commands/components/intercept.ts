@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { Ok, type Outcome } from '@crombolo/common'
+import { Ok, type Outcome } from '@crombolo/core'
 import {
   ACTIONS_DIR,
   actionModules,

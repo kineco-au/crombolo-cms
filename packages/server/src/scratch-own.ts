@@ -30,7 +30,7 @@ export interface HeldFile {
 }
 
 /** Crombolo's own kinds, which a developer's are listed beside. */
-export const CROMBOLO_KINDS: readonly string[] = ['member', 'page', 'order']
+export const OWN_KINDS: readonly string[] = ['member', 'page', 'order']
 
 const MOST_KIND = 64
 const MOST_KEY = 255
@@ -46,7 +46,7 @@ function checked(what: 'kind' | 'key', value: unknown): string {
   const most = what === 'kind' ? MOST_KIND : MOST_KEY
   if (typeof value !== 'string' || value.trim() === '' || value.length > most)
     throw new TypeError(`A scratch record's ${what} is text, of at most ${most} characters.`)
-  if (what === 'kind' && CROMBOLO_KINDS.includes(value.toLowerCase()))
+  if (what === 'kind' && OWN_KINDS.includes(value.toLowerCase()))
     throw new TypeError(
       `"${value}" is one of Crombolo's own kinds: name another, and read a member or a page through site().`,
     )
