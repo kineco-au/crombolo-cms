@@ -65,7 +65,7 @@ export interface ChildInit {
   environment?: string
   /** Where its views are written: `<componentsCacheDir>-workspaces`. */
   componentsCacheDir: string
-  /** Main's components, whose actions it renders with (story 645). */
+  /** Main's components. */
   componentsDir: string
   renderTimeoutMs: number
   services: ServicesInit

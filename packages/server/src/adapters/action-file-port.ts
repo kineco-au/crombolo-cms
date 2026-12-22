@@ -1,11 +1,12 @@
 /**
  * Story 713: `components/actions/` as the components' file API writes it: a module or folder
  * takes only a name its actions can be posted to at, and the folder is made with the first.
+ * Story 722: a workspace's copy holds its modules to the same names, read from its own list.
  */
 import type { FileResult, FileSystemPort } from '@crombolo/api-management/domain'
 import { ACTIONS_DIR } from '@crombolo/common'
 import { isActionName } from '@crombolo/render'
-import { ACTION_NAME_SAID, actionPathProblem } from '../action-modules.ts'
+import { ACTION_NAME_SAID, actionPathProblem, actionPathProblemAmong } from '../action-modules.ts'
 
 /** A path under `actions/`, `''` for the folder itself, or undefined for one elsewhere. */
 function insideActions(path: string | null): string | undefined {
@@ -49,6 +50,38 @@ export function actionFilePort(port: FileSystemPort, componentsDir: string): Fil
       return isActionName(name.trim())
         ? madeFirst(folder, run)
         : { ok: false, status: 'InvalidName', detail: ACTION_NAME_SAID }
+    },
+  }
+}
+
+/** A workspace's components with its action modules held to the names Main's are (story 722). */
+export function workspaceActionFilePort(port: FileSystemPort): FileSystemPort {
+  const problemAt = async (folder: string, name: string, but?: string) => {
+    const parent = `/${[ACTIONS_DIR, folder].filter(Boolean).join('/')}`
+    const names = ((await port.children(parent)) ?? [])
+      .filter((e) => !e.isFolder)
+      .map((e) => e.name)
+    return actionPathProblemAmong(names, folder ? `${folder}/${name}` : name, but)
+  }
+  return {
+    ...port,
+    async create(parentPath, name, content, by) {
+      const folder = insideActions(parentPath)
+      if (folder !== undefined) {
+        const problem = await problemAt(folder, name.trim())
+        if (problem) return { ok: false, ...problem }
+      }
+      return port.create(parentPath, name, content, by)
+    },
+    async rename(path, name, by) {
+      const from = insideActions(path)
+      if (from) {
+        const parts = from.split('/')
+        const but = parts.pop()
+        const problem = await problemAt(parts.join('/'), name.trim(), but)
+        if (problem) return { ok: false, ...problem }
+      }
+      return port.rename(path, name, by)
     },
   }
 }

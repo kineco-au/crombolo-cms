@@ -388,10 +388,9 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
           })),
       }))
       const shared = (filePlan?.writes ?? {}) as Record<string, string | null>
-      // Story 645: an action the workspace changed itself is not merged, so not shown.
-      const leftOut = new Set(filePlan?.actionsLeftOut ?? [])
-      // Story 674: a workflow a workspace held before then is never merged, so not shown.
-      const merged = files.filter((f) => !leftOut.has(f.path) && !isWorkflowKey(f.path))
+      // Story 674: a workflow a workspace held before then is never merged, so not shown. Story
+      // 722: its actions are shown as any other file.
+      const merged = files.filter((f) => !isWorkflowKey(f.path))
       const filesOut = merged.map((f) => ({
         path: f.path,
         base: f.base,

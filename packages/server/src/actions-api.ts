@@ -1,17 +1,23 @@
 /**
  * Story 645: `GET <plugin>/api/actions`, the site's action modules for the components tree,
  * an action module's screen and a template's: each module with its actions, the templates
- * and components that use each, and whether they may be changed here. Always Main's: a
- * workspace holds no copy of an action. The text itself is read and saved through the
- * components' file API, as a shared component's is; `actions/folders` makes, renames and
- * deletes the folders (story 713).
+ * and components that use each, and whether they may be changed here. With a workspace's
+ * header, the workspace's own copy (story 722). The text itself is read and saved through
+ * the components' file API, as a shared component's is; `actions/folders` makes, renames and
+ * deletes the folders in Main (story 713).
  */
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { ACTIONS_DIR } from '@crombolo/common'
 import { ContentTypeRepository, type Db } from '@crombolo/data'
 import { isActionName, templatesIn } from '@crombolo/render'
-import { ACTION_NAME_SAID, actionModules } from './action-modules.ts'
+import {
+  ACTION_NAME_SAID,
+  type ActionModule,
+  actionFoldersOf,
+  actionModules,
+  actionModulesOf,
+} from './action-modules.ts'
 import { recordEdit } from './adapters/change-recording.ts'
 import {
   createFolder,
@@ -30,8 +36,20 @@ export function actionModuleText(componentsDir: string, path: string): string | 
   return readFileSync(file, 'utf8')
 }
 
-/** Why actions cannot be changed here: the code is locked, the person lacks Code, or a workspace is chosen. */
-export type ActionsReadOnly = 'locked' | 'code' | 'workspace'
+/** A workspace's text of one action module, by its path under `actions/`, from its files under `components/`. */
+export function workspaceActionText(
+  files: ReadonlyMap<string, string>,
+  path: string,
+): string | undefined {
+  if (!/\.(ts|tsx|js|jsx)$/.test(path)) return undefined
+  return files.get(`${ACTIONS_DIR}/${path.replace(/^\/+/, '')}`)
+}
+
+/** What a workspace is told of a folder of actions: folders are made in Main, as a template's are. */
+export const FOLDERS_IN_MAIN = 'Folders are the site’s, and are changed in Main.'
+
+/** Why actions cannot be changed here: the code is locked, or the person lacks Code. */
+export type ActionsReadOnly = 'locked' | 'code'
 
 /** A use of an action, named for the person: a template by its type, a component by its file. */
 export interface ActionUseShown {
@@ -47,8 +65,12 @@ export async function readActions(options: {
   componentsDir: string
   /** Whether the person may change code here: Code, and the code not locked. */
   readOnlyBecause: ActionsReadOnly | null
+  /** A workspace's files under `components/`, by path there: its own modules (story 722). */
+  workspaceFiles?: ReadonlyMap<string, string>
 }) {
-  const { modules, folders } = actionModules(options.componentsDir)
+  const { modules, folders } = options.workspaceFiles
+    ? workspaceModules(options.workspaceFiles)
+    : actionModules(options.componentsDir)
   const byPath = new Map<string, string>()
   for (const [alias, path] of templatesIn(options.componentsDir, 'type'))
     byPath.set(`${path}.tsx`, alias)
@@ -72,7 +94,17 @@ export async function readActions(options: {
     folders,
     editable: options.readOnlyBecause === null,
     readOnlyBecause: options.readOnlyBecause,
+    // Folders are the site's: a workspace's are those its modules are in (story 722).
+    foldersEditable: options.readOnlyBecause === null && !options.workspaceFiles,
   }
+}
+
+function workspaceModules(files: ReadonlyMap<string, string>): {
+  modules: ActionModule[]
+  folders: string[]
+} {
+  const modules = actionModulesOf(files)
+  return { modules, folders: actionFoldersOf(modules) }
 }
 
 /** A folder of actions made (`POST`), renamed (`PUT`) or deleted (`DELETE`), as Forms' are. */

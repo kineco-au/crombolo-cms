@@ -203,7 +203,13 @@ import type { Server } from 'bun'
 import { createNodeLookup, workspaceDocumentChain } from './access.ts'
 import { actionScaffold } from './action-modules.ts'
 import { ACTION_FLASH_COOKIE, actionRoutes } from './actions.ts'
-import { actionModuleText, changeActionFolder, readActions } from './actions-api.ts'
+import {
+  actionModuleText,
+  changeActionFolder,
+  FOLDERS_IN_MAIN,
+  readActions,
+  workspaceActionText,
+} from './actions-api.ts'
 import { createAuditHost, createAuditSink, pluginAuditPlan, recordAudit } from './adapters/audit.ts'
 import {
   carriedSchemaPicks,
@@ -217,7 +223,6 @@ import {
 import { createPublishedContentSource, loadDraftNode } from './adapters/documents.ts'
 import { type SchemaFiles, schemaFiles } from './adapters/schema-files.ts'
 import { createTypeTemplateFiles } from './adapters/type-templates.ts'
-import { MAIN_ONLY_DETAIL } from './adapters/workspace-file-port.ts'
 import { ANALYTICS, ANALYTICS_SCRIPT_PATH, createAnalytics } from './analytics.ts'
 import type { Approvals } from './approvals.ts'
 import { handleApprovalsApi } from './approvals-api.ts'
@@ -5964,31 +5969,47 @@ export async function createServer(
     if (typeof read.toReview === 'number') core.liveSite.client.heardToReview(read.toReview)
     return Response.json({ ...read, access, pageApprovals: false }, { headers: noStore })
   }
-  // Story 645: the site's action modules, always Main's; their text goes through the components' API.
+  // Story 645: the site's action modules; story 722: with the header, the workspace's own. Their
+  // text goes through the components' API.
   const apiActions: PluginApiHandler = async ({ request, url }) => {
     const principal = await authenticate(request)
     if (!principal) return new Response('Unauthorized', { status: 401 })
     if (!principal.isAdmin && !hasSection(principal, 'code'))
       return new Response('Forbidden', { status: 403 })
-    const named = workspaceHeaderOf(request)
-    const readOnlyBecause = contentFilesLocked(config)
-      ? ('locked' as const)
-      : named
-        ? ('workspace' as const)
-        : null
-    const headers = { 'cache-control': 'no-store' }
-    const module = url.searchParams.get('module')
-    if (module !== null) {
-      const content = actionModuleText(config.componentsDir, module)
-      if (content === undefined) return new Response('Not Found', { status: 404 })
-      return Response.json({ path: module, content, readOnlyBecause }, { headers })
+    const scope = await workspaceScope(request, principal, { operationId: 'GetPartialViewByPath' })
+    if (scope instanceof Response) return scope
+    const go = async (): Promise<Response> => {
+      const workspace = currentWorkspace()
+      const readOnlyBecause = contentFilesLocked(config) ? ('locked' as const) : null
+      const headers = { 'cache-control': 'no-store' }
+      const workspaceFiles = workspace
+        ? new Map(
+            [...(await new WorkspaceFileRepository(db).files(workspace.id, 'components/'))].map(
+              ([key, text]) => [key.slice('components/'.length), text] as const,
+            ),
+          )
+        : undefined
+      const module = url.searchParams.get('module')
+      if (module !== null) {
+        const content = workspaceFiles
+          ? workspaceActionText(workspaceFiles, module)
+          : actionModuleText(config.componentsDir, module)
+        if (content === undefined) return new Response('Not Found', { status: 404 })
+        return Response.json({ path: module, content, readOnlyBecause }, { headers })
+      }
+      if (url.searchParams.has('new'))
+        return Response.json({ content: actionScaffold(), readOnlyBecause }, { headers })
+      return Response.json(
+        await readActions({
+          db,
+          componentsDir: config.componentsDir,
+          readOnlyBecause,
+          ...(workspaceFiles ? { workspaceFiles } : {}),
+        }),
+        { headers },
+      )
     }
-    if (url.searchParams.has('new'))
-      return Response.json({ content: actionScaffold(), readOnlyBecause }, { headers })
-    return Response.json(
-      await readActions({ db, componentsDir: config.componentsDir, readOnlyBecause }),
-      { headers },
-    )
+    return scope ? scope.run(go) : go()
   }
   const apiActionFolders: PluginApiHandler = async ({ request }) => {
     const principal = await authenticate(request)
@@ -5997,8 +6018,9 @@ export async function createServer(
       return new Response('Forbidden', { status: 403 })
     if (!['POST', 'PUT', 'DELETE'].includes(request.method))
       return new Response('Method Not Allowed', { status: 405 })
+    // Story 722: a workspace holds the modules, and their folders are the site's, as a template's are.
     if (workspaceHeaderOf(request))
-      return Response.json({ ok: false, message: MAIN_ONLY_DETAIL }, { status: 403 })
+      return Response.json({ ok: false, message: FOLDERS_IN_MAIN }, { status: 409 })
     const body = (await request.json().catch(() => null)) ?? {}
     return folderResponse(
       await changeActionFolder(request.method, body, {

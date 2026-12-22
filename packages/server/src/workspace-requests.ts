@@ -46,7 +46,6 @@ import {
   type WorkspaceRequestState,
   workflowsAreOn,
 } from '@crombolo/data'
-import { isActionPath } from './action-modules.ts'
 import { recordAudit } from './adapters/audit.ts'
 import {
   ApprovalRefused,
@@ -292,12 +291,10 @@ export async function workspaceCoverage(
       })
   }
 
-  // Story 673: its files of types and code, and of settings. An action module is never merged
-  // from a workspace of its own (story 645), so it is not listed.
-  const staged = Boolean((await new WorkspaceRepository(db).byId(workspace.id))?.stagedChanges)
+  // Story 673: its files of types and code, and of settings; an action module among them (story 722).
   for (const change of await new WorkspaceFileRepository(db).changes(workspace.id)) {
     const kind = workflowKindOfFile(change.path)
-    if (!kind || (!staged && isActionPath(change.path)) || isWorkflowKey(change.path)) continue
+    if (!kind || isWorkflowKey(change.path)) continue
     const key = shownPath(change.path)
     fact(key, change.now)
     note(

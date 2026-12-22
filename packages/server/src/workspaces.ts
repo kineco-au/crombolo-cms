@@ -56,7 +56,7 @@ import {
   WorkspaceRefusedError,
   WorkspaceRepository,
 } from '@crombolo/data'
-import { actionLeftOutSaid } from './action-modules.ts'
+import { actionLeftOutSaid, isActionPath } from './action-modules.ts'
 import { recordAudit } from './adapters/audit.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { ApprovalRefused, type Approvals } from './approvals.ts'
@@ -1029,6 +1029,8 @@ const FILE_PLACES: Partial<Record<ReturnType<typeof areaOfFile>, string>> = {
 /** Where a file is listed in the back office, by its key; empty where it is in no tree. Pure. */
 function filePlace(key: string): string {
   const area = areaOfFile(key)
+  // Story 722: an action module is listed in Components' Actions row.
+  if (isActionPath(key)) return 'Actions'
   if (area === 'code')
     return key.startsWith('stylesheets/')
       ? 'Stylesheets'

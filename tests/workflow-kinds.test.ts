@@ -166,8 +166,9 @@ describe('a workflow names the kinds it covers (story 673)', () => {
         'components/parts/header.tsx',
         'stylesheets/site.css',
         'scripts/site.js',
+        'components/actions/cart.ts',
       ].map(workflowKindOfFile),
-    ).toEqual(['types', 'types', 'types', 'types', 'types', 'types', 'types'])
+    ).toEqual(['types', 'types', 'types', 'types', 'types', 'types', 'types', 'types'])
     expect(['settings/seo.jsonl'].map(workflowKindOfFile)).toEqual(['settings'])
     // Story 708: a webhook is the environment's own, of no kind.
     expect(
@@ -444,6 +445,34 @@ describe(`a workspace changing a kind a workflow covers (${dialectUnderTest}, st
     ])
     expect((await s.approve('legal', key)).state).toBe('waiting')
     expect((await s.approve('code', key)).state).toBe('merged')
+  })
+
+  test('a workspace’s action covered by Types and code (story 722)', async () => {
+    const s = await site({
+      'components/workflows/codeReview.ts': CODE_REVIEW,
+      'components/actions/cart.ts': "export function add() {\n  return 'added'\n}\n",
+    })
+    const key = await s.opened('Cart')
+    const saved = await s.call(
+      'PUT',
+      `${V1}/partial-view/${encodeURIComponent('/actions/cart.ts')}`,
+      { content: "export function add() {\n  return 'more'\n}\n" },
+      key,
+    )
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    const made = await s.call(
+      'POST',
+      `${V1}/partial-view`,
+      {
+        name: 'gift.ts',
+        parent: { path: '/actions' },
+        content: "export function give() {\n  return 'given'\n}\n",
+      },
+      key,
+    )
+    expect(made.status, await made.clone().text()).toBe(201)
+    expect(await s.covers(key)).toEqual({ 'Code review': ['types:cart.ts', 'types:gift.ts'] })
+    expect((await s.coverage(key)).uncovered).toEqual([])
   })
 
   test('a kind two workflows cover needs both', async () => {

@@ -32,7 +32,6 @@ import {
   type SectionSide,
   toResponseModels,
 } from '@crombolo/backoffice-host'
-import { ACTIONS_DIR } from '@crombolo/common'
 import type { EventSink } from '@crombolo/content'
 import {
   CORE_SECTION_ALIASES,
@@ -63,7 +62,7 @@ import {
   WORKFLOWS_DIR,
 } from '@crombolo/schema'
 import { createNodeLookup } from './access.ts'
-import { actionFilePort } from './adapters/action-file-port.ts'
+import { actionFilePort, workspaceActionFilePort } from './adapters/action-file-port.ts'
 import { createAuditHistory } from './adapters/audit.ts'
 import { createBlueprintPort } from './adapters/blueprints.ts'
 import { createPackagePort } from './adapters/bundles.ts'
@@ -100,7 +99,6 @@ import {
 import {
   compilingFilePort,
   createWorkspaceFilePort,
-  MAIN_ONLY_DETAIL,
   type WorkspaceFileAreaOptions,
   withoutFolder,
   workflowInMainDetail,
@@ -619,10 +617,14 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
   const workspaceFiles = (
     shared: FileSystemPort,
     area: Omit<WorkspaceFileAreaOptions, 'readOnly'>,
+    /** What a workspace's copy is held to besides, as Main's is: its actions' names (story 722). */
+    own?: (port: FileSystemPort) => FileSystemPort,
   ) =>
     options.db
       ? inWorkspaces(recordingFilePort(options.db, area.prefix, shared), (w) =>
-          createWorkspaceFilePort(options.db as Db, w.id, { ...area, readOnly }),
+          (own ?? ((port: FileSystemPort) => port))(
+            createWorkspaceFilePort(options.db as Db, w.id, { ...area, readOnly }),
+          ),
         )
       : shared
   deps.components = workspaceFiles(
@@ -641,11 +643,9 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       also: ['.ts'],
       rewrites: ['.cshtml'],
       compiles: true,
-      mainOnly: {
-        [`${ACTIONS_DIR}/`]: () => MAIN_ONLY_DETAIL,
-        [`${WORKFLOWS_DIR}/`]: workflowInMainDetail,
-      },
+      mainOnly: { [`${WORKFLOWS_DIR}/`]: workflowInMainDetail },
     },
+    workspaceActionFilePort,
   )
   deps.componentSnippets = COMPONENT_SNIPPETS
   deps.stylesheets = workspaceFiles(

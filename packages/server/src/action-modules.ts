@@ -1,7 +1,8 @@
 /**
  * Story 645: a site's server actions as the back office, the command line and a change show
  * them: each module under `components/actions/` with the actions it exports, the templates
- * and components that use each, and the actions a change adds, changes or removes.
+ * and components that use each, and the actions a change adds, changes or removes. A
+ * workspace holds its own copy (story 722), read with `actionModulesOf`.
  * docs/writing-components.md, "Server actions in the back office".
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -17,7 +18,7 @@ const DISPOSE = 'dispose'
 export const isActionPath = (path: string): boolean =>
   path.startsWith(`components/${ACTIONS_DIR}/`) && MODULE.test(path) && !path.endsWith('.d.ts')
 
-/** What a merge says of an action a workspace changed itself, which it leaves out. */
+/** What a merge says of an action a workspace changed itself, which it leaves out (story 723 merges them). */
 export const actionLeftOutSaid = (path: string): string =>
   `${path} is not merged: actions are changed in Main.`
 
@@ -40,11 +41,20 @@ export function actionPathProblem(
   path: string,
   but?: string,
 ): { status: 'InvalidName' | 'AlreadyExists'; detail: string } | undefined {
+  const dir = join(componentsDir, ACTIONS_DIR, posix.dirname(path))
+  return actionPathProblemAmong(existsSync(dir) ? readdirSync(dir) : [], path, but)
+}
+
+/** `actionPathProblem` against the names already in the module's folder: a workspace's (story 722). */
+export function actionPathProblemAmong(
+  names: readonly string[],
+  path: string,
+  but?: string,
+): { status: 'InvalidName' | 'AlreadyExists'; detail: string } | undefined {
   if (!path.replace(MODULE, '').split('/').every(isActionName))
     return { status: 'InvalidName', detail: ACTION_NAME_SAID }
-  const dir = join(componentsDir, ACTIONS_DIR, posix.dirname(path))
   const named = (file: string) => file.replace(MODULE, '').toLowerCase()
-  const taken = (existsSync(dir) ? readdirSync(dir) : []).find(
+  const taken = names.find(
     (file) => MODULE.test(file) && file !== but && named(file) === named(posix.basename(path)),
   )
   return taken
@@ -167,17 +177,27 @@ export function actionModules(componentsDir: string): {
   /** Every folder there, empty ones included. */
   folders: string[]
 } {
-  const root = join(componentsDir, ACTIONS_DIR)
-  const uses = new Map<string, ActionUsedBy[]>()
+  const files = new Map<string, string>()
   for (const file of filesIn(componentsDir)) {
-    const path = relative(componentsDir, file).split(sep).join('/')
-    if (path.startsWith(`${ACTIONS_DIR}/`)) continue
-    let source: string
     try {
-      source = readFileSync(file, 'utf8')
-    } catch {
-      continue
-    }
+      files.set(relative(componentsDir, file).split(sep).join('/'), readFileSync(file, 'utf8'))
+    } catch {}
+  }
+  return { modules: actionModulesOf(files), folders: foldersIn(componentsDir, 'actions') }
+}
+
+/** Whether a path under `components/` is a module the listing reads. */
+const isModuleFile = (path: string) => MODULE.test(path) && !path.endsWith('.d.ts')
+
+/**
+ * The action modules among `files`, by path under `components/` with their text, as a
+ * workspace holds them (story 722) or the site's folder does.
+ */
+export function actionModulesOf(files: ReadonlyMap<string, string>): ActionModule[] {
+  const uses = new Map<string, ActionUsedBy[]>()
+  const under = `${ACTIONS_DIR}/`
+  for (const [path, source] of files) {
+    if (path.startsWith(under) || !isModuleFile(path)) continue
     for (const use of actionUses(source, path)) {
       const id = `${use.module}.${use.name}`
       const list = uses.get(id) ?? []
@@ -186,26 +206,34 @@ export function actionModules(componentsDir: string): {
       uses.set(id, list)
     }
   }
-  const modules = filesIn(root).map((file) => {
-    const path = relative(root, file).split(sep).join('/')
-    const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
-    const key = actionModuleKey(path)
-    let source = ''
-    try {
-      source = readFileSync(file, 'utf8')
-    } catch {}
-    return {
-      path,
-      folder,
-      name: path.split('/').pop() as string,
-      actions: actionNames(source).map((name) => ({
-        id: `${key}.${name}`,
-        name,
-        usedBy: uses.get(`${key}.${name}`) ?? [],
-      })),
-    }
-  })
-  return { modules, folders: foldersIn(componentsDir, 'actions') }
+  return [...files]
+    .filter(([path]) => path.startsWith(under) && isModuleFile(path))
+    .map(([full, source]) => [full.slice(under.length), source] as const)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([path, source]) => {
+      const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
+      const key = actionModuleKey(path)
+      return {
+        path,
+        folder,
+        name: path.split('/').pop() as string,
+        actions: actionNames(source).map((name) => ({
+          id: `${key}.${name}`,
+          name,
+          usedBy: uses.get(`${key}.${name}`) ?? [],
+        })),
+      }
+    })
+}
+
+/** The folders that hold a workspace's action modules, by their path under `actions/`. */
+export function actionFoldersOf(modules: readonly ActionModule[]): string[] {
+  const out = new Set<string>()
+  for (const { folder } of modules) {
+    const parts = folder ? folder.split('/') : []
+    for (let n = 1; n <= parts.length; n++) out.add(parts.slice(0, n).join('/'))
+  }
+  return [...out].sort((a, b) => a.localeCompare(b))
 }
 
 /** An action module a change adds, changes or removes, with the actions it holds. */

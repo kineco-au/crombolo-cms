@@ -4,19 +4,11 @@
  * own: its full copy of the components, written from its file list into a folder
  * of its own, with a snapshot over it, so each save is read fresh at a new path,
  * as Main's views are. One that changed none renders with Main's, on the node.
- * Its actions are always Main's (story 645): a workspace holds no copy of them.
+ * Its tree holds its own actions (story 722), so a template importing one it made or
+ * changed compiles and the generation's checks run on them; a post still runs Main's.
  */
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { ACTIONS_DIR } from '@crombolo/common'
 import {
   type Db,
   fileHash,
@@ -28,27 +20,6 @@ import { loadActions, type PublishedCache, Renderer, ViewSnapshots } from '@crom
 import type { CromboloConfig } from './config.ts'
 
 const PREFIX = 'components/'
-const ACTIONS = `${PREFIX}${ACTIONS_DIR}/`
-
-/** Main's action modules now, by their key under `components/`. */
-function mainActions(componentsDir: string): Map<string, string> {
-  const out = new Map<string, string>()
-  const root = join(componentsDir, ACTIONS_DIR)
-  const walk = (dir: string) => {
-    if (!existsSync(dir)) return
-    for (const name of readdirSync(dir)) {
-      const path = join(dir, name)
-      if (statSync(path).isDirectory()) walk(path)
-      else
-        out.set(
-          `${ACTIONS}${relative(root, path).split(sep).join('/')}`,
-          readFileSync(path, 'utf8'),
-        )
-    }
-  }
-  walk(root)
-  return out
-}
 
 interface Tree {
   renderer: Renderer
@@ -100,8 +71,6 @@ export function createWorkspaceViews(options: {
   ): Promise<Renderer | undefined> {
     if ((await store.changes(workspace.id, PREFIX)).length === 0) return undefined
     const files = await store.files(workspace.id, PREFIX)
-    for (const key of [...files.keys()]) if (key.startsWith(ACTIONS)) files.delete(key)
-    for (const [key, text] of mainActions(options.config.componentsDir)) files.set(key, text)
     let tree = trees.get(workspace.key)
     const created = !tree
     if (!tree) {
@@ -111,7 +80,7 @@ export function createWorkspaceViews(options: {
       const snapshots = new ViewSnapshots({
         sourceDir: src,
         cacheDir: join(root, 'gen'),
-        // Story 644: its pages' forms name their actions by id; a post goes to Main's.
+        // Story 644: its pages' forms name their actions by id, its own (story 722); a post goes to Main's.
         check: async (generation) => (await loadActions(generation.dir)).problems,
       })
       tree = {

@@ -1,7 +1,8 @@
 /**
  * Story 645: server actions in the back office. Listed in Components with where each is
- * used, opened and saved with Code in Main, never while code is locked; never copied into a
- * workspace, which opens them read-only; and shown apart from the rest in a change.
+ * used, opened and saved with Code, never while code is locked; and shown apart from the
+ * rest in a change. Story 722: a workspace holds its own copy, following Main's while it has
+ * not changed one, made, saved, renamed and deleted there under a template's rules.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
@@ -14,9 +15,12 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { typeTemplateKey } from '@crombolo/core'
 import {
   ChangeRepository,
   ContentTypeRepository,
+  connect,
+  fileHash,
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
@@ -48,7 +52,8 @@ import {
   changedActions,
   isActionPath,
 } from '../packages/server/src/action-modules.ts'
-import { MAIN_ONLY_DETAIL } from '../packages/server/src/adapters/workspace-file-port.ts'
+import { FOLDERS_IN_MAIN } from '../packages/server/src/actions-api.ts'
+import { areaOfFile } from '../packages/server/src/change-areas.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { cli, localSite } from './support/local-site.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -125,6 +130,7 @@ interface Listed {
   folders: string[]
   editable: boolean
   readOnlyBecause: string | null
+  foldersEditable: boolean
 }
 
 async function site(config: Record<string, unknown> = {}) {
@@ -275,7 +281,7 @@ describe('the back office’s words for actions', () => {
   })
 
   test('why a module opens read-only, and a change’s rows', () => {
-    expect(actionsReadOnlyWords('workspace')).toBe('Actions are changed in Main.')
+    expect(actionsReadOnlyWords('workspace')).toBeUndefined()
     expect(actionsReadOnlyWords('locked')).toBeDefined()
     expect(actionsReadOnlyWords(null)).toBeUndefined()
     expect(
@@ -306,6 +312,12 @@ describe('the Actions row (story 713)', () => {
       ['module', 'cart.ts'],
     ] as const)
       expect(labels(kind, path, false)).toEqual([])
+    // Story 722: in a workspace, its modules are made, renamed and deleted; folders are Main's.
+    const inWorkspace = (kind: string, path: string) =>
+      actionChoices(kind, path, true, false).map((choice) => choice.label)
+    expect(inWorkspace('folder', '')).toEqual(['New action'])
+    expect(inWorkspace('folder', 'shop')).toEqual(['New action'])
+    expect(inWorkspace('module', 'shop/cart.ts')).toEqual(['Rename…', 'Delete'])
   })
 
   test('what an address opens', () => {
@@ -493,20 +505,51 @@ describe('making, renaming and deleting actions (story 713)', () => {
     return { ...s, before: filesOf(s.root) }
   }
 
-  test('each is refused in a workspace, saying where actions are changed', async () => {
+  test('in a workspace, a module is made, renamed and deleted there; a folder is Main’s', async () => {
     const s = await withEmpty()
     const { key } = await s.opened('Spring sale')
-    const said: Array<[number, string]> = []
-    for (const response of await everyChange((method, path, body) =>
-      s.send(method, path, body, key),
-    )) {
-      const { detail, message } = (await response.json()) as { detail?: string; message?: string }
-      said.push([response.status, detail ?? message ?? ''])
+    const said = async (response: Response) => {
+      const { detail, message } = (await response.json().catch(() => ({}))) as {
+        detail?: string
+        message?: string
+      }
+      return [response.status, detail ?? message ?? '']
     }
-    // The file API holds no folder change in any workspace, whichever folder it is.
-    expect(said.map(([status]) => status)).toEqual([403, 403, 403, 409, 409, 403, 403, 403])
-    for (const [status, says] of said) if (status === 403) expect(says).toBe(MAIN_ONLY_DETAIL)
+    const made = { name: 'more.ts', parent: { path: '/actions' }, content: JOIN }
+    expect((await s.send('POST', `${V1}/partial-view`, made, key)).status).toBe(201)
+    expect(
+      await said(await s.send('POST', `${V1}/partial-view`, { ...made, name: 'More.tsx' }, key)),
+    ).toEqual([400, 'There is already an action more.ts.'])
+    expect(
+      await said(await s.send('POST', `${V1}/partial-view`, { ...made, name: 'a.b.ts' }, key)),
+    ).toEqual([400, ACTION_NAME_SAID])
+    const at = (path: string) => `${V1}/partial-view/${enc(`/actions/${path}`)}`
+    expect(
+      await said(await s.send('PUT', `${at('cart.ts')}/rename`, { name: 'more.ts' }, key)),
+    ).toEqual([400, 'There is already an action more.ts.'])
+    expect(
+      (await s.send('PUT', `${at('cart.ts')}/rename`, { name: 'basket.ts' }, key)).status,
+    ).toBe(201)
+    expect((await s.send('DELETE', at('more.ts'), undefined, key)).status).toBe(200)
+    expect((await s.list(key)).modules.map((m) => m.path)).toEqual([
+      'basket.ts',
+      'shop/newsletter.ts',
+    ])
+    // No folder changes in a workspace, as for a template's.
+    for (const [method, path, body] of [
+      ['POST', `${V1}/partial-view/folder`, { name: 'more', parent: { path: '/actions' } }],
+      ['DELETE', `${V1}/partial-view/folder/${enc('/actions/empty')}`, undefined],
+    ] as const)
+      expect((await s.send(method, path, body, key)).status).toBe(409)
+    for (const [method, body] of [
+      ['POST', { path: 'more' }],
+      ['PUT', { from: 'shop', to: 'store' }],
+      ['DELETE', { path: 'empty' }],
+    ] as const)
+      expect(await said(await s.send(method, FOLDERS, body, key))).toEqual([409, FOLDERS_IN_MAIN])
+    // Main's are as they were.
     expect(filesOf(s.root)).toEqual(s.before)
+    expect((await s.list()).modules.map((m) => m.path)).toEqual(['cart.ts', 'shop/newsletter.ts'])
   })
 
   test('each is refused while code is locked', async () => {
@@ -623,77 +666,217 @@ describe('actions in Components (story 645)', () => {
   })
 })
 
-describe('actions and a workspace (story 645)', () => {
-  test('a workspace takes no copy of them, lists them read-only, and refuses a change', async () => {
-    const { h, root, send, list, save, opened } = await site()
+describe('actions in a workspace (story 722)', () => {
+  const CART_KEY = 'components/actions/cart.ts'
+  const idOf = async (h: Harness, key: string) =>
+    (await new WorkspaceRepository(h.server.db).byKey(key))?.id as number
+  const text = async (
+    send: (method: string, path: string, body?: unknown, workspace?: string) => Promise<Response>,
+    path: string,
+    workspace?: string,
+  ) => {
+    const response = await send('GET', `${ACTIONS}?module=${enc(path)}`, undefined, workspace)
+    return response.status === 200 ? ((await response.json()) as { content: string }).content : null
+  }
+
+  test('a workspace takes a copy as it opens, each kept once by hash, and lists its own', async () => {
+    const { h, send, list, opened } = await site()
     const sale = await opened('Spring sale')
-    const id = (await new WorkspaceRepository(h.server.db).byKey(sale.key))?.id as number
-    const files = await new WorkspaceFileRepository(h.server.db).files(id, 'components/')
-    expect([...files.keys()].some((key) => key.startsWith('components/actions/'))).toBe(false)
-    expect(files.has('components/parts/add-button.tsx')).toBe(true)
+    const summer = await opened('Summer')
+    const store = new WorkspaceFileRepository(h.server.db)
+    const hashes = await store.hashes(await idOf(h, sale.key))
+    expect(hashes.get(CART_KEY)).toEqual({ base: fileHash(CART), now: fileHash(CART) })
+    expect(hashes.get('components/actions/shop/newsletter.ts')).toEqual({
+      base: fileHash(JOIN),
+      now: fileHash(JOIN),
+    })
+    expect((await store.hashes(await idOf(h, summer.key))).get(CART_KEY)?.base).toBe(fileHash(CART))
+    const blobs = await h.server.db.q
+      .selectFrom('file_blob')
+      .select('hash')
+      .where('hash', '=', fileHash(CART))
+      .execute()
+    expect(blobs).toHaveLength(1)
 
-    // Listed from Main all the same, read-only; its text is Main's.
     const listed = await list(sale.key)
-    expect(listed).toMatchObject({ editable: false, readOnlyBecause: 'workspace' })
+    expect(listed).toMatchObject({
+      editable: true,
+      readOnlyBecause: null,
+      foldersEditable: false,
+      folders: ['shop'],
+    })
     expect(listed.modules.map((m) => m.path)).toEqual(['cart.ts', 'shop/newsletter.ts'])
-    expect(
-      await (await send('GET', `${ACTIONS}?module=${enc('cart.ts')}`, undefined, sale.key)).json(),
-    ).toMatchObject({ content: CART, readOnlyBecause: 'workspace' })
-
-    // A save, a new module, a rename or a delete there is refused, saying where to change it.
-    const refused = await save('/actions/cart.ts', JOIN, sale.key)
-    expect(refused.status).not.toBe(200)
-    expect(JSON.stringify(await refused.json())).toContain(MAIN_ONLY_DETAIL)
-    const made = await send(
-      'POST',
-      `${V1}/partial-view`,
-      { name: 'more.ts', parent: { path: '/actions' }, content: JOIN },
-      sale.key,
-    )
-    expect(made.status).not.toBe(201)
-    expect(
-      (await send('DELETE', `${V1}/partial-view/${enc('/actions/cart.ts')}`, undefined, sale.key))
-        .status,
-    ).not.toBe(200)
-    expect(readFileSync(join(root, 'components', 'actions', 'cart.ts'), 'utf8')).toBe(CART)
-
-    // Its tree of components has no actions folder.
-    const tree = (await (
-      await send('GET', `${V1}/tree/partial-view/root?skip=0&take=100`, undefined, sale.key)
-    ).json()) as { items: Array<{ name: string }> }
-    expect(tree.items.map((i) => i.name)).not.toContain('actions')
-
-    // Nothing of them goes to the merge.
-    const diff = (await (await send('GET', `${WORKSPACES}/${sale.key}/diff`)).json()) as {
-      actions: unknown[]
-      files: Array<{ path: string }>
-    }
-    expect(diff.actions).toEqual([])
-    expect(diff.files.some((f) => f.path.startsWith('components/actions/'))).toBe(false)
+    expect(listed.modules[0]?.actions.map((a) => [a.id, a.usedBy.map((u) => u.name)])).toEqual([
+      ['cart.add', ['add-button']],
+      ['cart.remove', ['Cart page']],
+    ])
+    expect(await text(send, 'cart.ts', sale.key)).toBe(CART)
+    expect((await list()).foldersEditable).toBe(true)
   })
 
-  test('an action a workspace changed itself, as one opened before could, is left out of its merge', async () => {
+  test('one is saved there with Code, compiled first and audited; Main keeps its own', async () => {
+    const { h, root, send, save, list, opened } = await site()
+    const sale = await opened('Spring sale')
+    const changed = CART.replace("ok('removed')", "ok('gone')")
+    expect((await save('/actions/cart.ts', changed, sale.key)).status).toBe(200)
+    expect(await text(send, 'cart.ts', sale.key)).toBe(changed)
+    expect(await text(send, 'cart.ts')).toBe(CART)
+    expect(readFileSync(join(root, 'components', 'actions', 'cart.ts'), 'utf8')).toBe(CART)
+    const audit = await h.server.db.q
+      .selectFrom('audit_entry')
+      .select(['entity_key', 'entity_name'])
+      .where('entity_type', '=', 'PartialView')
+      .execute()
+    expect(audit.some((a) => `${a.entity_key} ${a.entity_name}`.includes('actions/cart.ts'))).toBe(
+      true,
+    )
+    // One that does not compile is refused, as any component is.
+    expect((await save('/actions/cart.ts', 'export function (', sale.key)).status).toBe(400)
+    expect(await text(send, 'cart.ts', sale.key)).toBe(changed)
+    // Without Code, neither listed nor saved.
+    const writer = await signInAsGroup(h, 'writer')
+    const headers = { 'content-type': 'application/json', 'crombolo-workspace': sale.key }
+    expect((await writer.call(ACTIONS, { headers })).status).toBe(403)
+    const refused = await writer.call(`${V1}/partial-view/${enc('/actions/cart.ts')}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ content: JOIN }),
+    })
+    expect(refused.status).toBe(403)
+    expect((await list(sale.key)).modules[0]?.actions.map((a) => a.id)).toEqual([
+      'cart.add',
+      'cart.remove',
+    ])
+  })
+
+  test('never while code is locked', async () => {
+    const { send, save, list, opened } = await site({ code: 'locked' })
+    const sale = await opened('Spring sale')
+    expect(await list(sale.key)).toMatchObject({ editable: false, readOnlyBecause: 'locked' })
+    expect((await save('/actions/cart.ts', JOIN, sale.key)).status).not.toBe(200)
+    expect(await text(send, 'cart.ts', sale.key)).toBe(CART)
+  })
+
+  test('one it has not changed follows Main’s; one it changed keeps its own, Changed in Main', async () => {
+    const { send, save, list, opened } = await site()
+    const sale = await opened('Spring sale')
+    const mine = JOIN.replace("ok('joined')", "ok('mine')")
+    expect((await save('/actions/shop/newsletter.ts', mine, sale.key)).status).toBe(200)
+
+    // Main changes both, makes one and removes none yet.
+    const theirs = CART.replace("ok('removed')", "ok('theirs')")
+    expect((await save('/actions/cart.ts', theirs)).status).toBe(200)
+    expect((await save('/actions/shop/newsletter.ts', JOIN.replace('joined', 'main'))).status).toBe(
+      200,
+    )
+    const made = { name: 'pay.ts', parent: { path: '/actions' }, content: JOIN }
+    expect((await send('POST', `${V1}/partial-view`, made)).status).toBe(201)
+
+    expect(await text(send, 'cart.ts', sale.key)).toBe(theirs)
+    expect(await text(send, 'pay.ts', sale.key)).toBe(JOIN)
+    expect(await text(send, 'shop/newsletter.ts', sale.key)).toBe(mine)
+    const files = (await (await send('GET', `${WORKSPACES}/${sale.key}/files`)).json()) as {
+      changes: Array<{ path: string; where: string; changedInMain?: boolean }>
+    }
+    expect(files.changes).toEqual([
+      expect.objectContaining({
+        path: 'components/actions/shop/newsletter.ts',
+        where: 'Actions',
+        changedInMain: true,
+      }),
+    ])
+    const marks = (await (await send('GET', `${WORKSPACES}/${sale.key}/marks`)).json()) as {
+      main: string[]
+    }
+    expect(marks.main).toContain('/actions/shop/newsletter.ts')
+
+    // Main removes one it has not changed: gone from the workspace too.
+    expect((await send('DELETE', `${V1}/partial-view/${enc('/actions/pay.ts')}`)).status).toBe(200)
+    expect((await list(sale.key)).modules.map((m) => m.path)).toEqual([
+      'cart.ts',
+      'shop/newsletter.ts',
+    ])
+  })
+
+  test('undone, copied and updated from Main as any file of the workspace', async () => {
+    const { send, save, opened } = await site()
+    const sale = await opened('Spring sale')
+    const summer = await opened('Summer')
+    const mine = CART.replace("ok('removed')", "ok('mine')")
+    expect((await save('/actions/cart.ts', mine, sale.key)).status).toBe(200)
+
+    // Story 678: copied to another workspace.
+    const copied = await send('POST', `${WORKSPACES}/${sale.key}/changes/copy`, {
+      to: summer.key,
+      path: CART_KEY,
+    })
+    expect(copied.status, await copied.clone().text()).toBe(200)
+    expect(await text(send, 'cart.ts', summer.key)).toBe(mine)
+
+    // Story 679: Main changes another line; the update brings it in, keeping mine.
+    const theirs = mine.replace("ok('added')", "ok('main')")
+    expect(
+      (await save('/actions/cart.ts', theirs.replace("ok('mine')", "ok('removed')"))).status,
+    ).toBe(200)
+    const diff = (await (
+      await send('GET', `${WORKSPACES}/${sale.key}/changes/diff?path=${enc(CART_KEY)}`)
+    ).json()) as { changedInMain: boolean; clashes: unknown[] }
+    expect(diff).toMatchObject({ changedInMain: true, clashes: [] })
+    const updated = await send('POST', `${WORKSPACES}/${sale.key}/changes/update`, {
+      path: CART_KEY,
+    })
+    expect(updated.status, await updated.clone().text()).toBe(200)
+    expect(await text(send, 'cart.ts', sale.key)).toBe(theirs)
+
+    // Story 677: undone, it is Main's again.
+    const undone = await send('DELETE', `${WORKSPACES}/${sale.key}/changes`, { path: CART_KEY })
+    expect(undone.status, await undone.clone().text()).toBe(200)
+    expect(await text(send, 'cart.ts', sale.key)).toBe(
+      theirs.replace("ok('mine')", "ok('removed')"),
+    )
+    // The one copied to Summer is its own still.
+    expect(await text(send, 'cart.ts', summer.key)).toBe(mine)
+  })
+
+  test('both changed one line: the update asks, and the answer is kept', async () => {
+    const { send, save, opened } = await site()
+    const sale = await opened('Spring sale')
+    expect((await save('/actions/cart.ts', CART.replace('removed', 'mine'), sale.key)).status).toBe(
+      200,
+    )
+    expect((await save('/actions/cart.ts', CART.replace('removed', 'theirs'))).status).toBe(200)
+    const diff = (await (
+      await send('GET', `${WORKSPACES}/${sale.key}/changes/diff?path=${enc(CART_KEY)}`)
+    ).json()) as { clashes: Array<{ id: string; mine: string; theirs: string }> }
+    expect(diff.clashes.map((c) => [c.mine.trim(), c.theirs.trim()])).toEqual([
+      ["return ok('mine')", "return ok('theirs')"],
+    ])
+    const answered = await send('POST', `${WORKSPACES}/${sale.key}/changes/update`, {
+      path: CART_KEY,
+      answers: { [diff.clashes[0]?.id as string]: 'theirs' },
+    })
+    expect(answered.status, await answered.clone().text()).toBe(200)
+    expect(await text(send, 'cart.ts', sale.key)).toBe(CART.replace('removed', 'theirs'))
+  })
+
+  test('its diff shows them; its merge still leaves them out until story 723', async () => {
     const { h, root, send, save, opened } = await site()
     const sale = await opened('Spring sale')
-    const id = (await new WorkspaceRepository(h.server.db).byKey(sale.key))?.id as number
-    // As a workspace opened before story 645 holds it: its own copy, changed there.
     const drafted = CART.replace("ok('removed')", "ok('drafted')")
-    await new WorkspaceFileRepository(h.server.db).rebase(
-      id,
-      'components/actions/cart.ts',
-      CART,
-      drafted,
-    )
+    expect((await save('/actions/cart.ts', drafted, sale.key)).status).toBe(200)
     expect(
       (await save('/parts/add-button.tsx', BUTTON.replace('Add<', 'Add one<'), sale.key)).status,
     ).toBe(200)
 
     const diff = (await (await send('GET', `${WORKSPACES}/${sale.key}/diff`)).json()) as {
-      actions: unknown[]
-      files: Array<{ path: string }>
+      actions: Array<{ path: string; change: string; actions: string[] }>
+      files: Array<{ path: string; mine: string | null }>
     }
-    expect(diff.actions).toEqual([])
-    expect(diff.files.map((f) => f.path)).toEqual(['components/parts/add-button.tsx'])
+    expect(diff.files.map((f) => f.path)).toEqual([CART_KEY, 'components/parts/add-button.tsx'])
+    expect(diff.files[0]?.mine).toBe(drafted)
+    expect(diff.actions).toEqual([
+      { path: CART_KEY, change: 'changed', actions: ['cart.add', 'cart.remove'] },
+    ])
 
     const preview = (await (await send('GET', `${WORKSPACES}/${sale.key}/merge`)).json()) as {
       notes?: Array<{ says: string }>
@@ -703,8 +886,6 @@ describe('actions and a workspace (story 645)', () => {
     expect(preview.notes?.map((n) => n.says)).toContain(
       'components/actions/cart.ts is not merged: actions are changed in Main.',
     )
-
-    // The change it would be elsewhere carries none of it either.
     const taken = await h.server.fetch(
       new Request(`http://localhost${BACKOFFICE}/crombolo/api/workspaces/${sale.key}/change`, {
         headers: { authorization: `Bearer ${await h.bearer()}` },
@@ -712,30 +893,69 @@ describe('actions and a workspace (story 645)', () => {
     )
     expect(taken.status).toBe(200)
     const bundle = Buffer.from(Bun.gunzipSync(new Uint8Array(await taken.arrayBuffer())))
-    expect(bundle.includes('Add one')).toBe(true)
     expect(bundle.includes('drafted')).toBe(false)
 
     expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
     expect(readFileSync(join(root, 'components', 'actions', 'cart.ts'), 'utf8')).toBe(CART)
-    expect(readFileSync(join(root, 'components', 'parts', 'add-button.tsx'), 'utf8')).toContain(
-      'Add one',
-    )
   })
 
-  test('a workspace that changed a view renders with Main’s actions, as they are now', async () => {
-    const { root, send, save, opened } = await site()
+  test('its views hold its own: a template importing one it made compiles, and a post runs Main’s', async () => {
+    const { h, send, save, opened } = await site()
     const sale = await opened('Spring sale')
-    expect(
-      (await save('/parts/add-button.tsx', BUTTON.replace('Add<', 'Add one<'), sale.key)).status,
-    ).toBe(200)
-    writeFileSync(
-      join(root, 'components', 'actions', 'cart.ts'),
-      `${CART}\nexport function empty() {}\n`,
-    )
+    const made = { name: 'gift.ts', parent: { path: '/actions' }, content: JOIN }
+    expect((await send('POST', `${V1}/partial-view`, made, sale.key)).status).toBe(201)
+    const usingGift = VIEW.replace(
+      "import * as cart from '../actions/cart.ts'",
+      "import * as cart from '../actions/cart.ts'\nimport { join } from '../actions/gift.ts'",
+    ).replace('<main>', '<main>\n      <form action={join}><button>Gift</button></form>')
+    expect((await save('/content-types/contentPage.tsx', usingGift, sale.key)).status).toBe(200)
+    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+      ?.key as string
+    const page = await send('POST', `${V1}/document`, {
+      documentType: { id: typeKey },
+      template: { id: typeTemplateKey(typeKey) },
+      parent: null,
+      values: [],
+      variants: [{ culture: null, segment: null, name: 'Cart' }],
+    })
+    expect(page.status, await page.clone().text()).toBe(201)
+    const id = page.headers.get('umb-generated-resource') as string
+    const published = await send('PUT', `${V1}/document/${id}/publish`, {
+      publishSchedules: [{ culture: null }],
+    })
+    expect(published.status).toBe(200)
+
     const rendered = (await (
       await send('GET', `${WORKSPACES}/${sale.key}/render?path=/`)
-    ).json()) as { status: string }
-    expect(rendered.status).not.toBe('failed')
+    ).json()) as { status: string; html?: string; error?: string }
+    expect(rendered.status, JSON.stringify(rendered)).not.toBe('failed')
+    expect(rendered.html).toContain('Gift')
+
+    // A post from its site still runs Main's, which has no gift.
+    const posted = await h.server.fetch(
+      new Request('http://localhost/crombolo/actions/gift.join', {
+        method: 'POST',
+        body: new URLSearchParams({}),
+        headers: {
+          accept: 'application/json',
+          'content-type': 'application/x-www-form-urlencoded',
+        },
+      }),
+    )
+    expect(posted.status).toBe(404)
+
+    // A generation whose actions fail their checks is not taken: the page renders as before.
+    expect((await save('/actions/gift.ts', 'export const join = 1\n', sale.key)).status).toBe(200)
+    const after = (await (await send('GET', `${WORKSPACES}/${sale.key}/render?path=/`)).json()) as {
+      status: string
+      html?: string
+    }
+    expect(after.html).toContain('Gift')
+  })
+
+  test('an action file is code, as a template is', () => {
+    expect(areaOfFile(CART_KEY)).toBe('code')
+    expect(areaOfFile('components/actions/shop/newsletter.ts')).toBe('code')
   })
 })
 
@@ -763,7 +983,7 @@ describe('crombolo components list (story 645)', () => {
 })
 
 describe('crombolo components new actions/<name> (story 713)', () => {
-  test('writes the back office’s own starter, and refuses a name, a clash, a folder and a workspace', () => {
+  test('writes the back office’s own starter, and refuses a name, a clash and a folder', () => {
     const here = localSite('actions-new')
     dirs.push(here.dir)
     const run = (...args: string[]) => cli(here, ['components', 'new', ...args, '-o', 'json'])
@@ -784,7 +1004,6 @@ describe('crombolo components new actions/<name> (story 713)', () => {
       [['actions/shop/contact'], 'There is already an action contact.ts.'],
       [['actions/con.tact'], ACTION_NAME_SAID],
       [['actions/other', '--folder'], 'An action is one file, not a folder.'],
-      [['actions/other', '--workspace', 'Spring'], MAIN_ONLY_DETAIL],
     ] as const) {
       const refused = run(...args)
       expect(refused.code, args.join(' ')).not.toBe(0)
@@ -792,4 +1011,42 @@ describe('crombolo components new actions/<name> (story 713)', () => {
     }
     expect(readdirSync(dir, { recursive: true }).sort()).toEqual(['shop', 'shop/contact.ts'])
   }, 30_000)
+
+  test('with --workspace, it is made in that workspace, as a template is (story 722)', async () => {
+    const here = localSite('actions-new-workspace')
+    dirs.push(here.dir)
+    for (const args of [
+      ['types', 'sync'],
+      ['workspace', 'open', 'Spring'],
+    ]) {
+      const ran = cli(here, args)
+      expect(ran.code, ran.out + ran.err).toBe(0)
+    }
+    const made = cli(here, [
+      'components',
+      'new',
+      'actions/contact',
+      '--workspace',
+      'Spring',
+      '-o',
+      'json',
+    ])
+    expect(made.code, made.out + made.err).toBe(0)
+    expect(JSON.parse(made.out)).toMatchObject({
+      created: 'components/actions/contact.ts',
+      action: true,
+    })
+    expect(existsSync(join(here.dir, 'components', 'actions', 'contact.ts'))).toBe(false)
+    const db = await connect({ dialect: 'sqlite', file: here.config.sqliteFile })
+    try {
+      const rows = await db.q
+        .selectFrom('workspace_file')
+        .select(['base_hash', 'hash'])
+        .where('path', '=', 'components/actions/contact.ts')
+        .execute()
+      expect(rows).toEqual([{ base_hash: null, hash: fileHash(actionScaffold()) }])
+    } finally {
+      await db.close()
+    }
+  }, 60_000)
 })

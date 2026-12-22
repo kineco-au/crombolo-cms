@@ -21,15 +21,11 @@ export interface WorkspaceFileAreaOptions {
   /** The site keeps these files read-only (story 337): a workspace may not change them either. */
   readOnly?: boolean
   /**
-   * Folders of the area a workspace holds no copy of, each with what it is told: `actions/`
-   * (story 645) and `workflows/` (story 674), changed in Main only, so the workspace neither
-   * lists nor writes anything under them.
+   * Folders of the area a workspace holds no copy of, each with what it is told: `workflows/`
+   * (story 674), changed in Main only, so the workspace neither lists nor writes anything under them.
    */
   mainOnly?: Readonly<Record<string, (key: string) => string>>
 }
-
-/** What a workspace is told when it tries to change an action (story 645). */
-export const MAIN_ONLY_DETAIL = 'Actions are changed in Main.'
 
 /** Story 674: what a workspace is told when it tries to change a workflow, naming it. */
 export const workflowInMainDetail = (path: string): string =>

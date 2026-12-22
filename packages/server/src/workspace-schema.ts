@@ -22,6 +22,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
+import { ACTIONS_DIR } from '@crombolo/common'
 import type { MergeUndo } from '@crombolo/content'
 import { costlier, isMemberTypeBefore, oldLayoutFolder } from '@crombolo/core'
 import {
@@ -221,6 +222,10 @@ export function changeFileProblem(key: string): string | undefined {
     : `is not a file ${prefix} takes (${takes.join(', ')})`
 }
 
+/** What a workspace follows Main's of while it has not changed it: its definitions (story 558) and actions (story 722). */
+const isFollowedKey = (key: string): boolean =>
+  (isDefinitionKey(key) || isActionPath(key)) && !isMainOnlyKey(key)
+
 const RANK: Record<ChangeClass, number> = {
   none: 0,
   additive: 1,
@@ -350,18 +355,26 @@ export function createWorkspaceSchema(
     handle: Db,
   ): Promise<Map<string, { hash: string } | { text: string }>> {
     const out = new Map<string, { hash: string } | { text: string }>()
-    const followed = (key: string) => isDefinitionKey(key) && !isMainOnlyKey(key)
     const list = new SiteFileRepository(handle)
     if (existsSync(config.schemaDir) && (await list.currentTree()) !== undefined) {
-      for (const [key, hash] of await list.list()) if (followed(key)) out.set(key, { hash })
+      for (const [key, hash] of await list.list()) if (isFollowedKey(key)) out.set(key, { hash })
       return out
     }
     for (const [key, text] of await sharedDefinitions(handle))
-      if (followed(key)) out.set(key, { text })
+      if (isFollowedKey(key)) out.set(key, { text })
+    // Story 722: Main's actions, as its folder has them.
+    const actions: FileArea = {
+      prefix: `components/${ACTIONS_DIR}/`,
+      dir: join(config.componentsDir, ACTIONS_DIR),
+      extensions: AREA_EXTENSIONS['components/'],
+      copied: true,
+    }
+    for (const [path, text] of filesOfArea(actions))
+      if (isActionPath(`${actions.prefix}${path}`)) out.set(`${actions.prefix}${path}`, { text })
     return out
   }
 
-  /** The definitions a workspace has not changed that Main has since, each with Main's now. */
+  /** The definitions and actions a workspace has not changed that Main has since, each with Main's now. */
   async function behindShared(
     handle: Db,
     workspaceId: number,
@@ -370,7 +383,7 @@ export function createWorkspaceSchema(
     const shared = await sharedDefinitionsNow(handle)
     const out: Array<[string, { hash: string } | { text: string } | null]> = []
     for (const key of new Set([...shared.keys(), ...own.keys()])) {
-      if (!isDefinitionKey(key) || isMainOnlyKey(key)) continue
+      if (!isFollowedKey(key)) continue
       const mine = own.get(key)
       if (mine && mine.base !== mine.now) continue
       const now = shared.get(key) ?? null
@@ -804,14 +817,11 @@ export function createWorkspaceSchema(
       if (kept) {
         const listed = await new SiteFileRepository(db).list()
         for (const path of [...listed.keys()])
-          if (isDatabaseFile(path) || isActionPath(path) || isWorkflowKey(path)) listed.delete(path)
+          if (isDatabaseFile(path) || isWorkflowKey(path)) listed.delete(path)
         await new WorkspaceFileRepository(db).snapshotListed(workspaceId, listed)
         return
       }
-      // Story 645: a workspace takes no copy of the actions; they are Main's only.
-      const copied = await sharedCopied()
-      for (const key of [...copied.keys()]) if (isActionPath(key)) copied.delete(key)
-      await new WorkspaceFileRepository(db).snapshot(workspaceId, copied)
+      await new WorkspaceFileRepository(db).snapshot(workspaceId, await sharedCopied())
     },
 
     /** Builds the workspace's rows the first time it changes its schema. */
@@ -826,30 +836,39 @@ export function createWorkspaceSchema(
      * Story 558: a workspace follows Main's types. Each definition it has not changed is
      * brought to Main's now, and its rows built again if it has them; one it changed keeps
      * its own until it is updated from Main. Answers whether anything moved. Where Main's
-     * would not build with the workspace's changes, nothing moves and the workspace keeps
-     * its types as they were.
+     * would not build with the workspace's changes, no definition moves and the workspace
+     * keeps its types as they were. Story 722: its actions follow Main's the same way, and
+     * build nothing, so they move whether or not its types can.
      */
     async follow(workspace: WorkspaceScope): Promise<boolean> {
-      if ((await behindShared(db, workspace.id)).length === 0) return false
-      try {
-        return await db.locks.withLock(Locks.Schema, () =>
+      const behind = await behindShared(db, workspace.id)
+      if (behind.length === 0) return false
+      const move = (actionsOnly: boolean) =>
+        db.locks.withLock(Locks.Schema, () =>
           db.transaction(async (tx) => {
-            const files = await behindShared(tx, workspace.id)
+            const files = (await behindShared(tx, workspace.id)).filter(
+              ([key]) => !actionsOnly || isActionPath(key),
+            )
             if (files.length === 0) return false
             const store = new WorkspaceFileRepository(tx)
             for (const [key, now] of files) await store.follow(workspace.id, key, now)
-            if (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
+            if (
+              files.some(([key]) => !isActionPath(key)) &&
+              (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
+            )
               await build(workspace, tx)
             return true
           }),
         )
+      try {
+        return await move(false)
       } catch (error) {
         if (!(error instanceof DefinitionsRefused)) throw error
         logger('Workspaces').warning(
           'The workspace {key} keeps its types: Main’s do not build with its changes',
           { key: workspace.key },
         )
-        return false
+        return behind.some(([key]) => isActionPath(key)) ? move(true) : false
       }
     },
 
@@ -867,8 +886,8 @@ export function createWorkspaceSchema(
     /** Each changed file merged with Main's now: what would be written, and what conflicts. */
     async plan(workspaceId: number, handle: Db = db): Promise<FileMergePlan> {
       const held = await new WorkspaceFileRepository(handle).changes(workspaceId)
-      // Story 645: an action a workspace changed itself, as one opened before it could, is
-      // never merged; one a staged change carries is the change's own, and is.
+      // Story 645: an action a workspace changed itself is not merged until story 723; one a
+      // staged change carries is the change's own, and is.
       const staged = Boolean(
         (await new WorkspaceRepository(handle).byId(workspaceId))?.stagedChanges,
       )
@@ -1314,7 +1333,6 @@ export function createWorkspaceSchema(
       const copied =
         !isDatabaseFile(key) &&
         !isMainOnlyKey(key) &&
-        !isActionPath(key) &&
         (key.startsWith(WORKSPACE_SCHEMA_PREFIX) ||
           areas.some((a) => a.copied && key.startsWith(a.prefix)))
       const now = copied ? await sharedTextNow(key) : null

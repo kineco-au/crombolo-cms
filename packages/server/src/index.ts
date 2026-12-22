@@ -24,7 +24,6 @@ export * from './adapters/redirects.ts'
 export * from './adapters/references.ts'
 export * from './adapters/template-files.ts'
 export { createUserPorts } from './adapters/users.ts'
-export { MAIN_ONLY_DETAIL } from './adapters/workspace-file-port.ts'
 export * from './api-client.ts'
 // Story 676: `crombolo workflows check` names each stage nobody could approve.
 export {
