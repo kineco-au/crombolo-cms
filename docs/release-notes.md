@@ -6,6 +6,11 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A guide to server actions (736).** `docs/actions.md` goes from an action and its form to changing
+  both in a workspace, `interceptable` for what should happen only on the live site, a tester's journey
+  through a wrapped action, a rule of your own for where to intercept, and trying an action from a test or
+  the command line. What `docs/rendering.md` said of actions is there now. No migration.
+
 - **A shop previewed in an app checks out to a temporary order (756).** In Next's Draft Mode,
   `@crombolo/next-integration`'s `cart` was read and changed as the live site's, so its checkout
   was the shop's payment page. It is now a preview's, as the pages are. The checkout address the
@@ -286,7 +291,7 @@ point at `docs/stories/`.
   with *Update from Main*, *Undo change*, *Copy to another workspace*, the diff and the conflict
   view as for any other file. Folders of actions are made in Main. A workflow covering *Types and
   code* covers a workspace's actions. Its preview renders with its own modules; a post from its
-  site still runs Main's action until 724, which ships in this release. The greyed row and
+  site runs its own (724). The greyed row and
   "Actions are changed in Main." are gone. `crombolo components new actions/<name> --workspace
   <name>` writes one into a workspace. Migration 153.
 
