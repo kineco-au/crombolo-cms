@@ -95,7 +95,7 @@ Built on `story-728`, 2026-12-22. No migration.
 - **Words a person sees.** Back office: "Action", "Used by", "Intercepted", "Rule", "Site and cart",
   "Nothing", "Default", "Its own", "An operation"; in a module's panel "Intercepted: …", "Rule: …";
   the mark's label "Intercepted off the live site". Command line: the headings in capitals,
-  "Nothing was stored or sent.", "Refused 422 …", "<action> has nothing intercepted: it would run
+  "Nothing intercepted is stored or sent.", "Refused 422 …", "<action> has nothing intercepted: it would run
   for real.", "There is no action …", "There is no member …", "<file> is not a scratch store.",
   "It changes the cart, which only the shop can do: try it in a preview.", "It changes a member,
   and this site's members are on another site: try it on a test site."

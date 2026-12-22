@@ -141,7 +141,7 @@ describe('on a site with no database yet', () => {
       [
         'Register a member    ada@example.test',
         'Send an email        To ada@example.test, Welcome',
-        'Nothing was stored or sent.',
+        'Nothing intercepted is stored or sent.',
         '',
       ].join('\n'),
     )
@@ -160,7 +160,7 @@ describe('on a site with no database yet', () => {
     const taken = run('account.register', 'email=ada@example.test', '--scratch', 'visit.json')
     expect(taken.code, taken.err).toBe(0)
     expect(taken.out).toBe(
-      'Refused 422 This member could not be registered.\n  email: Another member has that e-mail address.\nNothing was stored or sent.\n',
+      'Refused 422 This member could not be registered.\n  email: Another member has that e-mail address.\nNothing intercepted is stored or sent.\n',
     )
     const moved = run('account.resend', 'email=ada@example.test', '-o', 'json')
     expect(JSON.parse(moved.out).result).toEqual({ ok: true, redirect: '/thanks' })

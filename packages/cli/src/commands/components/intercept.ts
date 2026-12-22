@@ -119,7 +119,7 @@ export default class ComponentsIntercept extends BaseCommand {
         this.say(['Refused', result.status, result.message].filter(Boolean).join(' '))
         for (const error of result.errors ?? []) this.say(`  ${error.field}: ${error.message}`)
       }
-      this.say('Nothing was stored or sent.')
+      this.say('Nothing intercepted is stored or sent.')
       return { action: id, result, intercepted: run.intercepted }
     } finally {
       await site.close()
