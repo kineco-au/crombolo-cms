@@ -308,10 +308,9 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | ready | 368, 592, 714 |
-| `728` | A developer sees what each action has intercepted | should | M | in progress | 725, 726, 727 |
 | `730` | A workspace is linked to its copy on another site, and a push or pull updates it | should | L | in progress | 729 |
 | `732` | A workspace started from another site's Main in one command | could | S | backlog | 729, 730, 731 |
-| `733` | A tester follows a journey of several posts off the live site | should | M | ready | 726 |
+| `733` | A tester follows a journey of several posts off the live site | should | M | in progress | 726 |
 | `735` | Server actions in workspaces are tested end to end | must | M | backlog | 722, 723, 724, 725, 726, 727, 728, 733, 734 |
 | `736` | Server actions and interception are documented and walked through | must | M | backlog | 722–735 |
 | `737` | The walkthroughs come in a command-line and a back-office way | must | L | backlog | 736 |
