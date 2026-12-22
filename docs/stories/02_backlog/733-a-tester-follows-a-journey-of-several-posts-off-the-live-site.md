@@ -33,7 +33,7 @@ Taken 2026-12-22, each asked on its own:
    own services that would point at a scratch record, and a job queued with one's key. The
    developer's own SQL cannot be checked, and the docs say so.
 
-Chosen as defaults, to be confirmed with the plan: the panel shows an e-mail's HTML alone; an
+Confirmed with the plan, 2026-12-22: the panel shows an e-mail's HTML alone; an
 e-mail a developer sends through their own wrapped operation has no panel, the card showing what
 its `shows` gives; the refusal reads "Ada is a temporary record and can't be saved outside this
 preview."
@@ -41,8 +41,8 @@ preview."
 ## Design
 
 "An intercepted email can be seen" and "The email as it would look", on the board "Story 645:
-server actions in the back office" (https://claude.ai/artifact/RpLqH6Hy5e7nebncCjUi3Q), to be
-approved before building.
+server actions in the back office" (https://claude.ai/artifact/RpLqH6Hy5e7nebncCjUi3Q), approved
+2026-12-22.
 
 ## Acceptance criteria
 
