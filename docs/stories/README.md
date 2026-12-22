@@ -159,6 +159,7 @@ requests, only server-side and build-time front ends can call it.
 | `315` | A typed SDK for extensions | could | L | ready | 308 |
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | backlog | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
+| `758` | A sensitive answer is held back from search, and once its form or field is gone | must | S | ready | — |
 
 ### Epic J — Forms
 
