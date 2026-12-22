@@ -188,6 +188,7 @@ import {
   readDeferredAddress,
   rememberedHeaders,
   resolveCacheSettings,
+  type SiteServices,
   type SnapshotStatus,
   setAssetResolver,
   setFileResolver,
@@ -202,7 +203,15 @@ import { choicesFor } from '@crombolo/transfer'
 import type { Server } from 'bun'
 import { createNodeLookup, workspaceDocumentChain } from './access.ts'
 import { actionScaffold } from './action-modules.ts'
-import { ACTION_FLASH_COOKIE, actionRoutes } from './actions.ts'
+import {
+  ACTION_FLASH_COOKIE,
+  type ActionPlace,
+  type ActionRun,
+  actionRoutes,
+  PLACE_FIELD,
+  readActionPlace,
+  signActionPlace,
+} from './actions.ts'
 import {
   actionModuleText,
   changeActionFolder,
@@ -438,7 +447,7 @@ import { changeUrlOptions, urlSettingEditable } from './url-settings.ts'
 import { webhookFileLeftSays, webhookFilesLeft } from './webhook-files-moved.ts'
 import type { JobsStatus } from './worker-watch.ts'
 import { inSchemaPlace, type SchemaPlace } from './workspace-schema-dir.ts'
-import { servingWorkspace, workspaceSiteScope } from './workspace-site-scope.ts'
+import { type SitePoster, servingWorkspace, workspaceSiteScope } from './workspace-site-scope.ts'
 
 export { PREVIEW_COOKIE }
 
@@ -553,7 +562,7 @@ import {
   sectionClashes,
 } from './site-backoffice.ts'
 import { createSiteBackOfficeBuild } from './site-backoffice-build.ts'
-import { userPrincipalByKey } from './site-content.ts'
+import { userPrincipalByKey, withWorkspaceContent } from './site-content.ts'
 import type { MemoryHooks, SiteMemory } from './site-memory.ts'
 import { isFiltered, siteSearchFor } from './site-search.ts'
 import {
@@ -597,6 +606,13 @@ import { createWorkspaceChecks, type WorkspaceRendered } from './workspace-check
 import { withConflictWatch } from './workspace-conflicts.ts'
 import { createWorkspaceHandover, type WorkspaceHandover } from './workspace-handover.ts'
 import {
+  ACTION_ELSEWHERE,
+  ACTION_FORGED,
+  ACTIONS_UNLOADED,
+  actedAnswer,
+  cannotAnswer,
+} from './workspace-posts.ts'
+import {
   createWorkspaceProcesses,
   PROCESS_FAILURES_REPORTED,
   PreviewsPausedError,
@@ -604,9 +620,10 @@ import {
   type WorkspaceProcessReports,
   workspaceProcessList,
 } from './workspace-processes.ts'
+import type { PlainField } from './workspace-render-child.ts'
 import { coveredInMain, workflowApproves } from './workspace-requests.ts'
 import { createWorkspaceSchema } from './workspace-schema.ts'
-import { queryNames } from './workspace-services.ts'
+import { answerService, queryNames } from './workspace-services.ts'
 import { createWorkspaceSites } from './workspace-sites.ts'
 import {
   createWorkspaceScope,
@@ -3399,10 +3416,10 @@ export async function createServer(
 
     // Story 219: a server action, answered where the site is, through the routes' pipeline.
     if (pathname.startsWith(`${ACTIONS_PATH}/`)) {
-      const action = config.role === 'api' ? undefined : siteActions.match(pathname)
-      return action
-        ? siteRoutes.invoke(action, request, url, {})
-        : new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } })
+      const id = config.role === 'api' ? undefined : siteActions.idOf(pathname)
+      return id === undefined
+        ? new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } })
+        : postToAction(request, url, id)
     }
 
     // Story 602: the analytics tool's loader, at the address that names its content.
@@ -3478,6 +3495,156 @@ export async function createServer(
     return siteRequest(request, url)
   }
 
+  /** Story 724: the signed field a page drawn here carries in its action forms; none on the live site. */
+  function actionPlaceField(preview: boolean): string | undefined {
+    const workspace = servingWorkspace()
+    if (!workspace && !preview) return undefined
+    return signActionPlace(formSecret, {
+      ...(workspace ? { workspace: workspace.key } : {}),
+      preview,
+    })
+  }
+
+  /** What a post says of where its form was drawn: nowhere, a place, or a field that does not verify. */
+  async function drawnAt(request: Request): Promise<ActionPlace | 'none' | 'forged'> {
+    const type = request.headers.get('content-type') ?? ''
+    if (!/application\/x-www-form-urlencoded|multipart\/form-data/.test(type)) return 'none'
+    const form = await request
+      .clone()
+      .formData()
+      .catch(() => undefined)
+    const field = form?.get(PLACE_FIELD)
+    if (field === null || field === undefined) return 'none'
+    return (typeof field === 'string' && readActionPlace(formSecret, field)) || 'forged'
+  }
+
+  /**
+   * Story 724: a post to an action, run by the workspace whose page drew its form, as its
+   * signed field says, never by a cookie. A form the live site drew carries none, and runs
+   * Main's action even with a workspace's cookie; one naming a place the request was not
+   * let into is refused. A workspace that cannot answer says so, naming itself.
+   */
+  async function postToAction(request: Request, url: URL, id: string): Promise<Response> {
+    const refuse = (status: number, message: string) =>
+      siteRoutes.problem(request, status, { message })
+    const site = workspaceSiteScope.getStore()
+    const drawn = await drawnAt(request)
+    if (drawn === 'forged') return refuse(403, ACTION_FORGED)
+    const served = site?.workspace
+    const named = drawn === 'none' ? undefined : drawn.workspace
+    if (named !== undefined && (!served || !sameWorkspaceKey(named, served.key)))
+      return refuse(404, 'There is no such workspace, or it is not yours to see.')
+    const preview = drawn !== 'none' && drawn.preview
+    if (named === undefined) {
+      // A workspace's own address answers only its own forms; Main's, a cookie or not, Main's.
+      if (served && site?.hosted) return refuse(403, ACTION_ELSEWHERE)
+      const main = () => {
+        const route = siteActions.match(url.pathname)
+        return route
+          ? siteRoutes.invoke(route, request, url, {}, { checks: true, extra: { preview } })
+          : notFoundAction()
+      }
+      return served ? workspaceSiteScope.exit(main) : main()
+    }
+    const workspace = await new WorkspaceRepository(db).byKey(named)
+    if (workspace?.state !== 'open')
+      return refuse(404, 'There is no such workspace, or it is not yours to see.')
+    const where = await workspaceSites.actionsOf(workspace)
+    const extra = { preview, workspace: workspace.name }
+    let route: DeclaredRoute | undefined
+    if (where.kind === 'main') route = siteActions.match(url.pathname)
+    else if (where.kind === 'here') {
+      if (!where.registry) return refuse(503, cannotAnswer(workspace.name, ACTIONS_UNLOADED))
+      route = siteActions.routeIn(where.registry, id)
+    } else
+      route = siteActions.routeFor(id, inProcess(workspace, id, where.revision, request, extra))
+    if (!route) return notFoundAction()
+    const answered = await withWorkspaceContent(workspace, () =>
+      siteRoutes.invoke(route, request, url, {}, { checks: true, extra }),
+    )
+    // Who posted, as the audit says it: a link's holder as the link.
+    const poster = (await site?.poster?.()) ?? { userKey: null, userName: null }
+    await recordAudit(db, {
+      category: 'content',
+      action: 'ActionPosted',
+      source: 'request',
+      userKey: poster.userKey,
+      userName: poster.userName,
+      entityType: 'Workspace',
+      entityKey: workspace.key,
+      entityName: workspace.name,
+      detail: `The action ${id}${preview ? ', from a preview' : ''}${poster.through ? `, through ${poster.through}` : ''}`,
+      ...clientAddress(request),
+    })
+    return answered
+  }
+
+  const notFoundAction = () =>
+    new Response('Not Found', { status: 404, headers: { 'cache-control': 'no-store' } })
+
+  /** Story 724: one of a workspace's own actions, run in its process, its services asked of this node. */
+  function inProcess(
+    workspace: Workspace,
+    id: string,
+    revision: string,
+    request: Request,
+    place: { preview: boolean; workspace: string },
+  ): ActionRun {
+    return async (form, context) => {
+      const processes = workspaceProcesses as WorkspaceProcesses
+      const member = (await context.member()) as RequestMember | undefined
+      const fields: PlainField[] = []
+      for (const [name, value] of form)
+        fields.push(
+          typeof value === 'string'
+            ? [name, value]
+            : [
+                name,
+                {
+                  file: value.name,
+                  type: value.type,
+                  data: Buffer.from(await value.arrayBuffer()).toString('base64'),
+                },
+              ],
+        )
+      // A call comes back outside the post: made in its context, so in this workspace.
+      const inPost = AsyncLocalStorage.snapshot()
+      const answer = await processes.act(
+        { id: workspace.id, key: workspace.key, name: workspace.name },
+        {
+          action: id,
+          form: fields,
+          request: {
+            url: request.url,
+            headers: [...withoutBackOfficeCookies(request.headers, names).entries()],
+            ...(context.url.host ? { host: context.url.host } : {}),
+          },
+          ...(member ? { member } : {}),
+          preview: place.preview,
+          workspace: place.workspace,
+          revision,
+        },
+        (call) =>
+          inPost(() =>
+            answerService(
+              {
+                site: context.site as () => SiteServices,
+                shop: core.commerceCache ?? null,
+                culture: null,
+                url: request.url,
+                request: { headers: request.headers },
+              },
+              call,
+            ),
+          ),
+      )
+      for (const [name, value, options] of answer.type === 'acted' ? (answer.cookies ?? []) : [])
+        context.setCookie(name, value, options)
+      return actedAnswer(workspace.name, answer, (message) =>
+        siteRoutes.problem(request, 503, { message }),
+      )
+    }
+  }
   /** A site page in development, carrying the live-reload script (story 214). */
   async function withLiveReloadScript(response: Response): Promise<Response> {
     if (!response.body || !response.headers.get('content-type')?.startsWith('text/html'))
@@ -3856,7 +4023,7 @@ export async function createServer(
     if (!named) {
       const place = await previewPlaceOf(request)
       if (place && 'workspace' in place)
-        return inWorkspaceOf(place.workspace, path, next, { drafts: true })
+        return inWorkspaceOf(place.workspace, path, next, { drafts: true, poster: place.poster })
     }
     if (hosts && !named) return next()
     // Story 447: Main's way in is swapped for its cookie at the site's own address.
@@ -3907,7 +4074,22 @@ export async function createServer(
         },
       })
     }
-    return inWorkspaceOf(workspace, path, next)
+    const visitor = access as WorkspaceAccess
+    return inWorkspaceOf(workspace, path, next, {
+      hosted: Boolean(named),
+      poster: () => posterOf(visitor),
+    })
+  }
+
+  /** Story 724: who a workspace's access is, as a post's audit names them; a link's holder as the link. */
+  async function posterOf(access: WorkspaceAccess): Promise<SitePoster> {
+    if ('user' in access) {
+      const user = await new UserRepository(db).byId(access.user)
+      return { userKey: user?.key ?? null, userName: user?.name ?? null }
+    }
+    const link = await new WorkspaceLinkRepository(db).byId(access.link)
+    const maker = link ? await new UserRepository(db).byKey(link.madeBy) : undefined
+    return { userKey: null, userName: null, through: `a link made by ${maker?.name ?? 'someone'}` }
   }
 
   /** A request answered from a workspace's site, or with `drafts`, its preview (story 721). */
@@ -3915,10 +4097,15 @@ export async function createServer(
     workspace: { id: number; key: string },
     path: string,
     next: () => Promise<Response>,
-    options: { drafts?: boolean } = {},
+    options: { drafts?: boolean; hosted?: boolean; poster?: () => Promise<SitePoster> } = {},
   ): Promise<Response> {
     const site = await workspaceSites.siteFor({ id: workspace.id, key: workspace.key })
-    const scope = options.drafts ? { ...site, drafts: true } : site
+    const scope = {
+      ...site,
+      ...(options.drafts ? { drafts: true } : {}),
+      ...(options.hosted ? { hosted: true } : {}),
+      ...(options.poster ? { poster: options.poster } : {}),
+    }
     const response = await workspaceSiteScope.run(scope, async () => {
       if (path === '/robots.txt')
         return new Response('User-agent: *\nDisallow: /\n', {
@@ -4123,7 +4310,10 @@ export async function createServer(
   const sameWorkspaceKey = (a: string | undefined, b: string | undefined) =>
     (a ? normaliseUuid(a) : null) === (b ? normaliseUuid(b) : null)
 
-  type PreviewPlace = { workspace: Workspace } | { gone: true } | undefined
+  type PreviewPlace =
+    | { workspace: Workspace; poster: () => Promise<SitePoster> }
+    | { gone: true }
+    | undefined
   const previewPlaces = new WeakMap<Request, Promise<PreviewPlace>>()
 
   /**
@@ -4145,7 +4335,7 @@ export async function createServer(
     const linked = readCookie(request, PREVIEW_LINK_COOKIE)
     if (!named && !linked) return undefined
     const editor = readCookie(request, PREVIEW_COOKIE) ? await authenticate(request) : undefined
-    let asked: { principal: Principal; workspace: string } | undefined
+    let asked: { principal: Principal; workspace: string; link?: boolean } | undefined
     if (editor) {
       const claims = named ? readPreviewWorkspace(previewSecret, named) : undefined
       if (!claims) return undefined
@@ -4155,14 +4345,20 @@ export async function createServer(
     } else {
       const link = await linkedPreview(request)
       if (!link?.workspace) return undefined
-      asked = { principal: link.principal, workspace: link.workspace }
+      asked = { principal: link.principal, workspace: link.workspace, link: true }
     }
     const workspace = UUID_PATTERN.test(asked.workspace)
       ? await new WorkspaceRepository(db).byKey(asked.workspace)
       : undefined
     if (workspace?.state !== 'open' || !(await mayPreviewIn(workspace, asked.principal)))
       return { gone: true }
-    return { workspace }
+    const { principal, link } = asked
+    // Story 724: a preview link's holder is the link, made by the person it previews as.
+    const poster = async (): Promise<SitePoster> =>
+      link
+        ? { userKey: null, userName: null, through: `a preview link made by ${principal.name}` }
+        : { userKey: principal.id, userName: principal.name }
+    return { workspace, poster }
   }
 
   /** Story 721: the cookie naming the workspace a preview entered in the request's workspace shows. */
@@ -7463,6 +7659,11 @@ export async function createServer(
       site: siteServicesFor(member),
       // Blocks with no component say so here, and only here (story 184).
       preview: true,
+      // Story 724: its forms say they were drawn in a preview, and it shows what one answered.
+      actions: {
+        flash: siteActions.readFlash(readCookie(request, ACTION_FLASH_COOKIE)),
+        place: actionPlaceField(true),
+      },
     })
   }
 
@@ -7737,6 +7938,7 @@ export async function createServer(
       signDeferred,
       search: siteSearchFor(db, cache, member, searchCounter),
       site: siteServicesFor(member),
+      actions: { place: actionPlaceField(false) },
       ...(await pageRequest(request)),
     })
     if (result.status !== 'ok') return new Response(null, { status: 404, headers: unkept })
@@ -7904,7 +8106,7 @@ export async function createServer(
           member,
           antiforgery: session?.antiforgery,
           submission,
-          actions: { flash: actionFlash },
+          actions: { flash: actionFlash, place: actionPlaceField(false) },
           access: async (content) => {
             if ((await members.decide(content, undefined)).status !== 'allowed') personal = true
             return members.decide(content, member)

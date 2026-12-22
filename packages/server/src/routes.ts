@@ -121,6 +121,7 @@ const TITLES: Record<number, string> = {
   422: 'Unprocessable Content',
   429: 'Too Many Requests',
   500: 'Internal Server Error',
+  503: 'Service Unavailable',
   504: 'Gateway Timeout',
 }
 
@@ -454,6 +455,8 @@ export function createRoutes<Member extends RouteMember>(
     routes: routes as readonly DeclaredRoute[],
     match,
     invoke,
+    /** A refusal or failure, as problem+json, or as the status page for a browser. */
+    problem,
     /**
      * Adds routes while the server runs (story 346), checked against those
      * already there; answers why they cannot be, and adds none then.

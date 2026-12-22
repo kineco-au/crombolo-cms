@@ -15,6 +15,7 @@ import {
   Renderer,
   type ViewSnapshots,
 } from '@crombolo/render'
+import type { ActionRegistry } from './actions.ts'
 import { createPublishedContentSource } from './adapters/documents.ts'
 import type { CromboloConfig } from './config.ts'
 import type { WorkspaceProcesses } from './workspace-processes.ts'
@@ -165,6 +166,25 @@ export function createWorkspaceSites(options: {
         )
       }
       return { cache: site.cache, renderer: current.own as Renderer, workspace, views: 'workspace' }
+    },
+
+    /**
+     * Story 724: where a post on the workspace's site runs its action: Main's, where it
+     * changed no component; its own generation's here, where its views render here; else
+     * in its process, at the revision its pages are drawn at.
+     */
+    async actionsOf(
+      workspace: WorkspaceScope & { name: string },
+    ): Promise<
+      | { kind: 'main' }
+      | { kind: 'here'; registry: ActionRegistry | undefined }
+      | { kind: 'process'; revision: string }
+    > {
+      if (!(await changedViews(options.db, workspace.id))) return { kind: 'main' }
+      const site = await this.siteFor(workspace)
+      if (!options.processes)
+        return { kind: 'here', registry: await here?.actionsFor(workspace, site.cache) }
+      return { kind: 'process', revision: sites.get(workspace.key)?.revision ?? '' }
     },
 
     /** Forgets a workspace's site: it was merged or discarded. */

@@ -13,6 +13,7 @@
  * API call.
  */
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import { ACTIONS_PATH } from '@crombolo/common'
 import { DELIVERY_API_PREFIX, FIXED_DELIVERY_API_PREFIX } from '@crombolo/core'
 
 export const WORKSPACE_HANDOFF_PARAM = 'crombolo-workspace'
@@ -126,10 +127,12 @@ const under = (path: string, prefix: string) => path === prefix || path.startsWi
 
 /**
  * Whether a path is the CMS's own and never a workspace's site: the back office and Umbraco's
- * paths. The Delivery API is a workspace's at both its addresses (story 711).
+ * paths. The Delivery API is a workspace's at both its addresses (story 711), and so are its
+ * actions (story 724), under the back office's path where that is `/crombolo`.
  */
 export function besideWorkspaceSites(path: string, backOfficePath: string): boolean {
   if (path.startsWith(DELIVERY_API_PREFIX) || under(path, FIXED_DELIVERY_API_PREFIX)) return false
+  if (path.startsWith(`${ACTIONS_PATH}/`)) return false
   return under(path, backOfficePath) || path.startsWith('/umbraco/')
 }
 

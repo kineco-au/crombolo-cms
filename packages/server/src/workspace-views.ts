@@ -5,7 +5,8 @@
  * of its own, with a snapshot over it, so each save is read fresh at a new path,
  * as Main's views are. One that changed none renders with Main's, on the node.
  * Its tree holds its own actions (story 722), so a template importing one it made or
- * changed compiles and the generation's checks run on them; a post still runs Main's.
+ * changed compiles and the generation's checks run on them; a post from its site runs them
+ * (story 724).
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
@@ -16,7 +17,8 @@ import {
   WorkspaceFileRepository,
   type WorkspaceScope,
 } from '@crombolo/data'
-import { loadActions, type PublishedCache, Renderer, ViewSnapshots } from '@crombolo/render'
+import { type PublishedCache, Renderer, ViewSnapshots } from '@crombolo/render'
+import { type ActionRegistry, actionGenerations } from './actions.ts'
 import type { CromboloConfig } from './config.ts'
 
 const PREFIX = 'components/'
@@ -50,6 +52,8 @@ export function createWorkspaceViews(options: {
   stylesheet?: () => string | undefined
 }) {
   const trees = new Map<string, Tree>()
+  // Story 724: each generation's actions, kept as its check loads them, for a post to run.
+  const actions = actionGenerations({ warn: () => {}, error: () => {} })
   const base = resolve(`${options.config.componentsCacheDir}-workspaces`)
   const store = new WorkspaceFileRepository(options.db)
 
@@ -80,8 +84,11 @@ export function createWorkspaceViews(options: {
       const snapshots = new ViewSnapshots({
         sourceDir: src,
         cacheDir: join(root, 'gen'),
-        // Story 644: its pages' forms name their actions by id, its own (story 722); a post goes to Main's.
-        check: async (generation) => (await loadActions(generation.dir)).problems,
+        // Story 644: its pages' forms name their actions by id, its own (story 722), run by its posts (724).
+        check: (generation) => actions.check(generation),
+        onSwap: (_hash, previous) => {
+          if (previous) void actions.retire(join(root, 'gen', previous))
+        },
       })
       tree = {
         root,
@@ -125,6 +132,18 @@ export function createWorkspaceViews(options: {
 
   return {
     rendererFor,
+
+    /**
+     * Story 724: the actions of the generation the workspace's pages are drawn with now, its
+     * tree brought up to its files; undefined when it changed no view, or has none yet.
+     */
+    async actionsFor(
+      workspace: WorkspaceScope,
+      cache: PublishedCache = options.cache,
+    ): Promise<ActionRegistry | undefined> {
+      if (!(await rendererFor(workspace, cache))) return undefined
+      return actions.of(trees.get(workspace.key)?.snapshots.directory())
+    },
 
     /** Forgets a workspace's tree: it was merged or discarded. */
     forget(key: string): void {

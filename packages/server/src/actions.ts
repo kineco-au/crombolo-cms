@@ -7,7 +7,9 @@
  */
 
 import {
+  ACTION_PLACE_FIELD,
   ACTIONS_PATH,
+  type ActionContext,
   type ActionState,
   isOutcome,
   Ok,
@@ -18,6 +20,7 @@ import {
 } from '@crombolo/common'
 import { type GenerationActions, loadActions } from '@crombolo/render'
 import { readSignedFlash, writeSignedFlash } from './form-submit.ts'
+import { hmac, sameSignature } from './preview-tokens.ts'
 import type { DeclaredRoute } from './routes.ts'
 import { withSiteWrites } from './site-content.ts'
 
@@ -27,6 +30,47 @@ export const ACTION_FLASH_COOKIE = 'crombolo-action'
 /** The fields an action's form carries for Crombolo, taken out before the action sees them. */
 export const RETURN_FIELD = '__return'
 export const ANTIFORGERY_FIELD = '__antiforgery'
+
+export const PLACE_FIELD = ACTION_PLACE_FIELD
+
+/**
+ * Where a form or an island's call was drawn (story 724): a workspace's key, or none for
+ * Main, and whether it was a preview.
+ */
+export interface ActionPlace {
+  workspace?: string
+  preview: boolean
+}
+
+const placeKey = (secret: string) => hmac(secret, 'crombolo/action-place')
+
+/** The signed field a workspace's or a preview's action forms carry. */
+export function signActionPlace(secret: string, place: ActionPlace): string {
+  const payload = Buffer.from(
+    JSON.stringify({ w: place.workspace ?? null, p: place.preview }),
+  ).toString('base64url')
+  return `${payload}.${hmac(placeKey(secret), payload)}`
+}
+
+/** The place a field signed here names; undefined for one that does not verify. */
+export function readActionPlace(secret: string, value: string): ActionPlace | undefined {
+  const [payload, signature, ...rest] = value.split('.')
+  if (!payload || !signature || rest.length > 0) return undefined
+  if (!sameSignature(hmac(placeKey(secret), payload), signature)) return undefined
+  try {
+    const { w, p } = JSON.parse(Buffer.from(payload, 'base64url').toString()) as {
+      w?: unknown
+      p?: unknown
+    }
+    if ((w !== null && typeof w !== 'string') || typeof p !== 'boolean') return undefined
+    return { ...(w ? { workspace: w } : {}), preview: p }
+  } catch {
+    return undefined
+  }
+}
+
+/** Runs an action, wherever it is: here, or in a workspace's process (story 724). */
+export type ActionRun = (form: FormData, context: ActionContext) => unknown
 
 /** Fields whose values are never sent back to the page: what a password field is called. */
 const SECRET_FIELD = /pass(word)?|secret|pin$/i
@@ -85,7 +129,7 @@ export function actionRoutes(
       headers: { location, 'set-cookie': flashCookie(flash), 'cache-control': 'no-store' },
     })
 
-  const declare = (id: string, action: ServerAction): DeclaredRoute => {
+  const declare = (id: string, run: ActionRun): DeclaredRoute => {
     const handler = async (request: Request, context: RouteContext): Promise<Response> => {
       const json = wantsJson(request)
       const form = await request.formData().catch(() => undefined)
@@ -97,12 +141,19 @@ export function actionRoutes(
       const to = returnPath(form.get(RETURN_FIELD))
       form.delete(RETURN_FIELD)
       form.delete(ANTIFORGERY_FIELD)
-      const { params: _, ...actionContext } = context
+      form.delete(PLACE_FIELD)
+      const { params: _, ...rest } = context as RouteContext & Partial<ActionContext>
+      // Story 724: where it was posted from, as the server settled it; the live site by default.
+      const actionContext = {
+        ...rest,
+        preview: rest.preview === true,
+        workspace: rest.workspace,
+      } as ActionContext
       let answer: Response | Ok<unknown> | Outcome | unknown
       try {
         // An action may change content (story 298), named for the audit.
         answer = await withSiteWrites({ via: `action ${id}`, source: 'request' }, () =>
-          action(form, actionContext),
+          run(form, actionContext),
         )
       } catch (error) {
         // `redirect()` and `notFound()` throw their outcome, as in a page.
@@ -158,9 +209,25 @@ export function actionRoutes(
       if (!action) return undefined
       const routes = declared.get(registry) ?? new Map<string, DeclaredRoute>()
       declared.set(registry, routes)
-      const entry = routes.get(id) ?? declare(id, action)
+      const entry = routes.get(id) ?? declare(id, (form, context) => action(form, context))
       routes.set(id, entry)
       return entry
+    },
+    /** The id a path names, or undefined when it names none. */
+    idOf(pathname: string): string | undefined {
+      if (!pathname.startsWith(`${ACTIONS_PATH}/`)) return undefined
+      try {
+        return decodeURIComponent(pathname.slice(ACTIONS_PATH.length + 1))
+      } catch {
+        return undefined
+      }
+    },
+    /** Story 724: the route for an action run elsewhere, answered as any other. */
+    routeFor: (id: string, run: ActionRun): DeclaredRoute => declare(id, run),
+    /** Story 724: the route for an action of a registry other than the node's. */
+    routeIn(registry: ActionRegistry, id: string): DeclaredRoute | undefined {
+      const action = registry.byId(id)
+      return action ? declare(id, (form, context) => action(form, context)) : undefined
     },
     /** The flash a page returned to holds, when its signature holds and it is fresh. */
     readFlash(cookie: string | undefined): ActionFlash | undefined {

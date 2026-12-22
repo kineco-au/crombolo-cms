@@ -29,6 +29,8 @@ import type {
 import { withPageStylesheet } from '@crombolo/render'
 import type { CommerceCache } from './commerce-cache.ts'
 import type {
+  ChildAct,
+  ChildActed,
   ChildAnswer,
   ChildAnswered,
   ChildInit,
@@ -47,6 +49,12 @@ const CHILD = fileURLToPath(new URL('./workspace-render-child.ts', import.meta.u
 /** What a render in a workspace's process came to; `paused` when none is started for now. */
 export type ProcessRender = Extract<ChildAnswer, { type: 'rendered' }> & { paused?: boolean }
 
+/**
+ * What a post to one of its actions came to (story 724): the action's answer, or, as a
+ * render that did not finish says it, why its process could not answer.
+ */
+export type ProcessAct = ChildActed | ProcessRender
+
 export const PREVIEWS_PAUSED = 'Previews are off for now'
 
 /** A workspace's page not rendered, as the site is short of memory (story 699). */
@@ -63,7 +71,7 @@ interface Running {
   workspace: WorkspaceScope & { name: string }
   proc: ReturnType<typeof Bun.spawn>
   ready: Promise<void>
-  waiting: Map<number, (answer: ProcessRender) => void>
+  waiting: Map<number, (answer: ProcessRender | ChildActed) => void>
   /** The site's services for each page rendering, as whoever asked for it (story 717). */
   serving: Map<number, Serve>
   usedAt: number
@@ -203,7 +211,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
             const answer = one.waiting.get(message.id)
             one.waiting.delete(message.id)
             one.serving.delete(message.id)
-            answer?.(message)
+            answer?.(message as ProcessRender | ChildActed)
           }
         },
         onExit(_proc, exitCode, signal) {
@@ -250,7 +258,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     const one = running.get(workspace.key) ?? start(workspace)
     one.usedAt = Date.now()
     const id = next++
-    const answered = new Promise<ProcessRender>((resolve) => one.waiting.set(id, resolve))
+    const answered = new Promise<ProcessRender>((resolve) => one.waiting.set(id, resolve as never))
     one.serving.set(id, serving)
     const limit = new Promise<ProcessRender>((resolve) => {
       const t = setTimeout(() => {
@@ -285,8 +293,56 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     return Promise.race([answered, limit])
   }
 
+  /**
+   * Story 724: a post to one of the workspace's own actions, in its process, starting it
+   * if it is not running. Its time is a render's; a process that cannot answer is
+   * answered as a render that did not finish, naming the workspace.
+   */
+  async function act(
+    workspace: WorkspaceScope & { name: string },
+    post: Omit<ChildAct, 'type' | 'id'>,
+    serving: Serve,
+  ): Promise<ProcessAct> {
+    if (paused) return pausedAnswer()
+    const one = running.get(workspace.key) ?? start(workspace)
+    one.usedAt = Date.now()
+    const id = next++
+    const answered = new Promise<ProcessAct>((resolve) => one.waiting.set(id, resolve))
+    one.serving.set(id, serving)
+    const late = (started: boolean) =>
+      started
+        ? `The workspace "${workspace.name}" took longer than ${Math.round(options.renderMs / 1000)} seconds to answer.`
+        : `The workspace "${workspace.name}" did not start within ${Math.round(options.renderMs / 1000)} seconds.`
+    const limit = new Promise<ProcessAct>((resolve) => {
+      const t = setTimeout(() => {
+        if (!one.waiting.has(id)) return
+        const said = late(one.started)
+        stop(workspace.key, said, true)
+        resolve({ type: 'rendered', id, status: 'error', error: said })
+      }, options.renderMs)
+      t.unref?.()
+    })
+    await Promise.race([one.ready, limit])
+    if (running.get(workspace.key) === one) {
+      try {
+        one.proc.send({ type: 'act', id, ...post } satisfies ChildAct)
+      } catch {
+        one.waiting.delete(id)
+        one.serving.delete(id)
+        return {
+          type: 'acted',
+          id,
+          status: 'error',
+          error: 'The form held something that cannot be sent to the workspace.',
+        }
+      }
+    }
+    return Promise.race([answered, limit])
+  }
+
   return {
     render,
+    act,
 
     /**
      * A renderer for the workspace's site that renders its pages in its process:
@@ -448,6 +504,7 @@ function plainOf(request: RenderRequest): PlainRequest {
   ] as const)
     if (request[key] !== undefined) (plain as Record<string, unknown>)[key] = request[key]
   if (request.actions?.flash) plain.flash = request.actions.flash
+  if (request.actions?.place) plain.place = request.actions.place
   if (request.headers) plain.headers = [...request.headers.entries()]
   return plain
 }

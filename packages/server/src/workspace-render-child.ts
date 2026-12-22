@@ -9,9 +9,12 @@
  * its views), then `render` with an id; it answers `ready`, `rendered` with the
  * same id, and `memory` now and then. While a page renders it may send `ask`, a call
  * of the site's services (story 717), answered by `answered` with the call's id.
+ * Story 724: `act` runs one of the workspace's own actions for a post, answered by
+ * `acted`, its services asked of the node the same way.
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { type CookieOptions, isOutcome, Ok } from '@crombolo/common'
 import {
   BUILT_IN_FORM_TYPES,
   type FormFieldTypeInfo,
@@ -33,6 +36,8 @@ import {
   PublishedCache,
   RawHtml,
   type RenderRequest,
+  type RequestMember,
+  requestScope,
   setFormFieldTypes,
   setFormTokenSigner,
 } from '@crombolo/render'
@@ -43,6 +48,7 @@ import {
 } from './adapters/documents.ts'
 import type { CromboloConfig } from './config.ts'
 import { formSigningSecret, signFormToken } from './form-submit.ts'
+import { requestCookies } from './middleware.ts'
 import { siteSearchFor } from './site-search.ts'
 import {
   createProcessServices,
@@ -86,7 +92,43 @@ export type PlainRequest = Pick<
   | 'part'
   | 'product'
   | 'outcome'
-> & { headers?: Array<[string, string]>; flash?: PageActions['flash'] }
+> & { headers?: Array<[string, string]>; flash?: PageActions['flash']; place?: string }
+
+/** A form's field as it crosses: its text, or a file's name, type and bytes. */
+export type PlainField = [string, string | { file: string; type: string; data: string }]
+
+/** Story 724: a post to one of the workspace's own actions. */
+export interface ChildAct {
+  type: 'act'
+  id: number
+  /** The action's id: `profile.save`. */
+  action: string
+  form: PlainField[]
+  request: { url: string; headers: Array<[string, string]>; address?: string; host?: string }
+  member?: RequestMember
+  preview: boolean
+  /** The workspace's name, as the action is told it. */
+  workspace: string
+  revision: string
+}
+
+/** What an action answered, as plain values. */
+export interface ChildActed {
+  type: 'acted'
+  id: number
+  /** `missing`: it has no such action; `unloaded`: none of its actions could be loaded. */
+  status: 'missing' | 'unloaded' | 'ok' | 'outcome' | 'response' | 'value' | 'error'
+  value?: unknown
+  outcome?: {
+    status: number
+    message?: string
+    errors?: Array<{ field: string; message: string }>
+    location?: string
+  }
+  response?: { status: number; headers: Array<[string, string]>; body: string }
+  error?: string
+  cookies?: Array<[string, string, CookieOptions]>
+}
 
 export interface ChildRender {
   type: 'render'
@@ -112,6 +154,7 @@ export interface ChildAnswered {
 }
 
 export type ChildAnswer =
+  | ChildActed
   | { type: 'ready' }
   | { type: 'memory'; rss: number }
   | ({ type: 'ask'; id: number; call: number } & ServiceCall)
@@ -256,11 +299,13 @@ async function render(message: ChildRender) {
       send({ type: 'rendered', id: message.id, status: 'notFound' })
       return
     }
-    const { headers, flash, ...plain } = message.request
+    const { headers, flash, place, ...plain } = message.request
     const fields = new Map<string, Promise<string>>()
     const request: RenderRequest = {
       ...plain,
-      ...(flash ? { actions: { flash } } : {}),
+      ...(flash || place
+        ? { actions: { ...(flash ? { flash } : {}), ...(place ? { place } : {}) } }
+        : {}),
       ...(headers ? { headers: new Headers(headers) } : {}),
       search: siteSearchFor(db, cache, plain.member),
       ...(message.site && services
@@ -298,9 +343,109 @@ async function render(message: ChildRender) {
   }
 }
 
-process.on('message', (message: ChildInit | ChildRender | ChildAnswered) => {
+/** The form as it was posted, files and all. */
+function formOf(fields: readonly PlainField[]): FormData {
+  const form = new FormData()
+  for (const [name, value] of fields)
+    if (typeof value === 'string') form.append(name, value)
+    else
+      form.append(
+        name,
+        new File([Buffer.from(value.data, 'base64')], value.file, { type: value.type }),
+      )
+  return form
+}
+
+/** Story 724: one of the workspace's own actions, run for a post its site took. */
+async function act(message: ChildAct) {
+  const answer = (said: Omit<ChildActed, 'type' | 'id'>) => {
+    try {
+      send({ type: 'acted', id: message.id, ...said })
+    } catch {
+      send({
+        type: 'acted',
+        id: message.id,
+        status: 'error',
+        error: `The action ${message.action} answered something other than plain values, which a workspace that changed its views cannot send back.`,
+      })
+    }
+  }
+  if (!cache || !views || !workspace || !services) return
+  if (message.revision !== revision) {
+    cache.invalidate()
+    revision = message.revision
+  }
+  const cookies: Array<[string, string, CookieOptions]> = []
+  try {
+    const registry = await views.actionsFor(workspace, cache)
+    if (!registry) return answer({ status: 'unloaded' })
+    const action = registry.byId(message.action)
+    if (!action) return answer({ status: 'missing' })
+    const headers = new Headers(message.request.headers)
+    const site = services(message.member, (call) => ask(message.id, call))
+    const context = {
+      url: new URL(message.request.url),
+      cookies: requestCookies(new Request(message.request.url, { headers })),
+      setCookie: (name: string, value: string, options: CookieOptions = {}) => {
+        cookies.push([name, value, options])
+      },
+      site,
+      member: async () => message.member,
+      signal: new AbortController().signal,
+      preview: message.preview,
+      workspace: message.workspace,
+    }
+    let result: unknown
+    try {
+      result = await requestScope(
+        {
+          headers,
+          ...(message.request.address ? { address: message.request.address } : {}),
+          ...(message.request.host ? { host: message.request.host } : {}),
+        },
+        site,
+        () => action(formOf(message.form), context),
+      )
+    } catch (error) {
+      if (!isOutcome(error)) throw error
+      result = error
+    }
+    if (result instanceof Response)
+      return answer({
+        status: 'response',
+        cookies,
+        response: {
+          status: result.status,
+          headers: [...result.headers.entries()],
+          body: Buffer.from(await result.arrayBuffer()).toString('base64'),
+        },
+      })
+    if (isOutcome(result))
+      return answer({
+        status: 'outcome',
+        cookies,
+        outcome: {
+          status: result.status,
+          ...(result.message !== undefined ? { message: result.message } : {}),
+          ...(result.errors.length > 0 ? { errors: [...result.errors] } : {}),
+          ...(result.location !== undefined ? { location: result.location } : {}),
+        },
+      })
+    if (result instanceof Ok) return answer({ status: 'ok', cookies, value: result.value })
+    answer({ status: 'value', cookies, value: result })
+  } catch (error) {
+    answer({
+      status: 'error',
+      cookies,
+      error: error instanceof Error ? error.message : String(error),
+    })
+  }
+}
+
+process.on('message', (message: ChildInit | ChildRender | ChildAct | ChildAnswered) => {
   if (message.type === 'init') void init(message)
   else if (message.type === 'render') void render(message)
+  else if (message.type === 'act') void act(message)
   else if (message.type === 'answered') {
     asked.get(message.call)?.(message.answer)
     asked.delete(message.call)
