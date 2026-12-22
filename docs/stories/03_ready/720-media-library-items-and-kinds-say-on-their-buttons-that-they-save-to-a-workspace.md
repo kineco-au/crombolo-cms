@@ -17,11 +17,25 @@ everywhere today's *New workspace* dialog follows a *Save*. `716` built them for
 code and settings a workflow covers by kind (story `684`) still show a plain *Save*, which the server
 refuses and the dialog then follows.
 
-Story `716`'s decisions hold here unchanged: one *Save* that is a dropdown of *Save as new workspace*
-and *Save into workspace*, an administrator's plain *Save* keeping the change in Main where `716`
-allows it, a workspace that already changes the item refused, and nothing typed lost. The server side
-(`save-choices`, `Crombolo-Draft-In-Main`, `Crombolo-Saved-From-Main`) is built for pages and takes
-these items too. For kinds the server already lets administrators past the workflows in Main.
+Story `716`'s decisions hold here: one *Save* that is a dropdown of *Save as new workspace* and *Save
+into workspace*, a workspace that already changes the item refused, and nothing typed lost. The server
+side (`save-choices`, `Crombolo-Saved-From-Main`) is built for pages and is extended to these items.
+
+## Decided
+
+Maintainer, 2026-12-22: an administrator's plain *Save* (story `716`, decision 1) keeps a draft in
+Main and publishes nothing. Only a Library item has a draft. Saving media, a type, template or other
+file of *Types and code*, or a Settings value makes it live at once, so a plain *Save* there would
+publish without approval.
+
+| | Editors | Administrators |
+|---|---|---|
+| Library items | *Save as new workspace*, *Save into workspace* | The same, and a plain *Save* keeping the draft in Main, as a page's |
+| Media, *Types and code*, Settings | *Save as new workspace*, *Save into workspace* | The same, and *Save without approval*, which asks for a reason first (story `672`) |
+
+*Save without approval* goes through today's reason path: recorded in the audit log as `Without
+approval`, the approvers passed over told once. As today, it lets a make or a change through, not a
+move, sort or delete. The server refuses `Crombolo-Draft-In-Main` on anything with no draft.
 
 ## Design
 
@@ -31,7 +45,10 @@ differs from a page's.
 ## Acceptance criteria
 
 - [ ] A covered media item, Library item, and type, code or setting covered by kind show `716`'s *Save*
-      dropdown in Main, and an administrator's plain *Save* where `716` gives one.
+      dropdown in Main.
+- [ ] An administrator has a plain *Save* on a covered Library item, keeping its draft in Main, and
+      *Save without approval*, asking a reason, on media, *Types and code* and Settings; never a
+      plain *Save* there, and the server refuses one.
 - [ ] Each choice saves the change where it says and leaves the person there; a workspace that already
       changes the item is refused; nothing typed is lost.
 - [ ] Items no workflow covers, and any item in a workspace, keep the buttons they have.
