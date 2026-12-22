@@ -27,14 +27,14 @@ Decided (maintainer, 2026-12-22): the default never intercepts on the live site 
 own rule may; an operation intercepted on the live site is a warning in the log; a rule that would
 intercept there is warned of at a start.
 
-Open, to be asked before building:
+Taken 2026-12-22, each asked on its own:
 
-1. **What the rule is told** (the proposal's open decision 10): `preview` and the workspace's name
-   (proposed); or more, such as the workflow that covers the workspace or who posted.
-2. **A setting for the whole site** (open decision 5): none beyond the config's rule (proposed); or
-   one that intercepts every action's `site` and `cart` writes off the live site, wrapped or not.
-3. **`/health` and `crombolo status`** say that a rule intercepts on the live site (proposed); or
-   the log alone.
+1. **What the rule is told:** `preview`; `workspace`, its name; `workspaceKey`, its key, so a
+   rule outlasts a rename; and `workflows`, the aliases of the workflows that cover it. In Main
+   there is no workspace, no key and no workflows. Not who posted.
+2. **No switch for the whole site.** Only what a developer wraps is intercepted; the config's
+   rule changes where.
+3. **Reported in `crombolo status` and the log.** Not in `/health`, and not in the back office.
 
 ## Acceptance criteria
 
@@ -48,7 +48,10 @@ Open, to be asked before building:
       config's rule and each action's are asked what they would answer on the live site, and one
       that would intercept is a warning naming the action.
 - [ ] A rule given to a single operation is caught by the log's warning when it first intercepts.
-- [ ] Per decisions 1 to 3.
+- [ ] A rule is handed `preview`, `workspace`, `workspaceKey` and `workflows`, per decision 1, and
+      the check at a start asks it with none of the last three, as the live site would.
+- [ ] `crombolo status` names each action whose rule would intercept on the live site, with
+      `-o json`. `/health` says nothing of it.
 - [ ] Tests on SQLite and Postgres of each place a rule is given, of the order they win in, and of
       both warnings.
 - [ ] `docs/rendering.md`, `docs/writing-components.md`, `docs/operations.md` and the release notes.

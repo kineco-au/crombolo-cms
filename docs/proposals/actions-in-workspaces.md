@@ -215,7 +215,7 @@ workspace's site treats its pages' calls:
   returns its result and what was intercepted.
 
 ```ts
-const { result, intercepted } = await runIntercepted(account.register, form({ email: 'ada@example.test', name: 'Ada' }))
+const { result, intercepted } = await intercept(account.register, form({ email: 'ada@example.test', name: 'Ada' }))
 expect(intercepted.map((i) => i.does)).toEqual(['Register a member', 'Send an email'])
 ```
 
@@ -369,15 +369,15 @@ Accept it in two stages. The first is not released without the start of the seco
 
 ## Open decisions
 
-1. **The test helper's name and its command's.** The API's own names are decided, above.
+1. **The test helper's name and its command's:** settled with story `728`: `intercept(action,
+   form)` and `crombolo components intercept <action>`.
 2. **Where a write that is not intercepted lands:** the table above; or content too written to Main.
 3. **What `interceptable` covers:** every write through `site`, content included (proposed, so a test
    submission never merges); or everything but content. And the cart: kept for the preview's
    visitor with only the checkout intercepted (proposed), or all of it intercepted.
 4. **Who may post to a draft action:** a workspace's members and a preview link's holder; or only
    members, a link's holder refused where the action wraps nothing.
-5. **A site-wide setting:** none (proposed); or one in the config that intercepts every action's `site`
-   and `cart` writes everywhere but the live site, off unless set.
+5. **A site-wide setting:** none, settled with story `727`.
 6. **Who may merge an action change:** anyone who may merge the workspace, as its templates; or
    only someone with the Code permission.
 7. **A copy or an overlay:** settled with story `722`: an unchanged action follows Main's, as a
@@ -385,8 +385,8 @@ Accept it in two stages. The first is not released without the start of the seco
 8. **Screens and words:** the list of what was intercepted, the mark in the Actions tree, the errors; the
    greyed row, the read-only editor and "Actions are changed in Main." go. Needs a design board.
 9. **Stories `647`–`649`:** go ahead as accepted, for Main's actions; or wait for this.
-10. **What the rule is told:** `preview` and the workspace's name (proposed), or more, such as the
-    workflow that covers the workspace or who posted.
+10. **What the rule is told:** settled with story `727`: `preview`, the workspace's name and key,
+    and the workflows that cover it.
 
 ## Stories
 

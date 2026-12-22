@@ -19,18 +19,19 @@ each operation wrapped in it, found through the action's imports as "Actions it 
 
 ## Decisions
 
-Open, to be asked before building:
+Taken 2026-12-22:
 
-1. **The helper's and the command's names** (the proposal's open decision 1): `runIntercepted` and
-   `crombolo components try <action> field=value` (proposed).
-2. **The words:** the column "Intercepted off the live site", "Nothing" where an action wraps
-   nothing, and "Default" or "Its own" for its rule (proposed, as drawn).
+1. **The names:** the test helper is `intercept(action, form)`, and the command
+   `crombolo components intercept <action> field=value`.
+2. **The words:** the column "Intercepted"; "Nothing" where an action wraps nothing; "Default" or
+   "Its own" for its rule.
 
 ## Design
 
-"Every action, with what is intercepted", "An action module says what is intercepted" and "On the
-command line and in the log", on the board "Story 645: server actions in the back office". To be
-approved before building.
+Approved 2026-12-22, with the column's heading shortened to "Intercepted": "Every action, with what
+is intercepted", "An action module says what is intercepted" (the tree's mark included) and "On
+the command line and in the log", on the board "Story 645: server actions in the back office"
+(https://claude.ai/artifact/RpLqH6Hy5e7nebncCjUi3Q).
 
 ## Acceptance criteria
 
@@ -40,8 +41,9 @@ approved before building.
       that has something intercepted.
 - [ ] An operation whose description is not a plain string is shown as an operation, unnamed.
 - [ ] `crombolo components list --actions` prints the same columns, and takes `--json`.
-- [ ] A test helper runs an action as anywhere but the live site would, and returns its result and
-      what was intercepted.
-- [ ] A command runs an action that way and prints what was intercepted. Nothing is stored or sent.
+- [ ] `intercept(action, form)` runs an action as anywhere but the live site would, and returns
+      its result and what was intercepted.
+- [ ] `crombolo components intercept <action> field=value` runs an action that way and prints
+      what was intercepted, with `-o json`. Nothing is stored or sent, a scratch store included.
 - [ ] Unit tests of what is read from an action's code, and a browser test of the list and a module.
 - [ ] `docs/writing-components.md`, `docs/rendering.md`, `docs/testing.md` and the release notes.
