@@ -163,9 +163,9 @@ export const apply = interceptable(
 - **A form's action is the one written for its type** (story `742`), wherever the form is drawn. A
   page may name another, `action={…}`, which may be one with no type, shared by several forms. A type with none gets a default one that only accepts.
 - **What looks like spam never reaches the action,** and is stored with its mark for review.
-- **What the three handlers did is code:** sending an e-mail, posting to an address and making a
-  page are calls an action makes, each wrapped so it is intercepted off the live site. Work that
-  must be retried is a job (`site().jobs.enqueue`).
+- **What the three handlers did is code** (story `746`): `site().email.send` and `site().http.post`,
+  sent in the background once the action succeeds, tried again when a service is down and held back
+  off the live site with nothing to wrap; and `site().content.create`, which is there already.
 
 ### An entry from any action, in one call
 

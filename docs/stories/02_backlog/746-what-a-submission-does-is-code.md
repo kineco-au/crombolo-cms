@@ -14,39 +14,63 @@ From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
 2026-12-23: a form is a type, a template and an action.
 
-The three handlers (`sendEmail`, `sendToUrl`, `saveAsContent`, [`forms.md`](../../forms.md),
-"Handlers") become calls an action makes, each already wrapped so that it is intercepted off the
-live site and listed on the card. An e-mail keeps its TSX template and its plain list of captions
-and answers when it has none; sensitive answers are left out unless asked for, as today. Making a
-page from an entry needs no map where the form's type and the page's share property aliases. Work
-that must survive a failure is a job (`site().jobs.enqueue`), where a handler was retried by the
-queue.
-
-To be checked in the code: what an action already has for sending e-mail (story `733` shows an
-intercepted e-mail as it would look).
+Three handlers do this for a form today (`sendEmail`, `sendToUrl`, `saveAsContent`,
+[`forms.md`](../../forms.md), "Handlers"). An action has no way to send an e-mail through Crombolo:
+its developer brings a mail library, though the site has a provider set up for resets and
+invitations ([`configuration.md`](../../configuration.md), "E-mail"). Making a page is there already,
+`site().content.create`, intercepted in a wrapped action.
 
 ## Decisions
 
-Open, each to be asked on its own when this story is planned:
+Taken 2026-12-22, the first two asked on their own:
 
-1. **The calls' names and where they hang:** on the entry (`entry.email({ to })`,
-   `entry.sendTo(url)`, `entry.saveAs(pageType, { parent })`) (proposed); or on `site()`.
-2. **Retries:** each call queues a job and returns (proposed), as a handler was queued; or runs
-   in the request and the developer queues what must be retried.
-3. **Where a form may send:** today's rules for addresses (`forms.md`, "Where a form may send")
-   kept for these calls (proposed).
-4. **Secrets** a handler's settings held (the handler secrets table): the site's own
-   configuration, read by the action (proposed).
+1. **On `site()`, for any action, route, job or event handler:**
+
+   ```ts
+   await site().email.send({ to, subject, entry })                          // the plain list
+   await site().email.send({ to, subject, template: 'emails/receipt', props: { order } })
+   await site().http.post('https://crm.example/leads', entry.values)
+   ```
+
+   `site().email.send` takes what the handler took (`cc`, `bcc`, `replyTo`, `from`, `body`), goes
+   through the site's provider, and answers a refusal saying so where none is set up.
+   `site().http.post` tells a service something; asking one something stays `fetch`.
+2. **Sent in the background,** and tried again as a form's handlers are: five times, 1, 5, 15 and 60
+   minutes apart, a 4xx not tried again. Nothing leaves until the action or route has answered
+   without refusing or throwing, or the job has finished, so a refused form sends nothing and a job
+   that is tried again sends once. A final failure is in Background jobs.
+
+Settled from the code, told to the maintainer:
+
+3. **Both are held back off the live site** with nothing to wrap, as storing an entry is (story
+   `742`), under the site's `interceptIn`: listed on the card, the e-mail seen as it would look
+   (story `733`).
+4. **An e-mail's template and its plain list** are as today, a template given `props` where there is
+   no entry. A sensitive answer is left out unless `includeSensitive: true`, a password always.
+5. **An entry given to `site().http.post`** is sent as `sendToUrl` sends one now: the form, the
+   entry's id, when it was sent and its answers, sensitive ones left out unless asked for.
+6. **Tokens** are the action's to read from the environment. The handlers' secret headers, and the
+   rule on private addresses for an address typed in the designer, go with the handlers (story
+   `752`), an address in code being able to reach anything already.
+7. **A page from an entry** is `site().content.create`, with no map where the property aliases are
+   the same.
 
 ## Acceptance criteria
 
-- [ ] Each call from a form's action does what its handler did: an e-mail with a template and
-      without, uploads attached when asked; a post to an address with the same body; a page of a
-      type under a parent, published when asked.
-- [ ] Off the live site each is intercepted and listed, the e-mail seen as it would look (story
-      `733`), and a page made goes to the visit's temporary records.
-- [ ] A failure is retried as decided, and shown where failed jobs are.
-- [ ] A sensitive answer is left out of an e-mail unless asked for.
-- [ ] A test of each call on the live site and intercepted.
-- [ ] `docs/forms.md`, `docs/rendering.md` and the release notes.
+- [ ] `site().email.send` sends through the site's provider from an action, a route, a job and an
+      event handler: with a template, with a body, and with an entry's plain list, uploads attached
+      when asked. With no provider it answers a refusal that says what to set.
+- [ ] `site().http.post` sends JSON, or an entry in today's shape, with the headers given.
+- [ ] Neither sends when the action refuses, throws or runs out of time; a job that fails after the
+      call and is tried again sends once; a test of each.
+- [ ] A failure is tried again as decided, a 4xx is not, and the last one is in Background jobs, where
+      it can be run again.
+- [ ] Off the live site each is listed and not sent, from a wrapped action and an unwrapped one, the
+      e-mail seen as it would look; with an `interceptIn` that performs in a workspace each is sent.
+- [ ] A sensitive answer is in no e-mail and no post unless asked for, and a password never is.
+- [ ] A page made from an entry with `site().content.create`, published when asked; a worked example
+      in the docs.
+- [ ] `crombolo components intercept` lists each with what it would send.
+- [ ] A page's render that calls either is refused, as for any write.
+- [ ] `docs/forms.md`, `docs/rendering.md`, `docs/configuration.md` and the release notes.
 - [ ] Tests on SQLite and Postgres.
