@@ -142,7 +142,7 @@ export default function Order({ model, order }: PageProps) {
 
 const ORDER_FILE = 'components/content-types/commerceCart/temporaryOrder.tsx'
 
-async function site(options: { template?: boolean } = {}) {
+async function site(options: { template?: boolean; order?: string } = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'temporary-orders-'))
   dirs.push(root)
@@ -156,6 +156,7 @@ async function site(options: { template?: boolean } = {}) {
     'components/shared/Till.tsx': TILL,
     'components/actions/shop.ts': SHOP('main'),
     ...(options.template ? { [ORDER_FILE]: TEMPLATE('The site') } : {}),
+    ...(options.order ? { [ORDER_FILE]: options.order } : {}),
     'package.json': '{ "name": "site", "type": "module" }\n',
   })
   const carts = new Map<string, SampleCart>()
@@ -515,6 +516,16 @@ describe(`checking out off the live site (${dialectUnderTest})`, () => {
       s.soldOut.clear()
     }
   }, 120_000)
+
+  test("falls back to Crombolo's plain page where the site's template fails", async () => {
+    const s = await site({ order: "export default () => { throw new Error('unfinished') }\n" })
+    const tester = await onSite(s, await s.opened('Spring'))
+    const { cart } = await tester.act('fill')
+    const { location } = await tester.follow(cart.checkoutUrl)
+    const shown = await tester.fetch(location)
+    expect(shown.status).toBe(200)
+    expect(await shown.text()).toContain(NOT_PAID)
+  }, 60_000)
 
   test('is refused for an item sold out since it was added, naming it, and no order is made', async () => {
     const s = await site()
