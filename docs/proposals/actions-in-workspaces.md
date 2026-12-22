@@ -27,11 +27,12 @@ This replaces the proposal of 2026-12-21, which ran every action in a sandbox.
   default, the table below, which a developer can replace.
 - **The default never intercepts on the live site; a developer's own rule may.** It is asked everywhere,
   the live site included, and an operation intercepted on the live site is a warning in the log.
-- **The names:** `operation`, `interceptable`, `whenIntercepted`, `interceptIn`, `shows`, and
-  `preview` and `workspace` in an action's context. Each has to be true on the live site as off
-  it. "Perform" and "simulated" each described one of the two; "effect" would be taken for
-  React's; "held" suggests a release later, which never comes; and "in preview" already means an
-  editor looking at a draft, in Main as in a workspace.
+- **The names:** `interceptable`, `whenIntercepted`, `interceptIn`, `shows`, and `preview` and
+  `workspace` in an action's context. One function wraps a single operation or a whole action. Each
+  name has to be true on the live site as off it. "Perform", "simulated" and "intercepted" each
+  described one of the two; "operation" would collide with a developer's own variable; "effect"
+  would be taken for React's; "held" suggests a release later, which never comes; and "in preview"
+  already means an editor looking at a draft, in Main as in a workspace.
 
 ## The problem
 
@@ -80,12 +81,11 @@ real data, send its emails and take its payments".
 - A workspace that is stopped, over its memory, or failing answers the post with an error naming
   the workspace. It never falls back to Main's action.
 
-**A developer marks what should happen only on the live site.** Two functions and two values, all
-new to an action:
+**A developer marks what should happen only on the live site.** One function, used two ways, and
+two values, all new to an action:
 
 ```ts
-import { operation } from '@crombolo/crombolo/server'
-import { interceptable, type ActionContext } from '@crombolo/crombolo/routes'
+import { interceptable } from '@crombolo/crombolo/server'
 ```
 
 Where a form was posted from is two facts, and a wrapped operation is performed in one place of
@@ -98,7 +98,7 @@ the four:
 | A workspace's site | `false` | its name | intercepted |
 | A workspace's preview | `true` | its name | intercepted |
 
-- **`operation(does, run, options?)`** wraps one operation of the developer's own: a call to a payment
+- **`interceptable(does, run, options?)`** wraps one operation of the developer's own: a call to a payment
   or mail service, a write to another database.
   - On the live site it calls `run` and returns what it returns.
   - Anywhere else it does not call `run`. It lists `does`, with `options.shows`, and returns
@@ -107,7 +107,7 @@ the four:
     always has one.
   - It reads where it is from the request, as `site()` does, so it works in a helper as in an
     action. A helper wrapped once makes every action that calls it safe.
-- **`interceptable(action)`** wraps an action whose calls to Crombolo's own services should be
+- **`interceptable(action)`**, the same function given an action, wraps one whose calls to Crombolo's own services should be
   intercepted.
   - On the live site the action is unchanged.
   - Anywhere else the `site` and `cart` it is handed list each write and perform none, answering
@@ -126,7 +126,7 @@ give another, for one operation, one action or the whole site:
 const interceptIn = ({ preview, workspace }: Place) => preview || workspace !== undefined
 
 // one operation: a workspace named UAT sends its email for real
-operation('Send an email', () => transport.sendMail({ to, subject, html }), {
+interceptable('Send an email', () => transport.sendMail({ to, subject, html }), {
   whenIntercepted: () => ({ messageId: 'intercepted' }),
   interceptIn: ({ preview, workspace }) => preview || (workspace !== undefined && workspace !== 'UAT'),
 })
@@ -149,7 +149,7 @@ actions: { interceptIn: uatIsReal }
 - **And it is checked before a post ever arrives.** At a start, at each new generation of the
   views, and in `crombolo components check`, the config's rule and each action's are asked what
   they would answer on the live site, and one that would intercept is a warning naming the action. A
-  rule given to a single `operation` cannot be found without running the action, so that one is
+  rule given to a single operation cannot be found without running the action, so that one is
   caught only by the warning when it first intercepts. A rule is asked once there, so one that changes
   its answer with the time or a setting is caught only for the answer it gave.
 - A rule in an action is draft code like the rest, so a workspace can change it for itself. The
@@ -159,10 +159,10 @@ actions: { interceptIn: uatIsReal }
 
 ```ts
 // components/lib/mail.ts — wrapped once, safe wherever it is called from
-import { operation } from '@crombolo/crombolo/server'
+import { interceptable } from '@crombolo/crombolo/server'
 
 export function sendMail(to: string, subject: string, html: string) {
-  return operation('Send an email', () => transport.sendMail({ to, subject, html }), {
+  return interceptable('Send an email', () => transport.sendMail({ to, subject, html }), {
     shows: { to, subject },
     whenIntercepted: () => ({ messageId: 'intercepted' }),
   })
@@ -171,7 +171,8 @@ export function sendMail(to: string, subject: string, html: string) {
 
 ```ts
 // components/actions/account.ts
-import { Outcome, ok, interceptable, type ActionContext } from '@crombolo/crombolo/routes'
+import { Outcome, ok, type ActionContext } from '@crombolo/crombolo/routes'
+import { interceptable } from '@crombolo/crombolo/server'
 import { sendMail } from '../lib/mail.ts'
 
 export const register = interceptable(async (formData: FormData, { site }: ActionContext) => {
@@ -206,8 +207,8 @@ workspace's site treats its pages' calls:
 - After a post where something was intercepted, the page lists it: each `does`, with what it `shows`.
   That is on a workspace's site, in its preview and in Main's preview. Whoever made the post sees it, and
   nobody else. It is not stored.
-- The Actions tree marks an action that is wrapped in `interceptable`, and a module that calls
-  `operation`, so a reviewer can see which actions have what they do intercepted and which run it.
+- The Actions tree marks an action that is wrapped in `interceptable`, and a module that
+  wraps an operation in it, so a reviewer can see which actions have what they do intercepted and which run it.
 - A test reads the same list: a helper runs an action as anywhere but the live site would and
   returns its result and what was intercepted.
 
@@ -241,7 +242,7 @@ expect(intercepted.map((i) => i.does)).toEqual(['Register a member', 'Send an em
    A link's holder can set off a draft action that wraps nothing (open decision 4).
 3. **Half covered.** `interceptable` covers `site` and `cart`; a `fetch` beside them runs. Nothing can
    know what a developer forgot. `crombolo components check` can warn of what it recognises, a
-   `fetch` that sends or a mail or payment package, outside an `operation` in a module that wraps
+   `fetch` that sends or a mail or payment package, outside `interceptable` in a module that wraps
    other things.
 4. **A stand-in can be wrong.** `whenIntercepted` is the developer's guess at what the service answers. A
    post with its operations intercepted shows the path where everything succeeds, never a declined card
@@ -280,6 +281,32 @@ expect(intercepted.map((i) => i.does)).toEqual(['Register a member', 'Send an em
 17. **Old code stays loaded.** A changed action's earlier code stays in memory until its process
     exits, in a workspace as in Main. Stories `647`–`649` were to fix that for Main, and the sandbox
     would have replaced them; they are a decision of their own again (open decision 9).
+
+## Not yet covered
+
+Raised 2026-12-22 and not decided. Each needs an answer before stage two is a story.
+
+1. **Code that is not an action.** A route handler, middleware, a content event, a staff screen's
+   own code and a template can all do what an action does. `interceptable` round an operation
+   works wherever there is a request; none of them has an equal of `interceptable(action)`.
+2. **A job.** It runs later, with no request, so it has no `preview` and no `workspace` of its own.
+   Whether it takes them from the post that queued it is not said.
+3. **The built-in forms.** A form made in the back office is posted to Crombolo, not to an action.
+   From a workspace's site or a preview it stores a real entry and runs its real workflow, email
+   and webhook included, as today.
+4. **The site's own tables.** Actions, named queries and jobs write them through `db`, and a
+   workspace has no copy of them. A query cannot be answered in its shape without running it, so
+   `interceptable(action)` cannot cover them as it covers `site` and `cart`.
+5. **Signing a member in or out, and cookies.** Neither is a write to the site's data. An
+   intercepted registration followed by a sign-in has no member to sign in.
+6. **Email Crombolo itself sends,** such as a member's password reset: listed as its own line
+   ("Send a password reset email"), or only as the call that caused it.
+7. **A journey of several posts.** Nothing an intercepted post did is kept, so the next step of a
+   registration, a checkout or a reset finds nothing to go on.
+8. **Reads that cost or count.** A paid service asked a question, a search that is logged, a page
+   view counted. None is a write, and none is intercepted.
+9. **Files.** An upload through `site` is covered as any write; one a developer stores themselves
+   needs wrapping, and the file it was given is gone when the post is answered.
 
 ## Alternatives considered
 
@@ -335,7 +362,7 @@ Accept it in two stages, each useful alone:
 
 1. **Changed and merged in a workspace,** a post to a changed action refused in the preview: "This
    runs once the workspace is merged."
-2. **Run in the preview,** with `operation`, `interceptable`, the list of what was intercepted and the
+2. **Run in the preview,** with `interceptable`, the list of what was intercepted and the
    mark in the Actions tree.
 
 ## Open decisions
@@ -379,13 +406,13 @@ Stage two, run in the preview:
 8. The signed field in every form and island call a workspace or a preview draws, saying where it
    was drawn, and the refusal of a post that names another workspace. No fallback: the errors for
    a workspace stopped, over memory or failing.
-9. `operation`: the request's place read as `site()` reads it, the types that require `whenIntercepted`,
+9. `interceptable` round one operation: the request's place read as `site()` reads it, the types that require `whenIntercepted`,
    `preview` and `workspace` in an action's context, and its behaviour in a job and in a template.
    The rule `interceptIn`, the three places it can be replaced, the warning when one intercepts on
    the
    live site, and the check of the config's and each action's rule at a start, at each
    generation and in `crombolo components check`.
-10. `interceptable`: `site` and `cart` that list each write and answer in its shape, with the reads
+10. `interceptable` round an action: `site` and `cart` that list each write and answer in its shape, with the reads
     that find an intercepted write for the length of the post.
 11. The list of what was intercepted, on a workspace's site and in every preview, the mark in the Actions
     tree, and what `crombolo components check` warns of.
