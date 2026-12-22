@@ -526,6 +526,26 @@ describe(`the live site's received-files routes (${dialectUnderTest}, story 548)
     })
     expect(entry?.detail).toStartWith('Administrator on Staging added cv.txt to their Media')
   }, 60_000)
+
+  test('the audit does not name a sensitive field’s file (story 758)', async () => {
+    const s = await site({ remote: REMOTE })
+    const passport = await s.placed('passport-jo.txt', 'secret')
+    const sent = await s.entry(CONTACT_KEY, [{ fieldAlias: 'passport', values: [passport] }])
+    const id = entryFileId(sent.id, 0)
+    expect((await s.remote(s.h, `received/files/${id}/file?for=library&site=Staging`)).status).toBe(
+      200,
+    )
+    const { items } = await new AuditLog(s.h.server.db).query(
+      { action: 'Received file added to Media' },
+      { skip: 0, take: 10 },
+    )
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ entityKey: sent.id, entityName: 'Contact us' })
+    expect(items[0]?.detail).toStartWith(
+      'Administrator on Staging added a sensitive file to their Media',
+    )
+    expect(JSON.stringify(items)).not.toContain('passport-jo')
+  }, 60_000)
 })
 
 /** The live site and its working copy, the copy calling it through a front it can age. */

@@ -455,6 +455,8 @@ export function createReceivedRoutes(options: ReceivedRouteOptions) {
       principal.name
     const site = url.searchParams.get('site')?.trim().slice(0, 100) || 'another site'
     const entry = found.kind === 'entry' ? found.file : undefined
+    // The audit log is read without See sensitive answers, and a file's name is one of them.
+    const withheld = entry?.sensitive === true
     await recordAudit(db, {
       category: entry ? 'content' : 'media',
       action: 'Received file added to Media',
@@ -463,8 +465,8 @@ export function createReceivedRoutes(options: ReceivedRouteOptions) {
       userName: principal.name,
       entityType: entry ? 'FormEntry' : 'Media',
       entityKey: entry ? entry.entry.id : (found.file as MediaFile).key,
-      entityName: name,
-      detail: `${person} on ${site} added ${name} to their Media`,
+      entityName: withheld ? entry.form.name : name,
+      detail: `${person} on ${site} added ${withheld ? 'a sensitive file' : name} to their Media`,
     })
   }
 
