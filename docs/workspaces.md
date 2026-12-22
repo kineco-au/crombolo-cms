@@ -534,13 +534,51 @@ written there from any workspace. [`changes.md`](changes.md#settings-in-a-change
   no webhook, runs no schedule and changes nothing in Main's search (story 375). A
   schedule set there is kept with what Main had then, and goes into Main with the
   merge (story 414, [`changes.md`](changes.md)).
-- **The preview link** (`368`) takes a workspace: `{ document, workspace }` answers the
-  handoff to that page on the workspace's site.
+- **The preview link** (`368`) takes a workspace: `{ document, workspace }` answers a link
+  to the workspace's draft of the page, on the site's own address
+  ([Previews in a workspace](#previews-in-a-workspace-story-721)). It no longer opens the page
+  on the workspace's site (story 721): `open` and the workspace's links do that.
 - **The site's own code runs as on the site:** routes and server actions on a workspace's
   host write to Main, a form's entry included.
 - **An extension's public routes** (story 459) read the workspace's content there: what
   they read through `api` is the workspace's. A visitor's write to one answers 409, "This
   is a workspace's preview", so a preview never writes the extension's tables.
+
+## Previews in a workspace (story 721)
+
+A preview asked for in a workspace shows the workspace's draft, as one asked for in Main shows
+Main's. The workspace's site (above) keeps showing what would go live at the merge.
+
+- **Drafts throughout.** Each page reached from the preview, by its key or its address, is the
+  workspace's draft of it; a page the workspace has not changed is Main's draft, and a page made
+  in it is there by its key. Addresses resolve against the workspace's published pages. It
+  renders with the workspace's templates, views, stylesheets and scripts, in the workspace's
+  process where it changed a view (story 378), with the site's services (717, 719), and stops
+  with the other previews while the site is short of memory (699): "Previews are off for now".
+- **How the workspace is known.** The back office asks for a page's preview address
+  (`GET …/document/{id}/preview-url`) with the tab's `Crombolo-Workspace` header, which 716's
+  *Save and preview* into a new or chosen workspace sends too. Asked in a workspace, the answer
+  sets `crombolo_preview_workspace` beside `UMB_PREVIEW`: httpOnly, `SameSite=Lax`, for the
+  browser's session and at most 12 hours, signed with a key derived from the preview key for
+  this alone (`preview-workspace.ts`), naming the person and the workspace. Asked in Main, the
+  answer clears it, and leaving preview (`DELETE …/preview`) clears both. The site honours it
+  only with `UMB_PREVIEW` and that same person signed in, their security stamp unchanged.
+  It is one per browser, as Umbraco's preview is: the preview last asked for decides.
+- **Who may preview:** whoever may open the workspace in the back office: its members and its
+  approvers (story 666), and an administrator (401), who asks by naming it in a preview link.
+  The preview address is refused with 404, "There is no such workspace.", to anyone else, and
+  each request checks again: someone taken out of the workspace, and anyone once it is merged or
+  discarded, is answered as a page that is gone (404), never with Main's draft.
+- **The preview link** (story 368) made with `{ document, workspace }` names the workspace in
+  its token and its cookie: the page's draft as the workspace has it, at the page's address in
+  the workspace (or `/<key>`), and every other page as the workspace's site has it. It is asked
+  for by the same people, `404` "There is no such workspace" otherwise, and audited as *A
+  preview link, in the workspace "<name>"*.
+- **Code:** `findPreviewPlace` and `inWorkspaceOf` in `server.ts` run the request in the
+  workspace's scope with `drafts` set (`workspace-site-scope.ts`), and `renderPreview` and
+  `draftModel` read the draft through `loadDraftNode` with the workspace. Without `drafts`, a
+  workspace's scope renders no draft at all.
+- **No command:** a preview is looked at in a browser, and the preview link has none.
 
 ## Putting one change back (story 677)
 
@@ -1382,6 +1420,9 @@ transaction that does it, so a host follows workspaces without polling the list.
 - A workspace's own version older than an *Update from Main* (story 679) is read over the
   workspace's current base, so what it rolls back to carries Main's changes the update took in.
 - Site search on a workspace's site reads Main's index.
+- A preview window already open for the page is brought forward by Umbraco's client rather than
+  asked for again (story 721), so it keeps the workspace, or Main, it was opened for until it is
+  closed. Preview in the site's app (story 053) reads Main's drafts.
 
 ## From the command line (story 386)
 

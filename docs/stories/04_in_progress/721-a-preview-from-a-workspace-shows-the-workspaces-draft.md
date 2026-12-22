@@ -42,11 +42,50 @@ Taken as defaults, not asked:
 
 ## Acceptance criteria
 
-- [ ] A preview opened in a workspace shows that workspace's draft of each page reached from it,
+- [x] A preview opened in a workspace shows that workspace's draft of each page reached from it,
       its changed templates and views included.
-- [ ] `716`'s *Save and preview* into a new or chosen workspace opens that workspace's draft.
-- [ ] A preview in Main is unchanged.
-- [ ] Someone who may not see the workspace gets no preview of it.
-- [ ] A preview link made in a workspace shows the workspace's draft.
+- [x] `716`'s *Save and preview* into a new or chosen workspace opens that workspace's draft.
+- [x] A preview in Main is unchanged.
+- [x] Someone who may not see the workspace gets no preview of it.
+- [x] A preview link made in a workspace shows the workspace's draft.
 - [ ] Tests on both databases, and a browser test of the preview from a workspace, run in CI.
-- [ ] `docs/workspaces.md` ("The preview link" included) and the release notes.
+- [x] `docs/workspaces.md` ("The preview link" included) and the release notes.
+
+## Implementation
+
+Described in [`docs/workspaces.md`](../../workspaces.md#previews-in-a-workspace-story-721).
+
+- **How the preview knows its workspace.** The back office's preview window frames `/<key>` on the
+  site, which carries no header, so the workspace travels as a cookie. `GetDocumentByIdPreviewUrl`
+  joined `WORKSPACE_OPERATIONS`: asked with the tab's `Crombolo-Workspace` header (716's *Save and
+  preview* into a workspace sends it too), it is answered in the workspace, members and approvers
+  only, and `PreviewPort.enter(principal)` sets `crombolo_preview_workspace` beside `UMB_PREVIEW`
+  (`preview-workspace.ts`: signed with a key derived for it, naming the person, their stamp and the
+  workspace; session cookie, honoured 12 hours). Asked in Main it is cleared, and `DELETE preview`
+  clears both. The vendored client is unchanged.
+- **Rendering.** `findPreviewPlace` (`server.ts`) reads that cookie, or a preview link's, once per
+  request; `inWorkspaceSite` then runs the request through `inWorkspaceOf`, the workspace's site
+  scope with `drafts: true` (`workspace-site-scope.ts`), so addresses resolve, stylesheets and
+  scripts are served and pages render as the workspace has them, in its process where it changed
+  a view. `renderPreview` and `draftModel` load the draft with the workspace; `loadDraftNode` now
+  sees a page made in the workspace (`repo.sees`), which the process's draft render needed too.
+  Read rights on a page made in a workspace come from its own chain (`workspaceDocumentChain` in
+  `access.ts`). A workspace's site without `drafts` renders no draft: it shows what would go live,
+  where before an editor with the preview cookie on it got Main's draft. A File's preview follows
+  the same rules.
+- **Refusals.** A workspace merged, discarded or no longer the person's answers the preview as a
+  page that is gone (404), never Main's draft. Who may: members, approvers (`looksRound`) and an
+  administrator; through the back office's preview address only members and approvers, since the
+  Management API's workspace scope admits no one else, so an administrator not in it asks by a
+  preview link naming the workspace.
+- **The preview link** with `workspace` signs it into the token and cookie and links to the
+  workspace's address of the page on the site's own origin; audited *A preview link, in the
+  workspace "<name>"*. It no longer hands off to the workspace's site.
+- **Not covered:** a preview window already open for the page is focused by Umbraco's client, not
+  asked again, so it keeps the side it was opened for until closed (known gap in
+  `workspaces.md`); Preview in the site's app (053) reads Main's drafts.
+- **Tests.** `tests/workspace-preview.test.ts` (both dialects), the preview-link case in
+  `tests/workspace-sites.test.ts` changed to decision 2, `tests/keys-per-workspace.test.ts` counts
+  the new query by key; `tests/browser/workspace-preview.browser.ts` (a changed template in the
+  workspace, then Main) and two journeys in `tests/browser/covered-save.browser.ts` (716's *Save
+  and preview* into a new and a chosen workspace). No migration, no new command.

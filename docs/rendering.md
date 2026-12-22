@@ -1693,6 +1693,9 @@ that document: the Content section, a start node above it, and Read on it
 preview to reload over `/umbraco/PreviewHub` (`refreshed`).
 `DELETE /umbraco/management/api/v1/preview` ends it.
 
+Asked for in a workspace, the preview shows the workspace's draft, with its templates
+and views (story 721, [`workspaces.md`](workspaces.md#previews-in-a-workspace-story-721)).
+
 A page whose code redirects shows the editor a notice naming the status and
 the target instead, so the preview frame stays where it is (story 206).
 
@@ -1723,6 +1726,9 @@ back-office sign-in, for a tool with a browser of its own:
 - **The cookie** renders that page's draft as the person, with their read rights
   checked again on every request, and published content everywhere else.
   Locking them out, disabling them or changing their password ends it.
+- **In a workspace:** `{ document, workspace }` makes a link to the workspace's draft, its
+  published pages elsewhere (story 721,
+  [`workspaces.md`](workspaces.md#previews-in-a-workspace-story-721)).
 
 A headless site previews in its app instead: with an app preview address set,
 the Preview button opens the app with a preview token, and the Delivery API

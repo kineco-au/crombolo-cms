@@ -104,8 +104,8 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
   'packages/schema/src/check.ts': { count: 2, why: 'types' },
   'packages/schema/src/sync.ts': { count: 1, why: 'types' },
   'packages/server/src/access.ts': {
-    count: 2,
-    why: "Main's object types (byKeys); Main's first (descendants)",
+    count: 3,
+    why: "Main's object types (byKeys); Main's first (descendants); the workspace's own (workspaceDocumentChain)",
   },
   'packages/server/src/adapters/search-index.ts': { count: 1, why: "Main's first" },
   'packages/server/src/adapters/blueprints.ts': { count: 1, why: 'a content type' },

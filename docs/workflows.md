@@ -303,9 +303,9 @@ workspace, so the dialog above no longer follows a button that promised somethin
   and how many changes it holds, and is not offered where there is none; choosing one already
   changing the page says *<workspace> already changes this page.*, with *Open it there* (the
   page in that workspace, in a new tab), and saves nothing. *Save and preview* then opens the
-  preview, as Umbraco's does; the preview shows the page's draft in Main for now, as any preview
-  made in a workspace does, since a draft is previewed only from Main. A save that is cancelled, refused or fails leaves the page as typed in
-  Main, and a new workspace it opened is discarded.
+  preview, as Umbraco's does, of the workspace's draft (story 721,
+  [workspaces](workspaces.md#previews-in-a-workspace-story-721)). A save that is cancelled,
+  refused or fails leaves the page as typed in Main, and a new workspace it opened is discarded.
 - **An administrator** keeps a plain click: *Save* keeps the draft in Main, with no dialog and no
   reason, and publishes nothing; *Save and preview* saves it so and previews it. This alone
   changes the gate's rule: the save carries `Crombolo-Draft-In-Main: true`, and the document

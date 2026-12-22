@@ -6,6 +6,16 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A preview from a workspace shows the workspace's draft (721).** *Save and preview*, and every
+  preview opened in a workspace, shows the workspace's draft of each page reached from it, with
+  its templates, views and stylesheets; a page it has not changed shows Main's draft. 716's *Save
+  and preview* into a new or chosen workspace opens that workspace's draft. A preview in Main is
+  unchanged. Only those who may open the workspace see its preview, and once it is merged or
+  discarded the preview answers as a page that is gone. A preview link asked for with a
+  `workspace` now shows the workspace's draft on the site's own address instead of opening the
+  page on the workspace's site. The workspace's site still shows what would go live. A new
+  cookie, `crombolo_preview_workspace`, sits beside `UMB_PREVIEW`. No migration, no new command.
+
 - **A covered page says on its buttons that it saves to a workspace (716).** On a page a workflow
   covers, open in Main, *Save* and *Save and preview* each hold **Save as new workspace** and
   **Save into workspace**, so the *New workspace* dialog no longer follows a button that promised
