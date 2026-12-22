@@ -1,10 +1,14 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { workSite } from '../../support/work-site.ts'
-import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
-
-/** Story 645: the action modules a change holds, with their actions. */
-type ChangedActions = Array<{ path: string; change: string; actions: string[] }>
+import {
+  type ChangedActions,
+  onSite,
+  sayActions,
+  siteFlags,
+  whereField,
+  workspaceArg,
+} from '../../support/workspace-commands.ts'
 
 export default class WorkspaceDiff extends BaseCommand {
   static override summary =
@@ -55,7 +59,7 @@ export default class WorkspaceDiff extends BaseCommand {
         }>('GET', `workspaces/${chosen?.key}/diff?against=${flags.against}`)
         for (const p of diff.pages)
           for (const f of p.fields) this.say(`  page  ${p.name}  ${f.field.split('|')[0]}`)
-        this.#sayActions(diff.actions)
+        sayActions(this, diff.actions)
         for (const f of diff.files) this.say(`  file  ${f.path}`)
         return {
           against: flags.against,
@@ -82,7 +86,7 @@ export default class WorkspaceDiff extends BaseCommand {
           conflicts: Array<{ says: string }>
         }
         for (const p of body.pages ?? []) this.say(`  page  ${p.action.padEnd(7)} ${p.name}`)
-        this.#sayActions(body.actions)
+        sayActions(this, body.actions)
         for (const f of body.files ?? []) this.say(`  file  ${f.path}`)
         for (const c of body.conflicts ?? []) this.say(`  conflict  ${c.says}`)
         if ((body.conflicts ?? []).length > 0) this.outcome = 'conflicts_found'
@@ -97,10 +101,5 @@ export default class WorkspaceDiff extends BaseCommand {
         await there.close()
       }
     })
-  }
-
-  #sayActions(actions: ChangedActions | undefined) {
-    for (const a of actions ?? [])
-      this.say(`  action  ${a.change.padEnd(7)} ${a.path}  ${a.actions.join(', ')}`)
   }
 }

@@ -55,6 +55,15 @@ export function includingPrivate(site: WorkSite): WorkSite {
   }
 }
 
+/** Story 645: the action modules a change holds, with their actions. */
+export type ChangedActions = Array<{ path: string; change: string; actions: string[] }>
+
+/** Says each action module a change holds, before its other files (stories 645, 723). */
+export function sayActions(io: Io, actions: ChangedActions | undefined): void {
+  for (const a of actions ?? [])
+    io.say(`  action  ${a.change.padEnd(7)} ${a.path}  ${a.actions.join(', ')}`)
+}
+
 export interface Merged {
   merged: boolean
   blockers: string[]

@@ -1,11 +1,14 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { choiceFlag, choicesField } from '../../support/merge-choices.ts'
+import type { WorkSite } from '../../support/work-site.ts'
 import { workspaceNamed } from '../../support/work-site.ts'
 import {
+  type ChangedActions,
   mergeWithoutApproval,
   mergeWorkspaces,
   onSite,
+  sayActions,
   siteFlags,
   whereField,
 } from '../../support/workspace-commands.ts'
@@ -57,6 +60,8 @@ export default class WorkspaceMerge extends BaseCommand {
       { name: 'merged', type: 'boolean' },
       { name: 'blockers', type: 'array', items: { type: 'string' } },
       { name: 'changeId', type: 'string', nullable: true },
+      // Story 723: the action modules it merges, or would, with their actions' ids.
+      { name: 'actions', type: 'array', items: { type: 'object' } },
       choicesField,
     ],
     outcomes: ['conflicts_found', 'lossy_unaccepted'],
@@ -74,13 +79,14 @@ export default class WorkspaceMerge extends BaseCommand {
       if (!first) this.fail('usage', 'Merge one workspace at a time without approval.')
       return onSite(this, flags, first, async (site, chosen) => {
         const key = (chosen ?? (await workspaceNamed(site, first as string))).key
+        const actions = await this.#actions(site, [key])
         const { outcome, changedNothing, ...merged } = await mergeWithoutApproval(this, site, key, {
           ...flags,
           reason: flags.reason as string,
         })
         if (outcome) this.outcome = outcome
         if (changedNothing) this.changedNothing = true
-        return merged
+        return { ...merged, actions }
       })
     }
     return onSite(this, flags, first, async (site, chosen) => {
@@ -94,10 +100,26 @@ export default class WorkspaceMerge extends BaseCommand {
           ? [whole.key]
           : await Promise.all(names.map(async (n) => (await workspaceNamed(site, n)).key))
       if (!chosen && !whole) this.say(`  merging ${names.join(', ')} as one`)
+      const actions = await this.#actions(site, keys)
       const { outcome, changedNothing, ...merged } = await mergeWorkspaces(this, site, keys, flags)
       if (outcome) this.outcome = outcome
       if (changedNothing) this.changedNothing = true
-      return merged
+      return { ...merged, actions }
     })
+  }
+
+  /** Story 723: the action modules the workspaces change, said first, as the preview lists them. */
+  async #actions(site: WorkSite, keys: string[]): Promise<ChangedActions> {
+    const actions: ChangedActions = []
+    for (const key of keys)
+      actions.push(
+        ...((
+          await site
+            .json<{ actions?: ChangedActions }>('GET', `workspaces/${key}/diff`)
+            .catch(() => undefined)
+        )?.actions ?? []),
+      )
+    sayActions(this, actions)
+    return actions
   }
 }

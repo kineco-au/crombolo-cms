@@ -1,7 +1,14 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { workSite } from '../../support/work-site.ts'
-import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
+import {
+  type ChangedActions,
+  onSite,
+  sayActions,
+  siteFlags,
+  whereField,
+  workspaceArg,
+} from '../../support/workspace-commands.ts'
 
 export default class WorkspacePush extends BaseCommand {
   static override summary =
@@ -30,6 +37,8 @@ export default class WorkspacePush extends BaseCommand {
       whereField,
       { name: 'to', type: 'string' },
       { name: 'workspace', type: 'string', nullable: true },
+      // Story 723: the action modules it carries, with their actions' ids.
+      { name: 'actions', type: 'array', items: { type: 'object' } },
       { name: 'conflicts', type: 'array', items: { type: 'object' } },
     ],
     outcomes: ['conflicts_found'],
@@ -55,14 +64,21 @@ export default class WorkspacePush extends BaseCommand {
           ).json()) as {
             pages?: Array<{ name: string; action: string }>
             files?: Array<{ path: string; class: string }>
+            actions?: ChangedActions
             notes?: Array<{ says: string }>
           }
           for (const p of checked.pages ?? []) this.say(`  page  ${p.action.padEnd(7)} ${p.name}`)
+          sayActions(this, checked.actions)
           for (const f of checked.files ?? []) this.say(`  file  ${f.path} (${f.class})`)
           for (const n of checked.notes ?? []) this.say(`  note  ${n.says}`)
           this.say('  Nothing was sent: --yes sends it.')
           this.changedNothing = true
-          return { to: there.where(), workspace: null, conflicts: [] }
+          return {
+            to: there.where(),
+            workspace: null,
+            actions: checked.actions ?? [],
+            conflicts: [],
+          }
         }
         const staged = await there.call('PUT', 'changes?stage=true', bytes, {
           'content-type': 'application/gzip',
@@ -70,10 +86,12 @@ export default class WorkspacePush extends BaseCommand {
         })
         const body = (await staged.json()) as {
           workspace: string | null
+          actions?: ChangedActions
           conflicts: Array<{ says: string }>
           waiting?: Array<{ says: string }>
           notes?: Array<{ says: string }>
         }
+        sayActions(this, body.actions)
         for (const c of body.conflicts ?? []) this.say(`  conflict  ${c.says}`)
         for (const w of body.waiting ?? []) this.say(`  waiting  ${w.says}`)
         for (const n of body.notes ?? []) this.say(`  note  ${n.says}`)
@@ -81,7 +99,12 @@ export default class WorkspacePush extends BaseCommand {
         this.say(
           `  sent: a workspace there holds it${body.workspace ? ` (${body.workspace})` : ''}`,
         )
-        return { to: there.where(), workspace: body.workspace, conflicts: body.conflicts ?? [] }
+        return {
+          to: there.where(),
+          workspace: body.workspace,
+          actions: body.actions ?? [],
+          conflicts: body.conflicts ?? [],
+        }
       } finally {
         await there.close()
       }
