@@ -27869,6 +27869,15 @@
           "nullable": true
         },
         {
+          "name": "name",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "editable",
+          "type": "boolean"
+        },
+        {
           "name": "actions",
           "type": "array",
           "items": {
@@ -27916,6 +27925,11 @@
           "name": "--to-env",
           "type": "string",
           "description": "its environment"
+        },
+        {
+          "name": "--editable",
+          "type": "boolean",
+          "description": "land it open to work in there, rather than locked until someone opens it"
         },
         {
           "name": "--yes",
@@ -27993,6 +28007,60 @@
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found"]
+    },
+    {
+      "name": "workspace rename",
+      "description": "give a workspace a new name, as its owner does in the back office",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "was",
+          "type": "string"
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key, or main for what the site holds"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "its new name"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "refused", "not_found"]
     },
     {
       "name": "workspace render",

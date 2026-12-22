@@ -7778,7 +7778,7 @@ crombolo workspace pull [<workspace>] [--profile <profile>] [--env <env>] [--inc
 Send a workspace from here to a workspace on another site, where it is looked at and merged; it never merges. Each run acts again.
 
 ```
-crombolo workspace push <workspace> [--profile <profile>] [--env <env>] [--include-private] --to <to> [--to-env <to-env>] [--yes]
+crombolo workspace push <workspace> [--profile <profile>] [--env <env>] [--include-private] --to <to> [--to-env <to-env>] [--editable] [--yes]
 ```
 
 | Argument | Type | What it is |
@@ -7789,6 +7789,7 @@ crombolo workspace push <workspace> [--profile <profile>] [--env <env>] [--inclu
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--to` | string | The site it goes to, by its profile. Required. |
 | `--to-env` | string | Its environment. |
+| `--editable` | boolean | Land it open to work in there, rather than locked until someone opens it. |
 | `--yes` | boolean | Send it, rather than only saying what it holds. |
 
 **Output** (single, with `-o json`):
@@ -7796,6 +7797,8 @@ crombolo workspace push <workspace> [--profile <profile>] [--env <env>] [--inclu
 - `where` (string)
 - `to` (string)
 - `workspace` (string)
+- `name` (string)
+- `editable` (boolean)
 - `actions` (array of object)
 - `conflicts` (array of object)
 
@@ -7828,6 +7831,31 @@ crombolo workspace records <workspace> [--profile <profile>] [--env <env>] [--in
 - `cleared` (number)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`.
+
+### `crombolo workspace rename`
+
+Give a workspace a new name, as its owner does in the back office. Safe to run again: a second run changes nothing more.
+
+```
+crombolo workspace rename <workspace> <name> [--profile <profile>] [--env <env>] [--include-private]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `name` | string | Its new name. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `key` (string)
+- `name` (string)
+- `was` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `not_found`.
 
 ### `crombolo workspace render`
 
