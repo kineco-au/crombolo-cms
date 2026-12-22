@@ -4,6 +4,7 @@
  * its own button, and the next page does not show it again. A template that wraps an
  * operation shows the card on the page it rendered.
  */
+import type { Page } from '@playwright/test'
 import { expect, signIn, test } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
@@ -27,14 +28,11 @@ export function remove() {
 }
 `
 
-test('after a post on a workspace’s site, the page lists what was intercepted', async ({
-  page,
-}) => {
-  await signIn(page)
+/** A published home page of the test's own, and its address: `/` is whichever page the suite put first. */
+async function publishHome(page: Page, name: string): Promise<string> {
   const types = (await (
     await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=10`)
   ).json()) as { items: Array<{ id: string; name: string }> }
-  const name = `Intercepted ${Math.random().toString(36).slice(2, 7)}`
   const created = await page.request.post(`${API}/document`, {
     data: {
       documentType: { id: types.items.find((t) => t.name === 'Home Page')?.id },
@@ -53,7 +51,15 @@ test('after a post on a workspace’s site, the page lists what was intercepted'
   const urls = (await (await page.request.get(`${API}/document/urls?id=${key}`)).json()) as Array<{
     urlInfos: Array<{ url: string }>
   }>
-  const path = new URL(urls[0]?.urlInfos[0]?.url ?? '/', 'http://x').pathname
+  return new URL(urls[0]?.urlInfos[0]?.url ?? '/', 'http://x').pathname
+}
+
+test('after a post on a workspace’s site, the page lists what was intercepted', async ({
+  page,
+}) => {
+  await signIn(page)
+  const name = `Intercepted ${Math.random().toString(36).slice(2, 7)}`
+  const path = await publishHome(page, name)
 
   const made = await page.request.post(WORKSPACES, { data: { name: `Mail ${name}` } })
   expect(made.ok()).toBe(true)
@@ -100,9 +106,9 @@ test('a page whose template wraps an operation lists it on a workspace’s site'
   page,
 }) => {
   await signIn(page)
-  const made = await page.request.post(WORKSPACES, {
-    data: { name: `Views ${Math.random().toString(36).slice(2, 7)}` },
-  })
+  const name = `Viewed ${Math.random().toString(36).slice(2, 7)}`
+  const path = await publishHome(page, name)
+  const made = await page.request.post(WORKSPACES, { data: { name: `Views ${name}` } })
   expect(made.ok()).toBe(true)
   const workspace = ((await made.json()) as { key: string }).key
   const inside = { 'crombolo-workspace': workspace }
@@ -122,9 +128,7 @@ ${template.content
   })
   expect(saved.status(), await saved.text()).toBeLessThan(300)
 
-  const opening = await page.request.post(`${WORKSPACES}/${workspace}/open`, {
-    data: { path: '/' },
-  })
+  const opening = await page.request.post(`${WORKSPACES}/${workspace}/open`, { data: { path } })
   expect(opening.status(), await opening.text()).toBe(200)
   await page.goto(((await opening.json()) as { url: string }).url)
   await expect(page.locator('#viewed')).toHaveText('not counted', { timeout: 20_000 })
