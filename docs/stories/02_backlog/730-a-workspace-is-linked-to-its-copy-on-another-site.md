@@ -36,9 +36,14 @@ Taken 2026-12-22, each asked on its own:
 1. **A conflict shows in the workspace's own conflict view,** beside its conflicts with Main,
    named for the other site, and is settled on the side it arrived at.
 2. **A push to a linked workspace waiting for approval there is refused** until the request is
-   withdrawn or decided. `crombolo workspace withdraw <name> --to <site>` withdraws it there, under
-   that site's rules for who may; the refusal names it.
-3. **One link:** a workspace is linked to one workspace on one other site.
+   withdrawn or decided. The refusal names who sent it. Only the sender may withdraw a request
+   (story `664`), so when the one pushing sent it, the refusal gives the existing command with the
+   push's profile, `crombolo workspace withdraw <name> --profile <site> --env <id>`; when someone
+   else did, it says the push is taken once they withdraw it or it is decided. No new command.
+3. **One link:** a workspace is linked to one workspace on one other site. Once linked, `push` and
+   `pull` find it by the link, so `--to` and `--from` are optional for that workspace, and either
+   end may be renamed without breaking it. `--to` and `--from` still name a site by its profile, as
+   `--profile` does; there is no flag naming the workspace there.
 4. **When one end merges or is discarded,** the other end is told at its next push or pull, keeps
    its work, and is no longer linked; `workspace pull --from` brings the merged change into this
    site's Main (story `731`).
@@ -63,8 +68,12 @@ back office" (https://claude.ai/artifact/RpLqH6Hy5e7nebncCjUi3Q), to be approved
 - [ ] Both work when the workspace on the other site has been opened to work in.
 - [ ] What both sides changed alike is no conflict. What they changed differently is one, shown in
       the workspace's conflict view named for the other site, settled on the side it arrived at.
-- [ ] A push to a linked workspace waiting for approval there is refused, naming
-      `crombolo workspace withdraw <name> --to <site>`, which withdraws it there for whoever may.
+- [ ] A push to a linked workspace waiting for approval there is refused and nothing is sent: sent by
+      the one pushing, it names `crombolo workspace withdraw <name> --profile <site> --env <id>`;
+      sent by someone else, it names them. With `-o json`, a conflict carrying who sent it and the
+      command. A test of each.
+- [ ] A linked workspace's `push` and `pull` need no `--to` or `--from`, going to its link; given
+      one naming another site, it is refused, naming the link. A rename at either end keeps the link.
 - [ ] The workspace's page in the back office shows "Linked to", as designed.
 - [ ] `crombolo workspace list` and `status` say what a workspace is linked to and whether either
       side has changes the other lacks, with `-o json`.
