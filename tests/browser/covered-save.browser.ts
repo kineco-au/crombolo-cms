@@ -124,6 +124,9 @@ async function openPage(page: Page, key: string) {
   return title
 }
 
+/** The page the preview window frames. */
+const previewed = (preview: Page) => preview.frameLocator('iframe').first()
+
 const footer = (page: Page) => page.locator('umb-workspace-footer')
 const button = (page: Page, name: string) => footer(page).getByRole('button', { name, exact: true })
 
@@ -272,9 +275,48 @@ test('Save and preview offers the same two choices, saves into the workspace and
     await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue(name)
     const preview = priya.context().waitForEvent('page', { timeout: 30_000 })
     await dialog.getByRole('button', { name: 'Save', exact: true }).click()
-    await preview
+    // Story 721: the preview is the workspace's draft.
+    await expect(previewed(await preview).getByRole('heading', { name: 'Previewed' })).toBeVisible({
+      timeout: 30_000,
+    })
     await expect(workspaceSwitch(priya)).toContainText(name, { timeout: 30_000 })
     expect(await titleOf(priya, key, await workspaceNamed(priya, name))).toBe('Previewed')
+    expect(await titleOf(page, key)).toBe('Before')
+    await priya.context().close()
+  } finally {
+    await uncover(page, alias)
+  }
+})
+
+test('Save and preview into a chosen workspace opens that workspace’s draft (story 721)', async ({
+  page,
+  browser,
+  diagnostics,
+}) => {
+  diagnostics.allowed.push('provideAt is not a function', 'Tree context is not set')
+  await signIn(page)
+  const name = unique('Autumn opening hours')
+  const key = await homePage(page, name)
+  const alias = await coverPage(page, key, 'Hours check')
+  try {
+    const priya = await editor(browser, page)
+    diagnostics.attach(priya)
+    const HARBOUR = unique('Harbour news')
+    const made = await priya.request.post(WORKSPACES, { data: { name: HARBOUR } })
+    expect(made.ok()).toBe(true)
+    const title = await openPage(priya, key)
+    await title.fill('Previewed there')
+    await priya.getByTestId(PREVIEW_MENU).click()
+    await priya.getByRole('menuitem', { name: 'Save into workspace' }).click()
+    const dialog = priya.getByRole('dialog', { name: 'Save into workspace' })
+    await dialog.getByRole('radio', { name: new RegExp(HARBOUR) }).check()
+    const preview = priya.context().waitForEvent('page', { timeout: 30_000 })
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    const framed = previewed(await preview)
+    await expect(framed.getByRole('heading', { name: 'Previewed there' })).toBeVisible({
+      timeout: 30_000,
+    })
+    await expect(workspaceSwitch(priya)).toContainText(HARBOUR, { timeout: 30_000 })
     expect(await titleOf(page, key)).toBe('Before')
     await priya.context().close()
   } finally {
