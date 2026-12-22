@@ -6,6 +6,21 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A workspace's actions merge with it (723).** An action a workspace changed, made or removed
+  is now merged with the rest of its changes, by line as any other component, a conflict
+  settled in the conflict view; one Main changed and the workspace did not is left as Main has
+  it. The merge's preview lists them first under Actions, "Anyone can send to these from the
+  site.", as a staged change's are. The merge is refused, naming the file, where Main's actions
+  would not load after it: a module that does not compile, an export that is not a function,
+  two modules on one id, or a template still importing an action the workspace removed. The
+  diff, the Inbox's comparison, the change a workspace is exported as and that change staged on
+  another site carry them. Merging one needs the Code permission; a workflow covering *Types
+  and code* sends a workspace of actions for approval, one covering only pages lets them ride
+  along, and *Save without approval* carries them. `crombolo workspace merge` (with `--dry-run`)
+  and `workspace push` print a workspace's actions as `action` lines, as `workspace diff` does,
+  and staging a change (`PUT changes?stage=true`) answers its `actions`. The note "…is not
+  merged: actions are changed in Main." is gone. No migration.
+
 - **A workspace holds its own copy of the site's actions (722).** A workspace now copies
   `components/actions/` as it opens. In it the Actions row lists the workspace's modules, made,
   opened, saved, renamed and deleted there as a template is: with the Code permission, never while
@@ -14,10 +29,9 @@ point at `docs/stories/`.
   with *Update from Main*, *Undo change*, *Copy to another workspace*, the diff and the conflict
   view as for any other file. Folders of actions are made in Main. A workflow covering *Types and
   code* covers a workspace's actions. Its preview renders with its own modules; a post from its
-  site still runs Main's action until 724, and its merge leaves its own changes to actions out
-  until 723, which ship in this release. The greyed row and "Actions are changed in Main." are
-  gone. `crombolo components new actions/<name> --workspace <name>` writes one into a workspace.
-  Migration 153.
+  site still runs Main's action until 724, which ships in this release. The greyed row and
+  "Actions are changed in Main." are gone. `crombolo components new actions/<name> --workspace
+  <name>` writes one into a workspace. Migration 153.
 
 - **A preview from a workspace shows the workspace's draft (721).** *Save and preview*, and every
   preview opened in a workspace, shows the workspace's draft of each page reached from it, with

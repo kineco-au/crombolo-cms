@@ -21,7 +21,9 @@ change's pages are recorded the way a bundle's are, and reverted the same way.
   answer `actions`, each module the change adds, changes or removes with its actions' ids
   (`changedActions`, `action-modules.ts`); the merge and apply view lists them first under
   Actions, "Anyone can send to these from the site.", and `changes stage` and `workspace diff`
-  print them as `action` lines.
+  print them as `action` lines. Since story 723 a workspace's own actions are among them: its
+  merge writes them, the change it is exported as carries them, and staging it on another site
+  (`PUT changes?stage=true`, `workspace push`) answers them as the check does.
 - **Each page it touched,** as the run's `content_transfer_change` rows: the event the
   page was at before, the one it was serving, and the one the change wrote. What each
   language served is kept beside it in `change_published_before` (story 594), read before

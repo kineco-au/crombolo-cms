@@ -197,7 +197,7 @@ function per kind, used both ways (`mayChangeAt` and `mayChangeArea`,
 | Member types | Types and forms | The same |
 | Languages | Translation | The same |
 | Dictionary | Translation | The same |
-| Templates, shared code, stylesheets, scripts | Code | The same |
+| Templates, shared code, server actions, stylesheets, scripts | Code | The same (story 723 for a workspace's actions) |
 | Forms | Types and forms, and Code | The same |
 | Workflows | Settings and Code, in Main only (story 674) | Never in a workspace |
 | Webhooks | Settings | The same |

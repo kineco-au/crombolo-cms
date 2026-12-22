@@ -34,8 +34,8 @@ which.
   workspace's own rows built from it (below).
 - **Components, stylesheets and scripts** (`377`): a frozen copy of the site's, its
   changes rendered with its own views (below), its server actions following Main's while it
-  has not changed them (story `722`). Files the site reads only as it starts are carried to
-  the merge.
+  has not changed them (story `722`) and merged with the rest (story `723`). Files the site
+  reads only as it starts are carried to the merge.
 - **Media and Library items** (`390`), made, changed, moved, sorted and deleted as pages
   are; a media item's file is its own until the merge (below).
 - **Languages, the dictionary, blueprints and forms** (`392`): all but blueprints as files
@@ -281,12 +281,24 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   covering *Types and code* covers it. *Undo change*, *Copy to another workspace*, *Update from
   Main*, the diff and the conflict view treat it as any other file, and its screen has the
   "Changed in Main" line any file's has. A post from the workspace's site still runs Main's
-  action until story 724, and the merge still leaves out an action the workspace changed itself
-  (`actionsLeftOut`, story 645) until story 723: the preview says "components/actions/<file> is
-  not merged: actions are changed in Main." under To know. Only a change staged from another
-  site merges an action, as the change's own. At the upgrade to 0.108.0, migration 153 gave
-  every open workspace without a staged change Main's actions, replacing a copy hidden since
-  story 645, changed or not.
+  action until story 724. At the upgrade to 0.108.0, migration 153 gave every open workspace
+  without a staged change Main's actions, replacing a copy hidden since story 645, changed or not.
+- **Its actions merge with it (story 723).** An action module merges by line with Main's as any
+  other component does, and one changed in both on the same line is settled in the conflict
+  view; one Main changed and the workspace did not is left as Main has it. Before anything is
+  written the merge loads Main's actions as they would be after it, with its other components
+  (`componentProblems` in `workspace-schema.ts`), and refuses, naming the file, a module that
+  does not compile, an export that is not a function, two modules answering as one id, or a
+  component still importing a module the merge removes ("components/content-types/page.tsx:
+  imports components/actions/cart.ts, which this merge removes.", `removedActionsInUse` in
+  `action-modules.ts`). The preview lists the workspace's actions first, under Actions, "Anyone
+  can send to these from the site.", each New, Changed or Removed (story 645's group, read from
+  the diff's `actions`). Its diff, the change it is exported as (`GET …/workspaces/{key}/change`,
+  `workspace push`) and the change once staged on another site carry them too. Merging one
+  needs the Code permission, as a template's does; a workflow covering *Types and code* covers
+  it, and one covering only pages lets it ride along ([docs/workflows.md](workflows.md)).
+  `crombolo workspace diff`, `workspace merge` (its `--dry-run` too) and `workspace push` print
+  them as `action` lines and answer them as `actions`.
 - **Its own views.** A workspace that changed a component renders with a tree of its
   own (`workspace-views.ts`): its whole copy of the components written into a folder
   under `<componentsCacheDir>-workspaces/<key>/`, with a snapshot over it, so an
@@ -361,7 +373,7 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   Main's components with the merged ones laid over them, refusing where one would
   break and saying where; then writes every file where it lives, put back if the merge is
   undone, and tells every node to take a new generation of the views. Merging
-  templates, stylesheets or scripts needs Code; a file the site reads at start, an
+  templates, actions, stylesheets or scripts needs Code; a file the site reads at start, an
   administrator.
 
 ## Rolling back in a workspace (story 691)
