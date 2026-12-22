@@ -1,247 +1,336 @@
-# Forms: a submission goes the way an action's post does
+# Forms: a form is a type, a template and an action
 
-**Status:** proposed · **Date:** 2026-12-22
+**Status:** accepted, stories `740`–`753`; decisions open in each · **Date:** 2026-12-22,
+rewritten 2026-12-23
 
-Send a built-in form's submission through what a server action's post goes through, so that it
-knows where it was posted from, is checked against the form the page drew, and has what it does
-intercepted off the live site. It follows
+Take the form out as a thing of its own. What a visitor is asked is a **type**, how it looks and
+flows is a **template**, and what happens when it is sent is an **action**. The form file, its
+designer, its own address to post to, its field types and its handlers go. Entries and their place
+in the Inbox stay.
+
+It replaces this proposal's first version, "a submission goes the way an action's post does", kept
+below under "Alternatives considered". It follows
 [`actions-in-workspaces.md`](actions-in-workspaces.md), which lists the built-in forms under "Not
-yet covered", and needs that proposal's second stage.
+yet covered".
 
 ## The problem
 
 A form made in the back office is posted to `POST /crombolo/forms/<key>`, not to an action
-([`forms.md`](../forms.md), "Submitting"). That route knows nothing of workspaces or previews
-(`submitFormRoute` in `packages/server/src/server.ts`): it reads Main's forms, Main's database and
-the site's `handlers/`.
+([`forms.md`](../forms.md), "Submitting"). That route knows nothing of workspaces or previews: it
+reads Main's forms, Main's database and the site's `handlers/`.
 
-- **A preview's submission is real.** A form posted from a workspace's site, a workspace's preview
-  or Main's preview of a draft stores an entry among the live site's, and queues its handlers: the
-  email is sent, the address is posted to, and `saveAsContent` makes a page in Main, published if
-  the form says so. [`workspaces.md`](../workspaces.md) says as much: "routes and server actions
-  on a workspace's host write to Main, a form's entry included."
-- **A changed form is checked against the old one.** A workspace holds its own copy of each form
-  and draws it (stories `392`, `719`), but what a visitor sends goes to the node, which checks it
-  against Main's. A field added in the workspace is not one Main's form has; one made mandatory
-  there is not checked. The form and its checks are first seen working together after the merge.
-- **A handler cannot be changed with its form.** The site's own handlers and its validator are
-  code in `handlers/` at the site's root (story `503`), outside `components/`, where a workspace's
-  copy ends. To be checked in the code: nothing in the docs says a workspace holds them.
-- **Nothing a developer writes can make it safe.** An action's developer can wrap what it does in
-  `interceptable`. A form's entry and its built-in handlers are Crombolo's own, with nowhere to
-  wrap them.
+- **A preview's submission is real.** A form posted from a workspace's site or from a preview
+  stores an entry among the live site's and queues its handlers: the email is sent, the address is
+  posted to, and `saveAsContent` makes a page in Main.
+- **A changed form is checked against the old one.** A workspace draws its own copy of a form, but
+  what a visitor sends is checked against Main's.
+- **A handler cannot be changed with its form.** The site's handlers are in `handlers/` at the
+  site's root, outside what a workspace copies.
 - **Two ways to post, with two sets of rules.** An action has CSRF, a rate limit, a time limit and
-  a signed result. A form has its own token, its spam guards and its own signed cookie. Each fix to
-  one is a fix the other lacks.
+  a signed result. A form has its own token, spam guards and signed cookie.
+- **Two ways to say what data looks like.** A type has properties, editors and validation. A form
+  has fourteen field types, its own validation and its own designer. `saveAsContent` maps one to
+  the other by hand, and a sign-up form declares what the member type already says.
+- **Two places for layout.** A form's file has pages, groups and columns; since story `096` a form
+  may also have a template that places every field itself, and then ignores them.
 
 ## The proposal
 
-**A submission says where it was posted from.**
-
-- A form's token already travels with every post: an HMAC over the form's key and when it was
-  drawn. It gains what the signed field of an action's form carries: the workspace that drew it,
-  and whether that was a preview.
-- An app that draws a form from the Delivery API gets its token there, made the same way, so an
-  app showing a workspace's site (story `711`) says so without knowing it does.
-- A post whose token names a workspace is taken by that workspace, never by whichever cookie the
-  browser holds. One that is stopped or failing answers with an error, as an action's post does.
-
-**It is checked against the form the page drew.**
-
-- A post from a workspace is checked against the workspace's copy of the form: its fields, its
-  conditions, its validation and its handlers.
-- The site's validator runs as it does today, wherever the post came from. It is a check, and
-  changes nothing.
-- The spam guards, the timing guard and the upload rules run everywhere too, so a tester meets the
-  refusals a visitor would.
-
-**What a submission does is a list of operations, and each can be intercepted.**
-
-| What a submission does | On the live site | Intercepted |
-|---|---|---|
-| Stores the entry | as today | not stored; listed as "Store an entry in Contact us" |
-| Keeps an uploaded file | as today | not kept |
-| `sendEmail` | queued, as today | not queued; listed with who it would go to and its subject |
-| `sendToUrl` | queued, as today | not queued; listed with the address |
-| `saveAsContent` | queued, as today | not queued; listed with the type and where it would go |
-| A site's or a bundle's handler | queued, as today | not queued; listed by its name |
-
-- The answer is the one the live site gives: the thank-you, or the redirect. The page then lists
-  what was intercepted, as it does after an action's post.
-- Handlers run on approval are never reached: an entry that was not stored cannot be approved.
-- **The rule is the actions' rule,** `interceptIn`, with the same default: intercepted in a
-  workspace and in any preview, never on the live site. A form can carry its own:
+### The type says what is asked
 
 ```ts
-// components/forms/contactUs.form.ts
-export const contactUs = form({
-  name: 'Contact us',
-  interceptIn: ({ preview, workspace }) => preview || (workspace !== undefined && workspace !== 'UAT'),
-  // …
+// components/forms/tradeApplication.type.ts
+const business = { field: 'accountType', is: 'Business' }
+
+export const tradeApplication = formType({
+  name: 'Apply for a trade account',
+  properties: {
+    name:        { type: textstring, name: 'Your name', mandatory: true },
+    email:       { type: textstring, name: 'Your email', mandatory: true, pattern: '…' },
+    accountType: { type: accountTypes, name: 'Account type', mandatory: true },
+    company:     { type: textstring, name: 'Company', mandatory: true, showWhen: business },
+    vatNumber:   { type: textstring, name: 'VAT number', sensitive: true, showWhen: business },
+    notes:       { type: textarea,   name: 'Anything else?' },
+    consent:     { type: trueFalse,  name: 'You may contact me', mandatory: true },
+  },
 })
 ```
 
-- **It is on unless a form says otherwise** (open decision 1). An action's operations are
-  intercepted only where its developer asked, because nobody should change what a developer's code
-  does without being asked. A form's entry and its built-in handlers are Crombolo's own
-  operations, so Crombolo is the one to wrap them, and "side effects are next to never meant from a
-  preview" holds for a form as much as for an action.
+- **`formType` is a kind of type,** beside `pageType`, `blockType`, `mediaType` and `memberType`:
+  one made to be filled in by a visitor. Every property of it is a field.
+- **A property is a field's whole declaration:** its alias, its kind of input, its caption (the
+  property's name), its help (the description), mandatory, its pattern and its choices.
+- **Two options only a form's type takes:** `showWhen`, the condition under which a field applies,
+  and `sensitive`. The server enforces both, so they cannot live in a template.
+- **Only inputs a visitor can fill.** A form's type using rich text, a block list or a picker is
+  refused by `crombolo types check`.
+- **What a form's file held that a type has no place for goes to the template:** presentational
+  fields, hidden fields, the submit label, the thank-you, pages, groups, columns and steps. Consent
+  is a mandatory true/false property.
 
-**A site's handlers go where a workspace can hold them** (open decision 3).
-
-- `handlers/` moves under `components/`, so a workspace copies it, a handler is changed and merged
-  with the form that names it, and a post from a workspace lists the workspace's handlers.
-- A handler is given `fetch` and `sendEmail` by Crombolo, not from the globals. So an intercepted
-  submission could run the handler with both recording, and list "Send to https://crm.example/leads"
-  in place of the handler's name (open decision 4).
-
-**A form may hand its submission to an action** (open decision 5).
+**A form may be drawn over a type editors also use,** such as the member type, and then names the
+properties a visitor may fill:
 
 ```tsx
-<Form form={model.value('contactForm')} action={contact.send} />
+<Form type={member} fields={['name', 'email', 'tradingName']} action={apply} />
+```
+
+Without the list it is refused. A member type or a page type carries properties a visitor must
+never set, and a property added for editors must never appear on the public site because of it.
+The server accepts only the named properties, whatever else is posted.
+
+### The template says how it looks and flows
+
+```tsx
+// components/forms/tradeApplication.tsx
+export default function TradeApplication({ fields, submit }: FormLayoutProps<typeof tradeApplication>) {
+  return (
+    <>
+      <FormStep title="About you">
+        {fields.name}
+        {fields.email}
+      </FormStep>
+      <FormStep title="Your business">
+        {fields.accountType}
+        {fields.company}
+        <div class="vat">
+          {fields.vatNumber.label}
+          <input name={fields.vatNumber.name} value={fields.vatNumber.answer} inputmode="numeric" />
+          {fields.vatNumber.error}
+        </div>
+      </FormStep>
+      <FormStep title="Finish">
+        {fields.notes}
+        {fields.consent}
+        {submit}
+      </FormStep>
+    </>
+  )
+}
+```
+
+- **It is story `096`'s template,** typed from the type's file, with each field drawn whole or
+  from its parts.
+- **Without one,** a form is drawn one field to a row in the type's order, or by the site's
+  `components/forms/default.tsx`.
+- **Steps are the template's alone.** *Next* asks the server to check the fields in the step being
+  shown, which the script reads from the page, where today it asks for "page 2". That check stores
+  nothing and is a courtesy: the final post is always checked in full, so a browser that lies about
+  a step only skips its own early warnings.
+- **A step has no condition of its own.** It is skipped when every field in it is hidden; fields
+  that hide together share one `showWhen`.
+- **Without JavaScript** every step shows at once and the form works, as today.
+- **`<Form>` keeps what is not layout:** the `<form>` element, the honeypot and timing guards, the
+  error summary and the upload rules.
+
+### The action says what happens
+
+```tsx
+<Form type={tradeApplication} action={apply} />
 ```
 
 ```ts
-// components/actions/contact.ts
-export const send = formAction<typeof contactUs>(async (entry, { site }) => {
-  if (await isKnownCustomer(entry.values.email)) return redirect('/account')
-  return entry.accept()   // stores it and queues its handlers, as a form without an action does
+// components/actions/trade.ts
+export const apply = interceptable(
+  formAction(tradeApplication, async (entry, { site }) => {
+    const { name, email, company, vatNumber, accountType } = entry.values
+
+    if (await site().members.byEmail(email)) {
+      return entry.refuse({ email: 'There is already an account with this email.' })
+    }
+    await site().members.register({ email, name, properties: { tradingName: company, vat: vatNumber } })
+    await tellCrm({ email, fullName: name, segment: accountType === 'Business' ? 'b2b' : 'sole' })
+
+    return entry.accept()
+  }),
+)
+```
+
+- **A form's post is an action's post.** It is run by the workspace whose page drew it (story
+  `724`), checked against that workspace's type, and what it does is intercepted off the live site
+  as its developer wrapped it (stories `725`, `726`). Nothing of the form's own is needed for any
+  of that.
+- **`formAction` hands the action the entry already checked and typed:** mandatory, patterns,
+  choices and conditions applied, hidden fields' answers discarded, uploads through the upload
+  rules.
+- **`entry.accept()`** stores the entry and answers with the thank-you. **`entry.refuse(errors)`**
+  answers with errors against fields.
+- **A form with no action of its own** gets a default one that only accepts.
+- **What the three handlers did is code:** sending an e-mail, posting to an address and making a
+  page are calls an action makes, each wrapped so it is intercepted off the live site. Work that
+  must be retried is a job (`site().jobs.enqueue`).
+
+### An entry from any action, in one call
+
+```ts
+// the whole posted form
+export const callback = async (form: FormData) => {
+  const stored = await site().entries.store(callbackRequest, form)
+  if (!stored.ok) return stored.refused
+  return ok()
+}
+
+// values, where the developer reshapes them
+await site().entries.store(callbackRequest, { name, phone: normalised(phone) })
+
+// when storing is all the action does
+export const callback = storeEntry(callbackRequest)
+```
+
+- **Given the posted form,** it takes only what the type declares, converts each answer by its
+  property's kind (a number, a date, an unsent checkbox as false, every value of a multiple choice,
+  a file through the upload rules), and checks it as a form's post is checked.
+- **It answers with the entry or with errors per field,** in the shape an action returns.
+- **An editors' type needs its fields named:** `store(member, form, { fields: ['name', 'email'] })`.
+- **Not calling it stores nothing,** as `storeEntries: false` does today.
+- **A form written by hand** must name its inputs by the properties' aliases, and gets the action's
+  protection, not `<Form>`'s spam guards. A posted field that matches no property is ignored.
+
+### Entries stay, shown from the type
+
+- **Kept where they are:** the entries store, keyed by the type where it was keyed by the form. A
+  converted form's type keeps the form's key, so entries already held stay where they are.
+- **Never stored as content,** so what visitors sent stays out of a site's export, a workspace and
+  a push between sites.
+- **In the Inbox, as now, drawn from the type:** the list's columns from its properties; an entry
+  opened read-only with the type's own labels and editors; sensitive answers held back from anyone
+  without the permission; approve, reject, delete and export, each with its command.
+- **The live site's entries stay on the live side** (stories `542`, `547`).
+- **Off the live site** an accepted entry is a temporary record of the visit, of a new kind,
+  *Entries* (story `734`), listed on the card as "Store an entry in Apply for a trade account".
+- **Approval:** a form's type may ask for it. What runs when an editor approves is a second
+  function beside the action, run from the queue with retries:
+
+```ts
+export const applyApproved = onApproved(tradeApplication, async (entry, { site }) => {
+  await site().members.register({ email: entry.values.email, name: entry.values.name })
 })
 ```
 
-- The action is given the entry already checked and typed from the form's file, as a handler is,
-  and decides what happens: accept it, answer with errors against fields, or go somewhere else.
-- It runs in the request, where a handler runs later from the queue with retries. A handler stays
-  the place for work that may be retried; an action is for what decides the answer.
-- It is an action like any other: in `components/actions/`, held by a workspace, listed in the
-  Actions tree, and wrapped in `interceptable` or not as its developer chooses. `entry.accept()`
-  is intercepted by the form's own rule either way.
+### The Forms Builder
 
-**On the command line.** `crombolo forms try <alias> field=value …` sends a submission as a preview
-would and prints what it would do. Nothing is stored or sent.
+The back office's designer for forms is rebuilt as a tool whose output is those three files.
+
+- **The type** is edited as any type is, with the palette held to what a visitor can fill, and
+  `showWhen` and `sensitive` on each property.
+- **The template** is written as a start, drawing the form as it would be drawn without one, and
+  is the developer's from then on.
+- **The action** is written from what the person chooses (store the entry, send an e-mail, post to
+  an address, make a page). Once someone has changed it by hand, the builder says the form is
+  handled by code and links to it, and still edits the type.
 
 ## Pitfalls
 
-1. **Previews stop writing at the upgrade.** A site that tests its contact form on a workspace's
-   site, and looks for the entry in the Inbox, no longer finds one. The release notes have to say
-   so, and say how to turn it back on.
-2. **A workspace used for acceptance testing** wants real entries and real email to a test
-   address. The rule allows it, form by form, but someone has to write it.
-3. **Nothing kept means nothing to review.** An editor cannot open the entry a test made, see how
-   its e-mail reads or approve it. The list on the page is all there is (alternatives, "Kept, and
-   marked as a test").
-4. **An e-mail's look cannot be checked.** The list says an e-mail would be sent and to whom. It
-   does not render the template. A link from the list to the e-mail as it would look is possible,
-   and is not proposed here.
-5. **The token grows.** It is signed while a page renders, where nothing can be awaited, and is
-   checked against a time window. Adding to it must not break a form left open across an upgrade:
-   a token without the new parts has to read as the live site's.
-6. **A cached page.** A page drawn for the live site and served from a cache carries a live token.
-   A preview is not cached; a workspace's site has to be checked.
-7. **Two pipelines until one is removed.** Keeping `/crombolo/forms/<key>` for apps and browsers
-   with pages left open means the form's own route stays, now calling into what an action's post
-   uses. It is one more path to keep right, not one fewer, until the old token is gone.
-8. **A handler that moves.** `handlers/` was put at the site's root three weeks ago (story `503`),
-   with its checks, its place in a change and its docs. Moving it is an upgrade for every site that
-   wrote one.
-9. **A bundle's handler** runs in the bundle's own process. It is listed by name and never run
-   when intercepted, so what it would do is not shown.
-10. **Spam.** An intercepted submission judged to be spam stores nothing either, so the flagged
-    entry a site uses to tune its guards is not there to look at.
-11. **`saveAsContent` where the rule says real.** In a workspace, the page it makes belongs in the
-    workspace's copy, as an action's content write does, and merges with it. In Main's preview it
-    is made in Main.
+1. **Every site with a form is changed at the upgrade.** Each form file becomes a type, a template
+   where it had layout, and an action where it had handlers. What cannot be converted has to be
+   named before the upgrade, not found after it.
+2. **It breaks what a release before it promised.** `form()`, `<Form form>`, the route and the
+   handlers are in use. Whether it lands before 1.0 is a decision of its own.
+3. **The builder stops laying out.** Pages, groups and columns were arranged in the designer;
+   after this they are the template's, which is code. Saving a form already needs Code.
+4. **Retries were the queue's.** A handler was retried; an action runs once, in the request. What
+   must survive a failure has to be put in a job by whoever writes the action, or by the builder's
+   generated action.
+5. **A generated action is still code.** The builder can regenerate one nobody has changed, and
+   has to tell reliably when somebody has.
+6. **A separate app** draws a form from the Delivery API and posts to the form's own address. It
+   needs the type's fields served, and a way to post to an action from another origin, which
+   actions lack today.
+7. **Every allowed editor needs an input a visitor can use,** drawn on the public site. The
+   fourteen field types and a bundle's own become property editors with a public side.
+8. **Captions in every language.** A form's captions take dictionary keys today (story `293`). A
+   property's name is an editor's label in one language. To be checked in the code: what a type's
+   property name may hold.
+9. **An editor's label is not a visitor's caption** where a form is drawn over an editors' type.
+   The template, or an option beside `fields`, has to carry the visitor's words.
+10. **Library forms** are a type derived from each form, holding an editor's words around it. With
+    the form a type already, they have to become something else or go.
+11. **A page left open across the upgrade** posts to an address that is gone.
+12. **Spam.** A flagged submission is stored today so that a site can tune its guards. With
+    `entry.accept()` the developer's code runs first, so where spam is judged has to be decided.
+13. **Entries of a type since deleted** have no type to be drawn from, and are listed under its
+    last name with what was stored.
+14. **Two designers become one, by a rebuild.** The forms designer is replaced, not adapted.
 
 ## Alternatives considered
 
-- **Kept, and marked as a test.** A submission off the live site is stored with a state of its
-  own, left out of the Inbox's counts and its exports, and its handlers are not run. An editor can
-  open it and see what was captured. It keeps what testers typed among the site's entries, and
-  needs a migration, a filter in every list and a way to clear them.
-- **Off unless a form asks,** as an action's operations are. Nothing changes at the upgrade, and
-  nearly every form stays real from a preview, since the person who sets a form up is rarely the
-  one who would think to ask.
-- **Refused in a preview.** A post off the live site answers "This form is not sent from a
-  preview." Small, and what an extension's routes already do (story `459`). The thank-you, the
-  redirect and the errors a visitor would meet are then never seen before the merge.
-- **A setting for previews,** naming a test mailbox and a test address for every handler. Real
-  e-mail can be read as it will look. Each site has to set it up, and entries are still stored.
-- **Every form becomes an action,** written out in `components/actions/` when the form is made.
-  One mechanism and nothing built in. The designer would then be editing code that a developer may
-  have changed, and a form's handlers, retries and approval would have to be rebuilt as code in
-  each site.
+- **Keep the form file, drop its runtime.** The file stays as the designer's source; every form is
+  posted as an action; fields may name a type's properties; layout goes to the template. Smaller,
+  and it keeps two vocabularies for fields and two designers. It was the step before this one.
+- **A submission goes the way an action's post does** (this proposal's first version). The form's
+  token carries where it was drawn, a post from a workspace is checked against the workspace's
+  copy, handlers move under `components/`, built-in handlers are intercepted off the live site, and
+  a form may hand its submission to an action. The least change, and it keeps two pipelines with a
+  third path between them.
+- **The builder writes a component and an action and nothing else.** No type either: what is asked
+  lives in the generated markup. The builder cannot reopen what a developer has changed, a fix to
+  validation or the spam guards does not reach code written out into each site, and entries have
+  nothing to be drawn from.
+- **Entries stored as content,** each an item of the type. One store and one editor, and visitors'
+  personal data in exports, workspaces and pushes between sites.
 - **Leave it,** and say in the docs that a preview's form is real.
 
 ## Pros and cons
 
 For:
 
-- A form can be tried in a preview without an entry, an e-mail or a page appearing on the live
-  site.
-- A form changed in a workspace is checked as it was drawn, and its handlers change with it.
-- A form and an action answer to one rule about where things really happen, shown in one list.
-- A developer who needs more than handlers has a typed way in, without giving up the designer,
-  the checks or the entries.
+- One way to post, with one set of rules, and everything the actions work gave: a workspace's own
+  copy, the place a post came from, interception, temporary records.
+- One vocabulary for what data looks like, and one designer for it.
+- A sign-up or profile form is the member type, said once.
+- A developer who needs more than the built-in steps writes an action, with a typed entry.
+- An entry can be stored from any action in one call.
+- Less product: no form files, field types, handlers, handler queue or form designer.
 
 Against:
 
-- What a preview's form does changes at the upgrade, for every site, without anyone asking.
-- An intercepted submission leaves nothing behind to review.
-- A decision three weeks old, where handlers live, is reversed.
-- It waits on the second stage of the actions proposal.
-
-## Recommendation
-
-Accept it in three stages, each useful alone:
-
-1. **A submission knows where it came from, and is intercepted off the live site.** The token, the
-   rule, the list and the command. Needs the actions proposal's second stage.
-2. **A workspace's form is checked against the workspace's copy,** and the site's handlers and
-   validator move where a workspace holds them.
-3. **A form may hand its submission to an action.**
+- Every site with a form is converted, and code that used the old names is rewritten.
+- A multi-step or laid-out form needs a template, which is code.
+- Retries and approval are rebuilt on jobs and a second function.
+- Separate apps, languages, bundles and Library forms each need a new answer.
+- It is a large piece of work replacing something built and recently reworked (stories `503`,
+  `527`, `542`).
 
 ## Open decisions
 
-1. **The default:** intercepted off the live site unless a form says otherwise (proposed); or real
-   unless a form asks, as an action's operations are.
-2. **Where the rule is written:** in the form's file (proposed), so it is reviewed and merged with
-   the form; or also in the designer, for someone without Code.
-3. **Where the site's handlers live:** under `components/` (proposed); or left in `handlers/`,
-   which a workspace then copies as well; or left as they are, a post from a workspace listing
-   Main's.
-4. **A site's handler when intercepted:** listed by its name (proposed, and the only choice for a
-   bundle's); or run with its `fetch` and `sendEmail` recording, to list what it would send.
-5. **A form's action:** `action` on `<Form>` (proposed), so a page chooses; or named in the form's
-   file, so every page that shows the form gets it.
-6. **Spam off the live site:** nothing stored, as any intercepted submission (proposed); or the
-   flagged entry kept, so the guards can be tuned from a preview.
-7. **Screens and words:** the list on the page is the actions'; the designer saying that a form
-   has a rule of its own is new. Needs a design board.
+Each is asked when its story is planned.
+
+1. **The release:** before 1.0, since it breaks what sites use; or after, beside the old forms for
+   a time.
+2. **What the builder offers for "what happens":** an action written from chosen steps, the
+   developer's once changed (proposed); or steps declared on the type, which keeps a handler list.
+3. **Captions:** the property's name, with dictionary keys allowed in a form's type (proposed); or
+   a caption of its own beside the name.
+4. **A separate app:** the Delivery API serves a form's type and takes its post for the action
+   (proposed); or apps post to an action directly.
+5. **Library forms:** an ordinary element type with a form picker and its words (proposed); or
+   kept as a derived type.
+6. **A bundle's field and handler types:** property editors with a public side, and functions an
+   action calls (proposed).
+7. **Spam:** judged by `<Form>` and `formAction` before the developer's code, a flagged entry
+   stored as today (proposed).
+8. **A page left open across the upgrade:** the old address answers for one release, handing the
+   post to the converted form's action (proposed); or it is refused with a message to reload.
+9. **The names:** `formType`, `formAction`, `entry.accept()`, `entry.refuse()`,
+   `site().entries.store`, `storeEntry`, `onApproved`, `<FormStep>`, `showWhen`.
+10. **Screens and words:** the builder, the Inbox drawn from a type, and the *Entries* kind of
+    temporary record. Each needs a design board.
 
 ## Outline of the work
 
-Stage one:
-
-1. The token carries the workspace and whether it was a preview; a token from before reads as the
-   live site's. The Delivery API's `forms/{key}` makes it the same way.
-2. `submitForm` takes where the post came from and the rule, and with it stores nothing, keeps no
-   upload and queues nothing, answering as it would have.
-3. What each built-in handler lists of itself, and the list on the page after the redirect.
-4. `interceptIn` in a form's file, in the model and in `crombolo types check`; the designer shows
-   that a form has one.
-5. `crombolo forms try`.
-6. Tests on both databases of each row of the table, for a workspace's site, its preview and
-   Main's preview; a browser test of a form sent from a preview.
-
-Stage two:
-
-7. A post from a workspace is checked against the workspace's copy of the form, by the node.
-8. The site's handlers and validator under `components/`: the checks of story `503`, the move at
-   an upgrade, a change that carries them, and a workspace's copy.
-
-Stage three:
-
-9. `formAction`, `entry.accept()` and `action` on `<Form>`, typed from the form's file.
-10. [`forms.md`](../forms.md), [`workspaces.md`](../workspaces.md),
-    [`rendering.md`](../rendering.md), [`delivery-api.md`](../delivery-api.md) and the release
-    notes, with what an operator must do.
+| Story | What |
+|---|---|
+| `740` | A form's type: `formType`, `showWhen`, `sensitive`, and the check |
+| `741` | `<Form type>` draws it, with its template and its steps |
+| `742` | A form's post is an action: `formAction`, the default action, accept and refuse |
+| `743` | An action stores an entry in one call, from values or the posted form |
+| `744` | Entries are keyed by their type and shown from it in the Inbox |
+| `745` | What runs when an entry is approved |
+| `746` | What a submission does is code: e-mail, an address, a page, a job |
+| `747` | The Forms Builder: a type, a template and an action made in the back office |
+| `748` | A separate app draws and posts a form |
+| `749` | A page shows the form an editor picked, with their words around it |
+| `750` | A bundle's fields and steps under the new forms |
+| `751` | Existing forms are converted at the upgrade |
+| `752` | The forms of before are removed |
+| `753` | Forms are tested end to end, documented and walked through |

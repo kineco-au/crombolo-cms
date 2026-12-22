@@ -1,0 +1,67 @@
+# 752 — The forms of before are removed
+
+**Epic:** J — Forms · **Priority:** must · **Size:** L
+**Depends on:** 751
+
+## Story
+
+As a maintainer, I want everything of the old forms taken out once sites are converted, so that
+there is one way to make a form and nothing left to keep right beside it.
+
+## Context
+
+From the proposal
+[`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
+2026-12-23: a form is a type, a template and an action.
+action.
+
+Removed, with their tests, docs and words:
+
+- **Definitions:** `form()` and the `.form.ts` format, `parse-forms.ts` and `validate-forms.ts`
+  in `@crombolo/schema`, the fourteen field types, pages, groups, columns and `stepPages`.
+- **The runtime:** `POST /crombolo/forms/<key>` (after the release story `751` keeps it for), the
+  form's token and signed cookie, `submitForm`, `<Form form>`, its `components` and `className`.
+- **Handlers:** `sendEmail`, `sendToUrl` and `saveAsContent` as handlers, `formHandler`,
+  `formValidator`, the `handlers/` folder and its checks, the handlers' queue, handler secrets, and
+  the deprecated workflow names.
+- **The back office:** the forms designer, its handlers tree and editor, the forms overview.
+- **The command line:** `crombolo forms field|group|page|handler …`, and whatever of
+  `crombolo forms new|update|show|list|remove` story `747` does not keep.
+- **Library forms' derived types** (`ensureFormLibraryTypes`), as story `749` decides.
+- **The Delivery API's `forms/{key}`** in its old shape, as story `748` decides.
+
+Kept: the entries store and its routes, the Inbox's entries on both sides, the entries'
+permissions, files received with entries, the e-mail port and e-mail templates, the form picker,
+and story `092`'s schedule for deleting entries.
+
+To be checked in the code before planning: the full list, by reading every file under `packages`
+with `form` in its name and every migration of the forms' own.
+
+## Decisions
+
+Open, each to be asked on its own when this story is planned:
+
+1. **Tables and columns no longer read** (handler names, handler secrets, the forms' place):
+   dropped by a migration naming the release (proposed); or left, and dropped a release later.
+2. **A site that still has a `.form.ts`:** refused at start, naming the files and
+   `crombolo upgrade forms`, as story `646` did for actions (proposed).
+3. **The deprecated command names** (`crombolo forms entries …`, if story `744` renamed them):
+   removed here or a release later.
+4. **The release:** the one after story `751` ships (proposed), so every site has had a release in
+   which both work; or the same release.
+
+## Acceptance criteria
+
+- [ ] Nothing in `packages` reads a `.form.ts`, serves `/crombolo/forms/`, signs a form's token or
+      runs a handler; `tests/api-surface.test.ts` shows the exports gone.
+- [ ] A site with a `.form.ts`, a `handlers/` folder or a bundle declaring the old types is refused
+      at start as decided, and `crombolo upgrade check` says what to do.
+- [ ] Every migration that drops something names the release it ships in and is undone in every
+      test rewind.
+- [ ] The removed commands are gone from the CLI reference; one that was renamed says its new name
+      for as long as decision 3 keeps it.
+- [ ] Entries, the Inbox, the picker and e-mail templates work as before; the full suite and the
+      browser suite pass.
+- [ ] No doc at the root of `docs/` describes the old forms; `docs/forms.md` describes what exists.
+- [ ] The release notes list everything removed and what an operator must have done first.
+- [ ] Tests on SQLite and Postgres.
