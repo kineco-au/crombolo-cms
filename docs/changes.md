@@ -393,7 +393,7 @@ Management API's (above, "Moving a change without the remote").
   `457`): nothing is edited, updated from Main or settled in it, a conflict included, until
   someone holding *Apply changes* opens it to work in (`POST <plugin>/api/workspaces/{key}/editable`, or
   `editable=true` when staging), after which it is an ordinary workspace and nothing more is
-  staged into it. Each file is put in with the change's *before* as its base and its
+  staged into it but by its link. Each file is put in with the change's *before* as its base and its
   *after* as its text, so the merge goes three ways against the target's now; a file an
   earlier change staged there left as this one found it keeps the base it has and takes this
   one's *after*, so two changes to one file merge as the later left it; each page
@@ -503,7 +503,15 @@ Management API's (above, "Moving a change without the remote").
   approval makes. A send-back returns it locked; opened to work in, story `665`'s rules apply.
   Imports come this way ([workflows](workflows.md#imports-go-through-the-workflows-story-695)).
 - **An open workspace** exports as the change its merge will be, under the workspace's
-  key, since a whole workspace's merge takes its key as its change's.
+  key, since a whole workspace's merge takes its key as its change's. It carries where a page
+  Main holds was moved to (story `730`), but no reorder or schedule set there.
+- **A workspace pushed or pulled is linked to its copy** (story `730`): its change goes into the
+  one it is linked to, merged three ways from what the two last agreed, whether that one is
+  locked or opened to work in ([workspaces](workspaces.md#linked-to-its-copy-on-another-site-story-730)).
+  Its staged change is marked `linked`, so its merge records it neither under its key nor as held:
+  each end's merge is a change of its own the other may take. Asked for with `linked=true`, an
+  open workspace's change names in `asAgreed` what stands as the two agreed though it is not
+  among its items.
 - **Page edits since a point** export as one change, each page as it stood then and now.
 - **A whole site** applied into a site with no pages is its first change (`bundle`); over
   one holding pages, it is recorded as `replace`.

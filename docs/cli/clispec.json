@@ -27316,7 +27316,7 @@
     },
     {
       "name": "workspace conflicts",
-      "description": "each conflict, by part: the base, mine and theirs, and the change that made theirs",
+      "description": "each conflict, by part: the base, mine and theirs, and the change that made theirs, or the site it is linked to",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
@@ -27655,6 +27655,7 @@
         {
           "name": "items",
           "type": "array",
+          "description": "each workspace; one linked to its copy on another site has `linked`, as `workspace status` says it",
           "items": {
             "type": "object"
           }
@@ -27920,6 +27921,20 @@
           "items": {
             "type": "object"
           }
+        },
+        {
+          "name": "linked",
+          "type": "boolean"
+        },
+        {
+          "name": "toSend",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "toBring",
+          "type": "integer",
+          "nullable": true
         }
       ],
       "confirmation_bypass_arg": "--yes",
@@ -27927,7 +27942,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "description": "a workspace there, by its name or key"
+          "description": "a workspace there, or one here linked to one there, by its name or key"
         },
         {
           "name": "--profile",
@@ -27947,8 +27962,7 @@
         {
           "name": "--from",
           "type": "string",
-          "required": true,
-          "description": "the site it comes from, by its profile"
+          "description": "the site it comes from, by its profile; not needed for a workspace linked to one"
         },
         {
           "name": "--from-env",
@@ -27961,12 +27975,20 @@
           "description": "bring it, rather than only saying what would come"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "confirmation_required"],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "confirmation_required"
+      ],
       "outcomes": ["conflicts_found"]
     },
     {
       "name": "workspace push",
-      "description": "send a workspace from here to a workspace on another site, where it is looked at and merged; it never merges",
+      "description": "send a workspace from here to its copy on another site, where it is looked at and merged; it never merges",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -28005,6 +28027,20 @@
           "items": {
             "type": "object"
           }
+        },
+        {
+          "name": "linked",
+          "type": "boolean"
+        },
+        {
+          "name": "toSend",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "toBring",
+          "type": "integer",
+          "nullable": true
         }
       ],
       "confirmation_bypass_arg": "--yes",
@@ -28033,8 +28069,7 @@
         {
           "name": "--to",
           "type": "string",
-          "required": true,
-          "description": "the site it goes to, by its profile"
+          "description": "the site it goes to, by its profile; not needed once it is linked to one"
         },
         {
           "name": "--to-env",
@@ -28052,7 +28087,15 @@
           "description": "send it, rather than only saying what it holds"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "confirmation_required"],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "confirmation_required"
+      ],
       "outcomes": ["conflicts_found"]
     },
     {
@@ -28268,7 +28311,7 @@
           "name": "item",
           "type": "string",
           "required": true,
-          "description": "a page’s part as `conflicts` names it (<key>#<part>), or a file’s path"
+          "description": "a page’s part as `conflicts` names it (<key>#<part>), or a file’s path; either after linked: for one with the site it is linked to"
         },
         {
           "name": "--profile",
@@ -28293,7 +28336,7 @@
         {
           "name": "--theirs",
           "type": "boolean",
-          "description": "take Main’s"
+          "description": "take Main’s, or the linked site’s"
         },
         {
           "name": "--file",
@@ -28519,6 +28562,12 @@
           "type": "object",
           "nullable": true,
           "description": "while it waits or once sent back (story 697): state, and each workflow with its stages in order (state, approvedBy, after, sentBack) and its items with a mark at each stage; uncovered"
+        },
+        {
+          "name": "linked",
+          "type": "object",
+          "nullable": true,
+          "description": "its copy on another site: site, environment, workspace (its key there), name, toSend and toBring (the changes each side has that the other lacks), conflicts (to settle here), ended (merged or discarded there, or null) and asked (whether that site answered; if not, toBring is as the last push or pull left it)"
         }
       ],
       "args": [

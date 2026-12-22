@@ -34,6 +34,22 @@ point at `docs/stories/`.
   <e-mail>` and `-o json`. Neither stores or sends what is wrapped, or anything written through
   `site()`; an action with nothing intercepted is refused by the command. No migration.
 
+- **A workspace is linked to its copy on another site (730).** The first `crombolo workspace push
+  <name> --to <site>`, or `pull <name> --from <site>`, links the two workspaces, and every one
+  after updates the one at the other end with what changed since the two last agreed, rather than
+  opening another. A linked workspace's `push` and `pull` need no `--to` or `--from`, and refuse one
+  naming another site; either end may be renamed. It works however the workspace there stands,
+  locked or opened to work in. What both ends changed differently is a conflict in the workspace it
+  arrived at, named for the other site: in its merge view, and as `linked:<item>` in `workspace
+  conflicts` and `resolve`. A workspace waiting for approval there takes nothing, and the push names
+  who sent it, with the `workspace withdraw` command where that is you (exit code 6). Once either end
+  is merged or discarded, the next push or pull says so and the link ends; a push after that is never
+  skipped as held. A workspace's page shows "Linked to", with how many changes each side has that the
+  other lacks, what the other side has being as of the last push or pull; `workspace list` and
+  `status` ask the other site, with `linked` in `-o json`. A push now carries where a page was moved
+  to. The remote lists `workspace-links`; a site without it takes a push as before, unlinked.
+  Migration 157, `AddLinkedWorkspaces`.
+
 - **A copy of a site holds the changes its source holds (731).** A site export lists the key of
   every change its site holds in a new `changes.json`, anonymised or sealed alike, and its import
   holds them, however the copy is made: `crombolo pull --from`, into an empty folder or over a
@@ -284,6 +300,8 @@ point at `docs/stories/`.
 - 155 `AddScratchRecords` (story 726): the `scratch_record` table, the scratch store, empty.
 - 156 `AddScratchRecordPeople` (story 734): each scratch record gains `person`, the back-office
   person whose post kept it. A record kept before it has none, and is on no workspace's page.
+- 157 `AddLinkedWorkspaces` (story 730): the `linked_workspace` table, empty. A workspace pushed
+  before it is linked to nothing.
 
 ### Upgrade notes
 
@@ -301,6 +319,8 @@ point at `docs/stories/`.
   refused, before anything is sent, by a site that does not list `changes-named`. Scripts that
   find a pushed workspace by "Change: <name>" find it by its own name. Two open workspaces with
   the same name keep them; only a rename or a staging is refused.
+- **A workspace pushed before the upgrade is not linked (story 730).** Its next push needs `--to`
+  and opens a new workspace there, so merge or discard the one pushed before first.
 - **Code that wraps an operation in `interceptable` stops performing it in Main's preview
   (story 725).** Nothing to do for code that wraps nothing. Where an editor counted on a post
   from the preview being sent for real, or on a template's wrapped operation running there, it

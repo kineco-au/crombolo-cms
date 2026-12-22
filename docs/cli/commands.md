@@ -7547,7 +7547,7 @@ crombolo workspace check <workspace> [--profile <profile>] [--env <env>] [--incl
 
 ### `crombolo workspace conflicts`
 
-Each conflict, by part: the base, mine and theirs, and the change that made theirs. Changes nothing.
+Each conflict, by part: the base, mine and theirs, and the change that made theirs, or the site it is linked to. Changes nothing.
 
 ```
 crombolo workspace conflicts <workspace> [--profile <profile>] [--env <env>] [--include-private]
@@ -7784,16 +7784,16 @@ crombolo workspace pages <workspace> [--profile <profile>] [--env <env>] [--incl
 Bring changes from another site: those merged there that this site lacks, or one of its workspaces to work on here. Each run acts again.
 
 ```
-crombolo workspace pull [<workspace>] [--profile <profile>] [--env <env>] [--include-private] --from <from> [--from-env <from-env>] [--yes]
+crombolo workspace pull [<workspace>] [--profile <profile>] [--env <env>] [--include-private] [--from <from>] [--from-env <from-env>] [--yes]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | A workspace there, by its name or key. |
+| `workspace` | string | A workspace there, or one here linked to one there, by its name or key. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
-| `--from` | string | The site it comes from, by its profile. Required. |
+| `--from` | string | The site it comes from, by its profile; not needed for a workspace linked to one. |
 | `--from-env` | string | Its environment. |
 | `--yes` | boolean | Bring it, rather than only saying what would come. |
 
@@ -7804,17 +7804,20 @@ crombolo workspace pull [<workspace>] [--profile <profile>] [--env <env>] [--inc
 - `applied` (array of string)
 - `workspace` (string)
 - `conflicts` (array of object)
+- `linked` (boolean)
+- `toSend` (integer)
+- `toBring` (integer)
 
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `confirmation_required`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `confirmation_required`.
 
 **Outcomes:** `conflicts_found`.
 
 ### `crombolo workspace push`
 
-Send a workspace from here to a workspace on another site, where it is looked at and merged; it never merges. Each run acts again.
+Send a workspace from here to its copy on another site, where it is looked at and merged; it never merges. Each run acts again.
 
 ```
-crombolo workspace push <workspace> [--profile <profile>] [--env <env>] [--include-private] --to <to> [--to-env <to-env>] [--editable] [--yes]
+crombolo workspace push <workspace> [--profile <profile>] [--env <env>] [--include-private] [--to <to>] [--to-env <to-env>] [--editable] [--yes]
 ```
 
 | Argument | Type | What it is |
@@ -7823,7 +7826,7 @@ crombolo workspace push <workspace> [--profile <profile>] [--env <env>] [--inclu
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
-| `--to` | string | The site it goes to, by its profile. Required. |
+| `--to` | string | The site it goes to, by its profile; not needed once it is linked to one. |
 | `--to-env` | string | Its environment. |
 | `--editable` | boolean | Land it open to work in there, rather than locked until someone opens it. |
 | `--yes` | boolean | Send it, rather than only saying what it holds. |
@@ -7837,8 +7840,11 @@ crombolo workspace push <workspace> [--profile <profile>] [--env <env>] [--inclu
 - `editable` (boolean)
 - `actions` (array of object)
 - `conflicts` (array of object)
+- `linked` (boolean)
+- `toSend` (integer)
+- `toBring` (integer)
 
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `confirmation_required`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `confirmation_required`.
 
 **Outcomes:** `conflicts_found`.
 
@@ -7932,12 +7938,12 @@ crombolo workspace resolve <workspace> <item> [--profile <profile>] [--env <env>
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
-| `item` | string | A page’s part as `conflicts` names it (<key>#<part>), or a file’s path. Required. |
+| `item` | string | A page’s part as `conflicts` names it (<key>#<part>), or a file’s path; either after linked: for one with the site it is linked to. Required. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--mine` | boolean | Keep the workspace’s. |
-| `--theirs` | boolean | Take Main’s. |
+| `--theirs` | boolean | Take Main’s, or the linked site’s. |
 | `--file` | string | A file’s merged text, from this file. |
 | `--value` | string | A file’s merged text, given here. |
 
@@ -8033,6 +8039,7 @@ crombolo workspace status <workspace> [--profile <profile>] [--env <env>] [--inc
 - `notes` (array of string)
 - `changedInMain` (array of object)
 - `approvals` (object)
+- `linked` (object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
 

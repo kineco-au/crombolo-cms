@@ -121,7 +121,8 @@ down notices (story 365).
     another site's staged or applied here (see below); `changes-named` that a change is
     staged under its own name, a name an open workspace has refused, and `editable=true`
     lands it open to work in (story 729). A client that needs the name kept says so before
-    sending anything to a site without it.
+    sending anything to a site without it; `workspace-links` that a workspace's change updates
+    the workspace it is linked to (story 730).
   - `restart` means the site can be restarted (see below).
   - `live-site` means another site may ask whether this one answers its account
     (see below).
@@ -1518,7 +1519,7 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
 | `GET <api>/environments/{id}/changes` `?skip&take` | the site's changes, newest first: `{ total, items }`, each with its `id` and the `key` it travels with |
 | `GET <api>/environments/{id}/changes/held?keys=a,b` | which of those changes the site holds, made or applied here: `{ held }` |
 | `GET <api>/environments/{id}/changes/{id}/bundle` | one change as a change bundle, a gzipped package, its SHA-256 in `Crombolo-Sha256`. 409 `bundle-before-files` for a bundle applied before the files it wrote were recorded; 413 `change-too-large` for one larger than the upload limit. Its `change.json` may list `leftOut`: paths a site file wrote that the change does not carry, which a site staging it returns among its `notes` (story 492) |
-| `GET <api>/environments/{id}/workspaces/{key}/change` | an open workspace as the change its merge will be, with the workspace's key; to someone in it or an administrator, and 404 to anyone else (story 660) |
+| `GET <api>/environments/{id}/workspaces/{key}/change` | an open workspace as the change its merge will be, with the workspace's key; to someone in it or an administrator, and 404 to anyone else (story 660). With `linked=true`, for the workspace it is linked to (story 730) |
 | `GET <api>/environments/{id}/changes/since?at=` | every page edited since `at` (ISO), as one change |
 | `POST <api>/environments/{id}/changes/check` `{ since?, all? }` | checks what the site shares since a change, or as a whole: `{ ok, since, upTo, changes, pages, failures, notChecked }` (story 406, [changes](changes.md#main-checked-since-a-change-story-406)), `notChecked` a list of `{ kind, item, why, says }` since 0.78.0 (story 418); needs Pull |
 | `PUT <api>/environments/{id}/changes` `?accept=` | applies the change in the body (`Crombolo-Sha256` required): `{ ok, skipped, changeId }`, or 409 `{ conflicts, workspace }` |
@@ -1529,6 +1530,23 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
 | `DELETE <api>/environments/{id}/changes/expected` | the import expected is not coming: `{ cancelled }`, the run ended or null; what start-ups filed into it is a change made outside the back office. As `PUT` |
 | `PUT <api>/environments/{id}/changes/from-site` `?source=&into=&base=&prune=&check=` | stages a site bundle as a change, measured from the source's last merge (story 399, [changes](changes.md#a-site-bundle-staged-as-a-change-story-399)): `{ workspace, skipped, conflicts, pages, files, actions, leftOut, memberTypes, notes? }`; `memberTypes` names the member types it carries, which are left out (story 680) |
 
+- **A linked workspace** (capability `workspace-links`, story 730,
+  [workspaces](workspaces.md#linked-to-its-copy-on-another-site-story-730)). `PUT changes` with
+  `stage=true` or `check=true` takes `link`, a JSON object URL-encoded: `{ workspace, name, site:
+  { name, address, environment }, to?, revision? }`, the sender's workspace and its site.
+  - **Without `to`,** the first: it is staged as any change is, under its own name, and linked.
+  - **With `to`,** the key here of the workspace it is linked to: it is merged into it three ways
+    from what the two last agreed. `revision` is the sender's count of their exchanges.
+  - **The answer** adds `link: { revision, agreed, toSend, toBring }`, which the sender's site keeps
+    with `PUT workspaces/{key}/link`: `toSend` is what the workspace here has that the sender lacks.
+    With `check=true` nothing is staged and there is none. What both changed differently is in
+    `conflicts` (409) and is settled here.
+  - **Refused, staging nothing:** 404 `not-found` for a workspace that is not here, not open or not
+    the person's; 409 `not-linked`; 409 `link-moved` when `revision` is not the workspace's here,
+    whose link is then read with `workspaces/{key}/link?agreed=true`; 409 `waiting-for-approval` with
+    `sentBy: { name, you }`; 400 `bad-link` for one that cannot be read.
+  - `GET`, `PUT` and `DELETE workspaces/{key}/link` and `GET workspaces/linked/ended` are the
+    workspace routes' own. `GET` says `ended` of a workspace merged or discarded here.
 - **A body that does not match its hash,** or is not a whole change bundle, is 400.
 - **A slow answer** (story 607): a change's bundle, a workspace's change, staging, and the merge
   and its preview (`workspaces/{key}/merge`) may go 30 seconds without sending anything. A caller

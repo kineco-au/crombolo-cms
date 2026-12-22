@@ -882,10 +882,13 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `POST /{key}/changes/update` `{ page \| path, answers?, keep? }` | brings Main's changes into one page or file the workspace changed: `answers` by clash id, `mine` or `theirs` (or `{ text }` for a file's block), or `keep: "mine" \| "main"` for all; a clash left unanswered is refused (409), naming each. Answers `{ updated: { page \| path, name } }` (story 679, above) |
 | `GET /{key}/records` `?kind=` · `DELETE /{key}/records` | the temporary records the person's own visits made on its site: `{ total, kinds: [{ kind, count }], items: [{ kind, key, name, detail, state, madeAt }] }`, `kind` one kind (400 for one it does not know); the delete destroys them, answering `{ cleared }` (story 734, above) |
 | `DELETE /{key}/changes` `{ page \| path }` | puts one page (by key or path) or file (by its path as `files` shows it) back as Main has it; one made in the workspace goes. Answers `{ undone: { page \| path, name } }` (story 677, below). `DELETE /{key}/changes/{page}` does the same for a page and answers 204 |
-| `GET /{key}/merge` | what a merge would do: each page and the fields it takes, what it publishes, what waits, conflicts, findings, and what the caller may not do; in a staged workspace each conflict, a page's or a file's, names the change here that last changed it as `lastChange` (story 458) |
+| `GET /{key}/merge` | what a merge would do: each page and the fields it takes, what it publishes, what waits, conflicts, those with its copy on another site under `linked` (story 730), findings, and what the caller may not do; in a staged workspace each conflict, a page's or a file's, names the change here that last changed it as `lastChange` (story 458) |
 | `POST /{key}/merge` `{ accept?, rehearse? }` | merges it (see below); `rehearse` runs it all and undoes it |
 | `POST /merge` `{ workspaces, accept? }` | merges several as one |
-| `POST /{key}/conflicts` `{ page, answers }` | answers a page's conflicts in the workspace, `mine` or `theirs` per field; refused (409) in a staged workspace not opened to work in (story 457) |
+| `GET /{key}/link` `?agreed=true` | its copy on another site (story 730, above): `{ workspace, link }`, `link` `{ site: { name, address, environment }, workspace, name, revision, toSend, toBring, conflicts, agreedAt }` or null; `ended: { how, … }` once this end is merged or discarded and the other has not been told; with `agreed=true`, what the two agreed, to a member |
+| `PUT /{key}/link` `{ workspace, name, site, revision, agreed, toBring }` · `DELETE /{key}/link` | keeps what the other end answered, 409 for a workspace linked to another; and ends the link |
+| `GET /linked/ended` | `{ items: [{ key, name }] }`: the workspaces the person was in whose link ended here untold |
+| `POST /{key}/conflicts` `{ page, answers, linked? }` | answers a page's conflicts in the workspace, `mine` or `theirs` per field, with `linked: true` those with its copy on another site (story 730); refused (409) in a staged workspace not opened to work in (story 457) |
 | `POST /{key}/editable` | opens a staged workspace to work in, for good, for someone who may merge: it is then settled and edited like any other, and nothing more is staged into it (story 457) |
 | `POST /{key}/send-back` | rejects a staged workspace not opened to work in and answers this site's changes behind its conflicts as one change bundle (`application/gzip`, `Crombolo-Sha256`), naming them in `includes`, for its owner or an administrator, holding *Apply changes* (story 650); 409 when there is nothing to send back, the workspace kept (story 458, [changes](changes.md#a-conflict-sent-back-story-458)) |
 | `DELETE /{key}/pending/{id}` | drops a pending move, reorder or delete, or a `gone` marker, so it does not go |
@@ -893,7 +896,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `GET /mine` | whether the site requires a workspace, and the caller's own |
 | `GET /{key}/files` | each definition file it changed, with its class, its `name` and the tree it is in (`where`), and what conflicts with Main |
 | `POST /{key}/update` | brings Main's later changes to the definitions in (story 376) |
-| `POST /{key}/files/resolve` `{ path, side \| text }` | answers a file's conflict |
+| `POST /{key}/files/resolve` `{ path, side \| text, linked? }` | answers a file's conflict; with `linked: true` one with its copy on another site |
 | `PUT /{key}/site-files` `{ path, text }` | carries a file the site reads only as it starts to the merge (an administrator) |
 | `GET /{key}/render?path=/` | one page as the workspace's site renders it |
 | `POST /{key}/open` `{ path }` | a member's link to the workspace's site, used once (story 379); `path` is on that site, or 400 (story 410) |
@@ -904,7 +907,7 @@ Each workspace answers its key, name, owner, members (`memberKeys`) and groups
 (the caller owns it) and `mayMerge` (whether the caller may merge it, story `650`). The
 remote protocol's workspace routes answer the same.
 
-Each also answers `conflicted` and `conflicts` (story `407`): whether it is in conflict
+One linked to another site's answers `linked: { site, name }` (story 730). Each also answers `conflicted` and `conflicts` (story `407`): whether it is in conflict
 with Main and over how many items, so a board of workspaces needs no merge preview
 per workspace and need not have caught the event. It is what was last found, the rows
 the conflict event keeps (`workspace_conflict_raised`, below), read in one query for
@@ -1552,6 +1555,58 @@ transaction that does it, so a host follows workspaces without polling the list.
   asked for again (story 721), so it keeps the workspace, or Main, it was opened for until it is
   closed. Preview in the site's app (story 053) reads Main's drafts.
 
+## Linked to its copy on another site (story 730)
+
+A workspace pushed to another site, or pulled from one, is linked to its copy there. Every
+push and pull after the first updates the one workspace at the other end, so work goes back
+and forth as one piece and merges once. Nothing a push or a pull does merges into Main.
+
+- **One link.** A workspace is linked to one workspace on one other site. Each end keeps a
+  `linked_workspace` row (migration 157): the other site's name, the address and environment a
+  profile reaches it by, the workspace's key and name there, what the two last agreed, what is
+  left to settle, and how many changes the other end had that this one lacked. It is held by
+  key, so either end is renamed freely. A site in a folder tells a hosted one its name and never
+  its path, so from the hosted end the link is shown and cannot be followed without naming the
+  site.
+- **What the two last agreed** (`agreed`) is each file and each page's field as the two ends
+  last exchanged it, beside each one's own base with Main. `linked-state.ts` reads each end's
+  changes as such a state and compares three ways (`threeWay`'s rules, a file by `mergeFile`, a
+  type as a type, blocks by language): what only the sender changed is taken; what both changed
+  alike is agreed; what only the receiver changed waits for the next trip the other way; what
+  both changed differently is a conflict. A change undone at one end is undone at the other, and a
+  page made, moved, deleted, published or given a rule of who may see it is compared as a field is.
+- **Taking it is staging it.** What is taken is staged into the linked workspace by the same
+  staging as any change ([changes](changes.md#between-sites)), so an item new to it still goes
+  three ways against Main there, its types and extensions are checked, and its media is held
+  with the workspace until its merge (story `659`). It is taken whether the workspace is still
+  locked or has been opened to work in, and stays as it was.
+- **A conflict is settled where it arrived,** in the workspace's own conflicts, beside those with
+  Main and named for the other site: `GET /{key}/merge` lists it under `linked`, the merge view
+  asks which to keep, and `workspace conflicts` names it `linked:<item>` for `workspace resolve`.
+  A file may be settled by a text too. Until then the workspace does not merge, and that item is
+  neither sent nor brought. This end's kept is what the other takes next.
+- **Waiting for approval, it takes nothing.** The push is refused (409) naming who sent it. The
+  sender withdraws it (`crombolo workspace withdraw`); for anyone else it is taken once it is
+  withdrawn or decided. It can still be pulled from.
+- **Once either end is merged or discarded the link ends.** That end's row stays, marked `ended`
+  and without its content, until the next push or pull from the other says so and removes both.
+  The other end keeps its work. What was merged there comes into Main here with `workspace pull
+  --from`: a linked workspace merges under its own key and records nothing of the other's as
+  held, so neither is ever skipped as held. Pushed again with `--to`, it opens a new one.
+- **An exchange cut short is caught up with.** The two ends count their exchanges (`revision`);
+  the next push or pull first brings the one behind level with the other.
+- **What each side lacks.** `GET /{key}/link` counts what this end changed since the two agreed
+  (`toSend`) as it is now, and what the other end has that this one lacks (`toBring`) as the last
+  push or pull left it, since a site has no sign-in to the other to ask with. The back office's
+  "Linked to" shows these. `workspace list` and `workspace status` ask the other end too, where a
+  profile here reaches it.
+- **Rights are staging's:** *Apply changes* there (and *Install code* for code), and a member of
+  that workspace; a site whose Main takes only merges is no different.
+- **Not carried,** as a push never has: a reorder of pages Main holds, and a schedule set in the
+  workspace. A move of a page Main holds is, since this story.
+- **A workspace there linked elsewhere already** is still pulled, as a copy of its own that is
+  not linked, and the command says so.
+
 ## From the command line (story 386)
 
 The `workspace` commands work in a workspace on this folder's site, through the remote
@@ -1588,7 +1643,8 @@ merged is checked together by `changes check --since <change>` (story `406`,
   own (`Changes by …`) when none is named, publishing, moving, sorting and deleting included (story
   `627`). It is named when it is pushed or merged.
 - **`push` never merges:** it stages the workspace's change on the other site, where it is
-  looked at and merged. `pull` brings the changes merged there that this site lacks, in
+  looked at and merged, and links the two (story `730`): from then on `push` and `pull` of that
+  workspace need no `--to` or `--from`, and are refused one naming another site. `pull` brings the changes merged there that this site lacks, in
   order, or with a name one of its workspaces, to work on here.
 - **A pushed workspace keeps its name** (story `729`): it opens there under the workspace's
   own name, locked until someone holding *Apply changes* opens it to work in, or open at once
@@ -1598,7 +1654,8 @@ merged is checked together by `changes check --since <change>` (story `406`,
   `crombolo workspace rename <name> <new-name>`, to rename it here and push again. Without
   `--yes` it says the name it would have there and whether it would land open; `-o json`
   carries `name` and `editable`. A site there that cannot keep the name (no `changes-named`
-  in its discovery) is refused before anything is sent, saying it needs upgrading.
+  in its discovery) is refused before anything is sent, saying it needs upgrading. One that keeps
+  it and has no `workspace-links` takes the push as before, and the two are not linked.
 - **`rename <workspace> <new-name>`** does what its owner does in the back office: only its
   owner may, and Main's name and a name another open workspace has, whatever its case, are
   refused, in the back office too.
@@ -1654,7 +1711,7 @@ merged is checked together by `changes check --since <change>` (story `406`,
   sidebar lists Main and every workspace the person can see, the one the tab is in marked
   (`workspaces-list.js`), and beside it the one chosen (`workspaces-page.js`): its name,
   what it is for, who sees it, all three changed there by its owner, who made it and when,
-  who it is shared with, and its conflicts; below, as tabs, its changes and the person's
+  who it is shared with, what it is linked to on another site (story 730), and its conflicts; below, as tabs, its changes and the person's
   temporary records (story 734, above); and it is entered, merged, shared and deleted from
   there. Choosing a row only shows it. It is a
   section with a layout of its own (`workspaces-section.js`), open to whoever holds Content.
