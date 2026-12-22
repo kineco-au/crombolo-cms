@@ -17,12 +17,21 @@ changed in Main." Only a change staged from another site merges an action (story
 
 ## Decisions
 
-Open, to be asked before building:
+Taken 2026-12-22:
 
-1. **Who may merge an action change** (the proposal's open decision 6): anyone who may merge the
-   workspace, as its templates (proposed); or only someone with the Code permission.
-2. **Publish without approval** (story `703`): an action change may reach Main that way, as a
-   template's may (proposed); or a workspace that changes an action always takes an approval.
+1. **Who may merge** is the existing rule: a merge asks each file for what changing it directly
+   asks (`docs/permissions.md`), and an action file is code. So merging one needs the Code
+   permission, as a template's does.
+2. **Approval: as a template.** An action change needs an approval only where a workflow covers
+   *Types and code*. Otherwise it rides along with whatever the workspace holds, listed first in
+   the merge's preview.
+3. **Save without approval** (story `672`): an administrator's bypass with a reason carries an
+   action change as it carries a template's.
+4. **A merge that would leave Main's actions unable to load is refused,** naming the file: a
+   module that does not compile, an export that is not a function, two modules on one id, or a
+   template in Main importing an action the workspace removed.
+5. **No new words and no new board:** the preview's group is story `645`'s approved "A change
+   lists its actions first".
 
 ## Acceptance criteria
 
@@ -34,7 +43,12 @@ Open, to be asked before building:
 - [ ] The diff, the Inbox's comparison and a change exported from the workspace carry its actions,
       and the site that takes the change lists them the same way.
 - [ ] `actionsLeftOut` and its words are gone.
-- [ ] Per decision 1, who may merge; per decision 2, what *Publish without approval* does.
+- [ ] Merging one needs the Code permission, and a refusal names it.
+- [ ] A workflow covering *Types and code* stops a workspace holding only an action change and
+      sends it for approval; one covering only pages lets it ride along; *Save without approval*
+      carries it. A test holds each.
+- [ ] Per decision 4, a merge that would leave Main's actions unable to load is refused, each
+      case named and tested, and nothing is written.
 - [ ] `crombolo workspace diff` and `merge`, and the change commands, show and carry a workspace's
       actions, and a test holds it.
 - [ ] Tests on SQLite and Postgres.
