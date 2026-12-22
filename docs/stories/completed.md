@@ -652,6 +652,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `732` | A workspace started from another site's Main in one command | could | S | done | 729, 730, 731 |
 | `739` | Two pages of one name beside each other leave a site holding a change it can't pass on | must | M | done | |
 | `734` | A workspace's page lists the temporary records a tester's visit made | should | M | done | 726 |
+| `735` | Server actions in workspaces are tested end to end | must | M | done | 722, 723, 724, 725, 726, 727, 728, 733, 734 |
 | `738` | Off the live site, a checkout makes a temporary order in place of the shop's | must | M | done | 726, 734 |
 | `755` | Islands work on a workspace's site once it changes a component | must | L | done | — |
 | `757` | Someone who opened a preview link can leave the preview | should | S | done | 738 |

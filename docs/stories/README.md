@@ -309,7 +309,6 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | ready | 368, 592, 714 |
-| `735` | Server actions in workspaces are tested end to end | must | M | in progress | 722, 723, 724, 725, 726, 727, 728, 733, 734 |
 | `736` | Server actions and interception are documented and walked through | must | M | in progress | 722–735 |
 
 ### Epic T — Types and templates
@@ -347,6 +346,7 @@ locked where the code is locked. The stories record decisions to settle before e
 |---|---|---|---|---|---|
 | `759` | Every component's code editor fills its column, with a panel that opens and closes | should | M | ready | — |
 | `760` | The code editor knows the types a shop or a form is written with | should | S | ready | — |
+| `761` | A component saved in Main is taken at once, on every server | should | S | ready | — |
 
 ### Epic V — Commerce
 
