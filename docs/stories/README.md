@@ -131,7 +131,6 @@ requests, only server-side and build-time front ends can call it.
 | `217` | Pages only an app renders | could | S | ready | 208 |
 | `584` | A GraphQL API for reading content | could | L | ready | — |
 | `706` | A headless site filters and sorts pages by their own properties | should | M | backlog | — |
-| `756` | A cart in Next's draft mode checks out to a temporary order | should | S | in progress | 738 |
 
 ### Epic G — Trusting and extending bundles
 
@@ -311,10 +310,9 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | ready | 368, 592, 714 |
-| `735` | Server actions in workspaces are tested end to end | must | M | ready | 722, 723, 724, 725, 726, 727, 728, 733, 734 |
+| `735` | Server actions in workspaces are tested end to end | must | M | in progress | 722, 723, 724, 725, 726, 727, 728, 733, 734 |
 | `736` | Server actions and interception are documented and walked through | must | M | backlog | 722–735 |
 | `737` | The walkthroughs come in a command-line and a back-office way | must | L | backlog | 736 |
-| `757` | Someone who opened a preview link can leave the preview | should | S | in progress | 738 |
 
 ### Epic T — Types and templates
 
