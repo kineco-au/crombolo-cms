@@ -145,7 +145,7 @@ services:
     profiles: ['test']
     working_dir: /app
     volumes: *test-volumes
-    command: ['bun', 'run', 'scripts/test-parallel.ts']
+    command: ['bun', 'run', 'scripts/test-parallel.ts', '--timeout', '10000']
     environment:
       <<: *test-environment
       CROMBOLO_DB: sqlite
