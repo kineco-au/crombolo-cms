@@ -14,7 +14,17 @@ import {
   interceptedItems,
   isLivePlace,
 } from '@crombolo/common'
-import { interceptionScope } from '@crombolo/render'
+import {
+  askInterceptRule,
+  type InterceptionScope,
+  type InterceptPlaceFacts,
+  type InterceptRule,
+  interceptionScope,
+  interceptRuleOf,
+  interceptsAt,
+  isInterceptableAction,
+  LIVE_RULE_PLACE,
+} from '@crombolo/render'
 import { readSignedFlash, writeSignedFlash } from './form-submit.ts'
 import { logger } from './logging.ts'
 
@@ -34,29 +44,120 @@ export function placeWords(place: InterceptPlace): string {
 
 const log = logger('intercepted')
 
+/** Story 727: the site's rule for where to intercept, and what a rule is told of a workspace. */
+export interface SiteInterception {
+  /** `actions.interceptIn` in the site's config; none for the default. */
+  readonly rule?: InterceptRule
+  /** The key and covering workflows of a place's workspace. */
+  facts(place: InterceptPlace): Promise<InterceptPlaceFacts>
+}
+
+/** The site's interception, its facts read by `readFacts` once the workspaces are built. */
+export function siteInterception(
+  rule: InterceptRule | undefined,
+): SiteInterception & { readFacts(facts: SiteInterception['facts']): void } {
+  let read: SiteInterception['facts'] = async () => ({})
+  return {
+    ...(rule !== undefined ? { rule } : {}),
+    facts: (place) => read(place),
+    readFacts(facts) {
+      read = facts
+    },
+  }
+}
+
+/** The words naming the config's rule in the log and the checks. */
+export const SITE_RULE_WORDS = 'in crombolo.config.ts'
+
 /**
- * Runs code at a place: what it wraps is performed on the live site and intercepted elsewhere,
- * each one logged at info as `from` and what it `does`, never what it `shows`.
+ * Runs code at a place: what it wraps is intercepted where its rule says, by default
+ * everywhere but the live site. Each one is logged as `from` and what it `does`, never what it
+ * `shows`: at info, or as a warning on the live site, where only a developer's rule intercepts.
  */
 export function interceptIn<T>(
   place: InterceptPlace,
   from: string,
   run: () => T,
   intercepted: InterceptedOperation[] = [],
+  site?: SiteInterception,
 ): T {
-  return interceptionScope(
-    {
-      place,
-      intercepted,
-      record: (operation) =>
-        log.info('Intercepted "{does}" in {place}, from {from}', {
-          does: operation.does,
-          place: placeWords(place),
-          from,
-        }),
-    },
-    run,
-  )
+  const live = isLivePlace(place)
+  let facts: Promise<InterceptPlaceFacts> | undefined
+  const scope: InterceptionScope = {
+    place,
+    intercepted,
+    record: (operation) =>
+      live
+        ? log.warning(
+            'Intercepted "{does}" on the live site, from {from}: a rule for where to intercept answered true there',
+            { does: operation.does, from },
+          )
+        : log.info('Intercepted "{does}" in {place}, from {from}', {
+            does: operation.does,
+            place: placeWords(place),
+            from,
+          }),
+    ruleFailed: (whose, what) =>
+      log.warning('interceptIn {whose} {what}; intercepted in {place} to be safe, from {from}', {
+        whose,
+        what,
+        place: placeWords(place),
+        from,
+      }),
+  }
+  if (site) {
+    scope.facts = () => {
+      facts ??= site.facts(place)
+      return facts
+    }
+    const rule = site.rule
+    if (rule !== undefined) scope.siteRule = () => interceptsAt(scope, rule, SITE_RULE_WORDS)
+  }
+  return interceptionScope(scope, run)
+}
+
+/** Story 727: what the checks find would intercept on the live site. */
+export interface LiveInterceptions {
+  /** The config's rule would. */
+  config: boolean
+  /** The actions, by id, whose rule (their own, else the config's) would. */
+  actions: string[]
+  /** One line for each, naming it. */
+  warnings: string[]
+}
+
+/**
+ * Asks the config's rule and each wrapped action's what they would answer on the live site,
+ * as it would: no preview, workspace, key or workflows. A rule asked once, so one that
+ * changes its answer is caught only for the answer it gave.
+ */
+export function liveInterceptions(
+  siteRule: unknown,
+  actions?: { ids: readonly string[]; byId(id: string): unknown },
+): LiveInterceptions {
+  const found: LiveInterceptions = { config: false, actions: [], warnings: [] }
+  const failure = (failed: string | undefined) => (failed ? ` (it ${failed})` : '')
+  const site = siteRule === undefined ? undefined : askInterceptRule(siteRule, LIVE_RULE_PLACE)
+  if (site?.intercepts) {
+    found.config = true
+    found.warnings.push(
+      `actions.interceptIn ${SITE_RULE_WORDS} would intercept on the live site${failure(site.failed)}: what it covers would not be performed there.`,
+    )
+  }
+  for (const id of actions?.ids ?? []) {
+    const action = actions?.byId(id)
+    if (!isInterceptableAction(action)) continue
+    const own = interceptRuleOf(action)
+    const asked = own !== undefined ? askInterceptRule(own, LIVE_RULE_PLACE) : site
+    if (!asked?.intercepts) continue
+    found.actions.push(id)
+    found.warnings.push(
+      own !== undefined
+        ? `The action ${id} would be intercepted on the live site by its interceptIn${failure(asked.failed)}.`
+        : `The action ${id} would be intercepted on the live site by actions.interceptIn ${SITE_RULE_WORDS}.`,
+    )
+  }
+  return found
 }
 
 /** Whether a place intercepts anything. */

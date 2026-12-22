@@ -11,6 +11,7 @@ import {
   MEDIA_TYPES_DIR,
   WORKFLOWS_DIR,
 } from '@crombolo/schema'
+import { type LiveInterceptions, liveInterceptions } from './intercepted.ts'
 import { importsAction, isServerOnly } from './islands.ts'
 
 /**
@@ -112,6 +113,8 @@ export interface ComponentCheckReport {
   gaps: ComponentGap[]
   /** Something a server action module starts as it loads (story 644): warned of, never refused. */
   actionWarnings: string[]
+  /** Story 727: what would be intercepted on the live site, by the config's rule and each action's. */
+  interceptOnLive: LiveInterceptions
 }
 
 /** A problem with an action module, as `loadActions` words it: its file first. */
@@ -135,6 +138,8 @@ export async function checkComponents(options: {
   siteDir: string
   /** Component aliases the schema declares, from `allProperties`'s neighbours. */
   declaredComponents?: readonly string[]
+  /** Story 727: `actions.interceptIn` in the site's config. */
+  siteRule?: unknown
 }): Promise<ComponentCheckReport> {
   const components = listComponents(options.componentsDir)
   const problems: ComponentProblem[] = []
@@ -246,6 +251,7 @@ export async function checkComponents(options: {
     types: await checkTypes(options.siteDir),
     gaps: findGaps(options.componentsDir, options.siteDir),
     actionWarnings: actions.warnings,
+    interceptOnLive: liveInterceptions(options.siteRule, actions),
   }
 }
 

@@ -2316,6 +2316,7 @@ export async function createServer(
     cors: formCors,
     placeOf: (request) => requestPlace(request),
     interceptedCookie: (operations) => carryIntercepted(operations),
+    interception: core.interception,
   })
   // Story 346: an extension started while the site runs adds its routes here, checked as these were.
   core.setRouteTable({
@@ -2853,6 +2854,7 @@ export async function createServer(
         idleMs: config.workspaceProcessIdleMinutes * 60_000,
         memoryMb: config.workspaceProcessMemoryMb,
         renderMs: config.workspaceRenderSeconds * 1000,
+        siteRule: config.actions?.interceptIn !== undefined,
         services: {
           queries: queryNames(config.queries),
           ...(core.commerceCache
@@ -2948,6 +2950,20 @@ export async function createServer(
       workspaceOpenUrl(workspace, principal, path, request, asAdministrator),
     links: () => workspaceLinks,
     shared: () => sharedRoutes,
+  })
+  // Story 727: what a rule for where to intercept is told of a workspace, read only when one asks.
+  core.interception.readFacts(async (place) => {
+    if (place.workspace === undefined) return {}
+    const workspaces = new WorkspaceRepository(db)
+    const workspace = place.workspaceKey
+      ? await workspaces.byKey(place.workspaceKey)
+      : (await workspaces.all()).find((one) => one.state === 'open' && one.name === place.workspace)
+    if (!workspace) return {}
+    const coverage = workspacesOn(config)
+      ? await workspacesApi.requests.coverage(workspace).catch(() => undefined)
+      : undefined
+    const workflows = new Set(coverage?.workflows.map(({ workflow }) => workflow.alias) ?? [])
+    return { workspaceKey: workspace.key, workflows: [...workflows] }
   })
   // Story 386: a workspace's diff, conflicts and checks, for the command line.
   /**
@@ -3626,7 +3642,13 @@ export async function createServer(
       workspace.key,
       () =>
         withWorkspaceContent(workspace, () =>
-          siteRoutes.invoke(route, request, url, {}, { checks: true, extra, place: extra }),
+          siteRoutes.invoke(
+            route,
+            request,
+            url,
+            {},
+            { checks: true, extra, place: { ...extra, workspaceKey: workspace.key } },
+          ),
         ),
       poster.userKey,
     )
@@ -4499,7 +4521,7 @@ export async function createServer(
 
   /** Story 725: a stage's middleware at the request's place; crombolo's own handling outside it. */
   const inMiddleware = (run: ChainRun, work: () => Promise<Response>) =>
-    interceptIn(run.place, 'the middleware', work, run.intercepted)
+    interceptIn(run.place, 'the middleware', work, run.intercepted, core.interception)
 
   /**
    * Story 725: where a site request was made: a workspace's site or its preview, Main's preview
@@ -4514,7 +4536,7 @@ export async function createServer(
     const preview =
       Boolean(site?.drafts) ||
       Boolean(readCookie(request, PREVIEW_COOKIE) && (await editorOf(request)))
-    return { preview, workspace }
+    return { preview, workspace, ...(key ? { workspaceKey: key } : {}) }
   }
 
   /** Story 725: the cookie carrying what a request intercepted to the page it redirects to. */
@@ -8168,7 +8190,13 @@ export async function createServer(
     render: () => Promise<Response>,
   ): Promise<Response> {
     const intercepted: InterceptedOperation[] = []
-    const response = await interceptIn(await requestPlace(request), from, render, intercepted)
+    const response = await interceptIn(
+      await requestPlace(request),
+      from,
+      render,
+      intercepted,
+      core.interception,
+    )
     return answerIntercepted(response, intercepted, carryIntercepted)
   }
 

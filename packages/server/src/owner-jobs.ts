@@ -16,7 +16,7 @@ import {
 } from '@crombolo/data'
 import { currentInterceptPlace } from '@crombolo/render'
 import { type Cron, isTimezone, nextOccurrence, parseCron } from './cron.ts'
-import { interceptIn, intercepts } from './intercepted.ts'
+import { interceptIn, intercepts, type SiteInterception } from './intercepted.ts'
 import { logger } from './logging.ts'
 import { withSiteWrites } from './site-content.ts'
 import { SITE_EVENT_JOB } from './site-events.ts'
@@ -229,6 +229,8 @@ export function createJobRunner(options: {
   onEnqueued?: () => void
   /** Jobs left in the queue for now, as the site is short of memory (story 699). */
   waiting?: () => readonly { owner: string; name: string }[]
+  /** Story 727: the site's rule for where to intercept, and its workspaces' facts. */
+  interception?: SiteInterception
 }): JobRunner {
   const jobs = new JobRepository(options.db)
   const log = logger('jobs')
@@ -316,7 +318,7 @@ export function createJobRunner(options: {
               ? withSiteWrites({ via: `job ${job.name}`, source: 'job' }, call)
               : call()
           // Story 725: where the post that queued it was made; the live site for any other.
-          await interceptIn(placeOfJob(job), jobWords(job), run)
+          await interceptIn(placeOfJob(job), jobWords(job), run, [], options.interception)
         },
       )
       await jobs.succeed(job.id)

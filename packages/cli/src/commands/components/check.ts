@@ -47,6 +47,12 @@ export default class ComponentsCheck extends BaseCommand {
         description: 'what a server action module starts as it loads, which is never a problem',
       },
       {
+        name: 'interceptOnLive',
+        type: 'object',
+        description:
+          "whether the config's rule for where to intercept would intercept on the live site, and each action whose rule would; a warning, never a problem",
+      },
+      {
         name: 'publicClashes',
         type: 'array',
         items: { type: 'object' },
@@ -71,6 +77,7 @@ export default class ComponentsCheck extends BaseCommand {
       componentsDir: config.componentsDir,
       siteDir: config.siteDir,
       declaredComponents: [...typeTemplates(config).keys()],
+      siteRule: config.actions?.interceptIn,
     })
     const templates = report.declared.length
     this.say(
@@ -104,6 +111,7 @@ export default class ComponentsCheck extends BaseCommand {
             .join(', '),
       )
     for (const warning of report.actionWarnings) this.say(`  [warn]   ${warning}`)
+    for (const warning of report.interceptOnLive.warnings) this.say(`  [warn]   ${warning}`)
     for (const gap of report.gaps) this.say(gapLine(gap))
     const clashes = publicClashes({
       publicDir: config.publicDir,
@@ -125,6 +133,10 @@ export default class ComponentsCheck extends BaseCommand {
       strayTemplates,
       gaps: report.gaps,
       actionWarnings: report.actionWarnings,
+      interceptOnLive: {
+        config: report.interceptOnLive.config,
+        actions: report.interceptOnLive.actions,
+      },
       publicClashes: clashes,
       fileClashes: files,
     }

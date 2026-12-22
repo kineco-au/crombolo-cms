@@ -74,6 +74,16 @@ export default class Status extends BaseCommand {
         items: { type: 'string' },
         description: 'what is worth fixing but stops nothing, never counted as a problem',
       },
+      {
+        name: 'interceptOnLive',
+        type: 'object',
+        description:
+          "whether the config's rule for where to intercept would intercept on the live site (`config`), and each action whose rule would (`actions`), by id",
+        fields: [
+          { name: 'config', type: 'boolean' },
+          { name: 'actions', type: 'array', items: { type: 'string' } },
+        ],
+      },
     ],
     outcomes: ['problems_found'],
   } as const

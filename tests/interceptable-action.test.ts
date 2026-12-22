@@ -102,9 +102,9 @@ export async function plain() {}
     const typed = interceptable(async (_form: FormData, _context: ActionContext) => ok(1))
     const answer: Promise<{ isOk(): boolean }> = typed(new FormData(), context)
     expect(answer).toBeInstanceOf(Promise)
-    // @ts-expect-error an operation is still given what it does, as words
     void interceptable(
       async () => 1,
+      // @ts-expect-error an operation is still given what it does, as words
       async () => 2,
     )
   })

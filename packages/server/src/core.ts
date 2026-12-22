@@ -128,6 +128,7 @@ import {
   createBundleIdentityProviders,
   IdentityProviderOverrides,
 } from './identity-provider-overrides.ts'
+import { siteInterception } from './intercepted.ts'
 import { buildIslands } from './islands.ts'
 import { listenForJobs, runsJobs } from './job-wake.ts'
 import { createBackgroundJobs } from './jobs.ts'
@@ -408,9 +409,11 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   await bundleGrants.refresh()
   // Story 187: the site's and its bundles' background jobs, on one queue. The
   // owners are read when the runner asks, once everything below is built.
+  const interception = siteInterception(config.actions?.interceptIn)
   const jobRunner = createJobRunner({
     db,
     nodeId: config.nodeId,
+    interception,
     owners: () => jobOwners(),
     // Queued where jobs do not run: the worker hears of it now.
     onEnqueued: () => {
@@ -562,6 +565,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   const actions = actionGenerations({
     warn: (message) => renderLog.warning('{message}', { message }),
     error: (message) => renderLog.error('{message}', { message }),
+    siteRule: config.actions?.interceptIn,
   })
   const snapshots = new ViewSnapshots({
     sourceDir: config.componentsDir,
@@ -1584,6 +1588,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     seededAdminPassword,
     bundleGrants,
     jobRunner,
+    /** Story 727: the site's rule for where to intercept, and its workspaces' facts. */
+    interception,
     schema,
     forms,
     formSecret,

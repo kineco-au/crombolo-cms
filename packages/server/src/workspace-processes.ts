@@ -109,6 +109,8 @@ export interface WorkspaceProcessOptions {
   formTypes?: FormTypes
   /** Story 396: told of each process started and stopped, and of each that failed. */
   reports?: WorkspaceProcessReports
+  /** Story 727: the site's config gives a rule for where to intercept. */
+  siteRule?: boolean
 }
 
 /** Where a node tells the site of its workspaces' processes (story 396). */
@@ -242,6 +244,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       formFields: [...(options.formTypes?.fields.values() ?? [])]
         .filter((field) => options.formFields?.has(field.type))
         .map(({ validate: _validate, ...field }) => field),
+      ...(options.siteRule ? { siteRule: true } : {}),
     }
     one.proc.send(init)
     running.set(workspace.key, one)
@@ -376,7 +379,11 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
             request: plainOf(request),
             revision: revision(),
             site: site !== undefined,
-            place: { preview: request.preview === true, workspace: workspace.name },
+            place: {
+              preview: request.preview === true,
+              workspace: workspace.name,
+              workspaceKey: workspace.key,
+            },
           },
           (call) =>
             inRequest(() =>

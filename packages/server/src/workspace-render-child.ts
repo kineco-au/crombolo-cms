@@ -61,6 +61,7 @@ import { revivedNode } from './scratch-pages.ts'
 import { siteSearchFor } from './site-search.ts'
 import {
   createProcessServices,
+  processInterceptionScope,
   type ServiceAnswer,
   type ServiceCall,
   type ServicesInit,
@@ -86,6 +87,8 @@ export interface ChildInit {
   services: ServicesInit
   /** The field types the site's bundles add (story 719): the node draws them. */
   formFields: FormFieldTypeInfo[]
+  /** Story 727: the site's config gives a rule for where to intercept, which the node asks. */
+  siteRule?: boolean
 }
 
 /** What of a render's request can cross to the process: plain values only. */
@@ -198,6 +201,7 @@ let schema: { nodeState: NodeSchemaState; nodeId: string } | undefined
 
 let services: ReturnType<typeof createProcessServices> | undefined
 let forms: readonly SchemaForm[] = []
+let siteRule = false
 const asked = new Map<number, (answer: ServiceAnswer) => void>()
 let nextCall = 1
 
@@ -250,6 +254,7 @@ function useFormFields(added: readonly FormFieldTypeInfo[]) {
 async function init(message: ChildInit) {
   db = await connect({ dialect: message.dialect, file: message.sqliteFile, poolSize: 2 })
   workspace = message.workspace
+  siteRule = message.siteRule === true
   schema = {
     nodeState: message.nodeState,
     nodeId: message.nodeId,
@@ -286,6 +291,10 @@ async function init(message: ChildInit) {
   send({ type: 'ready' })
   setInterval(() => send({ type: 'memory', rss: process.memoryUsage().rss }), 2000).unref()
 }
+
+/** A place in this workspace, with its key. */
+const placeHere = (place: InterceptPlace): InterceptPlace =>
+  workspace && place.workspace !== undefined ? { ...place, workspaceKey: workspace.key } : place
 
 /** The page to render: the published one, or its draft as preview shows it. */
 async function contentOf(message: ChildRender) {
@@ -345,7 +354,12 @@ async function render(message: ChildRender) {
         renderer.renderModel(content, message.culture, request),
       )
     const result = await (message.place
-      ? interceptionScope({ place: message.place, intercepted }, draw)
+      ? interceptionScope(
+          processInterceptionScope(placeHere(message.place), intercepted, siteRule, (call) =>
+            ask(message.id, call),
+          ),
+          draw,
+        )
       : draw())
     const answer: ChildAnswer = { type: 'rendered', id: message.id, status: result.status }
     if (result.status === 'ok' || result.status === 'outcome') {
@@ -438,7 +452,12 @@ async function act(message: ChildAct) {
     try {
       // Story 725: what it wraps is intercepted where it was posted from; the node logs each.
       result = await interceptionScope(
-        { place: { preview: message.preview, workspace: message.workspace }, intercepted },
+        processInterceptionScope(
+          placeHere({ preview: message.preview, workspace: message.workspace }),
+          intercepted,
+          siteRule,
+          (call) => ask(message.id, call),
+        ),
         () =>
           requestScope(
             {

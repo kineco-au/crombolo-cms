@@ -29,6 +29,7 @@ import {
   TransferRunRepository,
   UserGroupRepository,
 } from '@crombolo/data'
+import { loadActions } from '@crombolo/render'
 import { loadSchemaDirectory } from '@crombolo/schema'
 import { overlapWarning, readBackOfficeOverlap } from './back-office-nodes.ts'
 import { type CromboloConfig, describeDatabase, VERSION, workspacesOn } from './config.ts'
@@ -37,6 +38,7 @@ import { frameworkStanding } from './database.ts'
 import { type EmailAvailability, emailAvailability, resolveEmailPort } from './email.ts'
 import { siteEmail } from './email-settings.ts'
 import { formTypesFor } from './form-types.ts'
+import { liveInterceptions } from './intercepted.ts'
 import { choiceGroupProblems, declaredChoices, SITE_CHOICES } from './merge-choices.ts'
 import { type SettingsAttention, settingsAttention } from './settings-attention.ts'
 import { MEMORY_WORDS } from './site-memory.ts'
@@ -118,6 +120,11 @@ export interface SiteStatus {
    * user group the site does not have. Changes nothing the command exits with.
    */
   warnings: string[]
+  /**
+   * Story 727: what would be intercepted on the live site: the config's rule for where to
+   * intercept, and each action whose rule (its own, else the config's) would. A warning.
+   */
+  interceptOnLive: { config: boolean; actions: string[] }
 }
 
 /** `1.1.0` against `1.0.0`: which way round the two versions are. */
@@ -207,6 +214,7 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
     attention: [],
     problems: [],
     warnings: [],
+    interceptOnLive: { config: false, actions: [] },
   }
   const attend = (siteSearch?: Parameters<typeof settingsAttention>[0]['siteSearch']) => {
     status.attention = settingsAttention({
@@ -220,6 +228,13 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
   attend()
   // Story 708: a webhook file left after the upgrade moved it into the database.
   status.warnings.push(...webhookFilesLeft(config.schemaDir).map(webhookFileLeftSays))
+  // Story 727: the rules for where to intercept, asked as the live site would ask them.
+  const live = liveInterceptions(
+    config.actions?.interceptIn,
+    await loadActions(config.componentsDir).catch(() => undefined),
+  )
+  status.interceptOnLive = { config: live.config, actions: live.actions }
+  status.warnings.push(...live.warnings)
 
   // Opening a SQLite file creates it, which is a change — and the question
   // "what is this environment?" must not be the thing that makes one.

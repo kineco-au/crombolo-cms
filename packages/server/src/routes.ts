@@ -20,7 +20,7 @@ import {
   type SiteRoute,
 } from '@crombolo/common'
 import { ANTIFORGERY_HEADER, type PageOutcome, requestScope } from '@crombolo/render'
-import { answerIntercepted, interceptIn } from './intercepted.ts'
+import { answerIntercepted, interceptIn, type SiteInterception } from './intercepted.ts'
 import { isSitePath, requestCookies } from './middleware.ts'
 import { RateLimiter } from './rate-limit.ts'
 import { SITE_BACKOFFICE_OWNER } from './site-backoffice.ts'
@@ -58,6 +58,8 @@ export interface RouteDeps<Member extends RouteMember> {
   placeOf?(request: Request): Promise<InterceptPlace>
   /** Story 725: the cookie carrying what a request intercepted to the page it redirects to. */
   interceptedCookie?(operations: readonly { does: string; shows?: string }[]): string
+  /** Story 727: the site's rule for where to intercept, and its workspaces' facts. */
+  interception?: SiteInterception
 }
 
 /** A route with what it needs added to its context, such as a bundle's capabilities. */
@@ -397,6 +399,7 @@ export function createRoutes<Member extends RouteMember>(
                   : handler(request, context as never),
             ),
           intercepted,
+          deps.interception,
         ),
       )
       work.catch(() => {})

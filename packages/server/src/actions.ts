@@ -20,6 +20,7 @@ import {
 } from '@crombolo/common'
 import { type GenerationActions, interceptedSoFar, loadActions } from '@crombolo/render'
 import { readSignedFlash, writeSignedFlash } from './form-submit.ts'
+import { liveInterceptions } from './intercepted.ts'
 import { hmac, sameSignature } from './preview-tokens.ts'
 import type { DeclaredRoute } from './routes.ts'
 import { withSiteWrites } from './site-content.ts'
@@ -253,6 +254,8 @@ export function actionRoutes(
 export function actionGenerations(options: {
   warn: (message: string) => void
   error: (message: string) => void
+  /** Story 727: the config's rule for where to intercept, asked with each action's. */
+  siteRule?: unknown
 }) {
   const byDir = new Map<string, GenerationActions>()
   const warned = new Set<string>()
@@ -266,6 +269,9 @@ export function actionGenerations(options: {
           options.warn(warning)
         }
       if (loaded.problems.length > 0) return loaded.problems
+      // Story 727: asked again with each generation, as what an action is told may have changed.
+      for (const warning of liveInterceptions(options.siteRule, loaded).warnings)
+        options.warn(warning)
       byDir.set(generation.dir, loaded)
       return []
     },

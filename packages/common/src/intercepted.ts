@@ -10,6 +10,8 @@ export interface InterceptPlace {
   preview: boolean
   /** The workspace's name; undefined in Main. */
   workspace: string | undefined
+  /** The workspace's key, where it is known (story 727); undefined in Main. */
+  workspaceKey?: string
 }
 
 /** One operation that was not performed: what it `does`, and what it `shows`, as text. */

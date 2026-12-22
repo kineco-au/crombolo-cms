@@ -5,11 +5,15 @@
  * docs/workspaces.md, "A process of its own".
  */
 
+import type { InterceptedOperation, InterceptPlace } from '@crombolo/common'
 import { isOutcome, Outcome, type OutcomeStatus, ok } from '@crombolo/core'
 import type { Db } from '@crombolo/data'
 import {
+  answerInterceptionAsk,
+  askedInterceptionScope,
   type FormFieldRenderer,
   type FormFieldRenderProps,
+  type InterceptionAsk,
   inScratch,
   markPersonal,
   type PublishedCache,
@@ -143,6 +147,21 @@ export async function answerService(
 ): Promise<ServiceAnswer> {
   const { culture, url, request } = options
   const personal = { value: false }
+  // Story 727: the process asks of the place it runs at, which the node's scope knows.
+  if (call.path[0] === INTERCEPTION_SERVICE && isInterceptionAsk(call.path[1]))
+    try {
+      return {
+        kind: 'value',
+        value: await answerInterceptionAsk(call.path[1], call.args),
+        personal: false,
+      }
+    } catch (error) {
+      return {
+        kind: 'error',
+        message: error instanceof Error ? error.message : String(error),
+        personal: false,
+      }
+    }
   try {
     const value = await servicesScope({ culture, url, request, personal }, async () => {
       const method = methodOf(options.site?.(), options.fields, options.shop, call.path)
@@ -168,6 +187,27 @@ export async function answerService(
       personal: personal.value,
     }
   }
+}
+
+/** The path a process's questions of its place are asked on: never one of `site()`'s. */
+const INTERCEPTION_SERVICE = 'crombolo:interception'
+
+const isInterceptionAsk = (name: unknown): name is InterceptionAsk =>
+  name === 'facts' || name === 'site' || name === 'failed'
+
+/**
+ * Story 727: the scope a process runs a render or an action in, its questions of the place
+ * asked of the node with `ask`.
+ */
+export function processInterceptionScope(
+  place: InterceptPlace,
+  intercepted: InterceptedOperation[],
+  siteRule: boolean,
+  ask: (call: ServiceCall) => Promise<ServiceAnswer>,
+) {
+  return askedInterceptionScope(place, intercepted, siteRule, async (asked, args) =>
+    read(await ask({ path: [INTERCEPTION_SERVICE, asked], args })),
+  )
 }
 
 /** A result made by any copy of the module: the site's code may bring its own. */

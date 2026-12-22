@@ -19,6 +19,7 @@ import type { Db } from '@crombolo/data'
 import {
   type CacheOptions,
   DEFAULT_RENDER_TIMEOUT_MS,
+  type InterceptRule,
   type PublishedContent,
   type RedirectRule,
   type RequestMember,
@@ -539,6 +540,13 @@ export interface CromboloConfig {
    * finding. docs/rendering.md, "Route handlers".
    */
   routes?: SiteRoute<SiteServices, RequestMember>[]
+  /**
+   * The site's server actions (story 727): `interceptIn`, where what they wrap in
+   * `interceptable` is intercepted, in place of the default, everywhere but the live site.
+   * An action's own rule and an operation's win over it. docs/rendering.md,
+   * "Performed only on the live site".
+   */
+  actions?: { interceptIn?: InterceptRule }
   /** How long a route handler may take before it answers 504; 0 for no limit. */
   routeTimeoutMs: number
   /**
