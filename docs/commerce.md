@@ -453,7 +453,7 @@ nothing else.
 - **An item sold out since it was added refuses the checkout** (409): the page names it, no order
   is made, and the cart is kept.
 - **The order is a record of the visit's scratch store**
-  ([rendering](rendering.md#a-whole-action-and-its-scratch-store)), of kind `order`: listed on the
+  ([actions](actions.md#a-whole-action-and-its-scratch-store)), of kind `order`: listed on the
   card as "Place an order", on the workspace's *Temporary records* tab under *Orders* and by
   `crombolo workspace records <name> --kind order`. Its page is its visit's alone, a 404 to
   another visit, another workspace and the live site, and goes with the visit.

@@ -92,7 +92,7 @@ have no publisher's skip (story 671). A change of a covered kind is refused in M
 covered page's is ([Kinds in Main](#kinds-in-main-story-684)).
 
 A server action a workspace changes (`components/actions/`) is of *Types and code*, as a
-template is (stories 722, 723): a workflow covering that kind stops a workspace holding only an
+template is (stories 722, 723; [`actions.md`](actions.md#changing-one-in-a-workspace)): a workflow covering that kind stops a workspace holding only an
 action change and sends it for approval, one covering only pages lets it ride along, and an
 administrator's *Save without approval* with a reason (story 672) carries it.
 

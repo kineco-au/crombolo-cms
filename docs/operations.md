@@ -500,7 +500,7 @@ members: {
 
 On a workspace's site and in a preview, a member a tester's visit made signs in and resets their
 password through the same endpoints, for that visit alone, and is sent no e-mail
-([rendering](rendering.md#following-a-journey), story 733).
+([actions](actions.md#following-a-journey), story 733).
 
 A session is a signed ticket in a cookie — no server-side session table, so a
 load-balanced set needs only the shared signing key (generated once into
@@ -2039,7 +2039,7 @@ developers to change one should set it.
 ## A rule that intercepts on the live site
 
 A site's code may replace the rule for where what it wraps in `interceptable` is intercepted
-(story 727, [`rendering.md`](rendering.md#where-to-intercept-a-rule-of-your-own)). The default
+(story 727, [`actions.md`](actions.md#where-to-intercept-a-rule-of-your-own)). The default
 never intercepts on the live site; a developer's rule may, by mistake, and the visitor is then
 answered as if their email had gone.
 

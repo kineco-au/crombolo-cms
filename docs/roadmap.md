@@ -49,7 +49,7 @@ All of it, 1.0 included, is grouped here by what it is for:
   editing a page (`274`).
 - **Rendering:** streaming and Suspense (`212`); Image, Link and Script components
   (`213`); islands built ahead of time (`218`); pages only an app renders (`217`);
-  server actions in the back office (`645`), and sites moving theirs into `components/` (`646`).
+  an action that signs a member in (`754`).
 - **Running at scale:** several API nodes behind one load balancer (`185`); reads from a
   Postgres replica (`121`); version cleanup on a big site (`082`); file storage for
   server bundles (`188`).

@@ -15,7 +15,7 @@ change's pages are recorded the way a bundle's are, and reverted the same way.
   with its text before and after, kept once by hash in `file_blob` with the workspaces'
   files. A file's versions are the changes that touched it, oldest first; nobody numbers
   anything.
-- **Its actions, apart (story 645).** A file under `components/actions/` is a server action
+- **Its actions, apart (story 645).** A file under `components/actions/` is a [server action](actions.md)
   module: each of its exports is an endpoint anyone can post to. A change's detail in the
   changes API, a workspace's diff, `PUT changes?check=true` and staging from another site
   answer `actions`, each module the change adds, changes or removes with its actions' ids

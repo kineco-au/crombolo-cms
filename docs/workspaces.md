@@ -335,10 +335,10 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
     change is not edited here: change it where it was made and stage it again.", as `forbidden`.
     Members, jobs, the shop, the cart and the site's own tables (named queries) are Main's, for
     real: a draft action that sends an email or queues a job does so, unless its developer
-    wraps the operation in `interceptable` (story 725, [`rendering.md`](rendering.md#performed-only-on-the-live-site)):
+    wraps the operation in `interceptable` (story 725, [`actions.md`](actions.md#performed-only-on-the-live-site)):
     then it is intercepted and listed on the page the post returns to, and a job it queues
     intercepts what it wraps too. An action wrapped whole, `interceptable(action)` (story 726,
-    [`rendering.md`](rendering.md#a-whole-action-and-its-scratch-store)), writes neither to the
+    [`actions.md`](actions.md#a-whole-action-and-its-scratch-store)), writes neither to the
     workspace nor to Main: its pages, members and jobs go to the tester's visit's scratch store,
     one per workspace (`scratch_record`, migration 155), seen at the pages' addresses by that
     visit alone. The workspace's merge or discard ends every visit's store in it (`onClosed` in
@@ -355,7 +355,8 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
     the generation its pages are drawn with. Its `site()` calls come back to the node, made in
     the post's context, so its page writes land in the workspace. Cookies it sets are set on the
     answer. The process's time limit is a render's.
-  - **No command:** a post comes from a page. Story `728` adds one that tries an action.
+  - **No command:** a post comes from a page. `crombolo components intercept` tries an action of the
+    folder's, as Main's preview would run it ([`actions.md`](actions.md#trying-an-action)).
 - **Its own views.** A workspace that changed a component renders with a tree of its
   own (`workspace-views.ts`): its whole copy of the components written into a folder
   under `<componentsCacheDir>-workspaces/<key>/`, with a snapshot over it, so an
@@ -647,8 +648,10 @@ written there from any workspace. [`changes.md`](changes.md#settings-in-a-change
   to the workspace's draft of the page, on the site's own address
   ([Previews in a workspace](#previews-in-a-workspace-story-721)). It no longer opens the page
   on the workspace's site (story 721): `open` and the workspace's links do that.
-- **The site's own code runs as on the site:** routes and server actions on a workspace's
-  host write to Main, a form's entry included.
+- **The site's own code runs as on the site:** a route on a workspace's host writes to Main, and a
+  form's entry is a real one. A server action's page writes are the workspace's and the rest is Main's
+  ([Posts to its actions](#components-stylesheets-and-scripts-story-377)), and what either wraps in
+  `interceptable` is intercepted.
 - **An extension's public routes** (story 459) read the workspace's content there: what
   they read through `api` is the workspace's. A visitor's write to one answers 409, "This
   is a workspace's preview", so a preview never writes the extension's tables.
@@ -853,7 +856,7 @@ and 678.
 ## Temporary records (story 734)
 
 What an action wrapped in `interceptable` writes on a workspace's site is kept in the scratch
-store, not the workspace ([rendering](rendering.md#a-whole-action-and-its-scratch-store)).
+store, not the workspace ([actions](actions.md#a-whole-action-and-its-scratch-store)).
 A workspace's page lists the records the signed-in person's own visits made there, so a tester
 sees what their testing left and starts again.
 
