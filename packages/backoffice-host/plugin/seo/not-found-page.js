@@ -7,6 +7,7 @@ import '@umbraco-cms/backoffice/document'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import '../covered-save-button.js'
+import { SETTINGS_FILES } from '../covered-save-model.js'
 import { readSettings, saveSettings } from './client.js'
 
 const SOURCES = {
@@ -93,6 +94,7 @@ export default class CromboloNotFoundPageElement extends UmbLitElement {
       <div class="row">
         <crombolo-covered-save
           kind="settings"
+          item=${SETTINGS_FILES.seo}
           placement="top-start"
           ?disabled=${this._saving || !this._draft}
           .save=${() => this.#save(this._draft)}

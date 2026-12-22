@@ -364,11 +364,12 @@ Media, a Library item, and a type, template, file or setting a workflow covers b
   library | types | settings>&item=<name>` answers `{ covered, saveInMain, withoutApproval,
   publish, workspaces }`: covered where any workflow names the kind (or Main is merge-only), and
   each workspace's `changesThis` read from its marks by the name the item's tree knows it by (a
-  key, a file's path as `%2Fsite%dot%css`, `form:<alias>`). A save into a workspace from Main
+  key, a file's path as `%2Fsite%dot%css`, `form:<alias>`, and a setting by the file a workspace
+  keeps it in, story 544's `settings/seo.jsonl`, `settings/media-access.jsonl` or
+  `settings/synonyms.jsonl`: `SETTINGS_FILES` in `covered-save-model.js`). A save into a workspace from Main
   carries `Crombolo-Saved-Item: <name>` beside `Crombolo-Saved-From-Main`, on its first write
   only (a type's save is several), and the workspace scope refuses it (`409`, *<workspace>
-  already changes this item.*) where its marks hold the item. A setting names no item: any
-  workspace is offered.
+  already changes this item.*) where its marks hold the item.
 - **Built on 716's pieces.** Umbraco's workspaces (`Umb.Workspace.Media`, `.Element`,
   `.DocumentType`, `.MediaType`, `.MemberType`, `.DataType`, `.Template`, `.PartialView`,
   `.Script`, `.Stylesheet`) get buttons overwriting their Save (and the plugin's own type Save,

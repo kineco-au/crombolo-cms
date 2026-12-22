@@ -3,6 +3,7 @@ import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbModalBaseElement } from '@umbraco-cms/backoffice/modal'
 import { ask } from './ask.js'
 import './covered-save-button.js'
+import { SETTINGS_FILES } from './covered-save-model.js'
 import { actionButtons } from './dialog-actions.js'
 import { removeSynonyms, saveSynonyms } from './synonyms-client.js'
 import { cultureSays, withWord } from './synonyms-model.js'
@@ -142,7 +143,7 @@ export default class CromboloSynonymsModalElement extends UmbModalBaseElement {
         {
           kind: 'primary',
           label: 'Save',
-          covered: { kind: 'settings' },
+          covered: { kind: 'settings', item: SETTINGS_FILES.synonyms },
           disabled: this._busy || short,
           onClick: () => this.#save(),
         },

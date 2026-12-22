@@ -308,6 +308,17 @@ test('a setting: Save is the menu, and Save without approval asks a reason and s
     ((await (await page.request.get(SEO)).json()) as { effective: { siteName?: string } }).effective
       .siteName
   const before = await siteName()
+  const SPRING = unique('Spring campaign')
+  const spring = (
+    (await (await page.request.post(WORKSPACES, { data: { name: SPRING } })).json()) as {
+      key: string
+    }
+  ).key
+  const changed = await page.request.put(SEO, {
+    headers: { 'crombolo-workspace': spring },
+    data: { siteName: 'In spring' },
+  })
+  expect(changed.status(), await changed.text()).toBe(200)
   const alias = await coverKinds(page, ['settings'])
   const typed = unique('Harbour')
   try {
@@ -321,6 +332,15 @@ test('a setting: Save is the menu, and Save without approval asks a reason and s
     await expect(save).toHaveAttribute('aria-haspopup', 'menu', { timeout: 30_000 })
     await save.click()
     await expect(page.getByRole('menuitem', { name: 'Save as new workspace' })).toBeVisible()
+    // One already changing the setting is refused.
+    await page.getByRole('menuitem', { name: 'Save into workspace' }).click()
+    const into = page.getByRole('dialog', { name: 'Save into workspace' })
+    await into.getByRole('radio', { name: new RegExp(SPRING) }).check()
+    await expect(into.getByRole('alert')).toHaveText(`${SPRING} already changes this item.`)
+    await expect(into.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+    await into.getByRole('button', { name: 'Cancel' }).click()
+    await expect(field).toHaveValue(typed)
+    await save.click()
     await page.getByRole('menuitem', { name: 'Save without approval' }).click()
     const reason = page.getByRole('dialog', { name: 'Save without approval' })
     await reason.getByRole('textbox', { name: 'Reason' }).fill('Launch day')

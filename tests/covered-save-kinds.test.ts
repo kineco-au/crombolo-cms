@@ -307,6 +307,48 @@ describe(`saving into a workspace from Main (${dialectUnderTest}, story 720)`, (
     expect(kept.variants[0]?.name).toBe('Spring logos')
   })
 
+  test('a setting is known by its file: one already changing it is refused, another takes it', async () => {
+    const s = await site()
+    const spring = await s.opened('Spring')
+    const harbour = await s.opened('Harbour')
+    await s.status(
+      await s.call(
+        s.admin,
+        'PUT',
+        `${PLUGIN}/seo/settings`,
+        { siteName: 'Spring' },
+        { 'crombolo-workspace': spring },
+      ),
+      200,
+    )
+    const listed = async (item: string) =>
+      (await s.choices(s.admin, 'settings', item)).workspaces
+        .map((w) => [w.name, w.changesThis])
+        .sort()
+    expect(await listed('settings/seo.jsonl')).toEqual([
+      ['Harbour', false],
+      ['Spring', true],
+    ])
+    expect(await listed('settings/media-access.jsonl')).toEqual([
+      ['Harbour', false],
+      ['Spring', false],
+    ])
+    const seo = (workspace: string) =>
+      s.call(
+        s.admin,
+        'PUT',
+        `${PLUGIN}/seo/settings`,
+        { siteName: 'Typed' },
+        FROM_MAIN(workspace, 'settings/seo.jsonl'),
+      )
+    const refused = await seo(spring)
+    expect(refused.status).toBe(409)
+    expect(((await refused.json()) as { title: string }).title).toBe(
+      'Spring already changes this item.',
+    )
+    await s.status(await seo(harbour), 200)
+  })
+
   test('a file is known by its tree’s name for it', async () => {
     const s = await site()
     const styles = await s.opened('Styles')

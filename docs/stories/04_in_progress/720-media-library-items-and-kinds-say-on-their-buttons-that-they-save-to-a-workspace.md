@@ -50,7 +50,7 @@ dialog story `716` shows before *Publish without approval*. No new board.
 - [x] An administrator has a plain *Save* on a covered Library item, keeping its draft in Main, and
       *Save without approval*, asking a reason, on media, *Types and code* and Settings; never a
       plain *Save* there, and the server refuses one.
-- [ ] Each choice saves the change where it says and leaves the person there; a workspace that already
+- [x] Each choice saves the change where it says and leaves the person there; a workspace that already
       changes the item is refused; nothing typed is lost.
 - [x] Items no workflow covers, and any item in a workspace, keep the buttons they have.
 - [x] No new command: `--workspace <name>` already covers these on the command line, and a test holds it.
@@ -78,8 +78,11 @@ opening 716's reason dialog. The whole is described in
   synonyms, who may see media and the form designer. A save into a workspace sends its headers on
   its first write only (not an upload). The vendored client is unchanged.
 - **Words** beyond 716's: *Save without approval*, *<workspace> already changes this item.*
-- **Not met.** A setting names no item, so no workspace is refused as already changing it. An
-  extension's settings keep their plain *Save*: today's dialog does not reach them either.
+- **A setting** is named by the file a workspace keeps it in (story 544): SEO & sharing and the
+  not-found page `settings/seo.jsonl`, who may see media `settings/media-access.jsonl`, synonyms
+  `settings/synonyms.jsonl`.
+- **Not met.** An extension's settings keep their plain *Save*: today's dialog does not reach
+  them either.
 - **Tests.** `tests/covered-save-kinds.test.ts` (both dialects), `tests/covered-save-backoffice.test.ts`,
   the command line in `tests/kinds-in-main.test.ts`, and `tests/browser/covered-save-kinds.browser.ts`,
   one journey per kind; `covered-kind-prompt.browser.ts` opens its screen before the workflow.

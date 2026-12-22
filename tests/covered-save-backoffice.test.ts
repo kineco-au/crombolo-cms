@@ -6,6 +6,11 @@
  */
 import { describe, expect, test } from 'bun:test'
 import {
+  SETTINGS_MEDIA_ACCESS_FILE,
+  SETTINGS_SEO_FILE,
+  SETTINGS_SYNONYMS_FILE,
+} from '@crombolo/data'
+import {
   coveredPrompt,
   DRAFT_IN_MAIN_HEADER,
   SAVED_FROM_MAIN_HEADER,
@@ -24,6 +29,7 @@ import {
   kindActions,
   openedIn,
   openThereAddress,
+  SETTINGS_FILES,
   saveAsNew,
   saveInto,
   shown,
@@ -411,6 +417,14 @@ describe('items of a kind (story 720)', () => {
       'Unpublish',
     ])
     expect(manifests.some((m) => m.alias === media.publish)).toBe(false)
+  })
+
+  test('each settings screen names its setting by the file a workspace keeps it in', () => {
+    expect(SETTINGS_FILES).toEqual({
+      seo: SETTINGS_SEO_FILE,
+      mediaAccess: SETTINGS_MEDIA_ACCESS_FILE,
+      synonyms: SETTINGS_SYNONYMS_FILE,
+    })
   })
 
   test('a save into a workspace names the item on its first write alone, past an upload', async () => {

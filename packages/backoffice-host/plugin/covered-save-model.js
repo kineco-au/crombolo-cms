@@ -292,6 +292,16 @@ export const kindActions = (bar) => {
   return { split: `${at}Save`, menu: `${at}SaveMenu`, publish: `${at}Publish` }
 }
 
+/**
+ * Story 720: the file a workspace keeps each settings screen's values in (story 544), which names
+ * the setting as an item, so a workspace already changing it is refused.
+ */
+export const SETTINGS_FILES = {
+  seo: 'settings/seo.jsonl',
+  mediaAccess: 'settings/media-access.jsonl',
+  synonyms: 'settings/synonyms.jsonl',
+}
+
 /** What the server is asked about an item of a kind: the kind, and the item by its tree's name. Pure. */
 export const askedOfKind = (kind, unique) => ({ kind, item: unique ? String(unique) : '' })
 

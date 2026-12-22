@@ -7,6 +7,7 @@ import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbModalBaseElement } from '@umbraco-cms/backoffice/modal'
 import { choiceButtonStyles, choiceButtons } from './choice-buttons.js'
 import './covered-save-button.js'
+import { SETTINGS_FILES } from './covered-save-model.js'
 import { actionButtons } from './dialog-actions.js'
 import '@umbraco-cms/backoffice/member'
 import { readMediaAccess, saveMediaAccess } from './media-access.js'
@@ -214,7 +215,7 @@ export default class CromboloMediaAccessModalElement extends UmbModalBaseElement
         {
           kind: 'primary',
           label: 'Save',
-          covered: { kind: 'settings' },
+          covered: { kind: 'settings', item: SETTINGS_FILES.mediaAccess },
           disabled: this._busy || !this._form,
           onClick: () => this.#save(),
         },
