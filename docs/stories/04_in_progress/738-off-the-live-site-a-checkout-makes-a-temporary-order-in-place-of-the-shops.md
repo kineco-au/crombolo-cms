@@ -137,5 +137,6 @@ and "Order" on the tab.
 
 Tests, on SQLite: `temporary-orders` (a site in this process and a real workspace process),
 `temporary-orders-cli`, `preview-link-intercepts`, `delivery-client`, `workspace-records`, and the
-existing files of what was touched: 1092 pass and 2 skipped in 96 files. The order's page, the refusal, the card and the tab were looked at once in Chromium by a
+existing files of what was touched: 1092 pass and 2 skipped in 96 files, then, with the
+not-found page's form added, 509 pass and 2 skipped in the 39 files nearest it. The order's page, the refusal, the card and the tab were looked at once in Chromium by a
 throwaway script. The full suites, Postgres and the browser suite are not run here.
