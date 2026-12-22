@@ -309,8 +309,8 @@ Each is asked when its story is planned.
 1. **The release:** taken 2026-12-22. All of it ships together in 0.109.0, so before 1.0.
 2. **What the builder offers:** there is none (taken 2026-12-22, story `747`).
 3. **Captions:** taken 2026-12-22, the property's name, with dictionary keys in it (story `740`).
-4. **A separate app:** the Delivery API serves a form's type and takes its post for the action
-   (proposed); or apps post to an action directly.
+4. **A separate app:** taken 2026-12-22. The Delivery API answers every form and takes its post, for
+   the action the form names (story `748`).
 5. **Library forms:** an ordinary element type with a form picker and its words (proposed); or
    kept as a derived type.
 6. **A bundle's field and handler types:** property editors with a public side, and functions an
