@@ -585,6 +585,19 @@ describe(`an action wrapped whole, off the live site (story 726, ${dialectUnderT
     const inWorkspace = await s.send('GET', `${V1}/document/${s.cottage}`, undefined, key)
     expect(JSON.stringify(await inWorkspace.json())).toContain('"55"')
   })
+
+  test("nor from Main's preview: its write is Main's, and no visit begins (story 735)", async () => {
+    const s = await site()
+    await s.enterPreview()
+    const posted = await act(s.h.call, '', `/${s.cottage}`, 'shop.plain', {
+      key: s.cottage,
+      price: '56',
+    })
+    expect(posted.headers.getSetCookie().join()).not.toContain('crombolo-scratch')
+    expect((await answered(posted)).intercepted).toBeUndefined()
+    expect(await s.livePrice(s.cottage)).toBe('56')
+    expect(await s.rows()).toBe(0)
+  })
 })
 
 describe(`a visit's store ends (story 726, ${dialectUnderTest})`, () => {
