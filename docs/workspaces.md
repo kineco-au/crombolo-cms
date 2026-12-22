@@ -1600,6 +1600,11 @@ and forth as one piece and merges once. Nothing a push or a pull does merges int
   push or pull left it, since a site has no sign-in to the other to ask with. The back office's
   "Linked to" shows these. `workspace list` and `workspace status` ask the other end too, where a
   profile here reaches it.
+- **A push to another site** (`--to` naming one it is not linked to) sends a copy as story `729`'s
+  push does, with its refusals: under the workspace's own name, with its own text of anything
+  unsettled, and not linked. The link and what the two agreed stay as they were, whatever the
+  workspace at the linked end waits for, and the next push with no `--to` goes to the link. The
+  command says so with and without `--yes`. A pull from another site is refused.
 - **Rights are staging's:** *Apply changes* there (and *Install code* for code), and a member of
   that workspace; a site whose Main takes only merges is no different.
 - **Not carried,** as a push never has: a reorder of pages Main holds, and a schedule set in the
@@ -1644,7 +1649,8 @@ merged is checked together by `changes check --since <change>` (story `406`,
   `627`). It is named when it is pushed or merged.
 - **`push` never merges:** it stages the workspace's change on the other site, where it is
   looked at and merged, and links the two (story `730`): from then on `push` and `pull` of that
-  workspace need no `--to` or `--from`, and are refused one naming another site. `pull` brings the changes merged there that this site lacks, in
+  workspace need no `--to` or `--from`. `push --to` another site sends it a copy that is not
+  linked, and `pull --from` another is refused. `pull` brings the changes merged there that this site lacks, in
   order, or with a name one of its workspaces, to work on here.
 - **A pushed workspace keeps its name** (story `729`): it opens there under the workspace's
   own name, locked until someone holding *Apply changes* opens it to work in, or open at once

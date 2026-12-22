@@ -7826,7 +7826,7 @@ crombolo workspace push <workspace> [--profile <profile>] [--env <env>] [--inclu
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
-| `--to` | string | The site it goes to, by its profile; not needed once it is linked to one. |
+| `--to` | string | The site it goes to, by its profile; not needed once it is linked to one, and another then takes a copy. |
 | `--to-env` | string | Its environment. |
 | `--editable` | boolean | Land it open to work in there, rather than locked until someone opens it. |
 | `--yes` | boolean | Send it, rather than only saying what it holds. |

@@ -37,8 +37,9 @@ point at `docs/stories/`.
 - **A workspace is linked to its copy on another site (730).** The first `crombolo workspace push
   <name> --to <site>`, or `pull <name> --from <site>`, links the two workspaces, and every one
   after updates the one at the other end with what changed since the two last agreed, rather than
-  opening another. A linked workspace's `push` and `pull` need no `--to` or `--from`, and refuse one
-  naming another site; either end may be renamed. It works however the workspace there stands,
+  opening another. A linked workspace's `push` and `pull` need no `--to` or `--from`; either end may be
+  renamed. `push --to` another site sends it a copy that is not linked, leaving the link as it was,
+  and `pull --from` another is refused. It works however the workspace there stands,
   locked or opened to work in. What both ends changed differently is a conflict in the workspace it
   arrived at, named for the other site: in its merge view, and as `linked:<item>` in `workspace
   conflicts` and `resolve`. A workspace waiting for approval there takes nothing, and the push names

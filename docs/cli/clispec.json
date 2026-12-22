@@ -28069,7 +28069,7 @@
         {
           "name": "--to",
           "type": "string",
-          "description": "the site it goes to, by its profile; not needed once it is linked to one"
+          "description": "the site it goes to, by its profile; not needed once it is linked to one, and another then takes a copy"
         },
         {
           "name": "--to-env",

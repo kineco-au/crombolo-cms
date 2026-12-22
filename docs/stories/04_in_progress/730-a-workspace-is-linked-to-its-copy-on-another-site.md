@@ -43,7 +43,9 @@ Taken 2026-12-22, each asked on its own:
 3. **One link:** a workspace is linked to one workspace on one other site. Once linked, `push` and
    `pull` find it by the link, so `--to` and `--from` are optional for that workspace, and either
    end may be renamed without breaking it. `--to` and `--from` still name a site by its profile, as
-   `--profile` does; there is no flag naming the workspace there.
+   `--profile` does; there is no flag naming the workspace there. Changed 2026-12-22, by the
+   maintainer ("Let it push to another site"): `push --to` naming another site sends it a separate,
+   unlinked copy and keeps the link; `pull --from` naming another stays refused.
 4. **When one end merges or is discarded,** the other end is told at its next push or pull, keeps
    its work, and is no longer linked; `workspace pull --from` brings the merged change into this
    site's Main (story `731`).
@@ -73,7 +75,8 @@ back office" (https://claude.ai/artifact/RpLqH6Hy5e7nebncCjUi3Q), approved 2026-
       sent by someone else, it names them. With `-o json`, a conflict carrying who sent it and the
       command. A test of each.
 - [x] A linked workspace's `push` and `pull` need no `--to` or `--from`, going to its link; given
-      one naming another site, it is refused, naming the link. A rename at either end keeps the link.
+      another site, `pull` is refused, naming the link, and `push` sends that site an unlinked copy,
+      saying so, with the link and what the two agreed as they were. A rename at either end keeps the link.
 - [x] The workspace's page in the back office shows "Linked to", as designed.
 - [x] `crombolo workspace list` and `status` say what a workspace is linked to and whether either
       side has changes the other lacks, with `-o json`.
@@ -120,6 +123,10 @@ back office" (https://claude.ai/artifact/RpLqH6Hy5e7nebncCjUi3Q), approved 2026-
 - "To bring in" in the back office is as the last push or pull left it: a site has no sign-in to
   the other to ask with. `workspace list` and `status` ask the other end, by the person's profile,
   and say "at the last push or pull" where they could not.
+- **Another site** is told by its address and environment, or by its name where the link has no
+  address. A push there is story 729's own (`changes` with no `link`), from the plain export, which
+  has this workspace's text of anything unsettled and reads nothing of the link. A `--to-env` that
+  is not the link's needs `--to` beside it.
 - An older site takes a first push as story 729 does, unlinked, and the command says so.
 - A workspace there that is already linked to another is pulled as an unlinked copy, saying so.
 - A site in a folder gives a hosted one its name, never its path.
@@ -137,7 +144,9 @@ kept staging.example's.", "Deleted", "Not deleted", "Published", "Not published"
 "… was changed in both the workspace and its copy on staging.example." Command line:
 `"Spring" is linked to no other site yet.`, `linked to "Spring" on …`, `not linked: … needs a newer
 crombolo`, `not linked: "Spring" there is linked to …`, `"Spring" is linked to "Spring" on …, so it is
-pushed there and nowhere else.`, `… which no profile here names.`, `Nothing to send: …`, `Nothing to
+pulled from there and nowhere else.`, `not linked: this is a second site, and "Spring" stays linked to
+"Spring" on …`, `"Spring" is linked to "Spring" on …, in production, not staging.`, `"Spring" was merged
+here. Nothing was sent.`, `… which no profile here names.`, `Nothing to send: …`, `Nothing to
 bring: …`, `would update "Spring" there`, `sent: "Spring" there is updated`, `1 there to bring in: …`,
 `1 there still to settle, which are not brought`, `"Spring" is waiting for approval on …, sent by you.
 Nothing was sent.`, `"Spring" was merged on …, so "Spring" is no longer linked to it. Nothing was
@@ -152,4 +161,5 @@ process), `tests/workspace-backoffice.test.ts`, `tests/remote.test.ts`, and
 `tests/browser/workspace-linked.browser.ts` is written, type-checked and linted, and has not been
 run: the browser suite runs in CI. Ran on SQLite: the full suite (8,133 pass, 30 skipped, one
 failure, `cli-spec.test.ts` unable to open `docs/cli/clispec.json` in its container, which passed run
-again alone), and `first-boot` and `workspace-cli` of the integration suite. Not run: Postgres.
+again alone), and `first-boot` and `workspace-cli` of the integration suite. A push to another
+site, added after: the story's own files and five beside them, 64 pass. Not run: Postgres.
