@@ -1,8 +1,8 @@
 /**
  * Story 645: server actions in Components. The Actions row lists the site's modules with
- * their count; a module opens in the code editor with its actions beside it, saved in Main;
- * in a workspace the same module opens read-only, Save disabled, saying it is changed in Main.
+ * their count; a module opens in the code editor with its actions beside it, saved in Main.
  * Story 713: the row itself opens the list, and makes the first action of a site with none.
+ * Story 722: in a workspace the same module is changed and saved there, and Main keeps its own.
  */
 import type { Page } from '@playwright/test'
 import { expect, settle, signIn, test, treeRow, workspaceSwitch } from './fixtures.ts'
@@ -123,7 +123,7 @@ test('with no actions, the first is made from the row, renamed and deleted there
   }
 })
 
-test('in a workspace, a module opens read-only and says it is changed in Main', async ({
+test('in a workspace, a module is changed and saved there, and Main keeps its own', async ({
   page,
 }) => {
   await signIn(page)
@@ -131,6 +131,13 @@ test('in a workspace, a module opens read-only and says it is changed in Main', 
   const made = await page.request.post('/crombolo/crombolo/api/workspaces', { data: { name } })
   expect(made.status(), await made.text()).toBeLessThan(300)
   const { key } = (await made.json()) as { key: string }
+  const read = async (workspace?: string) => {
+    const answer = await page.request.get('/crombolo/crombolo/api/actions?module=notes.ts', {
+      headers: workspace ? { 'crombolo-workspace': workspace } : {},
+    })
+    return ((await answer.json()) as { content: string }).content
+  }
+  const mains = await read()
   await page.evaluate(
     ([key, name]) => sessionStorage.setItem('crombolo.workspace', JSON.stringify({ key, name })),
     [key, name],
@@ -139,8 +146,28 @@ test('in a workspace, a module opens read-only and says it is changed in Main', 
   await settle(page)
   await expect(workspaceSwitch(page)).toContainText(name, { timeout: 20_000 })
 
+  const tree = page.locator('crombolo-actions-tree')
+  const row = tree.locator(treeRow('Actions')).first()
+  await row.locator('#menu-item').first().hover()
+  await expect(tree.getByRole('button', { name: 'New action' }).first()).toBeVisible()
+
   const screen = page.locator('crombolo-action-module')
-  await expect(screen.getByRole('status')).toHaveText('Actions are changed in Main.')
-  await expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
-  await expect(screen.getByRole('complementary', { name: 'Actions' })).toContainText('notes.save')
+  await expect(screen.getByRole('status')).toHaveCount(0)
+  await expect(screen.getByText('2 actions')).toBeVisible()
+  const editor = screen.locator('umb-code-editor')
+  await expect(editor.locator('.monaco-editor')).toBeVisible()
+  const changed = `${mains}\nexport function archive() {\n  return null\n}\n`
+  await editor.evaluate((element, text) => {
+    const code = element as unknown as {
+      editor: { monacoEditor: { getModel(): { setValue(text: string): void } } }
+    }
+    code.editor.monacoEditor.getModel().setValue(text)
+  }, changed)
+  await screen.getByRole('button', { name: 'Save' }).click()
+  await expect(screen.getByText('3 actions')).toBeVisible()
+  await expect(screen.getByRole('complementary', { name: 'Actions' })).toContainText(
+    'notes.archive',
+  )
+  expect(await read(key)).toBe(changed)
+  expect(await read()).toBe(mains)
 })
