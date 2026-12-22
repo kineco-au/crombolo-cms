@@ -161,7 +161,7 @@ export const apply = interceptable(
 - **`entry.accept()`** stores the entry and answers with the thank-you. **`entry.refuse(errors)`**
   answers with errors against fields.
 - **A form's action is the one written for its type** (story `742`), wherever the form is drawn. A
-  page may name another, `action={…}`. A type with none gets a default one that only accepts.
+  page may name another, `action={…}`, which may be one with no type, shared by several forms. A type with none gets a default one that only accepts.
 - **What looks like spam never reaches the action,** and is stored with its mark for review.
 - **What the three handlers did is code:** sending an e-mail, posting to an address and making a
   page are calls an action makes, each wrapped so it is intercepted off the live site. Work that

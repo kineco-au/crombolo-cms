@@ -35,11 +35,18 @@ name, an e-mail address, a sign-in name, a password and a type, and no propertie
 
 Taken 2026-12-22, the first three asked on their own:
 
-1. **A form's action is the one written for its type:** `formAction(enquiry, …)` is the action of
-   every form of `enquiry`, drawn on a page, picked by an editor (story `749`) or drawn by an app
-   (story `748`). A page may name another, `<Form type={enquiry} action={sendToSales} />`. Two for
-   one type, with a form of it that names neither, is reported by `crombolo components check`, and
-   that form is refused at its render, naming both.
+1. **The type in the action, or the action in the form,** both allowed:
+   - `formAction(enquiry, …)` is the action of every form of `enquiry`, drawn on a page, picked by an
+     editor (story `749`) or drawn by an app (story `748`): `<Form type={enquiry} />`.
+   - `formAction(…)` with no type serves any form that names it,
+     `<Form type={enquiry} action={tellSales} />`, so several forms may share one. The type is the
+     form's, from its signed field, and the answers are checked the same. `entry.values` is typed by
+     `formAction<typeof enquiry>(…)`, else loosely. A form with no page to name it (picked, or in an
+     app) cannot use it.
+   - An action the page names wins over the one written for the type. One written for another type is
+     refused, by the compiler, by `crombolo components check` and at the render.
+   - Two written for one type, with a form of it that names neither, is reported by
+     `crombolo components check`, and that form is refused at its render, naming both.
 2. **What looks like spam never reaches the action.** Crombolo judges it first, by the hidden field
    and `minimumSubmitSeconds`; a flagged submission is stored with its mark for review, whether or
    not the action stores entries, and the sender is told that it worked, as today. A password is
@@ -77,6 +84,9 @@ Settled from the code, told to the maintainer:
 - [ ] A form with no action written for its type is accepted by the default one. One with a single
       action uses it with nothing said on the page, a page may name another, and two are reported
       and refused as decided.
+- [ ] An action with no type serves two forms of different types, each checked against its own; an
+      action written for one type is refused on a form of another; a post to an untied action with
+      no signed field naming a type is refused.
 - [ ] A submission flagged as spam is stored with its mark, the action is not run, and the answer is
       the one an accepted entry gets; a test with an action that stores nothing.
 - [ ] Off the live site an accepted entry is a temporary record from a wrapped action, an unwrapped
