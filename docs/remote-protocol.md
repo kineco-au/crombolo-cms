@@ -1535,6 +1535,8 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
   `stage=true` or `check=true` takes `link`, a JSON object URL-encoded: `{ workspace, name, site:
   { name, address, environment }, to?, revision? }`, the sender's workspace and its site.
   - **Without `to`,** the first: it is staged as any change is, under its own name, and linked.
+    A workspace that holds nothing is sent the same way, and opens an empty one linked to it
+    (story 732).
   - **With `to`,** the key here of the workspace it is linked to: it is merged into it three ways
     from what the two last agreed. `revision` is the sender's count of their exchanges.
   - **The answer** adds `link: { revision, agreed, toSend, toBring }`, which the sender's site keeps

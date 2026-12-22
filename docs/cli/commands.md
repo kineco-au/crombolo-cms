@@ -7734,10 +7734,10 @@ crombolo workspace merge <workspaces> [--profile <profile>] [--env <env>] [--inc
 
 ### `crombolo workspace open`
 
-Open a workspace, to change pages, types and files apart from Main. Each run acts again.
+Open a workspace, to change pages, types and files apart from Main; with --from, once level with another site’s Main. Each run acts again.
 
 ```
-crombolo workspace open <name> [--profile <profile>] [--env <env>] [--include-private]
+crombolo workspace open <name> [--profile <profile>] [--env <env>] [--include-private] [--from <from>] [--from-env <from-env>] [--yes]
 ```
 
 | Argument | Type | What it is |
@@ -7746,14 +7746,26 @@ crombolo workspace open <name> [--profile <profile>] [--env <env>] [--include-pr
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--from` | string | The site to start from, by its profile: its merged changes are brought first, and the two workspaces are linked. |
+| `--from-env` | string | Its environment. |
+| `--yes` | boolean | With --from: bring them and open it, rather than only saying what would come. |
 
 **Output** (single, with `-o json`):
 
 - `where` (string)
 - `key` (string)
 - `name` (string)
+- `from` (string)
+- `changes` (array of object)
+- `applied` (array of string)
+- `workspace` (string)
+- `conflicts` (array of object)
+- `linked` (boolean)
+- `partner` (string)
 
-**Fails with:** `usage`, `internal`, `auth`, `refused`, `not_found`.
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `not_found`, `conflict`.
+
+**Outcomes:** `conflicts_found`.
 
 ### `crombolo workspace pages`
 

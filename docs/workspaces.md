@@ -1612,11 +1612,36 @@ and forth as one piece and merges once. Nothing a push or a pull does merges int
 - **A workspace there linked elsewhere already** is still pulled, as a copy of its own that is
   not linked, and the command says so.
 
+### Started from another site's Main (story 732)
+
+`crombolo workspace open <name> --from <site>` starts a piece of work from what the team has, in
+one command. With `--yes`, in this order:
+
+1. **It asks first.** A name an open workspace has at either site, whatever its case, no right to
+   stage changes there (*Apply changes*, `CROMBOLO_REMOTE_ACCESS` at `content`), or a site there
+   that links no workspaces (`workspace-links`) refuses it, with nothing brought or opened. The
+   site there is asked with `PUT changes?check=true` and an empty change of that name.
+2. **It brings this site level,** as `workspace pull --from` does: the changes merged there that
+   this site lacks, in order (`support/bring-changes.ts`, which both use). A conflict stops it
+   with exit code 22: the change is left in a workspace here to settle, named in the answer, and
+   nothing is opened. What came before it stays.
+3. **It opens the two:** the workspace here, and an empty one of the same name there, open to
+   work in, linked by the first exchange a push makes (`support/open-from.ts`). `push` and `pull`
+   then need no `--to` or `--from`.
+
+Should the last step fail, whichever of the two was made is discarded with its link, and the
+command says how many changes were brought and that the workspace was not opened. What it cannot
+discard, as when the other site has gone away, it names, with the command to finish. A copy left
+there is linked to a workspace that is gone, so its next push or pull ends the link.
+
+Without `--yes` it asks the same, lists what would be brought, and changes nothing. `open` without
+`--from` opens a workspace here and asks no other site.
+
 ## From the command line (story 386)
 
 The `workspace` commands work in a workspace on this folder's site, through the remote
 protocol's own routes in the command's process, or with `--profile <site> --env <env>` on a
-hosted site's environment: `open`, `list`, `status`, `discard`, `share`/`unshare` (by email),
+hosted site's environment: `open` (`--from <site>`, story `732`), `list`, `status`, `discard`, `share`/`unshare` (by email),
 `diff` (`--against main|base|<env>`), `sync`, `conflicts`, `resolve`, `undo` (one page or
 file put back as Main has it, story `677`), `copy` (story `678`), `update` (Main's changes
 brought into one page or file, story `679`), `records` (the person's temporary records,

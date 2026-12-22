@@ -27794,7 +27794,7 @@
     },
     {
       "name": "workspace open",
-      "description": "open a workspace, to change pages, types and files apart from Main",
+      "description": "open a workspace, to change pages, types and files apart from Main; with --from, once level with another site’s Main",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -27804,11 +27804,52 @@
         },
         {
           "name": "key",
-          "type": "string"
+          "type": "string",
+          "nullable": true
         },
         {
           "name": "name",
           "type": "string"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "description": "with --from, as are those below"
+        },
+        {
+          "name": "changes",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "applied",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "conflicts",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "linked",
+          "type": "boolean"
+        },
+        {
+          "name": "partner",
+          "type": "string",
+          "nullable": true
         }
       ],
       "args": [
@@ -27832,9 +27873,25 @@
           "name": "--include-private",
           "type": "boolean",
           "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--from",
+          "type": "string",
+          "description": "the site to start from, by its profile: its merged changes are brought first, and the two workspaces are linked"
+        },
+        {
+          "name": "--from-env",
+          "type": "string",
+          "description": "its environment"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "with --from: bring them and open it, rather than only saying what would come"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "not_found"]
+      "errors": ["usage", "internal", "auth", "refused", "not_found", "conflict"],
+      "outcomes": ["conflicts_found"]
     },
     {
       "name": "workspace pages",

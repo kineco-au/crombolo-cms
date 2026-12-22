@@ -6,6 +6,19 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A workspace started from another site's Main in one command (732).** `crombolo workspace open
+  <name> --from <site> --yes` brings the changes merged on that site that this one lacks, as
+  `workspace pull --from` does, then opens the workspace here and an empty one of the same name
+  there, open to work in, and links the two: `workspace push` then needs no `--to`. A name taken
+  at either site, no right to stage changes there, or a site there that does not list
+  `workspace-links` refuses it before anything is brought. A change that meets a conflict here
+  stops it (exit code 22), naming the workspace that holds it, and nothing is opened. Without
+  `--yes` it says what would be brought. `-o json` adds `from`, `changes`, `applied`, `workspace`,
+  `conflicts`, `linked` and `partner`, the key of the one there. `workspace open` without `--from`
+  is as before. A `workspace pull --from` that is refused by either site on the way now fails with
+  that site's words, saying how many changes were brought, rather than ending as a conflict with
+  none named. No migration.
+
 - **A tester follows a journey of several posts off the live site (733).** On a workspace's site,
   in its preview and in Main's preview, a member a wrapped action registered signs in with the
   site's own form, for that visit alone: `member` is them in pages and actions, members-only
