@@ -362,7 +362,7 @@ describe('items of a kind (story 720)', () => {
     overwrites?: string[]
     forWorkspaceActions?: string | string[]
     meta?: { label: string; mode?: string; inner?: string; kind?: string; does?: string }
-    conditions?: Array<{ alias: string; match?: unknown; kind?: string }>
+    conditions?: Array<{ alias: string; match?: unknown; kind?: string; allOf?: string[] }>
   }>
 
   test('each bar takes the place of its workspace’s Save, the plugin’s own where it has one', () => {
