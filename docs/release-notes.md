@@ -106,6 +106,11 @@ point at `docs/stories/`.
   They are now served to the editor, so an action's context, `Outcome` and `ok` are completed and
   checked. It adds 43 KB to the 1.6 MB of types the editor fetches when they change. No migration.
 
+- **A write refused from the command line no longer says it was made first.** `crombolo content
+  new … --publish` with a required value missing printed `made  /Profile` before failing with
+  "Nothing was changed", which was the truth: no page was kept. `content new`, `update`, `block`,
+  `menu` and a Library element's `copy` now say what they did once it is done. No migration.
+
 - **Off the live site, a checkout makes a temporary order in place of the shop's (738).** On a
   workspace's site, in its preview and in Main's preview, every checkout address a cart gives
   (`cart().checkoutUrl`, an island's cart, the Delivery API's `commerce/cart`) is Crombolo's own.

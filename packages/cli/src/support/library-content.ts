@@ -122,9 +122,12 @@ export async function newElement(
       flags.culture ?? null,
     )
     const culture = type.variesByCulture ? (flags.culture ?? site.languages[0] ?? null) : null
-    io.say(`  ${flags['dry-run'] ? 'would make' : 'made'}  ${path}  (${type.name})`)
-    for (const v of values) io.say(`    ${v.alias}${v.culture ? ` (${v.culture})` : ''}`)
+    const say = (did: string) => {
+      io.say(`  ${did}  ${path}  (${type.name})`)
+      for (const v of values) io.say(`    ${v.alias}${v.culture ? ` (${v.culture})` : ''}`)
+    }
     if (flags['dry-run']) {
+      say('would make')
       io.say('\nNothing was changed (--dry-run).')
       return { key, name, path, changed: false, published: false }
     }
@@ -140,6 +143,7 @@ export async function newElement(
       ? await site.library.createAndPublish(libraryActor(), input, null)
       : await site.library.create(libraryActor(), input)
     if (!created.ok) throw refusedInLibrary(created)
+    say('made')
     io.say(flags.publish ? '  published' : draftNote(path))
     return { key, name, path, changed: true, published: flags.publish === true }
   })
@@ -159,15 +163,14 @@ export async function updateElement(
     if (found.folder) {
       if (sets.length > 0 || flags.unset?.length || flags.publish || flags.name === undefined)
         throw new CliError('refused', `${found.path} is a folder: it has only a name, --name.`)
-      io.say(
-        `  ${flags['dry-run'] ? 'would rename' : 'renamed'}  ${found.path}  to "${flags.name}"`,
-      )
       if (flags['dry-run']) {
+        io.say(`  would rename  ${found.path}  to "${flags.name}"`)
         io.say('\nNothing was changed (--dry-run).')
         return { key: found.node.key, path: found.path, changed: false, published: false }
       }
       const renamed = await site.library.renameFolder(libraryActor(), found.node.key, flags.name)
       if (!renamed.ok) throw refusedInLibrary(renamed)
+      io.say(`  renamed  ${found.path}  to "${flags.name}"`)
       return { key: found.node.key, path: found.path, changed: true, published: false }
     }
     const { doc, type } = found
@@ -191,11 +194,14 @@ export async function updateElement(
       if (at >= 0) variants[at] = { culture, segment: null, name: flags.name }
       else variants.push({ culture, segment: null, name: flags.name })
     }
-    io.say(`  ${flags['dry-run'] ? 'would save' : 'saved'}  ${found.path}`)
-    for (const [alias] of sets) io.say(`    ${alias}`)
-    for (const alias of flags.unset ?? []) io.say(`    no ${alias}`)
-    if (flags.name !== undefined) io.say(`    named "${flags.name}"`)
+    const say = (did: string) => {
+      io.say(`  ${did}  ${found.path}`)
+      for (const [alias] of sets) io.say(`    ${alias}`)
+      for (const alias of flags.unset ?? []) io.say(`    no ${alias}`)
+      if (flags.name !== undefined) io.say(`    named "${flags.name}"`)
+    }
     if (flags['dry-run']) {
+      say('would save')
       io.say('\nNothing was changed (--dry-run).')
       return { key: doc.key, path: found.path, changed: false, published: false }
     }
@@ -211,6 +217,7 @@ export async function updateElement(
       ? await site.library.saveAndPublish(libraryActor(), doc.key, input, null)
       : await site.library.save(libraryActor(), doc.key, input)
     if (!saved.ok) throw refusedInLibrary(saved)
+    say('saved')
     io.say(flags.publish ? '  published' : draftNote(found.path))
     return { key: doc.key, path: found.path, changed: true, published: flags.publish === true }
   })
@@ -377,13 +384,14 @@ export async function copyElement(io: Io, ref: string, to: string, dryRun: boole
     })
     const target = await libraryPlace(site, to)
     const where = target ? `under ${nameOf(target)}` : 'at the top of the Library'
-    io.say(`  ${dryRun ? 'would copy' : 'copied'}  ${nameOf(element.node)} ${where}`)
     if (dryRun) {
+      io.say(`  would copy  ${nameOf(element.node)} ${where}`)
       needLibraryVerb('copy')
       return { key: null, name: nameOf(element.node), target: placeOf(target), changed: false }
     }
     const copied = await site.library.copy(libraryActor(), element.doc.key, target?.key ?? null)
     if (!copied.ok) throw refusedInLibrary(copied)
+    io.say(`  copied  ${nameOf(element.node)} ${where}`)
     return {
       key: copied.key,
       name: nameOf(element.node),

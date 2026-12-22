@@ -146,12 +146,15 @@ export default class ContentNew extends BaseCommand {
       }).freeNamesAt(key, parent?.doc.key ?? null, asked)
       const called = variants[0]?.name ?? name
       const path = `/${[...parts, called].join('/')}`
-      this.say(
-        `  ${flags['dry-run'] ? 'would make' : 'made'}  ${path}  (${type.name})${blueprint ? `  from the blueprint "${blueprint.name}"` : ''}`,
-      )
-      for (const v of values) this.say(`    ${v.alias}${v.culture ? ` (${v.culture})` : ''}`)
-      for (const taken of namesTaken(key, asked, variants)) this.say(`  ${nameTakenWords(taken)}`)
+      const say = (did: string) => {
+        this.say(
+          `  ${did}  ${path}  (${type.name})${blueprint ? `  from the blueprint "${blueprint.name}"` : ''}`,
+        )
+        for (const v of values) this.say(`    ${v.alias}${v.culture ? ` (${v.culture})` : ''}`)
+        for (const taken of namesTaken(key, asked, variants)) this.say(`  ${nameTakenWords(taken)}`)
+      }
       if (flags['dry-run']) {
+        say('would make')
         this.say('\nNothing was changed (--dry-run).')
         return { key, name: called, path, changed: false, published: false, workspace }
       }
@@ -168,6 +171,7 @@ export default class ContentNew extends BaseCommand {
         ? await site.operations.createAndPublish(actor, input, null)
         : await site.operations.create(actor, input)
       if (!created.ok) throw refusedPage(created)
+      say('made')
       saySaved(this, site.workspace, flags.publish === true)
       return {
         key,

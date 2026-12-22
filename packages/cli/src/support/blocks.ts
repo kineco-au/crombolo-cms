@@ -191,10 +191,9 @@ export async function saveBlockList(
   said: string,
 ) {
   const workspace = site.workspace?.name ?? null
-  io.say(
-    `  ${flags['dry-run'] ? 'would change' : 'changed'}  ${list.page.path}  ${list.property}: ${said}`,
-  )
+  const line = `${list.page.path}  ${list.property}: ${said}`
   if (flags['dry-run']) {
+    io.say(`  would change  ${line}`)
     io.say('\nNothing was changed (--dry-run).')
     return { key: list.page.doc.key, path: list.page.path, changed: false, workspace }
   }
@@ -219,6 +218,7 @@ export async function saveBlockList(
       variants: doc.variants.map(({ culture, segment, name }) => ({ culture, segment, name })),
     },
     flags,
+    () => io.say(`  changed  ${line}`),
   )
   return { key: doc.key, path: list.page.path, changed: true, workspace }
 }

@@ -270,7 +270,8 @@ export function refusedPage(result: Extract<Written, { ok: false }>): CliError {
 
 /**
  * A page saved, as the back office's Save does; with --publish, saved and
- * published in one step, so a page that cannot be published is not changed.
+ * published in one step, so a page that cannot be published is not changed. `said` says
+ * what was done, once it has been.
  */
 export async function savePage(
   io: Io,
@@ -283,6 +284,7 @@ export async function savePage(
     'without-approval'?: boolean
     reason?: string
   },
+  said: () => void,
 ) {
   const actor = pageActor(flags['skip-approval'], flags['without-approval'], flags.reason)
   // Read and written in one go, so there is no older copy to check a revision against.
@@ -290,6 +292,7 @@ export async function savePage(
     ? await site.operations.saveAndPublish(actor, key, input, null, { overwrite: true })
     : await site.operations.save(actor, key, input, { overwrite: true })
   if (!saved.ok) throw refusedPage(saved)
+  said()
   for (const named of saved.named ?? []) io.say(`  ${nameTakenWords(named)}`)
   saySaved(io, site.workspace, flags.publish === true)
   return saved.named ?? []

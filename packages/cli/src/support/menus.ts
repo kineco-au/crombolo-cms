@@ -329,10 +329,9 @@ export async function saveMenu(
   flags: { publish?: boolean; 'dry-run'?: boolean },
   said: string,
 ) {
-  io.say(
-    `  ${flags['dry-run'] ? 'would change' : 'changed'}  ${menu.name} (${menu.alias}): ${said}`,
-  )
+  const line = `${menu.name} (${menu.alias}): ${said}`
   if (flags['dry-run']) {
+    io.say(`  would change  ${line}`)
     io.say('\nNothing was changed (--dry-run).')
     return false
   }
@@ -353,6 +352,7 @@ export async function saveMenu(
     ? await site.library.saveAndPublish(libraryActor(), doc.key, input, null)
     : await site.library.save(libraryActor(), doc.key, input)
   if (!saved.ok) throw refusedInLibrary(saved)
+  io.say(`  changed  ${line}`)
   io.say(flags.publish ? '  published' : draftNote(menu.path))
   return true
 }

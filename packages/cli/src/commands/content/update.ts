@@ -123,11 +123,14 @@ export default class ContentUpdate extends BaseCommand {
               `Nothing was changed: ${page.path} has no ${flags.culture} version yet.`,
               { hint: 'Give it a name in that language with --name.' },
             )
-          io.say(`  ${flags['dry-run'] ? 'would save' : 'saved'}  ${page.path}`)
-          for (const [alias] of sets) io.say(`    ${alias}`)
-          for (const alias of flags.unset ?? []) io.say(`    no ${alias}`)
-          if (flags.name !== undefined) io.say(`    named "${flags.name}"`)
+          const say = (did: string) => {
+            io.say(`  ${did}  ${page.path}`)
+            for (const [alias] of sets) io.say(`    ${alias}`)
+            for (const alias of flags.unset ?? []) io.say(`    no ${alias}`)
+            if (flags.name !== undefined) io.say(`    named "${flags.name}"`)
+          }
           if (flags['dry-run']) {
+            say('would save')
             io.say('\nNothing was changed (--dry-run).')
             return { key: doc.key, path: page.path, changed: false, published: false, workspace }
           }
@@ -143,6 +146,7 @@ export default class ContentUpdate extends BaseCommand {
               variants,
             },
             flags,
+            () => say('saved'),
           )
           return {
             key: doc.key,
