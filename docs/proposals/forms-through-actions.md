@@ -217,15 +217,16 @@ export const applyApproved = onApproved(tradeApplication, async (entry, { site }
 
 ### The Forms Builder
 
-The back office's designer for forms is rebuilt as a tool whose output is those three files.
+*New form* in the back office opens a builder that makes those three files and keeps nothing.
 
-- **The type** is edited as any type is, with the palette held to what a visitor can fill.
-- **The template** is written only where the form has steps or words of its own.
-- **The action** is written from what the person chooses: keep the entry, send an e-mail, post to an
-  address, make a page, wait for approval and what follows it.
+- **The type,** with the palette held to what a visitor can fill.
+- **The template,** only where the form has steps or words of its own.
+- **The action,** from what the person chooses: keep the entry, send an e-mail, post to an address,
+  make a page, wait for approval and what follows it.
 - **Beside them, a live preview** that can be filled in and sends nothing.
-- **Once someone has changed the template or the action by hand,** the builder leaves that file alone,
-  says so and links to it, and still edits the type.
+
+From then on the form is the site's code. Its page in Components changes its fields, as any type's
+does, with the same preview, and links to its template and its action.
 
 ## Pitfalls
 
@@ -239,8 +240,8 @@ The back office's designer for forms is rebuilt as a tool whose output is those 
 4. **Retries were the queue's.** A handler was retried; an action runs once, in the request. What
    must survive a failure has to be put in a job by whoever writes the action, or by the builder's
    generated action.
-5. **A generated action is still code.** The builder can regenerate one nobody has changed, and
-   has to tell reliably when somebody has.
+5. **A generated action is code from the start.** Changing whom a form e-mails, or its steps, is a
+   change to a file, for someone who can make one.
 6. **A separate app** draws a form from the Delivery API and posts to the form's own address. It
    needs the type's fields served, and a way to post to an action from another origin, which
    actions lack today.
@@ -304,8 +305,8 @@ Against:
 Each is asked when its story is planned.
 
 1. **The release:** taken 2026-12-22. All of it ships together in 0.109.0, so before 1.0.
-2. **What the builder offers for "what happens":** taken 2026-12-22, an action it writes from the
-   choices made, the developer's once changed (story `747`).
+2. **What the builder offers for "what happens":** taken 2026-12-22, an action it writes once from
+   the choices made, and forgets (story `747`).
 3. **Captions:** taken 2026-12-22, the property's name, with dictionary keys in it (story `740`).
 4. **A separate app:** the Delivery API serves a form's type and takes its post for the action
    (proposed); or apps post to an action directly.
