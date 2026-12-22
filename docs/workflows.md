@@ -337,8 +337,51 @@ workspace, so the dialog above no longer follows a button that promised somethin
   `covered-save-model.js`, tested in `tests/covered-save-backoffice.test.ts`;
   `tests/covered-save.test.ts` holds the server and `tests/browser/covered-save.browser.ts`
   each journey.
-- **Pages only for now.** Media, Library items, and the types, code and settings a workflow
-  covers by kind (story 684) keep *Save*, and the dialog above follows it.
+- **Media, Library items, and the types, code and settings** a workflow covers by kind say the
+  same ([below](#an-item-of-a-kinds-save-story-720)).
+
+### An item of a kind's Save (story 720)
+
+Media, a Library item, and a type, template, file or setting a workflow covers by kind (story
+684), open in Main, say on their *Save* that it saves to a workspace, as a covered page does:
+
+| | Anyone | An administrator, besides |
+|---|---|---|
+| A Library item | *Save as new workspace*, *Save into workspace*; no publish button | A plain *Save* keeping the draft in Main; *Publish without approval*, asking a *Reason*, with *Schedule publish* and *Unpublish* |
+| Media, *Types and code*, *Settings* | *Save as new workspace*, *Save into workspace* | *Save without approval*, asking a *Reason* |
+
+- **Only a Library item has a draft.** Saving media, a type or a setting makes it live at once,
+  so a plain *Save* there would publish without approval: an administrator has *Save without
+  approval* in the menu instead, which opens 716's reason dialog and goes through story 672's
+  reason path (the audit log's `Without approval`, the approvers passed over told once). As
+  before, a reason lets a make or a change through, not a move, sort or delete.
+- **The plain Save of a Library item** carries `Crombolo-Draft-In-Main: true`; the Library's kind
+  gate lets an administrator's make or save past (`kindCoveredInMain`, asking `mayDraftInMain`;
+  the element operations' `create` and `save` mark their write `draft`), and the audit log says
+  *Saved as a draft in Main, which "<workflow>" covers*. A publish, anyone else's, and the same
+  header on media, a file or a setting meet the covered refusal.
+- **Which workspaces.** `GET <backoffice>/crombolo/api/workspaces/save-choices?kind=<media |
+  library | types | settings>&item=<name>` answers `{ covered, saveInMain, withoutApproval,
+  publish, workspaces }`: covered where any workflow names the kind (or Main is merge-only), and
+  each workspace's `changesThis` read from its marks by the name the item's tree knows it by (a
+  key, a file's path as `%2Fsite%dot%css`, `form:<alias>`). A save into a workspace from Main
+  carries `Crombolo-Saved-Item: <name>` beside `Crombolo-Saved-From-Main`, on its first write
+  only (a type's save is several), and the workspace scope refuses it (`409`, *<workspace>
+  already changes this item.*) where its marks hold the item. A setting names no item: any
+  workspace is offered.
+- **Built on 716's pieces.** Umbraco's workspaces (`Umb.Workspace.Media`, `.Element`,
+  `.DocumentType`, `.MediaType`, `.MemberType`, `.DataType`, `.Template`, `.PartialView`,
+  `.Script`, `.Stylesheet`) get buttons overwriting their Save (and the plugin's own type Save,
+  story 501), listed in `KIND_BARS` in `covered-save-model.js`, each taking on the conditions of
+  the button it stands in for, with the condition `Crombolo.Condition.CoveredKindSave`. The
+  plugin's own screens use `crombolo-covered-save` (`covered-save-button.js`), or `covered` on a
+  `dialog-actions.js` action: *SEO & sharing*, the not-found page, synonyms, who may see media
+  and the form designer.
+- **As 716's:** items no workflow covers, and any item in a workspace, keep their buttons; one
+  covered while it is open is still caught by the server, with the dialog above. An extension's
+  settings, which that dialog does not reach either, keep their *Save*. Tested in
+  `tests/covered-save-kinds.test.ts`, `tests/covered-save-backoffice.test.ts` and
+  `tests/browser/covered-save-kinds.browser.ts`.
 
 **A merge** that publishes or takes down a covered page without its workspace's approval (a
 staged change applied as it came) is refused, naming the workflow. On a locked site a change a

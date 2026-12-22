@@ -931,7 +931,11 @@ tree's lock:
   the change there and switches to it ([workflows](workflows.md#the-gate)). Story 716: a page
   covered when it opens says so on its buttons instead: *Save* and *Save and preview* hold
   *Save as new workspace* and *Save into workspace*, and an administrator's plain *Save* keeps
-  the draft in Main ([workflows](workflows.md#a-covered-pages-bottom-bar-story-716)).
+  the draft in Main ([workflows](workflows.md#a-covered-pages-bottom-bar-story-716)). Story
+  720: media, Library items and the types, code and settings a workflow covers by kind say the
+  same; an administrator keeps a plain *Save* on a Library item, which has a draft, and has
+  *Save without approval*, with a reason, on the rest, whose save is live
+  ([workflows](workflows.md#an-item-of-a-kinds-save-story-720)).
 - **What follows a Main write follows the merge, once:** each page's event goes
   through Main's event sink (webhooks, search, the outbox) and the published cache is
   rebuilt.
@@ -1290,7 +1294,8 @@ of types and code or a settings value is refused, administrators included, from 
 office, the Management API, the plugin's routes, the remote protocol, API clients and the
 command line: *Main takes changes only by a merge: make this change in a workspace.* The back
 office's *Save* in Main holds *Save as new workspace* and *Save into workspace*, for an
-administrator too (story 716, [workflows](workflows.md#a-covered-pages-bottom-bar-story-716)),
+administrator too, on pages (story 716, [workflows](workflows.md#a-covered-pages-bottom-bar-story-716))
+and on media, Library items, types and code and settings (story 720),
 and a Publish offers story 669's prompt, opening a named workspace holding the change and
 switching to it; the command line takes `--workspace <name>` and an API client
 the `Crombolo-Workspace` header. A workspace is merged by whoever holds each change's

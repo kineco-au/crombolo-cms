@@ -15,9 +15,18 @@ point at `docs/stories/`.
   draft in Main, which "<workflow>" covers*. **Publish without approval**, with *Schedule
   publish*, *Publish with descendants* and *Unpublish* in its menu, takes the place of *Save and
   publish* only for those who may use it; nobody else sees a publish button. Where Main takes
-  changes only by a merge, *Save* holds the two choices for everyone. Media, Library items and
-  the types, code and settings a workflow covers keep *Save* and the dialog after it. The command
-  line is unchanged: `--workspace <name>` makes or uses the workspace. No migration.
+  changes only by a merge, *Save* holds the two choices for everyone. The command line is
+  unchanged: `--workspace <name>` makes or uses the workspace. No migration.
+
+- **Media, Library items and kinds say on their buttons that they save to a workspace (720).**
+  Media, a Library item, and the types, code and settings a workflow covers by kind, open in
+  Main, have the same *Save* as a covered page: **Save as new workspace** and **Save into
+  workspace**, a workspace already changing the item refused. An administrator keeps a plain
+  *Save* on a Library item, keeping its draft in Main, with **Publish without approval** in
+  place of *Save and publish*; on media, types and code and settings, whose save is live, an
+  administrator has **Save without approval** instead, asking a reason and recorded as `Without
+  approval`. The server refuses a draft kept in Main on anything with no draft. The command line
+  is unchanged. No migration.
 
 - **A page is no longer sent for approval on its own, and what was left of that is gone (692).**
   A page's Workflow tab, the per-page items in the Inbox, and the routes and commands that took a
