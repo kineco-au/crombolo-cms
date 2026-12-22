@@ -32,7 +32,7 @@ export interface NewTypeOptions {
   name?: string
   description?: string
   icon?: string
-  /** Content types only: may a page of this type sit at the root of the tree. */
+  /** May an item of this type sit at the root of the tree. */
   allowAtRoot?: boolean
   /** An element type: content with no URL, created in the Library. */
   element?: boolean
@@ -92,7 +92,7 @@ export function newType(
     name: options.name ?? nameFor(options.alias),
     description: options.description,
     icon: options.icon ?? DEFAULT_ICONS[kind],
-    allowAtRoot: kind === 'document' ? options.allowAtRoot === true : false,
+    allowAtRoot: options.allowAtRoot === true,
     isElement: element,
     allowInLibrary: options.library === true,
     variesByCulture: options.variesByCulture === true,

@@ -467,6 +467,8 @@ point at `docs/stories/`.
   office in several languages could be known by whichever it sent first, so `crombolo content update
   /Home` and `crombolo translation status /Home` answered that there was only "Startseite". Pages saved
   before are found too, with nothing to do.
+- **`crombolo types new member-type <alias> --at-root`** allows the type at the root, as `types update`
+  does; the flag was ignored for member and media types.
 
 ### Migrations
 

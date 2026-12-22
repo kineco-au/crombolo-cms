@@ -55,6 +55,7 @@ function writtenAndRead(...entries: Array<[DefinedKind, SchemaContentType | Sche
     problems: loaded.problems,
     type: (alias: string) => loaded.set.contentTypes.find((t) => t.alias === alias),
     mediaType: (alias: string) => loaded.set.mediaTypes?.find((t) => t.alias === alias),
+    memberType: (alias: string) => loaded.set.memberTypes?.find((t) => t.alias === alias),
     dataType: (alias: string) => loaded.set.dataTypes.find((t) => t.alias === alias),
   }
 }
@@ -99,6 +100,17 @@ describe('scaffolding a type', () => {
       expect(type.allowAtRoot).toBe(false)
       // Nothing is assumed about what belongs on one.
       expect(allProperties(type)).toEqual([])
+    }
+  })
+
+  test('a media or member type is allowed at the root when asked', () => {
+    for (const kind of ['media', 'member'] as const) {
+      const type = newType({ alias: 'brochure', kind, allowAtRoot: true }, keys())
+      expect(type.allowAtRoot).toBe(true)
+      const read = writtenAndRead([kind, type])
+      expect(read.problems).toEqual([])
+      const found = kind === 'media' ? read.mediaType('brochure') : read.memberType('brochure')
+      expect(found?.allowAtRoot).toBe(true)
     }
   })
 
