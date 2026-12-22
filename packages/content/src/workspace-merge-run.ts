@@ -5,7 +5,7 @@
  * reorder and delete is done; then the workspace is closed. Anything refused
  * undoes all of it. A rehearsal runs the same and undoes it on purpose.
  */
-import { type DocumentValue, normaliseUuid, ObjectTypes } from '@crombolo/core'
+import { type DocumentValue, normaliseUuid, ObjectTypes, sameValue } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
   appendCacheInstruction,
@@ -19,6 +19,7 @@ import {
   type DocumentRepositoryOptions,
   FolderRepository,
   keepMergedComments,
+  LinkedWorkspaceRepository,
   Locks,
   type PageAccess,
   PagesInHand,
@@ -31,12 +32,14 @@ import {
   siblingsPath,
   TransferRunRepository,
   type Workspace,
+  WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
 import type { Actor } from './actor.ts'
 import type { DocumentEvent, EventSink } from './events.ts'
 import {
   fieldWords,
+  type LinkedMergeConflict,
   type MergeConflict,
   type MergeFinding,
   type MergePlan,
@@ -81,9 +84,10 @@ export interface WorkspaceMergeOptions {
   changeKey?: string
   /**
    * The changes from other sites this merge applies, recorded so each is applied once
-   * (story 383). The schedules each one staged are set with it (story 423).
+   * (story 383). The schedules each one staged are set with it (story 423). One `linked`
+   * (story 730) goes on changing where it came from, so it is not recorded as held.
    */
-  appliedChanges?: ReadonlyArray<{ key: string; name: string | null }>
+  appliedChanges?: ReadonlyArray<{ key: string; name: string | null; linked?: true }>
   /** Story 696: the extensions' choices, defaults included, recorded on its change and its event. */
   choices?: readonly ChangeChoice[]
   /** Story 462: findings the server makes of a workspace, by its id, accepted as the merge's own. */
@@ -189,8 +193,11 @@ async function recordChange(
   const first = list[0] as Workspace
   const name = list.map((w) => w.name).join(', ')
   // Story 436: a change another workspace's merge applied already is held, and not again.
-  const held = await changes.held((options.appliedChanges ?? []).map((c) => c.key))
-  const isHeld = (key: string) => held.has(normaliseUuid(key))
+  const applied = (options.appliedChanges ?? []).filter((c) => !c.linked)
+  const linked = (options.appliedChanges ?? []).filter((c) => c.linked)
+  const held = await changes.held(applied.map((c) => c.key))
+  const isHeld = (key: string) =>
+    held.has(normaliseUuid(key)) || linked.some((c) => normaliseUuid(c.key) === normaliseUuid(key))
   const id = await changes.begin({
     kind: 'merge',
     name,
@@ -201,8 +208,7 @@ async function recordChange(
       (options.changeKey && !isHeld(options.changeKey) ? options.changeKey : undefined) ??
       (list.length === 1 ? first.key : undefined),
   })
-  for (const applied of options.appliedChanges ?? [])
-    if (!isHeld(applied.key)) await changes.applied(applied, id)
+  for (const change of applied) if (!isHeld(change.key)) await changes.applied(change, id)
   await changes.items(id, items)
   if (options.choices && options.choices.length > 0) await changes.setChoices(id, options.choices)
   const runs = new TransferRunRepository(tx)
@@ -321,7 +327,86 @@ async function planFor(
   }
   const plan = planWorkspaceMerge(pages, pending, where)
   plan.findings.push(...(await sharedNoLongerFits(reader, db, plan)))
+  const linked = await linkedConflicts(shared, db, workspace, plan)
+  if (linked.length > 0) plan.linked = linked
   return plan
+}
+
+/**
+ * Story 730: what the workspace and its copy on another site both changed apart and nobody
+ * has settled, with what each has now. One the workspace has since made the same is none.
+ */
+async function linkedConflicts(
+  shared: DocumentRepository,
+  db: Db,
+  workspace: Workspace,
+  plan: Pick<MergePlan, 'pages' | 'pending'>,
+): Promise<LinkedMergeConflict[]> {
+  const { site, items } = await new LinkedWorkspaceRepository(db).conflictsOf(workspace.id)
+  const out: LinkedMergeConflict[] = []
+  if (items.length === 0) return out
+  const files = items.some((c) => c.kind === 'file')
+    ? await new WorkspaceFileRepository(db).files(workspace.id)
+    : new Map<string, string>()
+  const placeName = async (key: unknown) =>
+    typeof key === 'string' ? ((await shared.nodes.byKey(key))?.text ?? key) : 'The top level'
+  for (const c of items) {
+    const shown = { site, kind: c.kind, key: c.key, name: c.name, base: c.base ?? c.was ?? null }
+    if (c.kind === 'file') {
+      const mine = files.get(c.key) ?? null
+      const theirs = 'theirs' in c ? (c.theirs ?? null) : (c.was ?? null)
+      if (mine !== theirs) out.push({ ...shown, mine, theirs })
+      continue
+    }
+    const field = c.field as string
+    const page = plan.pages.find((p) => normaliseUuid(p.page.key) === c.key)?.page
+    const waiting = plan.pending.filter(
+      (p) => p.pending.key && normaliseUuid(p.pending.key) === c.key,
+    )
+    if (field === '@deleted') {
+      const mine = waiting.some(({ pending: p }) => p.kind === 'trash' || p.kind === 'delete')
+      if (mine !== (c.theirs === true))
+        out.push({ ...shown, field, mine, theirs: c.theirs === true })
+      continue
+    }
+    const doc = await shared
+      .ofKind((c.pageKind ?? 'document') as ContentKind)
+      .inWorkspace(workspace.id)
+      .byKey(c.key)
+    if (field === '@place') {
+      const moved = waiting.find(({ pending: p }) => p.kind === 'move')?.pending
+      const at = moved?.targetParentId
+        ? ((await shared.nodes.byId(moved.targetParentId))?.key ?? null)
+        : (doc?.parentKey ?? null)
+      const theirs = 'theirs' in c ? c.theirs : c.was
+      if (sameValue(at, theirs)) continue
+      out.push({
+        ...shown,
+        field,
+        base: await placeName(shown.base),
+        mine: await placeName(at),
+        theirs: await placeName(theirs),
+      })
+      continue
+    }
+    const held = page?.fields.find((f) => f.field === field)
+    const mine =
+      field === '@published'
+        ? (page?.published.mine ?? doc?.published ?? false)
+        : held
+          ? held.mine
+          : field === '@name'
+            ? (doc?.variants.find((v) => v.culture === null) ?? doc?.variants[0])?.name
+            : doc?.values.find(
+                (v) =>
+                  `${v.alias}|${v.culture ?? ''}|${v.segment ?? ''}${v.environment ? `|${v.environment}` : ''}` ===
+                  field,
+              )?.value
+    const theirs = 'theirs' in c ? c.theirs : (held?.base ?? c.was)
+    if (!sameValue(mine, theirs))
+      out.push({ ...shown, field, mine: mine ?? null, theirs: theirs ?? null })
+  }
+  return out
 }
 
 /**

@@ -13,6 +13,7 @@ import {
   type Db,
   DbDate,
   jobPlacesMigration,
+  linkedWorkspacesMigration,
   mergeChoicesMigration,
   migrate,
   NodeRepository,
@@ -111,19 +112,23 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
       .execute()
 
     await undoOwnWorkspacesNamed(db)
-    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
-      approvalNoticesMigration.to,
-      ownWorkspacesNamedMigration.to,
-      rolledBackToMigration.to,
-      analyticsFiguresMigration.to,
-      mergeChoicesMigration.to,
-      webhooksInDatabaseMigration.to,
-      pageRequestsRemovedMigration.to,
-      workspaceActionsMigration.to,
-      jobPlacesMigration.to,
-      scratchRecordsMigration.to,
-      scratchRecordPeopleMigration.to,
-    ])
+    await db.exec(
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        approvalNoticesMigration.to,
+        ownWorkspacesNamedMigration.to,
+        rolledBackToMigration.to,
+        analyticsFiguresMigration.to,
+        mergeChoicesMigration.to,
+        webhooksInDatabaseMigration.to,
+        pageRequestsRemovedMigration.to,
+        workspaceActionsMigration.to,
+        jobPlacesMigration.to,
+        scratchRecordsMigration.to,
+        scratchRecordPeopleMigration.to,
+        linkedWorkspacesMigration.to,
+      ],
+    )
     await db.q
       .updateTable('workspace')
       .set({ personal: db.dialect.boolValue(true) as boolean })

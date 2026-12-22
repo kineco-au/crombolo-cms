@@ -12,6 +12,7 @@ import { inChunks } from '../read-ahead.ts'
 import { ChangeSourceRepository } from './change-sources.ts'
 import type { ChangeApproval, ChangeChoice } from './changes.ts'
 import { type ContentKind, deleteNodeRows } from './documents.ts'
+import { LinkedWorkspaceRepository } from './linked-workspaces.ts'
 import { dropWorkspaceComments } from './page-comments.ts'
 import { reopenTranslationJob, settleTranslationJob } from './translation-jobs.ts'
 import {
@@ -35,6 +36,11 @@ export const TOUCHED_WITHIN_MS = 7 * 24 * 60 * 60 * 1000
 export interface StagedChange {
   key: string
   name: string | null
+  /**
+   * Story 730: brought by the link to a workspace on another site, which goes on changing
+   * there: its merge is this workspace's own, and records nothing of the other's as held.
+   */
+  linked?: true
   /** Story 598: the pages a workflow covers where it was made, for a change that took effect there. */
   covered?: { publish: string[]; unpublish: string[] }
   /** Story 676: the workflows that let it through where it was made, recorded with its merge. */
@@ -460,6 +466,7 @@ export class WorkspaceRepository {
         const gone = await new WorkspaceRepository(tx).byId(id)
         if (gone && !options.quiet)
           await recordWorkspaceEvent(tx, WORKSPACE_DISCARDED, factsOf(gone), { by })
+        if (gone) await new LinkedWorkspaceRepository(tx).end(gone, 'discarded')
         const versions = () =>
           tx.q.selectFrom('content_version').select('id').where('workspace_id', '=', id)
         // Story 434: its pages first; its types and data types go with its schema, after them.
@@ -864,6 +871,8 @@ export class WorkspaceRepository {
     await dropWorkspaceSchema(this.#db, id)
     // Story 399: what it staged from a source is now that source's base.
     await new ChangeSourceRepository(this.#db).merged(id)
+    const merged = await this.byId(id)
+    if (merged) await new LinkedWorkspaceRepository(this.#db).end(merged, 'merged')
     const now = DbDate.toDb(new Date())
     await this.#db.q
       .updateTable('workspace')
@@ -1100,11 +1109,16 @@ export async function dropWorkspaceSchema(db: Db, id: number): Promise<void> {
  */
 export function appliedWith(
   staged: readonly StagedChange[],
-): Array<{ key: string; name: string | null }> {
-  const out = new Map<string, { key: string; name: string | null }>()
+): Array<{ key: string; name: string | null; linked?: true }> {
+  const out = new Map<string, { key: string; name: string | null; linked?: true }>()
   for (const change of staged) {
     const key = normaliseUuid(change.key)
-    if (!out.has(key)) out.set(key, { key: change.key, name: change.name })
+    if (!out.has(key))
+      out.set(key, {
+        key: change.key,
+        name: change.name,
+        ...(change.linked ? { linked: true as const } : {}),
+      })
     for (const included of change.includes ?? [])
       if (!out.has(normaliseUuid(included)))
         out.set(normaliseUuid(included), { key: included, name: null })

@@ -657,6 +657,24 @@ export interface CoreTables {
     is_mandatory: Bool
     iso_code: string
   }
+  linked_workspace: {
+    agreed: string
+    agreed_at: Timestamp
+    conflicts: string | null
+    ended: string | null
+    ended_name: string | null
+    ended_people: string | null
+    linked_at: Timestamp
+    other_key: string
+    other_name: string
+    revision: number
+    site_address: string | null
+    site_environment: string | null
+    site_name: string
+    to_bring: number
+    workspace_id: number | null
+    workspace_key: string
+  }
   log_viewer_query: {
     id: Generated<number>
     name: string

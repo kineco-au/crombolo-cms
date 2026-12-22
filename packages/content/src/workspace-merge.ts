@@ -22,6 +22,23 @@ export interface MergeConflict {
   theirs: unknown
 }
 
+/**
+ * Story 730: what the workspace and its copy on another site both changed, differently:
+ * settled in the workspace before it merges. A file has no `field`.
+ */
+export interface LinkedMergeConflict {
+  /** The other site, as a person reads it. */
+  site: string
+  kind: 'page' | 'file'
+  /** The page's key, or the file's path. */
+  key: string
+  name: string
+  field?: string
+  base: unknown
+  mine: unknown
+  theirs: unknown
+}
+
 /** Something the merge will do that Main did not expect, named so it can be accepted. */
 export interface MergeFinding {
   id: string
@@ -54,6 +71,8 @@ export interface MergePlan {
   pages: PageMergePlan[]
   pending: PendingMergePlan[]
   conflicts: MergeConflict[]
+  /** Story 730: conflicts with its copy on another site; absent where it is linked to none. */
+  linked?: LinkedMergeConflict[]
   findings: MergeFinding[]
 }
 
@@ -64,6 +83,17 @@ const nameOf = (page: WorkspacePageMerge): string => {
     page.fields.find((f) => f.field.startsWith('@name:') && (f.mine || f.theirs))
   return String(name?.mine || name?.theirs || page.key)
 }
+
+/**
+ * Two changes to one field that a merge keeps both of: blocks every language shares, each
+ * side having changed other languages (story 585). Undefined where a person settles it.
+ */
+export const mergedField = (
+  culture: string | null,
+  base: unknown,
+  mine: unknown,
+  theirs: unknown,
+): unknown => (culture === null ? mergeBlockLanguages(base, mine, theirs) : undefined)
 
 /** A page made in the workspace takes every field; a changed one, field by field, three ways. */
 function planPage(stored: WorkspacePageMerge, conflicts: MergeConflict[]): PageMergePlan {
@@ -79,11 +109,9 @@ function planPage(stored: WorkspacePageMerge, conflicts: MergeConflict[]): PageM
     const outcome = threeWay(field.theirs, field.mine, { value: field.base })
     if (outcome === 'take') take.push(field)
     else if (outcome === 'ask') {
-      // Story 585: blocks every language shares, each side having changed other languages.
-      const both =
-        field.value && field.value.culture === null
-          ? mergeBlockLanguages(field.base, field.mine, field.theirs)
-          : undefined
+      const both = field.value
+        ? mergedField(field.value.culture, field.base, field.mine, field.theirs)
+        : undefined
       if (both !== undefined) {
         const merged = { ...field, mine: both }
         page.fields[at] = merged
@@ -210,6 +238,9 @@ export function fieldWords(field: string): string {
   if (field === '@name') return 'its name'
   if (field === '@template') return 'its template'
   if (field === '@access') return 'who may see it'
+  if (field === '@published') return 'whether it is published'
+  if (field === '@place') return 'where it is'
+  if (field === '@deleted') return 'whether it is deleted'
   if (field.startsWith('@name:')) return `its name in ${field.slice(6)}`
   const [alias, culture, segment] = field.split('|')
   const where = [culture, segment].filter(Boolean).join(', ')
@@ -221,6 +252,11 @@ export function mergeBlockers(plan: MergePlan, accepted: readonly string[]): str
   const reasons = [
     ...plan.conflicts.map(
       (c) => `"${c.name}": ${fieldWords(c.field)} was changed in both the workspace and Main.`,
+    ),
+    ...(plan.linked ?? []).map((c) =>
+      c.field === undefined
+        ? `${c.name} was changed in both the workspace and its copy on ${c.site}.`
+        : `"${c.name}": ${fieldWords(c.field)} was changed in both the workspace and its copy on ${c.site}.`,
     ),
     ...plan.pending.flatMap((p) => (p.conflict ? [p.conflict] : [])),
     ...plan.findings

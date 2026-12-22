@@ -14,6 +14,7 @@ import {
   type Db,
   DbDate,
   jobPlacesMigration,
+  linkedWorkspacesMigration,
   mergeChoicesMigration,
   migrate,
   ownWorkspaceName,
@@ -308,18 +309,22 @@ describe('content commands in a named workspace', () => {
         .execute()
       await undoRolledBackTo(db)
       await db.exec("DELETE FROM migration_history WHERE name = 'NameOwnWorkspaces'")
-      await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?)', [
-        approvalNoticesMigration.to,
-        rolledBackToMigration.to,
-        analyticsFiguresMigration.to,
-        mergeChoicesMigration.to,
-        webhooksInDatabaseMigration.to,
-        pageRequestsRemovedMigration.to,
-        workspaceActionsMigration.to,
-        jobPlacesMigration.to,
-        scratchRecordsMigration.to,
-        scratchRecordPeopleMigration.to,
-      ])
+      await db.exec(
+        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [
+          approvalNoticesMigration.to,
+          rolledBackToMigration.to,
+          analyticsFiguresMigration.to,
+          mergeChoicesMigration.to,
+          webhooksInDatabaseMigration.to,
+          pageRequestsRemovedMigration.to,
+          workspaceActionsMigration.to,
+          jobPlacesMigration.to,
+          scratchRecordsMigration.to,
+          scratchRecordPeopleMigration.to,
+          linkedWorkspacesMigration.to,
+        ],
+      )
       await migrate(db, cromboloPlan, { by: 'test' })
     })
     const name = ownWorkspaceName('Administrator', new Date())

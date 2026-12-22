@@ -337,8 +337,20 @@ export const SCRATCH_RECORD_PEOPLE_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddScratchRecordPeople'",
 ]
 
+/** The statements that undo 157 (story 730): no workspace is linked to another site's. */
+export const LINKED_WORKSPACES_REWIND: readonly string[] = [
+  'DROP TABLE IF EXISTS linked_workspace',
+  "DELETE FROM migration_history WHERE name = 'AddLinkedWorkspaces'",
+]
+
+/** Undoes 157 (story 730): the links between workspaces. */
+export async function undoLinkedWorkspaces(db: Db): Promise<void> {
+  for (const statement of LINKED_WORKSPACES_REWIND) await db.exec(statement)
+}
+
 /** Undoes 156 (story 734): whose each scratch record is. */
 export async function undoScratchRecordPeople(db: Db): Promise<void> {
+  await undoLinkedWorkspaces(db)
   for (const statement of SCRATCH_RECORD_PEOPLE_REWIND) await db.exec(statement)
 }
 
