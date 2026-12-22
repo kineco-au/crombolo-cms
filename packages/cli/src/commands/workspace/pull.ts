@@ -1,5 +1,6 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { bringChanges, changesLacked, sayLacked } from '../../support/bring-changes.ts'
 import {
   type Chosen,
   type Exchanged,
@@ -122,58 +123,24 @@ export default class WorkspacePull extends BaseCommand {
           return await this.#first(here, chosen, there, theirs, flags.yes)
         }
         this.say(`  ← ${there.where()}`)
-        const { items } = await there.json<{
-          items: Array<{ id: string; key: string; kind: string; name: string | null }>
-        }>('GET', 'changes?take=500')
-        const candidates = items
-          .filter((c) => c.kind === 'merge' || c.kind === 'edit' || c.kind === 'approval')
-          .reverse()
-        const { held } = await here.json<{ held: string[] }>(
-          'GET',
-          `changes/held?keys=${candidates.map((c) => c.key).join(',')}`,
-        )
-        const missing = candidates.filter((c) => !held.includes(c.key))
-        for (const c of missing) this.say(`  ${c.kind.padEnd(8)} ${c.name ?? c.key}`)
-        if (missing.length === 0)
-          this.say('  Nothing to bring: this site holds every change there.')
+        const lacked = await changesLacked(here, there)
+        sayLacked(this, lacked)
         if (!flags.yes) {
-          if (missing.length > 0) this.say('  Nothing was brought: --yes brings them.')
+          if (lacked.length > 0) this.say('  Nothing was brought: --yes brings them.')
           this.changedNothing = true
           return { from: there.where(), applied: [], workspace: null, conflicts: [], ...UNLINKED }
         }
-        const applied: string[] = []
-        for (const c of missing) {
-          const taken = await there.call('GET', `changes/${c.id}/bundle`)
-          const answer = (await (
-            await here.call(
-              'PUT',
-              'changes',
-              new Uint8Array(await taken.arrayBuffer()),
-              gz(taken.headers.get('crombolo-sha256') ?? ''),
-            )
-          ).json()) as {
-            ok: boolean
-            conflicts?: Array<{ says: string }>
-            workspace?: string
-            notes?: Array<{ says: string }>
-          }
-          for (const n of answer.notes ?? []) this.say(`  note  ${n.says}`)
-          if (!answer.ok) {
-            // Left in a workspace here to resolve; nothing after it is brought.
-            for (const x of answer.conflicts ?? []) this.say(`  conflict  ${x.says}`)
-            this.outcome = 'conflicts_found'
-            return {
-              from: there.where(),
-              applied,
-              workspace: answer.workspace ?? null,
-              conflicts: answer.conflicts ?? [],
-              ...UNLINKED,
-            }
-          }
-          applied.push(c.key)
-        }
-        this.say(`  brought ${applied.length} change(s)`)
-        return { from: there.where(), applied, workspace: null, conflicts: [], ...UNLINKED }
+        const { applied, workspace, conflicts, stopped, error } = await bringChanges(
+          this,
+          here,
+          there,
+          lacked,
+        )
+        if (!stopped || (error && applied.length > 0))
+          this.say(`  brought ${applied.length} change(s)`)
+        if (error) throw error
+        if (stopped) this.outcome = 'conflicts_found'
+        return { from: there.where(), applied, workspace, conflicts, ...UNLINKED }
       } finally {
         await there.close()
       }
