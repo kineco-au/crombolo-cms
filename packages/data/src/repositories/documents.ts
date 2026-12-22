@@ -50,6 +50,18 @@ import { DbDate, fromDbBool } from '../dialect.ts'
 import { HeldWrites, heldWritesOf, holdingWrites } from '../held-writes.ts'
 import { holdsValue, rowsAsTypesAre, sameStored, writtenRows } from '../language-carry.ts'
 import { type LockId, Locks } from '../locks.ts'
+import {
+  type Arrival,
+  freeNames,
+  type Named,
+  NamesThere,
+  type NameTaken,
+  nameIn,
+  namesOnArrival,
+  namesTaken,
+  type PageBelow,
+  uniqueName,
+} from '../page-names.ts'
 import { isPending } from '../pending.ts'
 import { type Insertable, type Selectable, sql } from '../query.ts'
 import { grouped, inChunks, PagesInHand, ReadAhead, type SharedReads } from '../read-ahead.ts'
@@ -203,6 +215,14 @@ export interface SaveDocumentInput {
   expectedRevision?: string
   /** A value for a property its type retired is kept on it, as a merge accepted; ignored otherwise. */
   keepRetired?: boolean
+  /** Its names as given, a sibling's or not: a change's, or a file's, or settled already (story 739). */
+  keepNames?: boolean
+}
+
+/** How a page moved or restored is named where it goes (story 739). */
+export interface PlacedOptions extends Pick<SaveDocumentInput, 'keepNames' | 'userId'> {
+  /** Whether a name it takes there is published with it, where it is live as it stands. */
+  publishName?: boolean
 }
 
 /** A published document plus the values of its published version. */
@@ -319,6 +339,8 @@ export interface DocumentRepositoryOptions {
   workspace?: number
   /** What a job going through many pages reads through (story 607); absent, each read is its own. */
   reads?: SharedReads
+  /** Where each name a page could not have is noted (story 739). */
+  taken?: NameTaken[]
 }
 
 /** Thrown when a publish is refused by a business rule rather than failing. */
@@ -639,10 +661,12 @@ export class DocumentRepository {
   #inTreeLock: boolean
   #workspace: number | undefined
   #reads: SharedReads | undefined
+  #taken: NameTaken[] | undefined
 
   constructor(db: Db, options: DocumentRepositoryOptions = {}) {
     this.#db = db
     this.#reads = options.reads
+    this.#taken = options.taken
     this.#nodes = new NodeRepository(db, {
       workspace: options.workspace,
       pages: options.reads?.pages ?? options.reads?.transaction?.start,
@@ -672,6 +696,7 @@ export class DocumentRepository {
       inTreeLock: this.#inTreeLock,
       workspace,
       reads: this.#reads,
+      taken: this.#taken,
     })
   }
 
@@ -688,6 +713,7 @@ export class DocumentRepository {
       inTreeLock: this.#inTreeLock,
       workspace: this.#workspace,
       reads: { ...this.#reads, ...reads },
+      taken: this.#taken,
     })
   }
 
@@ -782,6 +808,7 @@ export class DocumentRepository {
       inTreeLock: this.#inTreeLock,
       workspace: this.#workspace,
       reads: this.#reads,
+      taken: this.#taken,
     })
     const done = await write(pages)
     await writes.flush()
@@ -863,7 +890,7 @@ export class DocumentRepository {
    * it, so several writes commit together or not at all (story 170).
    */
   async atomically<T>(fn: (repo: DocumentRepository, tx: Db) => Promise<T>): Promise<T> {
-    return this.#withTree(() => this.#db.transaction((tx) => fn(this.#child(tx), tx)))
+    return this.#withTree(() => this.#db.transaction((tx) => fn(this.#child(tx, []), tx)))
   }
 
   /** The same repository, on the same handle and inside the same lock, for another kind (story 390). */
@@ -876,10 +903,11 @@ export class DocumentRepository {
       inTreeLock: this.#inTreeLock,
       workspace: this.#workspace,
       reads: this.#reads,
+      taken: this.#taken,
     })
   }
 
-  #child(tx: Db): DocumentRepository {
+  #child(tx: Db, taken = this.#taken): DocumentRepository {
     return new DocumentRepository(tx, {
       nodeState: this.#nodeState,
       nodeId: this.#nodeId,
@@ -890,7 +918,13 @@ export class DocumentRepository {
       workspace: this.#workspace,
       // Never the pages': a write reads what it writes as it stands.
       ...(this.#reads ? { reads: { ...this.#reads, pages: undefined } } : {}),
+      taken,
     })
+  }
+
+  /** The names pages could not have, noted since `atomically` began and not asked for yet. */
+  namesNotFree(): NameTaken[] {
+    return this.#taken?.splice(0) ?? []
   }
 
   // ---------------------------------------------------------------- workspaces (story 375)
@@ -3237,7 +3271,10 @@ export class DocumentRepository {
         if (parent && workspace !== undefined && !repo.#mayHold(parent))
           throw new InvalidParentError('The parent could not be found.')
         const parentId = parent?.id ?? SystemNodes.Root
-        const name = input.variants[0]?.name ?? ''
+        const variants = input.keepNames
+          ? input.variants
+          : await repo.#namedAt(normaliseUuid(input.key), parentId, input.variants)
+        const name = variants[0]?.name ?? ''
         const node = await repo.nodes.create({
           key: input.key,
           parentId,
@@ -3308,7 +3345,7 @@ export class DocumentRepository {
             node.key,
             { made: true },
           )
-          await repo.#writeWorkspaceCultures(node.id, eventId, input.variants)
+          await repo.#writeWorkspaceCultures(node.id, eventId, variants)
           return answer ? repo.#load({ ...node, text: name }) : undefined
         }
         const eventId = await repo.#insertEvent(node.id, 'save', name, input.userId, false)
@@ -3321,7 +3358,7 @@ export class DocumentRepository {
           node.key,
           { made: true },
         )
-        await repo.#writeCultureVariations(node.id, eventId, input.variants)
+        await repo.#writeCultureVariations(node.id, eventId, variants)
 
         const created = await repo.#load({ ...node, text: name })
         if (!created) throw new Error('Document could not be read back after creation.')
@@ -3680,13 +3717,16 @@ export class DocumentRepository {
       const contentTypeNodeId = await repo.#contentTypeNodeId(node.id)
       if (!contentTypeNodeId) return undefined
 
-      const name = input.variants[0]?.name ?? node.text ?? ''
+      const variants = input.keepNames
+        ? input.variants
+        : await repo.#renamedTo(node, input.variants)
+      const name = variants[0]?.name ?? node.text ?? ''
       if (repo.#workspace !== undefined) {
         // Main's node, its tree name and its files are untouched until a merge.
         await repo.#touch(node)
         const eventId = await repo.#insertWorkspaceEvent(node.id, 'save', name, input.userId)
         await repo.#appendValues(node.id, eventId, state, contentTypeNodeId, input.values, node.key)
-        await repo.#writeWorkspaceCultures(node.id, eventId, input.variants)
+        await repo.#writeWorkspaceCultures(node.id, eventId, variants)
         await repo.#setWorkspaceDocument(node.id, { edited: true })
         return answer ? repo.#load(node) : undefined
       }
@@ -3697,7 +3737,7 @@ export class DocumentRepository {
       await repo.#appendValues(node.id, eventId, state, contentTypeNodeId, input.values, node.key, {
         keepRetired: input.keepRetired,
       })
-      await repo.#writeCultureVariations(node.id, eventId, input.variants)
+      await repo.#writeCultureVariations(node.id, eventId, variants)
       await repo.#changedDraft(node.id)
       if (repo.#hand) {
         const files = repo.#hand.files.get(this.kind) ?? new Set()
@@ -4452,8 +4492,16 @@ export class DocumentRepository {
 
       const whole = !scope.cultures && !scope.properties
       const plan = await repo.#rollbackRows(node.id, targetId, scope, target.workspace_id)
+      const names = scope.exact ? undefined : await repo.#namesNow(node)
       if (repo.#workspace !== undefined)
-        return repo.#rollbackInWorkspace(node, { ...target, id: targetId }, plan, state, userId)
+        return repo.#rollbackInWorkspace(
+          node,
+          { ...target, id: targetId },
+          plan,
+          state,
+          userId,
+          names,
+        )
       const head = await repo.#headEvent(node.id)
       const name = plan.invariantName
         ? plan.thenName
@@ -4505,9 +4553,11 @@ export class DocumentRepository {
             .insertInto('content_version_language')
             .values({ version_id: eventId, language_id: languageId })
             .execute()
-      await repo.nodes.rename(node.id, name)
+      const free = names && (await repo.#freeVersionNames(node, eventId, names))
+      const text = free ?? name
+      await repo.nodes.rename(node.id, text)
       await repo.#changedDraft(node.id)
-      const restored = await repo.#load({ ...node, text: name })
+      const restored = await repo.#load({ ...node, text })
       if (restored) await recordFiles(tx, this.kind, node.id, restored)
       return restored
     })
@@ -4541,6 +4591,8 @@ export class DocumentRepository {
     },
     state: SchemaStateRow,
     userId: number | undefined,
+    /** Its names before it, where one it brings back is to be free (story 739). */
+    before: readonly Named[] | undefined,
   ): Promise<DocumentAggregate | undefined> {
     const head = await this.#draftHead(node.id)
     const name = plan.invariantName ? plan.thenName : String(head?.name ?? node.text ?? '')
@@ -4573,6 +4625,7 @@ export class DocumentRepository {
         return culture ? [{ culture, name: each }] : []
       }),
     )
+    if (before) await this.#freeVersionNames(node, eventId, before)
     for (const languageId of plan.touched)
       if (languageId !== null)
         await this.#db.q
@@ -4820,7 +4873,11 @@ export class DocumentRepository {
     return new Set(rows.map((row) => Number(row.node_id)))
   }
 
-  async move(key: string, targetKey: string | null): Promise<'moved' | 'notFound' | 'invalid'> {
+  async move(
+    key: string,
+    targetKey: string | null,
+    options: PlacedOptions = {},
+  ): Promise<'moved' | 'notFound' | 'invalid'> {
     return this.#withTree(async () =>
       this.#db.transaction(async (tx) => {
         const repo = this.#child(tx)
@@ -4854,6 +4911,7 @@ export class DocumentRepository {
             await repo.#recordPending(node, 'move', {
               targetParentId: target?.id ?? SystemNodes.Root,
             })
+          await repo.#nameWhere(node, target?.id ?? SystemNodes.Root, options)
           return 'moved'
         }
         const target = targetKey ? await repo.nodes.byKey(targetKey) : undefined
@@ -4901,6 +4959,7 @@ export class DocumentRepository {
             moved.map((row) => Number(row.id)),
           )
         }
+        await repo.#nameWhere(node, parentId, options)
         await repo.#instructContent(node.key)
         return 'moved'
       }),
@@ -4930,7 +4989,10 @@ export class DocumentRepository {
       const variants = from.variants.map((variant) => ({
         culture: variant.culture,
         segment: variant.segment,
-        name: variant.culture === null ? uniqueName(variant.name, siblings) : variant.name,
+        name:
+          variant.culture === null
+            ? uniqueName(variant.name, (name) => siblings.has(name.toLowerCase()))
+            : variant.name,
       }))
       const created = await this.create({
         key: crypto.randomUUID(),
@@ -5060,6 +5122,7 @@ export class DocumentRepository {
   async restore(
     key: string,
     targetKey: string | null | undefined,
+    options: PlacedOptions = {},
   ): Promise<'restored' | 'notFound' | 'invalid'> {
     this.#refuseInWorkspace('The recycle bin is Main’s: restore a page there.')
     return this.#withTree(async () =>
@@ -5091,6 +5154,7 @@ export class DocumentRepository {
           .set({ original_parent_id: null, trashed_date: null })
           .where('node_id', '=', node.id)
           .execute()
+        await repo.#nameWhere(node, parentId, options)
         // Nothing published comes back, but a preview's drafts do.
         await repo.#instructContent(node.key)
         return 'restored' as const
@@ -5673,6 +5737,433 @@ export class DocumentRepository {
   async #siblingNames(parentKey: string | null): Promise<Set<string>> {
     const siblings = await this.children(parentKey, 0, Number.MAX_SAFE_INTEGER)
     return new Set(siblings.items.map((node) => (node.text ?? '').toLowerCase()))
+  }
+
+  // ------------------------------------------- a page's name beside others (story 739)
+
+  /**
+   * The pages directly below these, each with its names: Main's, or as a workspace sees them.
+   * With `called`, only those that may have one of these names.
+   */
+  async pagesBelow(parentIds: readonly number[], called?: readonly string[]): Promise<PageBelow[]> {
+    const out: PageBelow[] = []
+    for (const ids of inChunks(new Set(parentIds))) {
+      const seen = this.#workspace === undefined ? undefined : await this.#seenBelow(ids)
+      for (const page of await this.#mainBelow(ids, called))
+        if (!seen?.not.has(page.id)) out.push(page)
+      if (seen) out.push(...seen.pages)
+    }
+    return out
+  }
+
+  async #mainBelow(
+    parentIds: readonly number[],
+    called?: readonly string[],
+  ): Promise<Array<PageBelow & { id: number }>> {
+    const spelled = [...new Set((called ?? []).flatMap((name) => [name, name.toLowerCase()]))]
+    const rows = await this.#db.q
+      .selectFrom('node')
+      .select(['id', 'unique_id', 'parent_id', 'text'])
+      .where('parent_id', 'in', parentIds)
+      .where('node_object_type', '=', this.objectType)
+      .where('workspace_id', 'is', null)
+      .where('trashed', '=', this.#db.dialect.boolValue(false) as boolean)
+      .$if(called !== undefined, (q) =>
+        q.where((eb) =>
+          eb.or([
+            eb('text', 'in', spelled),
+            eb(eb.fn('lower', ['text']), 'in', spelled),
+            eb.exists(
+              eb
+                .selectFrom('document_culture_variation as dcv')
+                .select('dcv.node_id')
+                .whereRef('dcv.node_id', '=', 'node.id')
+                .where((w) =>
+                  w.or([
+                    w('dcv.name', 'in', spelled),
+                    w(w.fn('lower', ['dcv.name']), 'in', spelled),
+                  ]),
+                ),
+            ),
+          ]),
+        ),
+      )
+      .orderBy('sort_order')
+      .orderBy('id')
+      .execute()
+    const languages = await this.#languageNames(
+      'document_culture_variation',
+      rows.map((row) => Number(row.id)),
+    )
+    return rows.map((row) => ({
+      id: Number(row.id),
+      key: normaliseUuid(String(row.unique_id)),
+      parentId: Number(row.parent_id),
+      names: languages.get(Number(row.id)) ?? [{ culture: null, name: String(row.text ?? '') }],
+    }))
+  }
+
+  /** The names of these pages in each of their languages: Main's, or the workspace's of them. */
+  async #languageNames(
+    table: 'document_culture_variation' | 'workspace_document_culture',
+    nodeIds: readonly number[],
+  ): Promise<Map<number, Named[]>> {
+    const out = new Map<number, Named[]>()
+    if (nodeIds.length === 0) return out
+    const isoOf = new Map((await this.#languages()).map((l) => [l.id, l.isoCode]))
+    for (const ids of inChunks(nodeIds)) {
+      const rows =
+        table === 'document_culture_variation'
+          ? await this.#db.q
+              .selectFrom('document_culture_variation')
+              .select(['node_id', 'language_id', 'name'])
+              .where('node_id', 'in', ids)
+              .where('available', '=', this.#db.dialect.boolValue(true) as boolean)
+              .orderBy('language_id')
+              .execute()
+          : await this.#db.q
+              .selectFrom('workspace_document_culture')
+              .select(['node_id', 'language_id', 'name'])
+              .where('workspace_id', '=', this.#workspace as number)
+              .where('node_id', 'in', ids)
+              .where('available', '=', this.#db.dialect.boolValue(true) as boolean)
+              .orderBy('language_id')
+              .execute()
+      for (const row of rows) {
+        const culture = isoOf.get(Number(row.language_id))
+        if (!culture) continue
+        const names = out.get(Number(row.node_id)) ?? []
+        out.set(Number(row.node_id), [...names, { culture, name: String(row.name ?? '') }])
+      }
+    }
+    return out
+  }
+
+  /**
+   * What the workspace makes of the pages below these: those it made, changed or moved in, as it
+   * has them, and the ids of Main's that it has otherwise, moved away or waits to delete.
+   */
+  async #seenBelow(
+    parentIds: readonly number[],
+  ): Promise<{ pages: PageBelow[]; not: Set<number> }> {
+    const workspace = this.#workspace as number
+    const rows = await this.#db.q
+      .selectFrom('node as n')
+      .leftJoin('workspace_document as wd', (join) =>
+        join.onRef('wd.node_id', '=', 'n.id').on('wd.workspace_id', '=', workspace),
+      )
+      .leftJoin('workspace_pending as p', (join) =>
+        join
+          .onRef('p.node_id', '=', 'n.id')
+          .on('p.workspace_id', '=', workspace)
+          .on('p.kind', 'in', ['move', 'trash', 'delete']),
+      )
+      .select([
+        'n.id',
+        'n.unique_id',
+        'n.parent_id',
+        'n.text',
+        'n.trashed',
+        'n.workspace_id',
+        'p.kind',
+        'p.target_parent_id',
+      ])
+      .where('n.node_object_type', 'in', [
+        this.objectType,
+        KINDS[this.kind].workspaceObjectType ?? this.objectType,
+      ])
+      .where((eb) =>
+        eb.or([eb('n.parent_id', 'in', parentIds), eb('p.target_parent_id', 'in', parentIds)]),
+      )
+      .where((eb) => eb.or([eb('wd.node_id', 'is not', null), eb('p.node_id', 'is not', null)]))
+      .where((eb) =>
+        eb.or([eb('n.workspace_id', 'is', null), eb('n.workspace_id', '=', workspace)]),
+      )
+      .orderBy('n.id')
+      .execute()
+    const not = new Set<number>()
+    const at = new Map<number, { row: (typeof rows)[number]; parentId: number }>()
+    const gone = new Set<number>()
+    for (const row of rows) {
+      const id = Number(row.id)
+      not.add(id)
+      if (row.kind === 'trash' || row.kind === 'delete') gone.add(id)
+      const moved = row.kind === 'move'
+      if (!moved && (at.has(id) || fromDbBool(row.trashed))) continue
+      at.set(id, { row, parentId: Number(moved ? row.target_parent_id : row.parent_id) })
+    }
+    const own = rows.flatMap((row) => (row.workspace_id === null ? [] : [String(row.unique_id)]))
+    for (const keys of inChunks(own))
+      for (const twin of await this.#db.q
+        .selectFrom('node')
+        .select('id')
+        .where('unique_id', 'in', keys)
+        .where('workspace_id', 'is', null)
+        .execute())
+        not.add(Number(twin.id))
+    const wanted = new Set(parentIds)
+    const pages = [...at].filter(([id, { parentId }]) => !gone.has(id) && wanted.has(parentId))
+    const ids = pages.map(([id]) => id)
+    const heads = new Map<number, string>()
+    for (const some of inChunks(ids))
+      for (const row of await this.#db.q
+        .selectFrom('content_version as cv')
+        .select(['cv.node_id', 'cv.text'])
+        .where('cv.id', 'in', (eb) =>
+          eb
+            .selectFrom('content_version as v')
+            .innerJoin('document_version as dv', 'dv.id', 'v.id')
+            .select((e) => e.fn.max('v.id').as('id'))
+            .where('v.node_id', 'in', some)
+            .where('v.workspace_id', '=', workspace)
+            .groupBy('v.node_id'),
+        )
+        .execute())
+        heads.set(Number(row.node_id), String(row.text ?? ''))
+    const here = await this.#languageNames('workspace_document_culture', ids)
+    const main = await this.#languageNames('document_culture_variation', ids)
+    return {
+      not,
+      pages: pages.map(([id, { row, parentId }]) => ({
+        key: normaliseUuid(String(row.unique_id)),
+        parentId,
+        names: here.get(id) ??
+          (heads.has(id) ? undefined : main.get(id)) ?? [
+            { culture: null, name: heads.get(id) ?? String(row.text ?? '') },
+          ],
+      })),
+    }
+  }
+
+  /** A page's names now, as this repository sees them; none for one it does not. */
+  async names(key: string): Promise<Named[]> {
+    const node = await this.#nodes.byKey(key)
+    return node && this.sees(node) ? this.#namesNow(node) : []
+  }
+
+  async #namesNow(node: NodeRow): Promise<Named[]> {
+    if (this.kind !== 'document') return []
+    const touched = await this.#workspaceDocument(node.id)
+    const table = touched ? 'workspace_document_culture' : 'document_culture_variation'
+    return (
+      (await this.#languageNames(table, [node.id])).get(node.id) ?? [
+        { culture: null, name: (await this.#draftHead(node.id))?.name ?? node.text ?? '' },
+      ]
+    )
+  }
+
+  /** `variants` as a page would have them at a place, writing nothing: free where one there has them. */
+  async freeNamesAt<N extends Named>(
+    key: string,
+    parentKey: string | null,
+    variants: readonly N[],
+  ): Promise<N[]> {
+    const parentId = parentKey ? (await this.#nodes.byKey(parentKey))?.id : SystemNodes.Root
+    if (parentId === undefined) return [...variants]
+    return this.#freeAt(normaliseUuid(key), parentId, variants)
+  }
+
+  async #freeAt<N extends Named>(
+    key: string,
+    parentId: number,
+    names: readonly N[],
+    gave?: (name: Named) => boolean,
+  ): Promise<N[]> {
+    const asked = names.filter((each) => gave?.(each) ?? true).map((each) => each.name)
+    if (this.kind !== 'document' || asked.length === 0) return [...names]
+    const beside = async (called?: readonly string[]) => {
+      const pages = await this.pagesBelow([parentId], called)
+      return new NamesThere(pages.flatMap((page) => (page.key === key ? [] : [page.names])))
+    }
+    const there = await beside(asked)
+    if (!names.some((each) => (gave?.(each) ?? true) && there.has(each))) return [...names]
+    // Taken, so the numbered names there are read too.
+    const all = await beside()
+    return freeNames(names, (each) => all.has(each), undefined, gave)
+  }
+
+  /** The names a page has at a place, one that another there has already noted with its own. */
+  async #namedAt<N extends Named>(
+    key: string,
+    parentId: number,
+    names: readonly N[],
+    gave?: (name: Named) => boolean,
+  ): Promise<N[]> {
+    const free = await this.#freeAt(key, parentId, names, gave)
+    this.#taken?.push(...namesTaken(key, names, free))
+    return free
+  }
+
+  /**
+   * The names of pages arriving at once, each beside the pages there but those in `without`:
+   * those that differ from what was asked, by key, and what each could not have. Writes nothing.
+   * Two of `together` that share a name keep it, as they had it where they came from.
+   */
+  async namesArriving(
+    arrivals: readonly Arrival[],
+    options: { without?: ReadonlySet<string>; together?: ReadonlySet<string> } = {},
+  ): Promise<{ names: Map<string, Named[]>; taken: NameTaken[] }> {
+    if (!arrivals.some((a) => a.names.some((name) => a.gave?.(name) ?? true)))
+      return { names: new Map(), taken: [] }
+    const parents = new Map<number, string | null>()
+    const wanted = new Set(arrivals.map((a) => a.parentKey))
+    if (wanted.delete(null)) parents.set(SystemNodes.Root, null)
+    for (const keys of inChunks(wanted as Set<string>))
+      for (const node of await this.#nodes.byKeys(keys)) parents.set(node.id, node.key)
+    const arriving = new Set(arrivals.map((a) => a.key))
+    const there = new Map<string | null, Named[][]>()
+    for (const page of await this.pagesBelow([...parents.keys()])) {
+      if (arriving.has(page.key) || options.without?.has(page.key)) continue
+      const parentKey = parents.get(page.parentId) ?? null
+      const held = there.get(parentKey)
+      if (held) held.push(page.names)
+      else there.set(parentKey, [page.names])
+    }
+    const settled = namesOnArrival(arrivals, (key) => there.get(key) ?? [], options.together)
+    const taken = arrivals.flatMap((a) => namesTaken(a.key, a.names, settled.get(a.key) ?? a.names))
+    const changed = new Set(taken.map((t) => t.key))
+    return { names: new Map([...settled].filter(([key]) => changed.has(key))), taken }
+  }
+
+  /** Where a page stands as this repository sees it; undefined for one in the recycle bin. */
+  async #placeOf(node: NodeRow): Promise<number | undefined> {
+    if (this.#workspace !== undefined && node.workspaceId !== this.#workspace) {
+      const moved = await this.#db.q
+        .selectFrom('workspace_pending')
+        .select('target_parent_id')
+        .where('workspace_id', '=', this.#workspace)
+        .where('node_id', '=', node.id)
+        .where('kind', '=', 'move')
+        .executeTakeFirst()
+      if (moved) return Number(moved.target_parent_id)
+    }
+    return node.trashed ? undefined : node.parentId
+  }
+
+  /** What a save names a page: a name it changes is a free one, and one it leaves stays. */
+  async #renamedTo<N extends Named>(node: NodeRow, variants: readonly N[]): Promise<readonly N[]> {
+    if (this.kind !== 'document') return variants
+    // Main's page in no language, called what it was: nothing to read.
+    if (this.#workspace === undefined && variants.every((v) => !v.culture && v.name === node.text))
+      return variants
+    const now = await this.#namesNow(node)
+    const given = (each: Named) => (nameIn(now, each.culture) ?? nameIn(now, null)) !== each.name
+    if (!variants.some(given)) return variants
+    const place = await this.#placeOf(node)
+    return place === undefined ? variants : this.#namedAt(node.key, place, variants, given)
+  }
+
+  /** A page moved or restored beside one of its name takes a free one, in a version of its own. */
+  async #nameWhere(node: NodeRow, parentId: number, options: PlacedOptions): Promise<void> {
+    if (options.keepNames || this.kind !== 'document') return
+    const now = await this.#namesNow(node)
+    const free = await this.#namedAt(node.key, parentId, now)
+    if (free.some((each, n) => each.name !== now[n]?.name))
+      await this.rename(node.key, free, options)
+  }
+
+  /**
+   * Gives a page these names, all of them, saving nothing else. Where it is live as it stands
+   * they are published with it, since it holds nothing else a visitor has not seen.
+   */
+  async rename(
+    key: string,
+    names: readonly Named[],
+    options: Omit<PlacedOptions, 'keepNames'> = {},
+  ): Promise<void> {
+    await this.#withTree(() =>
+      this.#db.transaction(async (tx) => {
+        const repo = this.#child(tx)
+        await this.#assertMayWrite(tx)
+        const node = await repo.nodes.byKey(key)
+        if (!node || !repo.sees(node)) return
+        const live = options.publishName === false ? undefined : await repo.#liveAsItStands(node)
+        const text = names[0]?.name ?? ''
+        if (repo.#workspace !== undefined) {
+          await repo.#touch(node)
+          const eventId = await repo.#insertWorkspaceEvent(node.id, 'save', text, options.userId)
+          await repo.#writeWorkspaceCultures(node.id, eventId, names)
+          await repo.#setWorkspaceDocument(node.id, { edited: true })
+        } else {
+          await repo.nodes.rename(node.id, text)
+          const eventId = await repo.#insertEvent(node.id, 'save', text, options.userId, false)
+          await repo.#writeCultureVariations(node.id, eventId, names)
+          await repo.#changedDraft(node.id)
+        }
+        if (!live) return
+        try {
+          await repo.publish(node.key, live.cultures, { answer: false })
+        } catch (error) {
+          // Refused before it wrote anything, as under a page not published: the names are a draft's.
+          if (!(error instanceof PublishBlockedError)) throw error
+        }
+      }),
+    )
+  }
+
+  /** The languages a page is live in with nothing unpublished, null for one in none; else undefined. */
+  async #liveAsItStands(node: NodeRow): Promise<{ cultures: string[] | null } | undefined> {
+    const page = await this.#load(node)
+    if (!page?.published) return undefined
+    if (page.variants.every((v) => v.culture === null))
+      return page.edited ? undefined : { cultures: null }
+    const cultures = page.variants.flatMap((v) =>
+      v.culture !== null && v.state === 'Published' ? [v.culture] : [],
+    )
+    return cultures.length > 0 ? { cultures } : undefined
+  }
+
+  /** The names a rollback brought back, each free where a page beside it has it; its first name. */
+  async #freeVersionNames(
+    node: NodeRow,
+    eventId: number,
+    before: readonly Named[],
+  ): Promise<string | undefined> {
+    const place = await this.#placeOf(node)
+    const now = await this.#namesNow(node)
+    if (this.kind !== 'document' || place === undefined) return undefined
+    const free = await this.#namedAt(
+      node.key,
+      place,
+      now,
+      (each) => nameIn(before, each.culture) !== each.name,
+    )
+    const changed = free.filter((each, n) => each.name !== now[n]?.name)
+    if (changed.length === 0) return undefined
+    const names = await this.#namesByLanguage(changed.filter((each) => each.culture !== null))
+    for (const [languageId, name] of names) {
+      await this.#db.q
+        .updateTable('content_version_culture_variation')
+        .set({ name })
+        .where('version_id', '=', eventId)
+        .where('language_id', '=', languageId)
+        .execute()
+      if (this.#workspace === undefined)
+        await this.#db.q
+          .updateTable('document_culture_variation')
+          .set({ name })
+          .where('node_id', '=', node.id)
+          .where('language_id', '=', languageId)
+          .execute()
+      else
+        await this.#db.q
+          .updateTable('workspace_document_culture')
+          .set({ name })
+          .where('workspace_id', '=', this.#workspace)
+          .where('node_id', '=', node.id)
+          .where('language_id', '=', languageId)
+          .execute()
+    }
+    const text = (await this.#draftHead(node.id))?.name ?? ''
+    const at = now.findIndex((each) => each.name === text)
+    const given = at < 0 ? text : (free[at]?.name ?? text)
+    if (given !== text)
+      await this.#db.q
+        .updateTable('content_version')
+        .set({ text: given })
+        .where('id', '=', eventId)
+        .execute()
+    return given
   }
 
   // ------------------------------------------------------------ internals
@@ -7684,15 +8175,6 @@ function stateFor(
   if (!available) return 'NotCreated'
   if (published) return edited ? 'PublishedPendingChanges' : 'Published'
   return 'Draft'
-}
-
-/** `name`, or the first of `name (1)`, `name (2)`… no sibling already has. */
-export function uniqueName(name: string, taken: ReadonlySet<string>): string {
-  if (!taken.has(name.toLowerCase())) return name
-  for (let n = 1; ; n++) {
-    const candidate = `${name} (${n})`
-    if (!taken.has(candidate.toLowerCase())) return candidate
-  }
 }
 
 function parseConfig(raw: unknown): Record<string, unknown> {

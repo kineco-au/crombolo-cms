@@ -752,8 +752,9 @@ export function registerDocumentHandlers(
       : problemResponse(
           problemDetails({ title, status: result.status ?? 400, detail: result.reason }),
         )
-  const done = (ctx: RequestContext, message: string) => {
+  const done = (ctx: RequestContext, message: string, warnings?: readonly string[]) => {
     ctx.notifications.push({ message, category: 'Content', type: 'Success' })
+    warn(ctx, warnings)
     return new Response(null, { status: 200 })
   }
 
@@ -763,7 +764,9 @@ export function registerDocumentHandlers(
       ctx.params.id as string,
       refId((await readBody(ctx)).target),
     )
-    return result.ok ? done(ctx, 'Document moved') : failed('Could not move the document', result)
+    return result.ok
+      ? done(ctx, 'Document moved', result.warnings)
+      : failed('Could not move the document', result)
   })
 
   router.handle('PostDocumentByIdCopy', async (ctx) => {
@@ -822,7 +825,9 @@ export function registerDocumentHandlers(
       ctx.params.id as string,
       target ?? undefined,
     )
-    return result.ok ? done(ctx, 'Document restored') : failed('Could not restore', result)
+    return result.ok
+      ? done(ctx, 'Document restored', result.warnings)
+      : failed('Could not restore', result)
   })
 
   router.handle('DeleteRecycleBinDocumentById', async (ctx) => {
@@ -1122,6 +1127,7 @@ export function registerDocumentHandlers(
         return problemResponse(notFound('The version could not be found'))
       return refused(rolled, 'Could not roll the document back')
     }
+    warn(ctx, rolled.warnings)
     return okWith(rolled.revision)
   })
 

@@ -26,8 +26,10 @@ import {
   type DocumentRepositoryOptions,
   DomainRepository,
   InvalidParentError,
+  type NameTaken,
   NodeRepository,
   type NodeRow,
+  nameTakenWords,
   type PageAccess,
   type PageMarkers,
   PublicAccessRepository,
@@ -149,7 +151,12 @@ export const coveredWords = (by: CoveredBy) =>
     : `${by.workflow} covers "${by.page}": make the change in a workspace.`
 
 /** A write that went ahead, and anything it warns of (story 450). */
-export type Done<T extends object = object> = { ok: true; warnings?: string[] } & T
+export type Done<T extends object = object> = {
+  ok: true
+  warnings?: string[]
+  /** Story 739: the names it asked for that a page there has, each with the one given; said in `warnings`. */
+  named?: NameTaken[]
+} & T
 export type Result<T extends object = object> = Done<T> | Refusal
 
 /** Why each item of a selection cannot be written; any one of them stops the whole selection. */
@@ -769,14 +776,28 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
               : ((await nodes.byId(node.parentId))?.key ?? null),
           trashed: node.trashed,
         })
+      const names = naming()
+      const userId = await userIdOf(actor)
+      // A name it takes there goes live with it, for whoever may publish it.
+      const publishes = new Set<string>()
+      const gate = gateFor(actor)
+      for (const node of writes)
+        if (
+          repo.kind === 'document' &&
+          (await permits(actor, 'publish', node.key)) &&
+          (gate.skip || !(await options.approvals?.publishRefusal(gate.who, node.key, 'publish')))
+        )
+          publishes.add(node.key)
       const done = await commit(
         actor,
-        async (tx) => {
+        names.by(async (tx) => {
           const out: string[] = []
-          for (const node of writes)
-            if ((await tx.move(node.key, targetKey)) === 'moved') out.push(node.key)
+          for (const { key } of writes) {
+            const placed = { userId, publishName: publishes.has(key) }
+            if ((await tx.move(key, targetKey, placed)) === 'moved') out.push(key)
+          }
           return out
-        },
+        }),
         (moved) =>
           moved.map((key): DocumentEvent => {
             const was = from.get(key)
@@ -786,7 +807,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       )
       changed()
       for (const before of befores) await options.redirects?.commit(before)
-      return { ok: true, changed: done, unchanged }
+      return { ok: true, changed: done, unchanged, ...names.answer() }
     } catch (error) {
       return refusalFrom(error, options.refusalReason)
     }
@@ -868,6 +889,24 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     if (result?.errors && result.errors.length > 0) return validationRefusal(result.errors)
     return result?.warnings && result.warnings.length > 0 ? { warnings: result.warnings } : {}
   }
+  /** Runs a write in its transaction, keeping the names it could not have for the answer (739). */
+  const naming = () => {
+    const named: NameTaken[] = []
+    return {
+      named,
+      by:
+        <T>(write: (tx: DocumentRepository) => Promise<T>) =>
+        async (tx: DocumentRepository): Promise<T> => {
+          const done = await write(tx)
+          named.push(...tx.namesNotFree())
+          return done
+        },
+      answer: (check: { warnings?: string[] } = {}): Pick<Done, 'warnings' | 'named'> =>
+        named.length === 0
+          ? check
+          : { warnings: [...(check.warnings ?? []), ...named.map(nameTakenWords)], named },
+    }
+  }
   const isRefusal = (value: unknown): value is Refusal => (value as { ok?: unknown }).ok === false
   /** Story 558: a value for a property the type has not, as the request sees it, is refused. */
   const unknownRefusal = async (
@@ -906,13 +945,14 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (isRefusal(check)) return check
       try {
         const userId = await userIdOf(actor)
+        const names = naming()
         const created = await commit(
           actor,
-          (tx) => tx.create({ ...input, userId }),
+          names.by((tx) => tx.create({ ...input, userId })),
           (doc) => [{ type: 'created', key: doc.key }],
         )
         changed()
-        return { ok: true, key: created.key, ...check }
+        return { ok: true, key: created.key, ...names.answer(check) }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
       }
@@ -952,9 +992,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (isRefusal(check)) return check
       try {
         const userId = await userIdOf(actor)
+        const names = naming()
         const updated = await commit(
           actor,
-          (tx) =>
+          names.by((tx) =>
             tx.update({
               ...input,
               key,
@@ -963,12 +1004,13 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
               userId,
               expectedRevision: precondition.expectedRevision,
             }),
+          ),
           (doc) => (doc ? [{ type: 'saved', key }] : []),
           [key],
         )
         if (!updated) return refuse('notFound', 404, NOT_FOUND)
         changed()
-        return { ok: true, revision: updated.revision, ...check }
+        return { ok: true, revision: updated.revision, ...names.answer(check) }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
       }
@@ -1018,15 +1060,16 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       try {
         const userId = await userIdOf(actor)
         // One transaction: a page that cannot be published is not left behind as a draft.
+        const names = naming()
         const result = await commit(
           actor,
-          (tx) => tx.createAndPublish({ ...input, userId }, cultures),
+          names.by((tx) => tx.createAndPublish({ ...input, userId }, cultures)),
           (done) =>
             done.ok ? [{ type: 'createdAndPublished', key: done.document.key, cultures }] : [],
         )
         if (!result.ok) return validationRefusal(result.errors)
         changed()
-        return { ok: true, key: result.document.key, ...check }
+        return { ok: true, key: result.document.key, ...names.answer(check) }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
       }
@@ -1078,13 +1121,15 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       try {
         const before = await options.redirects?.capture(key)
         const userId = await userIdOf(actor)
+        const names = naming()
         const result = await commit(
           actor,
-          (tx) =>
+          names.by((tx) =>
             tx.updateAndPublish(
               { ...input, key, userId, expectedRevision: precondition.expectedRevision },
               cultures,
             ),
+          ),
           (done) => (done?.ok ? [{ type: 'savedAndPublished', key, cultures }] : []),
           [key],
         )
@@ -1092,7 +1137,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         if (!result.ok) return validationRefusal(result.errors)
         changed()
         await options.redirects?.commit(before)
-        return { ok: true, revision: result.document.revision, ...check }
+        return { ok: true, revision: result.document.revision, ...names.answer(check) }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
       }
@@ -1479,9 +1524,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         if (misplaced) return refuse('invalid', 400, misplaced)
       }
       try {
+        const names = naming()
+        const userId = await userIdOf(actor)
         const result = await commit(
           actor,
-          (tx) => tx.restore(key, targetKey),
+          names.by((tx) => tx.restore(key, targetKey, { userId })),
           (done) => (done === 'notFound' || done === 'invalid' ? [] : [{ type: 'restored', key }]),
           [key],
         )
@@ -1494,7 +1541,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
             'The restore target does not exist or is in the recycle bin.',
           )
         changed()
-        return { ok: true }
+        return { ok: true, ...names.answer() }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
       }
@@ -1502,7 +1549,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
 
     async move(actor: Actor, key: string, targetKey: string | null): Promise<Result> {
       const result = await moveMany(actor, [key], targetKey)
-      if (result.ok) return { ok: true }
+      if (result.ok) {
+        const { changed: _changed, unchanged: _unchanged, ...done } = result
+        return done
+      }
       return result.kind === 'forbidden' ? forbidden() : result
     },
 
@@ -1671,14 +1721,15 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (covered) return covered
       try {
         const userId = await userIdOf(actor)
+        const names = naming()
         const result = await commit(
           actor,
-          (tx) => tx.rollback(versionId, { ...precondition, scope, userId }),
+          names.by((tx) => tx.rollback(versionId, { ...precondition, scope, userId })),
           (done) => (done ? [{ type: 'rolledBack', key: done.key, versionId }] : []),
         )
         if (!result) return refuse('notFound', 404, 'The version could not be found.')
         changed()
-        return { ok: true, revision: result.revision }
+        return { ok: true, revision: result.revision, ...names.answer() }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
       }
