@@ -58,34 +58,96 @@ back office" (https://claude.ai/artifact/RpLqH6Hy5e7nebncCjUi3Q), approved 2026-
 
 ## Acceptance criteria
 
-- [ ] A push or a pull of a workspace records, on both sites, the other site and the workspace's
+- [x] A push or a pull of a workspace records, on both sites, the other site and the workspace's
       key there. A migration, naming the release it ships in and undone in every test rewind.
-- [ ] `crombolo workspace push <name>` on a linked workspace updates the linked workspace there
+- [x] `crombolo workspace push <name>` on a linked workspace updates the linked workspace there
       with what changed here since they last agreed, three ways against what was edited there
       since. It never merges into Main.
-- [ ] `crombolo workspace pull <name>` on a linked workspace brings what changed there since into
+- [x] `crombolo workspace pull <name>` on a linked workspace brings what changed there since into
       the workspace here, three ways.
-- [ ] Both work when the workspace on the other site has been opened to work in.
-- [ ] What both sides changed alike is no conflict. What they changed differently is one, shown in
+- [x] Both work when the workspace on the other site has been opened to work in.
+- [x] What both sides changed alike is no conflict. What they changed differently is one, shown in
       the workspace's conflict view named for the other site, settled on the side it arrived at.
-- [ ] A push to a linked workspace waiting for approval there is refused and nothing is sent: sent by
+- [x] A push to a linked workspace waiting for approval there is refused and nothing is sent: sent by
       the one pushing, it names `crombolo workspace withdraw <name> --profile <site> --env <id>`;
       sent by someone else, it names them. With `-o json`, a conflict carrying who sent it and the
       command. A test of each.
-- [ ] A linked workspace's `push` and `pull` need no `--to` or `--from`, going to its link; given
+- [x] A linked workspace's `push` and `pull` need no `--to` or `--from`, going to its link; given
       one naming another site, it is refused, naming the link. A rename at either end keeps the link.
-- [ ] The workspace's page in the back office shows "Linked to", as designed.
-- [ ] `crombolo workspace list` and `status` say what a workspace is linked to and whether either
+- [x] The workspace's page in the back office shows "Linked to", as designed.
+- [x] `crombolo workspace list` and `status` say what a workspace is linked to and whether either
       side has changes the other lacks, with `-o json`.
-- [ ] Once either end is merged or discarded the link ends, and a push or pull after that says so
+- [x] Once either end is merged or discarded the link ends, and a push or pull after that says so
       plainly. It is never skipped as held.
-- [ ] Rights are those of staging today: who may stage changes there, and a member of that
+- [x] Rights are those of staging today: who may stage changes there, and a member of that
       workspace (story `658`).
-- [ ] It works against a site whose Main is merge-only.
-- [ ] Through the remote protocol, behind a capability a remote advertises, so a client can tell
+- [x] It works against a site whose Main is merge-only.
+- [x] Through the remote protocol, behind a capability a remote advertises, so a client can tell
       whether a remote supports it before it sends anything.
-- [ ] Media a push carries is held with the linked workspace as a staged change's is (story `659`).
+- [x] Media a push carries is held with the linked workspace as a staged change's is (story `659`).
 - [ ] Tests on SQLite and Postgres between two real sites: several trips each way, edits on both
       sides between them, a conflict, a merge at either end, a discard at either end.
-- [ ] `docs/workspaces.md`, `docs/changes.md`, `docs/remote-protocol.md`, the CLI reference and the
+- [x] `docs/workspaces.md`, `docs/changes.md`, `docs/remote-protocol.md`, the CLI reference and the
       release notes, with the migration.
+
+## Implementation
+
+- **The link** is a `linked_workspace` row at each end (migration 157, `AddLinkedWorkspaces`,
+  release 0.108.0, `packages/data/src/schema/linked-workspaces.ts`;
+  `LinkedWorkspaceRepository`): the other site and the workspace's key there, a count of their
+  exchanges, what the two last agreed, what is unsettled, and how much the other end had that this
+  one lacked. `closeMerged` and `discard` mark it `ended`, kept until the other end is told.
+- **The merge** is `packages/server/src/linked-state.ts`: each end's changes as a state, files by
+  path and pages by field, compared three ways from what was agreed. It reuses `sameValue`, a
+  merge's blocks by language (`mergedField`, taken out of `planPage`) and its files by line or as a
+  type (`merged` in `workspace-schema.ts`, which refuses a type whose two sides would come out
+  differently). What it takes is staged by the staging there is (`stage` in `change-transfer.ts`,
+  with `linked`), so types, extensions, rights, media and Main's conflicts are as for any change.
+  Only what is seen to have landed is agreed. `linked-workspaces.ts` reads, sends, receives, records
+  and settles.
+- **Never held.** A linked workspace's staged change is marked `linked`: its merge records neither
+  the change's key nor its includes, and is a change under the workspace's own key.
+- **The protocol.** `PUT changes` takes `link`, behind `workspace-links`; `GET`, `PUT` and `DELETE
+  workspaces/{key}/link` and `GET workspaces/linked/ended` are the workspace routes'. An exchange
+  one end missed is caught up with by its count at the next.
+- **The command line.** `packages/cli/src/support/linked-workspaces.ts`, with `push`, `pull`,
+  `list`, `status`, `conflicts` and `resolve`. The other site is found by the profile whose address
+  or folder the link names.
+- **The back office.** A fourth fact, "Linked to"; a line for its conflicts with *Settle*; and those
+  conflicts in the merge view, each kept from one side.
+
+**Decisions of the build.**
+- "To bring in" in the back office is as the last push or pull left it: a site has no sign-in to
+  the other to ask with. `workspace list` and `status` ask the other end, by the person's profile,
+  and say "at the last push or pull" where they could not.
+- An older site takes a first push as story 729 does, unlinked, and the command says so.
+- A workspace there that is already linked to another is pulled as an unlinked copy, saying so.
+- A site in a folder gives a hosted one its name, never its path.
+- A workspace here that has taken a pull holds a staged change, so merging it needs *Apply
+  changes*, as one pulled does today.
+- Without `--yes`, a link found ended is only said; with it, both ends drop it. Either way it is a
+  refusal (8), since nothing was sent.
+- A push now carries where a page Main holds was moved to. A reorder, and a schedule set in the
+  workspace, are still not carried by any push.
+
+**Words a person sees.** Back office: "Linked to", "Spring on staging.example", "2 to send, 1 to
+bring in", "Up to date", "1 conflict with staging.example", "Settle", "changed here and on
+staging.example: choose which to keep", "On staging.example", "Keep staging.example's", "Settled:
+kept staging.example's.", "Deleted", "Not deleted", "Published", "Not published". A refused merge:
+"… was changed in both the workspace and its copy on staging.example." Command line:
+`"Spring" is linked to no other site yet.`, `linked to "Spring" on …`, `not linked: … needs a newer
+crombolo`, `not linked: "Spring" there is linked to …`, `"Spring" is linked to "Spring" on …, so it is
+pushed there and nowhere else.`, `… which no profile here names.`, `Nothing to send: …`, `Nothing to
+bring: …`, `would update "Spring" there`, `sent: "Spring" there is updated`, `1 there to bring in: …`,
+`1 there still to settle, which are not brought`, `"Spring" is waiting for approval on …, sent by you.
+Nothing was sent.`, `"Spring" was merged on …, so "Spring" is no longer linked to it. Nothing was
+sent.`, `"Spring" was discarded here, so it is no longer linked to …`.
+
+**Tests.** `tests/linked-workspaces.test.ts` (two running sites: trips each way, conflicts in a page,
+a file and a type, pages made, moved, deleted and undone, media, Main's own conflicts, locked and
+merge-only, a merge and a discard at an end, approval, rights, a missed answer, the check, the
+migration), `tests/linked-workspaces-cli.test.ts` (three sites in folders, each command its own
+process), `tests/workspace-backoffice.test.ts`, `tests/remote.test.ts`, and
+`tests/integration/workspace-cli.integration.ts` (a hosted site over HTTP).
+`tests/browser/workspace-linked.browser.ts` is written, type-checked and linted, and has not been
+run: the browser suite runs in CI. Not run: Postgres.
