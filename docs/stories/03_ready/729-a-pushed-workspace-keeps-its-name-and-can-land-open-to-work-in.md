@@ -22,23 +22,28 @@ one whose Main takes changes only by a merge.
 
 ## Decisions
 
-Open, to be asked before building:
+Taken 2026-12-22, each asked on its own:
 
-1. **The name there:** the workspace's own (proposed), for a push; "Change: …" kept for a change
-   that is not a workspace's. Or its own name everywhere.
-2. **A name already taken there:** refused, naming it, with `--as` to give another (proposed); or a
-   number added.
-3. **Who may land it open:** whoever may open a staged workspace to work in today, *Apply changes*
-   and *Install code* where it carries code (proposed); or anyone who may open a workspace there.
-4. **Where a workflow covers it there:** landed open, it is sent for approval by its members as any
-   workspace is (proposed).
+1. **A staged change opens a workspace under its own name,** everywhere: a pushed workspace's
+   name, or a change's own name for a site bundle or a change that is not a workspace's. No
+   "Change:" prefix.
+2. **A name an open workspace already has there is refused,** naming it, and nothing is staged.
+   There is no `--as`: the developer renames their workspace and pushes again, with a new command,
+   `crombolo workspace rename <name> <new-name>`, the command line's way to do what the back
+   office's owner already does. Staging with `--into` replaces as today and is not refused.
+3. **Who may land it open** is today's rule, already on the `changes` route: *Apply changes*, and
+   *Install code* where it carries code.
+4. **A workflow there** covers a workspace landed open as it covers any open workspace.
 
 ## Acceptance criteria
 
 - [ ] `crombolo workspace push <name> --to <site>` opens a workspace there under the workspace's
-      own name, per decision 1; `--as <name>` gives another.
-- [ ] Per decision 2, what a name already taken answers.
-- [ ] `--editable` lands it open to work in, for someone allowed per decision 3. Anyone else is
+      own name; a staged bundle, or a change that is not a workspace's, under its own name.
+- [ ] A name an open workspace already has there is refused, naming it and pointing at
+      `crombolo workspace rename`, and nothing is staged.
+- [ ] `crombolo workspace rename <name> <new-name>`, for whoever may rename it in the back office,
+      refusing Main's name and a name another open workspace has; `-o json`; in the CLI reference.
+- [ ] `--editable` lands it open to work in, for someone holding *Apply changes* (and *Install code* for code). Anyone else is
       refused, naming the right, and nothing is staged. Without the flag it lands locked, as today.
 - [ ] The remote protocol's `changes` route takes the name and `editable` as the Management API's
       does, and a remote that cannot says so before anything is sent.

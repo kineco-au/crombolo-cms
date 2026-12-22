@@ -301,7 +301,7 @@ it.
 | `729` | A pushed workspace keeps its name and can land open to work in | should | M | ready | 457, 658 |
 | `730` | A workspace is linked to its copy on another site, and a push or pull updates it | should | L | backlog | 729 |
 | `731` | A copy of a site holds the changes its source holds | should | M | ready | 383 |
-| `732` | A workspace started from another site's Main in one command | could | S | backlog | 730, 731 |
+| `732` | A workspace started from another site's Main in one command | could | S | backlog | 729, 730, 731 |
 | `733` | A tester follows a journey of several posts off the live site | should | M | backlog | 726 |
 | `734` | A workspace's page lists the temporary records a tester's visit made | should | M | backlog | 726 |
 | `735` | Server actions in workspaces are tested end to end | must | M | backlog | 722, 723, 724, 725, 726, 727, 728, 733, 734 |

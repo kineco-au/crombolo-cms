@@ -26,15 +26,12 @@ Asked by another session, 2026-12-22. Read from the code, not yet run:
 
 ## Decisions
 
-Open, to be asked before building:
+Taken 2026-12-22, each asked on its own:
 
-1. **How the copy learns them:** the export lists the keys of the changes its site holds, and the
-   import records them as held (proposed); or a command that marks every change the source holds
-   now as held here.
-2. **A copy made before this:** a command brings it level, `crombolo changes level --from <site>`
-   (proposed, name to be confirmed), refusing where the two sites differ.
-3. **An anonymised copy:** it holds the source's changes too (proposed): the keys say nothing of
-   the content.
+1. **The export lists them:** a site export carries the keys of the changes its site holds, and
+   the import records them as held, however the copy is made.
+2. **A copy made before this is not brought level:** the release notes say to take a fresh copy.
+3. **An anonymised copy holds them too:** the keys say nothing of the content.
 
 ## Acceptance criteria
 
@@ -47,7 +44,8 @@ Open, to be asked before building:
 - [ ] A site file imported another way (`crombolo import`, a sealed file) holds them too.
 - [ ] A file made by an earlier release is taken as today, and the answer says its changes are not
       known.
-- [ ] Per decision 2, a copy made before this is brought level by a command.
+- [ ] An anonymised copy holds them too.
+- [ ] The release notes tell the owner of an earlier copy to take a fresh one.
 - [ ] A workspace made on the copy pushes back to the source and merges three ways there, and a
       test holds it.
 - [ ] Tests on SQLite and Postgres between two real sites.

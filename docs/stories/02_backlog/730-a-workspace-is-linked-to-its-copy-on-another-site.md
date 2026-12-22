@@ -31,18 +31,25 @@ base for each item: what the two sides last agreed.
 
 ## Decisions
 
-Open, to be asked before building:
+Taken 2026-12-22, each asked on its own:
 
-1. **Where a conflict shows:** in the workspace's own conflict view, beside its conflicts with Main,
-   saying which it is (proposed); or a view of its own.
-2. **A linked workspace waiting for approval there:** a push is refused until the request is
-   withdrawn or decided (proposed); or it withdraws the request.
-3. **One link or several:** a workspace is linked to one workspace on one other site (proposed).
-4. **When one end merges:** the other end is told at its next push or pull, keeps its work and is
-   no longer linked (proposed). Whether the merged change then reaches this site's Main by
-   `workspace pull --from`, and what becomes of the workspace here, is to be settled with it.
-5. **In the back office:** the workspace says what it is linked to and whether either side is
-   ahead. Needs a design board.
+1. **A conflict shows in the workspace's own conflict view,** beside its conflicts with Main,
+   named for the other site, and is settled on the side it arrived at.
+2. **A push to a linked workspace waiting for approval there is refused** until the request is
+   withdrawn or decided. `crombolo workspace withdraw <name> --to <site>` withdraws it there, under
+   that site's rules for who may; the refusal names it.
+3. **One link:** a workspace is linked to one workspace on one other site.
+4. **When one end merges or is discarded,** the other end is told at its next push or pull, keeps
+   its work, and is no longer linked; `workspace pull --from` brings the merged change into this
+   site's Main (story `731`).
+5. **The back office shows the link, read only:** "Linked to" in the workspace's facts, with how
+   many changes each side has that the other lacks, or "Up to date". Push and pull stay on the
+   command line.
+
+## Design
+
+"A linked workspace says where its other half is", on the board "Story 645: server actions in the
+back office" (https://claude.ai/artifact/RpLqH6Hy5e7nebncCjUi3Q), to be approved before building.
 
 ## Acceptance criteria
 
@@ -54,8 +61,11 @@ Open, to be asked before building:
 - [ ] `crombolo workspace pull <name>` on a linked workspace brings what changed there since into
       the workspace here, three ways.
 - [ ] Both work when the workspace on the other site has been opened to work in.
-- [ ] What both sides changed alike is no conflict. What they changed differently is one, per
-      decision 1, settled on the side it arrived at.
+- [ ] What both sides changed alike is no conflict. What they changed differently is one, shown in
+      the workspace's conflict view named for the other site, settled on the side it arrived at.
+- [ ] A push to a linked workspace waiting for approval there is refused, naming
+      `crombolo workspace withdraw <name> --to <site>`, which withdraws it there for whoever may.
+- [ ] The workspace's page in the back office shows "Linked to", as designed.
 - [ ] `crombolo workspace list` and `status` say what a workspace is linked to and whether either
       side has changes the other lacks, with `-o json`.
 - [ ] Once either end is merged or discarded the link ends, and a push or pull after that says so

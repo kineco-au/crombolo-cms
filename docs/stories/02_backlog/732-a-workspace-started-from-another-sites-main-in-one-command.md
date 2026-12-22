@@ -1,7 +1,7 @@
 # 732 — A workspace started from another site's Main in one command
 
 **Epic:** S — Workspaces and changes · **Priority:** could · **Size:** S
-**Depends on:** 730, 731
+**Depends on:** 729, 730, 731
 
 ## Story
 
@@ -18,17 +18,19 @@ only what is new; story `730` gives a workspace a link to record.
 
 ## Decisions
 
-Open, to be asked before building:
+Taken 2026-12-22, each asked on its own:
 
-1. **The command:** `crombolo workspace open <name> --from <site>` (proposed); or a command of its
-   own.
-2. **The link before the first push:** the workspace records the site alone, and its first push
-   makes the workspace there and completes the link (proposed).
+1. **The command:** `crombolo workspace open <name> --from <site>`.
+2. **Its partner is made at once:** opening also makes an empty workspace of the same name on that
+   site, linked to it (story `730`). A name an open workspace has there refuses the whole command
+   (story `729`), and so does a lack of the right to stage changes there: nothing is brought and
+   nothing opened on either side.
 
 ## Acceptance criteria
 
-- [ ] Per decision 1, one command brings this site level with that site's Main, opens a new
-      workspace and records that site as where its push goes.
+- [ ] `crombolo workspace open <name> --from <site>` brings this site level with that site's Main,
+      opens a new workspace, and makes its linked partner there under the same name.
+- [ ] A name taken there, or no right to stage there, refuses before anything is brought.
 - [ ] A conflict while bringing the site level stops it: no workspace is opened, and the answer
       names the workspace holding the conflict, as `workspace pull` does.
 - [ ] `crombolo workspace push <name>` with no `--to` then sends it to the recorded site; `--to`
