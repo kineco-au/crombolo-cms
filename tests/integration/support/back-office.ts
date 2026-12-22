@@ -12,6 +12,9 @@ export class BackOffice {
 
   constructor(public origin = '') {}
 
+  /** The cookies the back office gave, for a browser of its own to begin with. */
+  cookies = () => new Map(this.#cookies)
+
   async send(path: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers)
     if (this.#cookies.size > 0)

@@ -272,6 +272,19 @@ calls the functions directly.
   with no send, a group's rights changed with no new owner asked, nothing of approvals in
   `workspace status`, `inbox`, `approvals list` or `upgrade check`, no approval webhook raised
   while publishing is heard, and `site apply` and `site import` writing every page.
+- `actions-workspaces.integration.ts` — server actions in workspaces (story 735) through the
+  folder's command line beside a site run with `crombolo start`, and visitors with no script
+  who post its forms as the page drew them (`support/visitor.ts`), each workspace on a host of
+  its own: an action changed with its form, following Main, merged, refused where Main would not
+  load or without Code, and approved; the signed field forged, crossed and discarded; what a
+  developer wrapped performed on the live site alone, from an action, a route, a page and a job;
+  a visit's scratch store, and a journey from registering to a members-only page; a checkout's
+  temporary order, a workspace's islands and a used preview link; `components list --actions` and
+  `components intercept`; and the same site started again with a rule of its own. What is really
+  sent, and what the sample shop is asked, are written to files the test reads.
+- `no-interceptions.integration.ts` — the negative case (story 735): a site that wraps nothing
+  and gives no rule. Its members, pages, form entries and e-mail are real from the live site and
+  from Main's preview, with no card, cookie, warning, log line, temporary record or scratch store.
 - `from-packages.integration.ts` — every demo template from packed packages and a global
   CLI (story 536); Harbourstone's redirects extension, installed in a root of its own,
   stores a rule an administrator adds through its route, and the started site follows it.
@@ -1325,7 +1338,8 @@ outright, since it passes without running.
 The browser suite runs on SQLite alone: it proves the back office's screens, which reach
 the database only through the API both unit suites prove. Of the integration suite,
 `bun run test:integration:postgres` runs `first-boot`, `upgrade`, `server-roles`, `restart`,
-`workspaces`, `change-transfer`, `cli-site`, `workflows` and `no-workflows` on Postgres, each site with a database of its own
+`workspaces`, `change-transfer`, `cli-site`, `workflows`, `no-workflows`, `actions-workspaces` and
+`no-interceptions` on Postgres, each site with a database of its own
 (`tests/integration/support/database.ts`); the rest drive the command line, its output and
 files, where the database plays no part.
 

@@ -4,12 +4,21 @@
  * grant through the running site, kept in a credentials file of that person's own.
  */
 import { expect } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { DEVICE_CODE_GRANT, REMOTE_CLIENT_ID } from '@crombolo/auth'
 import { describeDatabase } from '@crombolo/server'
 import { API, BackOffice, SECURITY } from './back-office.ts'
 import { type SiteDatabase, siteDatabase } from './database.ts'
+import { Visitor } from './visitor.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..', '..')
 const CLI = join(ROOT, 'packages/cli/bin/crombolo.ts')
@@ -21,6 +30,8 @@ export type Run = { code: number | null; out: string; err: string }
 export class StartedSite extends BackOffice {
   proc: ReturnType<typeof Bun.spawn> | undefined
   readonly folder: string
+  /** All `crombolo start` has printed since the site was last started. */
+  printed = ''
   #as = ADMIN_LOGIN
   #passwords = new Map<string, string>([[ADMIN_LOGIN, PASSWORD]])
 
@@ -143,20 +154,22 @@ export class StartedSite extends BackOffice {
       stderr: 'pipe',
     })
     this.proc = proc
+    this.printed = ''
+    const printing = async (stream: ReadableStream<Uint8Array>) => {
+      const decoder = new TextDecoder()
+      for await (const chunk of stream) this.printed += decoder.decode(chunk, { stream: true })
+    }
+    void printing(proc.stderr as ReadableStream<Uint8Array>).catch(() => {})
     const decoder = new TextDecoder()
     let banner = ''
     for await (const chunk of proc.stdout as ReadableStream<Uint8Array>) {
       banner += decoder.decode(chunk)
       if (banner.includes('└─')) break
     }
+    this.printed += banner
     const url = /site\s+(http:\/\/\S+)/.exec(banner)?.[1] ?? ''
     if (!url) throw new Error(`the site did not start:\n${banner}`)
-    void (async () => {
-      for await (const _ of proc.stdout as ReadableStream<Uint8Array>);
-    })().catch(() => {})
-    void (async () => {
-      for await (const _ of proc.stderr as ReadableStream<Uint8Array>);
-    })().catch(() => {})
+    void printing(proc.stdout as ReadableStream<Uint8Array>).catch(() => {})
     this.origin = new URL(url).origin
     await this.signIn(PASSWORD)
     await this.signInCli(ADMIN_LOGIN)
@@ -244,6 +257,40 @@ export class StartedSite extends BackOffice {
     this.#as = login
   }
 
+  /** A visitor of the live site, with no cookies yet. */
+  visitor = () => new Visitor(this.origin)
+
+  /** A visitor of a workspace's site, let in by the address the command line prints. */
+  async onSite(workspace: string): Promise<Visitor> {
+    const { url } = await this.json<{ url: string }>('workspace', 'address', workspace)
+    return Visitor.at(this.origin, url)
+  }
+
+  /** The administrator's own browser in the preview of a page's draft: Main's, or a workspace's. */
+  async previewing(page: string, workspace?: string): Promise<Visitor> {
+    const entered = await this.call(
+      'GET',
+      `${API}/document/${page}/preview-url?providerAlias=umbDocumentUrlProvider`,
+      undefined,
+      workspace,
+    )
+    expect(entered.status, await entered.clone().text()).toBe(200)
+    const editor = this.visitor()
+    for (const [name, value] of this.cookies()) editor.jar.set(name, encodeURIComponent(value))
+    return editor
+  }
+
+  /** Saves a component as the back office's editor does, in a workspace when one is named. */
+  async save(path: string, content: string, workspace?: string) {
+    const saved = await this.call(
+      'PUT',
+      `${API}/partial-view/${encodeURIComponent(path)}`,
+      { content },
+      workspace,
+    )
+    expect(saved.status, `${path}: ${await saved.clone().text()}`).toBe(200)
+  }
+
   /** Waits for a page on the live site to say `text`. */
   async serves(path: string, text: string) {
     for (let n = 0; n < 60; n++) {
@@ -253,9 +300,25 @@ export class StartedSite extends BackOffice {
     expect(await this.live(path)).toContain(text)
   }
 
-  async stop() {
+  /** The log's lines from one part of the site, `crombolo.intercepted` for one, oldest first. */
+  logged(source: string): Array<Record<string, unknown>> {
+    const dir = join(this.dir, 'logs')
+    if (!existsSync(dir)) return []
+    return readdirSync(dir)
+      .sort()
+      .flatMap((file) => readFileSync(join(dir, file), 'utf8').split('\n'))
+      .filter((line) => line.includes(`"SourceContext":"${source}"`))
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+  }
+
+  /** Ends `crombolo start`, leaving the folder and the database as they are. */
+  async halt() {
     this.proc?.kill()
     await this.proc?.exited
+  }
+
+  async stop() {
+    await this.halt()
     rmSync(this.dir, { recursive: true, force: true })
   }
 }
