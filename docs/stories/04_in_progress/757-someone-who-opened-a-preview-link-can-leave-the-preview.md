@@ -78,6 +78,9 @@ Taken by the build:
 - A long workspace's name is cut short with an ellipsis, so the label never meets the card.
 - Under a policy that allows no inline styles the label is unstyled, as the card is, and works.
 
+- `localReturnUrl` (`packages/core/src/return-urls.ts`), which leaving and signing in both check an
+  address with, read `/.//other.example` as a path of the site's. It is refused now.
+
 Limits:
 
 - On a closed site a link opens its one page (446), so the label is there and not on the sign-in
@@ -85,6 +88,7 @@ Limits:
 - Leaving ends the browser's whole visit, as *Exit preview* does: temporary records it made in
   another workspace go with it.
 
-Tests: `tests/preview-label.test.ts`. The label was looked at in Chromium with JavaScript off by a
+Tests: `tests/preview-label.test.ts`, on SQLite in the 95 files 756 counts, then 544 pass in the 21
+files nearest the last change. The label was looked at in Chromium with JavaScript off by a
 throwaway script, at 1280, 760 and 390 pixels, with no card, a short one and one at its full height,
 on a page whose CSS styles every button, form and span, and *Exit preview* pressed.

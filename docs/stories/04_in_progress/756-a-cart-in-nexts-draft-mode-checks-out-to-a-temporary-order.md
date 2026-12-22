@@ -86,4 +86,5 @@ Taken by the build:
 - A preview token that has run out is refused a cart with a 401 in Draft Mode, as it is a page.
 
 Tests: `tests/order-pass.test.ts`, `tests/next-integration.test.ts` ("the cart") and
-`tests/temporary-orders.test.ts`, whose previewing app's addresses now carry a pass.
+`tests/temporary-orders.test.ts`, whose previewing app's addresses now carry a pass. On SQLite, with
+the existing files of what 756 and 757 touch: 1417 pass and 2 skipped in 95 files.
