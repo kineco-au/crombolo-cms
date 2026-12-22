@@ -430,7 +430,11 @@ describe('copying', () => {
 
   test('a folder to a hosted site, and hosted to hosted, under the receiving side’s protection', async () => {
     const w = world()
-    const { side: live, home } = await w.hostedAt('https://live.test', 'production', { home: true })
+    const {
+      side: live,
+      h: liveServer,
+      home,
+    } = await w.hostedAt('https://live.test', 'production', { home: true })
     const { side: staging, h: stagingServer } = await w.hostedAt(
       'https://staging.test',
       'staging',
@@ -471,6 +475,12 @@ describe('copying', () => {
     )
     expect(pushed.job?.state).toBe('done')
     expect(pushed.from).toEqual({ name: 'copy', environment: null })
+    // Story 731: a hosted copy holds its source's changes too, pushed from a folder or hosted.
+    const source = await new ChangeRepository(liveServer.server.db).heldKeys()
+    expect(source.length).toBeGreaterThan(0)
+    expect(await new ChangeRepository(stagingServer.server.db).held(source)).toEqual(
+      new Set(source),
+    )
   }, 180_000)
 
   test('a dry run to a hosted site sends nothing', async () => {

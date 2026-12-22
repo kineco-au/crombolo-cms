@@ -235,6 +235,35 @@ describe('a copy of a site and the changes its source holds', () => {
     expect(await valueIn(at('a'), 'intro')).toBe('From the source')
   }, 240_000)
 
+  test('a site started from the file in an empty folder holds them, and is offered nothing', async () => {
+    const source = await heldIn(at('a'))
+    const out = join(root, 'whole.tgz')
+    ok(at('a'), 'site', 'export', '--out', out)
+    mkdirSync(at('empty'))
+    const proc = Bun.spawn(['bun', BIN, 'start', '--from', out, '--no-install'], {
+      cwd: at('empty'),
+      env: { ...env(true), PORT: '0' },
+      stdin: 'ignore',
+      stdout: 'pipe',
+      stderr: 'inherit',
+    })
+    let said = ''
+    try {
+      const decoder = new TextDecoder()
+      for await (const chunk of proc.stdout) {
+        said += decoder.decode(chunk, { stream: true })
+        if (/changes {2}[^\n]*\n/.test(said) && /site\s+http/.test(said)) break
+      }
+    } finally {
+      proc.kill()
+      await proc.exited
+    }
+    expect(said).toContain(`changes  holds the ${source.length} change(s)`)
+    const held = await heldIn(at('empty'))
+    for (const key of source) expect(held).toContain(key)
+    expect(ok(at('empty'), 'workspace', 'pull', '--from', 'a').out).toContain('Nothing to bring')
+  }, 120_000)
+
   test('a file imported another way holds them too: anonymised, sealed, or from an earlier release', async () => {
     const source = await heldIn(at('a'))
     for (const [name, flags] of [

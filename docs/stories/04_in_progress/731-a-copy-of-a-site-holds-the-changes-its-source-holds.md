@@ -103,7 +103,9 @@ them away, and an earlier release's file imports holding none, saying "changes  
 `tests/held-changes.test.ts` (`heldKeys`, `heldWith`); `tests/content-bundle.test.ts`
 (`changes.json` written, read, inside the hash, refused when undeclared, missing or
 malformed); `tests/site-copy.test.ts` (a folder pulled from a hosted site, sealed and
-anonymised, holds its changes); `tests/covered-cli.test.ts` (a staged import's change includes
-them). Into an empty folder (`start --from`, which runs `bun install` and serves) is not run
-end to end: it imports through the same `installBundleContent` as the rest. A push to a
-hosted site is not tested for it. Postgres not run.
+anonymised, and a hosted site pushed to, hold its changes); `tests/covered-cli.test.ts` (a
+staged import's change includes them). In `tests/site-copy-changes.test.ts` too, a site started
+in an empty folder with `start --from` holds them and is offered nothing; `pull --from` into an
+empty folder imports through the same `startFromFile`, and is not itself run, since it runs
+`bun install`. Not run: Postgres, and the merge of an import sent for approval (what its staged
+change includes is tested).
