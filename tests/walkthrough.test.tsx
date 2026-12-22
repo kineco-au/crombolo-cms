@@ -7,6 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import WalkthroughView, {
   afterSwitch,
+  ENGLISH,
   firstOption,
   placed,
   stepFor,
@@ -61,6 +62,21 @@ describe('the walkthrough', () => {
     expect(html).toMatch(/Next →<span[^>]*>Welcome<\/span>/)
     // One step at a time
     expect(html).not.toContain('Welcome.</p>')
+  })
+
+  test('says its own words in the page’s language (story 737)', () => {
+    const words = {
+      ...ENGLISH,
+      copy: 'Copiar',
+      step: 'paso {n} de {of}',
+      steps: 'Pasos',
+      next: 'Siguiente',
+    }
+    const html = renderToStaticMarkup(<WalkthroughView walk={WALK} words={words} />)
+    expect(html).toContain('Up and running · paso 1 de 2')
+    expect(html).toContain('Copiar</button>')
+    expect(html).toContain('Siguiente →')
+    expect(html).toContain('aria-label="Pasos"')
   })
 
   test('opens at the step or stage an address names', () => {

@@ -212,14 +212,21 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     see: string,
     at: string,
     out: string,
-    ran: string[] = [],
+    ran: string[][] = [],
   ) {
     for (const [, html] of see.matchAll(/<code>(.*?)<\/code>/gs)) {
       const quoted = unescapeHtml(html as string)
       // A command the step ran, named by what follows `crombolo`: its output is the step's
-      if (ran.includes(quoted)) continue
+      if (ran.some((args) => args.join(' ') === quoted)) continue
       if (quoted.startsWith('bunx crombolo ')) {
-        await ok(at, ...words(quoted).slice(2))
+        // What it prints is what the step goes on to say
+        out += (await ok(at, ...words(quoted).slice(2))).out
+        continue
+      }
+      // A flag: one the step gave, or one it suggests for its last command, which takes it
+      if (quoted.startsWith('--')) {
+        if (!ran.some((args) => args.includes(quoted)))
+          await ok(at, ...(ran.at(-1) as string[]), ...words(quoted))
         continue
       }
       const env = join(siteDir(at), '.env')
@@ -284,10 +291,16 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       }
       if (left.delete(step.title) && skip.includes(step.title)) continue
       let out = ''
-      const ran: string[] = []
+      const ran: string[][] = []
       await by[step.title]?.(at)
       const done = instead[step.title]
-      if (done) out += await done(at)
+      if (done) {
+        out += await done(at)
+        for (const line of step.code.flatMap((code) => code.text.split('\n'))) {
+          const [first, , ...args] = words(line)
+          if (first === 'bunx') ran.push(args)
+        }
+      }
       for (const code of done ? [] : step.code) {
         if (code.file) {
           mkdirSync(dirname(join(siteDir(at), code.file)), { recursive: true })
@@ -323,7 +336,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
                 databases.set(at, named)
                 database = undefined
               }
-              ran.push(args.join(' '))
+              ran.push(args)
               if (args[0] === 'start') out += await start(...args.slice(1))
               else if (fails.includes(args.join(' '))) {
                 const run = await cli(at, ...args)
@@ -420,6 +433,31 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     return printed
   }
 
+  /** The same, as the administrator the site printed the password of. */
+  async function loginAsAdmin(at: string, server: Serving) {
+    const [, username = '', password = ''] =
+      /username (\S+) password (\S+)/.exec(plain(server.banner)) ?? []
+    return await loginAs(at, server, username, password)
+  }
+
+  /** The home page's form, filled in and sent no sooner than a person could. */
+  async function sendForm(server: Serving, answers: Record<string, string>) {
+    const html = await page(server, '/')
+    const form = /<form [^>]*action="([^"]*)"[\s\S]*?<\/form>/.exec(html)
+    const fields = new URLSearchParams(answers)
+    for (const [, name = '', value = ''] of (form?.[0] ?? '').matchAll(
+      /<input type="hidden" name="([^"]*)" value="([^"]*)"/g,
+    ))
+      fields.set(name, unescapeHtml(value))
+    await Bun.sleep(3_500)
+    const sent = await fetch(new URL(form?.[1] as string, server.url), {
+      method: 'POST',
+      headers: { origin: new URL(server.url).origin },
+      body: fields,
+    })
+    expect(sent.status, await sent.clone().text()).toBe(200)
+  }
+
   /** Someone invited, their password set by the link, as they would in a browser. */
   async function acceptInvite(at: string, invited: string, password: string) {
     const link = /(http:\/\/\S*inviteCode=\S+)/.exec(invited)?.[1]
@@ -454,23 +492,56 @@ describe('a site built from the command line, and shipped as a bundle', () => {
   }, 300_000)
 
   test('Pages and blocks: the page shows its block, and the one beneath it', async () => {
-    await follow('pages-and-blocks', await bakery('blocks'), [
-      {
-        '/': ['<h1>Home</h1>', '<h2 class="highlight">Sourdough, baked daily</h2>'],
-        '/visit-us': ['<h1>Visit us</h1>'],
+    const site = await bakery('blocks')
+    await follow('pages-and-blocks', site, [home], {
+      by: {
+        // What the back office does: a block added to the page, and a page beneath it.
+        'Add a block and a page': async (at) => {
+          await ok(
+            at,
+            ...['content', 'block', 'add', '/Home', 'blocks', '--type', 'highlight'],
+            ...['--set', 'heading=Sourdough, baked daily', '--publish'],
+          )
+          await ok(
+            at,
+            ...['content', 'new', '/Home/Visit us', '--type', 'contentPage'],
+            ...['--set', 'title=Visit us', '--publish'],
+          )
+        },
       },
-    ])
+    })
+    const server = await serve(site)
+    expect(await page(server, '/')).toContain('<h2 class="highlight">Sourdough, baked daily</h2>')
+    expect(await page(server, '/visit-us')).toContain('<h1>Visit us</h1>')
+    await server.stop()
   }, 300_000)
 
   test('A contact form: the page draws the form', async () => {
     const site = await bakery('form')
-    await follow('a-contact-form', site, [{ '/': ['<h1>Home</h1>', '<form', 'Message'] }])
+    let server: Serving | undefined
+    await follow('a-contact-form', site, [{ '/': ['<h1>Home</h1>', '<form', 'Message'] }], {
+      instead: {
+        // The form is sent as a visitor would, then the sign-in allowed in the back office.
+        'List the entries': async (at) => {
+          server = await serve(at)
+          await sendForm(server, { name: 'Sam', email: 'sam@example.com', message: 'Rye?' })
+          return (
+            (await loginAsAdmin(at, server)) + (await ok(at, 'forms', 'entries', 'contact')).out
+          )
+        },
+      },
+    })
+    await server?.stop()
+    expect(readFileSync(join(siteDir(site), 'entries.csv'), 'utf8')).toContain('Rye?')
     expect((await shows(site)).forms).toEqual([{ alias: 'contact', name: 'Contact us' }])
   }, 300_000)
 
   test('Work in a workspace: visitors see the change once it is merged, and not before', async () => {
     const site = await bakery('workspace')
-    await follow('work-in-a-workspace', site, [])
+    await follow('work-in-a-workspace', site, [], {
+      vars: { '<the item it named>': /(\S+#title\|\|)/ },
+      fails: ['workspace conflicts Visit us'],
+    })
     const merged = await serve(site)
     expect(await page(merged, '/')).toContain('<h1>Fresh every morning</h1>')
     await merged.stop()
@@ -506,22 +577,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
   const sentSite = () => {
     sent ??= (async () => {
       const site = await copyOf(await approvalsSite(), 'send')
-      await follow('send-for-approval', site, [], {
-        by: {
-          // What the back office does: the change saved in a new workspace, then sent.
-          'Change a page': async (at) => {
-            await ok(at, 'workspace', 'open', 'Spring update')
-            await ok(
-              at,
-              ...['content', 'update', '/Home', '--workspace', 'Spring update'],
-              ...['--set', 'title=Spring at the bakery', '--publish'],
-            )
-          },
-          'Send it': async (at) => {
-            await ok(at, 'workspace', 'send', 'Spring update', '--note', 'The spring menu.')
-          },
-        },
-      })
+      await follow('send-for-approval', site, [])
       return site
     })()
     return sent
@@ -546,7 +602,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     expect((await ok(site, 'users', 'show', ADMIN_LOGIN)).out).toContain('editors')
   }, 300_000)
 
-  test('Send a workspace for approval: one waits, the other is withdrawn', async () => {
+  test('Send a workspace for approval: sent, withdrawn, and waiting once sent again', async () => {
     const site = await sentSite()
     expect(await waiting(site)).toEqual(['Spring update'])
   }, 300_000)
@@ -556,20 +612,10 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     let server: Serving | undefined
     await follow('review-and-approve', site, [], {
       instead: {
-        // Signed in as the approver, the back office allowing it, then the step's commands.
-        'From the command line': async (at) => {
+        // Signed in as the approver, the back office allowing it.
+        'Sign in as Maya': async (at) => {
           server = await serve(at)
-          let out = await loginAs(at, server, MAYA.username, MAYA.password)
-          const step = docsSections()
-            .walkthroughs.children.find((p) => p.slug === 'review-and-approve')
-            ?.walkthrough?.stages.flatMap((s) => s.steps)
-            .find((s) => s.title === 'From the command line')
-          for (const line of step?.code[0]?.text.split('\n') ?? []) {
-            const args = words(line).slice(2)
-            if (args[0] === 'login' || args.length === 0) continue
-            out += (await ok(at, ...args)).out
-          }
-          return out
+          return await loginAs(at, server, MAYA.username, MAYA.password)
         },
       },
     })
@@ -579,8 +625,8 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     expect(await waiting(site)).toEqual([])
   }, 300_000)
 
-  test('When the usual way won’t do: an import past the workflows, a hand-over, a workflow off', async () => {
-    const site = await copyOf(await approvalsSite(), 'usual')
+  test('When the usual way won’t do: merged and skipped without approval, an import, a hand-over, a workflow off', async () => {
+    const site = await copyOf(await sentSite(), 'usual')
     await follow('when-the-usual-way-wont-do', site, [], {
       by: {
         'Import a site': async (at) => {
@@ -600,21 +646,13 @@ describe('a site built from the command line, and shipped as a bundle', () => {
           )
           await ok(at, 'users', 'invite', 'jonas@example.com', '--group', 'writer')
         },
-        'Turn a workflow off': async (at) => {
-          await ok(at, 'workspace', 'open', 'Spring update')
-          await ok(
-            at,
-            ...['content', 'update', '/Home', '--workspace', 'Spring update'],
-            ...['--set', 'title=Spring at the bakery', '--publish'],
-          )
-          await ok(at, 'workspace', 'send', 'Spring update')
-        },
       },
     })
     expect((await ok(site, 'workflows', 'list')).out).toMatch(/signOff.*off/)
     expect((await ok(site, 'users', 'show', 'ada@example.com')).out).not.toContain('editors')
+    expect(await waiting(site)).toEqual([])
     const server = await serve(site)
-    expect(await page(server, '/')).toContain('<h1>Spring at the bakery</h1>')
+    expect(await page(server, '/')).toContain('<h1>Open from seven</h1>')
     await server.stop()
   }, 300_000)
 
@@ -725,9 +763,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
         // The approval is given in the back office over HTTP, signed in as the site printed.
         'Sign in as yourself': async (at) => {
           server = await serve(at)
-          const [, username = '', password = ''] =
-            /username (\S+) password (\S+)/.exec(plain(server.banner)) ?? []
-          return await loginAs(at, server, username, password)
+          return await loginAsAdmin(at, server)
         },
       },
       by: {
@@ -791,8 +827,36 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     await server.stop()
   }, 300_000)
 
-  test('every walkthrough is followed here', () => {
-    expect(docsSections().walkthroughs.children.map((p) => p.slug)).toEqual([
+  /** Story 737: those done in the back office that begin with a stage of code. */
+  const OFFICE_CODE = [
+    'a-contact-form-in-the-back-office',
+    'a-site-in-several-languages-in-the-back-office',
+    'members-only-pages-in-the-back-office',
+  ]
+  for (const slug of OFFICE_CODE)
+    test(`${slug}: its code runs, and the site starts`, async () => {
+      await follow(slug, await bakery(slug), [home], {
+        by: slug.startsWith('a-site-in-several-languages')
+          ? {
+              // Added in the back office, the step before.
+              'Let pages vary by language': async (at) => {
+                await ok(at, 'languages', 'add', 'fr-FR', '--fallback', 'en-US')
+                await ok(at, 'languages', 'add', 'de-DE', '--fallback', 'en-US')
+              },
+            }
+          : {},
+      })
+    }, 300_000)
+
+  test('every walkthrough with a command in it is followed here', () => {
+    const { children } = docsSections().walkthroughs
+    const office = children.filter((p) => p.way === 'back-office')
+    expect(
+      office
+        .filter((p) => p.walkthrough?.stages.some((s) => s.steps.some((step) => step.code.length)))
+        .map((p) => p.slug),
+    ).toEqual(OFFICE_CODE)
+    expect(children.filter((p) => p.way === 'command-line').map((p) => p.slug)).toEqual([
       FIRST,
       'pages-and-blocks',
       'a-contact-form',

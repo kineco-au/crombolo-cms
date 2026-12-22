@@ -42,6 +42,7 @@ describe('the guides', () => {
     expect(ok).toMatchObject({ title: 'A', summary: 'About a.', order: 2, body: '## One' })
     expect(() => parseGuide('b.md', '## No front matter\n')).toThrow('no front matter')
     expect(() => parseGuide('c.md', '---\ntitle: C\norder: 1\n---\n')).toThrow('"summary"')
+    expect(renderMarkdown('## Páginas y tamaños\n')).toContain('<h2 id="paginas-y-tamanos">')
     expect(() => parseGuide('d.md', '---\ntitle: D\nsummary: d\norder: 1\n---\n# D\n')).toThrow(
       'start at ##',
     )
@@ -228,15 +229,24 @@ describe('a walkthrough', () => {
     expect(children.map((page) => [page.slug, page.start])).toEqual([
       ['your-first-site', undefined],
       ['pages-and-blocks', 'your-first-site'],
+      ['a-contact-form-in-the-back-office', 'your-first-site'],
       ['a-contact-form', 'your-first-site'],
+      ['work-in-a-workspace-in-the-back-office', 'your-first-site'],
       ['work-in-a-workspace', 'your-first-site'],
+      ['set-up-approvals-in-the-back-office', 'your-first-site'],
       ['set-up-approvals', 'your-first-site'],
+      ['send-for-approval-in-the-back-office', 'set-up-approvals-in-the-back-office'],
       ['send-for-approval', 'set-up-approvals'],
+      ['review-and-approve-in-the-back-office', 'send-for-approval-in-the-back-office'],
       ['review-and-approve', 'send-for-approval'],
-      ['when-the-usual-way-wont-do', 'set-up-approvals'],
+      ['when-the-usual-way-wont-do-in-the-back-office', 'set-up-approvals-in-the-back-office'],
+      ['when-the-usual-way-wont-do', 'send-for-approval'],
+      ['webhooks-in-the-back-office', 'your-first-site'],
       ['webhooks', 'your-first-site'],
       ['ship-the-site', 'your-first-site'],
+      ['a-site-in-several-languages-in-the-back-office', 'your-first-site'],
       ['a-site-in-several-languages', 'your-first-site'],
+      ['members-only-pages-in-the-back-office', 'your-first-site'],
       ['members-only-pages', 'your-first-site'],
       ['run-on-postgres', 'your-first-site'],
       ['back-up-and-restore', 'your-first-site'],
@@ -251,14 +261,64 @@ describe('a walkthrough', () => {
         if (step.code.length > 0) expect(step.see, `${page.slug}: ${step.title}`).toBeTruthy()
   })
 
+  /** A walkthrough of one step, and its Spanish beside it. */
+  const writeBoth = (dir: string, name: string, front: string, spanish = 'Hazlo.') => {
+    mkdirSync(join(dir, 'walkthroughs', 'es'), { recursive: true })
+    writeFileSync(
+      join(dir, 'walkthroughs', `${name}.md`),
+      `---\ntitle: ${name}\nsummary: S.\n${front}---\n\n## One\n\n### Do\n\nIt.\n`,
+    )
+    writeFileSync(
+      join(dir, 'walkthroughs', 'es', `${name}.md`),
+      `---\ntitle: ${name} ES\nsummary: R.\n---\n\n## Uno\n\n### Haz\n\n${spanish}\n`,
+    )
+  }
+
+  test('says its way, and a pair names each other, one each way (story 737)', () => {
+    const dir = mkdtempSync(join(ROOT, 'output', 'docs-sources-'))
+    try {
+      writeBoth(dir, 'a', 'order: 1\nsite: A\n')
+      expect(() => docsSections(dir)).toThrow('"way" is command-line or back-office')
+      writeBoth(dir, 'a', 'order: 1\nsite: A\nway: command-line\npair: b\n')
+      expect(() => docsSections(dir)).toThrow('are not a pair, one each way')
+      writeBoth(dir, 'b', 'order: 1\nstart: a\nway: command-line\npair: a\n')
+      expect(() => docsSections(dir)).toThrow('are not a pair, one each way')
+      writeBoth(dir, 'b', 'order: 1\nstart: a\nway: back-office\npair: a\n')
+      expect(docsSections(dir).walkthroughs.children.map((p) => [p.slug, p.way, p.pair])).toEqual([
+        ['a', 'command-line', 'b'],
+        ['b', 'back-office', 'a'],
+      ])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('has its Spanish from a file of its own, step for step and with the same code (story 737)', () => {
+    const dir = mkdtempSync(join(ROOT, 'output', 'docs-sources-'))
+    const front = 'order: 1\nsite: A\nway: command-line\n'
+    try {
+      writeBoth(dir, 'a', front)
+      const [page] = docsSections(dir).walkthroughs.children
+      expect(page?.spanish).toMatchObject({ title: 'a ES', summary: 'R.' })
+      expect(page?.spanish?.body).toContain('Hazlo.')
+      expect(page?.spanish?.walkthrough.stages[0]?.steps[0]?.title).toBe('Haz')
+      writeBoth(dir, 'a', front, 'Hazlo.\n\n### Otra vez\n\nY otra.')
+      expect(() => docsSections(dir)).toThrow('the stage "Uno" has not as many steps')
+      writeBoth(dir, 'a', front, 'Hazlo.\n\n```sh\nbun start\n```')
+      expect(() => docsSections(dir)).toThrow('the step "Haz" has not the same code')
+      writeBoth(dir, 'a', front, 'Hazlo con `bun start`.')
+      expect(() => docsSections(dir)).toThrow('does not quote the same code and links')
+      rmSync(join(dir, 'walkthroughs', 'es', 'a.md'))
+      expect(() => docsSections(dir)).toThrow('walkthroughs/es/a.md is not there')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   test('is refused when it starts from one that sets up no site', () => {
     const dir = mkdtempSync(join(ROOT, 'output', 'docs-sources-'))
     try {
-      mkdirSync(join(dir, 'walkthroughs'))
-      writeFileSync(
-        join(dir, 'walkthroughs', 'a.md'),
-        '---\ntitle: A\nsummary: A.\norder: 1\nstart: gone\n---\n\n## One\n\n### Do\n\nIt.\n',
-      )
+      writeBoth(dir, 'a', 'order: 1\nstart: gone\nway: command-line\n')
       expect(() => docsSections(dir)).toThrow('starts from "gone", which sets up no site')
     } finally {
       rmSync(dir, { recursive: true, force: true })
@@ -268,12 +328,8 @@ describe('a walkthrough', () => {
   test('may start from one that builds on a site, but not round in a circle (story 688)', () => {
     const dir = mkdtempSync(join(ROOT, 'output', 'docs-sources-'))
     const write = (name: string, front: string) =>
-      writeFileSync(
-        join(dir, 'walkthroughs', `${name}.md`),
-        `---\ntitle: ${name}\nsummary: S.\n${front}---\n\n## One\n\n### Do\n\nIt.\n`,
-      )
+      writeBoth(dir, name, `${front}way: command-line\n`)
     try {
-      mkdirSync(join(dir, 'walkthroughs'))
       write('site', 'order: 1\nsite: A site\n')
       write('first', 'order: 2\nstart: site\n')
       write('second', 'order: 3\nstart: first\n')
@@ -291,13 +347,8 @@ describe('a walkthrough', () => {
 
   test('is refused when it sets up a site and names none, or a feature there is not (story 613)', () => {
     const dir = mkdtempSync(join(ROOT, 'output', 'docs-sources-'))
-    const topic = (front: string) =>
-      writeFileSync(
-        join(dir, 'walkthroughs', 'a.md'),
-        `---\ntitle: A\nsummary: A.\norder: 1\n${front}---\n\n## One\n\n### Do\n\nIt.\n`,
-      )
+    const topic = (front: string) => writeBoth(dir, 'a', `order: 1\nway: command-line\n${front}`)
     try {
-      mkdirSync(join(dir, 'walkthroughs'))
       topic('')
       expect(() => docsSections(dir)).toThrow('sets up a site, and names none')
       topic('site: A\nfeature: gone\n')

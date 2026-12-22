@@ -457,7 +457,7 @@ describe('the Crombolo demo, in English', () => {
       const { status, html } = await page(list)
       expect([list, status]).toEqual([list, 200])
       const topics = linksIn(mainOf(html)).filter((href) => href.startsWith(`${list}/`))
-      expect(topics).toHaveLength(19)
+      expect(topics).toHaveLength(28)
       for (const path of topics) {
         const topic = await page(path)
         expect([path, topic.status]).toEqual([path, 200])
@@ -478,13 +478,70 @@ describe('the Crombolo demo, in English', () => {
       expect(linksIn((await page(path)).html)).toContain('/walkthroughs')
   }, 60_000)
 
+  test('its walkthroughs are in two groups, by the way each is done (story 737)', async () => {
+    for (const [list, developers, office] of [
+      ['/walkthroughs', 'For developers', 'In the back office'],
+      ['/es/tutoriales', 'Para desarrolladores', 'En el panel'],
+    ] as const) {
+      const main = mainOf((await page(list)).html)
+      expect([...main.matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1])).toEqual([
+        developers,
+        office,
+      ])
+      const under = (part = '') => linksIn(part).filter((href) => href.startsWith(`${list}/`))
+      const [byCommand, byHand] = main.slice(main.indexOf(`>${developers}<`)).split(`>${office}<`)
+      expect(under(byCommand)).toHaveLength(19)
+      expect(under(byCommand).filter((href) => href.endsWith('-in-the-back-office'))).toEqual([])
+      expect(under(byHand)).toHaveLength(9)
+      expect(under(byHand).every((href) => href.endsWith('-in-the-back-office'))).toBe(true)
+    }
+  })
+
+  test('each of a pair of walkthroughs links to the other (story 737)', async () => {
+    for (const [list, toOffice, toCommand] of [
+      ['/walkthroughs', 'Prefer the back office?', 'Prefer the command line?'],
+      ['/es/tutoriales', '¿Prefieres el panel?', '¿Prefieres la línea de comandos?'],
+    ] as const) {
+      const halves = linksIn(mainOf((await page(list)).html)).filter((href) =>
+        href.endsWith('-in-the-back-office'),
+      )
+      expect(halves).toHaveLength(9)
+      for (const office of halves) {
+        const command = office.replace('-in-the-back-office', '')
+        const there = mainOf((await page(command)).html)
+        expect([command, there.includes(toOffice), linksIn(there).includes(office)]).toEqual([
+          command,
+          true,
+          true,
+        ])
+        const back = mainOf((await page(office)).html)
+        expect([office, back.includes(toCommand), linksIn(back).includes(command)]).toEqual([
+          office,
+          true,
+          true,
+        ])
+      }
+      expect(mainOf((await page(`${list}/ship-the-site`)).html)).not.toContain(toOffice)
+    }
+  }, 60_000)
+
+  test('a Spanish walkthrough is in Spanish, its commands as they are (story 737)', async () => {
+    const { html } = await page('/es/tutoriales/work-in-a-workspace')
+    const main = mainOf(html)
+    for (const words of ['Mantente al día con Main', 'Verás', 'Terminal', 'paso 1 de 3', 'Copiar'])
+      expect(main).toContain(words)
+    for (const words of ["You'll see", 'You&#39;ll see', 'Keep up with Main', 'step 1 of'])
+      expect(main).not.toContain(words)
+    expect(main).toContain('workspace open &quot;Visit us&quot;')
+  })
+
   test('its walkthroughs are grouped by the site they start from (story 613)', async () => {
     for (const [list, headings] of [
       ['/walkthroughs', ['Set up a site', 'Building on Riverside Bakery']],
       ['/es/tutoriales', ['Prepara un sitio', 'A partir de Riverside Bakery']],
     ] as const) {
       const main = mainOf((await page(list)).html)
-      const found = [...main.matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1])
+      const found = [...main.matchAll(/<h3[^>]*>([^<]*)<\/h3>/g)].map((m) => m[1])
       expect(found.slice(0, 2)).toEqual([...headings])
       const [setups, rest] = main.split(headings[1])
       expect(linksIn(setups ?? '')).toContain(`${list}/your-first-site`)
@@ -502,9 +559,10 @@ describe('the Crombolo demo, in English', () => {
     expect((await page('/walkthroughs/editors-and-approvals')).status).toBe(404)
   })
 
-  test('a feature links to the walkthrough that sets it up, and back (story 613)', async () => {
+  test('a feature links to the walkthroughs that set it up, both ways, and back (story 613)', async () => {
     const feature = mainOf((await page('/features/webhooks')).html)
     expect(linksIn(feature)).toContain('/walkthroughs/webhooks')
+    expect(linksIn(feature)).toContain('/walkthroughs/webhooks-in-the-back-office')
     const walk = mainOf((await page('/walkthroughs/webhooks')).html)
     expect(walk).toContain('What this sets up:')
     expect(linksIn(walk)).toContain('/features/webhooks')
