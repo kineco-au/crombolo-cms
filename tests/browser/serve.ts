@@ -515,6 +515,9 @@ const server = await createServer(
       allowPrivateAddresses: true,
       // Seals the site's own signing key, which Trusted signers lists (story 316).
       secretKey: 'browser-suite-secret-key-that-is-long-enough-0123',
+      // Story 726: the site's code writes pages as this API user; interceptable-scratch.browser.ts.
+      apiClient: { id: 'crombolo-back-office-site-code', secret: 'browser-suite-site-code-secret' },
+      content: { actAs: 'crombolo-back-office-site-code' },
       backoffice: {
         panels: [
           { alias: 'help', label: 'Help', icon: 'icon-help', module: './backoffice/help.ts' },
