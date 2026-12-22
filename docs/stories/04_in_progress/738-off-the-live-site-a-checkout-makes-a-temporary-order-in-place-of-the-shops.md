@@ -50,18 +50,77 @@ sold-out item", on the board "Story 645: server actions in the back office"
 
 ## Acceptance criteria
 
-- [ ] Off the live site, every checkout address a cart gives is Crombolo's own; on the live site it
+- [x] Off the live site, every checkout address a cart gives is Crombolo's own; on the live site it
       is the shop's, unchanged. A test of each place, with the sample shop.
-- [ ] Following it makes a temporary order from the cart in the visit's store and shows it, as
+- [x] Following it makes a temporary order from the cart in the visit's store and shows it, as
       designed, with decision 3's money lines; the shop is not asked to place or pay for anything.
-- [ ] A site's template for the order is used where there is one, handed the order, and Crombolo's
+- [x] A site's template for the order is used where there is one, handed the order, and Crombolo's
       plain page where there is not; a test of each, and the template documented.
-- [ ] A sold-out line refuses the checkout with decision 4's words, and no order is made.
-- [ ] The order is on the card after checkout, on the Temporary records tab under *Orders*, and in
+- [x] A sold-out line refuses the checkout with decision 4's words, and no order is made.
+- [x] The order is on the card after checkout, on the Temporary records tab under *Orders*, and in
       `crombolo workspace records <name> --kind order`; it goes with the visit.
-- [ ] Another visit sees no order; a second checkout in the same visit makes a second order.
+- [x] Another visit sees no order; a second checkout in the same visit makes a second order.
 - [ ] A browser test: a cart filled and checked out on a workspace's site shows the order page, and
-      the shop's checkout is never reached.
-- [ ] Tests on SQLite and Postgres.
-- [ ] `docs/rendering.md`, `docs/commerce.md` (or where the cart is documented) and the release
+      the shop's checkout is never reached. Written, `tests/browser/temporary-order.browser.ts`,
+      and not run: CI runs it.
+- [ ] Tests on SQLite and Postgres. The files of what was touched pass on SQLite (below); Postgres
+      runs in CI.
+- [x] `docs/rendering.md`, `docs/commerce.md` (or where the cart is documented) and the release
       notes, which say what checkout does off the live site.
+
+## Implementation
+
+Built on `story-738`, 2026-12-22. No migration: an order is a row of `scratch_record`, of kind
+`order`.
+
+- **The address** (`checkoutOffLive` in `packages/server/src/server.ts`, `givenCart` in
+  `commerce-site.ts`): the node replaces a cart's `checkoutUrl` as the connector answers it, so
+  `cart()`, a workspace's own process and the Delivery API's `commerce/cart` all have it. It is
+  absolute, `/crombolo/scratch/checkout?cart=<id>` on the address asked, with the page's culture
+  where it has one, so the order's prices are the cart page's.
+- **The checkout** (`checkOut`): a GET followed by a person, never one a browser reads ahead of or
+  a script makes (`isFollowed`). The order's key is made from the cart's id and what it holds, so
+  one cart makes one order however often its link is followed; it then goes to
+  `/crombolo/scratch/orders/<key>`, which a reload shows again. The cart's cookie goes. An empty
+  or forgotten cart goes to the Cart page; a shop that is down is a 503 in the cart's words.
+- **The order** (`packages/server/src/scratch-orders.ts`): `TemporaryOrder`, in `@crombolo/core`
+  and exported from `@crombolo/crombolo`, made from the cart alone.
+- **The template:** `components/content-types/commerceCart/temporaryOrder.tsx`, named by its
+  folder as `productCatalogue/product.tsx` is, handed `order` in `PageProps`; drawn on the Cart
+  page, else the home page, in the site's process or a workspace's. `crombolo components new
+  commerceCart/temporaryOrder` writes one on a site with a shop, and `components check` knows it.
+  With none, or one that fails, Crombolo's plain page.
+- **Listed** as "3 items, £115.20" of kind *Order* (`scratch-listed.ts`,
+  `workspace-records-model.js`). `order` is a kind only where the site has a shop.
+
+What a cart says of a discount: the codes, whether each applies, and the subtotal and total;
+never what each code took. So the page has one discount row, naming every code that applied, with
+the difference between subtotal and total, and no amount where they are the same.
+
+Taken by the build:
+
+- An item is named with its variant, "Harbour Single Malt, 12 years", so a sold-out one is known.
+  Several sold out are each named, on a line each.
+- A line's price is what the shop says it costs, or its full price where only those add up to the
+  shop's subtotal, as with the sample shop, which takes a discount off each line too.
+- "Back to the shop" is the first Product catalogue with a template, else the home page; for a
+  refused checkout, the Cart page. The refusal is answered 409.
+- A real record naming an order is refused in story 733's words: "The order is a temporary record
+  and can't be saved outside this preview."
+- A `Preview: true` request to the Delivery API is a preview, so its cart's address is Crombolo's.
+
+Limits:
+
+- A front end built apart keeps the cart's id itself, so its cart is not emptied, and its visitor
+  sees the order only where their browser is let into the workspace's site or is in the preview at
+  Crombolo's address; elsewhere the address is a 404. The shop is not reached either way.
+- A page seen through a preview link (story 368) counts as the live site, as it does for
+  `interceptable`, so its cart's checkout is the shop's.
+
+Words a person sees: the design's; "Place an order" and "3 items, £115.20" on the card; "Orders"
+and "Order" on the tab.
+
+Tests, on SQLite: `temporary-orders` (a site in this process and a real workspace process),
+`temporary-orders-cli`, `workspace-records`, and the existing files of what was touched: 909 pass in
+71 files. The order's page, the refusal, the card and the tab were looked at once in Chromium by a
+throwaway script. The full suites, Postgres and the browser suite are not run here.
