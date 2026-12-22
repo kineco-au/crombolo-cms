@@ -225,6 +225,27 @@ describe('what an app framework needs (story 208)', () => {
     expect(item?.seo?.title).toContain('Story')
   })
 
+  test('a preview says so on every cart call, a change included, and nothing else does (story 738)', async () => {
+    const { client, sent } = await site()
+    const every = async (cart: ReturnType<typeof client>['cart']) => {
+      sent.length = 0
+      const calls = [
+        () => cart.read('c'),
+        () => cart.add('c', [{ variantId: 'v' }]),
+        () => cart.update('c', [{ id: 'l', quantity: 1 }]),
+        () => cart.remove('c', ['l']),
+        () => cart.discount('c', ['TEN']),
+      ]
+      // The site has no shop, so each is refused; what was asked is what matters.
+      for (const call of calls) await call().catch(() => {})
+      return sent.map((r) => [r.headers.get('preview'), r.headers.get('preview-token')])
+    }
+    const token = await every(client({ preview: async () => ({ token: 'tok' }) }).cart)
+    expect(token).toEqual(Array(5).fill(['true', 'tok']))
+    expect(await every(client({ preview: () => true }).cart)).toEqual(Array(5).fill(['true', null]))
+    expect(await every(client({ preview: () => false }).cart)).toEqual(Array(5).fill([null, null]))
+  })
+
   test('every answer reports the keys it holds and the purge tags sent', async () => {
     const { client, story, home } = await site()
     const answers: DeliveryAnswer[] = []

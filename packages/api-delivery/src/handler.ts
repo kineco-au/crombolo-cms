@@ -1156,7 +1156,10 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
         reading ? request.method !== 'GET' && request.method !== 'HEAD' : request.method !== 'POST'
       )
         return bare(405)
-      if (!contentAccess(settings, request)) return bare(401)
+      // Story 738: a preview's cart is the app's as its pages are, by the key or a preview token.
+      const preview = isPreview(request) ? await previewAccess(request) : undefined
+      if (preview === null) return bare(401)
+      if (!preview && !contentAccess(settings, request)) return bare(401)
       const carts = ports.commerce?.cart
       if (!carts) return bare(404)
       const culture = requestedCulture(request.headers.get('accept-language')) ?? null

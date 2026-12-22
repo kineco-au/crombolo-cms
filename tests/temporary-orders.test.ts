@@ -17,6 +17,12 @@ import {
   type TemporaryOrder,
 } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
+import { createDeliveryClient, type DeliveryClientOptions } from '@crombolo/delivery-client'
+import {
+  previewSigningSecret,
+  previewUser,
+  signPreviewToken,
+} from '../packages/server/src/preview-tokens.ts'
 import {
   isFollowed,
   orderKey,
@@ -389,6 +395,54 @@ describe(`a cart's checkout address (${dialectUnderTest})`, () => {
     expect(nowhere.response.status).toBe(404)
     expect(await s.orders()).toBe(0)
   }, 90_000)
+
+  test("is Crombolo's own for an app previewing drafts, on a cart read and on every change", async () => {
+    const s = await site()
+    const { db } = s.h.server
+    const standing = await previewUser(db, {
+      key: (await s.h.json<{ id: string }>(`${V1}/user/current`)).id,
+    })
+    if (!standing) throw new Error('the administrator may not preview')
+    const token = signPreviewToken(await previewSigningSecret(db), {
+      user: standing.id,
+      stamp: standing.stamp,
+      expires: Date.now() + 60_000,
+    })
+    const app = (options: Partial<DeliveryClientOptions>) =>
+      createDeliveryClient({
+        baseUrl: ORIGIN,
+        fetch: (url, init) => s.h.server.fetch(new Request(url, init)),
+        ...options,
+      }).cart
+    const addresses = async (cart: ReturnType<typeof app>) => {
+      const added = await cart.add(undefined, [{ variantId: MALT }])
+      const id = (added.ok && added.cart?.id) || ''
+      const line = (added.ok && added.cart?.lines[0]?.id) || ''
+      const changed = [
+        added,
+        await cart.add(id, [{ variantId: GIN }]),
+        await cart.update(id, [{ id: line, quantity: 2 }]),
+        await cart.discount(id, ['SAMPLE10']),
+        await cart.remove(id, [line]),
+      ].map((answer) => answer.ok && answer.cart?.checkoutUrl)
+      return { id, all: [...changed, (await cart.read(id))?.checkoutUrl] }
+    }
+    for (const options of [
+      { preview: () => ({ token }) },
+      { preview: () => true, apiKey: 'a-delivery-key-1' },
+    ]) {
+      const { id, all } = await addresses(app(options))
+      expect(all).toEqual(Array(6).fill(own(ORIGIN, id)))
+    }
+    const published = await addresses(app({}))
+    expect(published.all).toEqual(Array(6).fill(`${SAMPLE_CHECKOUT}${published.id}`))
+    // A token that is not one opens nothing, on a change as on a read.
+    const forged = app({ preview: () => ({ token: 'nonsense' }) })
+    await expect(forged.add(undefined, [{ variantId: MALT }])).rejects.toMatchObject({
+      status: 401,
+    })
+    await expect(forged.read(published.id)).rejects.toMatchObject({ status: 401 })
+  }, 60_000)
 
   test("is Crombolo's own in Main's preview and in a workspace's, beside a live site whose is not", async () => {
     const s = await site()

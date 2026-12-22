@@ -183,7 +183,7 @@ function createPreviewPort(
   config: CromboloConfig,
   inApp?: PreviewPort['inApp'],
   inWorkspace?: PreviewInWorkspace,
-  endVisit?: (request: Request) => Promise<string>,
+  end?: (request: Request) => Promise<string[]>,
 ): PreviewPort {
   return {
     enter: async (principal) => [
@@ -193,7 +193,7 @@ function createPreviewPort(
     exit: async (request) => [
       expireCookie(PREVIEW_COOKIE, config.secureCookies),
       ...(inWorkspace ? [inWorkspace.exit()] : []),
-      ...(endVisit && request ? [await endVisit(request)] : []),
+      ...(end && request ? await end(request) : []),
     ],
     inApp,
   }
@@ -501,8 +501,8 @@ export interface DepsOptions {
   /** Where a page previews in the site's app (story 053); unset, Preview is Umbraco's own. */
   previewInApp?: PreviewPort['inApp']
   previewInWorkspace?: PreviewInWorkspace
-  /** Story 726: ends the visit's scratch store at Exit preview, answering the cookie that goes. */
-  endScratchVisit?: (request: Request) => Promise<string>
+  /** Exit preview: ends the visit's scratch store (story 726), answering the cookies that go. */
+  endPreview?: (request: Request) => Promise<string[]>
   schema?: SchemaBoot
   /** Uploaded files; one is made on `config.mediaDir` when omitted. */
   mediaFiles?: MediaFileStore
@@ -563,7 +563,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       options.config,
       options.previewInApp,
       options.previewInWorkspace,
-      options.endScratchVisit,
+      options.endPreview,
     ),
     // Without an app to preview in, Preview in app contributes no extension.
     manifests: createManifestPort(

@@ -1992,6 +1992,7 @@ export async function createServer(
   const personalCookies = [
     memberCookieName({ siteName: config.siteName, securePrefix: config.secureCookies }),
     PREVIEW_COOKIE,
+    PREVIEW_LINK_COOKIE,
     FORM_FLASH_COOKIE,
     ACTION_FLASH_COOKIE,
   ]
@@ -2523,7 +2524,11 @@ export async function createServer(
       enter: (principal) => previewInWorkspace.enter(principal),
       exit: () => previewInWorkspace.exit(),
     },
-    endScratchVisit: (request) => scratch.end(request),
+    // A used link into Main ends with the preview, or the site would go on being one.
+    endPreview: async (request) => [
+      await scratch.end(request),
+      ...((await mainPreviewLink(request)) ? [previewLinkCookie(null, config.secureCookies)] : []),
+    ],
     schema,
     mediaFiles,
     email,
@@ -3498,12 +3503,7 @@ export async function createServer(
    */
   async function inVisit(request: Request, run: () => Promise<Response>): Promise<Response> {
     const site = workspaceSiteScope.getStore()
-    if (
-      !site?.workspace &&
-      !site?.drafts &&
-      !(readCookie(request, PREVIEW_COOKIE) && (await editorOf(request)))
-    )
-      return run()
+    if (!site?.workspace && !site?.drafts && !(await previewsMain(request))) return run()
     return scratch.within(
       request,
       site?.workspace?.key ?? '',
@@ -4476,8 +4476,38 @@ export async function createServer(
     return new Response(null, { status: 303, headers })
   }
 
-  /** Who a used link previews as, and which page: undefined once they may not, or it has run out. */
-  async function linkedPreview(request: Request) {
+  const linkedPreviews = new WeakMap<Request, ReturnType<typeof readLinkedPreview>>()
+
+  /**
+   * Who a used link previews as, and which page: undefined once they may not, or it has run
+   * out. Read once for each request.
+   */
+  function linkedPreview(request: Request) {
+    const known = linkedPreviews.get(request)
+    if (known) return known
+    const link = readLinkedPreview(request)
+    linkedPreviews.set(request, link)
+    return link
+  }
+
+  /**
+   * The used link that previews Main for a request, for as long as it shows its page's draft;
+   * none on a workspace's address, whose previews are the workspace's.
+   */
+  async function mainPreviewLink(request: Request) {
+    if (workspaceSiteScope.getStore() || !readCookie(request, PREVIEW_LINK_COOKIE)) return undefined
+    const link = await linkedPreview(request)
+    return link?.workspace ? undefined : link
+  }
+
+  /** Whether a request is made in Main's preview: an editor's, or a used preview link's, site-wide. */
+  const previewsMain = async (request: Request): Promise<boolean> =>
+    Boolean(
+      (readCookie(request, PREVIEW_COOKIE) && (await editorOf(request))) ||
+        (await mainPreviewLink(request)),
+    )
+
+  async function readLinkedPreview(request: Request) {
     const value = readCookie(request, PREVIEW_LINK_COOKIE)
     const claims = value ? readPreviewCookie(previewSecret, value) : undefined
     if (!claims) return undefined
@@ -4614,7 +4644,10 @@ export async function createServer(
   interface ChainRun {
     original: URL
     budget: MiddlewareBudget
+    /** An editor's preview, in the back office's frame. */
     preview: boolean
+    /** Main's preview through a used link: a preview to the site's code, a visitor otherwise. */
+    linked: boolean
     /** Something read in the chain depends on who is asking. */
     personal: boolean
     /** The route stage has run; a rewrite it made is not routed through it again. */
@@ -4638,9 +4671,7 @@ export async function createServer(
     const workspace = key
       ? ((await new WorkspaceRepository(db).byKey(key))?.name ?? key)
       : undefined
-    const preview =
-      Boolean(site?.drafts) ||
-      Boolean(readCookie(request, PREVIEW_COOKIE) && (await editorOf(request)))
+    const preview = Boolean(site?.drafts) || (await previewsMain(request))
     return { preview, workspace, ...(key ? { workspaceKey: key } : {}) }
   }
 
@@ -4689,6 +4720,7 @@ export async function createServer(
           config.middlewareTimeoutMs > 0 ? config.middlewareTimeoutMs : Number.POSITIVE_INFINITY,
       },
       preview: Boolean(readCookie(request, PREVIEW_COOKIE) && (await editorOf(request))),
+      linked: Boolean(await mainPreviewLink(request)),
       personal: false,
       routed: false,
       place: await requestPlace(request),
@@ -4924,7 +4956,7 @@ export async function createServer(
           async () =>
             (run.preview ? await members.visiting() : await members.session(request))?.member,
         )(),
-      preview: run.preview,
+      preview: run.preview || run.linked,
       signal: request.signal,
       ...extra,
     }
@@ -7901,7 +7933,7 @@ export async function createServer(
     if (!draft) return undefined
     // The visitor: signed out, or a stand-in member of groups the editor chose (story 443), or
     // whoever the visit is signed in as from its scratch store (story 733).
-    const visiting = link ? undefined : await members.visiting()
+    const visiting = link?.workspace ? undefined : await members.visiting()
     const member = visiting?.member ?? (link ? undefined : await previewMember(request, principal))
     return renderer.renderModel(draft.content, draft.culture, {
       ...(await pageRequest(request)),
@@ -8203,7 +8235,7 @@ export async function createServer(
       signDeferred,
       search: siteSearchFor(db, cache, member, searchCounter),
       site: siteServicesFor(member),
-      actions: { place: actionPlaceField(false) },
+      actions: { place: actionPlaceField(await previewsMain(request)) },
       ...(await pageRequest(request)),
     })
     if (result.status !== 'ok') return new Response(null, { status: 404, headers: unkept })
@@ -8358,9 +8390,7 @@ export async function createServer(
   ): Promise<RenderResult | undefined> {
     if (!carriesVisit(request)) return undefined
     const site = workspaceSiteScope.getStore()
-    const preview = site
-      ? Boolean(site.drafts)
-      : Boolean(readCookie(request, PREVIEW_COOKIE) && (await editorOf(request)))
+    const preview = site ? Boolean(site.drafts) : await previewsMain(request)
     if (!site?.workspace && !preview) return undefined
     const place = await scratch.visitOf(request, site?.workspace?.key ?? '')
     if (!place) return undefined
@@ -8592,7 +8622,11 @@ export async function createServer(
     // visitor sees as the login page, at the same address.
     // Whether the page itself read anything personal, the member included, it
     // says in its result (story 206).
-    let personal = Boolean(scratched || preview || submission || cookie || actionCookie)
+    // Nor is one read in Main's preview beside its drafts: its forms say so (story 738).
+    const previewing = !scratched && !preview && (await previewsMain(request))
+    let personal = Boolean(
+      scratched || preview || previewing || submission || cookie || actionCookie,
+    )
     const rendering = performance.now()
     const requestSpan = activeSpan()
     const result =
@@ -8603,7 +8637,7 @@ export async function createServer(
           member,
           antiforgery: session?.antiforgery,
           submission,
-          actions: { flash: actionFlash, place: actionPlaceField(false) },
+          actions: { flash: actionFlash, place: actionPlaceField(previewing) },
           access: async (content) => {
             if ((await members.decide(content, undefined)).status !== 'allowed') personal = true
             return members.decide(content, member)
@@ -8611,8 +8645,10 @@ export async function createServer(
           search: siteSearchFor(db, cache, member, searchCounter),
           site: siteServicesFor(member),
           signDeferred,
-          // Story 602: counted on the site itself, never on a workspace's.
-          ...(servingWorkspace() ? {} : { analytics: (root: string) => analytics.scriptFor(root) }),
+          // Story 602: counted on the site itself, never on a workspace's or in a preview.
+          ...(servingWorkspace() || previewing
+            ? {}
+            : { analytics: (root: string) => analytics.scriptFor(root) }),
           ...(await pageRequest(request)),
         })
         if ('content' in rendered) {

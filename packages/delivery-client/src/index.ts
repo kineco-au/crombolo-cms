@@ -892,6 +892,15 @@ export function createDeliveryClient<Schema extends DeliverySchema = DeliverySch
   const base = `${options.baseUrl.replace(/\/+$/, '')}${options.apiPath ?? DELIVERY_API_PATH}`
   const send = options.fetch ?? ((input, init) => fetch(input, init))
 
+  /** Says a request reads drafts, where the app is previewing, and whether it is. */
+  async function previewing(headers: Record<string, string>): Promise<boolean> {
+    const preview = await options.preview?.()
+    if (!preview) return false
+    headers.preview = 'true'
+    if (typeof preview === 'object' && preview.token) headers['preview-token'] = preview.token
+    return true
+  }
+
   async function get(
     path: string,
     params: Array<[string, string]>,
@@ -908,11 +917,7 @@ export function createDeliveryClient<Schema extends DeliverySchema = DeliverySch
     if (startItem) headers['start-item'] = startItem
     const token = await options.memberToken?.()
     if (token) headers.authorization = `Bearer ${token}`
-    const preview = await options.preview?.()
-    if (preview) {
-      headers.preview = 'true'
-      if (typeof preview === 'object' && preview.token) headers['preview-token'] = preview.token
-    }
+    const preview = await previewing(headers)
     // A member's or a preview's answer is theirs alone, so it is never kept.
     const keeps = options.conditional && !token && !preview ? options.conditional : undefined
     const kept = keeps?.get(url)
@@ -958,6 +963,7 @@ export function createDeliveryClient<Schema extends DeliverySchema = DeliverySch
     if (options.apiKey) headers['api-key'] = options.apiKey
     const culture = request.culture ?? options.culture
     if (culture) headers['accept-language'] = culture
+    await previewing(headers)
     const url = `${base}/commerce/cart/${action}`
     const response = await send(url, {
       method: 'POST',
