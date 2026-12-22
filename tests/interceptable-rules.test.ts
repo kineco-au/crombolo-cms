@@ -21,6 +21,7 @@ import {
   interceptRuleOf,
   loadActions,
 } from '@crombolo/render'
+import { loadConfig, siteStatus } from '@crombolo/server'
 import { actionGenerations } from '../packages/server/src/actions.ts'
 import { checkComponents } from '../packages/server/src/components.ts'
 import {
@@ -381,5 +382,33 @@ describe('the checks ask each rule as the live site would (story 727)', () => {
       'rules.wrapped',
     ])
     expect(report.problems).toEqual([])
+  })
+
+  test('crombolo status names each action whose rule would, and says nothing of the default', async () => {
+    const root = componentsSite()
+    const config = loadConfig({
+      siteDir: root,
+      componentsDir: join(root, 'components'),
+      schemaDir: join(root, 'schema'),
+      sqliteFile: join(root, 'not-made.sqlite'),
+    })
+    const status = await siteStatus(config)
+    expect(status.interceptOnLive).toEqual({
+      config: false,
+      actions: ['rules.broken', 'rules.mistaken'],
+    })
+    expect(status.warnings).toContain(
+      'The action rules.mistaken would be intercepted on the live site by its interceptIn.',
+    )
+    const empty = tempDir('status-empty')
+    const none = await siteStatus(
+      loadConfig({
+        siteDir: empty,
+        componentsDir: join(empty, 'components'),
+        schemaDir: join(empty, 'schema'),
+        sqliteFile: join(empty, 'not-made.sqlite'),
+      }),
+    )
+    expect(none.interceptOnLive).toEqual({ config: false, actions: [] })
   })
 })

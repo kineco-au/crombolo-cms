@@ -40,18 +40,82 @@ Taken 2026-12-22, each asked on its own:
 
 - [ ] `interceptIn` is taken on one operation, on `interceptable(action, { interceptIn })` and as
       `actions: { interceptIn }` in the site's config. The nearest wins.
-- [ ] The default never intercepts on the live site. A developer's rule is asked everywhere.
-- [ ] An operation intercepted on the live site writes a warning to the log each time: the action
+- [x] The default never intercepts on the live site. A developer's rule is asked everywhere.
+- [x] An operation intercepted on the live site writes a warning to the log each time: the action
       and what it `does`, never what it `shows`. The visitor is answered as if it had been
       performed, and nothing is listed to them.
-- [ ] At a start, at each new generation of the views and in `crombolo components check`, the
+- [x] At a start, at each new generation of the views and in `crombolo components check`, the
       config's rule and each action's are asked what they would answer on the live site, and one
       that would intercept is a warning naming the action.
-- [ ] A rule given to a single operation is caught by the log's warning when it first intercepts.
-- [ ] A rule is handed `preview`, `workspace`, `workspaceKey` and `workflows`, per decision 1, and
+- [x] A rule given to a single operation is caught by the log's warning when it first intercepts.
+- [x] A rule is handed `preview`, `workspace`, `workspaceKey` and `workflows`, per decision 1, and
       the check at a start asks it with none of the last three, as the live site would.
-- [ ] `crombolo status` names each action whose rule would intercept on the live site, with
+- [x] `crombolo status` names each action whose rule would intercept on the live site, with
       `-o json`. `/health` says nothing of it.
 - [ ] Tests on SQLite and Postgres of each place a rule is given, of the order they win in, and of
       both warnings.
-- [ ] `docs/rendering.md`, `docs/writing-components.md`, `docs/operations.md` and the release notes.
+- [x] `docs/rendering.md`, `docs/writing-components.md`, `docs/operations.md` and the release notes.
+
+## Implementation
+
+**Blocked on one point (2026-12-22):** `actions` in `crombolo.config.ts` is where sites listed
+their server actions before 1.0, and `refuseActionsBefore` (`actions-before.ts`, story 646)
+refuses to start any site whose config has `actions` at all; `crombolo upgrade check --fix`
+takes the key out of the config (`upgrade-actions.ts`). So `actions: { interceptIn }`, as
+decided, stops the server starting. The code reads `config.actions?.interceptIn` everywhere
+it should; what is left is the maintainer's choice between telling the old shape apart (the
+old one listed modules, never a function named `interceptIn`), changing the upgrade's check
+and its `--fix` to match, or another key. Criterion 1 stays unticked until then.
+
+- **The rule** (`packages/render/src/interceptable.ts`): `InterceptRule`,
+  `InterceptRulePlace` (`preview`; `workspace`, `workspaceKey`, `workflows`, all absent in
+  Main) and `defaultInterceptIn`. `interceptable(does, run, { interceptIn })` and
+  `interceptable(action, { interceptIn })`; a wrapped action keeps its rule
+  (`interceptRuleOf`) and runs with it in an `AsyncLocalStorage` of its own, so an operation it
+  wraps with no rule takes it; wrapping a wrapped action again with a rule wraps the original.
+  The nearest wins: the operation's, the action's, the scope's `siteRule` (the config's), the
+  default. `askInterceptRule` asks one: a throw, a non-boolean or a promise intercepts and says
+  what went wrong (`ruleFailed`). The workspace's key and workflows are read from the scope's
+  `facts()` only when a rule is asked, once a scope. An action its rule intercepts runs in the
+  scratch scope marked `ruled`, which `inScratch()` honours on the live site too; a process's
+  call marked `true` only off it, as before.
+- **The live site:** `recordIntercepted` and the operation never add to a live place's list,
+  so no card, cookie or `intercepted` is answered; the scope's `record` is still told, and
+  `interceptIn` (`packages/server/src/intercepted.ts`) logs it as a warning there.
+- **The node** (`intercepted.ts`): `siteInterception(rule)` holds the config's rule and the
+  facts, read by `readFacts` in `server.ts` once the workspaces are built: the workspace by key
+  (`InterceptPlace.workspaceKey`, new, set by `requestPlace`, an action's post, a workspace's
+  render) or, for a job, which stores only the name, by name; the workflows are the aliases in
+  `workspacesApi.requests.coverage`. `interceptIn` takes it, from the routes' pipeline
+  (`routes.ts`, `interception`), middleware and page renders (`server.ts`) and the job runner
+  (`owner-jobs.ts`, from `core.ts`).
+- **A workspace's own process** holds no config: `ChildInit.siteRule` says whether the site has a
+  rule, and `askedInterceptionScope` asks the node for the config's answer, the facts and to log a
+  failure over the `site()` call channel, on the path `crombolo:interception`
+  (`processInterceptionScope`, `answerService` in `workspace-services.ts`, answered by
+  `answerInterceptionAsk` in the request's own scope).
+- **The checks:** `liveInterceptions(siteRule, actions)` asks the config's rule and each wrapped
+  action's (its own, else the config's) with `LIVE_RULE_PLACE`. `actionGenerations` warns of each
+  at every generation, the first at a start (`crombolo.render`); `checkComponents` answers
+  `interceptOnLive`, which `crombolo components check` prints and returns; `siteStatus` loads the
+  actions and adds `interceptOnLive: { config, actions }` and the warnings. `/health` unchanged.
+- **Words a person sees** (logs and CLI):
+  - `Intercepted "<does>" on the live site, from <from>: a rule for where to intercept answered true there` (warning, `crombolo.intercepted`)
+  - `interceptIn <given to "<does>" | given to its action | in crombolo.config.ts> <threw: … | answered …, not true or false | is not a function>; intercepted in <place> to be safe, from <from>` (warning)
+  - `actions.interceptIn in crombolo.config.ts would intercept on the live site[ (it …)]: what it covers would not be performed there.`
+  - `The action <id> would be intercepted on the live site by its interceptIn[ (it …)].`
+  - `The action <id> would be intercepted on the live site by actions.interceptIn in crombolo.config.ts.`
+- **Deviations.** A job keeps the post's place, not an action's rule (a function cannot be
+  stored): what it wraps is asked by its own rule, the config's or the default. An action its
+  rule intercepts on the live site keeps its writes in the scratch store under Main's (`''`),
+  with a visit cookie, as Main's preview does.
+- **Tests.** `tests/interceptable-rules.test.ts` (unit): the default; the config's, an action's
+  and an operation's rule and their order; what a rule is told in a workspace and in Main; facts
+  read once and only when asked; a throwing, non-boolean and async rule; the live site's warning
+  and empty list; a process's questions answered from the node's scope; `liveInterceptions`,
+  each generation's warnings, `checkComponents`, and `siteStatus` naming each action whose rule
+  would intercept (`interceptOnLive`). `tests/interceptable-action.test.ts`: its
+  type check's `@ts-expect-error` moved to the argument now refused. The real-process test of
+  the config's rule (UAT in Main's action and its own process, the key and covering workflows,
+  the live site's warnings, the start and `siteStatus`) is written but cannot run until the
+  config key is settled: the server refuses to start.
