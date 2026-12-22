@@ -463,6 +463,11 @@ point at `docs/stories/`.
   entries of deleted forms, or deletes entries by a sensitive field. Audit entries already written
   keep the file names they have.
 
+- **A page is found by its name in the default language, then in any other.** A page saved in the back
+  office in several languages could be known by whichever it sent first, so `crombolo content update
+  /Home` and `crombolo translation status /Home` answered that there was only "Startseite". Pages saved
+  before are found too, with nothing to do.
+
 ### Migrations
 
 - 152 `RemoveRequestsForOnePage` (story 692): every page's own request is deleted, with its

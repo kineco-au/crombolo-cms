@@ -16,6 +16,7 @@ import {
 } from '@crombolo/data'
 import { canConnect, dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { DA, EN, languageSite } from './support/language-site.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const DOCUMENTS = [ObjectTypes.Document]
@@ -169,5 +170,63 @@ describe(`naming a node (${dialectUnderTest})`, () => {
     // 'Gone' is in the bin, so the branch it was in reports no descendants.
     const retired = (await nodes.byKey(keys.get('Retired') as string)) as NodeRow
     expect(await nodes.descendants(retired, DOCUMENTS)).toEqual([])
+  })
+})
+
+describe(`naming a page in several languages (${dialectUnderTest})`, () => {
+  let s: Awaited<ReturnType<typeof languageSite>>
+  const at = async (ref: string, workspace?: number) => {
+    const resolved = await resolveNodeRef(s.db, DOCUMENTS, ref, workspace)
+    return resolved.ok ? resolved.node.key : describeRefFailure(ref, resolved)
+  }
+  const treeName = async (key: string) => (await s.repo().nodes.byKey(key))?.text
+
+  beforeAll(async () => {
+    s = await languageSite({ varies: true, workspaces: true })
+  })
+  afterAll(async () => s?.close())
+
+  test('its name is the default language’s, whichever the back office sends first', async () => {
+    const home = await s.create({ [DA]: 'Hjem', [EN]: 'Home' }, { [EN]: 'Welcome' })
+    expect(await treeName(home)).toBe('Home')
+    await s.save(home, { [DA]: 'Forside', [EN]: 'Start' }, { [EN]: 'Welcome' })
+    expect(await treeName(home)).toBe('Start')
+    await s.save(home, { [DA]: 'Velkommen' }, { [DA]: 'Velkommen' })
+    expect(await treeName(home)).toBe('Start')
+    expect(await at('/Start')).toBe(home)
+    expect(await at('/velkommen')).toBe(home)
+  })
+
+  test('a page saved before by another language’s name is found by either, and listed by the default', async () => {
+    const news = await s.create({ [EN]: 'News', [DA]: 'Nyheder' }, { [EN]: 'News' })
+    const item = await s.create({ [EN]: 'Opening', [DA]: 'Åbning' }, { [EN]: 'Opening' }, news)
+    await s.db.q
+      .updateTable('node')
+      .set({ text: 'Nyheder' })
+      .where('unique_id', '=', news)
+      .execute()
+    expect(await at('/News')).toBe(news)
+    expect(await at('/Nyheder/Opening')).toBe(item)
+    expect(await at('/News/Åbning')).toBe(item)
+    expect(await at('/Weather')).toContain('"News"')
+    expect(await at('/Weather')).not.toContain('"Nyheder"')
+  })
+
+  test('the default language’s name comes before another page’s in another language', async () => {
+    const gift = await s.create({ [EN]: 'Gift', [DA]: 'Gave' }, { [EN]: 'Gift' })
+    const married = await s.create({ [EN]: 'Married', [DA]: 'Gift' }, { [EN]: 'Married' })
+    expect(await at('/Gift')).toBe(gift)
+    expect(await at('/Married')).toBe(married)
+    const danish = await s.create({ [DA]: 'Kun dansk' }, { [DA]: 'Dansk' })
+    expect(await at('/Kun dansk')).toBe(danish)
+  })
+
+  test('a page made in a workspace is found there by each of its names', async () => {
+    const spring = await s.workspace('Names')
+    const key = crypto.randomUUID()
+    await spring.docs.create(s.input(key, { [DA]: 'Forår', [EN]: 'Spring' }, { [EN]: 'Spring' }))
+    expect(await at('/Spring', spring.id)).toBe(key)
+    expect(await at('/Forår', spring.id)).toBe(key)
+    expect(await at('/Spring')).toContain('nothing named "Spring"')
   })
 })

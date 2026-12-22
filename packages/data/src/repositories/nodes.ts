@@ -5,7 +5,7 @@
  * is the same query with a different object type, so it lives here once.
  */
 import { normaliseUuid, ObjectTypes, type Page, SystemNodes } from '@crombolo/core'
-import type { ExpressionBuilder } from 'kysely'
+import type { Expression, ExpressionBuilder, SqlBool } from 'kysely'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { heldWritesOf } from '../held-writes.ts'
@@ -137,6 +137,11 @@ const ofTypes =
       eb.and([eb('node_object_type', 'in', own), eb('workspace_id', '=', workspaceId)]),
     ])
   }
+
+type NodeExpressions = ExpressionBuilder<CoreTables, 'node'>
+
+/** The kinds that may have a name in each language. */
+const NAMED_BY_LANGUAGE: readonly string[] = [ObjectTypes.Document, ObjectTypes.Element]
 
 export class NodeRepository {
   #db: Db
@@ -631,13 +636,68 @@ export class NodeRepository {
     return rows.map(mapNode)
   }
 
-  /** The children of a node with a given name, for resolving a content path a segment at a time. */
+  /** The children of a node with a given name in the tree. */
   async childrenNamed(
     parentId: number,
     objectTypes: readonly string[],
     name: string,
     /** With a workspace, its own are found too (story 627). */
     workspaceId?: number,
+  ): Promise<NodeRow[]> {
+    return this.#childrenWhere(parentId, objectTypes, workspaceId, (eb) =>
+      eb(eb.fn('lower', ['text']), '=', eb.fn('lower', [eb.val(name)])),
+    )
+  }
+
+  /**
+   * The children a path's segment names: those with that name in the default language, or in
+   * none, and where there are none, those with it in any other language.
+   */
+  async childrenCalled(
+    parentId: number,
+    objectTypes: readonly string[],
+    name: string,
+    workspaceId?: number,
+  ): Promise<NodeRow[]> {
+    if (!objectTypes.some((type) => NAMED_BY_LANGUAGE.includes(type)))
+      return this.childrenNamed(parentId, objectTypes, name, workspaceId)
+    const first = await this.#childrenWhere(parentId, objectTypes, workspaceId, (eb) =>
+      eb(eb.fn('lower', [this.#mainName(eb, workspaceId)]), '=', eb.fn('lower', [eb.val(name)])),
+    )
+    if (first.length > 0) return first
+    return this.#childrenWhere(parentId, objectTypes, workspaceId, (eb) =>
+      eb.or([
+        eb(eb.fn('lower', ['text']), '=', eb.fn('lower', [eb.val(name)])),
+        eb.exists(
+          eb
+            .selectFrom('document_culture_variation as dcv')
+            .select('dcv.node_id')
+            .whereRef('dcv.node_id', '=', 'node.id')
+            .where('dcv.available', '=', this.#db.dialect.boolValue(true) as boolean)
+            .where((w) => w(w.fn('lower', ['dcv.name']), '=', w.fn('lower', [w.val(name)]))),
+        ),
+        ...(workspaceId === undefined
+          ? []
+          : [
+              eb.exists(
+                eb
+                  .selectFrom('workspace_document_culture as wdc')
+                  .select('wdc.node_id')
+                  .whereRef('wdc.node_id', '=', 'node.id')
+                  .where('wdc.workspace_id', '=', workspaceId)
+                  .where('wdc.available', '=', this.#db.dialect.boolValue(true) as boolean)
+                  .where((w) => w(w.fn('lower', ['wdc.name']), '=', w.fn('lower', [w.val(name)]))),
+              ),
+            ]),
+      ]),
+    )
+  }
+
+  async #childrenWhere(
+    parentId: number,
+    objectTypes: readonly string[],
+    workspaceId: number | undefined,
+    which: (eb: NodeExpressions) => Expression<SqlBool>,
   ): Promise<NodeRow[]> {
     if (objectTypes.length === 0) return []
     const rows = await this.#db.q
@@ -646,11 +706,35 @@ export class NodeRepository {
       .where('parent_id', '=', parentId)
       .where(ofTypes(objectTypes, workspaceId))
       .where('trashed', '=', this.#db.dialect.boolValue(false))
-      .where((eb) => eb(eb.fn('lower', ['text']), '=', eb.fn('lower', [eb.val(name)])))
+      .where(which)
       .orderBy('sort_order')
       .orderBy('id')
       .execute()
     return rows.map(mapNode)
+  }
+
+  /** A node's name in the default language, a workspace's of it first, or else the tree's. */
+  #mainName(eb: NodeExpressions, workspaceId: number | undefined) {
+    const yes = this.#db.dialect.boolValue(true) as boolean
+    const main = eb
+      .selectFrom('document_culture_variation as own')
+      .innerJoin('language as l', 'l.id', 'own.language_id')
+      .select('own.name')
+      .whereRef('own.node_id', '=', 'node.id')
+      .where('own.available', '=', yes)
+      .where('l.is_default', '=', yes)
+      .limit(1)
+    if (workspaceId === undefined) return eb.fn.coalesce(main, 'node.text')
+    const held = eb
+      .selectFrom('workspace_document_culture as held')
+      .innerJoin('language as hl', 'hl.id', 'held.language_id')
+      .select('held.name')
+      .whereRef('held.node_id', '=', 'node.id')
+      .where('held.workspace_id', '=', workspaceId)
+      .where('held.available', '=', yes)
+      .where('hl.is_default', '=', yes)
+      .limit(1)
+    return eb.fn.coalesce(held, main, 'node.text')
   }
 
   /** The names under a node, so a failed path resolution can say what was there. */
@@ -662,14 +746,14 @@ export class NodeRepository {
     if (objectTypes.length === 0) return []
     const rows = await this.#db.q
       .selectFrom('node')
-      .select('text')
+      .select((eb) => this.#mainName(eb, workspaceId).as('name'))
       .where('parent_id', '=', parentId)
       .where(ofTypes(objectTypes, workspaceId))
       .where('trashed', '=', this.#db.dialect.boolValue(false))
       .orderBy('sort_order')
       .orderBy('id')
       .execute()
-    return rows.flatMap((row) => (row.text ? [String(row.text)] : []))
+    return rows.flatMap((row) => (row.name ? [String(row.name)] : []))
   }
 
   async hasChildren(id: number, objectType: string): Promise<boolean> {

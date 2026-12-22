@@ -3274,7 +3274,7 @@ export class DocumentRepository {
         const variants = input.keepNames
           ? input.variants
           : await repo.#namedAt(normaliseUuid(input.key), parentId, input.variants)
-        const name = variants[0]?.name ?? ''
+        const name = (await repo.#treeName(variants)) ?? ''
         const node = await repo.nodes.create({
           key: input.key,
           parentId,
@@ -3720,7 +3720,7 @@ export class DocumentRepository {
       const variants = input.keepNames
         ? input.variants
         : await repo.#renamedTo(node, input.variants)
-      const name = variants[0]?.name ?? node.text ?? ''
+      const name = (await repo.#treeName(variants, node)) ?? node.text ?? ''
       if (repo.#workspace !== undefined) {
         // Main's node, its tree name and its files are untouched until a merge.
         await repo.#touch(node)
@@ -5941,6 +5941,19 @@ export class DocumentRepository {
     return node && this.sees(node) ? this.#namesNow(node) : []
   }
 
+  /** The name a page has in the tree: in the default language where it has one, whatever order they came in. */
+  async #treeName(variants: readonly Named[], node?: NodeRow): Promise<string | undefined> {
+    const plain = variants.find((v) => !v.culture)
+    if (plain || variants.length === 0) return plain?.name
+    const main = (await this.#languages()).find((l) => l.isDefault)?.isoCode
+    if (!main) return variants[0]?.name
+    return (
+      nameIn(variants, main) ??
+      (node && nameIn(await this.#namesNow(node), main)) ??
+      variants[0]?.name
+    )
+  }
+
   async #namesNow(node: NodeRow): Promise<Named[]> {
     if (this.kind !== 'document') return []
     const touched = await this.#workspaceDocument(node.id)
@@ -6078,7 +6091,7 @@ export class DocumentRepository {
         const node = await repo.nodes.byKey(key)
         if (!node || !repo.sees(node)) return
         const live = options.publishName === false ? undefined : await repo.#liveAsItStands(node)
-        const text = names[0]?.name ?? ''
+        const text = (await repo.#treeName(names, node)) ?? ''
         if (repo.#workspace !== undefined) {
           await repo.#touch(node)
           const eventId = await repo.#insertWorkspaceEvent(node.id, 'save', text, options.userId)

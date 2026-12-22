@@ -12,7 +12,8 @@
  * - a uuid-shaped argument is always a uuid, never a path, so a path can never
  *   be mistaken for a key or the other way round;
  * - a path matches case-insensitively by node name, from the content root, with
- *   a leading slash optional;
+ *   a leading slash optional: by its name in the default language first, then by
+ *   its name in any other;
  * - a path matching nothing, or more than one node, is an error that names the
  *   candidates. Guessing here would place content somewhere nobody chose.
  */
@@ -69,7 +70,7 @@ export async function resolveNodeRef(
   let parentId: number = SystemNodes.Root
   let resolved: NodeRow | undefined
   for (const segment of segments) {
-    const matches = await nodes.childrenNamed(parentId, objectTypes, segment, workspace)
+    const matches = await nodes.childrenCalled(parentId, objectTypes, segment, workspace)
     if (matches.length === 0)
       return {
         ok: false,

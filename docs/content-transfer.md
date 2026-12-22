@@ -325,7 +325,9 @@ destination must satisfy is checked element by element instead.
 ## Naming a node
 
 `site export --subtree` and `site apply --under` both take **either** a uuid
-or a path by name, through one resolver, so the two cannot drift.
+or a path by name, through one resolver, so the two cannot drift. A page in several
+languages is found by its name in the default one, or, where no page there has that
+name, by its name in any other.
 
 ```
 crombolo site export --subtree /Campaigns/Autumn 2026 --out bundles/campaign-x
