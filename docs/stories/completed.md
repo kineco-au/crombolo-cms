@@ -651,6 +651,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `739` | Two pages of one name beside each other leave a site holding a change it can't pass on | must | M | done | |
 | `734` | A workspace's page lists the temporary records a tester's visit made | should | M | done | 726 |
 | `738` | Off the live site, a checkout makes a temporary order in place of the shop's | must | M | done | 726, 734 |
+| `755` | Islands work on a workspace's site once it changes a component | must | L | done | — |
 | `729` | A pushed workspace keeps its name and can land open to work in | should | M | done | 457, 658 |
 | `731` | A copy of a site holds the changes its source holds | should | M | done | 383 |
 
