@@ -13,6 +13,7 @@ import {
   BUNDLE_SECTIONS,
   type BundleFile,
   type BundleNode,
+  CHANGES_MANIFEST,
   type ContentSet,
   loadBundle,
   MANIFEST_FILE,
@@ -85,9 +86,10 @@ function onDisk(
   content: ContentSet,
   blobs?: Map<string, Uint8Array>,
   sections?: BundleFile[],
+  heldChanges?: string[],
 ): string {
   const dir = mkdtempSync(join('output', 'bundle-'))
-  for (const file of writeBundle(content, blobs, sections)) {
+  for (const file of writeBundle(content, blobs, sections, heldChanges ? { heldChanges } : {})) {
     const target = join(dir, file.path)
     mkdirSync(join(target, '..'), { recursive: true })
     writeFileSync(target, file.bytes ?? (file.text as string))
@@ -545,5 +547,66 @@ describe('story 490: a media file belongs to an item the bundle carries', () => 
     const sealed = { ...listing(KEY_A, upload('/media/other/file.jpg')), sealed: true }
     expect(mediaOwnershipProblems(sealed)).toEqual([])
     expect(mediaOwnershipProblems({ ...listing(KEY_B, []), sealed: true })).toHaveLength(1)
+  })
+})
+
+describe('the changes a whole site held (story 731)', () => {
+  const HELD = [KEY_B, KEY_A]
+
+  test('changes.json lists them sorted, bundle.json names it, and a reader takes them', () => {
+    const dir = onDisk(set([node()]), undefined, undefined, HELD)
+    expect(JSON.parse(readFileSync(join(dir, CHANGES_MANIFEST), 'utf8'))).toEqual({
+      held: [KEY_B, KEY_A].sort(),
+    })
+    expect(JSON.parse(readFileSync(join(dir, MANIFEST_FILE), 'utf8')).changesManifest).toBe(
+      CHANGES_MANIFEST,
+    )
+    const loaded = loadBundle(dir)
+    expect(loaded.problems).toEqual([])
+    expect(loaded.set?.manifest.heldChanges).toEqual([KEY_B, KEY_A].sort())
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('a file without them, as an earlier release wrote, says nothing of them', () => {
+    const dir = onDisk(set([node()]))
+    const loaded = loadBundle(dir)
+    expect(loaded.problems).toEqual([])
+    expect(loaded.set?.manifest.heldChanges).toBeUndefined()
+    expect(loaded.set?.manifest.changesManifest).toBeUndefined()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('the list is inside the hash, and one bundle.json does not name is refused', () => {
+    const dir = onDisk(set([node()]), undefined, undefined, HELD)
+    writeFileSync(join(dir, CHANGES_MANIFEST), JSON.stringify({ held: [KEY_A] }))
+    expect(
+      loadBundle(dir)
+        .problems.map((p) => p.message)
+        .join('\n'),
+    ).toContain('integrity')
+    rmSync(dir, { recursive: true, force: true })
+
+    const plain = onDisk(set([node()]))
+    writeFileSync(join(plain, CHANGES_MANIFEST), JSON.stringify({ held: [KEY_A] }))
+    expect(loadBundle(plain).problems).toContainEqual({
+      file: CHANGES_MANIFEST,
+      message: 'bundle.json does not declare this file',
+    })
+    rmSync(plain, { recursive: true, force: true })
+  })
+
+  test('a declared list that is missing or holds no keys is refused by name', () => {
+    const dir = onDisk(set([node()]), undefined, undefined, HELD)
+    writeFileSync(join(dir, CHANGES_MANIFEST), JSON.stringify({ held: [1] }))
+    expect(loadBundle(dir).problems).toContainEqual({
+      file: CHANGES_MANIFEST,
+      message: 'has no list of change keys',
+    })
+    rmSync(join(dir, CHANGES_MANIFEST))
+    expect(loadBundle(dir).problems).toContainEqual({
+      file: CHANGES_MANIFEST,
+      message: 'bundle.json declares it, and it is missing',
+    })
+    rmSync(dir, { recursive: true, force: true })
   })
 })

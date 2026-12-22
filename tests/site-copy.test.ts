@@ -10,7 +10,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { currentSchemaState, DocumentRepository } from '@crombolo/data'
+import { ChangeRepository, currentSchemaState, DocumentRepository } from '@crombolo/data'
 import {
   bootstrapDatabase,
   type CromboloConfig,
@@ -406,6 +406,26 @@ describe('copying', () => {
     expect(back.runId).toBeTruthy()
     // One taken before the pull into it, one before this copy back.
     expect(readdirSync(join(one.dir, 'backups'))).toHaveLength(2)
+  }, 120_000)
+
+  test('story 731: a folder pulled from a hosted site holds its changes, sealed or anonymised', async () => {
+    const w = world()
+    const { side: live, h } = await w.hostedAt('https://live.test', 'production', { home: true })
+    const source = await new ChangeRepository(h.server.db).heldKeys()
+    expect(source.length).toBeGreaterThan(0)
+    for (const anonymised of [false, true]) {
+      const into = w.folder(anonymised ? 'anonymised' : 'sealed')
+      const said = io()
+      const copied = await copySite(said, live, into, { yes: true, anonymised }, w.deps)
+      expect(copied).toMatchObject({ anonymised, changes: source.length })
+      expect(said.lines.join('\n')).toContain(`changes  holds the ${source.length} change(s)`)
+      const { db } = await bootstrapDatabase(w.configs.get(into.dir) as CromboloConfig)
+      try {
+        expect(await new ChangeRepository(db).held(source)).toEqual(new Set(source))
+      } finally {
+        await db.close()
+      }
+    }
   }, 120_000)
 
   test('a folder to a hosted site, and hosted to hosted, under the receiving side’s protection', async () => {

@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AuditLog, connect, type Db, WorkspaceRepository } from '@crombolo/data'
+import { extractTarball } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -272,6 +273,49 @@ describe('covered pages at the command line (story 669)', () => {
     )
     const entry = entries.items.find((e) => e.action === 'Workflows skipped')
     expect(entry?.detail).toContain('"Home" (Sign-off)')
+
+    // Story 731: a file whose site held a change it took from elsewhere, staged, holds it at
+    // its merge: its staged change includes it.
+    const elsewhere = crypto.randomUUID()
+    await database((db) =>
+      db.q
+        .insertInto('applied_change')
+        .values({
+          change_key: elsewhere,
+          run_id: skipped.runId as string,
+          name: null,
+          applied_at: new Date().toISOString(),
+        })
+        .execute(),
+    )
+    ok('site', 'export', '--out', 'held.tgz')
+    const unpacked = join(site, 'held-unpacked')
+    await extractTarball(join(site, 'held.tgz'), unpacked)
+    const listed = (
+      JSON.parse(readFileSync(join(unpacked, 'changes.json'), 'utf8')) as { held: string[] }
+    ).held
+    expect(listed).toContain(elsewhere)
+    await database((db) =>
+      db.q.deleteFrom('applied_change').where('change_key', '=', elsewhere).execute(),
+    )
+    // Home moves on here, so the file brings a covered change.
+    const home = join(site, 'content/pages/home.ts')
+    const was = readFileSync(home, 'utf8')
+    writeFileSync(home, was.replace("'Welcome'", "'Moved on'"))
+    ok(...apply, '--skip-workflows')
+    writeFileSync(home, was)
+    expect(title('/Home')).toBe('Moved on')
+    const held = json<{ workspace: { key: string } | null }>(
+      'site',
+      'import',
+      'held.tgz',
+      '--replace',
+      '--editable',
+    )
+    const heldStaged = await database(async (db) =>
+      new WorkspaceRepository(db).byKey(held.workspace?.key as string),
+    )
+    expect(heldStaged?.stagedChanges?.[0]?.includes).toEqual(listed)
   }, 240_000)
 
   test('under Main merge-only, --merge merges an import nothing covers at once; without it, it is left (story 700)', () => {
