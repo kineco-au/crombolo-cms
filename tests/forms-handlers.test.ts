@@ -1031,6 +1031,45 @@ export default function AsksForPage() {
     expect(opted.attachments?.map((file) => file.filename)).toEqual(['scan.pdf'])
   })
 
+  test('an answer to a field the form no longer has is left out unless opted in (story 758)', async () => {
+    const form: SchemaForm = {
+      alias: 'f',
+      name: 'Claims',
+      storeEntries: true,
+      requiresApproval: true,
+      honeypot: true,
+      handlers: [],
+      pages: [{ groups: [{ columns: 1, fields: [] }] }],
+    }
+    const context = {
+      form,
+      values: [{ fieldAlias: 'policy', values: ['P-9'] }],
+      entryId: null,
+    }
+    const send = async (settings: Record<string, unknown>) => {
+      const email = recordingEmail()
+      const result = await runHandler(
+        {
+          type: 'sendEmail',
+          name: 'w',
+          on: 'approve',
+          settings: { to: 'a@b.com', subject: 'Claim {policy}', ...settings },
+        },
+        context,
+        { db: undefined as never, email },
+      )
+      expect(result).toEqual({ ok: true })
+      return email.sent[0] as EmailMessage
+    }
+    const without = await send({})
+    expect(without.subject).toBe('Claim')
+    expect(without.text).toContain('policy: (sensitive, not included)')
+    expect(without.text).not.toContain('P-9')
+    const opted = await send({ 'include-sensitive': true })
+    expect(opted.subject).toBe('Claim P-9')
+    expect(opted.text).toContain('policy: P-9')
+  })
+
   test('a template that throws is retried with a readable reason, then failed', async () => {
     const { post, h, runs, email } = await mailingSite("template: 'emails/broken',")
     await post(answers)

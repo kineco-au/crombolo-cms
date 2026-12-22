@@ -37,6 +37,7 @@ import {
   loadFormCode,
 } from './form-site-code.ts'
 import type { FormHandlerTypeDefinition } from './form-types.ts'
+import { openFields } from './forms.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import {
@@ -168,15 +169,19 @@ export function plainSummary(
 }
 
 /**
- * The sensitive fields a handler leaves out, lower-cased: all of them unless it
- * sets `include-sensitive = true`.
+ * The fields a handler leaves out, lower-cased, unless it sets `include-sensitive = true`: the
+ * sensitive ones, and any answered that the form no longer has, which may have been.
  */
-export function leftOutFields(form: SchemaForm, handler: SchemaFormHandler): Set<string> {
+export function leftOutFields(
+  { form, values }: Pick<HandlerContext, 'form' | 'values'>,
+  handler: SchemaFormHandler,
+): Set<string> {
   if (handler.settings['include-sensitive'] === true) return new Set()
+  const open = openFields(form)
   return new Set(
-    allFormFields(form)
-      .filter((field) => field.sensitive)
-      .map((field) => field.alias.toLowerCase()),
+    [...allFormFields(form).map((field) => field.alias), ...values.map((v) => v.fieldAlias)]
+      .map((alias) => alias.toLowerCase())
+      .filter((alias) => !open.has(alias)),
   )
 }
 
@@ -249,7 +254,7 @@ async function sendEmail(
   const settings = handler.settings
   // Sensitive answers stay out of every part of the e-mail unless the handler
   // asks for them: an inbox is not covered by the sensitive-data permission.
-  const leftOut = leftOutFields(context.form, handler)
+  const leftOut = leftOutFields(context, handler)
   const values = withoutLeftOut(context.values, leftOut)
   const to =
     context.recipients && context.recipients.length > 0
