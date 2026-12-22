@@ -7,6 +7,7 @@ import type { walkthroughPage } from './walkthroughPage.type.ts'
 export default async function WalkthroughPage(props: PageProps<typeof walkthroughPage>) {
   const { model, nav, dictionary } = props
   const start = (await model.value('start')) as PublishedContent | undefined
+  const pair = (await model.value('pair')) as PublishedContent | undefined
   const features = ((await model.value('features')) ?? []) as PublishedContent[]
   const list = nav.parent(model)
   const steps = model.text('walkthrough')
@@ -23,9 +24,34 @@ export default async function WalkthroughPage(props: PageProps<typeof walkthroug
             </a>
           </p>
         ) : null}
+        {pair ? (
+          <p class="mb-8">
+            {dictionary(
+              String(model.value('way')) === 'back-office'
+                ? 'walkthrough.toCommandLine'
+                : 'walkthrough.toBackOffice',
+            )}{' '}
+            <a class="font-semibold text-green hover:text-terracotta" href={pair.url}>
+              {pair.text('title') || pair.name}
+            </a>
+          </p>
+        ) : null}
         {/* The steps show one at a time once the view mounts, and the whole page until then. */}
         {steps ? (
-          <WalkthroughView walk={JSON.parse(steps) as Walkthrough} load="load">
+          <WalkthroughView
+            walk={JSON.parse(steps) as Walkthrough}
+            words={{
+              terminal: dictionary('walkthrough.terminal'),
+              copy: dictionary('walkthrough.copy'),
+              copied: dictionary('walkthrough.copied'),
+              step: dictionary('walkthrough.step'),
+              steps: dictionary('steps.label'),
+              back: dictionary('feature.back'),
+              next: dictionary('feature.next'),
+              continue: dictionary('walkthrough.continue'),
+            }}
+            load="load"
+          >
             {body}
           </WalkthroughView>
         ) : (

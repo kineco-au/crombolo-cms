@@ -3,6 +3,7 @@ title: Make a page with Claude
 summary: Connect Claude Code to your site, and have it write and publish a page.
 order: 20
 start: your-first-site
+way: command-line
 ---
 
 Claude can work on your site as you: it reads and changes pages through the same commands you run, with your permissions, and asks before anything it can't undo.

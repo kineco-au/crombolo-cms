@@ -7,6 +7,7 @@ import {
   textstring,
 } from '@crombolo/crombolo/schema'
 import { featuresPicker } from '../data-types/featuresPicker.type.ts'
+import { walkthroughWay } from '../data-types/walkthroughWay.type.ts'
 
 export const walkthroughPage = pageType({
   name: 'Walkthrough',
@@ -36,6 +37,16 @@ export const walkthroughPage = pageType({
           type: contentPicker,
           name: 'Starts from',
           description: 'The walkthrough that sets up the site this one builds on',
+        },
+        way: {
+          type: walkthroughWay,
+          name: 'Way',
+          description: 'How it is done: by command, or in the back office',
+        },
+        pair: {
+          type: contentPicker,
+          name: 'The other way',
+          description: 'The walkthrough that reaches the same result the other way',
         },
         features: {
           type: featuresPicker,

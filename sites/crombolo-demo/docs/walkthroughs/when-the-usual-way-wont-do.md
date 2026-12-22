@@ -2,21 +2,38 @@
 title: When the usual way won't do
 summary: Publish without approval, import a site, hand work over, or turn approvals off.
 order: 8
-start: set-up-approvals
+start: send-for-approval
 feature: approval-workflows
+way: command-line
+pair: when-the-usual-way-wont-do-in-the-back-office
 ---
 
 Approvals hold for everyone. These are the ways past them, each recorded in the audit log.
 
 ## The ways past
 
-### Skip a workflow
-
-A workflow can let its publishers skip it. They see **Publish without approval** beside **Create workspace**.
-
 ### Publish without approval
 
-An administrator can always publish without approval, giving a reason. The approvers are told.
+An administrator can always merge a workspace that waits for approval, giving a reason. The approvers are told.
+
+```sh
+bunx crombolo workspace merge "Spring update" --without-approval --reason "The spring menu starts today" --yes
+```
+
+> You'll see `merged without the approval of "Sign off"`. The home page reads *Spring at the bakery*.
+
+### Skip a workflow
+
+Let the workflow's publishers skip it, then send a change past it.
+
+```sh
+bunx crombolo workflows update signOff --publishers-may-skip
+bunx crombolo workspace open "Opening hours"
+bunx crombolo content update /Home --workspace "Opening hours" --set title="Open from seven" --publish
+bunx crombolo workspace send "Opening hours" --without-approval signOff
+```
+
+> You'll see the workflow changed, then `Opening hours merged` and `Sign off skipped`.
 
 ### Import a site
 
@@ -30,7 +47,7 @@ bunx crombolo site apply site.tgz --skip-workflows
 
 ### Hand work over
 
-Taking someone's rights away asks who gets their workspaces. Choose a new owner and **Reassign workspaces**.
+Taking someone's rights away asks who gets their workspaces. Name a new owner as you take them.
 
 ```sh
 bunx crombolo users update ada@example.com --remove-group editors --new-owner jonas@example.com
@@ -40,10 +57,10 @@ bunx crombolo users update ada@example.com --remove-group editors --new-owner jo
 
 ### Turn a workflow off
 
-In **Settings**, **Workflows**, switch a workflow off. Each workspace waiting on it is **Accept**ed or **Reject**ed first. Turn them all off at the top; choose to **Keep it** or **Remove it** under **Workflow configuration**.
+Turn the workflow off. A workspace still waiting on it is named with `--accept` or `--reject` first.
 
 ```sh
-bunx crombolo workflows off signOff --accept "Spring update"
+bunx crombolo workflows off signOff
 ```
 
-> You'll see the site work as if approvals were never set up.
+> You'll see `turned off signOff`. The site works as if approvals were never set up.

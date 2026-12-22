@@ -4,6 +4,7 @@ summary: Have GitHub Actions ship the site's changes to its hosted copy each tim
 order: 15
 start: your-first-site
 feature: from-staging-to-live
+way: command-line
 ---
 
 You will let a GitHub Actions job deploy the site each time you push to `main`. You need the site in a GitHub repository, and a copy of it running on a host with `CROMBOLO_REMOTE_ACCESS=all`, as [Deploying](/docs/guides/deploying/) describes. Below, `https://riverside.example.com` stands for its address, and `you/riverside-bakery` for your repository.

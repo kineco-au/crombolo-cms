@@ -4,9 +4,11 @@ summary: Build a form, put it on a page, and read what people send.
 order: 3
 start: your-first-site
 feature: forms-and-workflows
+way: command-line
+pair: a-contact-form-in-the-back-office
 ---
 
-A form is built with commands and picked on a page, and its answers are kept in the back office.
+A form is built with commands and picked on a page, and what people send is kept for you to read.
 
 ## Build the form
 
@@ -63,7 +65,20 @@ Start the site again, with a new password to note.
 bun start
 ```
 
-> You'll see the form at <http://localhost:8080/>. Send it, and the answers are in the back office under **Forms**.
+> You'll see the form at <http://localhost:8080/>. Fill it in and send it.
+
+## Read what comes in
+
+### List the entries
+
+In another terminal, sign in, as entries are read as you, then list what people sent through the form.
+
+```sh
+bunx crombolo login
+bunx crombolo forms entries contact
+```
+
+> You'll see where to approve the sign-in: approve it in the back office. Then you'll see the entry you sent, with its `message=`. `--csv entries.csv` writes them all to a file.
 
 ### Where next
 

@@ -4,6 +4,8 @@ summary: Keep a page for signed-in members of a group, with a sign-in page for e
 order: 12
 start: your-first-site
 feature: private-pages
+way: command-line
+pair: members-only-pages-in-the-back-office
 ---
 
 Members are the people who sign in to your site, not its back office. You will make a group of them, a page only they can see, and a sign-in page for everyone else.

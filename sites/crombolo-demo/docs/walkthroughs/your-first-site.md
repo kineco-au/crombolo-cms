@@ -4,6 +4,7 @@ summary: From an empty folder to a running Crombolo site in a few minutes, signe
 order: 1
 site: Riverside Bakery
 choice: Database: SQLite, Postgres
+way: command-line
 ---
 
 In a few minutes you will go from an empty folder to a running Crombolo site: a home page served on your own computer, and a back office where you and your editors write and publish content. Every step is a command you can copy and paste. The site keeps its content in SQLite, which needs nothing installed beyond [Bun](https://bun.sh), or in Postgres if you'd rather: pick one at the start.

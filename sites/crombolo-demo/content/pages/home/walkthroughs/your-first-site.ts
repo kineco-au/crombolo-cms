@@ -9,6 +9,7 @@ export default page(walkthroughPage, {
     umbracoUrlName: 'your-first-site',
     umbracoUrlAlias: 'docs/getting-started/from-the-command-line',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/your-first-site.md`,
+    way: ['command-line'],
     'en-US': {
       title: 'Your first site',
       intro: `From an empty folder to a running Crombolo site in a few minutes, signed in to the back office.`,
@@ -111,103 +112,103 @@ bunx @crombolo/cli@latest init --name &quot;Riverside Bakery&quot; --postgres --
     },
     'es-ES': {
       title: 'Tu primer sitio',
-      intro: `From an empty folder to a running Crombolo site in a few minutes, signed in to the back office.`,
-      body: html`<p>In a few minutes you will go from an empty folder to a running Crombolo site: a home page served on your own computer, and a back office where you and your editors write and publish content. Every step is a command you can copy and paste. The site keeps its content in SQLite, which needs nothing installed beyond <a href="https://bun.sh">Bun</a>, or in Postgres if you&#39;d rather: pick one at the start.</p>
-<p>The other walkthroughs build on this site: a bakery called Riverside.</p>
-<h2 id="before-you-start">Before you start</h2>
-<h3 id="check-your-system">Check your system</h3>
-<p>Crombolo runs on macOS and Linux, and on Windows through WSL 2, so on Windows open a WSL terminal and run every step there.</p>
+      intro: `De una carpeta vacía a un sitio de Crombolo en marcha en unos minutos, con la sesión iniciada en el panel.`,
+      body: html`<p>En unos minutos pasarás de una carpeta vacía a un sitio de Crombolo en marcha: una página de inicio servida en tu propio ordenador y un panel donde tú y tus editores pueden escribir y publicar contenido. Cada paso es un comando que puedes copiar y pegar. El sitio guarda su contenido en SQLite, que no necesita instalar nada aparte de <a href="https://bun.sh">Bun</a>, o en Postgres si lo prefieres: elige uno al principio.</p>
+<p>Los demás tutoriales parten de este sitio: una panadería llamada Riverside.</p>
+<h2 id="antes-de-empezar">Antes de empezar</h2>
+<h3 id="comprueba-tu-sistema">Comprueba tu sistema</h3>
+<p>Crombolo funciona en macOS y Linux, y en Windows a través de WSL 2, así que en Windows abre una terminal de WSL y ejecuta en ella todos los pasos.</p>
 <pre><code class="language-sh">uname -s
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>Darwin</code> on a Mac, or <code>Linux</code> on Linux and in WSL.</p>
+<p>Verás <code>Darwin</code> en un Mac, o <code>Linux</code> en Linux y en WSL.</p>
 </blockquote>
 <blockquote>
-<p><strong>On Windows without WSL?</strong> Run <code>wsl --install</code> in PowerShell as an administrator, restart, then open the Ubuntu terminal it adds.</p>
+<p><strong>¿Estás en Windows sin WSL?</strong> Ejecuta <code>wsl --install</code> en PowerShell como administrador, reinicia y abre la terminal de Ubuntu que añade.</p>
 </blockquote>
-<h3 id="check-bun">Check Bun</h3>
-<p>Check that Bun 1.3 or later is installed, as it runs the site and its command line.</p>
+<h3 id="comprueba-bun">Comprueba Bun</h3>
+<p>Comprueba que Bun 1.3 o posterior está instalado, ya que ejecuta el sitio y su línea de comandos.</p>
 <pre><code class="language-sh">bun --version
 </code></pre>
 <blockquote>
-<p>You&#39;ll see a version such as <code>1.3.4</code>.</p>
+<p>Verás una versión como <code>1.3.4</code>.</p>
 </blockquote>
 <blockquote>
-<p><strong>Not found, or older than 1.3?</strong> Install it with <code>curl -fsSL https://bun.sh/install | bash</code>, or update it with <code>bun upgrade</code>, then open a new terminal.</p>
+<p><strong>¿No está, o es anterior a la 1.3?</strong> Instálalo con <code>curl -fsSL https://bun.sh/install | bash</code>, o actualízalo con <code>bun upgrade</code>, y abre una terminal nueva.</p>
 </blockquote>
-<h3 id="check-docker-postgres">Check Docker [Postgres]</h3>
-<p>Check that Docker is running, to start the database in, unless you have a Postgres server of your own.</p>
+<h3 id="comprueba-docker-postgres">Comprueba Docker [Postgres]</h3>
+<p>Comprueba que Docker está en marcha, para arrancar en él la base de datos, a menos que tengas tu propio servidor de Postgres.</p>
 <pre><code class="language-sh">docker info --format &#39;{{.ServerVersion}}&#39;
 </code></pre>
 <blockquote>
-<p>You&#39;ll see Docker&#39;s version. An error saying it can&#39;t connect means Docker isn&#39;t running: start Docker Desktop, or the Docker service, and try again.</p>
+<p>Verás la versión de Docker. Un error que dice que no puede conectar significa que Docker no está en marcha: arranca Docker Desktop, o el servicio de Docker, y vuelve a intentarlo.</p>
 </blockquote>
-<h2 id="up-and-running">Up and running</h2>
-<h3 id="start-a-postgres-database-postgres">Start a Postgres database [Postgres]</h3>
-<p>Start Postgres in Docker, or use your own server with a database made for the site.</p>
+<h2 id="en-marcha">En marcha</h2>
+<h3 id="arranca-una-base-de-datos-postgres-postgres">Arranca una base de datos Postgres [Postgres]</h3>
+<p>Arranca Postgres en Docker, o usa tu propio servidor con una base de datos creada para el sitio.</p>
 <pre><code class="language-sh">docker run -d --name riverside-db -p 5432:5432 \\
   -e POSTGRES_USER=crombolo -e POSTGRES_PASSWORD=crombolo \\
   -e POSTGRES_DB=riverside-bakery postgres:18-alpine
 </code></pre>
 <blockquote>
-<p>You&#39;ll see a long id, as Docker starts the database in the background.</p>
+<p>Verás un identificador largo mientras Docker arranca la base de datos en segundo plano.</p>
 </blockquote>
-<h3 id="make-the-site-sqlite">Make the site [SQLite]</h3>
-<p>Create a folder and set up a new site in it with no pages yet (<code>--empty</code>), its content kept in a file beside it.</p>
+<h3 id="crea-el-sitio-sqlite">Crea el sitio [SQLite]</h3>
+<p>Crea una carpeta y prepara en ella un sitio nuevo, todavía sin páginas (<code>--empty</code>), con su contenido en un archivo a su lado.</p>
 <pre><code class="language-sh">mkdir riverside-bakery &amp;&amp; cd riverside-bakery
 bunx @crombolo/cli@latest init --name &quot;Riverside Bakery&quot; --empty
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>A site called &quot;Riverside Bakery&quot;, on SQLite.</code>, then the commands to run next.</p>
+<p>Verás <code>A site called &quot;Riverside Bakery&quot;, on SQLite.</code> y después los comandos que debes ejecutar a continuación.</p>
 </blockquote>
-<h3 id="make-the-site-postgres">Make the site [Postgres]</h3>
-<p>Create a folder and set up a new site in it, with its content kept in Postgres.</p>
+<h3 id="crea-el-sitio-postgres">Crea el sitio [Postgres]</h3>
+<p>Crea una carpeta y prepara en ella un sitio nuevo, con su contenido en Postgres.</p>
 <pre><code class="language-sh">mkdir riverside-bakery &amp;&amp; cd riverside-bakery
 bunx @crombolo/cli@latest init --name &quot;Riverside Bakery&quot; --postgres --empty
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>A site called &quot;Riverside Bakery&quot;, on Postgres.</code>, then the commands to run next. The database&#39;s address is in <code>.env</code>; change <code>CROMBOLO_POSTGRES_URL</code> there if yours is somewhere else.</p>
+<p>Verás <code>A site called &quot;Riverside Bakery&quot;, on Postgres.</code> y después los comandos que debes ejecutar a continuación. La dirección de la base de datos está en <code>.env</code>; cambia allí <code>CROMBOLO_POSTGRES_URL</code> si la tuya está en otro lugar.</p>
 </blockquote>
-<h3 id="install-it">Install it</h3>
-<p>Install the site&#39;s packages.</p>
+<h3 id="instalalo">Instálalo</h3>
+<p>Instala los paquetes del sitio.</p>
 <pre><code class="language-sh">bun install
 </code></pre>
 <blockquote>
-<p>You&#39;ll see Bun install the packages. From here on, <code>bunx crombolo</code> runs your site&#39;s own command line.</p>
+<p>Verás que Bun instala los paquetes. A partir de aquí, <code>bunx crombolo</code> ejecuta la línea de comandos de tu propio sitio.</p>
 </blockquote>
-<h3 id="add-a-type-of-page">Add a type of page</h3>
-<p>Say what a page holds: this one gets a title, and a view that shows it.</p>
+<h3 id="anade-un-tipo-de-pagina">Añade un tipo de página</h3>
+<p>Indica qué contiene una página: esta tiene un título y una vista que lo muestra.</p>
 <pre><code class="language-sh">bunx crombolo types new content-type contentPage --name Page --at-root
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>added the content type &quot;Page&quot;</code> and <code>created components/content-types/contentPage.tsx</code>.</p>
+<p>Verás <code>added the content type &quot;Page&quot;</code> y <code>created components/content-types/contentPage.tsx</code>.</p>
 </blockquote>
-<h3 id="write-the-home-page">Write the home page</h3>
-<p>Make the home page and publish it.</p>
+<h3 id="escribe-la-pagina-de-inicio">Escribe la página de inicio</h3>
+<p>Crea la página de inicio y publícala.</p>
 <pre><code class="language-sh">bunx crombolo content new /Home --type contentPage --set title=Home --publish
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>made /Home (Page)</code>, then <code>published</code>.</p>
+<p>Verás <code>made /Home (Page)</code> y después <code>published</code>.</p>
 </blockquote>
-<h3 id="start-it">Start it</h3>
-<p>Start the site.</p>
+<h3 id="arrancalo">Arráncalo</h3>
+<p>Arranca el sitio.</p>
 <pre><code class="language-sh">bun start
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>Crombolo is running</code>, with the addresses of the back office and the site, and a username and password under <code>Sign in with</code>.</p>
+<p>Verás <code>Crombolo is running</code>, con las direcciones del panel y del sitio, y un usuario y una contraseña en <code>Sign in with</code>.</p>
 </blockquote>
 <blockquote>
-<p><strong>Make a note of the username and password now.</strong> The password is made up fresh each time the site starts, and it isn&#39;t shown anywhere else.</p>
+<p><strong>Anota ahora el usuario y la contraseña.</strong> La contraseña se genera de nuevo cada vez que arranca el sitio y no se muestra en ningún otro lugar.</p>
 </blockquote>
-<h3 id="welcome-to-crombolo">Welcome to Crombolo</h3>
-<p>Congratulations! Welcome to your new Crombolo site: it&#39;s up and running, and ready for content.</p>
+<h3 id="te-damos-la-bienvenida-a-crombolo">Te damos la bienvenida a Crombolo</h3>
+<p>¡Enhorabuena! Tu nuevo sitio de Crombolo está en marcha y listo para recibir contenido.</p>
 <ul>
-<li><strong>Your site:</strong> <a href="http://localhost:8080/">http://localhost:8080/</a> shows the home page.</li>
-<li><strong>The back office:</strong> <a href="http://localhost:8080/crombolo">http://localhost:8080/crombolo</a> is where you write and publish content.</li>
-<li><strong>Signing in:</strong> open the back office and enter the username and password you noted. If you lost them, stop the site with Ctrl+C and run <code>bun start</code> again for a new password.</li>
-<li><strong>Next:</strong> pick a <a href="/es/tutoriales">walkthrough</a> to add to it. <a href="/es/documentacion/plantillas">Templates</a> start a site with ready-made pages, and the <a href="/es/documentacion/guias">Guides</a> explain each part in depth.</li>
+<li><strong>Tu sitio:</strong> <a href="http://localhost:8080/">http://localhost:8080/</a> muestra la página de inicio.</li>
+<li><strong>El panel:</strong> <a href="http://localhost:8080/crombolo">http://localhost:8080/crombolo</a> es donde escribes y publicas contenido.</li>
+<li><strong>Iniciar sesión:</strong> abre el panel e introduce el usuario y la contraseña que anotaste. Si los has perdido, detén el sitio con Ctrl+C y ejecuta <code>bun start</code> de nuevo para obtener una contraseña nueva.</li>
+<li><strong>A continuación:</strong> elige un <a href="/es/tutoriales">tutorial</a> para ampliarlo. Las <a href="/es/documentacion/plantillas">plantillas</a> dan comienzo a un sitio con páginas ya hechas, y las <a href="/es/documentacion/guias">guías</a> explican cada parte a fondo.</li>
 </ul>`,
-      walkthrough: `{"intro":"<p>In a few minutes you will go from an empty folder to a running Crombolo site: a home page served on your own computer, and a back office where you and your editors write and publish content. Every step is a command you can copy and paste. The site keeps its content in SQLite, which needs nothing installed beyond <a href=\\"https://bun.sh\\">Bun</a>, or in Postgres if you&#39;d rather: pick one at the start.</p>\\n<p>The other walkthroughs build on this site: a bakery called Riverside.</p>","choice":{"name":"Database","options":["SQLite","Postgres"]},"stages":[{"id":"before-you-start","title":"Before you start","steps":[{"id":"check-your-system","title":"Check your system","text":"<p>Crombolo runs on macOS and Linux, and on Windows through WSL 2, so on Windows open a WSL terminal and run every step there.</p>","code":[{"lang":"sh","text":"uname -s"}],"see":"<p>You&#39;ll see <code>Darwin</code> on a Mac, or <code>Linux</code> on Linux and in WSL.</p>","note":"<p><strong>On Windows without WSL?</strong> Run <code>wsl --install</code> in PowerShell as an administrator, restart, then open the Ubuntu terminal it adds.</p>"},{"id":"check-bun","title":"Check Bun","text":"<p>Check that Bun 1.3 or later is installed, as it runs the site and its command line.</p>","code":[{"lang":"sh","text":"bun --version"}],"see":"<p>You&#39;ll see a version such as <code>1.3.4</code>.</p>","note":"<p><strong>Not found, or older than 1.3?</strong> Install it with <code>curl -fsSL https://bun.sh/install | bash</code>, or update it with <code>bun upgrade</code>, then open a new terminal.</p>"},{"id":"check-docker-postgres","title":"Check Docker","only":"Postgres","text":"<p>Check that Docker is running, to start the database in, unless you have a Postgres server of your own.</p>","code":[{"lang":"sh","text":"docker info --format '{{.ServerVersion}}'"}],"see":"<p>You&#39;ll see Docker&#39;s version. An error saying it can&#39;t connect means Docker isn&#39;t running: start Docker Desktop, or the Docker service, and try again.</p>"}]},{"id":"up-and-running","title":"Up and running","steps":[{"id":"start-a-postgres-database-postgres","title":"Start a Postgres database","only":"Postgres","text":"<p>Start Postgres in Docker, or use your own server with a database made for the site.</p>","code":[{"lang":"sh","text":"docker run -d --name riverside-db -p 5432:5432 \\\\\\n  -e POSTGRES_USER=crombolo -e POSTGRES_PASSWORD=crombolo \\\\\\n  -e POSTGRES_DB=riverside-bakery postgres:18-alpine"}],"see":"<p>You&#39;ll see a long id, as Docker starts the database in the background.</p>"},{"id":"make-the-site-sqlite","title":"Make the site","only":"SQLite","text":"<p>Create a folder and set up a new site in it with no pages yet (<code>--empty</code>), its content kept in a file beside it.</p>","code":[{"lang":"sh","text":"mkdir riverside-bakery && cd riverside-bakery\\nbunx @crombolo/cli@latest init --name \\"Riverside Bakery\\" --empty"}],"see":"<p>You&#39;ll see <code>A site called &quot;Riverside Bakery&quot;, on SQLite.</code>, then the commands to run next.</p>"},{"id":"make-the-site-postgres","title":"Make the site","only":"Postgres","text":"<p>Create a folder and set up a new site in it, with its content kept in Postgres.</p>","code":[{"lang":"sh","text":"mkdir riverside-bakery && cd riverside-bakery\\nbunx @crombolo/cli@latest init --name \\"Riverside Bakery\\" --postgres --empty"}],"see":"<p>You&#39;ll see <code>A site called &quot;Riverside Bakery&quot;, on Postgres.</code>, then the commands to run next. The database&#39;s address is in <code>.env</code>; change <code>CROMBOLO_POSTGRES_URL</code> there if yours is somewhere else.</p>"},{"id":"install-it","title":"Install it","text":"<p>Install the site&#39;s packages.</p>","code":[{"lang":"sh","text":"bun install"}],"see":"<p>You&#39;ll see Bun install the packages. From here on, <code>bunx crombolo</code> runs your site&#39;s own command line.</p>"},{"id":"add-a-type-of-page","title":"Add a type of page","text":"<p>Say what a page holds: this one gets a title, and a view that shows it.</p>","code":[{"lang":"sh","text":"bunx crombolo types new content-type contentPage --name Page --at-root"}],"see":"<p>You&#39;ll see <code>added the content type &quot;Page&quot;</code> and <code>created components/content-types/contentPage.tsx</code>.</p>"},{"id":"write-the-home-page","title":"Write the home page","text":"<p>Make the home page and publish it.</p>","code":[{"lang":"sh","text":"bunx crombolo content new /Home --type contentPage --set title=Home --publish"}],"see":"<p>You&#39;ll see <code>made /Home (Page)</code>, then <code>published</code>.</p>"},{"id":"start-it","title":"Start it","text":"<p>Start the site.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, with the addresses of the back office and the site, and a username and password under <code>Sign in with</code>.</p>","note":"<p><strong>Make a note of the username and password now.</strong> The password is made up fresh each time the site starts, and it isn&#39;t shown anywhere else.</p>"},{"id":"welcome-to-crombolo","title":"Welcome to Crombolo","text":"<p>Congratulations! Welcome to your new Crombolo site: it&#39;s up and running, and ready for content.</p>\\n<ul>\\n<li><strong>Your site:</strong> <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a> shows the home page.</li>\\n<li><strong>The back office:</strong> <a href=\\"http://localhost:8080/crombolo\\">http://localhost:8080/crombolo</a> is where you write and publish content.</li>\\n<li><strong>Signing in:</strong> open the back office and enter the username and password you noted. If you lost them, stop the site with Ctrl+C and run <code>bun start</code> again for a new password.</li>\\n<li><strong>Next:</strong> pick a <a href=\\"/es/tutoriales\\">walkthrough</a> to add to it. <a href=\\"/es/documentacion/plantillas\\">Templates</a> start a site with ready-made pages, and the <a href=\\"/es/documentacion/guias\\">Guides</a> explain each part in depth.</li>\\n</ul>","code":[]}]}]}`,
+      walkthrough: `{"intro":"<p>En unos minutos pasarás de una carpeta vacía a un sitio de Crombolo en marcha: una página de inicio servida en tu propio ordenador y un panel donde tú y tus editores pueden escribir y publicar contenido. Cada paso es un comando que puedes copiar y pegar. El sitio guarda su contenido en SQLite, que no necesita instalar nada aparte de <a href=\\"https://bun.sh\\">Bun</a>, o en Postgres si lo prefieres: elige uno al principio.</p>\\n<p>Los demás tutoriales parten de este sitio: una panadería llamada Riverside.</p>","choice":{"name":"Base de datos","options":["SQLite","Postgres"]},"stages":[{"id":"antes-de-empezar","title":"Antes de empezar","steps":[{"id":"comprueba-tu-sistema","title":"Comprueba tu sistema","text":"<p>Crombolo funciona en macOS y Linux, y en Windows a través de WSL 2, así que en Windows abre una terminal de WSL y ejecuta en ella todos los pasos.</p>","code":[{"lang":"sh","text":"uname -s"}],"see":"<p>Verás <code>Darwin</code> en un Mac, o <code>Linux</code> en Linux y en WSL.</p>","note":"<p><strong>¿Estás en Windows sin WSL?</strong> Ejecuta <code>wsl --install</code> en PowerShell como administrador, reinicia y abre la terminal de Ubuntu que añade.</p>"},{"id":"comprueba-bun","title":"Comprueba Bun","text":"<p>Comprueba que Bun 1.3 o posterior está instalado, ya que ejecuta el sitio y su línea de comandos.</p>","code":[{"lang":"sh","text":"bun --version"}],"see":"<p>Verás una versión como <code>1.3.4</code>.</p>","note":"<p><strong>¿No está, o es anterior a la 1.3?</strong> Instálalo con <code>curl -fsSL https://bun.sh/install | bash</code>, o actualízalo con <code>bun upgrade</code>, y abre una terminal nueva.</p>"},{"id":"comprueba-docker-postgres","title":"Comprueba Docker","only":"Postgres","text":"<p>Comprueba que Docker está en marcha, para arrancar en él la base de datos, a menos que tengas tu propio servidor de Postgres.</p>","code":[{"lang":"sh","text":"docker info --format '{{.ServerVersion}}'"}],"see":"<p>Verás la versión de Docker. Un error que dice que no puede conectar significa que Docker no está en marcha: arranca Docker Desktop, o el servicio de Docker, y vuelve a intentarlo.</p>"}]},{"id":"en-marcha","title":"En marcha","steps":[{"id":"arranca-una-base-de-datos-postgres-postgres","title":"Arranca una base de datos Postgres","only":"Postgres","text":"<p>Arranca Postgres en Docker, o usa tu propio servidor con una base de datos creada para el sitio.</p>","code":[{"lang":"sh","text":"docker run -d --name riverside-db -p 5432:5432 \\\\\\n  -e POSTGRES_USER=crombolo -e POSTGRES_PASSWORD=crombolo \\\\\\n  -e POSTGRES_DB=riverside-bakery postgres:18-alpine"}],"see":"<p>Verás un identificador largo mientras Docker arranca la base de datos en segundo plano.</p>"},{"id":"crea-el-sitio-sqlite","title":"Crea el sitio","only":"SQLite","text":"<p>Crea una carpeta y prepara en ella un sitio nuevo, todavía sin páginas (<code>--empty</code>), con su contenido en un archivo a su lado.</p>","code":[{"lang":"sh","text":"mkdir riverside-bakery && cd riverside-bakery\\nbunx @crombolo/cli@latest init --name \\"Riverside Bakery\\" --empty"}],"see":"<p>Verás <code>A site called &quot;Riverside Bakery&quot;, on SQLite.</code> y después los comandos que debes ejecutar a continuación.</p>"},{"id":"crea-el-sitio-postgres","title":"Crea el sitio","only":"Postgres","text":"<p>Crea una carpeta y prepara en ella un sitio nuevo, con su contenido en Postgres.</p>","code":[{"lang":"sh","text":"mkdir riverside-bakery && cd riverside-bakery\\nbunx @crombolo/cli@latest init --name \\"Riverside Bakery\\" --postgres --empty"}],"see":"<p>Verás <code>A site called &quot;Riverside Bakery&quot;, on Postgres.</code> y después los comandos que debes ejecutar a continuación. La dirección de la base de datos está en <code>.env</code>; cambia allí <code>CROMBOLO_POSTGRES_URL</code> si la tuya está en otro lugar.</p>"},{"id":"instalalo","title":"Instálalo","text":"<p>Instala los paquetes del sitio.</p>","code":[{"lang":"sh","text":"bun install"}],"see":"<p>Verás que Bun instala los paquetes. A partir de aquí, <code>bunx crombolo</code> ejecuta la línea de comandos de tu propio sitio.</p>"},{"id":"anade-un-tipo-de-pagina","title":"Añade un tipo de página","text":"<p>Indica qué contiene una página: esta tiene un título y una vista que lo muestra.</p>","code":[{"lang":"sh","text":"bunx crombolo types new content-type contentPage --name Page --at-root"}],"see":"<p>Verás <code>added the content type &quot;Page&quot;</code> y <code>created components/content-types/contentPage.tsx</code>.</p>"},{"id":"escribe-la-pagina-de-inicio","title":"Escribe la página de inicio","text":"<p>Crea la página de inicio y publícala.</p>","code":[{"lang":"sh","text":"bunx crombolo content new /Home --type contentPage --set title=Home --publish"}],"see":"<p>Verás <code>made /Home (Page)</code> y después <code>published</code>.</p>"},{"id":"arrancalo","title":"Arráncalo","text":"<p>Arranca el sitio.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>Verás <code>Crombolo is running</code>, con las direcciones del panel y del sitio, y un usuario y una contraseña en <code>Sign in with</code>.</p>","note":"<p><strong>Anota ahora el usuario y la contraseña.</strong> La contraseña se genera de nuevo cada vez que arranca el sitio y no se muestra en ningún otro lugar.</p>"},{"id":"te-damos-la-bienvenida-a-crombolo","title":"Te damos la bienvenida a Crombolo","text":"<p>¡Enhorabuena! Tu nuevo sitio de Crombolo está en marcha y listo para recibir contenido.</p>\\n<ul>\\n<li><strong>Tu sitio:</strong> <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a> muestra la página de inicio.</li>\\n<li><strong>El panel:</strong> <a href=\\"http://localhost:8080/crombolo\\">http://localhost:8080/crombolo</a> es donde escribes y publicas contenido.</li>\\n<li><strong>Iniciar sesión:</strong> abre el panel e introduce el usuario y la contraseña que anotaste. Si los has perdido, detén el sitio con Ctrl+C y ejecuta <code>bun start</code> de nuevo para obtener una contraseña nueva.</li>\\n<li><strong>A continuación:</strong> elige un <a href=\\"/es/tutoriales\\">tutorial</a> para ampliarlo. Las <a href=\\"/es/documentacion/plantillas\\">plantillas</a> dan comienzo a un sitio con páginas ya hechas, y las <a href=\\"/es/documentacion/guias\\">guías</a> explican cada parte a fondo.</li>\\n</ul>","code":[]}]}]}`,
     },
   },
 })

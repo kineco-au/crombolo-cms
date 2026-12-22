@@ -4,6 +4,7 @@ summary: Package the whole site into a bundle, and start a second site from it.
 order: 10
 start: your-first-site
 feature: from-staging-to-live
+way: command-line
 ---
 
 You will export the site's pages as files, build everything into one bundle, and run it somewhere else.

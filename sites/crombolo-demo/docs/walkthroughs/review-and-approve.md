@@ -4,6 +4,8 @@ summary: Look at a workspace sent for approval, and approve it or send it back.
 order: 7
 start: send-for-approval
 feature: publishing-and-approvals
+way: command-line
+pair: review-and-approve-in-the-back-office
 ---
 
 You will review a workspace waiting for you, mark its changes, and approve it.
@@ -12,43 +14,46 @@ You will review a workspace waiting for you, mark its changes, and approve it.
 
 ### Sign in as Maya
 
-Nobody approves a change they sent, so review as Maya: sign out of the back office, and sign in as maya@example.com.
-
-### Find it
-
-Open the **Inbox**. *Spring update* is waiting for **Sign off**.
-
-> You'll see who sent it, their note, and each change it makes.
-
-### Look at each change
-
-**Compare** shows a change beside Main's. **Look round its site** shows the workspace as it will be, read only. Mark each change **Accept** or **Reject**; a rejection asks why.
-
-### Talk it over
-
-Comments on the workspace reach its owner and the other approvers.
-
-### Approve it
-
-**Approve** when everything is accepted. When the last stage approves, the workspace merges and its pages go live, or wait for their publish time.
-
-> You'll see the home page's new title on the site.
-
-### Or send it back
-
-**Send back** returns it to its owner with your marks and notes.
-
-### From the command line
-
-Sign in as Maya here too. Maya decides both stages, so approve once for each.
+Nobody approves a change they sent, and approvals act as you, so sign in as Maya.
 
 ```sh
 bunx crombolo login
+```
+
+> You'll see `Approve this sign-in at` an address, and a code to check. Approve it in the back office, signed in as maya@example.com, and the command says `signed in to` the site as Maya.
+
+### Find it
+
+List what is waiting for you, then look at *Spring update*.
+
+```sh
 bunx crombolo approvals list --waiting-for-me
 bunx crombolo approvals show "Spring update"
+```
+
+> You'll see *Spring update* waiting for *Sign off*, who sent it, their note, and each change it makes.
+
+### Mark each change
+
+Accept the home page. A rejection takes `--reject --note` with why.
+
+```sh
 bunx crombolo approvals mark "Spring update" Home --accept
+```
+
+> You'll see the change marked accepted.
+
+### Approve it
+
+Maya decides both stages, so approve once for each. When the last stage approves, the workspace merges and its pages go live, or wait for their publish time.
+
+```sh
 bunx crombolo approvals approve "Spring update"
 bunx crombolo approvals approve "Spring update"
 ```
 
-> You'll see the workspace, each change and its mark, then the approval.
+> You'll see each approval. The home page at <http://localhost:8080/> reads *Spring at the bakery*.
+
+### Or send it back
+
+`bunx crombolo approvals send-back "Spring update" --note "…"` returns it to its owner with your marks and notes.

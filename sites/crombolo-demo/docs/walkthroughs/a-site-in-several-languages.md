@@ -4,6 +4,8 @@ summary: Add French and German, write one yourself, send the other to a translat
 order: 11
 start: your-first-site
 feature: languages, sending-for-translation
+way: command-line
+pair: a-site-in-several-languages-in-the-back-office
 ---
 
 You will add French and German to the site, each at its own address. You write the French yourself; the German goes to a translator as a file, and comes back for review before it is published. A switcher on each page links to the others.

@@ -3,6 +3,7 @@ title: Run on Postgres
 summary: Move the site from SQLite onto a Postgres database, in its own folder, its pages and people and all.
 order: 13
 start: your-first-site
+way: command-line
 ---
 
 You will start a Postgres database and move the site onto it where it is: the same folder, and the same git repository.

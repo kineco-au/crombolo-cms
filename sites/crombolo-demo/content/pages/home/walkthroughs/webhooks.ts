@@ -4,11 +4,13 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Webhooks', 'es-ES': 'Webhooks' },
-  order: 8,
+  order: 15,
   values: {
     umbracoUrlName: 'webhooks',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/webhooks.md`,
+    way: ['command-line'],
     start: '/home/walkthroughs/your-first-site',
+    pair: '/home/walkthroughs/webhooks-in-the-back-office',
     features: ['/home/features/webhooks'],
     'en-US': {
       title: 'Webhooks',
@@ -33,24 +35,24 @@ export default page(walkthroughPage, {
     },
     'es-ES': {
       title: 'Webhooks',
-      intro: 'Tell another service whenever a page is published.',
-      body: html`<p>A webhook calls an address of yours when something changes on the site.</p>
-<h2 id="set-it-up">Set it up</h2>
-<h3 id="stop-the-site">Stop the site</h3>
-<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>
+      intro: 'Avisa a otro servicio cada vez que se publica una página.',
+      body: html`<p>Un webhook llama a una dirección tuya cuando algo cambia en el sitio.</p>
+<h2 id="preparalo">Prepáralo</h2>
+<h3 id="deten-el-sitio">Detén el sitio</h3>
+<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes comandos puedan cambiarlo.</p>
 <blockquote>
-<p>You&#39;ll see the site stop, and the prompt return.</p>
+<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>
 </blockquote>
-<h3 id="send-a-webhook">Send a webhook</h3>
-<p>Tell another service whenever a page is published.</p>
+<h3 id="envia-un-webhook">Envía un webhook</h3>
+<p>Avisa a otro servicio cada vez que se publica una página.</p>
 <pre><code class="language-sh">bunx crombolo webhooks new published --url https://example.test/hook --event content-published
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>added the webhook &quot;published&quot;</code>. <code>bunx crombolo webhooks events</code> lists the other events.</p>
+<p>Verás <code>added the webhook &quot;published&quot;</code>. <code>bunx crombolo webhooks events</code> muestra los demás eventos.</p>
 </blockquote>
-<h3 id="where-next">Where next</h3>
-<p>Start the site again with <code>bun start</code>. <a href="/es/documentacion/guias/users-and-groups#webhooks">Users and groups</a> covers sending a secret with each call, and choosing which pages count.</p>`,
-      walkthrough: `{"intro":"<p>A webhook calls an address of yours when something changes on the site.</p>","stages":[{"id":"set-it-up","title":"Set it up","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"send-a-webhook","title":"Send a webhook","text":"<p>Tell another service whenever a page is published.</p>","code":[{"lang":"sh","text":"bunx crombolo webhooks new published --url https://example.test/hook --event content-published"}],"see":"<p>You&#39;ll see <code>added the webhook &quot;published&quot;</code>. <code>bunx crombolo webhooks events</code> lists the other events.</p>"},{"id":"where-next","title":"Where next","text":"<p>Start the site again with <code>bun start</code>. <a href=\\"/es/documentacion/guias/users-and-groups#webhooks\\">Users and groups</a> covers sending a secret with each call, and choosing which pages count.</p>","code":[]}]}]}`,
+<h3 id="y-ahora-que">Y ahora qué</h3>
+<p>Arranca el sitio de nuevo con <code>bun start</code>. <a href="/es/documentacion/guias/users-and-groups#webhooks">Usuarios y grupos</a> explica cómo enviar un secreto con cada llamada y elegir qué páginas cuentan.</p>`,
+      walkthrough: `{"intro":"<p>Un webhook llama a una dirección tuya cuando algo cambia en el sitio.</p>","stages":[{"id":"preparalo","title":"Prepáralo","steps":[{"id":"deten-el-sitio","title":"Detén el sitio","text":"<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes comandos puedan cambiarlo.</p>","code":[],"see":"<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>"},{"id":"envia-un-webhook","title":"Envía un webhook","text":"<p>Avisa a otro servicio cada vez que se publica una página.</p>","code":[{"lang":"sh","text":"bunx crombolo webhooks new published --url https://example.test/hook --event content-published"}],"see":"<p>Verás <code>added the webhook &quot;published&quot;</code>. <code>bunx crombolo webhooks events</code> muestra los demás eventos.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p>Arranca el sitio de nuevo con <code>bun start</code>. <a href=\\"/es/documentacion/guias/users-and-groups#webhooks\\">Usuarios y grupos</a> explica cómo enviar un secreto con cada llamada y elegir qué páginas cuentan.</p>","code":[]}]}]}`,
     },
   },
 })

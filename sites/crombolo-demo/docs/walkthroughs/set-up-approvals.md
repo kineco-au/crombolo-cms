@@ -4,6 +4,8 @@ summary: Have the site's editors approve changes before they go live.
 order: 5
 start: your-first-site
 feature: approval-workflows, publishing-and-approvals
+way: command-line
+pair: set-up-approvals-in-the-back-office
 ---
 
 You will make a group of editors, then a workflow that has them approve every change to the site's pages.
@@ -24,13 +26,7 @@ bunx crombolo users update <your username> --group editors
 
 ### Make a workflow
 
-In the back office, open **Settings**, then **Workflows**, and choose **Create workflow**. Name it *Sign off*, and under **Covers** choose the page type **Page**. Its first stage has **Editors** as approvers, and one of them must approve.
-
-> You'll see *Sign off* in the list, with its switch on.
-
-### Or from the command line
-
-The same workflow, written with one command:
+Write a workflow that has the editors approve every page, with one command.
 
 ```sh
 bunx crombolo workflows new signOff --name "Sign off" --content-type contentPage --approver editors
@@ -63,7 +59,7 @@ bunx crombolo users invite maya@example.com --name "Maya Ortiz" --group editors 
 
 ### What changes
 
-From now on, a change to a page is made in a workspace and sent for approval. Saving or publishing a page in Main asks for a workspace instead.
+From now on, a change to a page is made in a workspace and sent for approval. A change made in Main is refused, with `Nothing was changed: Sign off covers "Home": make the change in a workspace.`
 
 ### Where next
 

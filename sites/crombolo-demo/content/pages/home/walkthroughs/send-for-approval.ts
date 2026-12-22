@@ -7,77 +7,99 @@ export default page(walkthroughPage, {
     'en-US': 'Send a workspace for approval',
     'es-ES': 'Enviar un espacio de trabajo a aprobación',
   },
-  order: 5,
+  order: 9,
   values: {
     umbracoUrlName: 'send-for-approval',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/send-for-approval.md`,
+    way: ['command-line'],
     start: '/home/walkthroughs/set-up-approvals',
+    pair: '/home/walkthroughs/send-for-approval-in-the-back-office',
     features: ['/home/features/publishing-and-approvals'],
     'en-US': {
       title: 'Send a workspace for approval',
       intro: 'Make a change, send it to the approvers, and act on what they say.',
-      body: html`<p>You will change a page, send it for approval, and see it come back with a note.</p>
+      body: html`<p>You will change a page in a workspace, send it for approval, take it back, and send it again.</p>
 <h2 id="ask-for-approval">Ask for approval</h2>
 <h3 id="change-a-page">Change a page</h3>
-<p>In the back office, open the home page, change its title and choose <strong>Save and publish</strong>.</p>
-<blockquote>
-<p>You&#39;ll see <em>Sign off covers this page</em>. Name the workspace <em>Spring update</em> and choose <strong>Create workspace</strong>: your change is saved there, and you&#39;re switched to it.</p>
-</blockquote>
-<h3 id="send-it">Send it</h3>
-<p>Choose <strong>Send for approval</strong>. Add a note for the approvers, and a time to publish if it shouldn&#39;t go live at once.</p>
-<blockquote>
-<p>You&#39;ll see the workspace waiting. Its pages are read only until it is approved or sent back.</p>
-</blockquote>
-<h3 id="take-it-back">Take it back</h3>
-<p>Changed your mind? <strong>Withdraw</strong> ends the request, and the workspace is yours to change again.</p>
-<h3 id="when-it-is-sent-back">When it is sent back</h3>
-<p>The approvers mark each change <strong>Accepted</strong> or <strong>Rejected</strong>, with a note. Open <strong>Changes</strong> to see them. Fix what was rejected, or <strong>Undo change</strong> to put an item back as Main has it, then send it again.</p>
-<h3 id="from-the-command-line">From the command line</h3>
-<p>The same with commands, in another workspace:</p>
-<pre><code class="language-sh">bunx crombolo workspace open &quot;Summer menu&quot;
-bunx crombolo content update /Home --workspace &quot;Summer menu&quot; --set title=&quot;Summer at the bakery&quot; --publish
-bunx crombolo workspace send &quot;Summer menu&quot; --note &quot;Ready for June&quot;
-bunx crombolo workspace withdraw &quot;Summer menu&quot;
+<p>Open a workspace, and change the home page&#39;s title in it.</p>
+<pre><code class="language-sh">bunx crombolo workspace open &quot;Spring update&quot;
+bunx crombolo content update /Home --workspace &quot;Spring update&quot; --set title=&quot;Spring at the bakery&quot; --publish
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the workspace sent, then withdrawn.</p>
+<p>You&#39;ll see <code>opened &quot;Spring update&quot;</code>, then <code>saved /Home</code> and <code>published</code>. The site stays as it was until the change is approved.</p>
 </blockquote>
+<h3 id="send-it">Send it</h3>
+<p>Send the workspace to the approvers, with a note for them.</p>
+<pre><code class="language-sh">bunx crombolo workspace send &quot;Spring update&quot; --note &quot;Ready for spring&quot;
+</code></pre>
+<blockquote>
+<p>You&#39;ll see <code>Spring update waiting for approval</code>, then the stage it waits at, <code>Sign off › Approval (0/1) waiting</code>. Its pages are read only until it is approved or sent back.</p>
+</blockquote>
+<blockquote>
+<p><strong>Shouldn&#39;t it go live at once?</strong> Let requests say when with <code>bunx crombolo workflows update signOff --scheduling</code>. Then <code>--at 2027-03-01T09:00:00Z</code> publishes it at that time once approved.</p>
+</blockquote>
+<h3 id="take-it-back">Take it back</h3>
+<p>Changed your mind? Withdraw it, and the workspace is yours to change again.</p>
+<pre><code class="language-sh">bunx crombolo workspace withdraw &quot;Spring update&quot;
+</code></pre>
+<blockquote>
+<p>You&#39;ll see <code>Spring update withdrawn</code>, then <code>Sign off withdrawn</code>.</p>
+</blockquote>
+<h3 id="send-it-again">Send it again</h3>
+<p>Send it once more, so the approvers have it to review.</p>
+<pre><code class="language-sh">bunx crombolo workspace send &quot;Spring update&quot; --note &quot;Ready for spring&quot;
+</code></pre>
+<blockquote>
+<p>You&#39;ll see the workspace sent to <em>Sign off</em> again.</p>
+</blockquote>
+<h3 id="when-it-is-sent-back">When it is sent back</h3>
+<p>The approvers mark each change accepted or rejected, with a note. Sign in with <code>bunx crombolo login</code>, and <code>bunx crombolo approvals show &quot;Spring update&quot;</code> lists them. Fix what was rejected, or put a page back as Main has it with <code>bunx crombolo workspace undo &quot;Spring update&quot; /Home</code>, then send it again.</p>
 <h3 id="where-next">Where next</h3>
 <p><a href="/walkthroughs/review-and-approve">Review and approve</a> is the other side.</p>`,
-      walkthrough: `{"intro":"<p>You will change a page, send it for approval, and see it come back with a note.</p>","stages":[{"id":"ask-for-approval","title":"Ask for approval","steps":[{"id":"change-a-page","title":"Change a page","text":"<p>In the back office, open the home page, change its title and choose <strong>Save and publish</strong>.</p>","code":[],"see":"<p>You&#39;ll see <em>Sign off covers this page</em>. Name the workspace <em>Spring update</em> and choose <strong>Create workspace</strong>: your change is saved there, and you&#39;re switched to it.</p>"},{"id":"send-it","title":"Send it","text":"<p>Choose <strong>Send for approval</strong>. Add a note for the approvers, and a time to publish if it shouldn&#39;t go live at once.</p>","code":[],"see":"<p>You&#39;ll see the workspace waiting. Its pages are read only until it is approved or sent back.</p>"},{"id":"take-it-back","title":"Take it back","text":"<p>Changed your mind? <strong>Withdraw</strong> ends the request, and the workspace is yours to change again.</p>","code":[]},{"id":"when-it-is-sent-back","title":"When it is sent back","text":"<p>The approvers mark each change <strong>Accepted</strong> or <strong>Rejected</strong>, with a note. Open <strong>Changes</strong> to see them. Fix what was rejected, or <strong>Undo change</strong> to put an item back as Main has it, then send it again.</p>","code":[]},{"id":"from-the-command-line","title":"From the command line","text":"<p>The same with commands, in another workspace:</p>","code":[{"lang":"sh","text":"bunx crombolo workspace open \\"Summer menu\\"\\nbunx crombolo content update /Home --workspace \\"Summer menu\\" --set title=\\"Summer at the bakery\\" --publish\\nbunx crombolo workspace send \\"Summer menu\\" --note \\"Ready for June\\"\\nbunx crombolo workspace withdraw \\"Summer menu\\""}],"see":"<p>You&#39;ll see the workspace sent, then withdrawn.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/walkthroughs/review-and-approve\\">Review and approve</a> is the other side.</p>","code":[]}]}]}`,
+      walkthrough: `{"intro":"<p>You will change a page in a workspace, send it for approval, take it back, and send it again.</p>","stages":[{"id":"ask-for-approval","title":"Ask for approval","steps":[{"id":"change-a-page","title":"Change a page","text":"<p>Open a workspace, and change the home page&#39;s title in it.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace open \\"Spring update\\"\\nbunx crombolo content update /Home --workspace \\"Spring update\\" --set title=\\"Spring at the bakery\\" --publish"}],"see":"<p>You&#39;ll see <code>opened &quot;Spring update&quot;</code>, then <code>saved /Home</code> and <code>published</code>. The site stays as it was until the change is approved.</p>"},{"id":"send-it","title":"Send it","text":"<p>Send the workspace to the approvers, with a note for them.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace send \\"Spring update\\" --note \\"Ready for spring\\""}],"see":"<p>You&#39;ll see <code>Spring update waiting for approval</code>, then the stage it waits at, <code>Sign off › Approval (0/1) waiting</code>. Its pages are read only until it is approved or sent back.</p>","note":"<p><strong>Shouldn&#39;t it go live at once?</strong> Let requests say when with <code>bunx crombolo workflows update signOff --scheduling</code>. Then <code>--at 2027-03-01T09:00:00Z</code> publishes it at that time once approved.</p>"},{"id":"take-it-back","title":"Take it back","text":"<p>Changed your mind? Withdraw it, and the workspace is yours to change again.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace withdraw \\"Spring update\\""}],"see":"<p>You&#39;ll see <code>Spring update withdrawn</code>, then <code>Sign off withdrawn</code>.</p>"},{"id":"send-it-again","title":"Send it again","text":"<p>Send it once more, so the approvers have it to review.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace send \\"Spring update\\" --note \\"Ready for spring\\""}],"see":"<p>You&#39;ll see the workspace sent to <em>Sign off</em> again.</p>"},{"id":"when-it-is-sent-back","title":"When it is sent back","text":"<p>The approvers mark each change accepted or rejected, with a note. Sign in with <code>bunx crombolo login</code>, and <code>bunx crombolo approvals show &quot;Spring update&quot;</code> lists them. Fix what was rejected, or put a page back as Main has it with <code>bunx crombolo workspace undo &quot;Spring update&quot; /Home</code>, then send it again.</p>","code":[]},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/walkthroughs/review-and-approve\\">Review and approve</a> is the other side.</p>","code":[]}]}]}`,
     },
     'es-ES': {
       title: 'Enviar un espacio de trabajo a aprobación',
-      intro: 'Make a change, send it to the approvers, and act on what they say.',
-      body: html`<p>You will change a page, send it for approval, and see it come back with a note.</p>
-<h2 id="ask-for-approval">Ask for approval</h2>
-<h3 id="change-a-page">Change a page</h3>
-<p>In the back office, open the home page, change its title and choose <strong>Save and publish</strong>.</p>
-<blockquote>
-<p>You&#39;ll see <em>Sign off covers this page</em>. Name the workspace <em>Spring update</em> and choose <strong>Create workspace</strong>: your change is saved there, and you&#39;re switched to it.</p>
-</blockquote>
-<h3 id="send-it">Send it</h3>
-<p>Choose <strong>Send for approval</strong>. Add a note for the approvers, and a time to publish if it shouldn&#39;t go live at once.</p>
-<blockquote>
-<p>You&#39;ll see the workspace waiting. Its pages are read only until it is approved or sent back.</p>
-</blockquote>
-<h3 id="take-it-back">Take it back</h3>
-<p>Changed your mind? <strong>Withdraw</strong> ends the request, and the workspace is yours to change again.</p>
-<h3 id="when-it-is-sent-back">When it is sent back</h3>
-<p>The approvers mark each change <strong>Accepted</strong> or <strong>Rejected</strong>, with a note. Open <strong>Changes</strong> to see them. Fix what was rejected, or <strong>Undo change</strong> to put an item back as Main has it, then send it again.</p>
-<h3 id="from-the-command-line">From the command line</h3>
-<p>The same with commands, in another workspace:</p>
-<pre><code class="language-sh">bunx crombolo workspace open &quot;Summer menu&quot;
-bunx crombolo content update /Home --workspace &quot;Summer menu&quot; --set title=&quot;Summer at the bakery&quot; --publish
-bunx crombolo workspace send &quot;Summer menu&quot; --note &quot;Ready for June&quot;
-bunx crombolo workspace withdraw &quot;Summer menu&quot;
+      intro: 'Haz un cambio, envíalo a quienes aprueban y actúa según lo que digan.',
+      body: html`<p>Cambiarás una página en un espacio de trabajo, la enviarás a aprobación, la retirarás y la volverás a enviar.</p>
+<h2 id="pide-la-aprobacion">Pide la aprobación</h2>
+<h3 id="cambia-una-pagina">Cambia una página</h3>
+<p>Abre un espacio de trabajo y cambia en él el título de la página de inicio.</p>
+<pre><code class="language-sh">bunx crombolo workspace open &quot;Spring update&quot;
+bunx crombolo content update /Home --workspace &quot;Spring update&quot; --set title=&quot;Spring at the bakery&quot; --publish
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the workspace sent, then withdrawn.</p>
+<p>Verás <code>opened &quot;Spring update&quot;</code>, y después <code>saved /Home</code> y <code>published</code>. El sitio sigue como estaba hasta que se apruebe el cambio.</p>
 </blockquote>
-<h3 id="where-next">Where next</h3>
-<p><a href="/es/tutoriales/review-and-approve">Review and approve</a> is the other side.</p>`,
-      walkthrough: `{"intro":"<p>You will change a page, send it for approval, and see it come back with a note.</p>","stages":[{"id":"ask-for-approval","title":"Ask for approval","steps":[{"id":"change-a-page","title":"Change a page","text":"<p>In the back office, open the home page, change its title and choose <strong>Save and publish</strong>.</p>","code":[],"see":"<p>You&#39;ll see <em>Sign off covers this page</em>. Name the workspace <em>Spring update</em> and choose <strong>Create workspace</strong>: your change is saved there, and you&#39;re switched to it.</p>"},{"id":"send-it","title":"Send it","text":"<p>Choose <strong>Send for approval</strong>. Add a note for the approvers, and a time to publish if it shouldn&#39;t go live at once.</p>","code":[],"see":"<p>You&#39;ll see the workspace waiting. Its pages are read only until it is approved or sent back.</p>"},{"id":"take-it-back","title":"Take it back","text":"<p>Changed your mind? <strong>Withdraw</strong> ends the request, and the workspace is yours to change again.</p>","code":[]},{"id":"when-it-is-sent-back","title":"When it is sent back","text":"<p>The approvers mark each change <strong>Accepted</strong> or <strong>Rejected</strong>, with a note. Open <strong>Changes</strong> to see them. Fix what was rejected, or <strong>Undo change</strong> to put an item back as Main has it, then send it again.</p>","code":[]},{"id":"from-the-command-line","title":"From the command line","text":"<p>The same with commands, in another workspace:</p>","code":[{"lang":"sh","text":"bunx crombolo workspace open \\"Summer menu\\"\\nbunx crombolo content update /Home --workspace \\"Summer menu\\" --set title=\\"Summer at the bakery\\" --publish\\nbunx crombolo workspace send \\"Summer menu\\" --note \\"Ready for June\\"\\nbunx crombolo workspace withdraw \\"Summer menu\\""}],"see":"<p>You&#39;ll see the workspace sent, then withdrawn.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/es/tutoriales/review-and-approve\\">Review and approve</a> is the other side.</p>","code":[]}]}]}`,
+<h3 id="envialo">Envíalo</h3>
+<p>Envía el espacio de trabajo a quienes aprueban, con una nota para ellos.</p>
+<pre><code class="language-sh">bunx crombolo workspace send &quot;Spring update&quot; --note &quot;Ready for spring&quot;
+</code></pre>
+<blockquote>
+<p>Verás <code>Spring update waiting for approval</code> y después la etapa en la que espera, <code>Sign off › Approval (0/1) waiting</code>. Sus páginas son de solo lectura hasta que se apruebe o se devuelva.</p>
+</blockquote>
+<blockquote>
+<p><strong>¿No debería publicarse de inmediato?</strong> Permite que las solicitudes digan cuándo con <code>bunx crombolo workflows update signOff --scheduling</code>. Después, <code>--at 2027-03-01T09:00:00Z</code> lo publica a esa hora una vez aprobado.</p>
+</blockquote>
+<h3 id="retiralo">Retíralo</h3>
+<p>¿Has cambiado de idea? Retíralo y podrás volver a cambiar el espacio de trabajo.</p>
+<pre><code class="language-sh">bunx crombolo workspace withdraw &quot;Spring update&quot;
+</code></pre>
+<blockquote>
+<p>Verás <code>Spring update withdrawn</code> y después <code>Sign off withdrawn</code>.</p>
+</blockquote>
+<h3 id="vuelve-a-enviarlo">Vuelve a enviarlo</h3>
+<p>Envíalo una vez más, para que quienes aprueban lo tengan por revisar.</p>
+<pre><code class="language-sh">bunx crombolo workspace send &quot;Spring update&quot; --note &quot;Ready for spring&quot;
+</code></pre>
+<blockquote>
+<p>Verás el espacio de trabajo enviado de nuevo a <em>Sign off</em>.</p>
+</blockquote>
+<h3 id="cuando-lo-devuelven">Cuando lo devuelven</h3>
+<p>Quienes aprueban marcan cada cambio como aceptado o rechazado, con una nota. Inicia sesión con <code>bunx crombolo login</code> y <code>bunx crombolo approvals show &quot;Spring update&quot;</code> los muestra. Corrige lo rechazado, o devuelve una página a como está en Main con <code>bunx crombolo workspace undo &quot;Spring update&quot; /Home</code>, y vuelve a enviarlo.</p>
+<h3 id="y-ahora-que">Y ahora qué</h3>
+<p><a href="/es/tutoriales/review-and-approve">Revisar y aprobar</a> es la otra parte.</p>`,
+      walkthrough: `{"intro":"<p>Cambiarás una página en un espacio de trabajo, la enviarás a aprobación, la retirarás y la volverás a enviar.</p>","stages":[{"id":"pide-la-aprobacion","title":"Pide la aprobación","steps":[{"id":"cambia-una-pagina","title":"Cambia una página","text":"<p>Abre un espacio de trabajo y cambia en él el título de la página de inicio.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace open \\"Spring update\\"\\nbunx crombolo content update /Home --workspace \\"Spring update\\" --set title=\\"Spring at the bakery\\" --publish"}],"see":"<p>Verás <code>opened &quot;Spring update&quot;</code>, y después <code>saved /Home</code> y <code>published</code>. El sitio sigue como estaba hasta que se apruebe el cambio.</p>"},{"id":"envialo","title":"Envíalo","text":"<p>Envía el espacio de trabajo a quienes aprueban, con una nota para ellos.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace send \\"Spring update\\" --note \\"Ready for spring\\""}],"see":"<p>Verás <code>Spring update waiting for approval</code> y después la etapa en la que espera, <code>Sign off › Approval (0/1) waiting</code>. Sus páginas son de solo lectura hasta que se apruebe o se devuelva.</p>","note":"<p><strong>¿No debería publicarse de inmediato?</strong> Permite que las solicitudes digan cuándo con <code>bunx crombolo workflows update signOff --scheduling</code>. Después, <code>--at 2027-03-01T09:00:00Z</code> lo publica a esa hora una vez aprobado.</p>"},{"id":"retiralo","title":"Retíralo","text":"<p>¿Has cambiado de idea? Retíralo y podrás volver a cambiar el espacio de trabajo.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace withdraw \\"Spring update\\""}],"see":"<p>Verás <code>Spring update withdrawn</code> y después <code>Sign off withdrawn</code>.</p>"},{"id":"vuelve-a-enviarlo","title":"Vuelve a enviarlo","text":"<p>Envíalo una vez más, para que quienes aprueban lo tengan por revisar.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace send \\"Spring update\\" --note \\"Ready for spring\\""}],"see":"<p>Verás el espacio de trabajo enviado de nuevo a <em>Sign off</em>.</p>"},{"id":"cuando-lo-devuelven","title":"Cuando lo devuelven","text":"<p>Quienes aprueban marcan cada cambio como aceptado o rechazado, con una nota. Inicia sesión con <code>bunx crombolo login</code> y <code>bunx crombolo approvals show &quot;Spring update&quot;</code> los muestra. Corrige lo rechazado, o devuelve una página a como está en Main con <code>bunx crombolo workspace undo &quot;Spring update&quot; /Home</code>, y vuelve a enviarlo.</p>","code":[]},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/tutoriales/review-and-approve\\">Revisar y aprobar</a> es la otra parte.</p>","code":[]}]}]}`,
     },
   },
 })

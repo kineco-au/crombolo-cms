@@ -8,6 +8,7 @@ export default page(walkthroughPage, {
   values: {
     umbracoUrlName: 'pages-and-blocks',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/pages-and-blocks.md`,
+    way: ['command-line'],
     start: '/home/walkthroughs/your-first-site',
     features: ['/home/features/blocks'],
     'en-US': {
@@ -72,64 +73,61 @@ export default function HighlightBlock({ content }: BlockProps&lt;typeof highlig
 <blockquote>
 <p>You&#39;ll see nothing yet: the views are checked when the site starts.</p>
 </blockquote>
-<h3 id="add-a-block-and-a-page">Add a block and a page</h3>
-<p>Put a highlight on the home page, and add a page beneath it.</p>
-<pre><code class="language-sh">bunx crombolo content block add /Home blocks --type highlight --alias sourdough \\
-  --set heading=&quot;Sourdough, baked daily&quot; --publish
-bunx crombolo content new &quot;/Home/Visit us&quot; --type contentPage --set title=&quot;Visit us&quot; --publish
-</code></pre>
-<blockquote>
-<p>You&#39;ll see <code>changed /Home blocks: a highlight block &quot;sourdough&quot;</code>, then <code>made /Home/Visit us (Page)</code>, each followed by <code>published</code>.</p>
-</blockquote>
-<h3 id="see-it-served">See it served</h3>
+<h3 id="start-the-site">Start the site</h3>
 <p>Start the site again, with a new password to note.</p>
 <pre><code class="language-sh">bun start
 </code></pre>
+<blockquote>
+<p>You&#39;ll see <code>Crombolo is running</code>. The home page at <a href="http://localhost:8080/">http://localhost:8080/</a> has no blocks yet.</p>
+</blockquote>
+<h2 id="fill-it-in">Fill it in</h2>
+<h3 id="add-a-block-and-a-page">Add a block and a page</h3>
+<p>In the back office, open <strong>Home</strong>. Under <strong>Blocks</strong>, choose <strong>Add Highlight</strong>, then <strong>Highlight</strong>, write the heading <em>Sourdough, baked daily</em> and choose <strong>Create</strong>. Choose <strong>Save and publish</strong>. Then open the actions beside <strong>Home</strong> in the tree, choose <strong>Create</strong>, then <strong>Page</strong>. Name it <em>Visit us</em>, give it the title <em>Visit us</em>, and choose <strong>Save and publish</strong>.</p>
 <blockquote>
 <p>You&#39;ll see the home page at <a href="http://localhost:8080/">http://localhost:8080/</a> with its highlight, and the new page at <a href="http://localhost:8080/visit-us">http://localhost:8080/visit-us</a>. <code>bunx crombolo site show</code> lists everything the site holds.</p>
 </blockquote>
 <h3 id="where-next">Where next</h3>
 <p><a href="/documentation/guides/schema-as-code">Content types</a> covers every kind of field, and <a href="/documentation/guides/content-files">Content files</a> keeps pages as files in your repository.</p>`,
-      walkthrough: `{"intro":"<p>Blocks are the pieces a page is built from. You will make one, let a page hold a list of them, and write the views that show it.</p>","stages":[{"id":"set-it-up","title":"Set it up","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"make-a-block","title":"Make a block","text":"<p>Add a highlight block with a heading, as a piece that can go on any page.</p>","code":[{"lang":"sh","text":"bunx crombolo types new data-type shortText --editor textstring --max-chars 80\\nbunx crombolo types new content-type highlight --element --name Highlight --no-view\\nbunx crombolo types property add highlight heading --type shortText --name Heading"}],"see":"<p>You&#39;ll see each command say what it added: a data type, then the element type &quot;Highlight&quot;, which gains &quot;heading&quot;.</p>"},{"id":"put-blocks-on-the-page","title":"Put blocks on the page","text":"<p>Give the page a list of blocks, and let pages sit beneath it.</p>","code":[{"lang":"sh","text":"bunx crombolo types new data-type pageBlocks --editor block-list --block highlight\\nbunx crombolo types property add contentPage blocks --type pageBlocks --name Blocks\\nbunx crombolo types update contentPage --allow-child contentPage"}],"see":"<p>You&#39;ll see <code>The content type &quot;Page&quot; gains &quot;blocks&quot;</code>, then that it allows page beneath it.</p>"}]},{"id":"show-it","title":"Show it","steps":[{"id":"make-the-views","title":"Make the views","text":"<p>Write a view for the block.</p>","code":[{"lang":"sh","text":"bunx crombolo components new --block highlight"}],"see":"<p>You&#39;ll see <code>created components/content-types/highlight.tsx</code>.</p>"},{"id":"show-the-blocks","title":"Show the blocks","text":"<p>Change the two views so the page shows its blocks, and the block its heading.</p>","code":[{"lang":"tsx","file":"components/content-types/contentPage.tsx","text":"import { Blocks, type PageProps } from '@crombolo/crombolo'\\nimport type { contentPage } from './contentPage.type.ts'\\n\\nexport default function Page({ model }: PageProps<typeof contentPage>) {\\n  return (\\n    <html lang=\\"en\\">\\n      <body>\\n        <h1>{model.text('title')}</h1>\\n        <Blocks items={model.value('blocks')} />\\n      </body>\\n    </html>\\n  )\\n}"},{"lang":"tsx","file":"components/content-types/highlight.tsx","text":"import type { BlockProps } from '@crombolo/crombolo'\\nimport type { highlight } from './highlight.type.ts'\\n\\nexport default function HighlightBlock({ content }: BlockProps<typeof highlight>) {\\n  return <h2 class=\\"highlight\\">{content.text('heading')}</h2>\\n}"}],"see":"<p>You&#39;ll see nothing yet: the views are checked when the site starts.</p>"},{"id":"add-a-block-and-a-page","title":"Add a block and a page","text":"<p>Put a highlight on the home page, and add a page beneath it.</p>","code":[{"lang":"sh","text":"bunx crombolo content block add /Home blocks --type highlight --alias sourdough \\\\\\n  --set heading=\\"Sourdough, baked daily\\" --publish\\nbunx crombolo content new \\"/Home/Visit us\\" --type contentPage --set title=\\"Visit us\\" --publish"}],"see":"<p>You&#39;ll see <code>changed /Home blocks: a highlight block &quot;sourdough&quot;</code>, then <code>made /Home/Visit us (Page)</code>, each followed by <code>published</code>.</p>"},{"id":"see-it-served","title":"See it served","text":"<p>Start the site again, with a new password to note.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see the home page at <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a> with its highlight, and the new page at <a href=\\"http://localhost:8080/visit-us\\">http://localhost:8080/visit-us</a>. <code>bunx crombolo site show</code> lists everything the site holds.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/documentation/guides/schema-as-code\\">Content types</a> covers every kind of field, and <a href=\\"/documentation/guides/content-files\\">Content files</a> keeps pages as files in your repository.</p>","code":[]}]}]}`,
+      walkthrough: `{"intro":"<p>Blocks are the pieces a page is built from. You will make one, let a page hold a list of them, and write the views that show it.</p>","stages":[{"id":"set-it-up","title":"Set it up","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"make-a-block","title":"Make a block","text":"<p>Add a highlight block with a heading, as a piece that can go on any page.</p>","code":[{"lang":"sh","text":"bunx crombolo types new data-type shortText --editor textstring --max-chars 80\\nbunx crombolo types new content-type highlight --element --name Highlight --no-view\\nbunx crombolo types property add highlight heading --type shortText --name Heading"}],"see":"<p>You&#39;ll see each command say what it added: a data type, then the element type &quot;Highlight&quot;, which gains &quot;heading&quot;.</p>"},{"id":"put-blocks-on-the-page","title":"Put blocks on the page","text":"<p>Give the page a list of blocks, and let pages sit beneath it.</p>","code":[{"lang":"sh","text":"bunx crombolo types new data-type pageBlocks --editor block-list --block highlight\\nbunx crombolo types property add contentPage blocks --type pageBlocks --name Blocks\\nbunx crombolo types update contentPage --allow-child contentPage"}],"see":"<p>You&#39;ll see <code>The content type &quot;Page&quot; gains &quot;blocks&quot;</code>, then that it allows page beneath it.</p>"}]},{"id":"show-it","title":"Show it","steps":[{"id":"make-the-views","title":"Make the views","text":"<p>Write a view for the block.</p>","code":[{"lang":"sh","text":"bunx crombolo components new --block highlight"}],"see":"<p>You&#39;ll see <code>created components/content-types/highlight.tsx</code>.</p>"},{"id":"show-the-blocks","title":"Show the blocks","text":"<p>Change the two views so the page shows its blocks, and the block its heading.</p>","code":[{"lang":"tsx","file":"components/content-types/contentPage.tsx","text":"import { Blocks, type PageProps } from '@crombolo/crombolo'\\nimport type { contentPage } from './contentPage.type.ts'\\n\\nexport default function Page({ model }: PageProps<typeof contentPage>) {\\n  return (\\n    <html lang=\\"en\\">\\n      <body>\\n        <h1>{model.text('title')}</h1>\\n        <Blocks items={model.value('blocks')} />\\n      </body>\\n    </html>\\n  )\\n}"},{"lang":"tsx","file":"components/content-types/highlight.tsx","text":"import type { BlockProps } from '@crombolo/crombolo'\\nimport type { highlight } from './highlight.type.ts'\\n\\nexport default function HighlightBlock({ content }: BlockProps<typeof highlight>) {\\n  return <h2 class=\\"highlight\\">{content.text('heading')}</h2>\\n}"}],"see":"<p>You&#39;ll see nothing yet: the views are checked when the site starts.</p>"},{"id":"start-the-site","title":"Start the site","text":"<p>Start the site again, with a new password to note.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>. The home page at <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a> has no blocks yet.</p>"}]},{"id":"fill-it-in","title":"Fill it in","steps":[{"id":"add-a-block-and-a-page","title":"Add a block and a page","text":"<p>In the back office, open <strong>Home</strong>. Under <strong>Blocks</strong>, choose <strong>Add Highlight</strong>, then <strong>Highlight</strong>, write the heading <em>Sourdough, baked daily</em> and choose <strong>Create</strong>. Choose <strong>Save and publish</strong>. Then open the actions beside <strong>Home</strong> in the tree, choose <strong>Create</strong>, then <strong>Page</strong>. Name it <em>Visit us</em>, give it the title <em>Visit us</em>, and choose <strong>Save and publish</strong>.</p>","code":[],"see":"<p>You&#39;ll see the home page at <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a> with its highlight, and the new page at <a href=\\"http://localhost:8080/visit-us\\">http://localhost:8080/visit-us</a>. <code>bunx crombolo site show</code> lists everything the site holds.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/documentation/guides/schema-as-code\\">Content types</a> covers every kind of field, and <a href=\\"/documentation/guides/content-files\\">Content files</a> keeps pages as files in your repository.</p>","code":[]}]}]}`,
     },
     'es-ES': {
       title: 'Páginas y bloques',
-      intro: `Give a page a list of blocks editors can add to, and put a second page beneath the first.`,
-      body: html`<p>Blocks are the pieces a page is built from. You will make one, let a page hold a list of them, and write the views that show it.</p>
-<h2 id="set-it-up">Set it up</h2>
-<h3 id="stop-the-site">Stop the site</h3>
-<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>
+      intro: `Da a una página una lista de bloques que los editores pueden ampliar y pon una segunda página debajo de la primera.`,
+      body: html`<p>Los bloques son las piezas con las que se construye una página. Crearás uno, dejarás que una página tenga una lista de ellos y escribirás las vistas que lo muestran.</p>
+<h2 id="preparalo">Prepáralo</h2>
+<h3 id="deten-el-sitio">Detén el sitio</h3>
+<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes comandos puedan cambiarlo.</p>
 <blockquote>
-<p>You&#39;ll see the site stop, and the prompt return.</p>
+<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>
 </blockquote>
-<h3 id="make-a-block">Make a block</h3>
-<p>Add a highlight block with a heading, as a piece that can go on any page.</p>
+<h3 id="crea-un-bloque">Crea un bloque</h3>
+<p>Añade un bloque destacado con un encabezado, una pieza que puede ir en cualquier página.</p>
 <pre><code class="language-sh">bunx crombolo types new data-type shortText --editor textstring --max-chars 80
 bunx crombolo types new content-type highlight --element --name Highlight --no-view
 bunx crombolo types property add highlight heading --type shortText --name Heading
 </code></pre>
 <blockquote>
-<p>You&#39;ll see each command say what it added: a data type, then the element type &quot;Highlight&quot;, which gains &quot;heading&quot;.</p>
+<p>Verás que cada comando dice lo que ha añadido: un tipo de datos y después el tipo de elemento &quot;Highlight&quot;, que gana &quot;heading&quot;.</p>
 </blockquote>
-<h3 id="put-blocks-on-the-page">Put blocks on the page</h3>
-<p>Give the page a list of blocks, and let pages sit beneath it.</p>
+<h3 id="pon-bloques-en-la-pagina">Pon bloques en la página</h3>
+<p>Da a la página una lista de bloques y permite que haya páginas debajo de ella.</p>
 <pre><code class="language-sh">bunx crombolo types new data-type pageBlocks --editor block-list --block highlight
 bunx crombolo types property add contentPage blocks --type pageBlocks --name Blocks
 bunx crombolo types update contentPage --allow-child contentPage
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>The content type &quot;Page&quot; gains &quot;blocks&quot;</code>, then that it allows page beneath it.</p>
+<p>Verás <code>The content type &quot;Page&quot; gains &quot;blocks&quot;</code> y después que permite páginas debajo de ella.</p>
 </blockquote>
-<h2 id="show-it">Show it</h2>
-<h3 id="make-the-views">Make the views</h3>
-<p>Write a view for the block.</p>
+<h2 id="muestralo">Muéstralo</h2>
+<h3 id="crea-las-vistas">Crea las vistas</h3>
+<p>Escribe una vista para el bloque.</p>
 <pre><code class="language-sh">bunx crombolo components new --block highlight
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>created components/content-types/highlight.tsx</code>.</p>
+<p>Verás <code>created components/content-types/highlight.tsx</code>.</p>
 </blockquote>
-<h3 id="show-the-blocks">Show the blocks</h3>
-<p>Change the two views so the page shows its blocks, and the block its heading.</p>
+<h3 id="muestra-los-bloques">Muestra los bloques</h3>
+<p>Cambia las dos vistas para que la página muestre sus bloques, y el bloque su encabezado.</p>
 <pre><code class="language-tsx">import { Blocks, type PageProps } from &#39;@crombolo/crombolo&#39;
 import type { contentPage } from &#39;./contentPage.type.ts&#39;
 
@@ -152,27 +150,24 @@ export default function HighlightBlock({ content }: BlockProps&lt;typeof highlig
 }
 </code></pre>
 <blockquote>
-<p>You&#39;ll see nothing yet: the views are checked when the site starts.</p>
+<p>Todavía no verás nada: las vistas se comprueban al arrancar el sitio.</p>
 </blockquote>
-<h3 id="add-a-block-and-a-page">Add a block and a page</h3>
-<p>Put a highlight on the home page, and add a page beneath it.</p>
-<pre><code class="language-sh">bunx crombolo content block add /Home blocks --type highlight --alias sourdough \\
-  --set heading=&quot;Sourdough, baked daily&quot; --publish
-bunx crombolo content new &quot;/Home/Visit us&quot; --type contentPage --set title=&quot;Visit us&quot; --publish
-</code></pre>
-<blockquote>
-<p>You&#39;ll see <code>changed /Home blocks: a highlight block &quot;sourdough&quot;</code>, then <code>made /Home/Visit us (Page)</code>, each followed by <code>published</code>.</p>
-</blockquote>
-<h3 id="see-it-served">See it served</h3>
-<p>Start the site again, with a new password to note.</p>
+<h3 id="arranca-el-sitio">Arranca el sitio</h3>
+<p>Arranca el sitio de nuevo, con una contraseña nueva que anotar.</p>
 <pre><code class="language-sh">bun start
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the home page at <a href="http://localhost:8080/">http://localhost:8080/</a> with its highlight, and the new page at <a href="http://localhost:8080/visit-us">http://localhost:8080/visit-us</a>. <code>bunx crombolo site show</code> lists everything the site holds.</p>
+<p>Verás <code>Crombolo is running</code>. La página de inicio en <a href="http://localhost:8080/">http://localhost:8080/</a> todavía no tiene bloques.</p>
 </blockquote>
-<h3 id="where-next">Where next</h3>
-<p><a href="/es/documentacion/guias/schema-as-code">Content types</a> covers every kind of field, and <a href="/es/documentacion/guias/content-files">Content files</a> keeps pages as files in your repository.</p>`,
-      walkthrough: `{"intro":"<p>Blocks are the pieces a page is built from. You will make one, let a page hold a list of them, and write the views that show it.</p>","stages":[{"id":"set-it-up","title":"Set it up","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"make-a-block","title":"Make a block","text":"<p>Add a highlight block with a heading, as a piece that can go on any page.</p>","code":[{"lang":"sh","text":"bunx crombolo types new data-type shortText --editor textstring --max-chars 80\\nbunx crombolo types new content-type highlight --element --name Highlight --no-view\\nbunx crombolo types property add highlight heading --type shortText --name Heading"}],"see":"<p>You&#39;ll see each command say what it added: a data type, then the element type &quot;Highlight&quot;, which gains &quot;heading&quot;.</p>"},{"id":"put-blocks-on-the-page","title":"Put blocks on the page","text":"<p>Give the page a list of blocks, and let pages sit beneath it.</p>","code":[{"lang":"sh","text":"bunx crombolo types new data-type pageBlocks --editor block-list --block highlight\\nbunx crombolo types property add contentPage blocks --type pageBlocks --name Blocks\\nbunx crombolo types update contentPage --allow-child contentPage"}],"see":"<p>You&#39;ll see <code>The content type &quot;Page&quot; gains &quot;blocks&quot;</code>, then that it allows page beneath it.</p>"}]},{"id":"show-it","title":"Show it","steps":[{"id":"make-the-views","title":"Make the views","text":"<p>Write a view for the block.</p>","code":[{"lang":"sh","text":"bunx crombolo components new --block highlight"}],"see":"<p>You&#39;ll see <code>created components/content-types/highlight.tsx</code>.</p>"},{"id":"show-the-blocks","title":"Show the blocks","text":"<p>Change the two views so the page shows its blocks, and the block its heading.</p>","code":[{"lang":"tsx","file":"components/content-types/contentPage.tsx","text":"import { Blocks, type PageProps } from '@crombolo/crombolo'\\nimport type { contentPage } from './contentPage.type.ts'\\n\\nexport default function Page({ model }: PageProps<typeof contentPage>) {\\n  return (\\n    <html lang=\\"en\\">\\n      <body>\\n        <h1>{model.text('title')}</h1>\\n        <Blocks items={model.value('blocks')} />\\n      </body>\\n    </html>\\n  )\\n}"},{"lang":"tsx","file":"components/content-types/highlight.tsx","text":"import type { BlockProps } from '@crombolo/crombolo'\\nimport type { highlight } from './highlight.type.ts'\\n\\nexport default function HighlightBlock({ content }: BlockProps<typeof highlight>) {\\n  return <h2 class=\\"highlight\\">{content.text('heading')}</h2>\\n}"}],"see":"<p>You&#39;ll see nothing yet: the views are checked when the site starts.</p>"},{"id":"add-a-block-and-a-page","title":"Add a block and a page","text":"<p>Put a highlight on the home page, and add a page beneath it.</p>","code":[{"lang":"sh","text":"bunx crombolo content block add /Home blocks --type highlight --alias sourdough \\\\\\n  --set heading=\\"Sourdough, baked daily\\" --publish\\nbunx crombolo content new \\"/Home/Visit us\\" --type contentPage --set title=\\"Visit us\\" --publish"}],"see":"<p>You&#39;ll see <code>changed /Home blocks: a highlight block &quot;sourdough&quot;</code>, then <code>made /Home/Visit us (Page)</code>, each followed by <code>published</code>.</p>"},{"id":"see-it-served","title":"See it served","text":"<p>Start the site again, with a new password to note.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see the home page at <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a> with its highlight, and the new page at <a href=\\"http://localhost:8080/visit-us\\">http://localhost:8080/visit-us</a>. <code>bunx crombolo site show</code> lists everything the site holds.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/es/documentacion/guias/schema-as-code\\">Content types</a> covers every kind of field, and <a href=\\"/es/documentacion/guias/content-files\\">Content files</a> keeps pages as files in your repository.</p>","code":[]}]}]}`,
+<h2 id="rellenalo">Rellénalo</h2>
+<h3 id="anade-un-bloque-y-una-pagina">Añade un bloque y una página</h3>
+<p>En el panel, abre <strong>Home</strong>. En <strong>Blocks</strong>, elige <strong>Add Highlight</strong>, luego <strong>Highlight</strong>, escribe el encabezado <em>Sourdough, baked daily</em> y elige <strong>Create</strong>. Elige <strong>Save and publish</strong>. Después abre las acciones junto a <strong>Home</strong> en el árbol, elige <strong>Create</strong> y luego <strong>Page</strong>. Llámala <em>Visit us</em>, dale el título <em>Visit us</em> y elige <strong>Save and publish</strong>.</p>
+<blockquote>
+<p>Verás la página de inicio en <a href="http://localhost:8080/">http://localhost:8080/</a> con su bloque destacado, y la página nueva en <a href="http://localhost:8080/visit-us">http://localhost:8080/visit-us</a>. <code>bunx crombolo site show</code> muestra todo lo que contiene el sitio.</p>
+</blockquote>
+<h3 id="y-ahora-que">Y ahora qué</h3>
+<p><a href="/es/documentacion/guias/schema-as-code">Tipos de contenido</a> explica todos los tipos de campo, y <a href="/es/documentacion/guias/content-files">Archivos de contenido</a> guarda las páginas como archivos en tu repositorio.</p>`,
+      walkthrough: `{"intro":"<p>Los bloques son las piezas con las que se construye una página. Crearás uno, dejarás que una página tenga una lista de ellos y escribirás las vistas que lo muestran.</p>","stages":[{"id":"preparalo","title":"Prepáralo","steps":[{"id":"deten-el-sitio","title":"Detén el sitio","text":"<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes comandos puedan cambiarlo.</p>","code":[],"see":"<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>"},{"id":"crea-un-bloque","title":"Crea un bloque","text":"<p>Añade un bloque destacado con un encabezado, una pieza que puede ir en cualquier página.</p>","code":[{"lang":"sh","text":"bunx crombolo types new data-type shortText --editor textstring --max-chars 80\\nbunx crombolo types new content-type highlight --element --name Highlight --no-view\\nbunx crombolo types property add highlight heading --type shortText --name Heading"}],"see":"<p>Verás que cada comando dice lo que ha añadido: un tipo de datos y después el tipo de elemento &quot;Highlight&quot;, que gana &quot;heading&quot;.</p>"},{"id":"pon-bloques-en-la-pagina","title":"Pon bloques en la página","text":"<p>Da a la página una lista de bloques y permite que haya páginas debajo de ella.</p>","code":[{"lang":"sh","text":"bunx crombolo types new data-type pageBlocks --editor block-list --block highlight\\nbunx crombolo types property add contentPage blocks --type pageBlocks --name Blocks\\nbunx crombolo types update contentPage --allow-child contentPage"}],"see":"<p>Verás <code>The content type &quot;Page&quot; gains &quot;blocks&quot;</code> y después que permite páginas debajo de ella.</p>"}]},{"id":"muestralo","title":"Muéstralo","steps":[{"id":"crea-las-vistas","title":"Crea las vistas","text":"<p>Escribe una vista para el bloque.</p>","code":[{"lang":"sh","text":"bunx crombolo components new --block highlight"}],"see":"<p>Verás <code>created components/content-types/highlight.tsx</code>.</p>"},{"id":"muestra-los-bloques","title":"Muestra los bloques","text":"<p>Cambia las dos vistas para que la página muestre sus bloques, y el bloque su encabezado.</p>","code":[{"lang":"tsx","file":"components/content-types/contentPage.tsx","text":"import { Blocks, type PageProps } from '@crombolo/crombolo'\\nimport type { contentPage } from './contentPage.type.ts'\\n\\nexport default function Page({ model }: PageProps<typeof contentPage>) {\\n  return (\\n    <html lang=\\"en\\">\\n      <body>\\n        <h1>{model.text('title')}</h1>\\n        <Blocks items={model.value('blocks')} />\\n      </body>\\n    </html>\\n  )\\n}"},{"lang":"tsx","file":"components/content-types/highlight.tsx","text":"import type { BlockProps } from '@crombolo/crombolo'\\nimport type { highlight } from './highlight.type.ts'\\n\\nexport default function HighlightBlock({ content }: BlockProps<typeof highlight>) {\\n  return <h2 class=\\"highlight\\">{content.text('heading')}</h2>\\n}"}],"see":"<p>Todavía no verás nada: las vistas se comprueban al arrancar el sitio.</p>"},{"id":"arranca-el-sitio","title":"Arranca el sitio","text":"<p>Arranca el sitio de nuevo, con una contraseña nueva que anotar.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>Verás <code>Crombolo is running</code>. La página de inicio en <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a> todavía no tiene bloques.</p>"}]},{"id":"rellenalo","title":"Rellénalo","steps":[{"id":"anade-un-bloque-y-una-pagina","title":"Añade un bloque y una página","text":"<p>En el panel, abre <strong>Home</strong>. En <strong>Blocks</strong>, elige <strong>Add Highlight</strong>, luego <strong>Highlight</strong>, escribe el encabezado <em>Sourdough, baked daily</em> y elige <strong>Create</strong>. Elige <strong>Save and publish</strong>. Después abre las acciones junto a <strong>Home</strong> en el árbol, elige <strong>Create</strong> y luego <strong>Page</strong>. Llámala <em>Visit us</em>, dale el título <em>Visit us</em> y elige <strong>Save and publish</strong>.</p>","code":[],"see":"<p>Verás la página de inicio en <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a> con su bloque destacado, y la página nueva en <a href=\\"http://localhost:8080/visit-us\\">http://localhost:8080/visit-us</a>. <code>bunx crombolo site show</code> muestra todo lo que contiene el sitio.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/documentacion/guias/schema-as-code\\">Tipos de contenido</a> explica todos los tipos de campo, y <a href=\\"/es/documentacion/guias/content-files\\">Archivos de contenido</a> guarda las páginas como archivos en tu repositorio.</p>","code":[]}]}]}`,
     },
   },
 })

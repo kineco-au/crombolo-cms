@@ -4,15 +4,17 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Work in a workspace', 'es-ES': 'Trabajar en un espacio de trabajo' },
-  order: 3,
+  order: 5,
   values: {
     umbracoUrlName: 'work-in-a-workspace',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/work-in-a-workspace.md`,
+    way: ['command-line'],
     start: '/home/walkthroughs/your-first-site',
+    pair: '/home/walkthroughs/work-in-a-workspace-in-the-back-office',
     features: ['/home/features/workspaces'],
     'en-US': {
       title: 'Work in a workspace',
-      intro: `Change the site apart from everyone else, look at it, and bring it in when it is ready.`,
+      intro: `Change the site apart from everyone else, keep up with Main, and bring it in when it is ready.`,
       body: html`<p>A workspace is your own copy of the site to change. Visitors and other editors see none of it until it is merged.</p>
 <h2 id="make-a-change">Make a change</h2>
 <h3 id="open-a-workspace">Open a workspace</h3>
@@ -20,7 +22,7 @@ export default page(walkthroughPage, {
 <pre><code class="language-sh">bunx crombolo workspace open &quot;Visit us&quot;
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the workspace&#39;s name. Nothing on the site has changed.</p>
+<p>You&#39;ll see <code>opened &quot;Visit us&quot;</code> and its key. Nothing on the site has changed.</p>
 </blockquote>
 <h3 id="change-something-in-it">Change something in it</h3>
 <p>Change the home page&#39;s title in the workspace, and publish it there.</p>
@@ -28,6 +30,38 @@ export default page(walkthroughPage, {
 </code></pre>
 <blockquote>
 <p>You&#39;ll see <code>saved /Home</code>, then <code>published</code>. The site at <a href="http://localhost:8080/">http://localhost:8080/</a> stays as it was.</p>
+</blockquote>
+<h3 id="look-at-it">Look at it</h3>
+<p>Get the address that shows the site as the workspace has it.</p>
+<pre><code class="language-sh">bunx crombolo workspace address &quot;Visit us&quot;
+</code></pre>
+<blockquote>
+<p>You&#39;ll see an address. Add <em>:8080</em> after <em>localhost</em> in it and open it, and the home page reads <em>Fresh every morning</em>.</p>
+</blockquote>
+<h2 id="keep-up-with-main">Keep up with Main</h2>
+<h3 id="change-main-too">Change Main too</h3>
+<p>Someone else changes the same title in Main while you work. Play them: change it without <code>--workspace</code>.</p>
+<pre><code class="language-sh">bunx crombolo content update /Home --set title=&quot;Baked every morning&quot; --publish
+</code></pre>
+<blockquote>
+<p>You&#39;ll see <code>saved /Home</code>, then <code>published</code>. The site now reads <em>Baked every morning</em>.</p>
+</blockquote>
+<h3 id="find-the-conflict">Find the conflict</h3>
+<p>List what you and Main both changed.</p>
+<pre><code class="language-sh">bunx crombolo workspace conflicts &quot;Visit us&quot;
+</code></pre>
+<blockquote>
+<p>You&#39;ll see the home page&#39;s title, by the page&#39;s key and <code>#title||</code>, then the page&#39;s name, <code>(Home)</code>.</p>
+</blockquote>
+<h3 id="settle-it">Settle it</h3>
+<p>Keep your title. Give the item as <code>conflicts</code> named it.</p>
+<pre><code class="language-sh">bunx crombolo workspace resolve &quot;Visit us&quot; &quot;&lt;the item it named&gt;&quot; --mine
+</code></pre>
+<blockquote>
+<p>You&#39;ll see <code>resolved</code>, then the item. <code>bunx crombolo workspace conflicts &quot;Visit us&quot;</code> now says <code>No conflicts.</code></p>
+</blockquote>
+<blockquote>
+<p><strong>Rather take Main&#39;s changes in as you go?</strong> <code>bunx crombolo workspace update &quot;Visit us&quot; /Home --keep mine</code> brings them into the page, keeping yours where you both changed it.</p>
 </blockquote>
 <h2 id="bring-it-in">Bring it in</h2>
 <h3 id="see-what-it-changes">See what it changes</h3>
@@ -44,57 +78,101 @@ bunx crombolo workspace check &quot;Visit us&quot;
 bunx crombolo workspace merge &quot;Visit us&quot; --yes
 </code></pre>
 <blockquote>
-<p>You&#39;ll see what the merge would do, then that it is done. The site now shows the new title.</p>
+<p>You&#39;ll see what the merge would do, then that it is done. The site reads <em>Fresh every morning</em> again.</p>
 </blockquote>
+<h2 id="let-one-go">Let one go</h2>
+<h3 id="discard-a-workspace">Discard a workspace</h3>
+<p>Open another workspace, then throw it away with everything in it.</p>
+<pre><code class="language-sh">bunx crombolo workspace open &quot;Try a banner&quot;
+bunx crombolo workspace discard &quot;Try a banner&quot; --yes
+</code></pre>
 <blockquote>
-<p><strong>Did the dry run name a conflict?</strong> Someone else changed the same thing. <code>bunx crombolo workspace conflicts &quot;Visit us&quot;</code> shows both versions, and <code>workspace resolve</code> settles each one.</p>
+<p>You&#39;ll see <code>opened &quot;Try a banner&quot;</code>, then <code>discarded &quot;Try a banner&quot;</code>. Without <code>--yes</code> nothing goes.</p>
 </blockquote>
 <h3 id="where-next">Where next</h3>
 <p><a href="/documentation/command-line/workspaces">The workspace commands</a> also share a workspace and send it to another copy of the site.</p>`,
-      walkthrough: `{"intro":"<p>A workspace is your own copy of the site to change. Visitors and other editors see none of it until it is merged.</p>","stages":[{"id":"make-a-change","title":"Make a change","steps":[{"id":"open-a-workspace","title":"Open a workspace","text":"<p>Open a workspace, named for the work.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace open \\"Visit us\\""}],"see":"<p>You&#39;ll see the workspace&#39;s name. Nothing on the site has changed.</p>"},{"id":"change-something-in-it","title":"Change something in it","text":"<p>Change the home page&#39;s title in the workspace, and publish it there.</p>","code":[{"lang":"sh","text":"bunx crombolo content update /Home --workspace \\"Visit us\\" --set title=\\"Fresh every morning\\" --publish"}],"see":"<p>You&#39;ll see <code>saved /Home</code>, then <code>published</code>. The site at <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a> stays as it was.</p>"}]},{"id":"bring-it-in","title":"Bring it in","steps":[{"id":"see-what-it-changes","title":"See what it changes","text":"<p>List what the workspace changes, and check that every changed page still renders.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace diff \\"Visit us\\"\\nbunx crombolo workspace check \\"Visit us\\""}],"see":"<p>You&#39;ll see the home page, and what changed on it.</p>"},{"id":"merge-it","title":"Merge it","text":"<p>Try the merge first, then bring the change into the site everyone works from.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace merge \\"Visit us\\" --dry-run\\nbunx crombolo workspace merge \\"Visit us\\" --yes"}],"see":"<p>You&#39;ll see what the merge would do, then that it is done. The site now shows the new title.</p>","note":"<p><strong>Did the dry run name a conflict?</strong> Someone else changed the same thing. <code>bunx crombolo workspace conflicts &quot;Visit us&quot;</code> shows both versions, and <code>workspace resolve</code> settles each one.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/documentation/command-line/workspaces\\">The workspace commands</a> also share a workspace and send it to another copy of the site.</p>","code":[]}]}]}`,
+      walkthrough: `{"intro":"<p>A workspace is your own copy of the site to change. Visitors and other editors see none of it until it is merged.</p>","stages":[{"id":"make-a-change","title":"Make a change","steps":[{"id":"open-a-workspace","title":"Open a workspace","text":"<p>Open a workspace, named for the work.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace open \\"Visit us\\""}],"see":"<p>You&#39;ll see <code>opened &quot;Visit us&quot;</code> and its key. Nothing on the site has changed.</p>"},{"id":"change-something-in-it","title":"Change something in it","text":"<p>Change the home page&#39;s title in the workspace, and publish it there.</p>","code":[{"lang":"sh","text":"bunx crombolo content update /Home --workspace \\"Visit us\\" --set title=\\"Fresh every morning\\" --publish"}],"see":"<p>You&#39;ll see <code>saved /Home</code>, then <code>published</code>. The site at <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a> stays as it was.</p>"},{"id":"look-at-it","title":"Look at it","text":"<p>Get the address that shows the site as the workspace has it.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace address \\"Visit us\\""}],"see":"<p>You&#39;ll see an address. Add <em>:8080</em> after <em>localhost</em> in it and open it, and the home page reads <em>Fresh every morning</em>.</p>"}]},{"id":"keep-up-with-main","title":"Keep up with Main","steps":[{"id":"change-main-too","title":"Change Main too","text":"<p>Someone else changes the same title in Main while you work. Play them: change it without <code>--workspace</code>.</p>","code":[{"lang":"sh","text":"bunx crombolo content update /Home --set title=\\"Baked every morning\\" --publish"}],"see":"<p>You&#39;ll see <code>saved /Home</code>, then <code>published</code>. The site now reads <em>Baked every morning</em>.</p>"},{"id":"find-the-conflict","title":"Find the conflict","text":"<p>List what you and Main both changed.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace conflicts \\"Visit us\\""}],"see":"<p>You&#39;ll see the home page&#39;s title, by the page&#39;s key and <code>#title||</code>, then the page&#39;s name, <code>(Home)</code>.</p>"},{"id":"settle-it","title":"Settle it","text":"<p>Keep your title. Give the item as <code>conflicts</code> named it.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace resolve \\"Visit us\\" \\"<the item it named>\\" --mine"}],"see":"<p>You&#39;ll see <code>resolved</code>, then the item. <code>bunx crombolo workspace conflicts &quot;Visit us&quot;</code> now says <code>No conflicts.</code></p>","note":"<p><strong>Rather take Main&#39;s changes in as you go?</strong> <code>bunx crombolo workspace update &quot;Visit us&quot; /Home --keep mine</code> brings them into the page, keeping yours where you both changed it.</p>"}]},{"id":"bring-it-in","title":"Bring it in","steps":[{"id":"see-what-it-changes","title":"See what it changes","text":"<p>List what the workspace changes, and check that every changed page still renders.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace diff \\"Visit us\\"\\nbunx crombolo workspace check \\"Visit us\\""}],"see":"<p>You&#39;ll see the home page, and what changed on it.</p>"},{"id":"merge-it","title":"Merge it","text":"<p>Try the merge first, then bring the change into the site everyone works from.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace merge \\"Visit us\\" --dry-run\\nbunx crombolo workspace merge \\"Visit us\\" --yes"}],"see":"<p>You&#39;ll see what the merge would do, then that it is done. The site reads <em>Fresh every morning</em> again.</p>"}]},{"id":"let-one-go","title":"Let one go","steps":[{"id":"discard-a-workspace","title":"Discard a workspace","text":"<p>Open another workspace, then throw it away with everything in it.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace open \\"Try a banner\\"\\nbunx crombolo workspace discard \\"Try a banner\\" --yes"}],"see":"<p>You&#39;ll see <code>opened &quot;Try a banner&quot;</code>, then <code>discarded &quot;Try a banner&quot;</code>. Without <code>--yes</code> nothing goes.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/documentation/command-line/workspaces\\">The workspace commands</a> also share a workspace and send it to another copy of the site.</p>","code":[]}]}]}`,
     },
     'es-ES': {
       title: 'Trabajar en un espacio de trabajo',
-      intro: `Change the site apart from everyone else, look at it, and bring it in when it is ready.`,
-      body: html`<p>A workspace is your own copy of the site to change. Visitors and other editors see none of it until it is merged.</p>
-<h2 id="make-a-change">Make a change</h2>
-<h3 id="open-a-workspace">Open a workspace</h3>
-<p>Open a workspace, named for the work.</p>
+      intro: `Cambia el sitio sin afectar a los demás, mantente al día con Main e incorpora tus cambios cuando estén listos.`,
+      body: html`<p>Un espacio de trabajo es tu propia copia del sitio para hacer cambios. Ni los visitantes ni los demás editores ven nada hasta que se fusiona.</p>
+<h2 id="haz-un-cambio">Haz un cambio</h2>
+<h3 id="abre-un-espacio-de-trabajo">Abre un espacio de trabajo</h3>
+<p>Abre un espacio de trabajo con el nombre de la tarea.</p>
 <pre><code class="language-sh">bunx crombolo workspace open &quot;Visit us&quot;
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the workspace&#39;s name. Nothing on the site has changed.</p>
+<p>Verás <code>opened &quot;Visit us&quot;</code> y su clave. En el sitio no ha cambiado nada.</p>
 </blockquote>
-<h3 id="change-something-in-it">Change something in it</h3>
-<p>Change the home page&#39;s title in the workspace, and publish it there.</p>
+<h3 id="cambia-algo-en-el">Cambia algo en él</h3>
+<p>Cambia el título de la página de inicio en el espacio de trabajo y publícalo allí.</p>
 <pre><code class="language-sh">bunx crombolo content update /Home --workspace &quot;Visit us&quot; --set title=&quot;Fresh every morning&quot; --publish
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>saved /Home</code>, then <code>published</code>. The site at <a href="http://localhost:8080/">http://localhost:8080/</a> stays as it was.</p>
+<p>Verás <code>saved /Home</code> y después <code>published</code>. El sitio en <a href="http://localhost:8080/">http://localhost:8080/</a> sigue como estaba.</p>
 </blockquote>
-<h2 id="bring-it-in">Bring it in</h2>
-<h3 id="see-what-it-changes">See what it changes</h3>
-<p>List what the workspace changes, and check that every changed page still renders.</p>
+<h3 id="miralo">Míralo</h3>
+<p>Pide la dirección que muestra el sitio tal como está en el espacio de trabajo.</p>
+<pre><code class="language-sh">bunx crombolo workspace address &quot;Visit us&quot;
+</code></pre>
+<blockquote>
+<p>Verás una dirección. Añade <em>:8080</em> después de <em>localhost</em> en ella y ábrela: la página de inicio dice <em>Fresh every morning</em>.</p>
+</blockquote>
+<h2 id="mantente-al-dia-con-main">Mantente al día con Main</h2>
+<h3 id="cambia-tambien-main">Cambia también Main</h3>
+<p>Otra persona cambia el mismo título en Main mientras trabajas. Haz tú su papel: cámbialo sin <code>--workspace</code>.</p>
+<pre><code class="language-sh">bunx crombolo content update /Home --set title=&quot;Baked every morning&quot; --publish
+</code></pre>
+<blockquote>
+<p>Verás <code>saved /Home</code> y después <code>published</code>. El sitio dice ahora <em>Baked every morning</em>.</p>
+</blockquote>
+<h3 id="encuentra-el-conflicto">Encuentra el conflicto</h3>
+<p>Muestra lo que ha cambiado tanto en tu espacio de trabajo como en Main.</p>
+<pre><code class="language-sh">bunx crombolo workspace conflicts &quot;Visit us&quot;
+</code></pre>
+<blockquote>
+<p>Verás el título de la página de inicio, con la clave de la página y <code>#title||</code>, y después el nombre de la página, <code>(Home)</code>.</p>
+</blockquote>
+<h3 id="resuelvelo">Resuélvelo</h3>
+<p>Quédate con tu título. Indica el elemento tal como lo nombró <code>conflicts</code>.</p>
+<pre><code class="language-sh">bunx crombolo workspace resolve &quot;Visit us&quot; &quot;&lt;the item it named&gt;&quot; --mine
+</code></pre>
+<blockquote>
+<p>Verás <code>resolved</code> y después el elemento. <code>bunx crombolo workspace conflicts &quot;Visit us&quot;</code> dice ahora <code>No conflicts.</code></p>
+</blockquote>
+<blockquote>
+<p><strong>¿Prefieres ir incorporando los cambios de Main?</strong> <code>bunx crombolo workspace update &quot;Visit us&quot; /Home --keep mine</code> los trae a la página y conserva los tuyos donde haya cambiado lo mismo en los dos.</p>
+</blockquote>
+<h2 id="incorporalo-al-sitio">Incorpóralo al sitio</h2>
+<h3 id="mira-que-cambia">Mira qué cambia</h3>
+<p>Muestra lo que cambia el espacio de trabajo y comprueba que todas las páginas modificadas se siguen generando.</p>
 <pre><code class="language-sh">bunx crombolo workspace diff &quot;Visit us&quot;
 bunx crombolo workspace check &quot;Visit us&quot;
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the home page, and what changed on it.</p>
+<p>Verás la página de inicio y qué ha cambiado en ella.</p>
 </blockquote>
-<h3 id="merge-it">Merge it</h3>
-<p>Try the merge first, then bring the change into the site everyone works from.</p>
+<h3 id="fusionalo">Fusiónalo</h3>
+<p>Prueba primero la fusión y después lleva el cambio al sitio con el que trabajan todos.</p>
 <pre><code class="language-sh">bunx crombolo workspace merge &quot;Visit us&quot; --dry-run
 bunx crombolo workspace merge &quot;Visit us&quot; --yes
 </code></pre>
 <blockquote>
-<p>You&#39;ll see what the merge would do, then that it is done. The site now shows the new title.</p>
+<p>Verás lo que haría la fusión y después que está hecha. El sitio vuelve a decir <em>Fresh every morning</em>.</p>
 </blockquote>
+<h2 id="deshazte-de-uno">Deshazte de uno</h2>
+<h3 id="descarta-un-espacio-de-trabajo">Descarta un espacio de trabajo</h3>
+<p>Abre otro espacio de trabajo y descártalo con todo lo que contiene.</p>
+<pre><code class="language-sh">bunx crombolo workspace open &quot;Try a banner&quot;
+bunx crombolo workspace discard &quot;Try a banner&quot; --yes
+</code></pre>
 <blockquote>
-<p><strong>Did the dry run name a conflict?</strong> Someone else changed the same thing. <code>bunx crombolo workspace conflicts &quot;Visit us&quot;</code> shows both versions, and <code>workspace resolve</code> settles each one.</p>
+<p>Verás <code>opened &quot;Try a banner&quot;</code> y después <code>discarded &quot;Try a banner&quot;</code>. Sin <code>--yes</code> no se borra nada.</p>
 </blockquote>
-<h3 id="where-next">Where next</h3>
-<p><a href="/es/documentacion/linea-de-comandos/workspaces">The workspace commands</a> also share a workspace and send it to another copy of the site.</p>`,
-      walkthrough: `{"intro":"<p>A workspace is your own copy of the site to change. Visitors and other editors see none of it until it is merged.</p>","stages":[{"id":"make-a-change","title":"Make a change","steps":[{"id":"open-a-workspace","title":"Open a workspace","text":"<p>Open a workspace, named for the work.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace open \\"Visit us\\""}],"see":"<p>You&#39;ll see the workspace&#39;s name. Nothing on the site has changed.</p>"},{"id":"change-something-in-it","title":"Change something in it","text":"<p>Change the home page&#39;s title in the workspace, and publish it there.</p>","code":[{"lang":"sh","text":"bunx crombolo content update /Home --workspace \\"Visit us\\" --set title=\\"Fresh every morning\\" --publish"}],"see":"<p>You&#39;ll see <code>saved /Home</code>, then <code>published</code>. The site at <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a> stays as it was.</p>"}]},{"id":"bring-it-in","title":"Bring it in","steps":[{"id":"see-what-it-changes","title":"See what it changes","text":"<p>List what the workspace changes, and check that every changed page still renders.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace diff \\"Visit us\\"\\nbunx crombolo workspace check \\"Visit us\\""}],"see":"<p>You&#39;ll see the home page, and what changed on it.</p>"},{"id":"merge-it","title":"Merge it","text":"<p>Try the merge first, then bring the change into the site everyone works from.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace merge \\"Visit us\\" --dry-run\\nbunx crombolo workspace merge \\"Visit us\\" --yes"}],"see":"<p>You&#39;ll see what the merge would do, then that it is done. The site now shows the new title.</p>","note":"<p><strong>Did the dry run name a conflict?</strong> Someone else changed the same thing. <code>bunx crombolo workspace conflicts &quot;Visit us&quot;</code> shows both versions, and <code>workspace resolve</code> settles each one.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/es/documentacion/linea-de-comandos/workspaces\\">The workspace commands</a> also share a workspace and send it to another copy of the site.</p>","code":[]}]}]}`,
+<h3 id="y-ahora-que">Y ahora qué</h3>
+<p><a href="/es/documentacion/linea-de-comandos/workspaces">Los comandos de espacios de trabajo</a> también sirven para compartir un espacio de trabajo y enviarlo a otra copia del sitio.</p>`,
+      walkthrough: `{"intro":"<p>Un espacio de trabajo es tu propia copia del sitio para hacer cambios. Ni los visitantes ni los demás editores ven nada hasta que se fusiona.</p>","stages":[{"id":"haz-un-cambio","title":"Haz un cambio","steps":[{"id":"abre-un-espacio-de-trabajo","title":"Abre un espacio de trabajo","text":"<p>Abre un espacio de trabajo con el nombre de la tarea.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace open \\"Visit us\\""}],"see":"<p>Verás <code>opened &quot;Visit us&quot;</code> y su clave. En el sitio no ha cambiado nada.</p>"},{"id":"cambia-algo-en-el","title":"Cambia algo en él","text":"<p>Cambia el título de la página de inicio en el espacio de trabajo y publícalo allí.</p>","code":[{"lang":"sh","text":"bunx crombolo content update /Home --workspace \\"Visit us\\" --set title=\\"Fresh every morning\\" --publish"}],"see":"<p>Verás <code>saved /Home</code> y después <code>published</code>. El sitio en <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a> sigue como estaba.</p>"},{"id":"miralo","title":"Míralo","text":"<p>Pide la dirección que muestra el sitio tal como está en el espacio de trabajo.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace address \\"Visit us\\""}],"see":"<p>Verás una dirección. Añade <em>:8080</em> después de <em>localhost</em> en ella y ábrela: la página de inicio dice <em>Fresh every morning</em>.</p>"}]},{"id":"mantente-al-dia-con-main","title":"Mantente al día con Main","steps":[{"id":"cambia-tambien-main","title":"Cambia también Main","text":"<p>Otra persona cambia el mismo título en Main mientras trabajas. Haz tú su papel: cámbialo sin <code>--workspace</code>.</p>","code":[{"lang":"sh","text":"bunx crombolo content update /Home --set title=\\"Baked every morning\\" --publish"}],"see":"<p>Verás <code>saved /Home</code> y después <code>published</code>. El sitio dice ahora <em>Baked every morning</em>.</p>"},{"id":"encuentra-el-conflicto","title":"Encuentra el conflicto","text":"<p>Muestra lo que ha cambiado tanto en tu espacio de trabajo como en Main.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace conflicts \\"Visit us\\""}],"see":"<p>Verás el título de la página de inicio, con la clave de la página y <code>#title||</code>, y después el nombre de la página, <code>(Home)</code>.</p>"},{"id":"resuelvelo","title":"Resuélvelo","text":"<p>Quédate con tu título. Indica el elemento tal como lo nombró <code>conflicts</code>.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace resolve \\"Visit us\\" \\"<the item it named>\\" --mine"}],"see":"<p>Verás <code>resolved</code> y después el elemento. <code>bunx crombolo workspace conflicts &quot;Visit us&quot;</code> dice ahora <code>No conflicts.</code></p>","note":"<p><strong>¿Prefieres ir incorporando los cambios de Main?</strong> <code>bunx crombolo workspace update &quot;Visit us&quot; /Home --keep mine</code> los trae a la página y conserva los tuyos donde haya cambiado lo mismo en los dos.</p>"}]},{"id":"incorporalo-al-sitio","title":"Incorpóralo al sitio","steps":[{"id":"mira-que-cambia","title":"Mira qué cambia","text":"<p>Muestra lo que cambia el espacio de trabajo y comprueba que todas las páginas modificadas se siguen generando.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace diff \\"Visit us\\"\\nbunx crombolo workspace check \\"Visit us\\""}],"see":"<p>Verás la página de inicio y qué ha cambiado en ella.</p>"},{"id":"fusionalo","title":"Fusiónalo","text":"<p>Prueba primero la fusión y después lleva el cambio al sitio con el que trabajan todos.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace merge \\"Visit us\\" --dry-run\\nbunx crombolo workspace merge \\"Visit us\\" --yes"}],"see":"<p>Verás lo que haría la fusión y después que está hecha. El sitio vuelve a decir <em>Fresh every morning</em>.</p>"}]},{"id":"deshazte-de-uno","title":"Deshazte de uno","steps":[{"id":"descarta-un-espacio-de-trabajo","title":"Descarta un espacio de trabajo","text":"<p>Abre otro espacio de trabajo y descártalo con todo lo que contiene.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace open \\"Try a banner\\"\\nbunx crombolo workspace discard \\"Try a banner\\" --yes"}],"see":"<p>Verás <code>opened &quot;Try a banner&quot;</code> y después <code>discarded &quot;Try a banner&quot;</code>. Sin <code>--yes</code> no se borra nada.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/documentacion/linea-de-comandos/workspaces\\">Los comandos de espacios de trabajo</a> también sirven para compartir un espacio de trabajo y enviarlo a otra copia del sitio.</p>","code":[]}]}]}`,
     },
   },
 })

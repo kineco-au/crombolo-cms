@@ -4,6 +4,7 @@ summary: Give a page a list of blocks editors can add to, and put a second page 
 order: 2
 start: your-first-site
 feature: blocks
+way: command-line
 ---
 
 Blocks are the pieces a page is built from. You will make one, let a page hold a list of them, and write the views that show it.
@@ -83,25 +84,21 @@ export default function HighlightBlock({ content }: BlockProps<typeof highlight>
 
 > You'll see nothing yet: the views are checked when the site starts.
 
-### Add a block and a page
-
-Put a highlight on the home page, and add a page beneath it.
-
-```sh
-bunx crombolo content block add /Home blocks --type highlight --alias sourdough \
-  --set heading="Sourdough, baked daily" --publish
-bunx crombolo content new "/Home/Visit us" --type contentPage --set title="Visit us" --publish
-```
-
-> You'll see `changed /Home blocks: a highlight block "sourdough"`, then `made /Home/Visit us (Page)`, each followed by `published`.
-
-### See it served
+### Start the site
 
 Start the site again, with a new password to note.
 
 ```sh
 bun start
 ```
+
+> You'll see `Crombolo is running`. The home page at <http://localhost:8080/> has no blocks yet.
+
+## Fill it in
+
+### Add a block and a page
+
+In the back office, open **Home**. Under **Blocks**, choose **Add Highlight**, then **Highlight**, write the heading *Sourdough, baked daily* and choose **Create**. Choose **Save and publish**. Then open the actions beside **Home** in the tree, choose **Create**, then **Page**. Name it *Visit us*, give it the title *Visit us*, and choose **Save and publish**.
 
 > You'll see the home page at <http://localhost:8080/> with its highlight, and the new page at <http://localhost:8080/visit-us>. `bunx crombolo site show` lists everything the site holds.
 

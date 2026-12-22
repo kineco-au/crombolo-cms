@@ -3,6 +3,7 @@ title: Back up and restore
 summary: Take a backup of the site, change it, then bring the backup back.
 order: 14
 start: your-first-site
+way: command-line
 ---
 
 You will back up the whole site, change the home page, restore the backup and see the change gone, then undo the restore. A backup holds the database, with its pages, users, members and settings, and the site's files and media.

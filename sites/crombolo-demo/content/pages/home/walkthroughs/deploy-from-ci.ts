@@ -4,10 +4,11 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Deploy from CI', 'es-ES': 'Desplegar desde CI' },
-  order: 14,
+  order: 23,
   values: {
     umbracoUrlName: 'deploy-from-ci',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/deploy-from-ci.md`,
+    way: ['command-line'],
     start: '/home/walkthroughs/your-first-site',
     features: ['/home/features/from-staging-to-live'],
     'en-US': {
@@ -97,48 +98,48 @@ bunx crombolo content export --root /Home
     },
     'es-ES': {
       title: 'Desplegar desde CI',
-      intro: `Have GitHub Actions ship the site's changes to its hosted copy each time you push.`,
-      body: html`<p>You will let a GitHub Actions job deploy the site each time you push to <code>main</code>. You need the site in a GitHub repository, and a copy of it running on a host with <code>CROMBOLO_REMOTE_ACCESS=all</code>, as <a href="/es/documentacion/guias/deploying">Deploying</a> describes. Below, <code>https://riverside.example.com</code> stands for its address, and <code>you/riverside-bakery</code> for your repository.</p>
-<h2 id="get-ready">Get ready</h2>
-<h3 id="stop-the-site">Stop the site</h3>
-<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>
+      intro: `Haz que GitHub Actions lleve los cambios del sitio a su copia alojada cada vez que subas código.`,
+      body: html`<p>Dejarás que un trabajo de GitHub Actions despliegue el sitio cada vez que subas código a <code>main</code>. Necesitas el sitio en un repositorio de GitHub y una copia en marcha en un servidor con <code>CROMBOLO_REMOTE_ACCESS=all</code>, como explica <a href="/es/documentacion/guias/deploying">Despliegue</a>. Más abajo, <code>https://riverside.example.com</code> representa su dirección y <code>you/riverside-bakery</code> tu repositorio.</p>
+<h2 id="preparate">Prepárate</h2>
+<h3 id="deten-el-sitio">Detén el sitio</h3>
+<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes comandos puedan cambiarlo.</p>
 <blockquote>
-<p>You&#39;ll see the site stop, and the prompt return.</p>
+<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>
 </blockquote>
-<h3 id="keep-the-pages-as-files">Keep the pages as files</h3>
-<p>A deploy sends what the repository holds, so write the pages into it.</p>
+<h3 id="guarda-las-paginas-como-archivos">Guarda las páginas como archivos</h3>
+<p>Un despliegue envía lo que contiene el repositorio, así que escribe las páginas en él.</p>
 <pre><code class="language-sh">bunx crombolo content export --root /Home
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>wrote    content/pages/home.ts</code>. Commit the folder and push it to GitHub.</p>
+<p>Verás <code>wrote    content/pages/home.ts</code>. Confirma la carpeta en git y súbela a GitHub.</p>
 </blockquote>
-<h2 id="trust-the-job">Trust the job</h2>
-<h3 id="name-the-hosted-site">Name the hosted site</h3>
-<p>Give the hosted copy a name, so the next commands can reach it.</p>
+<h2 id="confia-en-el-trabajo">Confía en el trabajo</h2>
+<h3 id="da-nombre-al-sitio-alojado">Da nombre al sitio alojado</h3>
+<p>Da un nombre a la copia alojada, para que los siguientes comandos puedan llegar a ella.</p>
 <pre><code class="language-sh">bunx crombolo profile add production https://riverside.example.com
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>added    production  Riverside Bakery</code>, as it checks that the address really is your site.</p>
+<p>Verás <code>added    production  Riverside Bakery</code>, ya que comprueba que la dirección es de verdad la de tu sitio.</p>
 </blockquote>
-<h3 id="sign-in-to-it">Sign in to it</h3>
-<p>Sign in to the hosted copy as its administrator.</p>
+<h3 id="inicia-sesion-en-el">Inicia sesión en él</h3>
+<p>Inicia sesión en la copia alojada como su administrador.</p>
 <pre><code class="language-sh">bunx crombolo login --profile production
 </code></pre>
 <blockquote>
-<p>You&#39;ll see a code, and the hosted site open in your browser to approve it. Check the codes match and approve it, then you&#39;ll see <code>signed in to production</code>.</p>
+<p>Verás un código, y el sitio alojado abierto en tu navegador para aprobarlo. Comprueba que los códigos coinciden y apruébalo; después verás <code>signed in to production</code>.</p>
 </blockquote>
-<h3 id="trust-the-job-2">Trust the job</h3>
-<p>Let a job on your repository&#39;s <code>main</code> branch deploy. It proves who it is with GitHub&#39;s own sign-in, so no password is kept in GitHub.</p>
+<h3 id="confia-en-el-trabajo-2">Confía en el trabajo</h3>
+<p>Deja que despliegue un trabajo de la rama <code>main</code> de tu repositorio. Demuestra quién es con el inicio de sesión de GitHub, así que no se guarda ninguna contraseña en GitHub.</p>
 <pre><code class="language-sh">bunx crombolo remote trust add --profile production --name Deploys --provider github \\
   --repository you/riverside-bakery --branch main \\
   --may push --may push-protected --may apply-types --may install-code
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>added  Deploys: GitHub you/riverside-bakery branch main</code>, then what it may do, and <code>never used</code>.</p>
+<p>Verás <code>added  Deploys: GitHub you/riverside-bakery branch main</code>, después lo que puede hacer, y <code>never used</code>.</p>
 </blockquote>
-<h2 id="ship-on-every-push">Ship on every push</h2>
-<h3 id="add-the-workflow">Add the workflow</h3>
-<p>Write the job GitHub runs on each push to <code>main</code>.</p>
+<h2 id="despliega-cada-vez-que-subas-codigo">Despliega cada vez que subas código</h2>
+<h3 id="anade-el-workflow">Añade el workflow</h3>
+<p>Escribe el trabajo que GitHub ejecuta cada vez que subes código a <code>main</code>.</p>
 <pre><code class="language-yaml">name: Deploy
 on:
   push:
@@ -159,26 +160,26 @@ jobs:
       - run: bunx crombolo site deploy --publish --yes
 </code></pre>
 <blockquote>
-<p>You&#39;ll see nothing yet. Commit it and push: the Deploy job runs in your repository&#39;s Actions tab, and ends &quot;Deployed: run … is live&quot;.</p>
+<p>Todavía no verás nada. Confírmalo en git y súbelo: el trabajo Deploy se ejecuta en la pestaña Actions de tu repositorio y termina con &quot;Deployed: run … is live&quot;.</p>
 </blockquote>
-<h3 id="change-something">Change something</h3>
-<p>Change the home page&#39;s title, and write it into the repository.</p>
+<h3 id="cambia-algo">Cambia algo</h3>
+<p>Cambia el título de la página de inicio y escríbelo en el repositorio.</p>
 <pre><code class="language-sh">bunx crombolo content update /Home --set title=&quot;Fresh every morning&quot; --publish
 bunx crombolo content export --root /Home
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>saved  /Home</code>, then <code>wrote    content/pages/home.ts</code>. Commit and push it, and once the job is done, <a href="https://riverside.example.com/">https://riverside.example.com/</a> shows the new title.</p>
+<p>Verás <code>saved  /Home</code> y después <code>wrote    content/pages/home.ts</code>. Confírmalo en git y súbelo; cuando termine el trabajo, <a href="https://riverside.example.com/">https://riverside.example.com/</a> mostrará el título nuevo.</p>
 </blockquote>
-<h3 id="see-what-it-did">See what it did</h3>
-<p>List the changes made to the hosted copy.</p>
+<h3 id="mira-lo-que-hizo">Mira lo que hizo</h3>
+<p>Muestra los cambios hechos en la copia alojada.</p>
 <pre><code class="language-sh">bunx crombolo changes --profile production
 </code></pre>
 <blockquote>
-<p>You&#39;ll see each deploy, newest first, named <code>deploy</code>. The job&#39;s log names the command that puts one back.</p>
+<p>Verás cada despliegue, los más recientes primero, con el nombre <code>deploy</code>. El registro del trabajo indica el comando que deshace uno.</p>
 </blockquote>
-<h3 id="where-next">Where next</h3>
-<p><a href="/es/documentacion/guias/deploying">Deploying</a> covers what a production site needs, and <a href="/es/documentacion/guias/remotes#in-a-pipeline">Remotes</a> GitLab, and what else a job may be trusted with.</p>`,
-      walkthrough: `{"intro":"<p>You will let a GitHub Actions job deploy the site each time you push to <code>main</code>. You need the site in a GitHub repository, and a copy of it running on a host with <code>CROMBOLO_REMOTE_ACCESS=all</code>, as <a href=\\"/es/documentacion/guias/deploying\\">Deploying</a> describes. Below, <code>https://riverside.example.com</code> stands for its address, and <code>you/riverside-bakery</code> for your repository.</p>","stages":[{"id":"get-ready","title":"Get ready","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"keep-the-pages-as-files","title":"Keep the pages as files","text":"<p>A deploy sends what the repository holds, so write the pages into it.</p>","code":[{"lang":"sh","text":"bunx crombolo content export --root /Home"}],"see":"<p>You&#39;ll see <code>wrote    content/pages/home.ts</code>. Commit the folder and push it to GitHub.</p>"}]},{"id":"trust-the-job","title":"Trust the job","steps":[{"id":"name-the-hosted-site","title":"Name the hosted site","text":"<p>Give the hosted copy a name, so the next commands can reach it.</p>","code":[{"lang":"sh","text":"bunx crombolo profile add production https://riverside.example.com"}],"see":"<p>You&#39;ll see <code>added    production  Riverside Bakery</code>, as it checks that the address really is your site.</p>"},{"id":"sign-in-to-it","title":"Sign in to it","text":"<p>Sign in to the hosted copy as its administrator.</p>","code":[{"lang":"sh","text":"bunx crombolo login --profile production"}],"see":"<p>You&#39;ll see a code, and the hosted site open in your browser to approve it. Check the codes match and approve it, then you&#39;ll see <code>signed in to production</code>.</p>"},{"id":"trust-the-job-2","title":"Trust the job","text":"<p>Let a job on your repository&#39;s <code>main</code> branch deploy. It proves who it is with GitHub&#39;s own sign-in, so no password is kept in GitHub.</p>","code":[{"lang":"sh","text":"bunx crombolo remote trust add --profile production --name Deploys --provider github \\\\\\n  --repository you/riverside-bakery --branch main \\\\\\n  --may push --may push-protected --may apply-types --may install-code"}],"see":"<p>You&#39;ll see <code>added  Deploys: GitHub you/riverside-bakery branch main</code>, then what it may do, and <code>never used</code>.</p>"}]},{"id":"ship-on-every-push","title":"Ship on every push","steps":[{"id":"add-the-workflow","title":"Add the workflow","text":"<p>Write the job GitHub runs on each push to <code>main</code>.</p>","code":[{"lang":"yaml","file":".github/workflows/deploy.yml","text":"name: Deploy\\non:\\n  push:\\n    branches: [main]\\njobs:\\n  deploy:\\n    runs-on: ubuntu-latest\\n    permissions:\\n      id-token: write\\n      contents: read\\n    env:\\n      CROMBOLO_PROFILE_URL: https://riverside.example.com\\n      CROMBOLO_PROFILE_ENVIRONMENT: production\\n    steps:\\n      - uses: actions/checkout@v5\\n      - uses: oven-sh/setup-bun@v2\\n      - run: bun install --frozen-lockfile\\n      - run: bunx crombolo site deploy --publish --yes"}],"see":"<p>You&#39;ll see nothing yet. Commit it and push: the Deploy job runs in your repository&#39;s Actions tab, and ends &quot;Deployed: run … is live&quot;.</p>"},{"id":"change-something","title":"Change something","text":"<p>Change the home page&#39;s title, and write it into the repository.</p>","code":[{"lang":"sh","text":"bunx crombolo content update /Home --set title=\\"Fresh every morning\\" --publish\\nbunx crombolo content export --root /Home"}],"see":"<p>You&#39;ll see <code>saved  /Home</code>, then <code>wrote    content/pages/home.ts</code>. Commit and push it, and once the job is done, <a href=\\"https://riverside.example.com/\\">https://riverside.example.com/</a> shows the new title.</p>"},{"id":"see-what-it-did","title":"See what it did","text":"<p>List the changes made to the hosted copy.</p>","code":[{"lang":"sh","text":"bunx crombolo changes --profile production"}],"see":"<p>You&#39;ll see each deploy, newest first, named <code>deploy</code>. The job&#39;s log names the command that puts one back.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/es/documentacion/guias/deploying\\">Deploying</a> covers what a production site needs, and <a href=\\"/es/documentacion/guias/remotes#in-a-pipeline\\">Remotes</a> GitLab, and what else a job may be trusted with.</p>","code":[]}]}]}`,
+<h3 id="y-ahora-que">Y ahora qué</h3>
+<p><a href="/es/documentacion/guias/deploying">Despliegue</a> explica lo que necesita un sitio en producción, y <a href="/es/documentacion/guias/remotes#in-a-pipeline">Sitios remotos</a> cómo hacerlo con GitLab y qué más se le puede permitir a un trabajo.</p>`,
+      walkthrough: `{"intro":"<p>Dejarás que un trabajo de GitHub Actions despliegue el sitio cada vez que subas código a <code>main</code>. Necesitas el sitio en un repositorio de GitHub y una copia en marcha en un servidor con <code>CROMBOLO_REMOTE_ACCESS=all</code>, como explica <a href=\\"/es/documentacion/guias/deploying\\">Despliegue</a>. Más abajo, <code>https://riverside.example.com</code> representa su dirección y <code>you/riverside-bakery</code> tu repositorio.</p>","stages":[{"id":"preparate","title":"Prepárate","steps":[{"id":"deten-el-sitio","title":"Detén el sitio","text":"<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes comandos puedan cambiarlo.</p>","code":[],"see":"<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>"},{"id":"guarda-las-paginas-como-archivos","title":"Guarda las páginas como archivos","text":"<p>Un despliegue envía lo que contiene el repositorio, así que escribe las páginas en él.</p>","code":[{"lang":"sh","text":"bunx crombolo content export --root /Home"}],"see":"<p>Verás <code>wrote    content/pages/home.ts</code>. Confirma la carpeta en git y súbela a GitHub.</p>"}]},{"id":"confia-en-el-trabajo","title":"Confía en el trabajo","steps":[{"id":"da-nombre-al-sitio-alojado","title":"Da nombre al sitio alojado","text":"<p>Da un nombre a la copia alojada, para que los siguientes comandos puedan llegar a ella.</p>","code":[{"lang":"sh","text":"bunx crombolo profile add production https://riverside.example.com"}],"see":"<p>Verás <code>added    production  Riverside Bakery</code>, ya que comprueba que la dirección es de verdad la de tu sitio.</p>"},{"id":"inicia-sesion-en-el","title":"Inicia sesión en él","text":"<p>Inicia sesión en la copia alojada como su administrador.</p>","code":[{"lang":"sh","text":"bunx crombolo login --profile production"}],"see":"<p>Verás un código, y el sitio alojado abierto en tu navegador para aprobarlo. Comprueba que los códigos coinciden y apruébalo; después verás <code>signed in to production</code>.</p>"},{"id":"confia-en-el-trabajo-2","title":"Confía en el trabajo","text":"<p>Deja que despliegue un trabajo de la rama <code>main</code> de tu repositorio. Demuestra quién es con el inicio de sesión de GitHub, así que no se guarda ninguna contraseña en GitHub.</p>","code":[{"lang":"sh","text":"bunx crombolo remote trust add --profile production --name Deploys --provider github \\\\\\n  --repository you/riverside-bakery --branch main \\\\\\n  --may push --may push-protected --may apply-types --may install-code"}],"see":"<p>Verás <code>added  Deploys: GitHub you/riverside-bakery branch main</code>, después lo que puede hacer, y <code>never used</code>.</p>"}]},{"id":"despliega-cada-vez-que-subas-codigo","title":"Despliega cada vez que subas código","steps":[{"id":"anade-el-workflow","title":"Añade el workflow","text":"<p>Escribe el trabajo que GitHub ejecuta cada vez que subes código a <code>main</code>.</p>","code":[{"lang":"yaml","file":".github/workflows/deploy.yml","text":"name: Deploy\\non:\\n  push:\\n    branches: [main]\\njobs:\\n  deploy:\\n    runs-on: ubuntu-latest\\n    permissions:\\n      id-token: write\\n      contents: read\\n    env:\\n      CROMBOLO_PROFILE_URL: https://riverside.example.com\\n      CROMBOLO_PROFILE_ENVIRONMENT: production\\n    steps:\\n      - uses: actions/checkout@v5\\n      - uses: oven-sh/setup-bun@v2\\n      - run: bun install --frozen-lockfile\\n      - run: bunx crombolo site deploy --publish --yes"}],"see":"<p>Todavía no verás nada. Confírmalo en git y súbelo: el trabajo Deploy se ejecuta en la pestaña Actions de tu repositorio y termina con &quot;Deployed: run … is live&quot;.</p>"},{"id":"cambia-algo","title":"Cambia algo","text":"<p>Cambia el título de la página de inicio y escríbelo en el repositorio.</p>","code":[{"lang":"sh","text":"bunx crombolo content update /Home --set title=\\"Fresh every morning\\" --publish\\nbunx crombolo content export --root /Home"}],"see":"<p>Verás <code>saved  /Home</code> y después <code>wrote    content/pages/home.ts</code>. Confírmalo en git y súbelo; cuando termine el trabajo, <a href=\\"https://riverside.example.com/\\">https://riverside.example.com/</a> mostrará el título nuevo.</p>"},{"id":"mira-lo-que-hizo","title":"Mira lo que hizo","text":"<p>Muestra los cambios hechos en la copia alojada.</p>","code":[{"lang":"sh","text":"bunx crombolo changes --profile production"}],"see":"<p>Verás cada despliegue, los más recientes primero, con el nombre <code>deploy</code>. El registro del trabajo indica el comando que deshace uno.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/documentacion/guias/deploying\\">Despliegue</a> explica lo que necesita un sitio en producción, y <a href=\\"/es/documentacion/guias/remotes#in-a-pipeline\\">Sitios remotos</a> cómo hacerlo con GitLab y qué más se le puede permitir a un trabajo.</p>","code":[]}]}]}`,
     },
   },
 })

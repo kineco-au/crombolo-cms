@@ -4,6 +4,7 @@ summary: Sell Harbourstone's bottlings from a Shopify store of your own, in plac
 order: 19
 start: harbourstone
 feature: selling-with-shopify
+way: command-line
 ---
 
 Harbourstone's shop sells from `catalogue.ts`, a sample catalogue. You will make a Shopify store, stock it from that same file, and point the site at it. You need a Shopify account: a free development store, from Shopify's Dev Dashboard, will do.

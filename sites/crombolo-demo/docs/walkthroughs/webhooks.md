@@ -4,6 +4,8 @@ summary: Tell another service whenever a page is published.
 order: 9
 start: your-first-site
 feature: webhooks
+way: command-line
+pair: webhooks-in-the-back-office
 ---
 
 A webhook calls an address of yours when something changes on the site.

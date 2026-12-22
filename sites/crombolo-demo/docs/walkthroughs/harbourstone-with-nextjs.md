@@ -5,6 +5,7 @@ order: 18
 site: Harbourstone
 feature: next-js-front-ends
 choice: Database: SQLite, Postgres
+way: command-line
 ---
 
 In a few minutes you will have Harbourstone, the sample site for a coastal distillery, with its pages drawn by a Next.js app in `web/`. Crombolo keeps the content and the back office; the Next.js app reads the pages from it and shows them to visitors, with drafts in Draft Mode and its cache cleared when a page is published. Every step is a command you can copy and paste. The site keeps its content in SQLite, which needs nothing installed beyond [Bun](https://bun.sh), or in Postgres if you'd rather: pick one at the start.

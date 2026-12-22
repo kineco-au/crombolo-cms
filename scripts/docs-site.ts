@@ -1,6 +1,7 @@
 /**
  * The Crombolo demo's generated pages, for `build:template` to write: the guides
- * and walkthroughs in `sites/crombolo-demo/docs/`, rendered from Markdown, a page
+ * and walkthroughs in `sites/crombolo-demo/docs/`, rendered from Markdown (the
+ * walkthroughs' Spanish from `docs/walkthroughs/es/`), a page
  * for each template, and the command line and settings references.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -23,6 +24,10 @@ type Manifest = Parameters<typeof cliReferencePages>[0]
 
 const EDIT_BASE = 'https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs'
 
+/** How a walkthrough is done: by command, or in the back office (story 737). */
+export type Way = 'command-line' | 'back-office'
+const WAYS: readonly Way[] = ['command-line', 'back-office']
+
 /** A docs page as the build writes it. */
 export interface DocsPage {
   /** Where its source sits: `guides/remotes`. */
@@ -39,6 +44,11 @@ export interface DocsPage {
   site?: string
   /** The features a walkthrough sets up, by their pages' slugs under Features. */
   features?: string[]
+  way?: Way
+  /** The walkthrough that reaches the same result the other way. */
+  pair?: string
+  /** A walkthrough's words in Spanish, from a file of its own. */
+  spanish?: { title: string; summary: string; body: string; walkthrough: Walkthrough }
   generatedFrom?: string
   editUrl?: string
   children: DocsPage[]
@@ -53,6 +63,8 @@ const escapeHtml = (text: string): string =>
 
 const slugify = (text: string): string =>
   text
+    .normalize('NFD')
+    .replaceAll(/\p{M}/gu, '')
     .toLowerCase()
     .replaceAll(/<[^>]+>/g, '')
     .replaceAll(/&[a-z#0-9]+;/g, '')
@@ -185,13 +197,15 @@ export interface Guide {
   site?: string
   /** The features a walkthrough sets up, by their pages' slugs under Features. */
   features?: string[]
+  way?: string
+  pair?: string
   /** A walkthrough's one choice, as "Name: one, another". */
   choice?: string
   body: string
 }
 
-/** A guide's front matter and body. Every field is required, so a page cannot ship half-described. */
-export function parseGuide(file: string, text: string): Guide {
+/** A docs file's front matter, and its body. */
+function readFrontMatter(file: string, text: string) {
   const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text)
   if (!match) throw new Error(`${file}: no front matter`)
   const fields = new Map<string, string>()
@@ -204,10 +218,16 @@ export function parseGuide(file: string, text: string): Guide {
     if (!value) throw new Error(`${file}: front matter has no "${name}"`)
     return value
   }
-  const order = Number(need('order'))
-  if (!Number.isFinite(order)) throw new Error(`${file}: "order" is not a number`)
   const body = (match[2] as string).trim()
   if (/^# /m.test(body)) throw new Error(`${file}: the title is the page's heading; start at ##`)
+  return { fields, need, body }
+}
+
+/** A guide's front matter and body. Every field is required, so a page cannot ship half-described. */
+export function parseGuide(file: string, text: string): Guide {
+  const { fields, need, body } = readFrontMatter(file, text)
+  const order = Number(need('order'))
+  if (!Number.isFinite(order)) throw new Error(`${file}: "order" is not a number`)
   return {
     file,
     title: need('title'),
@@ -218,6 +238,8 @@ export function parseGuide(file: string, text: string): Guide {
     ...(fields.has('feature')
       ? { features: (fields.get('feature') as string).split(',').map((slug) => slug.trim()) }
       : {}),
+    ...(fields.has('way') ? { way: fields.get('way') } : {}),
+    ...(fields.has('pair') ? { pair: fields.get('pair') } : {}),
     ...(fields.has('choice') ? { choice: fields.get('choice') } : {}),
     body,
   }
@@ -231,9 +253,55 @@ function readGuides(dir: string): Guide[] {
     .sort((a, b) => a.order - b.order || a.file.localeCompare(b.file))
 }
 
-const guidePage = (folder: string, guide: Guide): DocsPage => {
+/** Every inline code and link in a step's words, which a translation keeps. */
+const kept = (html = ''): string[] =>
+  [...html.matchAll(/<code>([\s\S]*?)<\/code>|href="([^"]*)"/g)]
+    .map((m) => m[1] ?? (m[2] as string))
+    .sort()
+
+/** Refuses a translation that leaves out a step, or changes a command, a link or an output. */
+function sameSteps(file: string, english: Walkthrough, translated: Walkthrough): void {
+  const refuse = (what: string) => {
+    throw new Error(`${file}: ${what} as in the English`)
+  }
+  if (String(translated.choice?.options) !== String(english.choice?.options))
+    refuse('the choice has not the same options')
+  if (translated.stages.length !== english.stages.length) refuse('there are not as many stages')
+  for (const [s, stage] of english.stages.entries()) {
+    const ours = translated.stages[s] as WalkthroughStage
+    if (ours.steps.length !== stage.steps.length)
+      refuse(`the stage "${ours.title}" has not as many steps`)
+    for (const [i, step] of stage.steps.entries()) {
+      const own = ours.steps[i] as WalkthroughStep
+      if (own.only !== step.only) refuse(`the step "${own.title}" is not for the same option`)
+      if (JSON.stringify(own.code) !== JSON.stringify(step.code))
+        refuse(`the step "${own.title}" has not the same code`)
+      for (const part of ['text', 'see', 'note'] as const)
+        if (
+          Boolean(own[part]) !== Boolean(step[part]) ||
+          String(kept(own[part])) !== String(kept(step[part]))
+        )
+          refuse(`the step "${own.title}" does not quote the same code and links`)
+    }
+  }
+}
+
+/** A walkthrough's Spanish, from the file of its name in `es/`. */
+function inSpanish(dir: string, guide: Guide, english: Walkthrough): DocsPage['spanish'] {
+  const file = `walkthroughs/es/${guide.file}`
+  const path = join(dir, 'es', guide.file)
+  if (!existsSync(path)) throw new Error(`${file} is not there: a walkthrough is in Spanish too`)
+  const { fields, need, body } = readFrontMatter(file, readFileSync(path, 'utf8'))
+  const walkthrough = walkthroughOf(file, body, fields.get('choice'))
+  sameSteps(file, english, walkthrough)
+  return { title: need('title'), summary: need('summary'), body: renderMarkdown(body), walkthrough }
+}
+
+const guidePage = (folder: string, guide: Guide, dir: string): DocsPage => {
   const slug = basename(guide.file, '.md')
   const relative = folder ? `${folder}/${guide.file}` : guide.file
+  const walkthrough =
+    folder === 'walkthroughs' ? walkthroughOf(relative, guide.body, guide.choice) : undefined
   return {
     path: folder ? `${folder}/${slug}` : slug,
     name: guide.title,
@@ -243,9 +311,9 @@ const guidePage = (folder: string, guide: Guide): DocsPage => {
     ...(guide.start ? { start: guide.start } : {}),
     ...(guide.site ? { site: guide.site } : {}),
     ...(guide.features ? { features: guide.features } : {}),
-    ...(folder === 'walkthroughs'
-      ? { walkthrough: walkthroughOf(relative, guide.body, guide.choice) }
-      : {}),
+    ...(guide.way ? { way: guide.way as Way } : {}),
+    ...(guide.pair ? { pair: guide.pair } : {}),
+    ...(walkthrough ? { walkthrough, spanish: inSpanish(dir, guide, walkthrough) } : {}),
     editUrl: `${EDIT_BASE}/${relative}`,
     children: [],
   }
@@ -419,9 +487,14 @@ export function docsSections(
   dir = DOCS_DIR,
 ): Record<'guides' | 'templates' | 'walkthroughs', DocsPage> {
   const read = (folder: string) =>
-    readGuides(join(dir, folder)).map((guide) => guidePage(folder, guide))
+    readGuides(join(dir, folder)).map((guide) => guidePage(folder, guide, join(dir, folder)))
   const walkthroughs = read('walkthroughs')
-  for (const { slug, start, site, features } of walkthroughs) {
+  for (const { slug, start, site, features, way, pair } of walkthroughs) {
+    if (!way || !WAYS.includes(way))
+      throw new Error(`walkthroughs/${slug}.md: "way" is ${WAYS.join(' or ')}`)
+    const other = walkthroughs.find((w) => w.slug === pair)
+    if (pair && (other?.pair !== slug || other.way === way))
+      throw new Error(`walkthroughs/${slug}.md and "${pair}" are not a pair, one each way`)
     for (const feature of features ?? [])
       if (!existsSync(join(DEMO_PAGES_DIR, 'features', `${feature}.ts`)))
         throw new Error(
@@ -444,7 +517,7 @@ export function docsSections(
       path: 'walkthroughs',
       name: 'Walkthroughs',
       slug: 'walkthroughs',
-      standfirst: 'Pick something to set up, and follow it a command at a time.',
+      standfirst: 'Pick something to set up, and follow it a step at a time.',
       children: walkthroughs,
     },
   }
@@ -570,39 +643,34 @@ export function demoLinks(html: string, culture: DemoCulture): string {
   })
 }
 
-/** The headings the list of walkthroughs is grouped under (story 613). */
+/** The headings the list of walkthroughs is grouped under: the way (story 737), then the site (story 613). */
 const WALKTHROUGH_GROUPS: Record<
   DemoCulture,
-  { setUp: string; buildingOn: (site: string) => string }
+  Record<Way, string> & { setUp: string; buildingOn: (site: string) => string }
 > = {
-  'en-US': { setUp: 'Set up a site', buildingOn: (site) => `Building on ${site}` },
-  'es-ES': { setUp: 'Prepara un sitio', buildingOn: (site) => `A partir de ${site}` },
+  'en-US': {
+    'command-line': 'For developers',
+    'back-office': 'In the back office',
+    setUp: 'Set up a site',
+    buildingOn: (site) => `Building on ${site}`,
+  },
+  'es-ES': {
+    'command-line': 'Para desarrolladores',
+    'back-office': 'En el panel',
+    setUp: 'Prepara un sitio',
+    buildingOn: (site) => `A partir de ${site}`,
+  },
 }
 
-/** The docs pages' Spanish titles, and introductions where they have one; the guides are in English. */
+/**
+ * The docs pages' Spanish titles, and introductions where they have one. The guides are in
+ * English; a walkthrough's Spanish is a file of its own.
+ */
 const DOCS_IN_SPANISH: Record<string, { title: string; intro?: string }> = {
   walkthroughs: {
     title: 'Tutoriales',
-    intro: 'Elige algo que preparar y síguelo comando a comando.',
+    intro: 'Elige algo que preparar y síguelo paso a paso.',
   },
-  'walkthroughs/your-first-site': { title: 'Tu primer sitio' },
-  'walkthroughs/pages-and-blocks': { title: 'Páginas y bloques' },
-  'walkthroughs/a-contact-form': { title: 'Un formulario de contacto' },
-  'walkthroughs/work-in-a-workspace': { title: 'Trabajar en un espacio de trabajo' },
-  'walkthroughs/set-up-approvals': { title: 'Preparar las aprobaciones' },
-  'walkthroughs/send-for-approval': { title: 'Enviar un espacio de trabajo a aprobación' },
-  'walkthroughs/review-and-approve': { title: 'Revisar y aprobar' },
-  'walkthroughs/when-the-usual-way-wont-do': { title: 'Cuando lo habitual no sirve' },
-  'walkthroughs/webhooks': { title: 'Webhooks' },
-  'walkthroughs/ship-the-site': { title: 'Llevar el sitio a otro servidor' },
-  'walkthroughs/a-site-in-several-languages': { title: 'Un sitio en varios idiomas' },
-  'walkthroughs/members-only-pages': { title: 'Páginas solo para miembros' },
-  'walkthroughs/run-on-postgres': { title: 'Pasar a Postgres' },
-  'walkthroughs/back-up-and-restore': { title: 'Copia de seguridad y restauración' },
-  'walkthroughs/deploy-from-ci': { title: 'Desplegar desde CI' },
-  'walkthroughs/harbourstone': { title: 'Harbourstone' },
-  'walkthroughs/harbourstone-with-nextjs': { title: 'Harbourstone con Next.js' },
-  'walkthroughs/connect-shopify': { title: 'Conectar Shopify' },
   guides: {
     title: 'Guías',
     intro: 'Cómo encajan las piezas, desde el modelo de contenido hasta la puesta en producción.',
@@ -854,13 +922,26 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
     },
   )
   const { guides, templates, walkthroughs } = docsSections()
+  const spanishOf = (item: DocsPage, culture: DemoCulture) =>
+    culture === 'es-ES'
+      ? {
+          title: DOCS_IN_SPANISH[item.path]?.title,
+          summary: DOCS_IN_SPANISH[item.path]?.intro,
+          ...item.spanish,
+        }
+      : undefined
   const titleOf = (item: DocsPage, culture: DemoCulture) =>
-    (culture === 'es-ES' && DOCS_IN_SPANISH[item.path]?.title) || item.name
-  const values = (item: DocsPage, culture: DemoCulture) => ({
-    title: titleOf(item, culture),
-    intro: (culture === 'es-ES' && DOCS_IN_SPANISH[item.path]?.intro) || item.standfirst,
-    ...(item.body ? { body: { html: demoLinks(item.body, culture) } } : {}),
-  })
+    spanishOf(item, culture)?.title ?? item.name
+  const summaryOf = (item: DocsPage, culture: DemoCulture) =>
+    spanishOf(item, culture)?.summary ?? item.standfirst
+  const values = (item: DocsPage, culture: DemoCulture) => {
+    const body = (culture === 'es-ES' && item.spanish?.body) || item.body
+    return {
+      title: titleOf(item, culture),
+      intro: summaryOf(item, culture),
+      ...(body ? { body: { html: demoLinks(body, culture) } } : {}),
+    }
+  }
   const writeSection = (
     parent: DocsPage,
     order: number,
@@ -918,44 +999,47 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
   writeSection(templates, 3, 'scripts/docs-site.ts', templates.children, (culture) =>
     demoLinks(templates.body ?? '', culture),
   )
-  // Story 613: the sites to start from first, then what builds on each, under its name; story
-  // 688: one that starts from another is listed under the site that one builds on.
+  // Story 737: those done by command, then those done in the back office. Story 613: within each,
+  // the sites to start from first, then what builds on each, under its name; story 688: one that
+  // starts from another is listed under the site that one builds on.
   const walkthroughsIn = (culture: DemoCulture) => {
     const list = (items: DocsPage[]) =>
       `<ul>${items
         .map(
           (item) =>
-            `<li><a href="${DEMO_PLACES[culture].walkthroughs}/${item.slug}">${escapeHtml(titleOf(item, culture))}</a>: ${escapeHtml(item.standfirst ?? '')}</li>`,
+            `<li><a href="${DEMO_PLACES[culture].walkthroughs}/${item.slug}">${escapeHtml(titleOf(item, culture))}</a>: ${escapeHtml(summaryOf(item, culture) ?? '')}</li>`,
         )
         .join('')}</ul>`
-    const setups = walkthroughs.children.filter((item) => !item.start)
-    const groups = setups
-      .map((setup) => ({
-        setup,
-        items: walkthroughs.children.filter(
-          (item) => item.start && siteOf(walkthroughs.children, item.slug) === setup,
-        ),
-      }))
-      .filter((group) => group.items.length > 0)
     const words = WALKTHROUGH_GROUPS[culture]
+    const setups = walkthroughs.children.filter((item) => !item.start)
+    const group = (heading: string, items: DocsPage[]) =>
+      items.length > 0 ? [`<h3>${escapeHtml(heading)}</h3>`, list(items)] : []
+    const done = (way: Way) => {
+      const ours = walkthroughs.children.filter((item) => item.way === way)
+      return [
+        `<h2>${escapeHtml(words[way])}</h2>`,
+        ...group(
+          words.setUp,
+          ours.filter((item) => !item.start),
+        ),
+        ...setups.flatMap((setup) =>
+          group(
+            words.buildingOn(setup.site ?? titleOf(setup, culture)),
+            ours.filter((item) => item.start && siteOf(walkthroughs.children, item.slug) === setup),
+          ),
+        ),
+      ]
+    }
     return {
       ...values(walkthroughs, culture),
-      body: {
-        html: [
-          `<h2>${escapeHtml(words.setUp)}</h2>`,
-          list(setups),
-          ...groups.flatMap(({ setup, items }) => [
-            `<h2>${escapeHtml(words.buildingOn(setup.site ?? titleOf(setup, culture)))}</h2>`,
-            list(items),
-          ]),
-        ].join(''),
-      },
+      body: { html: WAYS.flatMap(done).join('') },
     }
   }
   const steps = (item: DocsPage, culture: DemoCulture) => ({
     ...values(item, culture),
-    walkthrough: JSON.stringify(item.walkthrough, (_, value) =>
-      typeof value === 'string' ? demoLinks(value, culture) : value,
+    walkthrough: JSON.stringify(
+      culture === 'es-ES' ? item.spanish?.walkthrough : item.walkthrough,
+      (_, value) => (typeof value === 'string' ? demoLinks(value, culture) : value),
     ),
   })
   write(
@@ -976,7 +1060,9 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
       steps(item, 'es-ES'),
       {
         editUrl: item.editUrl,
+        way: [item.way],
         ...(item.start ? { start: `/home/walkthroughs/${item.start}` } : {}),
+        ...(item.pair ? { pair: `/home/walkthroughs/${item.pair}` } : {}),
         ...(item.features
           ? { features: item.features.map((slug) => `/home/features/${slug}`) }
           : {}),

@@ -4,11 +4,13 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Review and approve', 'es-ES': 'Revisar y aprobar' },
-  order: 6,
+  order: 11,
   values: {
     umbracoUrlName: 'review-and-approve',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/review-and-approve.md`,
+    way: ['command-line'],
     start: '/home/walkthroughs/send-for-approval',
+    pair: '/home/walkthroughs/review-and-approve-in-the-back-office',
     features: ['/home/features/publishing-and-approvals'],
     'en-US': {
       title: 'Review and approve',
@@ -16,73 +18,77 @@ export default page(walkthroughPage, {
       body: html`<p>You will review a workspace waiting for you, mark its changes, and approve it.</p>
 <h2 id="review-it">Review it</h2>
 <h3 id="sign-in-as-maya">Sign in as Maya</h3>
-<p>Nobody approves a change they sent, so review as Maya: sign out of the back office, and sign in as <a href="mailto:maya@example.com">maya@example.com</a>.</p>
-<h3 id="find-it">Find it</h3>
-<p>Open the <strong>Inbox</strong>. <em>Spring update</em> is waiting for <strong>Sign off</strong>.</p>
-<blockquote>
-<p>You&#39;ll see who sent it, their note, and each change it makes.</p>
-</blockquote>
-<h3 id="look-at-each-change">Look at each change</h3>
-<p><strong>Compare</strong> shows a change beside Main&#39;s. <strong>Look round its site</strong> shows the workspace as it will be, read only. Mark each change <strong>Accept</strong> or <strong>Reject</strong>; a rejection asks why.</p>
-<h3 id="talk-it-over">Talk it over</h3>
-<p>Comments on the workspace reach its owner and the other approvers.</p>
-<h3 id="approve-it">Approve it</h3>
-<p><strong>Approve</strong> when everything is accepted. When the last stage approves, the workspace merges and its pages go live, or wait for their publish time.</p>
-<blockquote>
-<p>You&#39;ll see the home page&#39;s new title on the site.</p>
-</blockquote>
-<h3 id="or-send-it-back">Or send it back</h3>
-<p><strong>Send back</strong> returns it to its owner with your marks and notes.</p>
-<h3 id="from-the-command-line">From the command line</h3>
-<p>Sign in as Maya here too. Maya decides both stages, so approve once for each.</p>
+<p>Nobody approves a change they sent, and approvals act as you, so sign in as Maya.</p>
 <pre><code class="language-sh">bunx crombolo login
-bunx crombolo approvals list --waiting-for-me
+</code></pre>
+<blockquote>
+<p>You&#39;ll see <code>Approve this sign-in at</code> an address, and a code to check. Approve it in the back office, signed in as <a href="mailto:maya@example.com">maya@example.com</a>, and the command says <code>signed in to</code> the site as Maya.</p>
+</blockquote>
+<h3 id="find-it">Find it</h3>
+<p>List what is waiting for you, then look at <em>Spring update</em>.</p>
+<pre><code class="language-sh">bunx crombolo approvals list --waiting-for-me
 bunx crombolo approvals show &quot;Spring update&quot;
-bunx crombolo approvals mark &quot;Spring update&quot; Home --accept
-bunx crombolo approvals approve &quot;Spring update&quot;
+</code></pre>
+<blockquote>
+<p>You&#39;ll see <em>Spring update</em> waiting for <em>Sign off</em>, who sent it, their note, and each change it makes.</p>
+</blockquote>
+<h3 id="mark-each-change">Mark each change</h3>
+<p>Accept the home page. A rejection takes <code>--reject --note</code> with why.</p>
+<pre><code class="language-sh">bunx crombolo approvals mark &quot;Spring update&quot; Home --accept
+</code></pre>
+<blockquote>
+<p>You&#39;ll see the change marked accepted.</p>
+</blockquote>
+<h3 id="approve-it">Approve it</h3>
+<p>Maya decides both stages, so approve once for each. When the last stage approves, the workspace merges and its pages go live, or wait for their publish time.</p>
+<pre><code class="language-sh">bunx crombolo approvals approve &quot;Spring update&quot;
 bunx crombolo approvals approve &quot;Spring update&quot;
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the workspace, each change and its mark, then the approval.</p>
-</blockquote>`,
-      walkthrough: `{"intro":"<p>You will review a workspace waiting for you, mark its changes, and approve it.</p>","stages":[{"id":"review-it","title":"Review it","steps":[{"id":"sign-in-as-maya","title":"Sign in as Maya","text":"<p>Nobody approves a change they sent, so review as Maya: sign out of the back office, and sign in as <a href=\\"mailto:maya@example.com\\">maya@example.com</a>.</p>","code":[]},{"id":"find-it","title":"Find it","text":"<p>Open the <strong>Inbox</strong>. <em>Spring update</em> is waiting for <strong>Sign off</strong>.</p>","code":[],"see":"<p>You&#39;ll see who sent it, their note, and each change it makes.</p>"},{"id":"look-at-each-change","title":"Look at each change","text":"<p><strong>Compare</strong> shows a change beside Main&#39;s. <strong>Look round its site</strong> shows the workspace as it will be, read only. Mark each change <strong>Accept</strong> or <strong>Reject</strong>; a rejection asks why.</p>","code":[]},{"id":"talk-it-over","title":"Talk it over","text":"<p>Comments on the workspace reach its owner and the other approvers.</p>","code":[]},{"id":"approve-it","title":"Approve it","text":"<p><strong>Approve</strong> when everything is accepted. When the last stage approves, the workspace merges and its pages go live, or wait for their publish time.</p>","code":[],"see":"<p>You&#39;ll see the home page&#39;s new title on the site.</p>"},{"id":"or-send-it-back","title":"Or send it back","text":"<p><strong>Send back</strong> returns it to its owner with your marks and notes.</p>","code":[]},{"id":"from-the-command-line","title":"From the command line","text":"<p>Sign in as Maya here too. Maya decides both stages, so approve once for each.</p>","code":[{"lang":"sh","text":"bunx crombolo login\\nbunx crombolo approvals list --waiting-for-me\\nbunx crombolo approvals show \\"Spring update\\"\\nbunx crombolo approvals mark \\"Spring update\\" Home --accept\\nbunx crombolo approvals approve \\"Spring update\\"\\nbunx crombolo approvals approve \\"Spring update\\""}],"see":"<p>You&#39;ll see the workspace, each change and its mark, then the approval.</p>"}]}]}`,
+<p>You&#39;ll see each approval. The home page at <a href="http://localhost:8080/">http://localhost:8080/</a> reads <em>Spring at the bakery</em>.</p>
+</blockquote>
+<h3 id="or-send-it-back">Or send it back</h3>
+<p><code>bunx crombolo approvals send-back &quot;Spring update&quot; --note &quot;…&quot;</code> returns it to its owner with your marks and notes.</p>`,
+      walkthrough: `{"intro":"<p>You will review a workspace waiting for you, mark its changes, and approve it.</p>","stages":[{"id":"review-it","title":"Review it","steps":[{"id":"sign-in-as-maya","title":"Sign in as Maya","text":"<p>Nobody approves a change they sent, and approvals act as you, so sign in as Maya.</p>","code":[{"lang":"sh","text":"bunx crombolo login"}],"see":"<p>You&#39;ll see <code>Approve this sign-in at</code> an address, and a code to check. Approve it in the back office, signed in as <a href=\\"mailto:maya@example.com\\">maya@example.com</a>, and the command says <code>signed in to</code> the site as Maya.</p>"},{"id":"find-it","title":"Find it","text":"<p>List what is waiting for you, then look at <em>Spring update</em>.</p>","code":[{"lang":"sh","text":"bunx crombolo approvals list --waiting-for-me\\nbunx crombolo approvals show \\"Spring update\\""}],"see":"<p>You&#39;ll see <em>Spring update</em> waiting for <em>Sign off</em>, who sent it, their note, and each change it makes.</p>"},{"id":"mark-each-change","title":"Mark each change","text":"<p>Accept the home page. A rejection takes <code>--reject --note</code> with why.</p>","code":[{"lang":"sh","text":"bunx crombolo approvals mark \\"Spring update\\" Home --accept"}],"see":"<p>You&#39;ll see the change marked accepted.</p>"},{"id":"approve-it","title":"Approve it","text":"<p>Maya decides both stages, so approve once for each. When the last stage approves, the workspace merges and its pages go live, or wait for their publish time.</p>","code":[{"lang":"sh","text":"bunx crombolo approvals approve \\"Spring update\\"\\nbunx crombolo approvals approve \\"Spring update\\""}],"see":"<p>You&#39;ll see each approval. The home page at <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a> reads <em>Spring at the bakery</em>.</p>"},{"id":"or-send-it-back","title":"Or send it back","text":"<p><code>bunx crombolo approvals send-back &quot;Spring update&quot; --note &quot;…&quot;</code> returns it to its owner with your marks and notes.</p>","code":[]}]}]}`,
     },
     'es-ES': {
       title: 'Revisar y aprobar',
-      intro: 'Look at a workspace sent for approval, and approve it or send it back.',
-      body: html`<p>You will review a workspace waiting for you, mark its changes, and approve it.</p>
-<h2 id="review-it">Review it</h2>
-<h3 id="sign-in-as-maya">Sign in as Maya</h3>
-<p>Nobody approves a change they sent, so review as Maya: sign out of the back office, and sign in as <a href="mailto:maya@example.com">maya@example.com</a>.</p>
-<h3 id="find-it">Find it</h3>
-<p>Open the <strong>Inbox</strong>. <em>Spring update</em> is waiting for <strong>Sign off</strong>.</p>
-<blockquote>
-<p>You&#39;ll see who sent it, their note, and each change it makes.</p>
-</blockquote>
-<h3 id="look-at-each-change">Look at each change</h3>
-<p><strong>Compare</strong> shows a change beside Main&#39;s. <strong>Look round its site</strong> shows the workspace as it will be, read only. Mark each change <strong>Accept</strong> or <strong>Reject</strong>; a rejection asks why.</p>
-<h3 id="talk-it-over">Talk it over</h3>
-<p>Comments on the workspace reach its owner and the other approvers.</p>
-<h3 id="approve-it">Approve it</h3>
-<p><strong>Approve</strong> when everything is accepted. When the last stage approves, the workspace merges and its pages go live, or wait for their publish time.</p>
-<blockquote>
-<p>You&#39;ll see the home page&#39;s new title on the site.</p>
-</blockquote>
-<h3 id="or-send-it-back">Or send it back</h3>
-<p><strong>Send back</strong> returns it to its owner with your marks and notes.</p>
-<h3 id="from-the-command-line">From the command line</h3>
-<p>Sign in as Maya here too. Maya decides both stages, so approve once for each.</p>
+      intro: 'Mira un espacio de trabajo enviado a aprobación, y apruébalo o devuélvelo.',
+      body: html`<p>Revisarás un espacio de trabajo que te espera, marcarás sus cambios y lo aprobarás.</p>
+<h2 id="revisalo">Revísalo</h2>
+<h3 id="inicia-sesion-como-maya">Inicia sesión como Maya</h3>
+<p>Nadie aprueba un cambio que ha enviado, y las aprobaciones se hacen en tu nombre, así que inicia sesión como Maya.</p>
 <pre><code class="language-sh">bunx crombolo login
-bunx crombolo approvals list --waiting-for-me
+</code></pre>
+<blockquote>
+<p>Verás <code>Approve this sign-in at</code>, una dirección y un código que comprobar. Apruébalo en el panel, con la sesión de <a href="mailto:maya@example.com">maya@example.com</a>, y el comando dirá <code>signed in to</code> y el sitio, como Maya.</p>
+</blockquote>
+<h3 id="encuentralo">Encuéntralo</h3>
+<p>Muestra lo que te espera y mira después <em>Spring update</em>.</p>
+<pre><code class="language-sh">bunx crombolo approvals list --waiting-for-me
 bunx crombolo approvals show &quot;Spring update&quot;
-bunx crombolo approvals mark &quot;Spring update&quot; Home --accept
-bunx crombolo approvals approve &quot;Spring update&quot;
+</code></pre>
+<blockquote>
+<p>Verás <em>Spring update</em> a la espera de <em>Sign off</em>, quién lo envió, su nota y cada cambio que hace.</p>
+</blockquote>
+<h3 id="marca-cada-cambio">Marca cada cambio</h3>
+<p>Acepta la página de inicio. Un rechazo lleva <code>--reject --note</code> con el motivo.</p>
+<pre><code class="language-sh">bunx crombolo approvals mark &quot;Spring update&quot; Home --accept
+</code></pre>
+<blockquote>
+<p>Verás el cambio marcado como aceptado.</p>
+</blockquote>
+<h3 id="apruebalo">Apruébalo</h3>
+<p>Maya decide en las dos etapas, así que aprueba una vez en cada una. Cuando aprueba la última etapa, el espacio de trabajo se fusiona y sus páginas se publican, o esperan a su hora de publicación.</p>
+<pre><code class="language-sh">bunx crombolo approvals approve &quot;Spring update&quot;
 bunx crombolo approvals approve &quot;Spring update&quot;
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the workspace, each change and its mark, then the approval.</p>
-</blockquote>`,
-      walkthrough: `{"intro":"<p>You will review a workspace waiting for you, mark its changes, and approve it.</p>","stages":[{"id":"review-it","title":"Review it","steps":[{"id":"sign-in-as-maya","title":"Sign in as Maya","text":"<p>Nobody approves a change they sent, so review as Maya: sign out of the back office, and sign in as <a href=\\"mailto:maya@example.com\\">maya@example.com</a>.</p>","code":[]},{"id":"find-it","title":"Find it","text":"<p>Open the <strong>Inbox</strong>. <em>Spring update</em> is waiting for <strong>Sign off</strong>.</p>","code":[],"see":"<p>You&#39;ll see who sent it, their note, and each change it makes.</p>"},{"id":"look-at-each-change","title":"Look at each change","text":"<p><strong>Compare</strong> shows a change beside Main&#39;s. <strong>Look round its site</strong> shows the workspace as it will be, read only. Mark each change <strong>Accept</strong> or <strong>Reject</strong>; a rejection asks why.</p>","code":[]},{"id":"talk-it-over","title":"Talk it over","text":"<p>Comments on the workspace reach its owner and the other approvers.</p>","code":[]},{"id":"approve-it","title":"Approve it","text":"<p><strong>Approve</strong> when everything is accepted. When the last stage approves, the workspace merges and its pages go live, or wait for their publish time.</p>","code":[],"see":"<p>You&#39;ll see the home page&#39;s new title on the site.</p>"},{"id":"or-send-it-back","title":"Or send it back","text":"<p><strong>Send back</strong> returns it to its owner with your marks and notes.</p>","code":[]},{"id":"from-the-command-line","title":"From the command line","text":"<p>Sign in as Maya here too. Maya decides both stages, so approve once for each.</p>","code":[{"lang":"sh","text":"bunx crombolo login\\nbunx crombolo approvals list --waiting-for-me\\nbunx crombolo approvals show \\"Spring update\\"\\nbunx crombolo approvals mark \\"Spring update\\" Home --accept\\nbunx crombolo approvals approve \\"Spring update\\"\\nbunx crombolo approvals approve \\"Spring update\\""}],"see":"<p>You&#39;ll see the workspace, each change and its mark, then the approval.</p>"}]}]}`,
+<p>Verás cada aprobación. La página de inicio en <a href="http://localhost:8080/">http://localhost:8080/</a> dice <em>Spring at the bakery</em>.</p>
+</blockquote>
+<h3 id="o-devuelvelo">O devuélvelo</h3>
+<p><code>bunx crombolo approvals send-back &quot;Spring update&quot; --note &quot;…&quot;</code> lo devuelve a quien lo envió, con tus marcas y notas.</p>`,
+      walkthrough: `{"intro":"<p>Revisarás un espacio de trabajo que te espera, marcarás sus cambios y lo aprobarás.</p>","stages":[{"id":"revisalo","title":"Revísalo","steps":[{"id":"inicia-sesion-como-maya","title":"Inicia sesión como Maya","text":"<p>Nadie aprueba un cambio que ha enviado, y las aprobaciones se hacen en tu nombre, así que inicia sesión como Maya.</p>","code":[{"lang":"sh","text":"bunx crombolo login"}],"see":"<p>Verás <code>Approve this sign-in at</code>, una dirección y un código que comprobar. Apruébalo en el panel, con la sesión de <a href=\\"mailto:maya@example.com\\">maya@example.com</a>, y el comando dirá <code>signed in to</code> y el sitio, como Maya.</p>"},{"id":"encuentralo","title":"Encuéntralo","text":"<p>Muestra lo que te espera y mira después <em>Spring update</em>.</p>","code":[{"lang":"sh","text":"bunx crombolo approvals list --waiting-for-me\\nbunx crombolo approvals show \\"Spring update\\""}],"see":"<p>Verás <em>Spring update</em> a la espera de <em>Sign off</em>, quién lo envió, su nota y cada cambio que hace.</p>"},{"id":"marca-cada-cambio","title":"Marca cada cambio","text":"<p>Acepta la página de inicio. Un rechazo lleva <code>--reject --note</code> con el motivo.</p>","code":[{"lang":"sh","text":"bunx crombolo approvals mark \\"Spring update\\" Home --accept"}],"see":"<p>Verás el cambio marcado como aceptado.</p>"},{"id":"apruebalo","title":"Apruébalo","text":"<p>Maya decide en las dos etapas, así que aprueba una vez en cada una. Cuando aprueba la última etapa, el espacio de trabajo se fusiona y sus páginas se publican, o esperan a su hora de publicación.</p>","code":[{"lang":"sh","text":"bunx crombolo approvals approve \\"Spring update\\"\\nbunx crombolo approvals approve \\"Spring update\\""}],"see":"<p>Verás cada aprobación. La página de inicio en <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a> dice <em>Spring at the bakery</em>.</p>"},{"id":"o-devuelvelo","title":"O devuélvelo","text":"<p><code>bunx crombolo approvals send-back &quot;Spring update&quot; --note &quot;…&quot;</code> lo devuelve a quien lo envió, con tus marcas y notas.</p>","code":[]}]}]}`,
     },
   },
 })

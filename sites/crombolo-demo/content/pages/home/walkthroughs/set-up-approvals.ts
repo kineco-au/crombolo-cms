@@ -4,11 +4,13 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Set up approvals', 'es-ES': 'Preparar las aprobaciones' },
-  order: 4,
+  order: 7,
   values: {
     umbracoUrlName: 'set-up-approvals',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/set-up-approvals.md`,
+    way: ['command-line'],
     start: '/home/walkthroughs/your-first-site',
+    pair: '/home/walkthroughs/set-up-approvals-in-the-back-office',
     features: ['/home/features/approval-workflows', '/home/features/publishing-and-approvals'],
     'en-US': {
       title: 'Set up approvals',
@@ -25,12 +27,7 @@ bunx crombolo users update &lt;your username&gt; --group editors
 <p>You&#39;ll see the group added, then you in it.</p>
 </blockquote>
 <h3 id="make-a-workflow">Make a workflow</h3>
-<p>In the back office, open <strong>Settings</strong>, then <strong>Workflows</strong>, and choose <strong>Create workflow</strong>. Name it <em>Sign off</em>, and under <strong>Covers</strong> choose the page type <strong>Page</strong>. Its first stage has <strong>Editors</strong> as approvers, and one of them must approve.</p>
-<blockquote>
-<p>You&#39;ll see <em>Sign off</em> in the list, with its switch on.</p>
-</blockquote>
-<h3 id="or-from-the-command-line">Or from the command line</h3>
-<p>The same workflow, written with one command:</p>
+<p>Write a workflow that has the editors approve every page, with one command.</p>
 <pre><code class="language-sh">bunx crombolo workflows new signOff --name &quot;Sign off&quot; --content-type contentPage --approver editors
 </code></pre>
 <blockquote>
@@ -54,59 +51,54 @@ bunx crombolo workflows check
 <p>You&#39;ll see the link Maya sets a password with. Open it in a private window and set one: <code>bunx crombolo workflows check</code> then finds someone for every stage.</p>
 </blockquote>
 <h3 id="what-changes">What changes</h3>
-<p>From now on, a change to a page is made in a workspace and sent for approval. Saving or publishing a page in Main asks for a workspace instead.</p>
+<p>From now on, a change to a page is made in a workspace and sent for approval. A change made in Main is refused, with <code>Nothing was changed: Sign off covers &quot;Home&quot;: make the change in a workspace.</code></p>
 <h3 id="where-next">Where next</h3>
 <p><a href="/walkthroughs/send-for-approval">Send a workspace for approval</a> makes the first change.</p>`,
-      walkthrough: `{"intro":"<p>You will make a group of editors, then a workflow that has them approve every change to the site&#39;s pages.</p>","stages":[{"id":"set-it-up","title":"Set it up","steps":[{"id":"add-an-editors-group","title":"Add an editors' group","text":"<p>Make a group for the people who approve the site&#39;s content, and join it yourself.</p>","code":[{"lang":"sh","text":"bunx crombolo users groups new editors --name Editors --section site --section pages \\\\\\n  --section approvals --start-at root --permission pages:read --permission pages:publish --language all\\nbunx crombolo users update <your username> --group editors"}],"see":"<p>You&#39;ll see the group added, then you in it.</p>"},{"id":"make-a-workflow","title":"Make a workflow","text":"<p>In the back office, open <strong>Settings</strong>, then <strong>Workflows</strong>, and choose <strong>Create workflow</strong>. Name it <em>Sign off</em>, and under <strong>Covers</strong> choose the page type <strong>Page</strong>. Its first stage has <strong>Editors</strong> as approvers, and one of them must approve.</p>","code":[],"see":"<p>You&#39;ll see <em>Sign off</em> in the list, with its switch on.</p>"},{"id":"or-from-the-command-line","title":"Or from the command line","text":"<p>The same workflow, written with one command:</p>","code":[{"lang":"sh","text":"bunx crombolo workflows new signOff --name \\"Sign off\\" --content-type contentPage --approver editors"}],"see":"<p>You&#39;ll see the workflow added.</p>"},{"id":"add-a-second-stage","title":"Add a second stage","text":"<p>Have a legal check after the editors, where every member of the group must approve.</p>","code":[{"lang":"sh","text":"bunx crombolo users groups new legal --name Legal --section site --section pages \\\\\\n  --section approvals --start-at root --permission pages:read --language all\\nbunx crombolo workflows stage add signOff legal --approver legal --required all\\nbunx crombolo workflows check"}],"see":"<p>You&#39;ll see the stage added. <code>workflows check</code> names any stage whose group holds nobody who could approve.</p>"},{"id":"invite-an-approver","title":"Invite an approver","text":"<p>Nobody approves a change they sent, so invite someone to approve with you.</p>","code":[{"lang":"sh","text":"bunx crombolo users invite maya@example.com --name \\"Maya Ortiz\\" --group editors --group legal"}],"see":"<p>You&#39;ll see the link Maya sets a password with. Open it in a private window and set one: <code>bunx crombolo workflows check</code> then finds someone for every stage.</p>"},{"id":"what-changes","title":"What changes","text":"<p>From now on, a change to a page is made in a workspace and sent for approval. Saving or publishing a page in Main asks for a workspace instead.</p>","code":[]},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/walkthroughs/send-for-approval\\">Send a workspace for approval</a> makes the first change.</p>","code":[]}]}]}`,
+      walkthrough: `{"intro":"<p>You will make a group of editors, then a workflow that has them approve every change to the site&#39;s pages.</p>","stages":[{"id":"set-it-up","title":"Set it up","steps":[{"id":"add-an-editors-group","title":"Add an editors' group","text":"<p>Make a group for the people who approve the site&#39;s content, and join it yourself.</p>","code":[{"lang":"sh","text":"bunx crombolo users groups new editors --name Editors --section site --section pages \\\\\\n  --section approvals --start-at root --permission pages:read --permission pages:publish --language all\\nbunx crombolo users update <your username> --group editors"}],"see":"<p>You&#39;ll see the group added, then you in it.</p>"},{"id":"make-a-workflow","title":"Make a workflow","text":"<p>Write a workflow that has the editors approve every page, with one command.</p>","code":[{"lang":"sh","text":"bunx crombolo workflows new signOff --name \\"Sign off\\" --content-type contentPage --approver editors"}],"see":"<p>You&#39;ll see the workflow added.</p>"},{"id":"add-a-second-stage","title":"Add a second stage","text":"<p>Have a legal check after the editors, where every member of the group must approve.</p>","code":[{"lang":"sh","text":"bunx crombolo users groups new legal --name Legal --section site --section pages \\\\\\n  --section approvals --start-at root --permission pages:read --language all\\nbunx crombolo workflows stage add signOff legal --approver legal --required all\\nbunx crombolo workflows check"}],"see":"<p>You&#39;ll see the stage added. <code>workflows check</code> names any stage whose group holds nobody who could approve.</p>"},{"id":"invite-an-approver","title":"Invite an approver","text":"<p>Nobody approves a change they sent, so invite someone to approve with you.</p>","code":[{"lang":"sh","text":"bunx crombolo users invite maya@example.com --name \\"Maya Ortiz\\" --group editors --group legal"}],"see":"<p>You&#39;ll see the link Maya sets a password with. Open it in a private window and set one: <code>bunx crombolo workflows check</code> then finds someone for every stage.</p>"},{"id":"what-changes","title":"What changes","text":"<p>From now on, a change to a page is made in a workspace and sent for approval. A change made in Main is refused, with <code>Nothing was changed: Sign off covers &quot;Home&quot;: make the change in a workspace.</code></p>","code":[]},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/walkthroughs/send-for-approval\\">Send a workspace for approval</a> makes the first change.</p>","code":[]}]}]}`,
     },
     'es-ES': {
       title: 'Preparar las aprobaciones',
-      intro: "Have the site's editors approve changes before they go live.",
-      body: html`<p>You will make a group of editors, then a workflow that has them approve every change to the site&#39;s pages.</p>
-<h2 id="set-it-up">Set it up</h2>
-<h3 id="add-an-editors-group">Add an editors&#39; group</h3>
-<p>Make a group for the people who approve the site&#39;s content, and join it yourself.</p>
+      intro: 'Haz que los editores del sitio aprueben los cambios antes de publicarlos.',
+      body: html`<p>Crearás un grupo de editores y después un flujo de trabajo con el que aprueban cada cambio en las páginas del sitio.</p>
+<h2 id="preparalo">Prepáralo</h2>
+<h3 id="anade-un-grupo-de-editores">Añade un grupo de editores</h3>
+<p>Crea un grupo para las personas que aprueban el contenido del sitio y únete a él.</p>
 <pre><code class="language-sh">bunx crombolo users groups new editors --name Editors --section site --section pages \\
   --section approvals --start-at root --permission pages:read --permission pages:publish --language all
 bunx crombolo users update &lt;your username&gt; --group editors
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the group added, then you in it.</p>
+<p>Verás el grupo añadido y después a ti en él.</p>
 </blockquote>
-<h3 id="make-a-workflow">Make a workflow</h3>
-<p>In the back office, open <strong>Settings</strong>, then <strong>Workflows</strong>, and choose <strong>Create workflow</strong>. Name it <em>Sign off</em>, and under <strong>Covers</strong> choose the page type <strong>Page</strong>. Its first stage has <strong>Editors</strong> as approvers, and one of them must approve.</p>
-<blockquote>
-<p>You&#39;ll see <em>Sign off</em> in the list, with its switch on.</p>
-</blockquote>
-<h3 id="or-from-the-command-line">Or from the command line</h3>
-<p>The same workflow, written with one command:</p>
+<h3 id="crea-un-flujo-de-trabajo">Crea un flujo de trabajo</h3>
+<p>Escribe con un solo comando un flujo de trabajo en el que los editores aprueban todas las páginas.</p>
 <pre><code class="language-sh">bunx crombolo workflows new signOff --name &quot;Sign off&quot; --content-type contentPage --approver editors
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the workflow added.</p>
+<p>Verás el flujo de trabajo añadido.</p>
 </blockquote>
-<h3 id="add-a-second-stage">Add a second stage</h3>
-<p>Have a legal check after the editors, where every member of the group must approve.</p>
+<h3 id="anade-una-segunda-etapa">Añade una segunda etapa</h3>
+<p>Añade una revisión legal después de los editores, en la que deben aprobar todos los miembros del grupo.</p>
 <pre><code class="language-sh">bunx crombolo users groups new legal --name Legal --section site --section pages \\
   --section approvals --start-at root --permission pages:read --language all
 bunx crombolo workflows stage add signOff legal --approver legal --required all
 bunx crombolo workflows check
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the stage added. <code>workflows check</code> names any stage whose group holds nobody who could approve.</p>
+<p>Verás la etapa añadida. <code>workflows check</code> nombra cualquier etapa en cuyo grupo no haya nadie que pueda aprobar.</p>
 </blockquote>
-<h3 id="invite-an-approver">Invite an approver</h3>
-<p>Nobody approves a change they sent, so invite someone to approve with you.</p>
+<h3 id="invita-a-quien-apruebe">Invita a quien apruebe</h3>
+<p>Nadie aprueba un cambio que ha enviado, así que invita a alguien para que apruebe contigo.</p>
 <pre><code class="language-sh">bunx crombolo users invite maya@example.com --name &quot;Maya Ortiz&quot; --group editors --group legal
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the link Maya sets a password with. Open it in a private window and set one: <code>bunx crombolo workflows check</code> then finds someone for every stage.</p>
+<p>Verás el enlace con el que Maya define su contraseña. Ábrelo en una ventana privada y define una: <code>bunx crombolo workflows check</code> encuentra entonces a alguien para cada etapa.</p>
 </blockquote>
-<h3 id="what-changes">What changes</h3>
-<p>From now on, a change to a page is made in a workspace and sent for approval. Saving or publishing a page in Main asks for a workspace instead.</p>
-<h3 id="where-next">Where next</h3>
-<p><a href="/es/tutoriales/send-for-approval">Send a workspace for approval</a> makes the first change.</p>`,
-      walkthrough: `{"intro":"<p>You will make a group of editors, then a workflow that has them approve every change to the site&#39;s pages.</p>","stages":[{"id":"set-it-up","title":"Set it up","steps":[{"id":"add-an-editors-group","title":"Add an editors' group","text":"<p>Make a group for the people who approve the site&#39;s content, and join it yourself.</p>","code":[{"lang":"sh","text":"bunx crombolo users groups new editors --name Editors --section site --section pages \\\\\\n  --section approvals --start-at root --permission pages:read --permission pages:publish --language all\\nbunx crombolo users update <your username> --group editors"}],"see":"<p>You&#39;ll see the group added, then you in it.</p>"},{"id":"make-a-workflow","title":"Make a workflow","text":"<p>In the back office, open <strong>Settings</strong>, then <strong>Workflows</strong>, and choose <strong>Create workflow</strong>. Name it <em>Sign off</em>, and under <strong>Covers</strong> choose the page type <strong>Page</strong>. Its first stage has <strong>Editors</strong> as approvers, and one of them must approve.</p>","code":[],"see":"<p>You&#39;ll see <em>Sign off</em> in the list, with its switch on.</p>"},{"id":"or-from-the-command-line","title":"Or from the command line","text":"<p>The same workflow, written with one command:</p>","code":[{"lang":"sh","text":"bunx crombolo workflows new signOff --name \\"Sign off\\" --content-type contentPage --approver editors"}],"see":"<p>You&#39;ll see the workflow added.</p>"},{"id":"add-a-second-stage","title":"Add a second stage","text":"<p>Have a legal check after the editors, where every member of the group must approve.</p>","code":[{"lang":"sh","text":"bunx crombolo users groups new legal --name Legal --section site --section pages \\\\\\n  --section approvals --start-at root --permission pages:read --language all\\nbunx crombolo workflows stage add signOff legal --approver legal --required all\\nbunx crombolo workflows check"}],"see":"<p>You&#39;ll see the stage added. <code>workflows check</code> names any stage whose group holds nobody who could approve.</p>"},{"id":"invite-an-approver","title":"Invite an approver","text":"<p>Nobody approves a change they sent, so invite someone to approve with you.</p>","code":[{"lang":"sh","text":"bunx crombolo users invite maya@example.com --name \\"Maya Ortiz\\" --group editors --group legal"}],"see":"<p>You&#39;ll see the link Maya sets a password with. Open it in a private window and set one: <code>bunx crombolo workflows check</code> then finds someone for every stage.</p>"},{"id":"what-changes","title":"What changes","text":"<p>From now on, a change to a page is made in a workspace and sent for approval. Saving or publishing a page in Main asks for a workspace instead.</p>","code":[]},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/es/tutoriales/send-for-approval\\">Send a workspace for approval</a> makes the first change.</p>","code":[]}]}]}`,
+<h3 id="que-cambia">Qué cambia</h3>
+<p>A partir de ahora, un cambio en una página se hace en un espacio de trabajo y se envía a aprobación. Un cambio hecho en Main se rechaza, con <code>Nothing was changed: Sign off covers &quot;Home&quot;: make the change in a workspace.</code></p>
+<h3 id="y-ahora-que">Y ahora qué</h3>
+<p><a href="/es/tutoriales/send-for-approval">Enviar un espacio de trabajo a aprobación</a> hace el primer cambio.</p>`,
+      walkthrough: `{"intro":"<p>Crearás un grupo de editores y después un flujo de trabajo con el que aprueban cada cambio en las páginas del sitio.</p>","stages":[{"id":"preparalo","title":"Prepáralo","steps":[{"id":"anade-un-grupo-de-editores","title":"Añade un grupo de editores","text":"<p>Crea un grupo para las personas que aprueban el contenido del sitio y únete a él.</p>","code":[{"lang":"sh","text":"bunx crombolo users groups new editors --name Editors --section site --section pages \\\\\\n  --section approvals --start-at root --permission pages:read --permission pages:publish --language all\\nbunx crombolo users update <your username> --group editors"}],"see":"<p>Verás el grupo añadido y después a ti en él.</p>"},{"id":"crea-un-flujo-de-trabajo","title":"Crea un flujo de trabajo","text":"<p>Escribe con un solo comando un flujo de trabajo en el que los editores aprueban todas las páginas.</p>","code":[{"lang":"sh","text":"bunx crombolo workflows new signOff --name \\"Sign off\\" --content-type contentPage --approver editors"}],"see":"<p>Verás el flujo de trabajo añadido.</p>"},{"id":"anade-una-segunda-etapa","title":"Añade una segunda etapa","text":"<p>Añade una revisión legal después de los editores, en la que deben aprobar todos los miembros del grupo.</p>","code":[{"lang":"sh","text":"bunx crombolo users groups new legal --name Legal --section site --section pages \\\\\\n  --section approvals --start-at root --permission pages:read --language all\\nbunx crombolo workflows stage add signOff legal --approver legal --required all\\nbunx crombolo workflows check"}],"see":"<p>Verás la etapa añadida. <code>workflows check</code> nombra cualquier etapa en cuyo grupo no haya nadie que pueda aprobar.</p>"},{"id":"invita-a-quien-apruebe","title":"Invita a quien apruebe","text":"<p>Nadie aprueba un cambio que ha enviado, así que invita a alguien para que apruebe contigo.</p>","code":[{"lang":"sh","text":"bunx crombolo users invite maya@example.com --name \\"Maya Ortiz\\" --group editors --group legal"}],"see":"<p>Verás el enlace con el que Maya define su contraseña. Ábrelo en una ventana privada y define una: <code>bunx crombolo workflows check</code> encuentra entonces a alguien para cada etapa.</p>"},{"id":"que-cambia","title":"Qué cambia","text":"<p>A partir de ahora, un cambio en una página se hace en un espacio de trabajo y se envía a aprobación. Un cambio hecho en Main se rechaza, con <code>Nothing was changed: Sign off covers &quot;Home&quot;: make the change in a workspace.</code></p>","code":[]},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/tutoriales/send-for-approval\\">Enviar un espacio de trabajo a aprobación</a> hace el primer cambio.</p>","code":[]}]}]}`,
     },
   },
 })

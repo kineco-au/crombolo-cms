@@ -4,11 +4,13 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Members-only pages', 'es-ES': 'Páginas solo para miembros' },
-  order: 11,
+  order: 20,
   values: {
     umbracoUrlName: 'members-only-pages',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/members-only-pages.md`,
+    way: ['command-line'],
     start: '/home/walkthroughs/your-first-site',
+    pair: '/home/walkthroughs/members-only-pages-in-the-back-office',
     features: ['/home/features/private-pages'],
     'en-US': {
       title: 'Members-only pages',
@@ -85,49 +87,49 @@ export default function SignInPage({ model, culture }: PageProps&lt;typeof signI
     },
     'es-ES': {
       title: 'Páginas solo para miembros',
-      intro: `Keep a page for signed-in members of a group, with a sign-in page for everyone else.`,
-      body: html`<p>Members are the people who sign in to your site, not its back office. You will make a group of them, a page only they can see, and a sign-in page for everyone else.</p>
-<h2 id="set-it-up">Set it up</h2>
-<h3 id="stop-the-site">Stop the site</h3>
-<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>
+      intro: `Reserva una página para los miembros de un grupo que hayan iniciado sesión, con una página de inicio de sesión para los demás.`,
+      body: html`<p>Los miembros son las personas que inician sesión en tu sitio, no en su panel. Crearás un grupo de miembros, una página que solo ellos pueden ver y una página de inicio de sesión para los demás.</p>
+<h2 id="preparalo">Prepáralo</h2>
+<h3 id="deten-el-sitio">Detén el sitio</h3>
+<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes comandos puedan cambiarlo.</p>
 <blockquote>
-<p>You&#39;ll see the site stop, and the prompt return.</p>
+<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>
 </blockquote>
-<h3 id="add-a-kind-of-member-and-a-group">Add a kind of member, and a group</h3>
-<p>Say what a member holds, and make a group for the bakery&#39;s customers.</p>
+<h3 id="anade-un-tipo-de-miembro-y-un-grupo">Añade un tipo de miembro y un grupo</h3>
+<p>Indica qué datos tiene un miembro y crea un grupo para los clientes de la panadería.</p>
 <pre><code class="language-sh">bunx crombolo types new member-type member --name Member
 bunx crombolo members groups new Customers
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>added the member type &quot;Member&quot;</code>, then <code>made the member group Customers</code>.</p>
+<p>Verás <code>added the member type &quot;Member&quot;</code> y después <code>made the member group Customers</code>.</p>
 </blockquote>
-<h3 id="add-the-pages">Add the pages</h3>
-<p>Make a type for the sign-in page, then put a sign-in page and a members&#39; page beneath the home page.</p>
+<h3 id="anade-las-paginas">Añade las páginas</h3>
+<p>Crea un tipo para la página de inicio de sesión y pon después, debajo de la página de inicio, una página de inicio de sesión y una página para miembros.</p>
 <pre><code class="language-sh">bunx crombolo types new content-type signInPage --name &quot;Sign-in page&quot;
 bunx crombolo types update contentPage --allow-child contentPage --allow-child signInPage
 bunx crombolo content new &quot;/Home/Sign in&quot; --type signInPage --set title=&quot;Sign in&quot; --publish
 bunx crombolo content new /Home/Members --type contentPage --set title=Members --publish
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>created components/content-types/signInPage.tsx</code>, then <code>made /Home/Sign in (Sign-in page)</code> and <code>made /Home/Members (Page)</code>, each followed by <code>published</code>.</p>
+<p>Verás <code>created components/content-types/signInPage.tsx</code>, y después <code>made /Home/Sign in (Sign-in page)</code> y <code>made /Home/Members (Page)</code>, cada uno seguido de <code>published</code>.</p>
 </blockquote>
-<h3 id="keep-the-page-for-members">Keep the page for members</h3>
-<p>Let only the Customers group see the members&#39; page. Anyone not signed in gets the sign-in page, and a member outside the group the home page.</p>
+<h3 id="reserva-la-pagina-para-los-miembros">Reserva la página para los miembros</h3>
+<p>Deja que solo el grupo Customers vea la página de miembros. A quien no haya iniciado sesión se le muestra la página de inicio de sesión, y a un miembro de fuera del grupo, la página de inicio.</p>
 <pre><code class="language-sh">bunx crombolo content access set /Home/Members --group Customers --login-page &quot;/Home/Sign in&quot; --no-access-page /Home
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>/Home/Members is now for Customers.</code> <code>bunx crombolo content access show /Home/Members</code> shows who may see it.</p>
+<p>Verás <code>/Home/Members is now for Customers.</code> <code>bunx crombolo content access show /Home/Members</code> muestra quién puede verla.</p>
 </blockquote>
-<h3 id="add-a-member">Add a member</h3>
-<p>Add a customer, with a password made for them.</p>
+<h3 id="anade-un-miembro">Añade un miembro</h3>
+<p>Añade un cliente, con una contraseña creada para su cuenta.</p>
 <pre><code class="language-sh">bunx crombolo members new ana@example.com --type member --name &quot;Ana Lee&quot; --group Customers --password
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>made Ana Lee &lt;ana@example.com&gt;, a member</code>, then their password and <code>(shown once)</code>. Note it: it isn&#39;t shown again.</p>
+<p>Verás <code>made Ana Lee &lt;ana@example.com&gt;, a member</code>, y después su contraseña y <code>(shown once)</code>. Anótala: no se vuelve a mostrar.</p>
 </blockquote>
-<h2 id="show-it">Show it</h2>
-<h3 id="show-the-sign-in-form">Show the sign-in form</h3>
-<p>Change the sign-in page&#39;s view to draw the sign-in form. Once in, a member is taken back to the page they asked for.</p>
+<h2 id="muestralo">Muéstralo</h2>
+<h3 id="muestra-el-formulario-de-inicio-de-sesion">Muestra el formulario de inicio de sesión</h3>
+<p>Cambia la vista de la página de inicio de sesión para que dibuje el formulario. Una vez dentro, cada miembro vuelve a la página que había pedido.</p>
 <pre><code class="language-tsx">import { type PageProps, SignInForm } from &#39;@crombolo/crombolo&#39;
 import type { signInPage } from &#39;./signInPage.type.ts&#39;
 
@@ -143,18 +145,18 @@ export default function SignInPage({ model, culture }: PageProps&lt;typeof signI
 }
 </code></pre>
 <blockquote>
-<p>You&#39;ll see nothing yet: the view is checked when the site starts.</p>
+<p>Todavía no verás nada: la vista se comprueba al arrancar el sitio.</p>
 </blockquote>
-<h3 id="see-it-served">See it served</h3>
-<p>Start the site again, with a new password to note.</p>
+<h3 id="miralo-en-el-sitio">Míralo en el sitio</h3>
+<p>Arranca el sitio de nuevo, con una contraseña nueva que anotar.</p>
 <pre><code class="language-sh">bun start
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the sign-in form at <a href="http://localhost:8080/members">http://localhost:8080/members</a>, at the members&#39; own address. Sign in as <a href="mailto:ana@example.com">ana@example.com</a> with the password you noted for Ana, and the same address shows the members&#39; page.</p>
+<p>Verás el formulario de inicio de sesión en <a href="http://localhost:8080/members">http://localhost:8080/members</a>, en la propia dirección de los miembros. Inicia sesión como <a href="mailto:ana@example.com">ana@example.com</a> con la contraseña que anotaste para Ana, y la misma dirección mostrará la página de miembros.</p>
 </blockquote>
-<h3 id="where-next">Where next</h3>
-<p><a href="/es/documentacion/guias/schema-as-code">Content types</a> covers giving members fields of their own, and <a href="/es/documentacion/guias/configuration">Configuration</a> signing them in through Entra or another identity provider.</p>`,
-      walkthrough: `{"intro":"<p>Members are the people who sign in to your site, not its back office. You will make a group of them, a page only they can see, and a sign-in page for everyone else.</p>","stages":[{"id":"set-it-up","title":"Set it up","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"add-a-kind-of-member-and-a-group","title":"Add a kind of member, and a group","text":"<p>Say what a member holds, and make a group for the bakery&#39;s customers.</p>","code":[{"lang":"sh","text":"bunx crombolo types new member-type member --name Member\\nbunx crombolo members groups new Customers"}],"see":"<p>You&#39;ll see <code>added the member type &quot;Member&quot;</code>, then <code>made the member group Customers</code>.</p>"},{"id":"add-the-pages","title":"Add the pages","text":"<p>Make a type for the sign-in page, then put a sign-in page and a members&#39; page beneath the home page.</p>","code":[{"lang":"sh","text":"bunx crombolo types new content-type signInPage --name \\"Sign-in page\\"\\nbunx crombolo types update contentPage --allow-child contentPage --allow-child signInPage\\nbunx crombolo content new \\"/Home/Sign in\\" --type signInPage --set title=\\"Sign in\\" --publish\\nbunx crombolo content new /Home/Members --type contentPage --set title=Members --publish"}],"see":"<p>You&#39;ll see <code>created components/content-types/signInPage.tsx</code>, then <code>made /Home/Sign in (Sign-in page)</code> and <code>made /Home/Members (Page)</code>, each followed by <code>published</code>.</p>"},{"id":"keep-the-page-for-members","title":"Keep the page for members","text":"<p>Let only the Customers group see the members&#39; page. Anyone not signed in gets the sign-in page, and a member outside the group the home page.</p>","code":[{"lang":"sh","text":"bunx crombolo content access set /Home/Members --group Customers --login-page \\"/Home/Sign in\\" --no-access-page /Home"}],"see":"<p>You&#39;ll see <code>/Home/Members is now for Customers.</code> <code>bunx crombolo content access show /Home/Members</code> shows who may see it.</p>"},{"id":"add-a-member","title":"Add a member","text":"<p>Add a customer, with a password made for them.</p>","code":[{"lang":"sh","text":"bunx crombolo members new ana@example.com --type member --name \\"Ana Lee\\" --group Customers --password"}],"see":"<p>You&#39;ll see <code>made Ana Lee &lt;ana@example.com&gt;, a member</code>, then their password and <code>(shown once)</code>. Note it: it isn&#39;t shown again.</p>"}]},{"id":"show-it","title":"Show it","steps":[{"id":"show-the-sign-in-form","title":"Show the sign-in form","text":"<p>Change the sign-in page&#39;s view to draw the sign-in form. Once in, a member is taken back to the page they asked for.</p>","code":[{"lang":"tsx","file":"components/content-types/signInPage.tsx","text":"import { type PageProps, SignInForm } from '@crombolo/crombolo'\\nimport type { signInPage } from './signInPage.type.ts'\\n\\nexport default function SignInPage({ model, culture }: PageProps<typeof signInPage>) {\\n  return (\\n    <html lang={culture ?? 'en'}>\\n      <body>\\n        <h1>{model.text('title')}</h1>\\n        <SignInForm />\\n      </body>\\n    </html>\\n  )\\n}"}],"see":"<p>You&#39;ll see nothing yet: the view is checked when the site starts.</p>"},{"id":"see-it-served","title":"See it served","text":"<p>Start the site again, with a new password to note.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see the sign-in form at <a href=\\"http://localhost:8080/members\\">http://localhost:8080/members</a>, at the members&#39; own address. Sign in as <a href=\\"mailto:ana@example.com\\">ana@example.com</a> with the password you noted for Ana, and the same address shows the members&#39; page.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/es/documentacion/guias/schema-as-code\\">Content types</a> covers giving members fields of their own, and <a href=\\"/es/documentacion/guias/configuration\\">Configuration</a> signing them in through Entra or another identity provider.</p>","code":[]}]}]}`,
+<h3 id="y-ahora-que">Y ahora qué</h3>
+<p><a href="/es/documentacion/guias/schema-as-code">Tipos de contenido</a> explica cómo dar a los miembros campos propios, y <a href="/es/documentacion/guias/configuration">Configuración</a> cómo pueden iniciar sesión con Entra u otro proveedor de identidad.</p>`,
+      walkthrough: `{"intro":"<p>Los miembros son las personas que inician sesión en tu sitio, no en su panel. Crearás un grupo de miembros, una página que solo ellos pueden ver y una página de inicio de sesión para los demás.</p>","stages":[{"id":"preparalo","title":"Prepáralo","steps":[{"id":"deten-el-sitio","title":"Detén el sitio","text":"<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes comandos puedan cambiarlo.</p>","code":[],"see":"<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>"},{"id":"anade-un-tipo-de-miembro-y-un-grupo","title":"Añade un tipo de miembro y un grupo","text":"<p>Indica qué datos tiene un miembro y crea un grupo para los clientes de la panadería.</p>","code":[{"lang":"sh","text":"bunx crombolo types new member-type member --name Member\\nbunx crombolo members groups new Customers"}],"see":"<p>Verás <code>added the member type &quot;Member&quot;</code> y después <code>made the member group Customers</code>.</p>"},{"id":"anade-las-paginas","title":"Añade las páginas","text":"<p>Crea un tipo para la página de inicio de sesión y pon después, debajo de la página de inicio, una página de inicio de sesión y una página para miembros.</p>","code":[{"lang":"sh","text":"bunx crombolo types new content-type signInPage --name \\"Sign-in page\\"\\nbunx crombolo types update contentPage --allow-child contentPage --allow-child signInPage\\nbunx crombolo content new \\"/Home/Sign in\\" --type signInPage --set title=\\"Sign in\\" --publish\\nbunx crombolo content new /Home/Members --type contentPage --set title=Members --publish"}],"see":"<p>Verás <code>created components/content-types/signInPage.tsx</code>, y después <code>made /Home/Sign in (Sign-in page)</code> y <code>made /Home/Members (Page)</code>, cada uno seguido de <code>published</code>.</p>"},{"id":"reserva-la-pagina-para-los-miembros","title":"Reserva la página para los miembros","text":"<p>Deja que solo el grupo Customers vea la página de miembros. A quien no haya iniciado sesión se le muestra la página de inicio de sesión, y a un miembro de fuera del grupo, la página de inicio.</p>","code":[{"lang":"sh","text":"bunx crombolo content access set /Home/Members --group Customers --login-page \\"/Home/Sign in\\" --no-access-page /Home"}],"see":"<p>Verás <code>/Home/Members is now for Customers.</code> <code>bunx crombolo content access show /Home/Members</code> muestra quién puede verla.</p>"},{"id":"anade-un-miembro","title":"Añade un miembro","text":"<p>Añade un cliente, con una contraseña creada para su cuenta.</p>","code":[{"lang":"sh","text":"bunx crombolo members new ana@example.com --type member --name \\"Ana Lee\\" --group Customers --password"}],"see":"<p>Verás <code>made Ana Lee &lt;ana@example.com&gt;, a member</code>, y después su contraseña y <code>(shown once)</code>. Anótala: no se vuelve a mostrar.</p>"}]},{"id":"muestralo","title":"Muéstralo","steps":[{"id":"muestra-el-formulario-de-inicio-de-sesion","title":"Muestra el formulario de inicio de sesión","text":"<p>Cambia la vista de la página de inicio de sesión para que dibuje el formulario. Una vez dentro, cada miembro vuelve a la página que había pedido.</p>","code":[{"lang":"tsx","file":"components/content-types/signInPage.tsx","text":"import { type PageProps, SignInForm } from '@crombolo/crombolo'\\nimport type { signInPage } from './signInPage.type.ts'\\n\\nexport default function SignInPage({ model, culture }: PageProps<typeof signInPage>) {\\n  return (\\n    <html lang={culture ?? 'en'}>\\n      <body>\\n        <h1>{model.text('title')}</h1>\\n        <SignInForm />\\n      </body>\\n    </html>\\n  )\\n}"}],"see":"<p>Todavía no verás nada: la vista se comprueba al arrancar el sitio.</p>"},{"id":"miralo-en-el-sitio","title":"Míralo en el sitio","text":"<p>Arranca el sitio de nuevo, con una contraseña nueva que anotar.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>Verás el formulario de inicio de sesión en <a href=\\"http://localhost:8080/members\\">http://localhost:8080/members</a>, en la propia dirección de los miembros. Inicia sesión como <a href=\\"mailto:ana@example.com\\">ana@example.com</a> con la contraseña que anotaste para Ana, y la misma dirección mostrará la página de miembros.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/documentacion/guias/schema-as-code\\">Tipos de contenido</a> explica cómo dar a los miembros campos propios, y <a href=\\"/es/documentacion/guias/configuration\\">Configuración</a> cómo pueden iniciar sesión con Entra u otro proveedor de identidad.</p>","code":[]}]}]}`,
     },
   },
 })

@@ -4,11 +4,13 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'A site in several languages', 'es-ES': 'Un sitio en varios idiomas' },
-  order: 10,
+  order: 18,
   values: {
     umbracoUrlName: 'a-site-in-several-languages',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/a-site-in-several-languages.md`,
+    way: ['command-line'],
     start: '/home/walkthroughs/your-first-site',
+    pair: '/home/walkthroughs/a-site-in-several-languages-in-the-back-office',
     features: ['/home/features/languages', '/home/features/sending-for-translation'],
     'en-US': {
       title: 'A site in several languages',
@@ -165,69 +167,69 @@ export default function ContentPage({ model, culture, urls }: PageProps&lt;typeo
     },
     'es-ES': {
       title: 'Un sitio en varios idiomas',
-      intro: `Add French and German, write one yourself, send the other to a translator, and let visitors switch.`,
-      body: html`<p>You will add French and German to the site, each at its own address. You write the French yourself; the German goes to a translator as a file, and comes back for review before it is published. A switcher on each page links to the others.</p>
-<h2 id="add-the-languages">Add the languages</h2>
-<h3 id="stop-the-site">Stop the site</h3>
-<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>
+      intro: `Añade francés y alemán, escribe uno por tu cuenta, envía el otro a traducir y deja que los visitantes cambien de idioma.`,
+      body: html`<p>Añadirás francés y alemán al sitio, cada uno en su propia dirección. El francés lo escribes tú; el alemán va a un traductor en un archivo y vuelve para que lo revises antes de publicarlo. Un selector en cada página enlaza con las demás versiones.</p>
+<h2 id="anade-los-idiomas">Añade los idiomas</h2>
+<h3 id="deten-el-sitio">Detén el sitio</h3>
+<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes comandos puedan cambiarlo.</p>
 <blockquote>
-<p>You&#39;ll see the site stop, and the prompt return.</p>
+<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>
 </blockquote>
-<h3 id="add-french-and-german">Add French and German</h3>
-<p>Add both languages, each showing English where a page has nothing in it yet.</p>
+<h3 id="anade-frances-y-aleman">Añade francés y alemán</h3>
+<p>Añade los dos idiomas; cada uno muestra el inglés donde una página aún no tiene nada en él.</p>
 <pre><code class="language-sh">bunx crombolo languages add fr-FR --fallback en-US
 bunx crombolo languages add de-DE --fallback en-US
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>French (France) (fr-FR)</code>, then <code>German (Germany) (de-DE)</code>, each added to the site&#39;s languages.</p>
+<p>Verás <code>French (France) (fr-FR)</code> y después <code>German (Germany) (de-DE)</code>, cada uno añadido a los idiomas del sitio.</p>
 </blockquote>
-<h3 id="let-pages-vary-by-language">Let pages vary by language</h3>
-<p>Let a page, and its title, be written once for each language.</p>
+<h3 id="deja-que-las-paginas-varien-segun-el-idioma">Deja que las páginas varíen según el idioma</h3>
+<p>Deja que una página, y su título, se escriban una vez en cada idioma.</p>
 <pre><code class="language-sh">bunx crombolo types update contentPage --vary-by-culture
 bunx crombolo types property update contentPage title --vary-by-culture
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>varies by language</code>, first for the page, then for its title.</p>
+<p>Verás <code>varies by language</code>, primero para la página y después para su título.</p>
 </blockquote>
-<h3 id="give-each-language-its-address">Give each language its address</h3>
-<p>Serve French under <code>/fr/</code> and German under <code>/de/</code>, leaving English at <code>/</code>.</p>
+<h3 id="da-a-cada-idioma-su-direccion">Da a cada idioma su dirección</h3>
+<p>Sirve el francés en <code>/fr/</code> y el alemán en <code>/de/</code>, y deja el inglés en <code>/</code>.</p>
 <pre><code class="language-sh">bunx crombolo domains set /Home --host /fr=fr-FR --host /de=de-DE
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>wrote    domains.ts</code>, the file that keeps the site&#39;s addresses, and the home page bound to <code>/fr</code> and <code>/de</code>.</p>
+<p>Verás <code>wrote    domains.ts</code>, el archivo que guarda las direcciones del sitio, y la página de inicio asociada a <code>/fr</code> y <code>/de</code>.</p>
 </blockquote>
-<h2 id="write-the-french-yourself">Write the French yourself</h2>
-<h3 id="write-the-home-page-in-french">Write the home page in French</h3>
-<p>Give the home page a French name and title, and publish them.</p>
+<h2 id="escribe-tu-el-frances">Escribe tú el francés</h2>
+<h3 id="escribe-la-pagina-de-inicio-en-frances">Escribe la página de inicio en francés</h3>
+<p>Da a la página de inicio un nombre y un título en francés, y publícalos.</p>
 <pre><code class="language-sh">bunx crombolo content update /Home --culture fr-FR --name Accueil --set title=Accueil --publish
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>saved  /Home</code>, <code>named &quot;Accueil&quot;</code>, then <code>published</code>. The English page is left as it was.</p>
+<p>Verás <code>saved  /Home</code>, <code>named &quot;Accueil&quot;</code> y después <code>published</code>. La página en inglés queda como estaba.</p>
 </blockquote>
-<h2 id="send-the-german-to-a-translator">Send the German to a translator</h2>
-<h3 id="see-what-is-behind">See what is behind</h3>
-<p>Ask which languages of the home page still need translating.</p>
+<h2 id="envia-el-aleman-a-traducir">Envía el alemán a traducir</h2>
+<h3 id="mira-que-falta-por-traducir">Mira qué falta por traducir</h3>
+<p>Pregunta qué idiomas de la página de inicio faltan todavía por traducir.</p>
 <pre><code class="language-sh">bunx crombolo translation status /Home
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>de-DE  not translated</code>.</p>
+<p>Verás <code>de-DE  not translated</code>.</p>
 </blockquote>
-<h3 id="send-the-home-page">Send the home page</h3>
-<p>Send the page to be translated into German, as a job.</p>
+<h3 id="envia-la-pagina-de-inicio">Envía la página de inicio</h3>
+<p>Envía la página a traducir al alemán, como un trabajo.</p>
 <pre><code class="language-sh">bunx crombolo translation send /Home --to de-DE
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the job&#39;s id, then <code>Home, German (Germany)</code> and <code>waiting for its translation</code>.</p>
+<p>Verás el identificador del trabajo, y después <code>Home, German (Germany)</code> y <code>waiting for its translation</code>.</p>
 </blockquote>
-<h3 id="write-it-out-for-the-translator">Write it out for the translator</h3>
-<p>Write the job as an XLIFF file, the format translators&#39; tools read, naming it by its page and language.</p>
+<h3 id="escribelo-en-un-archivo-para-el-traductor">Escríbelo en un archivo para el traductor</h3>
+<p>Escribe el trabajo en un archivo XLIFF, el formato que leen las herramientas de traducción, indicando su página y su idioma.</p>
 <pre><code class="language-sh">bunx crombolo translation export /Home --to de-DE --out home-de.xlf
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>wrote    home-de.xlf</code>. Send that file to your translator.</p>
+<p>Verás <code>wrote    home-de.xlf</code>. Envía ese archivo a tu traductor.</p>
 </blockquote>
-<h3 id="add-the-translation">Add the translation</h3>
-<p>The translator adds the German after each English text, as a <code>&lt;target&gt;</code>. Do as they would: add the two <code>&lt;target&gt;</code>s to <code>home-de.xlf</code>. Your file has the job&#39;s id where this one shows <code>JOB-ID</code>.</p>
+<h3 id="anade-la-traduccion">Añade la traducción</h3>
+<p>El traductor añade el alemán después de cada texto en inglés, en un <code>&lt;target&gt;</code>. Haz lo mismo: añade los dos <code>&lt;target&gt;</code> a <code>home-de.xlf</code>. Tu archivo tiene el identificador del trabajo donde este muestra <code>JOB-ID</code>.</p>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
 &lt;xliff xmlns=&quot;urn:oasis:names:tc:xliff:document:2.0&quot; version=&quot;2.0&quot; srcLang=&quot;en-US&quot; trgLang=&quot;de-DE&quot;&gt;
   &lt;file id=&quot;f1&quot; original=&quot;crombolo:JOB-ID/11cf175e-b870-5d86-ba03-2a5cc57a3c52&quot;&gt;
@@ -242,40 +244,40 @@ bunx crombolo types property update contentPage title --vary-by-culture
 &lt;/xliff&gt;
 </code></pre>
 <blockquote>
-<p>You&#39;ll see nothing yet: the file is checked when it is taken back.</p>
+<p>Todavía no verás nada: el archivo se comprueba al recuperarlo.</p>
 </blockquote>
-<h3 id="take-it-back">Take it back</h3>
-<p>Take the translation back into a workspace of its own, where it waits for review. The file says which job it is for.</p>
+<h3 id="recuperalo">Recupéralo</h3>
+<p>Recupera la traducción en un espacio de trabajo propio, donde espera a que la revises. El archivo dice a qué trabajo pertenece.</p>
 <pre><code class="language-sh">bunx crombolo translation import home-de.xlf
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>Home: 2 text(s), 2 taken</code>, and the job <code>in review in the workspace &quot;Translation: Home, German (Germany)&quot;</code>. Nothing on the site has changed yet.</p>
+<p>Verás <code>Home: 2 text(s), 2 taken</code>, y el trabajo <code>in review in the workspace &quot;Translation: Home, German (Germany)&quot;</code>. En el sitio no ha cambiado nada todavía.</p>
 </blockquote>
-<h3 id="look-it-over">Look it over</h3>
-<p>See what the translation changes.</p>
+<h3 id="repasala">Repásala</h3>
+<p>Mira qué cambia la traducción.</p>
 <pre><code class="language-sh">bunx crombolo workspace diff &quot;Translation: Home, German (Germany)&quot;
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the home page&#39;s <code>title</code> and its German name, <code>@name:de-DE</code>.</p>
+<p>Verás el <code>title</code> de la página de inicio y su nombre en alemán, <code>@name:de-DE</code>.</p>
 </blockquote>
-<h3 id="merge-and-publish-it">Merge and publish it</h3>
-<p>Bring the translation into the site, and publish the German.</p>
+<h3 id="fusionala-y-publicala">Fusiónala y publícala</h3>
+<p>Lleva la traducción al sitio y publica el alemán.</p>
 <pre><code class="language-sh">bunx crombolo translation merge /Home --to de-DE --yes
 bunx crombolo content publish /Home --culture de-DE
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>merged</code>, then <code>1 page(s) published in de-DE.</code></p>
+<p>Verás <code>merged</code> y después <code>1 page(s) published in de-DE.</code></p>
 </blockquote>
-<h3 id="check-it-is-up-to-date">Check it is up to date</h3>
-<p>Ask again which languages are behind.</p>
+<h3 id="comprueba-que-esta-al-dia">Comprueba que está al día</h3>
+<p>Vuelve a preguntar qué idiomas se han quedado atrás.</p>
 <pre><code class="language-sh">bunx crombolo translation status /Home
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>de-DE  up to date</code>. Change the English later, and German shows as behind, ready to send again.</p>
+<p>Verás <code>de-DE  up to date</code>. Si después cambias el inglés, el alemán aparecerá como atrasado, listo para enviarlo de nuevo.</p>
 </blockquote>
-<h2 id="let-visitors-switch">Let visitors switch</h2>
-<h3 id="add-a-language-switcher">Add a language switcher</h3>
-<p>Change the page&#39;s view so each page links to itself in the other languages.</p>
+<h2 id="deja-que-los-visitantes-cambien-de-idioma">Deja que los visitantes cambien de idioma</h2>
+<h3 id="anade-un-selector-de-idioma">Añade un selector de idioma</h3>
+<p>Cambia la vista de la página para que cada página enlace consigo misma en los demás idiomas.</p>
 <pre><code class="language-tsx">import type { PageProps } from &#39;@crombolo/crombolo&#39;
 import type { contentPage } from &#39;./contentPage.type.ts&#39;
 
@@ -300,21 +302,21 @@ export default function ContentPage({ model, culture, urls }: PageProps&lt;typeo
 }
 </code></pre>
 <blockquote>
-<p>You&#39;ll see nothing yet: the view is checked when the site starts.</p>
+<p>Todavía no verás nada: la vista se comprueba al arrancar el sitio.</p>
 </blockquote>
 <blockquote>
-<p><strong>Does your page show blocks or a form already?</strong> Keep those lines, and add the <code>languages</code> line and the <code>&lt;nav&gt;</code>.</p>
+<p><strong>¿Tu página ya muestra bloques o un formulario?</strong> Conserva esas líneas y añade la línea <code>languages</code> y el <code>&lt;nav&gt;</code>.</p>
 </blockquote>
-<h3 id="see-it-served">See it served</h3>
-<p>Start the site again, with a new password to note.</p>
+<h3 id="miralo-en-el-sitio">Míralo en el sitio</h3>
+<p>Arranca el sitio de nuevo, con una contraseña nueva que anotar.</p>
 <pre><code class="language-sh">bun start
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the home page in English at <a href="http://localhost:8080/">http://localhost:8080/</a>, in French at <a href="http://localhost:8080/fr/">http://localhost:8080/fr/</a> and in German at <a href="http://localhost:8080/de/">http://localhost:8080/de/</a>, each with links to the other two.</p>
+<p>Verás la página de inicio en inglés en <a href="http://localhost:8080/">http://localhost:8080/</a>, en francés en <a href="http://localhost:8080/fr/">http://localhost:8080/fr/</a> y en alemán en <a href="http://localhost:8080/de/">http://localhost:8080/de/</a>, cada una con enlaces a las otras dos.</p>
 </blockquote>
-<h3 id="where-next">Where next</h3>
-<p><a href="/es/documentacion/guias/schema-as-code#languages-and-addresses">Content types</a> covers changing, ordering and removing languages, and making one the default.</p>`,
-      walkthrough: `{"intro":"<p>You will add French and German to the site, each at its own address. You write the French yourself; the German goes to a translator as a file, and comes back for review before it is published. A switcher on each page links to the others.</p>","stages":[{"id":"add-the-languages","title":"Add the languages","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"add-french-and-german","title":"Add French and German","text":"<p>Add both languages, each showing English where a page has nothing in it yet.</p>","code":[{"lang":"sh","text":"bunx crombolo languages add fr-FR --fallback en-US\\nbunx crombolo languages add de-DE --fallback en-US"}],"see":"<p>You&#39;ll see <code>French (France) (fr-FR)</code>, then <code>German (Germany) (de-DE)</code>, each added to the site&#39;s languages.</p>"},{"id":"let-pages-vary-by-language","title":"Let pages vary by language","text":"<p>Let a page, and its title, be written once for each language.</p>","code":[{"lang":"sh","text":"bunx crombolo types update contentPage --vary-by-culture\\nbunx crombolo types property update contentPage title --vary-by-culture"}],"see":"<p>You&#39;ll see <code>varies by language</code>, first for the page, then for its title.</p>"},{"id":"give-each-language-its-address","title":"Give each language its address","text":"<p>Serve French under <code>/fr/</code> and German under <code>/de/</code>, leaving English at <code>/</code>.</p>","code":[{"lang":"sh","text":"bunx crombolo domains set /Home --host /fr=fr-FR --host /de=de-DE"}],"see":"<p>You&#39;ll see <code>wrote    domains.ts</code>, the file that keeps the site&#39;s addresses, and the home page bound to <code>/fr</code> and <code>/de</code>.</p>"}]},{"id":"write-the-french-yourself","title":"Write the French yourself","steps":[{"id":"write-the-home-page-in-french","title":"Write the home page in French","text":"<p>Give the home page a French name and title, and publish them.</p>","code":[{"lang":"sh","text":"bunx crombolo content update /Home --culture fr-FR --name Accueil --set title=Accueil --publish"}],"see":"<p>You&#39;ll see <code>saved  /Home</code>, <code>named &quot;Accueil&quot;</code>, then <code>published</code>. The English page is left as it was.</p>"}]},{"id":"send-the-german-to-a-translator","title":"Send the German to a translator","steps":[{"id":"see-what-is-behind","title":"See what is behind","text":"<p>Ask which languages of the home page still need translating.</p>","code":[{"lang":"sh","text":"bunx crombolo translation status /Home"}],"see":"<p>You&#39;ll see <code>de-DE  not translated</code>.</p>"},{"id":"send-the-home-page","title":"Send the home page","text":"<p>Send the page to be translated into German, as a job.</p>","code":[{"lang":"sh","text":"bunx crombolo translation send /Home --to de-DE"}],"see":"<p>You&#39;ll see the job&#39;s id, then <code>Home, German (Germany)</code> and <code>waiting for its translation</code>.</p>"},{"id":"write-it-out-for-the-translator","title":"Write it out for the translator","text":"<p>Write the job as an XLIFF file, the format translators&#39; tools read, naming it by its page and language.</p>","code":[{"lang":"sh","text":"bunx crombolo translation export /Home --to de-DE --out home-de.xlf"}],"see":"<p>You&#39;ll see <code>wrote    home-de.xlf</code>. Send that file to your translator.</p>"},{"id":"add-the-translation","title":"Add the translation","text":"<p>The translator adds the German after each English text, as a <code>&lt;target&gt;</code>. Do as they would: add the two <code>&lt;target&gt;</code>s to <code>home-de.xlf</code>. Your file has the job&#39;s id where this one shows <code>JOB-ID</code>.</p>","code":[{"lang":"xml","file":"home-de.xlf","text":"<?xml version=\\"1.0\\" encoding=\\"UTF-8\\"?>\\n<xliff xmlns=\\"urn:oasis:names:tc:xliff:document:2.0\\" version=\\"2.0\\" srcLang=\\"en-US\\" trgLang=\\"de-DE\\">\\n  <file id=\\"f1\\" original=\\"crombolo:JOB-ID/11cf175e-b870-5d86-ba03-2a5cc57a3c52\\">\\n    <notes><note>Home</note></notes>\\n    <unit id=\\"u1\\" name=\\"Name\\">\\n      <segment id=\\"s1\\"><source xml:space=\\"preserve\\">Home</source><target xml:space=\\"preserve\\">Startseite</target></segment>\\n    </unit>\\n    <unit id=\\"u2\\" name=\\"Title\\">\\n      <segment id=\\"s1\\"><source xml:space=\\"preserve\\">Home</source><target xml:space=\\"preserve\\">Willkommen</target></segment>\\n    </unit>\\n  </file>\\n</xliff>"}],"see":"<p>You&#39;ll see nothing yet: the file is checked when it is taken back.</p>"},{"id":"take-it-back","title":"Take it back","text":"<p>Take the translation back into a workspace of its own, where it waits for review. The file says which job it is for.</p>","code":[{"lang":"sh","text":"bunx crombolo translation import home-de.xlf"}],"see":"<p>You&#39;ll see <code>Home: 2 text(s), 2 taken</code>, and the job <code>in review in the workspace &quot;Translation: Home, German (Germany)&quot;</code>. Nothing on the site has changed yet.</p>"},{"id":"look-it-over","title":"Look it over","text":"<p>See what the translation changes.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace diff \\"Translation: Home, German (Germany)\\""}],"see":"<p>You&#39;ll see the home page&#39;s <code>title</code> and its German name, <code>@name:de-DE</code>.</p>"},{"id":"merge-and-publish-it","title":"Merge and publish it","text":"<p>Bring the translation into the site, and publish the German.</p>","code":[{"lang":"sh","text":"bunx crombolo translation merge /Home --to de-DE --yes\\nbunx crombolo content publish /Home --culture de-DE"}],"see":"<p>You&#39;ll see <code>merged</code>, then <code>1 page(s) published in de-DE.</code></p>"},{"id":"check-it-is-up-to-date","title":"Check it is up to date","text":"<p>Ask again which languages are behind.</p>","code":[{"lang":"sh","text":"bunx crombolo translation status /Home"}],"see":"<p>You&#39;ll see <code>de-DE  up to date</code>. Change the English later, and German shows as behind, ready to send again.</p>"}]},{"id":"let-visitors-switch","title":"Let visitors switch","steps":[{"id":"add-a-language-switcher","title":"Add a language switcher","text":"<p>Change the page&#39;s view so each page links to itself in the other languages.</p>","code":[{"lang":"tsx","file":"components/content-types/contentPage.tsx","text":"import type { PageProps } from '@crombolo/crombolo'\\nimport type { contentPage } from './contentPage.type.ts'\\n\\nconst NAMES: Record<string, string> = { 'en-US': 'English', 'fr-FR': 'Français', 'de-DE': 'Deutsch' }\\n\\nexport default function ContentPage({ model, culture, urls }: PageProps<typeof contentPage>) {\\n  const languages = urls.alternates(model).filter((version) => version.culture)\\n  return (\\n    <html lang={culture ?? 'en'}>\\n      <body>\\n        <nav aria-label=\\"Languages\\">\\n          {languages.map((version) => (\\n            <a href={version.url} hreflang={version.culture} lang={version.culture}>\\n              {NAMES[version.culture as string] ?? version.culture}\\n            </a>\\n          ))}\\n        </nav>\\n        <h1>{model.text('title')}</h1>\\n      </body>\\n    </html>\\n  )\\n}"}],"see":"<p>You&#39;ll see nothing yet: the view is checked when the site starts.</p>","note":"<p><strong>Does your page show blocks or a form already?</strong> Keep those lines, and add the <code>languages</code> line and the <code>&lt;nav&gt;</code>.</p>"},{"id":"see-it-served","title":"See it served","text":"<p>Start the site again, with a new password to note.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see the home page in English at <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a>, in French at <a href=\\"http://localhost:8080/fr/\\">http://localhost:8080/fr/</a> and in German at <a href=\\"http://localhost:8080/de/\\">http://localhost:8080/de/</a>, each with links to the other two.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/es/documentacion/guias/schema-as-code#languages-and-addresses\\">Content types</a> covers changing, ordering and removing languages, and making one the default.</p>","code":[]}]}]}`,
+<h3 id="y-ahora-que">Y ahora qué</h3>
+<p><a href="/es/documentacion/guias/schema-as-code#languages-and-addresses">Tipos de contenido</a> explica cómo cambiar, ordenar y quitar idiomas, y cómo elegir el predeterminado.</p>`,
+      walkthrough: `{"intro":"<p>Añadirás francés y alemán al sitio, cada uno en su propia dirección. El francés lo escribes tú; el alemán va a un traductor en un archivo y vuelve para que lo revises antes de publicarlo. Un selector en cada página enlaza con las demás versiones.</p>","stages":[{"id":"anade-los-idiomas","title":"Añade los idiomas","steps":[{"id":"deten-el-sitio","title":"Detén el sitio","text":"<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes comandos puedan cambiarlo.</p>","code":[],"see":"<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>"},{"id":"anade-frances-y-aleman","title":"Añade francés y alemán","text":"<p>Añade los dos idiomas; cada uno muestra el inglés donde una página aún no tiene nada en él.</p>","code":[{"lang":"sh","text":"bunx crombolo languages add fr-FR --fallback en-US\\nbunx crombolo languages add de-DE --fallback en-US"}],"see":"<p>Verás <code>French (France) (fr-FR)</code> y después <code>German (Germany) (de-DE)</code>, cada uno añadido a los idiomas del sitio.</p>"},{"id":"deja-que-las-paginas-varien-segun-el-idioma","title":"Deja que las páginas varíen según el idioma","text":"<p>Deja que una página, y su título, se escriban una vez en cada idioma.</p>","code":[{"lang":"sh","text":"bunx crombolo types update contentPage --vary-by-culture\\nbunx crombolo types property update contentPage title --vary-by-culture"}],"see":"<p>Verás <code>varies by language</code>, primero para la página y después para su título.</p>"},{"id":"da-a-cada-idioma-su-direccion","title":"Da a cada idioma su dirección","text":"<p>Sirve el francés en <code>/fr/</code> y el alemán en <code>/de/</code>, y deja el inglés en <code>/</code>.</p>","code":[{"lang":"sh","text":"bunx crombolo domains set /Home --host /fr=fr-FR --host /de=de-DE"}],"see":"<p>Verás <code>wrote    domains.ts</code>, el archivo que guarda las direcciones del sitio, y la página de inicio asociada a <code>/fr</code> y <code>/de</code>.</p>"}]},{"id":"escribe-tu-el-frances","title":"Escribe tú el francés","steps":[{"id":"escribe-la-pagina-de-inicio-en-frances","title":"Escribe la página de inicio en francés","text":"<p>Da a la página de inicio un nombre y un título en francés, y publícalos.</p>","code":[{"lang":"sh","text":"bunx crombolo content update /Home --culture fr-FR --name Accueil --set title=Accueil --publish"}],"see":"<p>Verás <code>saved  /Home</code>, <code>named &quot;Accueil&quot;</code> y después <code>published</code>. La página en inglés queda como estaba.</p>"}]},{"id":"envia-el-aleman-a-traducir","title":"Envía el alemán a traducir","steps":[{"id":"mira-que-falta-por-traducir","title":"Mira qué falta por traducir","text":"<p>Pregunta qué idiomas de la página de inicio faltan todavía por traducir.</p>","code":[{"lang":"sh","text":"bunx crombolo translation status /Home"}],"see":"<p>Verás <code>de-DE  not translated</code>.</p>"},{"id":"envia-la-pagina-de-inicio","title":"Envía la página de inicio","text":"<p>Envía la página a traducir al alemán, como un trabajo.</p>","code":[{"lang":"sh","text":"bunx crombolo translation send /Home --to de-DE"}],"see":"<p>Verás el identificador del trabajo, y después <code>Home, German (Germany)</code> y <code>waiting for its translation</code>.</p>"},{"id":"escribelo-en-un-archivo-para-el-traductor","title":"Escríbelo en un archivo para el traductor","text":"<p>Escribe el trabajo en un archivo XLIFF, el formato que leen las herramientas de traducción, indicando su página y su idioma.</p>","code":[{"lang":"sh","text":"bunx crombolo translation export /Home --to de-DE --out home-de.xlf"}],"see":"<p>Verás <code>wrote    home-de.xlf</code>. Envía ese archivo a tu traductor.</p>"},{"id":"anade-la-traduccion","title":"Añade la traducción","text":"<p>El traductor añade el alemán después de cada texto en inglés, en un <code>&lt;target&gt;</code>. Haz lo mismo: añade los dos <code>&lt;target&gt;</code> a <code>home-de.xlf</code>. Tu archivo tiene el identificador del trabajo donde este muestra <code>JOB-ID</code>.</p>","code":[{"lang":"xml","file":"home-de.xlf","text":"<?xml version=\\"1.0\\" encoding=\\"UTF-8\\"?>\\n<xliff xmlns=\\"urn:oasis:names:tc:xliff:document:2.0\\" version=\\"2.0\\" srcLang=\\"en-US\\" trgLang=\\"de-DE\\">\\n  <file id=\\"f1\\" original=\\"crombolo:JOB-ID/11cf175e-b870-5d86-ba03-2a5cc57a3c52\\">\\n    <notes><note>Home</note></notes>\\n    <unit id=\\"u1\\" name=\\"Name\\">\\n      <segment id=\\"s1\\"><source xml:space=\\"preserve\\">Home</source><target xml:space=\\"preserve\\">Startseite</target></segment>\\n    </unit>\\n    <unit id=\\"u2\\" name=\\"Title\\">\\n      <segment id=\\"s1\\"><source xml:space=\\"preserve\\">Home</source><target xml:space=\\"preserve\\">Willkommen</target></segment>\\n    </unit>\\n  </file>\\n</xliff>"}],"see":"<p>Todavía no verás nada: el archivo se comprueba al recuperarlo.</p>"},{"id":"recuperalo","title":"Recupéralo","text":"<p>Recupera la traducción en un espacio de trabajo propio, donde espera a que la revises. El archivo dice a qué trabajo pertenece.</p>","code":[{"lang":"sh","text":"bunx crombolo translation import home-de.xlf"}],"see":"<p>Verás <code>Home: 2 text(s), 2 taken</code>, y el trabajo <code>in review in the workspace &quot;Translation: Home, German (Germany)&quot;</code>. En el sitio no ha cambiado nada todavía.</p>"},{"id":"repasala","title":"Repásala","text":"<p>Mira qué cambia la traducción.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace diff \\"Translation: Home, German (Germany)\\""}],"see":"<p>Verás el <code>title</code> de la página de inicio y su nombre en alemán, <code>@name:de-DE</code>.</p>"},{"id":"fusionala-y-publicala","title":"Fusiónala y publícala","text":"<p>Lleva la traducción al sitio y publica el alemán.</p>","code":[{"lang":"sh","text":"bunx crombolo translation merge /Home --to de-DE --yes\\nbunx crombolo content publish /Home --culture de-DE"}],"see":"<p>Verás <code>merged</code> y después <code>1 page(s) published in de-DE.</code></p>"},{"id":"comprueba-que-esta-al-dia","title":"Comprueba que está al día","text":"<p>Vuelve a preguntar qué idiomas se han quedado atrás.</p>","code":[{"lang":"sh","text":"bunx crombolo translation status /Home"}],"see":"<p>Verás <code>de-DE  up to date</code>. Si después cambias el inglés, el alemán aparecerá como atrasado, listo para enviarlo de nuevo.</p>"}]},{"id":"deja-que-los-visitantes-cambien-de-idioma","title":"Deja que los visitantes cambien de idioma","steps":[{"id":"anade-un-selector-de-idioma","title":"Añade un selector de idioma","text":"<p>Cambia la vista de la página para que cada página enlace consigo misma en los demás idiomas.</p>","code":[{"lang":"tsx","file":"components/content-types/contentPage.tsx","text":"import type { PageProps } from '@crombolo/crombolo'\\nimport type { contentPage } from './contentPage.type.ts'\\n\\nconst NAMES: Record<string, string> = { 'en-US': 'English', 'fr-FR': 'Français', 'de-DE': 'Deutsch' }\\n\\nexport default function ContentPage({ model, culture, urls }: PageProps<typeof contentPage>) {\\n  const languages = urls.alternates(model).filter((version) => version.culture)\\n  return (\\n    <html lang={culture ?? 'en'}>\\n      <body>\\n        <nav aria-label=\\"Languages\\">\\n          {languages.map((version) => (\\n            <a href={version.url} hreflang={version.culture} lang={version.culture}>\\n              {NAMES[version.culture as string] ?? version.culture}\\n            </a>\\n          ))}\\n        </nav>\\n        <h1>{model.text('title')}</h1>\\n      </body>\\n    </html>\\n  )\\n}"}],"see":"<p>Todavía no verás nada: la vista se comprueba al arrancar el sitio.</p>","note":"<p><strong>¿Tu página ya muestra bloques o un formulario?</strong> Conserva esas líneas y añade la línea <code>languages</code> y el <code>&lt;nav&gt;</code>.</p>"},{"id":"miralo-en-el-sitio","title":"Míralo en el sitio","text":"<p>Arranca el sitio de nuevo, con una contraseña nueva que anotar.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>Verás la página de inicio en inglés en <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a>, en francés en <a href=\\"http://localhost:8080/fr/\\">http://localhost:8080/fr/</a> y en alemán en <a href=\\"http://localhost:8080/de/\\">http://localhost:8080/de/</a>, cada una con enlaces a las otras dos.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/documentacion/guias/schema-as-code#languages-and-addresses\\">Tipos de contenido</a> explica cómo cambiar, ordenar y quitar idiomas, y cómo elegir el predeterminado.</p>","code":[]}]}]}`,
     },
   },
 })

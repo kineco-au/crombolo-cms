@@ -35,6 +35,31 @@ export interface Walkthrough {
   stages: WalkthroughStage[]
 }
 
+/** What the view itself says, in the page's language. */
+export interface WalkthroughWords {
+  terminal: string
+  copy: string
+  copied: string
+  /** `{n}` is the step's place in its stage, `{of}` how many the stage has. */
+  step: string
+  steps: string
+  back: string
+  next: string
+  /** `{stage}` is the next stage's title. */
+  continue: string
+}
+
+export const ENGLISH: WalkthroughWords = {
+  terminal: 'Terminal',
+  copy: 'Copy',
+  copied: 'Copied',
+  step: 'step {n} of {of}',
+  steps: 'Steps',
+  back: 'Back',
+  next: 'Next',
+  continue: 'Continue to {stage}',
+}
+
 export interface Placed {
   stage: number
   /** Its place within the stage, from 0, among the steps shown. */
@@ -115,9 +140,9 @@ function remember(option: string) {
 
 const STEP_BUTTON = 'cursor-pointer rounded-lg border px-4 py-3 text-left font-semibold'
 
-const LANGUAGES: Record<string, string> = { sh: 'Terminal', tsx: 'TypeScript', text: '' }
+const LANGUAGES: Record<string, string> = { tsx: 'TypeScript', text: '' }
 
-function Code({ code }: { code: WalkthroughCode }) {
+function Code({ code, words }: { code: WalkthroughCode; words: WalkthroughWords }) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     try {
@@ -131,13 +156,15 @@ function Code({ code }: { code: WalkthroughCode }) {
   return (
     <figure className="my-4 overflow-hidden rounded-lg bg-ink">
       <figcaption className="flex items-center justify-between border-b border-white/10 py-1.5 pr-3 pl-5 font-mono text-xs text-paper">
-        <span>{code.file ?? LANGUAGES[code.lang] ?? code.lang}</span>
+        <span>
+          {code.file ?? (code.lang === 'sh' ? words.terminal : (LANGUAGES[code.lang] ?? code.lang))}
+        </span>
         <button
           type="button"
           className="cursor-pointer rounded border border-white/30 px-2.5 py-0.5 hover:bg-white/10"
           onClick={copy}
         >
-          {copied ? 'Copied' : 'Copy'}
+          {copied ? words.copied : words.copy}
         </button>
       </figcaption>
       <pre className="overflow-x-auto px-5 py-4 font-mono text-sm/relaxed text-paper">
@@ -148,7 +175,14 @@ function Code({ code }: { code: WalkthroughCode }) {
 }
 
 /** A walkthrough shown a step at a time, with Back and Next; `children` is the whole page, for before it mounts. */
-export default function WalkthroughView({ walk }: { walk: Walkthrough; children?: ReactNode }) {
+export default function WalkthroughView({
+  walk,
+  words = ENGLISH,
+}: {
+  walk: Walkthrough
+  words?: WalkthroughWords
+  children?: ReactNode
+}) {
   const [option, setOption] = useState(firstOption(walk))
   const [at, setAt] = useState(0)
   const steps = placed(walk, option)
@@ -235,7 +269,8 @@ export default function WalkthroughView({ walk }: { walk: Walkthrough; children?
         className={`rounded-xl border p-4 sm:p-6 ${finish ? 'border-terracotta bg-cream' : 'border-line bg-white'}`}
       >
         <p className="text-sm text-muted">
-          {stage.title} · step {current.index + 1} of {current.of}
+          {stage.title} ·{' '}
+          {words.step.replace('{n}', String(current.index + 1)).replace('{of}', String(current.of))}
         </p>
         <h3
           id={current.step.id}
@@ -247,7 +282,11 @@ export default function WalkthroughView({ walk }: { walk: Walkthrough; children?
         </h3>
         <div className="prose-site" dangerouslySetInnerHTML={{ __html: current.step.text }} />
         {current.step.code.map((code) => (
-          <Code key={`${current.step.id}:${code.file ?? ''}:${code.text}`} code={code} />
+          <Code
+            key={`${current.step.id}:${code.file ?? ''}:${code.text}`}
+            code={code}
+            words={words}
+          />
         ))}
         {current.step.see ? (
           <div
@@ -265,7 +304,7 @@ export default function WalkthroughView({ walk }: { walk: Walkthrough; children?
       </section>
       <nav
         className="mt-6 flex flex-col-reverse gap-4 sm:flex-row sm:justify-between"
-        aria-label="Steps"
+        aria-label={words.steps}
       >
         {back ? (
           <button
@@ -273,7 +312,8 @@ export default function WalkthroughView({ walk }: { walk: Walkthrough; children?
             className={`${STEP_BUTTON} border-line bg-white`}
             onClick={() => go(at - 1)}
           >
-            ← Back<span className="block text-xs font-normal text-muted">{back.step.title}</span>
+            ← {words.back}
+            <span className="block text-xs font-normal text-muted">{back.step.title}</span>
           </button>
         ) : (
           <span />
@@ -285,8 +325,8 @@ export default function WalkthroughView({ walk }: { walk: Walkthrough; children?
             onClick={() => go(at + 1)}
           >
             {next.stage === current.stage
-              ? 'Next'
-              : `Continue to ${walk.stages[next.stage]?.title}`}{' '}
+              ? words.next
+              : words.continue.replace('{stage}', walk.stages[next.stage]?.title ?? '')}{' '}
             →<span className="block text-xs font-normal opacity-80">{next.step.title}</span>
           </button>
         ) : null}

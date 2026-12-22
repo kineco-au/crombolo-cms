@@ -1,0 +1,61 @@
+---
+title: Cuando lo habitual no sirve
+summary: Publica sin aprobación, importa un sitio, pasa el trabajo a otra persona o desactiva las aprobaciones.
+---
+
+Las aprobaciones valen para todos. Estas son las formas de saltárselas, y cada una queda en el registro de auditoría.
+
+## Las formas de saltárselas
+
+### Publica sin aprobación
+
+Un administrador siempre puede fusionar un espacio de trabajo que espera aprobación, dando un motivo. Se avisa a quienes aprueban.
+
+```sh
+bunx crombolo workspace merge "Spring update" --without-approval --reason "The spring menu starts today" --yes
+```
+
+> Verás `merged without the approval of "Sign off"`. La página de inicio dice *Spring at the bakery*.
+
+### Sáltate un flujo de trabajo
+
+Permite que quienes publican se salten el flujo de trabajo y envía después un cambio sin pasar por él.
+
+```sh
+bunx crombolo workflows update signOff --publishers-may-skip
+bunx crombolo workspace open "Opening hours"
+bunx crombolo content update /Home --workspace "Opening hours" --set title="Open from seven" --publish
+bunx crombolo workspace send "Opening hours" --without-approval signOff
+```
+
+> Verás el flujo de trabajo modificado y después `Opening hours merged` y `Sign off skipped`.
+
+### Importa un sitio
+
+Una importación con páginas cubiertas por un flujo de trabajo va a un espacio de trabajo y se envía a aprobación. Para escribirla directamente en Main:
+
+```sh
+bunx crombolo site apply site.tgz --skip-workflows
+```
+
+> Verás las páginas que cubre un flujo de trabajo y después `Everything is written to Main without approval.`
+
+### Pasa el trabajo a otra persona
+
+Al quitarle permisos a alguien, se pregunta quién se queda con sus espacios de trabajo. Nombra a la nueva persona al quitárselos.
+
+```sh
+bunx crombolo users update ada@example.com --remove-group editors --new-owner jonas@example.com
+```
+
+> Verás el cambio guardado, y los espacios de trabajo de Ada son ahora de Jonas.
+
+### Desactiva un flujo de trabajo
+
+Desactiva el flujo de trabajo. Un espacio de trabajo que aún espere en él se nombra antes con `--accept` o `--reject`.
+
+```sh
+bunx crombolo workflows off signOff
+```
+
+> Verás `turned off signOff`. El sitio funciona como si nunca se hubieran preparado las aprobaciones.

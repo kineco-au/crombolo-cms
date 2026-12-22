@@ -4,10 +4,11 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Back up and restore', 'es-ES': 'Copia de seguridad y restauración' },
-  order: 13,
+  order: 22,
   values: {
     umbracoUrlName: 'back-up-and-restore',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/back-up-and-restore.md`,
+    way: ['command-line'],
     start: '/home/walkthroughs/your-first-site',
     'en-US': {
       title: 'Back up and restore',
@@ -94,86 +95,86 @@ export default page(walkthroughPage, {
     },
     'es-ES': {
       title: 'Copia de seguridad y restauración',
-      intro: 'Take a backup of the site, change it, then bring the backup back.',
-      body: html`<p>You will back up the whole site, change the home page, restore the backup and see the change gone, then undo the restore. A backup holds the database, with its pages, users, members and settings, and the site&#39;s files and media.</p>
-<h2 id="take-a-backup">Take a backup</h2>
-<h3 id="stop-the-site">Stop the site</h3>
-<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>
+      intro: 'Haz una copia de seguridad del sitio, cámbialo y recupera después la copia.',
+      body: html`<p>Harás una copia de seguridad de todo el sitio, cambiarás la página de inicio, restaurarás la copia y verás que el cambio ha desaparecido, y después desharás la restauración. Una copia de seguridad contiene la base de datos, con sus páginas, usuarios, miembros y ajustes, y los archivos y medios del sitio.</p>
+<h2 id="haz-una-copia-de-seguridad">Haz una copia de seguridad</h2>
+<h3 id="deten-el-sitio">Detén el sitio</h3>
+<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes comandos puedan cambiarlo.</p>
 <blockquote>
-<p>You&#39;ll see the site stop, and the prompt return.</p>
+<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>
 </blockquote>
-<h3 id="back-up-the-site">Back up the site</h3>
-<p>Write the whole site into one file, with a note saying what it is for.</p>
+<h3 id="copia-el-sitio">Copia el sitio</h3>
+<p>Escribe todo el sitio en un solo archivo, con una nota que diga para qué es.</p>
 <pre><code class="language-sh">bunx crombolo backup --note &quot;before the holidays&quot;
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>wrote backups/</code>, then the file&#39;s name. It is in <code>backups/</code>, which git ignores: it holds your users&#39; passwords, scrambled, so keep any copy of it somewhere only you can read.</p>
+<p>Verás <code>wrote backups/</code> y después el nombre del archivo. Está en <code>backups/</code>, que git ignora: contiene las contraseñas de tus usuarios, cifradas, así que guarda cualquier copia donde solo tú puedas leerla.</p>
 </blockquote>
-<h2 id="change-something">Change something</h2>
-<h3 id="change-the-home-page">Change the home page</h3>
-<p>Give the home page a new title, and publish it.</p>
+<h2 id="cambia-algo">Cambia algo</h2>
+<h3 id="cambia-la-pagina-de-inicio">Cambia la página de inicio</h3>
+<p>Da a la página de inicio un título nuevo y publícala.</p>
 <pre><code class="language-sh">bunx crombolo content update /Home --set &quot;title=Closed for the holidays&quot; --publish
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>saved /Home</code>, then <code>published</code>.</p>
+<p>Verás <code>saved /Home</code> y después <code>published</code>.</p>
 </blockquote>
-<h3 id="see-the-change">See the change</h3>
-<p>Start the site, and look at the home page.</p>
+<h3 id="mira-el-cambio">Mira el cambio</h3>
+<p>Arranca el sitio y mira la página de inicio.</p>
 <pre><code class="language-sh">bun start
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>Crombolo is running</code>, and the home page now says Closed for the holidays.</p>
+<p>Verás <code>Crombolo is running</code>, y la página de inicio dice ahora Closed for the holidays.</p>
 </blockquote>
-<h2 id="bring-it-back">Bring it back</h2>
-<h3 id="stop-the-site-again">Stop the site again</h3>
-<p>Press Ctrl+C in the terminal running the site: a restore waits until nothing serves the site.</p>
+<h2 id="recuperalo">Recupéralo</h2>
+<h3 id="deten-otra-vez-el-sitio">Detén otra vez el sitio</h3>
+<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio: una restauración espera a que nada sirva el sitio.</p>
 <blockquote>
-<p>You&#39;ll see the site stop, and the prompt return.</p>
+<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>
 </blockquote>
-<h3 id="see-the-backups">See the backups</h3>
-<p>List the site&#39;s backups, newest first.</p>
+<h3 id="mira-las-copias-de-seguridad">Mira las copias de seguridad</h3>
+<p>Muestra las copias de seguridad del sitio, las más recientes primero.</p>
 <pre><code class="language-sh">bunx crombolo backup list
 </code></pre>
 <blockquote>
-<p>You&#39;ll see one, ending <code>before the holidays</code>.</p>
+<p>Verás una, que termina en <code>before the holidays</code>.</p>
 </blockquote>
-<h3 id="restore-the-backup">Restore the backup</h3>
-<p>Put the newest backup back. It asks before replacing the site, and <code>--yes</code> answers.</p>
+<h3 id="restaura-la-copia">Restaura la copia</h3>
+<p>Recupera la copia más reciente. Pregunta antes de reemplazar el sitio, y <code>--yes</code> responde.</p>
 <pre><code class="language-sh">bunx crombolo restore --last --yes
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>Restoring</code>, then <code>Restored</code>. Before it changed anything it backed up the site as it was, named under <code>backup</code>. Users, members and settings are back as they were too.</p>
+<p>Verás <code>Restoring</code> y después <code>Restored</code>. Antes de cambiar nada hizo una copia del sitio tal como estaba, que se nombra en <code>backup</code>. Los usuarios, los miembros y los ajustes también vuelven a estar como estaban.</p>
 </blockquote>
-<h3 id="see-it-back">See it back</h3>
-<p>Start the site again.</p>
+<h3 id="mira-que-ha-vuelto">Mira que ha vuelto</h3>
+<p>Arranca el sitio de nuevo.</p>
 <pre><code class="language-sh">bun start
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>Crombolo is running</code>, and the home page says Home again.</p>
+<p>Verás <code>Crombolo is running</code>, y la página de inicio vuelve a decir Home.</p>
 </blockquote>
-<h2 id="undo-the-restore">Undo the restore</h2>
-<h3 id="stop-the-site-once-more">Stop the site once more</h3>
-<p>Press Ctrl+C in the terminal running the site.</p>
+<h2 id="deshaz-la-restauracion">Deshaz la restauración</h2>
+<h3 id="deten-el-sitio-una-vez-mas">Detén el sitio una vez más</h3>
+<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio.</p>
 <blockquote>
-<p>You&#39;ll see the site stop, and the prompt return.</p>
+<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>
 </blockquote>
-<h3 id="put-the-change-back">Put the change back</h3>
-<p>Restore the newest backup again, which is now the one the restore took of the site as it was.</p>
+<h3 id="recupera-el-cambio">Recupera el cambio</h3>
+<p>Restaura otra vez la copia más reciente, que ahora es la que la restauración hizo del sitio tal como estaba.</p>
 <pre><code class="language-sh">bunx crombolo restore --last --yes
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>before restore</code>, then <code>Restored</code>.</p>
+<p>Verás <code>before restore</code> y después <code>Restored</code>.</p>
 </blockquote>
-<h3 id="see-the-change-again">See the change again</h3>
-<p>Start the site.</p>
+<h3 id="mira-otra-vez-el-cambio">Mira otra vez el cambio</h3>
+<p>Arranca el sitio.</p>
 <pre><code class="language-sh">bun start
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>Crombolo is running</code>, and the home page says Closed for the holidays again.</p>
+<p>Verás <code>Crombolo is running</code>, y la página de inicio vuelve a decir Closed for the holidays.</p>
 </blockquote>
-<h3 id="where-next">Where next</h3>
-<p><a href="/es/documentacion/guias/operations">Operations</a> covers where backups are kept and how many, and backing up a site on Postgres.</p>`,
-      walkthrough: `{"intro":"<p>You will back up the whole site, change the home page, restore the backup and see the change gone, then undo the restore. A backup holds the database, with its pages, users, members and settings, and the site&#39;s files and media.</p>","stages":[{"id":"take-a-backup","title":"Take a backup","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"back-up-the-site","title":"Back up the site","text":"<p>Write the whole site into one file, with a note saying what it is for.</p>","code":[{"lang":"sh","text":"bunx crombolo backup --note \\"before the holidays\\""}],"see":"<p>You&#39;ll see <code>wrote backups/</code>, then the file&#39;s name. It is in <code>backups/</code>, which git ignores: it holds your users&#39; passwords, scrambled, so keep any copy of it somewhere only you can read.</p>"}]},{"id":"change-something","title":"Change something","steps":[{"id":"change-the-home-page","title":"Change the home page","text":"<p>Give the home page a new title, and publish it.</p>","code":[{"lang":"sh","text":"bunx crombolo content update /Home --set \\"title=Closed for the holidays\\" --publish"}],"see":"<p>You&#39;ll see <code>saved /Home</code>, then <code>published</code>.</p>"},{"id":"see-the-change","title":"See the change","text":"<p>Start the site, and look at the home page.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, and the home page now says Closed for the holidays.</p>"}]},{"id":"bring-it-back","title":"Bring it back","steps":[{"id":"stop-the-site-again","title":"Stop the site again","text":"<p>Press Ctrl+C in the terminal running the site: a restore waits until nothing serves the site.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"see-the-backups","title":"See the backups","text":"<p>List the site&#39;s backups, newest first.</p>","code":[{"lang":"sh","text":"bunx crombolo backup list"}],"see":"<p>You&#39;ll see one, ending <code>before the holidays</code>.</p>"},{"id":"restore-the-backup","title":"Restore the backup","text":"<p>Put the newest backup back. It asks before replacing the site, and <code>--yes</code> answers.</p>","code":[{"lang":"sh","text":"bunx crombolo restore --last --yes"}],"see":"<p>You&#39;ll see <code>Restoring</code>, then <code>Restored</code>. Before it changed anything it backed up the site as it was, named under <code>backup</code>. Users, members and settings are back as they were too.</p>"},{"id":"see-it-back","title":"See it back","text":"<p>Start the site again.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, and the home page says Home again.</p>"}]},{"id":"undo-the-restore","title":"Undo the restore","steps":[{"id":"stop-the-site-once-more","title":"Stop the site once more","text":"<p>Press Ctrl+C in the terminal running the site.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"put-the-change-back","title":"Put the change back","text":"<p>Restore the newest backup again, which is now the one the restore took of the site as it was.</p>","code":[{"lang":"sh","text":"bunx crombolo restore --last --yes"}],"see":"<p>You&#39;ll see <code>before restore</code>, then <code>Restored</code>.</p>"},{"id":"see-the-change-again","title":"See the change again","text":"<p>Start the site.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, and the home page says Closed for the holidays again.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/es/documentacion/guias/operations\\">Operations</a> covers where backups are kept and how many, and backing up a site on Postgres.</p>","code":[]}]}]}`,
+<h3 id="y-ahora-que">Y ahora qué</h3>
+<p><a href="/es/documentacion/guias/operations">Operaciones</a> explica dónde se guardan las copias de seguridad y cuántas, y cómo copiar un sitio en Postgres.</p>`,
+      walkthrough: `{"intro":"<p>Harás una copia de seguridad de todo el sitio, cambiarás la página de inicio, restaurarás la copia y verás que el cambio ha desaparecido, y después desharás la restauración. Una copia de seguridad contiene la base de datos, con sus páginas, usuarios, miembros y ajustes, y los archivos y medios del sitio.</p>","stages":[{"id":"haz-una-copia-de-seguridad","title":"Haz una copia de seguridad","steps":[{"id":"deten-el-sitio","title":"Detén el sitio","text":"<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes comandos puedan cambiarlo.</p>","code":[],"see":"<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>"},{"id":"copia-el-sitio","title":"Copia el sitio","text":"<p>Escribe todo el sitio en un solo archivo, con una nota que diga para qué es.</p>","code":[{"lang":"sh","text":"bunx crombolo backup --note \\"before the holidays\\""}],"see":"<p>Verás <code>wrote backups/</code> y después el nombre del archivo. Está en <code>backups/</code>, que git ignora: contiene las contraseñas de tus usuarios, cifradas, así que guarda cualquier copia donde solo tú puedas leerla.</p>"}]},{"id":"cambia-algo","title":"Cambia algo","steps":[{"id":"cambia-la-pagina-de-inicio","title":"Cambia la página de inicio","text":"<p>Da a la página de inicio un título nuevo y publícala.</p>","code":[{"lang":"sh","text":"bunx crombolo content update /Home --set \\"title=Closed for the holidays\\" --publish"}],"see":"<p>Verás <code>saved /Home</code> y después <code>published</code>.</p>"},{"id":"mira-el-cambio","title":"Mira el cambio","text":"<p>Arranca el sitio y mira la página de inicio.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>Verás <code>Crombolo is running</code>, y la página de inicio dice ahora Closed for the holidays.</p>"}]},{"id":"recuperalo","title":"Recupéralo","steps":[{"id":"deten-otra-vez-el-sitio","title":"Detén otra vez el sitio","text":"<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio: una restauración espera a que nada sirva el sitio.</p>","code":[],"see":"<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>"},{"id":"mira-las-copias-de-seguridad","title":"Mira las copias de seguridad","text":"<p>Muestra las copias de seguridad del sitio, las más recientes primero.</p>","code":[{"lang":"sh","text":"bunx crombolo backup list"}],"see":"<p>Verás una, que termina en <code>before the holidays</code>.</p>"},{"id":"restaura-la-copia","title":"Restaura la copia","text":"<p>Recupera la copia más reciente. Pregunta antes de reemplazar el sitio, y <code>--yes</code> responde.</p>","code":[{"lang":"sh","text":"bunx crombolo restore --last --yes"}],"see":"<p>Verás <code>Restoring</code> y después <code>Restored</code>. Antes de cambiar nada hizo una copia del sitio tal como estaba, que se nombra en <code>backup</code>. Los usuarios, los miembros y los ajustes también vuelven a estar como estaban.</p>"},{"id":"mira-que-ha-vuelto","title":"Mira que ha vuelto","text":"<p>Arranca el sitio de nuevo.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>Verás <code>Crombolo is running</code>, y la página de inicio vuelve a decir Home.</p>"}]},{"id":"deshaz-la-restauracion","title":"Deshaz la restauración","steps":[{"id":"deten-el-sitio-una-vez-mas","title":"Detén el sitio una vez más","text":"<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio.</p>","code":[],"see":"<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>"},{"id":"recupera-el-cambio","title":"Recupera el cambio","text":"<p>Restaura otra vez la copia más reciente, que ahora es la que la restauración hizo del sitio tal como estaba.</p>","code":[{"lang":"sh","text":"bunx crombolo restore --last --yes"}],"see":"<p>Verás <code>before restore</code> y después <code>Restored</code>.</p>"},{"id":"mira-otra-vez-el-cambio","title":"Mira otra vez el cambio","text":"<p>Arranca el sitio.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>Verás <code>Crombolo is running</code>, y la página de inicio vuelve a decir Closed for the holidays.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/documentacion/guias/operations\\">Operaciones</a> explica dónde se guardan las copias de seguridad y cuántas, y cómo copiar un sitio en Postgres.</p>","code":[]}]}]}`,
     },
   },
 })

@@ -3,11 +3,12 @@ import { html, page } from '@crombolo/crombolo/content'
 import { walkthroughPage } from '../../../../components/content-types/walkthroughPage.type.ts'
 
 export default page(walkthroughPage, {
-  name: { 'en-US': 'Make a page with Claude', 'es-ES': 'Make a page with Claude' },
-  order: 18,
+  name: { 'en-US': 'Make a page with Claude', 'es-ES': 'Crear una página con Claude' },
+  order: 27,
   values: {
     umbracoUrlName: 'connect-claude',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/connect-claude.md`,
+    way: ['command-line'],
     start: '/home/walkthroughs/your-first-site',
     'en-US': {
       title: 'Make a page with Claude',
@@ -63,57 +64,57 @@ export default page(walkthroughPage, {
       walkthrough: `{"intro":"<p>Claude can work on your site as you: it reads and changes pages through the same commands you run, with your permissions, and asks before anything it can&#39;t undo.</p>","stages":[{"id":"connect-claude","title":"Connect Claude","steps":[{"id":"sign-in-as-yourself","title":"Sign in as yourself","text":"<p>With the site running, sign in on the command line, so what Claude changes is recorded as yours.</p>","code":[{"lang":"sh","text":"bunx crombolo login"}],"see":"<p>You&#39;ll see a code, and the back office open to approve it. Once you allow it, <code>signed in to</code> and your name.</p>"},{"id":"add-your-site-to-claude-code","title":"Add your site to Claude Code","text":"<p>In the site&#39;s folder, tell Claude Code how to reach it.</p>","code":[{"lang":"sh","text":"claude mcp add crombolo -- bunx crombolo mcp"}],"see":"<p>You&#39;ll see Claude Code say it added the crombolo server.</p>"},{"id":"check-its-connected","title":"Check it's connected","text":"<p>List the servers Claude Code reaches.</p>","code":[{"lang":"sh","text":"claude mcp list"}],"see":"<p>You&#39;ll see crombolo, marked as connected.</p>"}]},{"id":"make-a-page","title":"Make a page","steps":[{"id":"let-pages-go-under-home","title":"Let pages go under Home","text":"<p>Let a page sit beneath another. Claude changes pages, not their types, unless you allow it more.</p>","code":[{"lang":"sh","text":"bunx crombolo types update contentPage --allow-child contentPage"}],"see":"<p>You&#39;ll see that it allows page beneath it.</p>"},{"id":"ask-for-it","title":"Ask for it","text":"<p>Start Claude in the site&#39;s folder, and ask for a page.</p>\\n<p>Then type:</p>","code":[{"lang":"sh","text":"claude"},{"lang":"text","text":"Make a page called \\"Opening hours\\" under Home and publish it."}],"see":"<p>You&#39;ll see Claude ask to use Crombolo&#39;s tools to make the page and publish it. Allow each one, and it says when the page is live.</p>"},{"id":"see-it","title":"See it","text":"<p>Open the page, and check it on the command line.</p>","code":[],"see":"<p>You&#39;ll see the page at <a href=\\"http://localhost:8080/opening-hours\\">http://localhost:8080/opening-hours</a>. <code>bunx crombolo content show &quot;/Home/Opening hours&quot;</code> shows it published, and <code>bunx crombolo audit list</code> lists the change as yours, made through Claude.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/documentation/guides/agents\\">Agents</a> covers what Claude can do and choosing less or more, and connecting a site that&#39;s online from claude.ai.</p>","code":[]}]}]}`,
     },
     'es-ES': {
-      title: 'Make a page with Claude',
-      intro: 'Connect Claude Code to your site, and have it write and publish a page.',
-      body: html`<p>Claude can work on your site as you: it reads and changes pages through the same commands you run, with your permissions, and asks before anything it can&#39;t undo.</p>
-<h2 id="connect-claude">Connect Claude</h2>
-<h3 id="sign-in-as-yourself">Sign in as yourself</h3>
-<p>With the site running, sign in on the command line, so what Claude changes is recorded as yours.</p>
+      title: 'Crear una página con Claude',
+      intro: 'Conecta Claude Code a tu sitio y haz que escriba y publique una página.',
+      body: html`<p>Claude puede trabajar en tu sitio en tu nombre: lee y cambia páginas con los mismos comandos que ejecutas tú, con tus permisos, y pregunta antes de hacer algo que no puede deshacer.</p>
+<h2 id="conecta-claude">Conecta Claude</h2>
+<h3 id="inicia-sesion-con-tu-usuario">Inicia sesión con tu usuario</h3>
+<p>Con el sitio en marcha, inicia sesión en la línea de comandos, para que lo que cambie Claude quede registrado como tuyo.</p>
 <pre><code class="language-sh">bunx crombolo login
 </code></pre>
 <blockquote>
-<p>You&#39;ll see a code, and the back office open to approve it. Once you allow it, <code>signed in to</code> and your name.</p>
+<p>Verás un código, y el panel abierto para aprobarlo. Cuando lo permitas, verás <code>signed in to</code> y tu nombre.</p>
 </blockquote>
-<h3 id="add-your-site-to-claude-code">Add your site to Claude Code</h3>
-<p>In the site&#39;s folder, tell Claude Code how to reach it.</p>
+<h3 id="anade-tu-sitio-a-claude-code">Añade tu sitio a Claude Code</h3>
+<p>En la carpeta del sitio, indica a Claude Code cómo llegar a él.</p>
 <pre><code class="language-sh">claude mcp add crombolo -- bunx crombolo mcp
 </code></pre>
 <blockquote>
-<p>You&#39;ll see Claude Code say it added the crombolo server.</p>
+<p>Verás que Claude Code dice que ha añadido el servidor crombolo.</p>
 </blockquote>
-<h3 id="check-its-connected">Check it&#39;s connected</h3>
-<p>List the servers Claude Code reaches.</p>
+<h3 id="comprueba-que-esta-conectado">Comprueba que está conectado</h3>
+<p>Muestra los servidores a los que llega Claude Code.</p>
 <pre><code class="language-sh">claude mcp list
 </code></pre>
 <blockquote>
-<p>You&#39;ll see crombolo, marked as connected.</p>
+<p>Verás crombolo, marcado como conectado.</p>
 </blockquote>
-<h2 id="make-a-page">Make a page</h2>
-<h3 id="let-pages-go-under-home">Let pages go under Home</h3>
-<p>Let a page sit beneath another. Claude changes pages, not their types, unless you allow it more.</p>
+<h2 id="crea-una-pagina">Crea una página</h2>
+<h3 id="permite-paginas-debajo-de-home">Permite páginas debajo de Home</h3>
+<p>Permite que haya una página debajo de otra. Claude cambia páginas, no sus tipos, a menos que le permitas más.</p>
 <pre><code class="language-sh">bunx crombolo types update contentPage --allow-child contentPage
 </code></pre>
 <blockquote>
-<p>You&#39;ll see that it allows page beneath it.</p>
+<p>Verás que permite páginas debajo de ella.</p>
 </blockquote>
-<h3 id="ask-for-it">Ask for it</h3>
-<p>Start Claude in the site&#39;s folder, and ask for a page.</p>
+<h3 id="pidela">Pídela</h3>
+<p>Arranca Claude en la carpeta del sitio y pide una página.</p>
 <pre><code class="language-sh">claude
 </code></pre>
-<p>Then type:</p>
+<p>Después escribe:</p>
 <pre><code class="language-text">Make a page called &quot;Opening hours&quot; under Home and publish it.
 </code></pre>
 <blockquote>
-<p>You&#39;ll see Claude ask to use Crombolo&#39;s tools to make the page and publish it. Allow each one, and it says when the page is live.</p>
+<p>Verás que Claude pide usar las herramientas de Crombolo para crear la página y publicarla. Permite cada una, y dirá cuándo está publicada la página.</p>
 </blockquote>
-<h3 id="see-it">See it</h3>
-<p>Open the page, and check it on the command line.</p>
+<h3 id="mirala">Mírala</h3>
+<p>Abre la página y compruébala en la línea de comandos.</p>
 <blockquote>
-<p>You&#39;ll see the page at <a href="http://localhost:8080/opening-hours">http://localhost:8080/opening-hours</a>. <code>bunx crombolo content show &quot;/Home/Opening hours&quot;</code> shows it published, and <code>bunx crombolo audit list</code> lists the change as yours, made through Claude.</p>
+<p>Verás la página en <a href="http://localhost:8080/opening-hours">http://localhost:8080/opening-hours</a>. <code>bunx crombolo content show &quot;/Home/Opening hours&quot;</code> la muestra publicada, y <code>bunx crombolo audit list</code> muestra el cambio como tuyo, hecho a través de Claude.</p>
 </blockquote>
-<h3 id="where-next">Where next</h3>
-<p><a href="/es/documentacion/guias/agents">Agents</a> covers what Claude can do and choosing less or more, and connecting a site that&#39;s online from claude.ai.</p>`,
-      walkthrough: `{"intro":"<p>Claude can work on your site as you: it reads and changes pages through the same commands you run, with your permissions, and asks before anything it can&#39;t undo.</p>","stages":[{"id":"connect-claude","title":"Connect Claude","steps":[{"id":"sign-in-as-yourself","title":"Sign in as yourself","text":"<p>With the site running, sign in on the command line, so what Claude changes is recorded as yours.</p>","code":[{"lang":"sh","text":"bunx crombolo login"}],"see":"<p>You&#39;ll see a code, and the back office open to approve it. Once you allow it, <code>signed in to</code> and your name.</p>"},{"id":"add-your-site-to-claude-code","title":"Add your site to Claude Code","text":"<p>In the site&#39;s folder, tell Claude Code how to reach it.</p>","code":[{"lang":"sh","text":"claude mcp add crombolo -- bunx crombolo mcp"}],"see":"<p>You&#39;ll see Claude Code say it added the crombolo server.</p>"},{"id":"check-its-connected","title":"Check it's connected","text":"<p>List the servers Claude Code reaches.</p>","code":[{"lang":"sh","text":"claude mcp list"}],"see":"<p>You&#39;ll see crombolo, marked as connected.</p>"}]},{"id":"make-a-page","title":"Make a page","steps":[{"id":"let-pages-go-under-home","title":"Let pages go under Home","text":"<p>Let a page sit beneath another. Claude changes pages, not their types, unless you allow it more.</p>","code":[{"lang":"sh","text":"bunx crombolo types update contentPage --allow-child contentPage"}],"see":"<p>You&#39;ll see that it allows page beneath it.</p>"},{"id":"ask-for-it","title":"Ask for it","text":"<p>Start Claude in the site&#39;s folder, and ask for a page.</p>\\n<p>Then type:</p>","code":[{"lang":"sh","text":"claude"},{"lang":"text","text":"Make a page called \\"Opening hours\\" under Home and publish it."}],"see":"<p>You&#39;ll see Claude ask to use Crombolo&#39;s tools to make the page and publish it. Allow each one, and it says when the page is live.</p>"},{"id":"see-it","title":"See it","text":"<p>Open the page, and check it on the command line.</p>","code":[],"see":"<p>You&#39;ll see the page at <a href=\\"http://localhost:8080/opening-hours\\">http://localhost:8080/opening-hours</a>. <code>bunx crombolo content show &quot;/Home/Opening hours&quot;</code> shows it published, and <code>bunx crombolo audit list</code> lists the change as yours, made through Claude.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/es/documentacion/guias/agents\\">Agents</a> covers what Claude can do and choosing less or more, and connecting a site that&#39;s online from claude.ai.</p>","code":[]}]}]}`,
+<h3 id="y-ahora-que">Y ahora qué</h3>
+<p><a href="/es/documentacion/guias/agents">Agentes</a> explica qué puede hacer Claude y cómo permitirle menos o más, y cómo conectar desde claude.ai un sitio que está en línea.</p>`,
+      walkthrough: `{"intro":"<p>Claude puede trabajar en tu sitio en tu nombre: lee y cambia páginas con los mismos comandos que ejecutas tú, con tus permisos, y pregunta antes de hacer algo que no puede deshacer.</p>","stages":[{"id":"conecta-claude","title":"Conecta Claude","steps":[{"id":"inicia-sesion-con-tu-usuario","title":"Inicia sesión con tu usuario","text":"<p>Con el sitio en marcha, inicia sesión en la línea de comandos, para que lo que cambie Claude quede registrado como tuyo.</p>","code":[{"lang":"sh","text":"bunx crombolo login"}],"see":"<p>Verás un código, y el panel abierto para aprobarlo. Cuando lo permitas, verás <code>signed in to</code> y tu nombre.</p>"},{"id":"anade-tu-sitio-a-claude-code","title":"Añade tu sitio a Claude Code","text":"<p>En la carpeta del sitio, indica a Claude Code cómo llegar a él.</p>","code":[{"lang":"sh","text":"claude mcp add crombolo -- bunx crombolo mcp"}],"see":"<p>Verás que Claude Code dice que ha añadido el servidor crombolo.</p>"},{"id":"comprueba-que-esta-conectado","title":"Comprueba que está conectado","text":"<p>Muestra los servidores a los que llega Claude Code.</p>","code":[{"lang":"sh","text":"claude mcp list"}],"see":"<p>Verás crombolo, marcado como conectado.</p>"}]},{"id":"crea-una-pagina","title":"Crea una página","steps":[{"id":"permite-paginas-debajo-de-home","title":"Permite páginas debajo de Home","text":"<p>Permite que haya una página debajo de otra. Claude cambia páginas, no sus tipos, a menos que le permitas más.</p>","code":[{"lang":"sh","text":"bunx crombolo types update contentPage --allow-child contentPage"}],"see":"<p>Verás que permite páginas debajo de ella.</p>"},{"id":"pidela","title":"Pídela","text":"<p>Arranca Claude en la carpeta del sitio y pide una página.</p>\\n<p>Después escribe:</p>","code":[{"lang":"sh","text":"claude"},{"lang":"text","text":"Make a page called \\"Opening hours\\" under Home and publish it."}],"see":"<p>Verás que Claude pide usar las herramientas de Crombolo para crear la página y publicarla. Permite cada una, y dirá cuándo está publicada la página.</p>"},{"id":"mirala","title":"Mírala","text":"<p>Abre la página y compruébala en la línea de comandos.</p>","code":[],"see":"<p>Verás la página en <a href=\\"http://localhost:8080/opening-hours\\">http://localhost:8080/opening-hours</a>. <code>bunx crombolo content show &quot;/Home/Opening hours&quot;</code> la muestra publicada, y <code>bunx crombolo audit list</code> muestra el cambio como tuyo, hecho a través de Claude.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/documentacion/guias/agents\\">Agentes</a> explica qué puede hacer Claude y cómo permitirle menos o más, y cómo conectar desde claude.ai un sitio que está en línea.</p>","code":[]}]}]}`,
     },
   },
 })

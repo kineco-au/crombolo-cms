@@ -4,21 +4,36 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': "When the usual way won't do", 'es-ES': 'Cuando lo habitual no sirve' },
-  order: 7,
+  order: 13,
   values: {
     umbracoUrlName: 'when-the-usual-way-wont-do',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/when-the-usual-way-wont-do.md`,
-    start: '/home/walkthroughs/set-up-approvals',
+    way: ['command-line'],
+    start: '/home/walkthroughs/send-for-approval',
+    pair: '/home/walkthroughs/when-the-usual-way-wont-do-in-the-back-office',
     features: ['/home/features/approval-workflows'],
     'en-US': {
       title: "When the usual way won't do",
       intro: 'Publish without approval, import a site, hand work over, or turn approvals off.',
       body: html`<p>Approvals hold for everyone. These are the ways past them, each recorded in the audit log.</p>
 <h2 id="the-ways-past">The ways past</h2>
-<h3 id="skip-a-workflow">Skip a workflow</h3>
-<p>A workflow can let its publishers skip it. They see <strong>Publish without approval</strong> beside <strong>Create workspace</strong>.</p>
 <h3 id="publish-without-approval">Publish without approval</h3>
-<p>An administrator can always publish without approval, giving a reason. The approvers are told.</p>
+<p>An administrator can always merge a workspace that waits for approval, giving a reason. The approvers are told.</p>
+<pre><code class="language-sh">bunx crombolo workspace merge &quot;Spring update&quot; --without-approval --reason &quot;The spring menu starts today&quot; --yes
+</code></pre>
+<blockquote>
+<p>You&#39;ll see <code>merged without the approval of &quot;Sign off&quot;</code>. The home page reads <em>Spring at the bakery</em>.</p>
+</blockquote>
+<h3 id="skip-a-workflow">Skip a workflow</h3>
+<p>Let the workflow&#39;s publishers skip it, then send a change past it.</p>
+<pre><code class="language-sh">bunx crombolo workflows update signOff --publishers-may-skip
+bunx crombolo workspace open &quot;Opening hours&quot;
+bunx crombolo content update /Home --workspace &quot;Opening hours&quot; --set title=&quot;Open from seven&quot; --publish
+bunx crombolo workspace send &quot;Opening hours&quot; --without-approval signOff
+</code></pre>
+<blockquote>
+<p>You&#39;ll see the workflow changed, then <code>Opening hours merged</code> and <code>Sign off skipped</code>.</p>
+</blockquote>
 <h3 id="import-a-site">Import a site</h3>
 <p>An import carrying pages a workflow covers goes into a workspace and is sent for approval. To write it straight to Main:</p>
 <pre><code class="language-sh">bunx crombolo site apply site.tgz --skip-workflows
@@ -27,52 +42,65 @@ export default page(walkthroughPage, {
 <p>You&#39;ll see the pages a workflow covers, then <code>Everything is written to Main without approval.</code></p>
 </blockquote>
 <h3 id="hand-work-over">Hand work over</h3>
-<p>Taking someone&#39;s rights away asks who gets their workspaces. Choose a new owner and <strong>Reassign workspaces</strong>.</p>
+<p>Taking someone&#39;s rights away asks who gets their workspaces. Name a new owner as you take them.</p>
 <pre><code class="language-sh">bunx crombolo users update ada@example.com --remove-group editors --new-owner jonas@example.com
 </code></pre>
 <blockquote>
 <p>You&#39;ll see the change saved, and Ada&#39;s workspaces are Jonas&#39;s.</p>
 </blockquote>
 <h3 id="turn-a-workflow-off">Turn a workflow off</h3>
-<p>In <strong>Settings</strong>, <strong>Workflows</strong>, switch a workflow off. Each workspace waiting on it is <strong>Accept</strong>ed or <strong>Reject</strong>ed first. Turn them all off at the top; choose to <strong>Keep it</strong> or <strong>Remove it</strong> under <strong>Workflow configuration</strong>.</p>
-<pre><code class="language-sh">bunx crombolo workflows off signOff --accept &quot;Spring update&quot;
+<p>Turn the workflow off. A workspace still waiting on it is named with <code>--accept</code> or <code>--reject</code> first.</p>
+<pre><code class="language-sh">bunx crombolo workflows off signOff
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the site work as if approvals were never set up.</p>
+<p>You&#39;ll see <code>turned off signOff</code>. The site works as if approvals were never set up.</p>
 </blockquote>`,
-      walkthrough: `{"intro":"<p>Approvals hold for everyone. These are the ways past them, each recorded in the audit log.</p>","stages":[{"id":"the-ways-past","title":"The ways past","steps":[{"id":"skip-a-workflow","title":"Skip a workflow","text":"<p>A workflow can let its publishers skip it. They see <strong>Publish without approval</strong> beside <strong>Create workspace</strong>.</p>","code":[]},{"id":"publish-without-approval","title":"Publish without approval","text":"<p>An administrator can always publish without approval, giving a reason. The approvers are told.</p>","code":[]},{"id":"import-a-site","title":"Import a site","text":"<p>An import carrying pages a workflow covers goes into a workspace and is sent for approval. To write it straight to Main:</p>","code":[{"lang":"sh","text":"bunx crombolo site apply site.tgz --skip-workflows"}],"see":"<p>You&#39;ll see the pages a workflow covers, then <code>Everything is written to Main without approval.</code></p>"},{"id":"hand-work-over","title":"Hand work over","text":"<p>Taking someone&#39;s rights away asks who gets their workspaces. Choose a new owner and <strong>Reassign workspaces</strong>.</p>","code":[{"lang":"sh","text":"bunx crombolo users update ada@example.com --remove-group editors --new-owner jonas@example.com"}],"see":"<p>You&#39;ll see the change saved, and Ada&#39;s workspaces are Jonas&#39;s.</p>"},{"id":"turn-a-workflow-off","title":"Turn a workflow off","text":"<p>In <strong>Settings</strong>, <strong>Workflows</strong>, switch a workflow off. Each workspace waiting on it is <strong>Accept</strong>ed or <strong>Reject</strong>ed first. Turn them all off at the top; choose to <strong>Keep it</strong> or <strong>Remove it</strong> under <strong>Workflow configuration</strong>.</p>","code":[{"lang":"sh","text":"bunx crombolo workflows off signOff --accept \\"Spring update\\""}],"see":"<p>You&#39;ll see the site work as if approvals were never set up.</p>"}]}]}`,
+      walkthrough: `{"intro":"<p>Approvals hold for everyone. These are the ways past them, each recorded in the audit log.</p>","stages":[{"id":"the-ways-past","title":"The ways past","steps":[{"id":"publish-without-approval","title":"Publish without approval","text":"<p>An administrator can always merge a workspace that waits for approval, giving a reason. The approvers are told.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace merge \\"Spring update\\" --without-approval --reason \\"The spring menu starts today\\" --yes"}],"see":"<p>You&#39;ll see <code>merged without the approval of &quot;Sign off&quot;</code>. The home page reads <em>Spring at the bakery</em>.</p>"},{"id":"skip-a-workflow","title":"Skip a workflow","text":"<p>Let the workflow&#39;s publishers skip it, then send a change past it.</p>","code":[{"lang":"sh","text":"bunx crombolo workflows update signOff --publishers-may-skip\\nbunx crombolo workspace open \\"Opening hours\\"\\nbunx crombolo content update /Home --workspace \\"Opening hours\\" --set title=\\"Open from seven\\" --publish\\nbunx crombolo workspace send \\"Opening hours\\" --without-approval signOff"}],"see":"<p>You&#39;ll see the workflow changed, then <code>Opening hours merged</code> and <code>Sign off skipped</code>.</p>"},{"id":"import-a-site","title":"Import a site","text":"<p>An import carrying pages a workflow covers goes into a workspace and is sent for approval. To write it straight to Main:</p>","code":[{"lang":"sh","text":"bunx crombolo site apply site.tgz --skip-workflows"}],"see":"<p>You&#39;ll see the pages a workflow covers, then <code>Everything is written to Main without approval.</code></p>"},{"id":"hand-work-over","title":"Hand work over","text":"<p>Taking someone&#39;s rights away asks who gets their workspaces. Name a new owner as you take them.</p>","code":[{"lang":"sh","text":"bunx crombolo users update ada@example.com --remove-group editors --new-owner jonas@example.com"}],"see":"<p>You&#39;ll see the change saved, and Ada&#39;s workspaces are Jonas&#39;s.</p>"},{"id":"turn-a-workflow-off","title":"Turn a workflow off","text":"<p>Turn the workflow off. A workspace still waiting on it is named with <code>--accept</code> or <code>--reject</code> first.</p>","code":[{"lang":"sh","text":"bunx crombolo workflows off signOff"}],"see":"<p>You&#39;ll see <code>turned off signOff</code>. The site works as if approvals were never set up.</p>"}]}]}`,
     },
     'es-ES': {
       title: 'Cuando lo habitual no sirve',
-      intro: 'Publish without approval, import a site, hand work over, or turn approvals off.',
-      body: html`<p>Approvals hold for everyone. These are the ways past them, each recorded in the audit log.</p>
-<h2 id="the-ways-past">The ways past</h2>
-<h3 id="skip-a-workflow">Skip a workflow</h3>
-<p>A workflow can let its publishers skip it. They see <strong>Publish without approval</strong> beside <strong>Create workspace</strong>.</p>
-<h3 id="publish-without-approval">Publish without approval</h3>
-<p>An administrator can always publish without approval, giving a reason. The approvers are told.</p>
-<h3 id="import-a-site">Import a site</h3>
-<p>An import carrying pages a workflow covers goes into a workspace and is sent for approval. To write it straight to Main:</p>
+      intro: `Publica sin aprobación, importa un sitio, pasa el trabajo a otra persona o desactiva las aprobaciones.`,
+      body: html`<p>Las aprobaciones valen para todos. Estas son las formas de saltárselas, y cada una queda en el registro de auditoría.</p>
+<h2 id="las-formas-de-saltarselas">Las formas de saltárselas</h2>
+<h3 id="publica-sin-aprobacion">Publica sin aprobación</h3>
+<p>Un administrador siempre puede fusionar un espacio de trabajo que espera aprobación, dando un motivo. Se avisa a quienes aprueban.</p>
+<pre><code class="language-sh">bunx crombolo workspace merge &quot;Spring update&quot; --without-approval --reason &quot;The spring menu starts today&quot; --yes
+</code></pre>
+<blockquote>
+<p>Verás <code>merged without the approval of &quot;Sign off&quot;</code>. La página de inicio dice <em>Spring at the bakery</em>.</p>
+</blockquote>
+<h3 id="saltate-un-flujo-de-trabajo">Sáltate un flujo de trabajo</h3>
+<p>Permite que quienes publican se salten el flujo de trabajo y envía después un cambio sin pasar por él.</p>
+<pre><code class="language-sh">bunx crombolo workflows update signOff --publishers-may-skip
+bunx crombolo workspace open &quot;Opening hours&quot;
+bunx crombolo content update /Home --workspace &quot;Opening hours&quot; --set title=&quot;Open from seven&quot; --publish
+bunx crombolo workspace send &quot;Opening hours&quot; --without-approval signOff
+</code></pre>
+<blockquote>
+<p>Verás el flujo de trabajo modificado y después <code>Opening hours merged</code> y <code>Sign off skipped</code>.</p>
+</blockquote>
+<h3 id="importa-un-sitio">Importa un sitio</h3>
+<p>Una importación con páginas cubiertas por un flujo de trabajo va a un espacio de trabajo y se envía a aprobación. Para escribirla directamente en Main:</p>
 <pre><code class="language-sh">bunx crombolo site apply site.tgz --skip-workflows
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the pages a workflow covers, then <code>Everything is written to Main without approval.</code></p>
+<p>Verás las páginas que cubre un flujo de trabajo y después <code>Everything is written to Main without approval.</code></p>
 </blockquote>
-<h3 id="hand-work-over">Hand work over</h3>
-<p>Taking someone&#39;s rights away asks who gets their workspaces. Choose a new owner and <strong>Reassign workspaces</strong>.</p>
+<h3 id="pasa-el-trabajo-a-otra-persona">Pasa el trabajo a otra persona</h3>
+<p>Al quitarle permisos a alguien, se pregunta quién se queda con sus espacios de trabajo. Nombra a la nueva persona al quitárselos.</p>
 <pre><code class="language-sh">bunx crombolo users update ada@example.com --remove-group editors --new-owner jonas@example.com
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the change saved, and Ada&#39;s workspaces are Jonas&#39;s.</p>
+<p>Verás el cambio guardado, y los espacios de trabajo de Ada son ahora de Jonas.</p>
 </blockquote>
-<h3 id="turn-a-workflow-off">Turn a workflow off</h3>
-<p>In <strong>Settings</strong>, <strong>Workflows</strong>, switch a workflow off. Each workspace waiting on it is <strong>Accept</strong>ed or <strong>Reject</strong>ed first. Turn them all off at the top; choose to <strong>Keep it</strong> or <strong>Remove it</strong> under <strong>Workflow configuration</strong>.</p>
-<pre><code class="language-sh">bunx crombolo workflows off signOff --accept &quot;Spring update&quot;
+<h3 id="desactiva-un-flujo-de-trabajo">Desactiva un flujo de trabajo</h3>
+<p>Desactiva el flujo de trabajo. Un espacio de trabajo que aún espere en él se nombra antes con <code>--accept</code> o <code>--reject</code>.</p>
+<pre><code class="language-sh">bunx crombolo workflows off signOff
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the site work as if approvals were never set up.</p>
+<p>Verás <code>turned off signOff</code>. El sitio funciona como si nunca se hubieran preparado las aprobaciones.</p>
 </blockquote>`,
-      walkthrough: `{"intro":"<p>Approvals hold for everyone. These are the ways past them, each recorded in the audit log.</p>","stages":[{"id":"the-ways-past","title":"The ways past","steps":[{"id":"skip-a-workflow","title":"Skip a workflow","text":"<p>A workflow can let its publishers skip it. They see <strong>Publish without approval</strong> beside <strong>Create workspace</strong>.</p>","code":[]},{"id":"publish-without-approval","title":"Publish without approval","text":"<p>An administrator can always publish without approval, giving a reason. The approvers are told.</p>","code":[]},{"id":"import-a-site","title":"Import a site","text":"<p>An import carrying pages a workflow covers goes into a workspace and is sent for approval. To write it straight to Main:</p>","code":[{"lang":"sh","text":"bunx crombolo site apply site.tgz --skip-workflows"}],"see":"<p>You&#39;ll see the pages a workflow covers, then <code>Everything is written to Main without approval.</code></p>"},{"id":"hand-work-over","title":"Hand work over","text":"<p>Taking someone&#39;s rights away asks who gets their workspaces. Choose a new owner and <strong>Reassign workspaces</strong>.</p>","code":[{"lang":"sh","text":"bunx crombolo users update ada@example.com --remove-group editors --new-owner jonas@example.com"}],"see":"<p>You&#39;ll see the change saved, and Ada&#39;s workspaces are Jonas&#39;s.</p>"},{"id":"turn-a-workflow-off","title":"Turn a workflow off","text":"<p>In <strong>Settings</strong>, <strong>Workflows</strong>, switch a workflow off. Each workspace waiting on it is <strong>Accept</strong>ed or <strong>Reject</strong>ed first. Turn them all off at the top; choose to <strong>Keep it</strong> or <strong>Remove it</strong> under <strong>Workflow configuration</strong>.</p>","code":[{"lang":"sh","text":"bunx crombolo workflows off signOff --accept \\"Spring update\\""}],"see":"<p>You&#39;ll see the site work as if approvals were never set up.</p>"}]}]}`,
+      walkthrough: `{"intro":"<p>Las aprobaciones valen para todos. Estas son las formas de saltárselas, y cada una queda en el registro de auditoría.</p>","stages":[{"id":"las-formas-de-saltarselas","title":"Las formas de saltárselas","steps":[{"id":"publica-sin-aprobacion","title":"Publica sin aprobación","text":"<p>Un administrador siempre puede fusionar un espacio de trabajo que espera aprobación, dando un motivo. Se avisa a quienes aprueban.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace merge \\"Spring update\\" --without-approval --reason \\"The spring menu starts today\\" --yes"}],"see":"<p>Verás <code>merged without the approval of &quot;Sign off&quot;</code>. La página de inicio dice <em>Spring at the bakery</em>.</p>"},{"id":"saltate-un-flujo-de-trabajo","title":"Sáltate un flujo de trabajo","text":"<p>Permite que quienes publican se salten el flujo de trabajo y envía después un cambio sin pasar por él.</p>","code":[{"lang":"sh","text":"bunx crombolo workflows update signOff --publishers-may-skip\\nbunx crombolo workspace open \\"Opening hours\\"\\nbunx crombolo content update /Home --workspace \\"Opening hours\\" --set title=\\"Open from seven\\" --publish\\nbunx crombolo workspace send \\"Opening hours\\" --without-approval signOff"}],"see":"<p>Verás el flujo de trabajo modificado y después <code>Opening hours merged</code> y <code>Sign off skipped</code>.</p>"},{"id":"importa-un-sitio","title":"Importa un sitio","text":"<p>Una importación con páginas cubiertas por un flujo de trabajo va a un espacio de trabajo y se envía a aprobación. Para escribirla directamente en Main:</p>","code":[{"lang":"sh","text":"bunx crombolo site apply site.tgz --skip-workflows"}],"see":"<p>Verás las páginas que cubre un flujo de trabajo y después <code>Everything is written to Main without approval.</code></p>"},{"id":"pasa-el-trabajo-a-otra-persona","title":"Pasa el trabajo a otra persona","text":"<p>Al quitarle permisos a alguien, se pregunta quién se queda con sus espacios de trabajo. Nombra a la nueva persona al quitárselos.</p>","code":[{"lang":"sh","text":"bunx crombolo users update ada@example.com --remove-group editors --new-owner jonas@example.com"}],"see":"<p>Verás el cambio guardado, y los espacios de trabajo de Ada son ahora de Jonas.</p>"},{"id":"desactiva-un-flujo-de-trabajo","title":"Desactiva un flujo de trabajo","text":"<p>Desactiva el flujo de trabajo. Un espacio de trabajo que aún espere en él se nombra antes con <code>--accept</code> o <code>--reject</code>.</p>","code":[{"lang":"sh","text":"bunx crombolo workflows off signOff"}],"see":"<p>Verás <code>turned off signOff</code>. El sitio funciona como si nunca se hubieran preparado las aprobaciones.</p>"}]}]}`,
     },
   },
 })

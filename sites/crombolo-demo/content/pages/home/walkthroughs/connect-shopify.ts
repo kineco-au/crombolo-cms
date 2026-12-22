@@ -4,10 +4,11 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Connect Shopify', 'es-ES': 'Conectar Shopify' },
-  order: 17,
+  order: 26,
   values: {
     umbracoUrlName: 'connect-shopify',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/connect-shopify.md`,
+    way: ['command-line'],
     start: '/home/walkthroughs/harbourstone',
     features: ['/home/features/selling-with-shopify'],
     'en-US': {
@@ -100,91 +101,91 @@ export default page(walkthroughPage, {
     },
     'es-ES': {
       title: 'Conectar Shopify',
-      intro: `Sell Harbourstone's bottlings from a Shopify store of your own, in place of its sample shop.`,
-      body: html`<p>Harbourstone&#39;s shop sells from <code>catalogue.ts</code>, a sample catalogue. You will make a Shopify store, stock it from that same file, and point the site at it. You need a Shopify account: a free development store, from Shopify&#39;s Dev Dashboard, will do.</p>
-<h2 id="set-up-the-store">Set up the store</h2>
-<h3 id="stop-the-site">Stop the site</h3>
-<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>
+      intro: `Vende las botellas de Harbourstone desde tu propia tienda de Shopify, en lugar de su tienda de muestra.`,
+      body: html`<p>La tienda de Harbourstone vende desde <code>catalogue.ts</code>, un catálogo de muestra. Crearás una tienda de Shopify, la llenarás desde ese mismo archivo y dirigirás el sitio a ella. Necesitas una cuenta de Shopify: basta con una tienda de desarrollo gratuita, del Dev Dashboard de Shopify.</p>
+<h2 id="prepara-la-tienda">Prepara la tienda</h2>
+<h3 id="deten-el-sitio">Detén el sitio</h3>
+<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes comandos puedan cambiarlo.</p>
 <blockquote>
-<p>You&#39;ll see the site stop, and the prompt return.</p>
+<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>
 </blockquote>
-<h3 id="see-what-it-sells">See what it sells</h3>
-<p>The shop sells what <code>catalogue.ts</code> names. Check it against the sample shop, changing nothing.</p>
+<h3 id="mira-que-vende">Mira qué vende</h3>
+<p>La tienda vende lo que nombra <code>catalogue.ts</code>. Compáralo con la tienda de muestra, sin cambiar nada.</p>
 <pre><code class="language-sh">bunx crombolo commerce stock catalogue.ts --dry-run
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>Sample, held in memory</code>, as no store is set up yet, then each product <code>unchanged</code>, <code>14 products: 0 created, 0 updated, 14 unchanged.</code> and <code>Nothing was changed (--dry-run).</code></p>
+<p>Verás <code>Sample, held in memory</code>, porque todavía no hay ninguna tienda preparada, después cada producto <code>unchanged</code>, <code>14 products: 0 created, 0 updated, 14 unchanged.</code> y <code>Nothing was changed (--dry-run).</code></p>
 </blockquote>
-<h3 id="make-a-store">Make a store</h3>
-<p>In Shopify&#39;s Dev Dashboard, make a development store whose currency is Australian dollars, the catalogue&#39;s.</p>
+<h3 id="crea-una-tienda">Crea una tienda</h3>
+<p>En el Dev Dashboard de Shopify, crea una tienda de desarrollo cuya moneda sea el dólar australiano, la del catálogo.</p>
 <blockquote>
-<p>You&#39;ll see the new store in the Dev Dashboard. Its name is the part of its address before <code>.myshopify.com</code>.</p>
+<p>Verás la tienda nueva en el Dev Dashboard. Su nombre es la parte de su dirección que va antes de <code>.myshopify.com</code>.</p>
 </blockquote>
-<h3 id="add-the-headless-channel">Add the Headless channel</h3>
-<p>From Shopify&#39;s App Store, add the Headless channel to the store, and create a storefront in it. The site reads products through it, so do this before stocking the store.</p>
+<h3 id="anade-el-canal-headless">Añade el canal Headless</h3>
+<p>Desde la App Store de Shopify, añade a la tienda el canal Headless y crea en él un storefront. El sitio lee los productos a través de él, así que hazlo antes de llenar la tienda.</p>
 <blockquote>
-<p>You&#39;ll see the storefront&#39;s tokens. Keep its private token: the site reads the store with it.</p>
+<p>Verás los tokens del storefront. Guarda su token privado: el sitio lee la tienda con él.</p>
 </blockquote>
-<h3 id="make-an-app-that-reads">Make an app that reads</h3>
-<p>In the Dev Dashboard, make an app with the scopes <code>read_products</code>, <code>read_inventory</code> and <code>read_publications</code>, and install it on the store. The site reads the store with it.</p>
+<h3 id="crea-una-aplicacion-que-lea">Crea una aplicación que lea</h3>
+<p>En el Dev Dashboard, crea una aplicación con los permisos <code>read_products</code>, <code>read_inventory</code> y <code>read_publications</code>, e instálala en la tienda. El sitio lee la tienda con ella.</p>
 <blockquote>
-<p>You&#39;ll see the app&#39;s client ID and client secret. Keep both.</p>
+<p>Verás el client ID y el client secret de la aplicación. Guarda los dos.</p>
 </blockquote>
-<h3 id="make-an-app-that-writes">Make an app that writes</h3>
-<p>Make a second app, with the scopes <code>write_products</code>, <code>write_inventory</code> and <code>write_publications</code>, and install it on the store too. Only you use it, to stock the store: the site never needs it.</p>
+<h3 id="crea-una-aplicacion-que-escriba">Crea una aplicación que escriba</h3>
+<p>Crea una segunda aplicación, con los permisos <code>write_products</code>, <code>write_inventory</code> y <code>write_publications</code>, e instálala también en la tienda. Solo la usas tú, para llenar la tienda: el sitio nunca la necesita.</p>
 <blockquote>
-<p>You&#39;ll see its client ID and client secret. Keep both, apart from the first app&#39;s.</p>
+<p>Verás su client ID y su client secret. Guarda los dos, separados de los de la primera aplicación.</p>
 </blockquote>
-<h2 id="connect-the-site">Connect the site</h2>
-<h3 id="tell-the-site-about-the-store">Tell the site about the store</h3>
-<p>Write the store&#39;s name, the storefront&#39;s private token and the reading app&#39;s client ID and secret into the site&#39;s <code>.env</code>.</p>
+<h2 id="conecta-el-sitio">Conecta el sitio</h2>
+<h3 id="indica-al-sitio-cual-es-la-tienda">Indica al sitio cuál es la tienda</h3>
+<p>Escribe en el <code>.env</code> del sitio el nombre de la tienda, el token privado del storefront y el client ID y el client secret de la aplicación que lee.</p>
 <pre><code class="language-sh">bunx crombolo commerce set --store your-store \\
   --storefront-token your-storefront-private-token \\
   --client-id your-reading-app-client-id --client-secret your-reading-app-client-secret
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>Set SHOPIFY_STORE, SHOPIFY_STOREFRONT_TOKEN, SHOPIFY_CLIENT_ID and SHOPIFY_CLIENT_SECRET in .env.</code> Every other line of <code>.env</code> is kept. Keep <code>.env</code> out of git: it holds the site&#39;s secrets.</p>
+<p>Verás <code>Set SHOPIFY_STORE, SHOPIFY_STOREFRONT_TOKEN, SHOPIFY_CLIENT_ID and SHOPIFY_CLIENT_SECRET in .env.</code> Las demás líneas de <code>.env</code> se conservan. No guardes <code>.env</code> en git: contiene los secretos del sitio.</p>
 </blockquote>
 <blockquote>
-<p><strong>Rather keep the secrets out of your terminal&#39;s history?</strong> Leave out <code>--storefront-token</code> and <code>--client-secret</code>, add <code>--stdin</code>, and give the token and the secret on two lines.</p>
+<p><strong>¿Prefieres que los secretos no queden en el historial de tu terminal?</strong> Omite <code>--storefront-token</code> y <code>--client-secret</code>, añade <code>--stdin</code> y escribe el token y el secreto en dos líneas.</p>
 </blockquote>
-<h3 id="see-what-it-sells-from">See what it sells from</h3>
-<p>Ask the store for its products, through the site&#39;s settings.</p>
+<h3 id="mira-desde-donde-vende">Mira desde dónde vende</h3>
+<p>Pide a la tienda sus productos, con los ajustes del sitio.</p>
 <pre><code class="language-sh">bunx crombolo commerce show
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>Shopify your-store.myshopify.com</code>, answering, with no products until you stock it: the site now sells from your store. One not answering says why: check the four settings.</p>
+<p>Verás <code>Shopify your-store.myshopify.com</code>, que responde, sin productos hasta que la llenes: el sitio vende ya desde tu tienda. Si no responde, dice por qué: comprueba los cuatro ajustes.</p>
 </blockquote>
-<h3 id="check-what-it-will-add">Check what it will add</h3>
-<p>Ask the store what stocking it would change, with the writing app, changing nothing.</p>
+<h3 id="comprueba-que-anadira">Comprueba qué añadirá</h3>
+<p>Pregunta a la tienda qué cambiaría al llenarla, con la aplicación que escribe, sin cambiar nada.</p>
 <pre><code class="language-sh">bunx crombolo commerce stock catalogue.ts --dry-run \\
   --client-id your-writing-app-client-id --client-secret your-writing-app-client-secret
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>Shopify your-store.myshopify.com:</code>, each product <code>created</code>, then <code>14 products: 14 created, 0 updated, 0 unchanged.</code> and <code>Nothing was changed (--dry-run).</code></p>
+<p>Verás <code>Shopify your-store.myshopify.com:</code>, cada producto <code>created</code>, y después <code>14 products: 14 created, 0 updated, 0 unchanged.</code> y <code>Nothing was changed (--dry-run).</code></p>
 </blockquote>
 <blockquote>
-<p><strong>Rather keep the secret out of your terminal&#39;s history?</strong> Set <code>SHOPIFY_WRITE_CLIENT_ID</code> and <code>SHOPIFY_WRITE_CLIENT_SECRET</code> in the terminal first, and leave out the two flags.</p>
+<p><strong>¿Prefieres que el secreto no quede en el historial de tu terminal?</strong> Define antes <code>SHOPIFY_WRITE_CLIENT_ID</code> y <code>SHOPIFY_WRITE_CLIENT_SECRET</code> en la terminal y omite las dos opciones.</p>
 </blockquote>
-<h3 id="stock-the-store">Stock the store</h3>
-<p>Add the collections and products to the store, with their prices, stock and photographs, and publish them to the Headless channel.</p>
+<h3 id="llena-la-tienda">Llena la tienda</h3>
+<p>Añade a la tienda las colecciones y los productos, con sus precios, existencias y fotografías, y publícalos en el canal Headless.</p>
 <pre><code class="language-sh">bunx crombolo commerce stock catalogue.ts \\
   --client-id your-writing-app-client-id --client-secret your-writing-app-client-secret
 </code></pre>
 <blockquote>
-<p>You&#39;ll see each product <code>created</code>, the stock set for each of its sizes, then <code>14 products: 14 created, 0 updated, 0 unchanged.</code> Run it again and it changes nothing.</p>
+<p>Verás cada producto <code>created</code>, las existencias de cada uno de sus tamaños, y después <code>14 products: 14 created, 0 updated, 0 unchanged.</code> Si lo ejecutas otra vez, no cambia nada.</p>
 </blockquote>
-<h3 id="start-it">Start it</h3>
-<p>Start the site, now selling from your store.</p>
+<h3 id="arrancalo">Arráncalo</h3>
+<p>Arranca el sitio, que ahora vende desde tu tienda.</p>
 <pre><code class="language-sh">bun start
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>Crombolo is running</code>, and a new password under <code>Sign in with</code>.</p>
+<p>Verás <code>Crombolo is running</code> y una contraseña nueva en <code>Sign in with</code>.</p>
 </blockquote>
-<h3 id="where-next">Where next</h3>
-<p>Open <a href="http://localhost:8080/shop">http://localhost:8080/shop</a>: the same bottlings, with your store&#39;s prices and stock. Each bottling&#39;s page finds its product in your store by its handle, so no page needs changing. Add one to the cart and check out: the checkout is your store&#39;s own. A development store asks for its password first, under Online Store, Preferences, and takes test payments only: turn on &quot;(for testing) Bogus Gateway&quot; under Settings, Payments, and pay with card number 1.</p>
-<p>To show a price or stock change at once, the store must be able to reach the site: once it has a public address, <code>bunx crombolo commerce connect --url</code> with that address subscribes it to the store&#39;s changes.</p>`,
-      walkthrough: `{"intro":"<p>Harbourstone&#39;s shop sells from <code>catalogue.ts</code>, a sample catalogue. You will make a Shopify store, stock it from that same file, and point the site at it. You need a Shopify account: a free development store, from Shopify&#39;s Dev Dashboard, will do.</p>","stages":[{"id":"set-up-the-store","title":"Set up the store","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"see-what-it-sells","title":"See what it sells","text":"<p>The shop sells what <code>catalogue.ts</code> names. Check it against the sample shop, changing nothing.</p>","code":[{"lang":"sh","text":"bunx crombolo commerce stock catalogue.ts --dry-run"}],"see":"<p>You&#39;ll see <code>Sample, held in memory</code>, as no store is set up yet, then each product <code>unchanged</code>, <code>14 products: 0 created, 0 updated, 14 unchanged.</code> and <code>Nothing was changed (--dry-run).</code></p>"},{"id":"make-a-store","title":"Make a store","text":"<p>In Shopify&#39;s Dev Dashboard, make a development store whose currency is Australian dollars, the catalogue&#39;s.</p>","code":[],"see":"<p>You&#39;ll see the new store in the Dev Dashboard. Its name is the part of its address before <code>.myshopify.com</code>.</p>"},{"id":"add-the-headless-channel","title":"Add the Headless channel","text":"<p>From Shopify&#39;s App Store, add the Headless channel to the store, and create a storefront in it. The site reads products through it, so do this before stocking the store.</p>","code":[],"see":"<p>You&#39;ll see the storefront&#39;s tokens. Keep its private token: the site reads the store with it.</p>"},{"id":"make-an-app-that-reads","title":"Make an app that reads","text":"<p>In the Dev Dashboard, make an app with the scopes <code>read_products</code>, <code>read_inventory</code> and <code>read_publications</code>, and install it on the store. The site reads the store with it.</p>","code":[],"see":"<p>You&#39;ll see the app&#39;s client ID and client secret. Keep both.</p>"},{"id":"make-an-app-that-writes","title":"Make an app that writes","text":"<p>Make a second app, with the scopes <code>write_products</code>, <code>write_inventory</code> and <code>write_publications</code>, and install it on the store too. Only you use it, to stock the store: the site never needs it.</p>","code":[],"see":"<p>You&#39;ll see its client ID and client secret. Keep both, apart from the first app&#39;s.</p>"}]},{"id":"connect-the-site","title":"Connect the site","steps":[{"id":"tell-the-site-about-the-store","title":"Tell the site about the store","text":"<p>Write the store&#39;s name, the storefront&#39;s private token and the reading app&#39;s client ID and secret into the site&#39;s <code>.env</code>.</p>","code":[{"lang":"sh","text":"bunx crombolo commerce set --store your-store \\\\\\n  --storefront-token your-storefront-private-token \\\\\\n  --client-id your-reading-app-client-id --client-secret your-reading-app-client-secret"}],"see":"<p>You&#39;ll see <code>Set SHOPIFY_STORE, SHOPIFY_STOREFRONT_TOKEN, SHOPIFY_CLIENT_ID and SHOPIFY_CLIENT_SECRET in .env.</code> Every other line of <code>.env</code> is kept. Keep <code>.env</code> out of git: it holds the site&#39;s secrets.</p>","note":"<p><strong>Rather keep the secrets out of your terminal&#39;s history?</strong> Leave out <code>--storefront-token</code> and <code>--client-secret</code>, add <code>--stdin</code>, and give the token and the secret on two lines.</p>"},{"id":"see-what-it-sells-from","title":"See what it sells from","text":"<p>Ask the store for its products, through the site&#39;s settings.</p>","code":[{"lang":"sh","text":"bunx crombolo commerce show"}],"see":"<p>You&#39;ll see <code>Shopify your-store.myshopify.com</code>, answering, with no products until you stock it: the site now sells from your store. One not answering says why: check the four settings.</p>"},{"id":"check-what-it-will-add","title":"Check what it will add","text":"<p>Ask the store what stocking it would change, with the writing app, changing nothing.</p>","code":[{"lang":"sh","text":"bunx crombolo commerce stock catalogue.ts --dry-run \\\\\\n  --client-id your-writing-app-client-id --client-secret your-writing-app-client-secret"}],"see":"<p>You&#39;ll see <code>Shopify your-store.myshopify.com:</code>, each product <code>created</code>, then <code>14 products: 14 created, 0 updated, 0 unchanged.</code> and <code>Nothing was changed (--dry-run).</code></p>","note":"<p><strong>Rather keep the secret out of your terminal&#39;s history?</strong> Set <code>SHOPIFY_WRITE_CLIENT_ID</code> and <code>SHOPIFY_WRITE_CLIENT_SECRET</code> in the terminal first, and leave out the two flags.</p>"},{"id":"stock-the-store","title":"Stock the store","text":"<p>Add the collections and products to the store, with their prices, stock and photographs, and publish them to the Headless channel.</p>","code":[{"lang":"sh","text":"bunx crombolo commerce stock catalogue.ts \\\\\\n  --client-id your-writing-app-client-id --client-secret your-writing-app-client-secret"}],"see":"<p>You&#39;ll see each product <code>created</code>, the stock set for each of its sizes, then <code>14 products: 14 created, 0 updated, 0 unchanged.</code> Run it again and it changes nothing.</p>"},{"id":"start-it","title":"Start it","text":"<p>Start the site, now selling from your store.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, and a new password under <code>Sign in with</code>.</p>"},{"id":"where-next","title":"Where next","text":"<p>Open <a href=\\"http://localhost:8080/shop\\">http://localhost:8080/shop</a>: the same bottlings, with your store&#39;s prices and stock. Each bottling&#39;s page finds its product in your store by its handle, so no page needs changing. Add one to the cart and check out: the checkout is your store&#39;s own. A development store asks for its password first, under Online Store, Preferences, and takes test payments only: turn on &quot;(for testing) Bogus Gateway&quot; under Settings, Payments, and pay with card number 1.</p>\\n<p>To show a price or stock change at once, the store must be able to reach the site: once it has a public address, <code>bunx crombolo commerce connect --url</code> with that address subscribes it to the store&#39;s changes.</p>","code":[]}]}]}`,
+<h3 id="y-ahora-que">Y ahora qué</h3>
+<p>Abre <a href="http://localhost:8080/shop">http://localhost:8080/shop</a>: las mismas botellas, con los precios y las existencias de tu tienda. La página de cada botella encuentra su producto en tu tienda por su identificador, así que no hay que cambiar ninguna página. Añade una al carrito y finaliza la compra: el pago es el de tu propia tienda. Una tienda de desarrollo pide antes su contraseña, en Online Store, Preferences, y solo acepta pagos de prueba: activa &quot;(for testing) Bogus Gateway&quot; en Settings, Payments, y paga con el número de tarjeta 1.</p>
+<p>Para mostrar al momento un cambio de precio o de existencias, la tienda debe poder llegar al sitio: cuando tenga una dirección pública, <code>bunx crombolo commerce connect --url</code> con esa dirección lo suscribe a los cambios de la tienda.</p>`,
+      walkthrough: `{"intro":"<p>La tienda de Harbourstone vende desde <code>catalogue.ts</code>, un catálogo de muestra. Crearás una tienda de Shopify, la llenarás desde ese mismo archivo y dirigirás el sitio a ella. Necesitas una cuenta de Shopify: basta con una tienda de desarrollo gratuita, del Dev Dashboard de Shopify.</p>","stages":[{"id":"prepara-la-tienda","title":"Prepara la tienda","steps":[{"id":"deten-el-sitio","title":"Detén el sitio","text":"<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes comandos puedan cambiarlo.</p>","code":[],"see":"<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>"},{"id":"mira-que-vende","title":"Mira qué vende","text":"<p>La tienda vende lo que nombra <code>catalogue.ts</code>. Compáralo con la tienda de muestra, sin cambiar nada.</p>","code":[{"lang":"sh","text":"bunx crombolo commerce stock catalogue.ts --dry-run"}],"see":"<p>Verás <code>Sample, held in memory</code>, porque todavía no hay ninguna tienda preparada, después cada producto <code>unchanged</code>, <code>14 products: 0 created, 0 updated, 14 unchanged.</code> y <code>Nothing was changed (--dry-run).</code></p>"},{"id":"crea-una-tienda","title":"Crea una tienda","text":"<p>En el Dev Dashboard de Shopify, crea una tienda de desarrollo cuya moneda sea el dólar australiano, la del catálogo.</p>","code":[],"see":"<p>Verás la tienda nueva en el Dev Dashboard. Su nombre es la parte de su dirección que va antes de <code>.myshopify.com</code>.</p>"},{"id":"anade-el-canal-headless","title":"Añade el canal Headless","text":"<p>Desde la App Store de Shopify, añade a la tienda el canal Headless y crea en él un storefront. El sitio lee los productos a través de él, así que hazlo antes de llenar la tienda.</p>","code":[],"see":"<p>Verás los tokens del storefront. Guarda su token privado: el sitio lee la tienda con él.</p>"},{"id":"crea-una-aplicacion-que-lea","title":"Crea una aplicación que lea","text":"<p>En el Dev Dashboard, crea una aplicación con los permisos <code>read_products</code>, <code>read_inventory</code> y <code>read_publications</code>, e instálala en la tienda. El sitio lee la tienda con ella.</p>","code":[],"see":"<p>Verás el client ID y el client secret de la aplicación. Guarda los dos.</p>"},{"id":"crea-una-aplicacion-que-escriba","title":"Crea una aplicación que escriba","text":"<p>Crea una segunda aplicación, con los permisos <code>write_products</code>, <code>write_inventory</code> y <code>write_publications</code>, e instálala también en la tienda. Solo la usas tú, para llenar la tienda: el sitio nunca la necesita.</p>","code":[],"see":"<p>Verás su client ID y su client secret. Guarda los dos, separados de los de la primera aplicación.</p>"}]},{"id":"conecta-el-sitio","title":"Conecta el sitio","steps":[{"id":"indica-al-sitio-cual-es-la-tienda","title":"Indica al sitio cuál es la tienda","text":"<p>Escribe en el <code>.env</code> del sitio el nombre de la tienda, el token privado del storefront y el client ID y el client secret de la aplicación que lee.</p>","code":[{"lang":"sh","text":"bunx crombolo commerce set --store your-store \\\\\\n  --storefront-token your-storefront-private-token \\\\\\n  --client-id your-reading-app-client-id --client-secret your-reading-app-client-secret"}],"see":"<p>Verás <code>Set SHOPIFY_STORE, SHOPIFY_STOREFRONT_TOKEN, SHOPIFY_CLIENT_ID and SHOPIFY_CLIENT_SECRET in .env.</code> Las demás líneas de <code>.env</code> se conservan. No guardes <code>.env</code> en git: contiene los secretos del sitio.</p>","note":"<p><strong>¿Prefieres que los secretos no queden en el historial de tu terminal?</strong> Omite <code>--storefront-token</code> y <code>--client-secret</code>, añade <code>--stdin</code> y escribe el token y el secreto en dos líneas.</p>"},{"id":"mira-desde-donde-vende","title":"Mira desde dónde vende","text":"<p>Pide a la tienda sus productos, con los ajustes del sitio.</p>","code":[{"lang":"sh","text":"bunx crombolo commerce show"}],"see":"<p>Verás <code>Shopify your-store.myshopify.com</code>, que responde, sin productos hasta que la llenes: el sitio vende ya desde tu tienda. Si no responde, dice por qué: comprueba los cuatro ajustes.</p>"},{"id":"comprueba-que-anadira","title":"Comprueba qué añadirá","text":"<p>Pregunta a la tienda qué cambiaría al llenarla, con la aplicación que escribe, sin cambiar nada.</p>","code":[{"lang":"sh","text":"bunx crombolo commerce stock catalogue.ts --dry-run \\\\\\n  --client-id your-writing-app-client-id --client-secret your-writing-app-client-secret"}],"see":"<p>Verás <code>Shopify your-store.myshopify.com:</code>, cada producto <code>created</code>, y después <code>14 products: 14 created, 0 updated, 0 unchanged.</code> y <code>Nothing was changed (--dry-run).</code></p>","note":"<p><strong>¿Prefieres que el secreto no quede en el historial de tu terminal?</strong> Define antes <code>SHOPIFY_WRITE_CLIENT_ID</code> y <code>SHOPIFY_WRITE_CLIENT_SECRET</code> en la terminal y omite las dos opciones.</p>"},{"id":"llena-la-tienda","title":"Llena la tienda","text":"<p>Añade a la tienda las colecciones y los productos, con sus precios, existencias y fotografías, y publícalos en el canal Headless.</p>","code":[{"lang":"sh","text":"bunx crombolo commerce stock catalogue.ts \\\\\\n  --client-id your-writing-app-client-id --client-secret your-writing-app-client-secret"}],"see":"<p>Verás cada producto <code>created</code>, las existencias de cada uno de sus tamaños, y después <code>14 products: 14 created, 0 updated, 0 unchanged.</code> Si lo ejecutas otra vez, no cambia nada.</p>"},{"id":"arrancalo","title":"Arráncalo","text":"<p>Arranca el sitio, que ahora vende desde tu tienda.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>Verás <code>Crombolo is running</code> y una contraseña nueva en <code>Sign in with</code>.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p>Abre <a href=\\"http://localhost:8080/shop\\">http://localhost:8080/shop</a>: las mismas botellas, con los precios y las existencias de tu tienda. La página de cada botella encuentra su producto en tu tienda por su identificador, así que no hay que cambiar ninguna página. Añade una al carrito y finaliza la compra: el pago es el de tu propia tienda. Una tienda de desarrollo pide antes su contraseña, en Online Store, Preferences, y solo acepta pagos de prueba: activa &quot;(for testing) Bogus Gateway&quot; en Settings, Payments, y paga con el número de tarjeta 1.</p>\\n<p>Para mostrar al momento un cambio de precio o de existencias, la tienda debe poder llegar al sitio: cuando tenga una dirección pública, <code>bunx crombolo commerce connect --url</code> con esa dirección lo suscribe a los cambios de la tienda.</p>","code":[]}]}]}`,
     },
   },
 })

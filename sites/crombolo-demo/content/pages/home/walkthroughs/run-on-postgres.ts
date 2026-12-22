@@ -4,10 +4,11 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Run on Postgres', 'es-ES': 'Pasar a Postgres' },
-  order: 12,
+  order: 21,
   values: {
     umbracoUrlName: 'run-on-postgres',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/run-on-postgres.md`,
+    way: ['command-line'],
     start: '/home/walkthroughs/your-first-site',
     'en-US': {
       title: 'Run on Postgres',
@@ -49,41 +50,41 @@ export default page(walkthroughPage, {
     },
     'es-ES': {
       title: 'Pasar a Postgres',
-      intro: `Move the site from SQLite onto a Postgres database, in its own folder, its pages and people and all.`,
-      body: html`<p>You will start a Postgres database and move the site onto it where it is: the same folder, and the same git repository.</p>
-<h2 id="move-it">Move it</h2>
-<h3 id="stop-the-site">Stop the site</h3>
-<p>Press Ctrl+C in the terminal running the site, so nothing changes it while it moves.</p>
+      intro: `Pasa el sitio de SQLite a una base de datos Postgres, en su propia carpeta, con sus páginas, sus personas y todo lo demás.`,
+      body: html`<p>Arrancarás una base de datos Postgres y pasarás a ella el sitio sin moverlo de donde está: la misma carpeta y el mismo repositorio de git.</p>
+<h2 id="pasalo">Pásalo</h2>
+<h3 id="deten-el-sitio">Detén el sitio</h3>
+<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que nada lo cambie mientras se traslada.</p>
 <blockquote>
-<p>You&#39;ll see the site stop, and the prompt return.</p>
+<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>
 </blockquote>
-<h3 id="start-a-postgres-database">Start a Postgres database</h3>
-<p>Start Postgres in Docker, or use your own server with an empty database made for the site.</p>
+<h3 id="arranca-una-base-de-datos-postgres">Arranca una base de datos Postgres</h3>
+<p>Arranca Postgres en Docker, o usa tu propio servidor con una base de datos vacía creada para el sitio.</p>
 <pre><code class="language-sh">docker run -d --name riverside-db -p 5432:5432 \\
   -e POSTGRES_USER=crombolo -e POSTGRES_PASSWORD=crombolo \\
   -e POSTGRES_DB=riverside-bakery postgres:18-alpine
 </code></pre>
 <blockquote>
-<p>You&#39;ll see a long id, as Docker starts the database in the background.</p>
+<p>Verás un identificador largo mientras Docker arranca la base de datos en segundo plano.</p>
 </blockquote>
-<h3 id="move-the-site-onto-it">Move the site onto it</h3>
-<p>Copy everything onto the new database: pages, media, history, users and members. <code>--yes</code> goes ahead without asking; <code>--dry-run</code> instead says what it would copy.</p>
+<h3 id="pasa-el-sitio-a-ella">Pasa el sitio a ella</h3>
+<p>Copia todo a la nueva base de datos: páginas, medios, historial, usuarios y miembros. <code>--yes</code> sigue adelante sin preguntar; <code>--dry-run</code>, en cambio, dice lo que copiaría.</p>
 <pre><code class="language-sh">bunx crombolo database move --to postgres \\
   --url postgres://crombolo:crombolo@localhost:5432/riverside-bakery --yes
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>every count matches</code>, then <code>Set CROMBOLO_DB and CROMBOLO_POSTGRES_URL in .env.</code> The SQLite file stays, renamed <code>crombolo.sqlite.moved</code>, until you remove it.</p>
+<p>Verás <code>every count matches</code> y después <code>Set CROMBOLO_DB and CROMBOLO_POSTGRES_URL in .env.</code> El archivo de SQLite se queda, con el nombre <code>crombolo.sqlite.moved</code>, hasta que lo borres.</p>
 </blockquote>
-<h3 id="start-it">Start it</h3>
-<p>Start the site, now on Postgres.</p>
+<h3 id="arrancalo">Arráncalo</h3>
+<p>Arranca el sitio, ya en Postgres.</p>
 <pre><code class="language-sh">bun start
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>Crombolo is running</code>, with <code>database postgres</code> below the addresses, and a new password under <code>Sign in with</code>. The home page is just as it was, and everyone who could sign in still can.</p>
+<p>Verás <code>Crombolo is running</code>, con <code>database postgres</code> debajo de las direcciones, y una contraseña nueva en <code>Sign in with</code>. La página de inicio está como estaba, y quien podía iniciar sesión sigue pudiendo.</p>
 </blockquote>
-<h3 id="where-next">Where next</h3>
-<p>To go back to SQLite, rename <code>crombolo.sqlite.moved</code> to <code>crombolo.sqlite</code> and take the two lines out of <code>.env</code>. <a href="/es/documentacion/guias/configuration">Configuration</a> covers the database settings, and <a href="/es/documentacion/guias/operations">Operations</a> how backups work on Postgres.</p>`,
-      walkthrough: `{"intro":"<p>You will start a Postgres database and move the site onto it where it is: the same folder, and the same git repository.</p>","stages":[{"id":"move-it","title":"Move it","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so nothing changes it while it moves.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"start-a-postgres-database","title":"Start a Postgres database","text":"<p>Start Postgres in Docker, or use your own server with an empty database made for the site.</p>","code":[{"lang":"sh","text":"docker run -d --name riverside-db -p 5432:5432 \\\\\\n  -e POSTGRES_USER=crombolo -e POSTGRES_PASSWORD=crombolo \\\\\\n  -e POSTGRES_DB=riverside-bakery postgres:18-alpine"}],"see":"<p>You&#39;ll see a long id, as Docker starts the database in the background.</p>"},{"id":"move-the-site-onto-it","title":"Move the site onto it","text":"<p>Copy everything onto the new database: pages, media, history, users and members. <code>--yes</code> goes ahead without asking; <code>--dry-run</code> instead says what it would copy.</p>","code":[{"lang":"sh","text":"bunx crombolo database move --to postgres \\\\\\n  --url postgres://crombolo:crombolo@localhost:5432/riverside-bakery --yes"}],"see":"<p>You&#39;ll see <code>every count matches</code>, then <code>Set CROMBOLO_DB and CROMBOLO_POSTGRES_URL in .env.</code> The SQLite file stays, renamed <code>crombolo.sqlite.moved</code>, until you remove it.</p>"},{"id":"start-it","title":"Start it","text":"<p>Start the site, now on Postgres.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, with <code>database postgres</code> below the addresses, and a new password under <code>Sign in with</code>. The home page is just as it was, and everyone who could sign in still can.</p>"},{"id":"where-next","title":"Where next","text":"<p>To go back to SQLite, rename <code>crombolo.sqlite.moved</code> to <code>crombolo.sqlite</code> and take the two lines out of <code>.env</code>. <a href=\\"/es/documentacion/guias/configuration\\">Configuration</a> covers the database settings, and <a href=\\"/es/documentacion/guias/operations\\">Operations</a> how backups work on Postgres.</p>","code":[]}]}]}`,
+<h3 id="y-ahora-que">Y ahora qué</h3>
+<p>Para volver a SQLite, cambia el nombre de <code>crombolo.sqlite.moved</code> a <code>crombolo.sqlite</code> y quita las dos líneas de <code>.env</code>. <a href="/es/documentacion/guias/configuration">Configuración</a> explica los ajustes de la base de datos, y <a href="/es/documentacion/guias/operations">Operaciones</a> cómo funcionan las copias de seguridad en Postgres.</p>`,
+      walkthrough: `{"intro":"<p>Arrancarás una base de datos Postgres y pasarás a ella el sitio sin moverlo de donde está: la misma carpeta y el mismo repositorio de git.</p>","stages":[{"id":"pasalo","title":"Pásalo","steps":[{"id":"deten-el-sitio","title":"Detén el sitio","text":"<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que nada lo cambie mientras se traslada.</p>","code":[],"see":"<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>"},{"id":"arranca-una-base-de-datos-postgres","title":"Arranca una base de datos Postgres","text":"<p>Arranca Postgres en Docker, o usa tu propio servidor con una base de datos vacía creada para el sitio.</p>","code":[{"lang":"sh","text":"docker run -d --name riverside-db -p 5432:5432 \\\\\\n  -e POSTGRES_USER=crombolo -e POSTGRES_PASSWORD=crombolo \\\\\\n  -e POSTGRES_DB=riverside-bakery postgres:18-alpine"}],"see":"<p>Verás un identificador largo mientras Docker arranca la base de datos en segundo plano.</p>"},{"id":"pasa-el-sitio-a-ella","title":"Pasa el sitio a ella","text":"<p>Copia todo a la nueva base de datos: páginas, medios, historial, usuarios y miembros. <code>--yes</code> sigue adelante sin preguntar; <code>--dry-run</code>, en cambio, dice lo que copiaría.</p>","code":[{"lang":"sh","text":"bunx crombolo database move --to postgres \\\\\\n  --url postgres://crombolo:crombolo@localhost:5432/riverside-bakery --yes"}],"see":"<p>Verás <code>every count matches</code> y después <code>Set CROMBOLO_DB and CROMBOLO_POSTGRES_URL in .env.</code> El archivo de SQLite se queda, con el nombre <code>crombolo.sqlite.moved</code>, hasta que lo borres.</p>"},{"id":"arrancalo","title":"Arráncalo","text":"<p>Arranca el sitio, ya en Postgres.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>Verás <code>Crombolo is running</code>, con <code>database postgres</code> debajo de las direcciones, y una contraseña nueva en <code>Sign in with</code>. La página de inicio está como estaba, y quien podía iniciar sesión sigue pudiendo.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p>Para volver a SQLite, cambia el nombre de <code>crombolo.sqlite.moved</code> a <code>crombolo.sqlite</code> y quita las dos líneas de <code>.env</code>. <a href=\\"/es/documentacion/guias/configuration\\">Configuración</a> explica los ajustes de la base de datos, y <a href=\\"/es/documentacion/guias/operations\\">Operaciones</a> cómo funcionan las copias de seguridad en Postgres.</p>","code":[]}]}]}`,
     },
   },
 })

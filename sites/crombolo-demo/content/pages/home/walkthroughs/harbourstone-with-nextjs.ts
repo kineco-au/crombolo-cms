@@ -4,10 +4,11 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Harbourstone with Next.js', 'es-ES': 'Harbourstone con Next.js' },
-  order: 16,
+  order: 25,
   values: {
     umbracoUrlName: 'harbourstone-with-nextjs',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/harbourstone-with-nextjs.md`,
+    way: ['command-line'],
     features: ['/home/features/next-js-front-ends'],
     'en-US': {
       title: 'Harbourstone with Next.js',
@@ -103,95 +104,95 @@ bunx @crombolo/cli@latest init --name &quot;Harbourstone&quot; --template demo/h
     },
     'es-ES': {
       title: 'Harbourstone con Next.js',
-      intro: `Harbourstone with a Next.js front end in web/, the front end and the back office both running.`,
-      body: html`<p>In a few minutes you will have Harbourstone, the sample site for a coastal distillery, with its pages drawn by a Next.js app in <code>web/</code>. Crombolo keeps the content and the back office; the Next.js app reads the pages from it and shows them to visitors, with drafts in Draft Mode and its cache cleared when a page is published. Every step is a command you can copy and paste. The site keeps its content in SQLite, which needs nothing installed beyond <a href="https://bun.sh">Bun</a>, or in Postgres if you&#39;d rather: pick one at the start.</p>
-<h2 id="before-you-start">Before you start</h2>
-<h3 id="check-your-system">Check your system</h3>
-<p>Crombolo runs on macOS and Linux, and on Windows through WSL 2, so on Windows open a WSL terminal and run every step there.</p>
+      intro: `Harbourstone con un front end de Next.js en web/, con el front end y el panel en marcha.`,
+      body: html`<p>En unos minutos tendrás Harbourstone, el sitio de ejemplo de una destilería costera, con sus páginas dibujadas por una aplicación de Next.js en <code>web/</code>. Crombolo guarda el contenido y el panel; la aplicación de Next.js lee de él las páginas y las muestra a los visitantes, con los borradores en Draft Mode y su caché vaciada cuando se publica una página. Cada paso es un comando que puedes copiar y pegar. El sitio guarda su contenido en SQLite, que no necesita instalar nada aparte de <a href="https://bun.sh">Bun</a>, o en Postgres si lo prefieres: elige uno al principio.</p>
+<h2 id="antes-de-empezar">Antes de empezar</h2>
+<h3 id="comprueba-tu-sistema">Comprueba tu sistema</h3>
+<p>Crombolo funciona en macOS y Linux, y en Windows a través de WSL 2, así que en Windows abre una terminal de WSL y ejecuta en ella todos los pasos.</p>
 <pre><code class="language-sh">uname -s
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>Darwin</code> on a Mac, or <code>Linux</code> on Linux and in WSL.</p>
+<p>Verás <code>Darwin</code> en un Mac, o <code>Linux</code> en Linux y en WSL.</p>
 </blockquote>
 <blockquote>
-<p><strong>On Windows without WSL?</strong> Run <code>wsl --install</code> in PowerShell as an administrator, restart, then open the Ubuntu terminal it adds.</p>
+<p><strong>¿Estás en Windows sin WSL?</strong> Ejecuta <code>wsl --install</code> en PowerShell como administrador, reinicia y abre la terminal de Ubuntu que añade.</p>
 </blockquote>
-<h3 id="check-bun">Check Bun</h3>
-<p>Check that Bun 1.3 or later is installed, as it runs the site, its command line and the Next.js app.</p>
+<h3 id="comprueba-bun">Comprueba Bun</h3>
+<p>Comprueba que Bun 1.3 o posterior está instalado, ya que ejecuta el sitio, su línea de comandos y la aplicación de Next.js.</p>
 <pre><code class="language-sh">bun --version
 </code></pre>
 <blockquote>
-<p>You&#39;ll see a version such as <code>1.3.4</code>.</p>
+<p>Verás una versión como <code>1.3.4</code>.</p>
 </blockquote>
 <blockquote>
-<p><strong>Not found, or older than 1.3?</strong> Install it with <code>curl -fsSL https://bun.sh/install | bash</code>, or update it with <code>bun upgrade</code>, then open a new terminal.</p>
+<p><strong>¿No está, o es anterior a la 1.3?</strong> Instálalo con <code>curl -fsSL https://bun.sh/install | bash</code>, o actualízalo con <code>bun upgrade</code>, y abre una terminal nueva.</p>
 </blockquote>
-<h3 id="check-docker-postgres">Check Docker [Postgres]</h3>
-<p>Check that Docker is running, to start the database in, unless you have a Postgres server of your own.</p>
+<h3 id="comprueba-docker-postgres">Comprueba Docker [Postgres]</h3>
+<p>Comprueba que Docker está en marcha, para arrancar en él la base de datos, a menos que tengas tu propio servidor de Postgres.</p>
 <pre><code class="language-sh">docker info --format &#39;{{.ServerVersion}}&#39;
 </code></pre>
 <blockquote>
-<p>You&#39;ll see Docker&#39;s version. An error saying it can&#39;t connect means Docker isn&#39;t running: start Docker Desktop, or the Docker service, and try again.</p>
+<p>Verás la versión de Docker. Un error que dice que no puede conectar significa que Docker no está en marcha: arranca Docker Desktop, o el servicio de Docker, y vuelve a intentarlo.</p>
 </blockquote>
-<h2 id="up-and-running">Up and running</h2>
-<h3 id="start-a-postgres-database-postgres">Start a Postgres database [Postgres]</h3>
-<p>Start Postgres in Docker, or use your own server with a database made for the site.</p>
+<h2 id="en-marcha">En marcha</h2>
+<h3 id="arranca-una-base-de-datos-postgres-postgres">Arranca una base de datos Postgres [Postgres]</h3>
+<p>Arranca Postgres en Docker, o usa tu propio servidor con una base de datos creada para el sitio.</p>
 <pre><code class="language-sh">docker run -d --name harbourstone-db -p 5432:5432 \\
   -e POSTGRES_USER=crombolo -e POSTGRES_PASSWORD=crombolo \\
   -e POSTGRES_DB=harbourstone postgres:18-alpine
 </code></pre>
 <blockquote>
-<p>You&#39;ll see a long id, as Docker starts the database in the background.</p>
+<p>Verás un identificador largo mientras Docker arranca la base de datos en segundo plano.</p>
 </blockquote>
-<h3 id="make-the-site-sqlite">Make the site [SQLite]</h3>
-<p>Create a folder and set up Harbourstone in it with its Next.js app, its content kept in a file beside it.</p>
+<h3 id="crea-el-sitio-sqlite">Crea el sitio [SQLite]</h3>
+<p>Crea una carpeta y prepara en ella Harbourstone con su aplicación de Next.js, con su contenido en un archivo a su lado.</p>
 <pre><code class="language-sh">mkdir harbourstone &amp;&amp; cd harbourstone
 bunx @crombolo/cli@latest init --name &quot;Harbourstone&quot; --template demo/harbourstone-next
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>A site called &quot;Harbourstone&quot;, on SQLite, from the template &quot;demo/harbourstone-next&quot;, with a Next.js front end in web/.</code>, then the commands to run next.</p>
+<p>Verás <code>A site called &quot;Harbourstone&quot;, on SQLite, from the template &quot;demo/harbourstone-next&quot;, with a Next.js front end in web/.</code> y después los comandos que debes ejecutar a continuación.</p>
 </blockquote>
-<h3 id="make-the-site-postgres">Make the site [Postgres]</h3>
-<p>Create a folder and set up Harbourstone in it with its Next.js app, its content kept in Postgres.</p>
+<h3 id="crea-el-sitio-postgres">Crea el sitio [Postgres]</h3>
+<p>Crea una carpeta y prepara en ella Harbourstone con su aplicación de Next.js, con su contenido en Postgres.</p>
 <pre><code class="language-sh">mkdir harbourstone &amp;&amp; cd harbourstone
 bunx @crombolo/cli@latest init --name &quot;Harbourstone&quot; --template demo/harbourstone-next --postgres
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>A site called &quot;Harbourstone&quot;, on Postgres, from the template &quot;demo/harbourstone-next&quot;, with a Next.js front end in web/.</code>, then the commands to run next. The database&#39;s address is in <code>.env</code>; change <code>CROMBOLO_POSTGRES_URL</code> there if yours is somewhere else.</p>
+<p>Verás <code>A site called &quot;Harbourstone&quot;, on Postgres, from the template &quot;demo/harbourstone-next&quot;, with a Next.js front end in web/.</code> y después los comandos que debes ejecutar a continuación. La dirección de la base de datos está en <code>.env</code>; cambia allí <code>CROMBOLO_POSTGRES_URL</code> si la tuya está en otro lugar.</p>
 </blockquote>
-<h3 id="install-it">Install it</h3>
-<p>Install the packages of the site and of its Next.js app, in <code>web/</code>.</p>
+<h3 id="instalalo">Instálalo</h3>
+<p>Instala los paquetes del sitio y de su aplicación de Next.js, en <code>web/</code>.</p>
 <pre><code class="language-sh">bun install
 </code></pre>
 <blockquote>
-<p>You&#39;ll see Bun install the packages. From here on, <code>bunx crombolo</code> runs your site&#39;s own command line.</p>
+<p>Verás que Bun instala los paquetes. A partir de aquí, <code>bunx crombolo</code> ejecuta la línea de comandos de tu propio sitio.</p>
 </blockquote>
-<h3 id="install-its-extension">Install its extension</h3>
-<p>Install the extension the site runs for its redirects, which keeps its packages in a folder of its own.</p>
+<h3 id="instala-su-extension">Instala su extensión</h3>
+<p>Instala la extensión que el sitio usa para sus redirecciones, que guarda sus paquetes en una carpeta propia.</p>
 <pre><code class="language-sh">bunx crombolo install
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>with @crombolo/simple-redirects; it builds.</code></p>
+<p>Verás <code>with @crombolo/simple-redirects; it builds.</code></p>
 </blockquote>
-<h3 id="start-both">Start both</h3>
-<p>Start the site and the Next.js app together. The first start adds the template&#39;s pages and pictures, and publishes them.</p>
+<h3 id="arranca-los-dos">Arranca los dos</h3>
+<p>Arranca juntos el sitio y la aplicación de Next.js. El primer arranque añade las páginas y las imágenes de la plantilla y las publica.</p>
 <pre><code class="language-sh">bun run dev
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>Crombolo is running</code>, with a username and password under <code>Sign in with</code>, then Next.js&#39;s <code>Ready in</code> for the app, on <code>http://localhost:3000</code>. Ctrl+C stops both.</p>
+<p>Verás <code>Crombolo is running</code>, con un usuario y una contraseña en <code>Sign in with</code>, y después el <code>Ready in</code> de Next.js para la aplicación, en <code>http://localhost:3000</code>. Ctrl+C detiene los dos.</p>
 </blockquote>
 <blockquote>
-<p><strong>Make a note of the username and password now.</strong> The password is made up fresh each time the site starts, and it isn&#39;t shown anywhere else.</p>
+<p><strong>Anota ahora el usuario y la contraseña.</strong> La contraseña se genera de nuevo cada vez que arranca el sitio y no se muestra en ningún otro lugar.</p>
 </blockquote>
-<h3 id="welcome-to-harbourstone">Welcome to Harbourstone</h3>
-<p>Harbourstone is up and running, its pages drawn by Next.js.</p>
+<h3 id="te-damos-la-bienvenida-a-harbourstone">Te damos la bienvenida a Harbourstone</h3>
+<p>Harbourstone está en marcha, con sus páginas dibujadas por Next.js.</p>
 <ul>
-<li><strong>Your site:</strong> <a href="http://localhost:3000/">http://localhost:3000/</a> is the Next.js app in <code>web/</code>, showing the distillery&#39;s pages, its shop and a comparison of the bottlings.</li>
-<li><strong>The back office:</strong> <a href="http://localhost:8080/crombolo">http://localhost:8080/crombolo</a> is where you write and publish content. Publish a change and the app shows it; Preview opens a draft in the app&#39;s Draft Mode.</li>
-<li><strong>Signing in:</strong> open the back office and enter the username and password you noted. If you lost them, stop with Ctrl+C and run <code>bun run dev</code> again for a new password.</li>
-<li><strong>Next:</strong> the app&#39;s pages are in <code>web/app</code>, and the views it draws them with in <code>web/components</code>. <a href="/es/documentacion/plantillas">Templates</a> lists the other ways to start a site.</li>
+<li><strong>Tu sitio:</strong> <a href="http://localhost:3000/">http://localhost:3000/</a> es la aplicación de Next.js de <code>web/</code>, que muestra las páginas de la destilería, su tienda y una comparación de las botellas.</li>
+<li><strong>El panel:</strong> <a href="http://localhost:8080/crombolo">http://localhost:8080/crombolo</a> es donde escribes y publicas contenido. Publica un cambio y la aplicación lo muestra; Preview abre un borrador en el Draft Mode de la aplicación.</li>
+<li><strong>Iniciar sesión:</strong> abre el panel e introduce el usuario y la contraseña que anotaste. Si los has perdido, detenlo con Ctrl+C y ejecuta <code>bun run dev</code> de nuevo para obtener una contraseña nueva.</li>
+<li><strong>A continuación:</strong> las páginas de la aplicación están en <code>web/app</code>, y las vistas con las que las dibuja en <code>web/components</code>. <a href="/es/documentacion/plantillas">Plantillas</a> muestra las demás formas de empezar un sitio.</li>
 </ul>`,
-      walkthrough: `{"intro":"<p>In a few minutes you will have Harbourstone, the sample site for a coastal distillery, with its pages drawn by a Next.js app in <code>web/</code>. Crombolo keeps the content and the back office; the Next.js app reads the pages from it and shows them to visitors, with drafts in Draft Mode and its cache cleared when a page is published. Every step is a command you can copy and paste. The site keeps its content in SQLite, which needs nothing installed beyond <a href=\\"https://bun.sh\\">Bun</a>, or in Postgres if you&#39;d rather: pick one at the start.</p>","choice":{"name":"Database","options":["SQLite","Postgres"]},"stages":[{"id":"before-you-start","title":"Before you start","steps":[{"id":"check-your-system","title":"Check your system","text":"<p>Crombolo runs on macOS and Linux, and on Windows through WSL 2, so on Windows open a WSL terminal and run every step there.</p>","code":[{"lang":"sh","text":"uname -s"}],"see":"<p>You&#39;ll see <code>Darwin</code> on a Mac, or <code>Linux</code> on Linux and in WSL.</p>","note":"<p><strong>On Windows without WSL?</strong> Run <code>wsl --install</code> in PowerShell as an administrator, restart, then open the Ubuntu terminal it adds.</p>"},{"id":"check-bun","title":"Check Bun","text":"<p>Check that Bun 1.3 or later is installed, as it runs the site, its command line and the Next.js app.</p>","code":[{"lang":"sh","text":"bun --version"}],"see":"<p>You&#39;ll see a version such as <code>1.3.4</code>.</p>","note":"<p><strong>Not found, or older than 1.3?</strong> Install it with <code>curl -fsSL https://bun.sh/install | bash</code>, or update it with <code>bun upgrade</code>, then open a new terminal.</p>"},{"id":"check-docker-postgres","title":"Check Docker","only":"Postgres","text":"<p>Check that Docker is running, to start the database in, unless you have a Postgres server of your own.</p>","code":[{"lang":"sh","text":"docker info --format '{{.ServerVersion}}'"}],"see":"<p>You&#39;ll see Docker&#39;s version. An error saying it can&#39;t connect means Docker isn&#39;t running: start Docker Desktop, or the Docker service, and try again.</p>"}]},{"id":"up-and-running","title":"Up and running","steps":[{"id":"start-a-postgres-database-postgres","title":"Start a Postgres database","only":"Postgres","text":"<p>Start Postgres in Docker, or use your own server with a database made for the site.</p>","code":[{"lang":"sh","text":"docker run -d --name harbourstone-db -p 5432:5432 \\\\\\n  -e POSTGRES_USER=crombolo -e POSTGRES_PASSWORD=crombolo \\\\\\n  -e POSTGRES_DB=harbourstone postgres:18-alpine"}],"see":"<p>You&#39;ll see a long id, as Docker starts the database in the background.</p>"},{"id":"make-the-site-sqlite","title":"Make the site","only":"SQLite","text":"<p>Create a folder and set up Harbourstone in it with its Next.js app, its content kept in a file beside it.</p>","code":[{"lang":"sh","text":"mkdir harbourstone && cd harbourstone\\nbunx @crombolo/cli@latest init --name \\"Harbourstone\\" --template demo/harbourstone-next"}],"see":"<p>You&#39;ll see <code>A site called &quot;Harbourstone&quot;, on SQLite, from the template &quot;demo/harbourstone-next&quot;, with a Next.js front end in web/.</code>, then the commands to run next.</p>"},{"id":"make-the-site-postgres","title":"Make the site","only":"Postgres","text":"<p>Create a folder and set up Harbourstone in it with its Next.js app, its content kept in Postgres.</p>","code":[{"lang":"sh","text":"mkdir harbourstone && cd harbourstone\\nbunx @crombolo/cli@latest init --name \\"Harbourstone\\" --template demo/harbourstone-next --postgres"}],"see":"<p>You&#39;ll see <code>A site called &quot;Harbourstone&quot;, on Postgres, from the template &quot;demo/harbourstone-next&quot;, with a Next.js front end in web/.</code>, then the commands to run next. The database&#39;s address is in <code>.env</code>; change <code>CROMBOLO_POSTGRES_URL</code> there if yours is somewhere else.</p>"},{"id":"install-it","title":"Install it","text":"<p>Install the packages of the site and of its Next.js app, in <code>web/</code>.</p>","code":[{"lang":"sh","text":"bun install"}],"see":"<p>You&#39;ll see Bun install the packages. From here on, <code>bunx crombolo</code> runs your site&#39;s own command line.</p>"},{"id":"install-its-extension","title":"Install its extension","text":"<p>Install the extension the site runs for its redirects, which keeps its packages in a folder of its own.</p>","code":[{"lang":"sh","text":"bunx crombolo install"}],"see":"<p>You&#39;ll see <code>with @crombolo/simple-redirects; it builds.</code></p>"},{"id":"start-both","title":"Start both","text":"<p>Start the site and the Next.js app together. The first start adds the template&#39;s pages and pictures, and publishes them.</p>","code":[{"lang":"sh","text":"bun run dev"}],"see":"<p>You&#39;ll see <code>Crombolo is running</code>, with a username and password under <code>Sign in with</code>, then Next.js&#39;s <code>Ready in</code> for the app, on <code>http://localhost:3000</code>. Ctrl+C stops both.</p>","note":"<p><strong>Make a note of the username and password now.</strong> The password is made up fresh each time the site starts, and it isn&#39;t shown anywhere else.</p>"},{"id":"welcome-to-harbourstone","title":"Welcome to Harbourstone","text":"<p>Harbourstone is up and running, its pages drawn by Next.js.</p>\\n<ul>\\n<li><strong>Your site:</strong> <a href=\\"http://localhost:3000/\\">http://localhost:3000/</a> is the Next.js app in <code>web/</code>, showing the distillery&#39;s pages, its shop and a comparison of the bottlings.</li>\\n<li><strong>The back office:</strong> <a href=\\"http://localhost:8080/crombolo\\">http://localhost:8080/crombolo</a> is where you write and publish content. Publish a change and the app shows it; Preview opens a draft in the app&#39;s Draft Mode.</li>\\n<li><strong>Signing in:</strong> open the back office and enter the username and password you noted. If you lost them, stop with Ctrl+C and run <code>bun run dev</code> again for a new password.</li>\\n<li><strong>Next:</strong> the app&#39;s pages are in <code>web/app</code>, and the views it draws them with in <code>web/components</code>. <a href=\\"/es/documentacion/plantillas\\">Templates</a> lists the other ways to start a site.</li>\\n</ul>","code":[]}]}]}`,
+      walkthrough: `{"intro":"<p>En unos minutos tendrás Harbourstone, el sitio de ejemplo de una destilería costera, con sus páginas dibujadas por una aplicación de Next.js en <code>web/</code>. Crombolo guarda el contenido y el panel; la aplicación de Next.js lee de él las páginas y las muestra a los visitantes, con los borradores en Draft Mode y su caché vaciada cuando se publica una página. Cada paso es un comando que puedes copiar y pegar. El sitio guarda su contenido en SQLite, que no necesita instalar nada aparte de <a href=\\"https://bun.sh\\">Bun</a>, o en Postgres si lo prefieres: elige uno al principio.</p>","choice":{"name":"Base de datos","options":["SQLite","Postgres"]},"stages":[{"id":"antes-de-empezar","title":"Antes de empezar","steps":[{"id":"comprueba-tu-sistema","title":"Comprueba tu sistema","text":"<p>Crombolo funciona en macOS y Linux, y en Windows a través de WSL 2, así que en Windows abre una terminal de WSL y ejecuta en ella todos los pasos.</p>","code":[{"lang":"sh","text":"uname -s"}],"see":"<p>Verás <code>Darwin</code> en un Mac, o <code>Linux</code> en Linux y en WSL.</p>","note":"<p><strong>¿Estás en Windows sin WSL?</strong> Ejecuta <code>wsl --install</code> en PowerShell como administrador, reinicia y abre la terminal de Ubuntu que añade.</p>"},{"id":"comprueba-bun","title":"Comprueba Bun","text":"<p>Comprueba que Bun 1.3 o posterior está instalado, ya que ejecuta el sitio, su línea de comandos y la aplicación de Next.js.</p>","code":[{"lang":"sh","text":"bun --version"}],"see":"<p>Verás una versión como <code>1.3.4</code>.</p>","note":"<p><strong>¿No está, o es anterior a la 1.3?</strong> Instálalo con <code>curl -fsSL https://bun.sh/install | bash</code>, o actualízalo con <code>bun upgrade</code>, y abre una terminal nueva.</p>"},{"id":"comprueba-docker-postgres","title":"Comprueba Docker","only":"Postgres","text":"<p>Comprueba que Docker está en marcha, para arrancar en él la base de datos, a menos que tengas tu propio servidor de Postgres.</p>","code":[{"lang":"sh","text":"docker info --format '{{.ServerVersion}}'"}],"see":"<p>Verás la versión de Docker. Un error que dice que no puede conectar significa que Docker no está en marcha: arranca Docker Desktop, o el servicio de Docker, y vuelve a intentarlo.</p>"}]},{"id":"en-marcha","title":"En marcha","steps":[{"id":"arranca-una-base-de-datos-postgres-postgres","title":"Arranca una base de datos Postgres","only":"Postgres","text":"<p>Arranca Postgres en Docker, o usa tu propio servidor con una base de datos creada para el sitio.</p>","code":[{"lang":"sh","text":"docker run -d --name harbourstone-db -p 5432:5432 \\\\\\n  -e POSTGRES_USER=crombolo -e POSTGRES_PASSWORD=crombolo \\\\\\n  -e POSTGRES_DB=harbourstone postgres:18-alpine"}],"see":"<p>Verás un identificador largo mientras Docker arranca la base de datos en segundo plano.</p>"},{"id":"crea-el-sitio-sqlite","title":"Crea el sitio","only":"SQLite","text":"<p>Crea una carpeta y prepara en ella Harbourstone con su aplicación de Next.js, con su contenido en un archivo a su lado.</p>","code":[{"lang":"sh","text":"mkdir harbourstone && cd harbourstone\\nbunx @crombolo/cli@latest init --name \\"Harbourstone\\" --template demo/harbourstone-next"}],"see":"<p>Verás <code>A site called &quot;Harbourstone&quot;, on SQLite, from the template &quot;demo/harbourstone-next&quot;, with a Next.js front end in web/.</code> y después los comandos que debes ejecutar a continuación.</p>"},{"id":"crea-el-sitio-postgres","title":"Crea el sitio","only":"Postgres","text":"<p>Crea una carpeta y prepara en ella Harbourstone con su aplicación de Next.js, con su contenido en Postgres.</p>","code":[{"lang":"sh","text":"mkdir harbourstone && cd harbourstone\\nbunx @crombolo/cli@latest init --name \\"Harbourstone\\" --template demo/harbourstone-next --postgres"}],"see":"<p>Verás <code>A site called &quot;Harbourstone&quot;, on Postgres, from the template &quot;demo/harbourstone-next&quot;, with a Next.js front end in web/.</code> y después los comandos que debes ejecutar a continuación. La dirección de la base de datos está en <code>.env</code>; cambia allí <code>CROMBOLO_POSTGRES_URL</code> si la tuya está en otro lugar.</p>"},{"id":"instalalo","title":"Instálalo","text":"<p>Instala los paquetes del sitio y de su aplicación de Next.js, en <code>web/</code>.</p>","code":[{"lang":"sh","text":"bun install"}],"see":"<p>Verás que Bun instala los paquetes. A partir de aquí, <code>bunx crombolo</code> ejecuta la línea de comandos de tu propio sitio.</p>"},{"id":"instala-su-extension","title":"Instala su extensión","text":"<p>Instala la extensión que el sitio usa para sus redirecciones, que guarda sus paquetes en una carpeta propia.</p>","code":[{"lang":"sh","text":"bunx crombolo install"}],"see":"<p>Verás <code>with @crombolo/simple-redirects; it builds.</code></p>"},{"id":"arranca-los-dos","title":"Arranca los dos","text":"<p>Arranca juntos el sitio y la aplicación de Next.js. El primer arranque añade las páginas y las imágenes de la plantilla y las publica.</p>","code":[{"lang":"sh","text":"bun run dev"}],"see":"<p>Verás <code>Crombolo is running</code>, con un usuario y una contraseña en <code>Sign in with</code>, y después el <code>Ready in</code> de Next.js para la aplicación, en <code>http://localhost:3000</code>. Ctrl+C detiene los dos.</p>","note":"<p><strong>Anota ahora el usuario y la contraseña.</strong> La contraseña se genera de nuevo cada vez que arranca el sitio y no se muestra en ningún otro lugar.</p>"},{"id":"te-damos-la-bienvenida-a-harbourstone","title":"Te damos la bienvenida a Harbourstone","text":"<p>Harbourstone está en marcha, con sus páginas dibujadas por Next.js.</p>\\n<ul>\\n<li><strong>Tu sitio:</strong> <a href=\\"http://localhost:3000/\\">http://localhost:3000/</a> es la aplicación de Next.js de <code>web/</code>, que muestra las páginas de la destilería, su tienda y una comparación de las botellas.</li>\\n<li><strong>El panel:</strong> <a href=\\"http://localhost:8080/crombolo\\">http://localhost:8080/crombolo</a> es donde escribes y publicas contenido. Publica un cambio y la aplicación lo muestra; Preview abre un borrador en el Draft Mode de la aplicación.</li>\\n<li><strong>Iniciar sesión:</strong> abre el panel e introduce el usuario y la contraseña que anotaste. Si los has perdido, detenlo con Ctrl+C y ejecuta <code>bun run dev</code> de nuevo para obtener una contraseña nueva.</li>\\n<li><strong>A continuación:</strong> las páginas de la aplicación están en <code>web/app</code>, y las vistas con las que las dibuja en <code>web/components</code>. <a href=\\"/es/documentacion/plantillas\\">Plantillas</a> muestra las demás formas de empezar un sitio.</li>\\n</ul>","code":[]}]}]}`,
     },
   },
 })
