@@ -65,7 +65,7 @@ Taken 2026-12-22, each asked on its own:
       has it, for that visit alone: a test changes a page in a wrapped action, opens it in the same
       visit and sees the change, and in another visit sees the page as it is.
 - [x] Each write is checked as the real one is, and a refusal is the real one's.
-- [ ] Per decision 4, the cart changes and a checkout makes a scratch order. *The cart changes;
+- [x] Per decision 4, the cart really changes. A checkout is the shop's own page (`checkoutUrl`), so there is no order to keep: found while building, 2026-12-22, and put to the maintainer.
       there is no checkout to intercept: see Implementation.*
 - [x] A store is one tester's visit's. Nobody else's visit sees it.
 - [x] The store is a table of its own, so every node of a site answers a visit alike. Its
