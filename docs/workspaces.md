@@ -837,7 +837,9 @@ sees what their testing left and starts again.
   return to it (`chosenTab` and `showTab` in `workspaces-state.js`).
 - **The list** is each record by its name, then its kind and what tells it apart: "Ada
   Lovelace — Member, ada@example.test", "Spring offer — Page, new", "Cottage — Page,
-  changed" (`workspace-records-model.js`). Members and pages are Crombolo's kinds; a record the
+  changed", "3 items, £115.20 — Order" (`workspace-records-model.js`). Members, pages and, on a
+  site with a shop, the orders its checkouts made
+  ([commerce](commerce.md#checking-out-off-the-live-site), story 738) are Crombolo's kinds; a record the
   site's own code kept with `scratch.put` (story 733) is listed by its key under the kind the
   code gave it. A session, a reset link, an e-mail and an upload go with the visit and are not
   listed.
@@ -856,7 +858,7 @@ sees what their testing left and starts again.
   visit of theirs, in any browser, is listed together. A link's holder is nobody: their records
   are on no page, and go as every visit's do. Nobody else's are listed, an administrator's view
   included, and Clear touches only the person's own.
-- **Over HTTP:** `GET /{key}/records` (`?kind=`, a member, a page or a kind it lists) and `DELETE /{key}/records`, for
+- **Over HTTP:** `GET /{key}/records` (`?kind=`, a member, a page, an order where there is a shop, or a kind it lists) and `DELETE /{key}/records`, for
   anyone who may read the workspace, a workspace waiting for approval or a locked site
   included, as they change nothing it holds.
 - **From the command line:** `crombolo workspace records <workspace>`, `--kind <kind>`,

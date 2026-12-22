@@ -623,7 +623,10 @@ stage after step 5.
    by redirect → last chance: the configured 404. A page with `umbracoRedirect` answers 302 to
    the page it picks instead of rendering ([`seo.md`](seo.md))
 3. **Pick the template**: the file of the page type's name under
-   `components/content-types/`
+   `components/content-types/`. Two of a shop's pages have no type of their own and are named by
+   their folder: `productCatalogue/product.tsx`, and `commerceCart/temporaryOrder.tsx` for the
+   order a checkout off the live site makes
+   ([`commerce.md`](commerce.md#the-orders-template))
 4. **No template ⇒ 404**, re-run through the last-chance finders
 5. **Enforce public access** (`public_access` + `public_access_rule`) before rendering
 6. **Render**, the page's own code included: it can read the request, load data
@@ -2062,6 +2065,7 @@ waits for a visitor to find it. `components check` is that failure brought forwa
 bunx crombolo components check             # compile every view; report a template with no file
 bunx crombolo components list              # what is in components/, and which type declares each
 bunx crombolo components new shared/header        # components/shared/header.tsx
+bunx crombolo components new commerceCart/temporaryOrder  # a checkout's page off the live site, with a shop
 bunx crombolo components new --block quote        # quote.tsx beside its definition, for an element type
 bunx crombolo assets list             # the stylesheets and scripts beside them
 bunx crombolo assets new stylesheet print.css
@@ -2519,8 +2523,9 @@ export const register = interceptable(async (form, { site }) => {
   template reading `site().content`. A request with no `crombolo-scratch` cookie is not slowed:
   that is asked first, before anything is read (`scratchRender` in `server.ts`). A workspace's
   own process draws the page from the node it is sent.
-- **Not covered.** The cart really changes, as it is the browser's own, and a checkout is the
-  shop's, not the site's. The site's own tables, written through a named query, are written.
+- **Not covered.** The cart really changes, as it is the browser's own; its checkout makes a
+  temporary order in the store in place of the shop's, wrapped or not
+  ([commerce](commerce.md#checking-out-off-the-live-site)). The site's own tables, written through a named query, are written.
   An operation the action calls that is not `site()`'s is performed, unless it is wrapped with
   `interceptable(does, run)` too. A read that costs, or is counted, is made.
 - **How long it lasts.** An hour after the visit's last request; each request moves it on, at

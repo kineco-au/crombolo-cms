@@ -19,6 +19,20 @@ point at `docs/stories/`.
   that site's words, saying how many changes were brought, rather than ending as a conflict with
   none named. No migration.
 
+- **Off the live site, a checkout makes a temporary order in place of the shop's (738).** On a
+  workspace's site, in its preview and in Main's preview, every checkout address a cart gives
+  (`cart().checkoutUrl`, an island's cart, the Delivery API's `commerce/cart`) is Crombolo's own.
+  Following it makes an order from the cart in the visit's scratch store, empties the cart, and
+  shows it: the items, the subtotal, the discount codes and what they took off, and the total.
+  Nothing is paid and the shop is not told. An item sold out since it was added refuses the
+  checkout, naming it. The page is drawn by a site's
+  `components/content-types/commerceCart/temporaryOrder.tsx`, which `crombolo components new
+  commerceCart/temporaryOrder` writes, or by Crombolo's plain page. The order is on the card, on
+  the *Temporary records* tab under *Orders* and in `crombolo workspace records --kind order`,
+  and goes with the visit. On the live site a checkout is the shop's, as before. A site with no
+  shop is unchanged. No migration. *Upgrade notes:* nothing to do. A test that followed a
+  workspace's or a preview's cart to the shop's checkout now reaches the temporary order.
+
 - **A tester follows a journey of several posts off the live site (733).** On a workspace's site,
   in its preview and in Main's preview, a member a wrapped action registered signs in with the
   site's own form, for that visit alone: `member` is them in pages and actions, members-only

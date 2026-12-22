@@ -7874,7 +7874,7 @@ crombolo workspace records <workspace> [--profile <profile>] [--env <env>] [--in
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
-| `--kind` | string | Only records of this kind: member, page, or one of the site's own code. |
+| `--kind` | string | Only records of this kind: member, page, order on a site with a shop, or one of the site's own code. |
 | `--clear` | boolean | Destroy them, every kind. |
 
 **Output** (bounded, with `-o json`):

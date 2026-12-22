@@ -28212,7 +28212,7 @@
         {
           "name": "--kind",
           "type": "string",
-          "description": "only records of this kind: member, page, or one of the site's own code"
+          "description": "only records of this kind: member, page, order on a site with a shop, or one of the site's own code"
         },
         {
           "name": "--clear",

@@ -273,6 +273,8 @@
       "storingFormFields",
       "type SubmittedValues",
       "type TablesDatabase",
+      "type TemporaryOrder",
+      "type TemporaryOrderLine",
       "type TranslatedText",
       "TRANSLATION_TIMEOUT_MS",
       "type TranslationCall",

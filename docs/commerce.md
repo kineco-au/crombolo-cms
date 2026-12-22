@@ -20,7 +20,8 @@ the cart; [`569`](stories/05_completed/569-shopify-as-the-first-platform.md) Sho
 [`573`](stories/05_completed/573-a-customer-signs-in-with-their-shop-account.md) customer accounts;
 and [`576`](stories/05_completed/576-the-shop-is-documented-and-in-the-demo.md) the cart for a
 front end built apart, and the shop in the Harbourstone demos, the worked example
-([Harbourstone's shop](#harbourstones-shop)). [`578`](stories/05_completed/578-harbourstone-sells-from-a-real-shopify-store.md),
+([Harbourstone's shop](#harbourstones-shop)). Story `738` is
+[the checkout off the live site](#checking-out-off-the-live-site). [`578`](stories/05_completed/578-harbourstone-sells-from-a-real-shopify-store.md),
 in progress, stocks a shop from a catalogue file ([Stocking the shop](#stocking-the-shop))
 and runs the demos against a real Shopify store.
 
@@ -392,8 +393,9 @@ export default defineConfig({
 ## The cart
 
 The cart is the platform's: Crombolo holds only its id, in one cookie, and asks the
-platform for the rest each time, never caching it. The checkout is the platform's too: the
-cart's `checkoutUrl` sends the visitor there.
+platform for the rest each time, never caching it. The checkout is the platform's too: on the
+live site the cart's `checkoutUrl` sends the visitor there, and anywhere else to
+[Crombolo's own](#checking-out-off-the-live-site).
 
 - **The cookie:** `__Host-crombolo-cart`, HttpOnly, Secure, SameSite=Lax, for thirty days.
   Without `secureCookies` (a developer's machine over http) it is `crombolo-cart`, not
@@ -428,6 +430,77 @@ cart's `checkoutUrl` sends the visitor there.
 - **A front end built apart** (Next.js, a single-page app) has the same cart through the
   Delivery API, `commerce/cart` ([`delivery-api.md`](delivery-api.md#the-shops-cart)): the app
   keeps the cart's id in a cookie of its own, and the site keeps nothing (story 576).
+
+## Checking out off the live site
+
+On a workspace's site, in its preview and in Main's preview, checking out makes a **temporary
+order** instead of reaching the shop's checkout, so buying can be tried without paying (story
+738). Nothing is paid, no stock moves, and the shop is not told: it is asked for the cart, and
+nothing else.
+
+- **Every cart given there** has Crombolo's own address as its `checkoutUrl`,
+  `/crombolo/scratch/checkout?cart=<id>` on the address the visitor is on, with the page's culture
+  where it has one: `cart()` on a page and in an action, the cart an action answers an island, and
+  the Delivery API's `commerce/cart`. A template changes nothing for it. The live site's is the
+  shop's, and there is nothing at Crombolo's address there.
+- **Following it** makes the order and goes to it, at `/crombolo/scratch/orders/<id>`. A cart
+  makes one order however often its link is followed, until what it holds changes; a reload shows
+  the same one. A browser reading ahead (`Sec-Purpose: prefetch`), or a script fetching the
+  address, makes none and is answered 503, as is any method but GET (405).
+- **The cart is emptied** as a placed order leaves it: its cookie goes, and the shop's own cart is
+  left to expire. An empty cart, or one the shop has forgotten, goes to the Cart page.
+- **An item sold out since it was added refuses the checkout** (409): the page names it, no order
+  is made, and the cart is kept.
+- **The order is a record of the visit's scratch store**
+  ([rendering](rendering.md#a-whole-action-and-its-scratch-store)), of kind `order`: listed on the
+  card as "Place an order", on the workspace's *Temporary records* tab under *Orders* and by
+  `crombolo workspace records <name> --kind order`. Its page is its visit's alone, a 404 to
+  another visit, another workspace and the live site, and goes with the visit.
+
+### The order's template
+
+The page is drawn by `components/content-types/commerceCart/temporaryOrder.tsx`, beside the Cart's
+template, where the site has one, and as Crombolo's own plain page where it has none, or where it
+fails. `crombolo components new commerceCart/temporaryOrder` writes one to start from, with
+Crombolo's words. Its `model` is the first published Cart page, else the home page, so the site's
+layout works as on any page; its `order` is a `TemporaryOrder`:
+
+```tsx
+import type { PageProps } from '@crombolo/crombolo'
+import { Layout } from '../../shared/layout.tsx'
+
+export default function TemporaryOrder({ model, nav, order }: PageProps) {
+  if (!order) return null
+  return (
+    <Layout model={model} nav={nav}>
+      <h1>Order not placed</h1>
+      {order.soldOut.map((item) => (
+        <p>{item} is sold out. Take it out of your cart to check out.</p>
+      ))}
+      …
+    </Layout>
+  )
+}
+```
+
+| `order` | |
+|---|---|
+| `id` | the end of its address; `null` where the checkout was refused |
+| `soldOut` | the titles of the items sold out, for a refused checkout; empty for an order |
+| `lines` | each `title` (the product's, with its variant's), `quantity`, `price` for the line, and the cart's `product` and `variant` |
+| `quantity`, `subtotal`, `total` | as the cart gives them |
+| `discount` | `codes`, those that applied, and `amount`, what they took off; `null` for no discount |
+| `shopUrl` | the way back: the first Product catalogue, else the home page; the Cart page for a refused checkout |
+
+**What a code took off.** A cart says which codes applied and its two totals, never what each
+code took, so `discount` is every code and the one difference between subtotal and total.
+`amount` is `null` where they are the same, as when Shopify takes a product's discount off its
+line and the subtotal both. Tax and shipping are the shop's checkout's, so they are not in it.
+
+**A front end built apart** keeps the cart's id itself, so the site cannot empty its cart: checked
+out again unchanged, it shows the same order. Its visitor sees the order where their browser is
+let into the workspace's site, or is in the preview, at Crombolo's address; anywhere else the
+address is a 404. The shop's checkout is reached from neither.
 
 ## Privacy
 
