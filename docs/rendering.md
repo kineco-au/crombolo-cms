@@ -2570,7 +2570,8 @@ export default defineConfig({ interceptIn: uatIsReal })
   are absent. Not who posted. The key and the workflows are read only when a rule is asked,
   once for a request.
 - **It answers `true` to intercept.** One that throws, or answers anything but `true` or
-  `false` (a promise included), intercepts, to be safe, and is a warning in
+  `false` (a promise included), intercepts, to be safe, as does one whose workspace cannot be
+  read (a job queued from a workspace since renamed or closed, say); each is a warning in
   `crombolo.intercepted`: `interceptIn given to "Send an email" threw: …; intercepted in the
   workspace "UAT" to be safe, from the action notes.send`.
 - **It is asked everywhere, the live site included.** The default answers no there, so nothing

@@ -2958,9 +2958,9 @@ export async function createServer(
     const workspace = place.workspaceKey
       ? await workspaces.byKey(place.workspaceKey)
       : (await workspaces.all()).find((one) => one.state === 'open' && one.name === place.workspace)
-    if (!workspace) return {}
+    if (!workspace) throw new Error(`there is no open workspace "${place.workspace}"`)
     const coverage = workspacesOn(config)
-      ? await workspacesApi.requests.coverage(workspace).catch(() => undefined)
+      ? await workspacesApi.requests.coverage(workspace)
       : undefined
     const workflows = new Set(coverage?.workflows.map(({ workflow }) => workflow.alias) ?? [])
     return { workspaceKey: workspace.key, workflows: [...workflows] }

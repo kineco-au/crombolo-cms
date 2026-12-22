@@ -136,7 +136,7 @@ export const LIVE_RULE_PLACE: InterceptRulePlace = Object.freeze({ preview: fals
 async function rulePlaceOf(scope: InterceptionScope): Promise<InterceptRulePlace> {
   const { preview, workspace } = scope.place
   if (workspace === undefined) return { preview }
-  const facts = (await scope.facts?.().catch(() => undefined)) ?? {}
+  const facts = (await scope.facts?.()) ?? {}
   const workspaceKey = facts.workspaceKey ?? scope.place.workspaceKey
   return {
     preview,
@@ -146,13 +146,24 @@ async function rulePlaceOf(scope: InterceptionScope): Promise<InterceptRulePlace
   }
 }
 
-/** Asks a rule at a scope's place; one that fails intercepts, and the scope is told. */
+/**
+ * Asks a rule at a scope's place; one that fails, or cannot be told of the workspace,
+ * intercepts, and the scope is told.
+ */
 export async function interceptsAt(
   scope: InterceptionScope,
   rule: unknown,
   whose: string,
 ): Promise<boolean> {
-  const asked = askInterceptRule(rule, await rulePlaceOf(scope))
+  let place: InterceptRulePlace
+  try {
+    place = await rulePlaceOf(scope)
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error)
+    scope.ruleFailed?.(whose, `could not be told of the workspace: ${why}`)
+    return true
+  }
+  const asked = askInterceptRule(rule, place)
   if (asked.failed !== undefined) scope.ruleFailed?.(whose, asked.failed)
   return asked.intercepts
 }
@@ -166,7 +177,7 @@ export async function answerInterceptionAsk(
   args: readonly unknown[],
 ): Promise<unknown> {
   const scope = store.getStore()
-  if (!scope) return asked === 'site' ? false : {}
+  if (!scope) throw new Error('The request the workspace was asked for has ended.')
   if (asked === 'facts') return (await scope.facts?.()) ?? {}
   if (asked === 'site') return scope.siteRule ? scope.siteRule() : !isLivePlace(scope.place)
   scope.ruleFailed?.(String(args[0]), String(args[1]))

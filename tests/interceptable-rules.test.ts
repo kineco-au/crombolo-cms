@@ -231,6 +231,29 @@ describe('a rule that fails, and the live site (story 727)', () => {
     expect(failed.every((line) => line['@l'] === 'Warning')).toBe(true)
   })
 
+  test('a rule that cannot be told of the workspace is not asked: it intercepts, and is logged', async () => {
+    const dir = tempDir('untold')
+    configureLogging({ logsDir: dir, level: 'info', console: false })
+    let asked = 0
+    const never: InterceptRule = () => {
+      asked++
+      return false
+    }
+    const rules = siteInterception(never)
+    rules.readFacts(async () => {
+      throw new Error('no database')
+    })
+    expect((await at(UAT, () => send(), rules)).answer).toBe('intercepted')
+    expect((await at(UAT, () => send(never), rules)).answer).toBe('intercepted')
+    expect((await at(LIVE, () => send(), rules)).answer).toBe('performed')
+    expect(asked).toBe(1)
+    const failed = linesIn(dir).filter((line) => String(line['@mt']).startsWith('interceptIn'))
+    expect(failed.map((line) => [line.whose, line.what])).toEqual([
+      ['in crombolo.config.ts', 'could not be told of the workspace: no database'],
+      ['given to "Send an email"', 'could not be told of the workspace: no database'],
+    ])
+  })
+
   test('on the live site an intercepted operation is a warning each time, and listed to nobody', async () => {
     const dir = tempDir('live')
     configureLogging({ logsDir: dir, level: 'info', console: false })

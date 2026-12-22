@@ -97,17 +97,20 @@ renders and jobs as well as actions.
   actions and adds `interceptOnLive: { config, actions }` and the warnings. `/health` unchanged.
 - **Words a person sees** (logs and CLI):
   - `Intercepted "<does>" on the live site, from <from>: a rule for where to intercept answered true there` (warning, `crombolo.intercepted`)
-  - `interceptIn <given to "<does>" | given to its action | in crombolo.config.ts> <threw: … | answered …, not true or false | is not a function>; intercepted in <place> to be safe, from <from>` (warning)
+  - `interceptIn <given to "<does>" | given to its action | in crombolo.config.ts> <threw: … | answered …, not true or false | is not a function | could not be told of the workspace: …>; intercepted in <place> to be safe, from <from>` (warning)
   - `interceptIn in crombolo.config.ts would intercept on the live site[ (it …)]: what it covers would not be performed there.`
   - `The action <id> would be intercepted on the live site by its interceptIn[ (it …)].`
   - `The action <id> would be intercepted on the live site by interceptIn in crombolo.config.ts.`
 - **Deviations.** A job keeps the post's place, not an action's rule (a function cannot be
   stored): what it wraps is asked by its own rule, the config's or the default. An action its
   rule intercepts on the live site keeps its writes in the scratch store under Main's (`''`),
-  with a visit cookie, as Main's preview does.
+  with a visit cookie, as Main's preview does. A rule whose workspace's key or workflows cannot
+  be read is not asked: it intercepts and is logged. So does one asked in a job whose workspace
+  was renamed or closed after it was queued, as a job stores the name alone.
 - **Tests.** `tests/interceptable-rules.test.ts` (unit): the default; the config's, an action's
   and an operation's rule and their order; what a rule is told in a workspace and in Main; facts
-  read once and only when asked; a throwing, non-boolean and async rule; the live site's warning
+  read once and only when asked; a throwing, non-boolean and async rule, and one that cannot be told of its
+  workspace; the live site's warning
   and empty list; a process's questions answered from the node's scope; `liveInterceptions`,
   each generation's warnings, `checkComponents`, and `siteStatus` naming each action whose rule
   would intercept (`interceptOnLive`). `tests/interceptable-action.test.ts`: its
