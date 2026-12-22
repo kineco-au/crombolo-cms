@@ -39,7 +39,7 @@ Taken 2026-12-22, each asked on its own:
 ## Acceptance criteria
 
 - [ ] `interceptIn` is taken on one operation, on `interceptable(action, { interceptIn })` and as
-      `actions: { interceptIn }` in the site's config. The nearest wins.
+      a top-level `interceptIn` in the site's config. The nearest wins.
 - [x] The default never intercepts on the live site. A developer's rule is asked everywhere.
 - [x] An operation intercepted on the live site writes a warning to the log each time: the action
       and what it `does`, never what it `shows`. The visitor is answered as if it had been
@@ -58,14 +58,10 @@ Taken 2026-12-22, each asked on its own:
 
 ## Implementation
 
-**Blocked on one point (2026-12-22):** `actions` in `crombolo.config.ts` is where sites listed
-their server actions before 1.0, and `refuseActionsBefore` (`actions-before.ts`, story 646)
-refuses to start any site whose config has `actions` at all; `crombolo upgrade check --fix`
-takes the key out of the config (`upgrade-actions.ts`). So `actions: { interceptIn }`, as
-decided, stops the server starting. The code reads `config.actions?.interceptIn` everywhere
-it should; what is left is the maintainer's choice between telling the old shape apart (the
-old one listed modules, never a function named `interceptIn`), changing the upgrade's check
-and its `--fix` to match, or another key. Criterion 1 stays unticked until then.
+**The config's key, 2026-12-22:** `actions` in `crombolo.config.ts` is where sites listed their
+server actions before 1.0, and a site whose config has it is refused at start (story `646`). The
+maintainer chose a top-level `interceptIn` in its place, since the rule covers operations, page
+renders and jobs as well as actions.
 
 - **The rule** (`packages/render/src/interceptable.ts`): `InterceptRule`,
   `InterceptRulePlace` (`preview`; `workspace`, `workspaceKey`, `workflows`, all absent in
