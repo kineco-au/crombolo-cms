@@ -98,7 +98,9 @@ const HOME = () => seedKey('content/home')
 const IN = ['--workspace', 'Mine']
 type Listed = { where: string; items: Array<{ key: string; name: string; state: string }> }
 const own = (site: string) =>
-  json<Listed>(site, 'workspace', 'list').items.find((w) => w.name === 'Mine') as {
+  json<Listed>(site, 'workspace', 'list').items.find(
+    (w) => w.name === 'Mine' && w.state === 'open',
+  ) as {
     key: string
     name: string
   }
@@ -317,16 +319,21 @@ describe('workspaces from the command line', () => {
     ok(siteA(), 'content', 'update', '/Home', '--set', 'title=Summer', ...IN)
     const mine = own(siteA())
     // Story 729: the copy there has a workspace of that name open, so nothing is sent.
+    const listedThere = json<Listed>(siteB(), 'workspace', 'list').items
+    if (!listedThere.some((w) => w.name === 'Mine' && w.state === 'open'))
+      ok(siteB(), 'workspace', 'open', 'Mine')
     const taken = cli(siteA(), ['workspace', 'push', mine.key, '--to', 'b', '--yes'])
-    expect(taken.code).not.toBe(0)
+    expect(taken.code, taken.out + taken.err).not.toBe(0)
     expect(taken.out + taken.err).toContain('A workspace called "Mine" is open there already')
     expect(taken.out + taken.err).toContain('crombolo workspace rename "Mine" <new-name>')
-    const theirs = own(siteB())
+    const theirs = json<Listed>(siteB(), 'workspace', 'list').items.find(
+      (w) => w.name === 'Mine' && w.state === 'open',
+    ) as { key: string }
     const renamed = json<{ name: string; was: string }>(
       siteB(),
       'workspace',
       'rename',
-      'Mine',
+      theirs.key,
       'Mine on B',
     )
     expect(renamed).toMatchObject({ name: 'Mine on B', was: 'Mine' })

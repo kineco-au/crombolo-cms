@@ -114,15 +114,29 @@ async function site(options: { mainMergeOnly?: boolean } = {}) {
     )
     expect(published.status, await published.clone().text()).toBe(200)
   }
-  const created = await send(h, 'POST', `${V1}/document`, {
-    id: HOME,
-    documentType: { id: typeKey },
-    parent: null,
-    values: [{ alias: 'title', culture: null, segment: null, value: 'Welcome' }],
-    variants: [{ culture: null, segment: null, name: 'Home' }],
-  })
+  // Where Main takes changes only by a merge, Home is made in a workspace and merged.
+  const begun = options.mainMergeOnly
+    ? ((await (await send(h, 'POST', WORKSPACES, { name: 'Begun' })).json()) as { key: string }).key
+    : undefined
+  const created = await send(
+    h,
+    'POST',
+    `${V1}/document`,
+    {
+      id: HOME,
+      documentType: { id: typeKey },
+      parent: null,
+      values: [{ alias: 'title', culture: null, segment: null, value: 'Welcome' }],
+      variants: [{ culture: null, segment: null, name: 'Home' }],
+    },
+    inWorkspace(begun),
+  )
   expect(created.status, await created.clone().text()).toBe(201)
-  await publish(HOME)
+  await publish(HOME, begun)
+  if (begun) {
+    const merged = await send(h, 'POST', `${WORKSPACES}/${begun}/merge`, { accept: [] })
+    expect(merged.status, await merged.clone().text()).toBe(200)
+  }
   const read = async (workspace?: string) =>
     (await (
       await h.call(`${V1}/document/${HOME}`, { headers: inWorkspace(workspace) })
@@ -256,15 +270,12 @@ describe(`a staged change named as its own (${dialectUnderTest}, story 729)`, ()
   test('editable=true lands it open to work in; without Apply changes it is refused, naming it, and nothing is staged', async () => {
     const change = await pushedFrom('Spring sale', { title: 'Spring' })
     const target = await site()
+    // Signed in to the same server, so its database is the site's own, closed with it.
     const writer = await signInAsGroup(target.h, 'writer')
-    try {
-      const refused = await target.put(change, '?stage=true&editable=true', writer)
-      expect(refused.status).toBe(403)
-      expect(((await refused.json()) as { detail: string }).detail).toContain('Apply changes')
-      expect(await target.openCount()).toBe(0)
-    } finally {
-      await writer.db.close().catch(() => {})
-    }
+    const refused = await target.put(change, '?stage=true&editable=true', writer)
+    expect(refused.status).toBe(403)
+    expect(((await refused.json()) as { detail: string }).detail).toContain('Apply changes')
+    expect(await target.openCount()).toBe(0)
 
     const staged = await target.put(change, '?stage=true&editable=true')
     expect(staged.status, await staged.clone().text()).toBe(200)
