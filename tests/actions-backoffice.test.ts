@@ -798,6 +798,25 @@ describe('actions in a workspace (story 722)', () => {
     ])
   })
 
+  test('the trees mark one it changed, and the folders above it, by their paths', async () => {
+    const { send, save, opened } = await site()
+    const sale = await opened('Spring sale')
+    const mine = JOIN.replace("ok('joined')", "ok('mine')")
+    expect((await save('/actions/shop/newsletter.ts', mine, sale.key)).status).toBe(200)
+    const marks = (await (await send('GET', `${WORKSPACES}/${sale.key}/marks`)).json()) as {
+      items: Record<string, string>
+      below: string[]
+      undo: Record<string, unknown>
+    }
+    expect(marks.items['/actions/shop/newsletter.ts']).toBe('changed')
+    expect(marks.undo['/actions/shop/newsletter.ts']).toEqual({
+      path: 'components/actions/shop/newsletter.ts',
+      name: 'newsletter.ts',
+    })
+    expect(marks.below).toEqual(expect.arrayContaining(['/actions', '/actions/shop']))
+    expect(marks.items['/actions/cart.ts']).toBeUndefined()
+  })
+
   test('undone, copied and updated from Main as any file of the workspace', async () => {
     const { send, save, opened } = await site()
     const sale = await opened('Spring sale')

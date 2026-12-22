@@ -1,7 +1,7 @@
 /**
  * What a workspace holds, item by item, for the back office's trees to mark: each page,
  * media item, Library item, type, template, file and dictionary item it made, changed,
- * moved or deleted, by the name a tree knows it by, and the items above them. Everything
+ * moved or deleted, by the name a tree knows it by, and the items and folders above them. Everything
  * else is as Main has it. docs/workspaces.md.
  */
 import { normaliseUuid, typeTemplateKey } from '@crombolo/core'
@@ -147,6 +147,7 @@ export async function workspaceMarks(
 
   // Types, templates and files: its copy of each against the one it began from.
   // Story 498: a page type's template is the file of its name, marked by its type's template key.
+  const folders = new Set<string>()
   const typeKeys = new Map(
     [...(await new ContentTypeRepository(db).aliasesByKey())].map(([key, alias]) => [alias, key]),
   )
@@ -181,6 +182,9 @@ export async function workspaceMarks(
     if (!area) continue
     const within = file.path.slice(area.length)
     marked(`/${within}`)
+    const parts = within.split('/').slice(0, -1)
+    for (let i = 1; i <= parts.length; i++)
+      folders.add(`/${parts.slice(0, i).join('/')}`.toLowerCase())
     if (area === 'components/') {
       const type = within.startsWith(`${CONTENT_TYPES_DIR}/`)
         ? typeKeys.get(
@@ -193,6 +197,9 @@ export async function workspaceMarks(
       if (type) marked(typeTemplateKey(type))
     }
   }
+
+  // Story 722: a file tree's folders that hold a marked file, by their path as the tree names them.
+  for (const folder of folders) if (!items.has(folder)) below.add(folder)
 
   return {
     items: Object.fromEntries(items),
