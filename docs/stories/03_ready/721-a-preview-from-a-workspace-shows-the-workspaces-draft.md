@@ -37,6 +37,7 @@ Taken as defaults, not asked:
 - **It renders with the workspace's templates, views, stylesheets and scripts,** in the workspace's
   process (stories `378`, `717`, `719`), and stops with the other previews when the site is short of
   memory (story `699`).
+- **No new command:** a preview is looked at in a browser, and story `368` gave its link none.
 - **A merged or discarded workspace's preview** answers as a preview of a page that is gone.
 
 ## Acceptance criteria
@@ -46,7 +47,6 @@ Taken as defaults, not asked:
 - [ ] `716`'s *Save and preview* into a new or chosen workspace opens that workspace's draft.
 - [ ] A preview in Main is unchanged.
 - [ ] Someone who may not see the workspace gets no preview of it.
-- [ ] A preview link made in a workspace, from the back office or `crombolo` with `--workspace`, shows
-      the workspace's draft.
+- [ ] A preview link made in a workspace shows the workspace's draft.
 - [ ] Tests on both databases, and a browser test of the preview from a workspace, run in CI.
 - [ ] `docs/workspaces.md` ("The preview link" included) and the release notes.
