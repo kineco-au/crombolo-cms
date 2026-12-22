@@ -167,6 +167,47 @@ describe('interceptable (story 725)', () => {
     })
   })
 
+  test('a stand-in may answer a promise, its type taken from the operation alone', async () => {
+    interface Payment {
+      id: string
+      state: 'paid' | 'refunded'
+    }
+    const pay = async (): Promise<Payment> => ({ id: 'p_1', state: 'paid' })
+    const find = async (): Promise<Payment | undefined> => undefined
+    const later = async <T>(value: T): Promise<T> => value
+    await at({ preview: true, workspace: undefined }, async () => {
+      const paid: Payment = await interceptable('Take a payment', pay, {
+        whenIntercepted: () => later({ id: 'none', state: 'paid' }),
+      })
+      expect(paid).toEqual({ id: 'none', state: 'paid' })
+      const found: Payment | undefined = await interceptable('Read a payment', find, {
+        whenIntercepted: () => later<Payment | undefined>(undefined),
+      })
+      expect(found).toBeUndefined()
+      await interceptable('Take a payment', pay, {
+        // @ts-expect-error a promise of another type is refused as the type is
+        whenIntercepted: () => later(3),
+      })
+      await interceptable('Take a payment', pay, {
+        // @ts-expect-error and one of a wider type, which the answer's reader could not expect
+        whenIntercepted: () => later<Payment | undefined>(undefined),
+      })
+    })
+  })
+
+  // Never called: what it holds is what the visit's store answers, by type.
+  test('a stand-in may answer what the scratch store does', () => {
+    const own = () => [
+      interceptable('Store a name', async () => ({ name: 'Ada' }), {
+        whenIntercepted: ({ scratch }) => scratch.put('person', 'ada', { name: 'Ada' }),
+      }),
+      interceptable('Read a name', async (): Promise<{ name: string } | undefined> => undefined, {
+        whenIntercepted: ({ scratch }) => scratch.get<{ name: string }>('person', 'ada'),
+      }),
+    ]
+    expect(own).toBeFunction()
+  })
+
   test('it is given words and a function', async () => {
     await expect(interceptable('', async () => {})).rejects.toThrow('as words')
     const notRun = 'no' as unknown as () => void

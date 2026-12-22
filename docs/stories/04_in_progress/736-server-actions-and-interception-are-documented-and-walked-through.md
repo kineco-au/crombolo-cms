@@ -84,7 +84,8 @@ guide are still to do: their copy is with the maintainer.
   - `features.md` said actions are edited in Main only; `roadmap.md` listed `645` and `646` as to come;
   - `api.md` did not name `interceptable`, its types, `ActionContext` or `ServerAction`;
   - the release notes of `722` said a post still runs Main's action.
-- **An operation whose stand-in answers a promise** has to say its type,
-  `interceptable<Promise<Payment>>(…)`: TypeScript infers it from `whenIntercepted` otherwise. The guide
-  says so, and the examples before it did not compile.
+- **An operation whose stand-in answers a promise** had to say its type,
+  `interceptable<Promise<Payment>>(…)`: TypeScript inferred it from `whenIntercepted` otherwise, and the
+  examples before the guide did not compile. It is now taken from the operation alone, so the guide's
+  examples say no type.
 - **Comments in the code** that pointed at the moved sections name `docs/actions.md`.

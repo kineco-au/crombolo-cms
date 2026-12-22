@@ -96,6 +96,11 @@ point at `docs/stories/`.
   address it will have, and warns that nothing serves it yet. A hosted site's address was right,
   and is unchanged. No migration.
 
+- **`interceptable` takes a stand-in that answers a promise without being told the type.** The types
+  refused a `whenIntercepted` that answered one, as `scratch.put` and `scratch.get` do, unless the
+  call said `interceptable<Promise<…>>(…)`. The type is now the operation's alone. Code that says
+  it still compiles. No migration.
+
 - **Off the live site, a checkout makes a temporary order in place of the shop's (738).** On a
   workspace's site, in its preview and in Main's preview, every checkout address a cart gives
   (`cart().checkoutUrl`, an island's cart, the Delivery API's `commerce/cart`) is Crombolo's own.

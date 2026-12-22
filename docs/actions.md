@@ -466,7 +466,7 @@ async function call(path: string, init?: RequestInit): Promise<Payment> {
 }
 
 export function takePayment(id: string, amount: number) {
-  return interceptable<Promise<Payment>>(
+  return interceptable(
     'Take a payment',
     () => call('payments', { method: 'POST', body: JSON.stringify({ id, amount }) }),
     {
@@ -478,17 +478,17 @@ export function takePayment(id: string, amount: number) {
 }
 
 export function paymentOf(id: string) {
-  return interceptable<Promise<Payment | undefined>>(
+  return interceptable(
     'Read a payment',
-    () => call(`payments/${id}`),
+    (): Promise<Payment | undefined> => call(`payments/${id}`),
     { whenIntercepted: ({ scratch }) => scratch.get<Payment>('payment', id) },
   )
 }
 ```
 
-- **Say what the operation answers,** `interceptable<Promise<Payment>>(…)`, where `whenIntercepted`
-  answers a promise, as `put` and `get` do: TypeScript takes the type from it otherwise, and refuses
-  the call.
+- **`whenIntercepted` answers what the operation does,** or a promise of it, and TypeScript takes
+  the type from the operation: reading a payment says `Payment | undefined`, since the visit may
+  have taken none.
 - **`put(kind, key, value)`** keeps a record, in place of one of the same kind and key, and
   answers it as kept; **`get(kind, key)`** answers it or `undefined`; **`list(kind)`** answers
   `{ key, value }` for each, oldest first. A value is kept as JSON, so a `Date` comes back as
@@ -502,7 +502,7 @@ export function paymentOf(id: string) {
   import { interceptable } from '@crombolo/crombolo/server'
 
   export function storePhoto(photo: File) {
-    return interceptable<Promise<string>>(
+    return interceptable(
       'Store a photo',
       async () => {
         const to = `https://photos.example/${encodeURIComponent(photo.name)}`

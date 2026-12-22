@@ -288,11 +288,11 @@ export interface InterceptableAnswering<R> extends InterceptableShared {
   whenIntercepted: (place: InterceptablePlace) => R | Promise<R>
 }
 
-/** `whenIntercepted` is required where `run` answers something. */
+/** `whenIntercepted` is required where `run` answers something, which alone gives the type. */
 // biome-ignore lint/suspicious/noConfusingVoidType: an operation that answers nothing returns void
 type OptionsFor<R> = [R] extends [void]
-  ? [options?: InterceptableOptions<R>]
-  : [options: InterceptableAnswering<R>]
+  ? [options?: InterceptableOptions<NoInfer<R>>]
+  : [options: InterceptableAnswering<NoInfer<R>>]
 
 /**
  * Kept on `globalThis` too: set while a wrapped action runs where it is intercepted, `ruled`
