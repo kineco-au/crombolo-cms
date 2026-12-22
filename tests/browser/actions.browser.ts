@@ -3,7 +3,8 @@
  * their count; a module opens in the code editor with its actions beside it, saved in Main.
  * Story 713: the row itself opens the list, and makes the first action of a site with none.
  * Story 722: in a workspace the same module is changed and saved there, and Main keeps its own;
- * the tree marks it, and its menu undoes it.
+ * the tree marks it, and its menu undoes it. Story 723: its merge lists the changed action first,
+ * under Actions, and writes it to Main.
  */
 import type { Page } from '@playwright/test'
 import { expect, settle, signIn, test, treeRow, workspaceSwitch } from './fixtures.ts'
@@ -191,4 +192,59 @@ test('in a workspace, a module is changed and saved there, and Main keeps its ow
   await asked.locator('#confirm').click()
   await expect(mark).toBeHidden()
   expect(await read(key)).toBe(mains)
+})
+
+test('a workspace’s changed action is listed first in its merge, and merged into Main (story 723)', async ({
+  page,
+  diagnostics,
+}) => {
+  diagnostics.allowed.push('Tree context is not set', 'repository is missing')
+  await signIn(page)
+  const name = `Merge actions ${Math.random().toString(36).slice(2, 7)}`
+  const made = await page.request.post('/crombolo/crombolo/api/workspaces', { data: { name } })
+  expect(made.status(), await made.text()).toBeLessThan(300)
+  const { key } = (await made.json()) as { key: string }
+  const at = `${FILES}/${encodeURIComponent('/actions/notes.ts')}`
+  const read = async () => {
+    const answer = await page.request.get('/crombolo/crombolo/api/actions?module=notes.ts')
+    return ((await answer.json()) as { content: string }).content
+  }
+  const mains = await read()
+  const changed = `${mains}\nexport function archive() {\n  return null\n}\n`
+  const saved = await page.request.put(at, {
+    headers: { 'crombolo-workspace': key },
+    data: { content: changed },
+  })
+  expect(saved.status(), await saved.text()).toBe(200)
+  try {
+    await page.evaluate(
+      ([key, name]) => sessionStorage.setItem('crombolo.workspace', JSON.stringify({ key, name })),
+      [key, name],
+    )
+    // The bar counts pages, so a workspace of files alone opens its merge by its address.
+    await page.goto(`/crombolo/section/content/workspaces?workspace=${key}&view=merge`)
+    await settle(page)
+    await expect(workspaceSwitch(page)).toContainText(name, { timeout: 20_000 })
+
+    const merging = page.locator('crombolo-workspaces-page .merge')
+    const actions = merging.locator('.field.actions')
+    await expect(actions.locator('h3')).toHaveText('Actions')
+    await expect(actions).toContainText('Anyone can send to these from the site.')
+    await expect(actions.locator('li', { hasText: 'notes.archive' })).toContainText('Changed')
+    const headings = await merging.locator('.field.wide h3').allTextContents()
+    expect(headings.findIndex((h) => h.startsWith('Actions'))).toBeLessThan(
+      headings.findIndex((h) => h.startsWith('What it changes')),
+    )
+    await expect(merging).not.toContainText('is not merged')
+
+    await page
+      .locator('crombolo-workspaces-page')
+      .getByRole('button', { name: 'Merge into Main', exact: true })
+      .click()
+    await expect(page).toHaveURL(/view=merged&change=[0-9a-f-]+/, { timeout: 15_000 })
+    expect(await read()).toBe(changed)
+  } finally {
+    const back = await page.request.put(at, { data: { content: mains } })
+    expect(back.status()).toBe(200)
+  }
 })
