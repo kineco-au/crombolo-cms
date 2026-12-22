@@ -20,37 +20,68 @@ action.
 field. A property gives a field its alias, its kind of input, its caption (the name), its help
 (the description), mandatory, its pattern and its choices.
 
-Two options only a form's type takes, because the server enforces both: `showWhen`, the condition
-under which a field applies, and `sensitive`. A form's type using an editor a visitor cannot fill
-(rich text, a block list, a picker) is refused by the check.
+The server enforces the condition under which a field applies, its choices and its limits, so the
+type says them and not the template. A form's type using an editor a visitor cannot fill (rich
+text, a block list, a picker) is refused by the check.
 
 Nothing draws or posts it yet: stories `741` and `742`.
 
 ## Decisions
 
-Open, each to be asked on its own when this story is planned:
+Taken 2026-12-22, the first two asked on their own:
 
-1. **Where the file lives:** `components/forms/<alias>.type.ts` (proposed), beside its template; or
-   with the other types in `components/content-types/`.
-2. **Captions in other languages:** a property's name in a form's type takes dictionary keys, as a
-   form's caption does today (story `293`) (proposed); or a caption of its own beside the name.
-   To be checked in the code first: what a type's property name may hold.
-3. **Which editors a visitor can fill:** the list, and what each of today's fourteen field types
-   becomes (`dataConsent` a mandatory true/false; `hidden`, `titleAndDescription` and `richText`
-   the template's).
-4. **`showWhen`'s shape:** today's condition (`action`, `match`, `rules`) kept as it is (proposed);
-   or the shorter `{ field, is }` for the common case as well.
-5. **Where it lists in the back office** until the builder (story `747`): under Forms in
-   Components' tree, read only (proposed).
+1. **A field's choices and limits are written on the field:** `choices`, `min`, `max`, `step`,
+   `maxlength`, `accept`, `maxSizeKb` and `multiple`, each only where its kind of input takes it.
+   A list several forms share may still be a data type, named as the field's `type`. Choices may
+   come from a page's children or a dictionary item, as today (`source`).
+2. **A condition is `showWhen` or `hideWhen`,** a rule or several:
+
+   ```ts
+   company:   { …, showWhen: { field: 'accountType', equals: 'Business' } },
+   vatNumber: { …, showWhen: { all: [
+     { field: 'accountType', equals: 'Business' },
+     { field: 'country', doesNotEqual: 'New Zealand' },
+   ] } },
+   reason:    { …, hideWhen: { field: 'topic', equals: 'Sales' } },
+   ```
+
+   `all` or `any` holds several. The operators are today's ten, `is` and `isNot` now `equals` and
+   `doesNotEqual` (the maintainer's word): `contains`, `doesNotContain`, `startsWith`, `endsWith`,
+   `greaterThan`, `lessThan`, and `isEmpty` and `isNotEmpty`, which take `true`. A field takes one
+   of `showWhen` and `hideWhen`, naming fields before it, as today.
+
+Settled from the code, told to the maintainer:
+
+3. **The file** is `components/forms/<alias>.type.ts`, beside its template.
+4. **Captions in other languages:** the property's name, its description and its messages take
+   `{#key}`, as a form's words do today (story `293`). A type's property name is free text, so
+   nothing else changes.
+5. **The words types already have are used:** `mandatory`, `mandatoryMessage`, `regex` and
+   `regexMessage`. `sensitive` is on a member type's properties already, and a form's take it too.
+6. **`autocomplete` is on the field,** since it says what the answer is; placeholder, rows and every
+   other matter of layout is the template's, so a form's type has no tabs or groups. It may use
+   compositions, so that several forms share fields.
+7. **What a visitor can fill:** text, long text, e-mail, number, date, true/false, dropdown, radio
+   buttons, checkbox list and upload. A built-in e-mail data type is added, as none exists.
+   Today's `dataConsent` is a mandatory true/false; `hidden` is a text property the template draws
+   hidden; `titleAndDescription` and `richText` are the template's.
+8. **In the back office** it is shown by the builder (story `747`), in the same release; this story
+   adds no screen.
 
 ## Acceptance criteria
 
 - [ ] `formType` is exported from `@crombolo/crombolo/schema`, read as a type is and never run, with
       a key of its own.
-- [ ] `showWhen` and `sensitive` are taken on a form's type's properties, and refused on any other
-      kind of type, naming the property.
+- [ ] A form's type's properties take `showWhen`, `hideWhen`, `autocomplete`, `choices`, `source`
+      and the limits of decision 1; any other kind of type refuses them, naming the property.
+      `sensitive` is taken on a form's and a member type's.
+- [ ] The compiler refuses a choice or a limit on a kind of input that has none.
+- [ ] A condition with each of the ten operators, `all`, `any` and `hideWhen` answers as today's
+      does; a test of each, and of a condition on a hidden field.
+- [ ] A built-in e-mail data type, checked as an address, with no migration of a site's own.
 - [ ] `crombolo types check` refuses a form's type using an editor a visitor cannot fill, a
-      `showWhen` naming a property the type lacks, and two forms' types of one alias.
+      condition naming a property the type lacks or one after it, tabs or groups, choices missing
+      where the input needs them, and two forms' types of one alias.
 - [ ] `crombolo types new <alias> --kind form` writes one asking for a name and an email address,
       and `crombolo types list --kind form` and `crombolo types show` list and show them; each in
       the CLI reference and run by a test.

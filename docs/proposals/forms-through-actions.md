@@ -40,14 +40,14 @@ reads Main's forms, Main's database and the site's `handlers/`.
 
 ```ts
 // components/forms/tradeApplication.type.ts
-const business = { field: 'accountType', is: 'Business' }
+const business = { field: 'accountType', equals: 'Business' }
 
 export const tradeApplication = formType({
   name: 'Apply for a trade account',
   properties: {
     name:        { type: textstring, name: 'Your name', mandatory: true },
-    email:       { type: textstring, name: 'Your email', mandatory: true, pattern: '…' },
-    accountType: { type: accountTypes, name: 'Account type', mandatory: true },
+    email:       { type: email, name: 'Your email', mandatory: true },
+    accountType: { type: dropdown, name: 'Account type', mandatory: true, choices: ['Business', 'Sole trader'] },
     company:     { type: textstring, name: 'Company', mandatory: true, showWhen: business },
     vatNumber:   { type: textstring, name: 'VAT number', sensitive: true, showWhen: business },
     notes:       { type: textarea,   name: 'Anything else?' },
@@ -60,8 +60,9 @@ export const tradeApplication = formType({
   one made to be filled in by a visitor. Every property of it is a field.
 - **A property is a field's whole declaration:** its alias, its kind of input, its caption (the
   property's name), its help (the description), mandatory, its pattern and its choices.
-- **Two options only a form's type takes:** `showWhen`, the condition under which a field applies,
-  and `sensitive`. The server enforces both, so they cannot live in a template.
+- **What the server enforces is on the property too** (story `740`): `showWhen` or `hideWhen`, the
+  condition under which a field applies; its `choices` and limits; and `sensitive`. None of it can
+  live in a template.
 - **Only inputs a visitor can fill.** A form's type using rich text, a block list or a picker is
   refused by `crombolo types check`.
 - **What a form's file held that a type has no place for goes to the template:** presentational
@@ -298,8 +299,7 @@ Each is asked when its story is planned.
 1. **The release:** taken 2026-12-22. All of it ships together in 0.109.0, so before 1.0.
 2. **What the builder offers for "what happens":** an action written from chosen steps, the
    developer's once changed (proposed); or steps declared on the type, which keeps a handler list.
-3. **Captions:** the property's name, with dictionary keys allowed in a form's type (proposed); or
-   a caption of its own beside the name.
+3. **Captions:** taken 2026-12-22, the property's name, with dictionary keys in it (story `740`).
 4. **A separate app:** the Delivery API serves a form's type and takes its post for the action
    (proposed); or apps post to an action directly.
 5. **Library forms:** an ordinary element type with a form picker and its words (proposed); or
@@ -311,7 +311,7 @@ Each is asked when its story is planned.
 8. **A page left open across the upgrade:** the old address answers for one release, handing the
    post to the converted form's action (proposed); or it is refused with a message to reload.
 9. **The names:** `formType`, `formAction`, `entry.accept()`, `entry.refuse()`,
-   `site().entries.store`, `storeEntry`, `onApproved`, `<FormStep>`, `showWhen`.
+   `site().entries.store`, `storeEntry`, `onApproved`, `<FormStep>`. `showWhen` and `equals` were taken with story `740`.
 10. **Screens and words:** the builder, the Inbox drawn from a type, and the *Entries* kind of
     temporary record. Each needs a design board.
 
