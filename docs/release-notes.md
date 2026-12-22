@@ -6,6 +6,16 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A workspace's page lists the temporary records a tester's visit made (734).** Under a
+  workspace's details, its page has two tabs, *Changes*, as before with *Undo change*, and
+  *Temporary records*, each with its count; the address holds the tab. *Temporary records*
+  lists the members and pages the signed-in person's own visits to the workspace's site kept in
+  the scratch store, each by its name and kind, with a toggle per kind and its count, and
+  *Clear*, which asks first, destroys them. Nobody else's are listed, an administrator's view
+  included, and a link holder's are on no page. `crombolo workspace records <name>` lists them,
+  `--kind member|page` one kind, `--clear` destroys them, `-o json`. Migration 156,
+  `AddScratchRecordPeople`.
+
 - **An action wrapped whole writes to a scratch store off the live site (726).**
   `interceptable(action)` from `@crombolo/crombolo/server` wraps a whole action, which stays an
   action by its export. On the live site it is unchanged. On a workspace's site, in its preview
@@ -200,6 +210,9 @@ point at `docs/stories/`.
   story 645, changed or not. One whose site keeps no list follows Main's on its next request.
 - 154 `AddJobPlaces` (story 725): each job gains `preview` and `workspace`, where the post that
   queued it was made. A job already queued has neither, and performs what it wraps.
+- 155 `AddScratchRecords` (story 726): the `scratch_record` table, the scratch store, empty.
+- 156 `AddScratchRecordPeople` (story 734): each scratch record gains `person`, the back-office
+  person whose post kept it. A record kept before it has none, and is on no workspace's page.
 
 ### Upgrade notes
 

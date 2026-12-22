@@ -27927,6 +27927,74 @@
       "outcomes": ["conflicts_found"]
     },
     {
+      "name": "workspace records",
+      "description": "the temporary records your own visits to a workspace’s site made; --clear destroys them",
+      "effects": "idempotent",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "items",
+          "type": "array",
+          "description": "each record: kind, key, name, detail, state, madeAt; none after --clear",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "kinds",
+          "type": "array",
+          "description": "how many of each kind there are: kind, count",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "cleared",
+          "type": "number",
+          "description": "with --clear, how many went"
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key, or main for what the site holds"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--kind",
+          "type": "string",
+          "enum": ["member", "page"],
+          "description": "only records of this kind"
+        },
+        {
+          "name": "--clear",
+          "type": "boolean",
+          "description": "destroy them, every kind"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found"]
+    },
+    {
       "name": "workspace render",
       "description": "one page of a workspace’s site: whether it rendered, and its error if not",
       "effects": "read_only",

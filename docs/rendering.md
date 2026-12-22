@@ -2528,7 +2528,13 @@ export const register = interceptable(async (form, { site }) => {
   workspace's merge or discard ends every visit's store in it. Rows an hour old are deleted
   every five minutes by the node that runs jobs (`sweepScratchRecords`). Nothing here is audited, as
   nothing is written. `scratchRecords` and `clearScratchVisit` in `@crombolo/data` list and
-  end a visit's store; story 734 shows them in the back office.
+  end a visit's store.
+- **Seen and cleared by the tester (story 734).** Each record is the back-office person's
+  whose post kept it (`person`, migration 156; none for a link's holder). The workspace's page
+  lists a person's own in its *Temporary records* tab, and *Clear* destroys them; so does
+  `crombolo workspace records <name>` (`--kind`, `--clear`). `scratchRecordsOf` and
+  `clearScratchOf` read and clear them ([workspaces](workspaces.md#temporary-records-story-734)).
+  A preview in Main has no workspace's page, so its records are seen on the card alone.
 
 ## Islands
 

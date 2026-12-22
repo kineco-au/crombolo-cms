@@ -7803,6 +7803,32 @@ crombolo workspace push <workspace> [--profile <profile>] [--env <env>] [--inclu
 
 **Outcomes:** `conflicts_found`.
 
+### `crombolo workspace records`
+
+The temporary records your own visits to a workspace’s site made; --clear destroys them. Safe to run again: a second run changes nothing more.
+
+```
+crombolo workspace records <workspace> [--profile <profile>] [--env <env>] [--include-private] [--kind <kind>] [--clear]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--kind` | string | Only records of this kind. One of `member`, `page`. |
+| `--clear` | boolean | Destroy them, every kind. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `items` (array of object)
+- `kinds` (array of object)
+- `cleared` (number)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`.
+
 ### `crombolo workspace render`
 
 One page of a workspace’s site: whether it rendered, and its error if not. Changes nothing.

@@ -822,6 +822,43 @@ Main's and mine side by side or combined (`GET /{key}/changes/diff?page=|path=`,
 `{ item, code, changedInMain, cards, clashes }`). It replaced the row-per-change panel of 677
 and 678.
 
+## Temporary records (story 734)
+
+What an action wrapped in `interceptable` writes on a workspace's site is kept in the scratch
+store, not the workspace ([rendering](rendering.md#a-whole-action-and-its-scratch-store)).
+A workspace's page lists the records the signed-in person's own visits made there, so a tester
+sees what their testing left and starts again.
+
+- **Two tabs** under the workspace's details, which stay at the top: *Changes*, the list it
+  had, with *Undo change*, and *Temporary records*. Each shows its count. The address holds
+  the tab (`?workspace=<key>&tab=records`; *Changes* has none), so Back, a reload and a link
+  return to it (`chosenTab` and `showTab` in `workspaces-state.js`).
+- **The list** is each record by its name, then its kind and what tells it apart: "Ada
+  Lovelace — Member, ada@example.test", "Spring offer — Page, new", "Cottage — Page,
+  changed" (`workspace-records-model.js`). Members and pages are the kinds the store holds;
+  an order has none to hold until there is an order API (story 726).
+- **A toggle for each kind** the list holds, with its count, shows or hides its records; all
+  are on as the page opens. They are the back office's filter pills, the Changes panel's
+  (`filter-pills.js`, shared by both).
+- **Clear,** at the right of the toggles, asks with the back office's own confirmation ("Clear
+  temporary records?"), then destroys every record the person's visits made in the workspace,
+  whatever the toggles show. A session started as one of them would end with it: story 733's
+  scratch sign-in is not built, so there is none yet, and `onScratchCleared` in
+  `workspaces.ts`, told the workspace and the visits cleared, is where it ends one.
+- **Whose they are.** The visit's cookie is set on the workspace's site, often its own host,
+  which the back office never sees; so each record says whose it is instead: the back-office
+  person whose post kept it, by their user key (`person`, migration 156). A post on the
+  workspace's site or its preview knows who is posting from the way in its cookie holds
+  (`posterOf` in `server.ts`, story 724), and `scratch.within` keeps it with the visit. Every
+  visit of theirs, in any browser, is listed together. A link's holder is nobody: their records
+  are on no page, and go as every visit's do. Nobody else's are listed, an administrator's view
+  included, and Clear touches only the person's own.
+- **Over HTTP:** `GET /{key}/records` (`?kind=member|page`) and `DELETE /{key}/records`, for
+  anyone who may read the workspace, a workspace waiting for approval or a locked site
+  included, as they change nothing it holds.
+- **From the command line:** `crombolo workspace records <workspace>`, `--kind member|page`,
+  `--clear`, with `-o json`, for whoever the command acts as.
+
 ## Over HTTP
 
 The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
@@ -840,6 +877,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `POST /{key}/changes/copy` `{ to, page \| path, move, check, confirm }` | copies one page or file the workspace changed into the workspace `to`, or moves it; `check` only answers `{ item, to, move, comes, replaces }`; without `confirm`, one that brings or replaces anything is refused (409), saying what. Answers `{ copied, to, move, comes, replaced, kept }` (story 678, below) |
 | `GET /{key}/changes/diff?page=\|path=` | what one change differs from Main's by, a card per field or block of lines (`cards`), and where Main changed it since, what both changed apart (`clashes`), each `{ id, field, theirs, mine }`; `changedInMain` and `code` (story 679, above) |
 | `POST /{key}/changes/update` `{ page \| path, answers?, keep? }` | brings Main's changes into one page or file the workspace changed: `answers` by clash id, `mine` or `theirs` (or `{ text }` for a file's block), or `keep: "mine" \| "main"` for all; a clash left unanswered is refused (409), naming each. Answers `{ updated: { page \| path, name } }` (story 679, above) |
+| `GET /{key}/records` `?kind=` · `DELETE /{key}/records` | the temporary records the person's own visits made on its site: `{ total, kinds: [{ kind, count }], items: [{ kind, key, name, detail, state, madeAt }] }`, `kind` one kind (400 for one it does not know); the delete destroys them, answering `{ cleared }` (story 734, above) |
 | `DELETE /{key}/changes` `{ page \| path }` | puts one page (by key or path) or file (by its path as `files` shows it) back as Main has it; one made in the workspace goes. Answers `{ undone: { page \| path, name } }` (story 677, below). `DELETE /{key}/changes/{page}` does the same for a page and answers 204 |
 | `GET /{key}/merge` | what a merge would do: each page and the fields it takes, what it publishes, what waits, conflicts, findings, and what the caller may not do; in a staged workspace each conflict, a page's or a file's, names the change here that last changed it as `lastChange` (story 458) |
 | `POST /{key}/merge` `{ accept?, rehearse? }` | merges it (see below); `rehearse` runs it all and undoes it |
@@ -1518,7 +1556,8 @@ protocol's own routes in the command's process, or with `--profile <site> --env 
 hosted site's environment: `open`, `list`, `status`, `discard`, `share`/`unshare` (by email),
 `diff` (`--against main|base|<env>`), `sync`, `conflicts`, `resolve`, `undo` (one page or
 file put back as Main has it, story `677`), `copy` (story `678`), `update` (Main's changes
-brought into one page or file, story `679`), `check` (`--all`),
+brought into one page or file, story `679`), `records` (the person's temporary records,
+`--kind`, `--clear`, story `734`), `check` (`--all`),
 `errors`, `pages`, `render`, `address`, `merge` (several names as one, `--dry-run`,
 `--accept-lossy`), `send` (`--note`, `--at`, `--accept-lossy`, `--dry-run`) and `withdraw`
 (for approval, stories `664`, `665`), `push --to` and `pull --from`; with `workspaces`, `changes` and `revert`. What is
@@ -1600,8 +1639,9 @@ merged is checked together by `changes check --since <change>` (story `406`,
   sidebar lists Main and every workspace the person can see, the one the tab is in marked
   (`workspaces-list.js`), and beside it the one chosen (`workspaces-page.js`): its name,
   what it is for, who sees it, all three changed there by its owner, who made it and when,
-  who it is shared with, and its changes and conflicts; and it is entered, merged, shared
-  and deleted from there. Choosing a row only shows it. It is a
+  who it is shared with, and its conflicts; below, as tabs, its changes and the person's
+  temporary records (story 734, above); and it is entered, merged, shared and deleted from
+  there. Choosing a row only shows it. It is a
   section with a layout of its own (`workspaces-section.js`), open to whoever holds Content.
 - **Merging is a view there, not a dialog** (`?workspace=<key>&view=merge`): what the merge
   changes, a box for each page, move, delete and file, opened to see each field before, in

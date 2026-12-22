@@ -1439,6 +1439,10 @@ level is `content`:
   `{ page | path }`, the back office's route ([workspaces](workspaces.md#putting-one-change-back-story-677)),
   at level `content`; `crombolo workspace undo` sends it. A refusal is `forbidden` (403),
   `conflict` (409) or `refused`, with the site's sentence as its title.
+- **Temporary records** (story 734): `GET <api>/environments/{id}/workspaces/{key}/records`
+  (`?kind=member|page`) and `DELETE` there, the back office's routes
+  ([workspaces](workspaces.md#temporary-records-story-734)), at level `content`, for the
+  person the profile signs in as; `crombolo workspace records` sends them.
 - **One change copied to another workspace** (story 678):
   `POST <api>/environments/{id}/workspaces/{key}/changes/copy` `{ to, page | path, move,
   check, confirm }`, the back office's route ([workspaces](workspaces.md#copying-a-change-to-another-workspace-story-678)),
