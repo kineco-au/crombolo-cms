@@ -40,13 +40,13 @@ Taken 2026-12-22, the first two asked on their own:
    company:   { …, showWhen: { field: 'accountType', equals: 'Business' } },
    vatNumber: { …, showWhen: { all: [
      { field: 'accountType', equals: 'Business' },
-     { field: 'country', doesNotEqual: 'New Zealand' },
+     { field: 'country', notEquals: 'New Zealand' },
    ] } },
    reason:    { …, hideWhen: { field: 'topic', equals: 'Sales' } },
    ```
 
    `all` or `any` holds several. The operators are today's ten, `is` and `isNot` now `equals` and
-   `doesNotEqual` (the maintainer's word): `contains`, `doesNotContain`, `startsWith`, `endsWith`,
+   `notEquals` (the maintainer's words): `contains`, `doesNotContain`, `startsWith`, `endsWith`,
    `greaterThan`, `lessThan`, and `isEmpty` and `isNotEmpty`, which take `true`. A field takes one
    of `showWhen` and `hideWhen`, naming fields before it, as today.
 
