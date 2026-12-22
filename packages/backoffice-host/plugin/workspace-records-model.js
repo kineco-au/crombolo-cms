@@ -3,8 +3,9 @@
  * list holds, with its count, the records the toggles show, and how each is described. Pure.
  */
 
-/** Each kind's name, alone and on its toggle, in the toggles' order. */
+/** Each of Crombolo's kinds' names, alone and on its toggle; a developer's is as they named it. */
 export const KIND_NAMES = {
+  __proto__: null,
   member: { one: 'Member', many: 'Members' },
   page: { one: 'Page', many: 'Pages' },
 }

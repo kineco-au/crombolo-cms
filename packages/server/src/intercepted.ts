@@ -27,6 +27,7 @@ import {
 } from '@crombolo/render'
 import { readSignedFlash, writeSignedFlash } from './form-submit.ts'
 import { logger } from './logging.ts'
+import type { ScratchPorts } from './scratch-own.ts'
 
 /** The cookie the list returns to the page in. */
 export const INTERCEPTED_COOKIE = 'crombolo-intercepted'
@@ -50,18 +51,28 @@ export interface SiteInterception {
   readonly rule?: InterceptRule
   /** The key and covering workflows of a place's workspace. */
   facts(place: InterceptPlace): Promise<InterceptPlaceFacts>
+  /** Story 733: the visit's scratch store for what `whenIntercepted` keeps, one a scope. */
+  readonly scratch?: ScratchPorts
 }
 
 /** The site's interception, its facts read by `readFacts` once the workspaces are built. */
-export function siteInterception(
-  rule: InterceptRule | undefined,
-): SiteInterception & { readFacts(facts: SiteInterception['facts']): void } {
+export function siteInterception(rule: InterceptRule | undefined): SiteInterception & {
+  readFacts(facts: SiteInterception['facts']): void
+  keepIn(scratch: ScratchPorts): void
+} {
+  let scratch: ScratchPorts | undefined
   let read: SiteInterception['facts'] = async () => ({})
   return {
     ...(rule !== undefined ? { rule } : {}),
     facts: (place) => read(place),
     readFacts(facts) {
       read = facts
+    },
+    get scratch() {
+      return scratch
+    },
+    keepIn(ports) {
+      scratch = ports
     },
   }
 }
@@ -106,6 +117,7 @@ export function interceptIn<T>(
       }),
   }
   if (site) {
+    if (site.scratch) scope.scratch = site.scratch()
     scope.facts = () => {
       facts ??= site.facts(place)
       return facts
@@ -172,11 +184,20 @@ export function interceptedCookie(
 ): string {
   const list = operations.slice(0, MOST)
   const value = writeSignedFlash(secret, { list }, [
+    { list: list.map(({ does, email }) => ({ does, ...(email ? { email } : {}) })) },
     { list: list.map(({ does }) => ({ does })) },
     { list: list.slice(0, 3).map(({ does }) => ({ does: does.slice(0, 200) })) },
   ])
   return `${INTERCEPTED_COOKIE}=${value}; Path=/; Max-Age=60; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`
 }
+
+const isEmailOrNone = (email: unknown) =>
+  email === undefined ||
+  (typeof email === 'object' &&
+    email !== null &&
+    ['id', 'from', 'to', 'subject'].every(
+      (part) => typeof (email as Record<string, unknown>)[part] === 'string',
+    ))
 
 /** The list a cookie holds, when its signature holds and it is fresh. */
 export function readInterceptedCookie(
@@ -191,7 +212,8 @@ export function readInterceptedCookie(
       op !== null &&
       typeof (op as InterceptedOperation).does === 'string' &&
       ((op as InterceptedOperation).shows === undefined ||
-        typeof (op as InterceptedOperation).shows === 'string'),
+        typeof (op as InterceptedOperation).shows === 'string') &&
+      isEmailOrNone((op as InterceptedOperation).email),
   )
   return list.length > 0 ? list : undefined
 }

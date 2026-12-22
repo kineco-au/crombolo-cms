@@ -18,6 +18,7 @@ import { currentInterceptPlace } from '@crombolo/render'
 import { type Cron, isTimezone, nextOccurrence, parseCron } from './cron.ts'
 import { interceptIn, intercepts, type SiteInterception } from './intercepted.ts'
 import { logger } from './logging.ts'
+import { outsideVisit } from './scratch.ts'
 import { withSiteWrites } from './site-content.ts'
 import { SITE_EVENT_JOB } from './site-events.ts'
 import { inSpan, recordJob } from './telemetry.ts'
@@ -318,7 +319,10 @@ export function createJobRunner(options: {
               ? withSiteWrites({ via: `job ${job.name}`, source: 'job' }, call)
               : call()
           // Story 725: where the post that queued it was made; the live site for any other.
-          await interceptIn(placeOfJob(job), jobWords(job), run, [], options.interception)
+          // Story 733: never the visit of a request that woke it.
+          await outsideVisit(() =>
+            interceptIn(placeOfJob(job), jobWords(job), run, [], options.interception),
+          )
         },
       )
       await jobs.succeed(job.id)

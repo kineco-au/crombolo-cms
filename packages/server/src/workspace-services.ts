@@ -57,6 +57,8 @@ export type ServiceAnswer = { personal: boolean } & (
       message?: string
       errors: Outcome['errors']
       location?: string
+      /** Thrown rather than answered, as a refused job is (story 733). */
+      thrown?: true
     }
   | { kind: 'error'; message: string }
 )
@@ -169,18 +171,11 @@ export async function answerService(
       return call.scratch ? scratchScope(() => method(...call.args)) : method(...call.args)
     })
     const said = { personal: personal.value }
-    if (isOutcome(value))
-      return {
-        kind: 'outcome',
-        status: value.status,
-        errors: value.errors,
-        ...(value.message === undefined ? {} : { message: value.message }),
-        ...(value.location === undefined ? {} : { location: value.location }),
-        ...said,
-      }
+    if (isOutcome(value)) return { ...outcomeAnswer(value), ...said }
     if (isOkResult(value)) return { kind: 'ok', value: value.value, ...said }
     return { kind: 'value', value, ...said }
   } catch (error) {
+    if (isOutcome(error)) return { ...outcomeAnswer(error), thrown: true, personal: personal.value }
     return {
       kind: 'error',
       message: error instanceof Error ? error.message : String(error),
@@ -189,11 +184,19 @@ export async function answerService(
   }
 }
 
+const outcomeAnswer = (value: Outcome) => ({
+  kind: 'outcome' as const,
+  status: value.status,
+  errors: value.errors,
+  ...(value.message === undefined ? {} : { message: value.message }),
+  ...(value.location === undefined ? {} : { location: value.location }),
+})
+
 /** The path a process's questions of its place are asked on: never one of `site()`'s. */
 const INTERCEPTION_SERVICE = 'crombolo:interception'
 
 const isInterceptionAsk = (name: unknown): name is InterceptionAsk =>
-  name === 'facts' || name === 'site' || name === 'failed'
+  name === 'facts' || name === 'site' || name === 'failed' || name === 'scratch'
 
 /**
  * Story 727: the scope a process runs a render or an action in, its questions of the place
@@ -222,7 +225,9 @@ function read(answer: ServiceAnswer): unknown {
   if (answer.kind === 'error') throw new Error(answer.message)
   if (answer.kind !== 'outcome') return answer.kind === 'ok' ? ok(answer.value) : answer.value
   const { status, message, errors, location } = answer
-  return Outcome.of(status, { message, errors, location })
+  const outcome = Outcome.of(status, { message, errors, location })
+  if (answer.thrown) throw outcome
+  return outcome
 }
 
 /** The process's `site()` for a page, `ask` taking a call to the node. */

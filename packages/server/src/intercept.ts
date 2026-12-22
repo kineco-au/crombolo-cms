@@ -18,6 +18,7 @@ import {
 } from '@crombolo/render'
 import { requestCookies } from './middleware.ts'
 import type { Scratch } from './scratch.ts'
+import type { ScratchPorts } from './scratch-own.ts'
 import { withSiteWrites } from './site-content.ts'
 import type { ScratchMember } from './site-members.ts'
 
@@ -53,6 +54,8 @@ export const MEMBERS_NOT_TRIED =
 export interface InterceptDeps {
   db: Db
   scratch: Pick<Scratch, 'against'>
+  /** Story 733: what `whenIntercepted` is handed, over the store the action is tried against. */
+  ports: ScratchPorts
   siteFor(member: RequestMember | undefined): () => SiteServices
   /** Whether another site holds the members, whose writes go there and not to a store. */
   membersElsewhere: boolean
@@ -119,7 +122,12 @@ export function createIntercept(deps: InterceptDeps) {
     const intercepted: InterceptedOperation[] = []
     const run = () =>
       interceptionScope(
-        { place: { preview: true, workspace: undefined }, intercepted, always: true },
+        {
+          place: { preview: true, workspace: undefined },
+          intercepted,
+          always: true,
+          scratch: deps.ports(),
+        },
         () =>
           requestScope(
             { headers: request.headers, host: 'localhost' },

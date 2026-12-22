@@ -23,6 +23,7 @@ import { ANTIFORGERY_HEADER, type PageOutcome, requestScope } from '@crombolo/re
 import { answerIntercepted, interceptIn, type SiteInterception } from './intercepted.ts'
 import { isSitePath, requestCookies } from './middleware.ts'
 import { RateLimiter } from './rate-limit.ts'
+import { outsideVisit } from './scratch.ts'
 import { SITE_BACKOFFICE_OWNER } from './site-backoffice.ts'
 import { withSiteWrites } from './site-content.ts'
 
@@ -259,7 +260,18 @@ export function createRoutes<Member extends RouteMember>(
     return withCors(policy, request, await answer(entry, request, url, params, options))
   }
 
-  async function answer(
+  /**
+   * Story 733: a route of a bundle's or a staff screen is the live site's wherever it is asked
+   * from, so nobody a visit's scratch store holds is signed in to it.
+   */
+  const answer = (...asked: Parameters<typeof answerHere>): Promise<Response> => {
+    const { owner } = asked[0]
+    return owner === SITE_ROUTE_OWNER || owner.startsWith('the action ')
+      ? answerHere(...asked)
+      : outsideVisit(() => answerHere(...asked))
+  }
+
+  async function answerHere(
     entry: DeclaredRoute,
     request: Request,
     url: URL,

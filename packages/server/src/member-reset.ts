@@ -85,12 +85,22 @@ export function createMemberResetLinks(
     ].join('\n'),
   })
 
+  /** The link a token is sent in, on `origin`, and the e-mail carrying it. */
+  const resetLink = (token: string, origin: string) => {
+    const page = config.members?.resetPasswordPage ?? '/'
+    return `${origin.replace(/\/$/, '')}${page}${page.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`
+  }
+  const resetMail = (
+    member: { key: string; name: string; email: string; username: string },
+    link: string,
+  ): MemberEmail | Promise<MemberEmail> =>
+    config.members?.resetPasswordEmail?.(member, link) ?? linkWords(member.name, link)
+
   const sendResetLink = async (
     member: { key: string; name: string; email: string; username: string },
     linkOptions: { origin?: string } = {},
   ): Promise<ResetLinkOutcome> => {
-    const page = config.members?.resetPasswordPage
-    if (!page) return { refused: 'unavailable' }
+    if (!config.members?.resetPasswordPage) return { refused: 'unavailable' }
     if (await providerOf(member.key)) return { refused: 'provider' }
     const token = generateToken(32)
     await members.saveResetToken(
@@ -98,15 +108,12 @@ export function createMemberResetLinks(
       hashToken(token),
       new Date(Date.now() + MEMBER_RESET_HOURS * HOUR),
     )
-    const origin = (config.applicationUrl || linkOptions.origin || '').replace(/\/$/, '')
-    const link = `${origin}${page}${page.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`
+    const link = resetLink(token, config.applicationUrl || linkOptions.origin || '')
     const send = mailer()
     if (!send) return { link, sent: false }
-    const custom = config.members?.resetPasswordEmail
-    const to = { name: member.name, email: member.email }
-    await send(to, custom ? await custom(member, link) : linkWords(member.name, link))
+    await send({ name: member.name, email: member.email }, await resetMail(member, link))
     return { link, sent: true }
   }
 
-  return { mailer, providerOf, providerWords, sendResetLink }
+  return { mailer, providerOf, providerWords, resetLink, resetMail, sendResetLink }
 }

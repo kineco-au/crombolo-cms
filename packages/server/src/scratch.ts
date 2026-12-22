@@ -35,14 +35,21 @@ interface VisitScope {
   /** The workspace's key the request is served in; empty for Main's preview. */
   workspace: string
   /** Story 734: the back-office person posting, by their user key; none for a link's holder. */
-  person: string | null
+  person: Person
+  /** Story 733: the live site, where a rule may intercept but nobody is signed in from a store. */
+  live: boolean
   /** A visit this request started, for the cookie its answer sets. */
   started?: string
   /** Story 728: the store an action is tried against, in place of a visit's. */
   held?: HeldScratch
 }
 
+type Person = string | null | (() => Promise<string | null>)
+
 const visits = new AsyncLocalStorage<VisitScope>()
+
+/** Runs code that is no part of the visit whose request it may have started in, such as a job. */
+export const outsideVisit = <T>(run: () => T): T => visits.exit(run)
 
 const keyOf = (secret: string) => hmac(secret, 'crombolo/scratch-visit')
 
@@ -66,18 +73,25 @@ export const carriesVisit = (request: Request): boolean =>
 export interface Scratch {
   /**
    * Runs a post with its visit, and sets the cookie on its answer when it started one; what it
-   * keeps is `person`'s, the back-office person posting, by their user key (story 734).
+   * keeps is `person`'s, the back-office person posting, by their user key (story 734). `live`
+   * is a post to the live site, where only a developer's rule keeps anything.
    */
   within(
     request: Request,
     workspace: string,
     run: () => Promise<Response>,
-    person?: string | null,
+    person?: Person,
+    live?: boolean,
   ): Promise<Response>
   /** Story 728: runs an action being tried against a store held in memory, for no visit. */
   against<T>(held: HeldScratch, run: () => T): T
   /** Where a scratch write goes now; with `start`, a visit is started when there is none. */
   here(start: boolean): ScratchPlace | undefined
+  /**
+   * Story 733: the visit being answered, off the live site alone, for code wrapped or not;
+   * undefined when it has kept nothing, on the live site and in a job.
+   */
+  visiting(): ScratchPlace | undefined
   /** The visit a request names, its store's hour moved on; undefined when it names none. */
   visitOf(request: Request, workspace: string): Promise<ScratchPlace | undefined>
   /** Ends the visit a request names, at Exit preview: what it held, and the cookie. */
@@ -102,8 +116,8 @@ export function createScratch(options: { db: Db; secret: string; secure: boolean
     carriesVisit(request) ? readVisit(secret, readCookie(request, SCRATCH_COOKIE)) : undefined
 
   return {
-    async within(request, workspace, run, person) {
-      const scope: VisitScope = { visit: named(request), workspace, person: person ?? null }
+    async within(request, workspace, run, person, live = false) {
+      const scope: VisitScope = { visit: named(request), workspace, person: person ?? null, live }
       if (scope.visit) await touch(scope.visit).catch(() => {})
       const response = await visits.run(scope, run)
       if (!scope.started) return response
@@ -120,7 +134,7 @@ export function createScratch(options: { db: Db; secret: string; secure: boolean
     },
 
     against: (held, run) =>
-      visits.run({ visit: undefined, workspace: '', person: null, held }, run),
+      visits.run({ visit: undefined, workspace: '', person: null, live: false, held }, run),
 
     here(start) {
       const scope = visits.getStore()
@@ -132,6 +146,13 @@ export function createScratch(options: { db: Db; secret: string; secure: boolean
       if (!start) return undefined
       scope.started = crypto.randomUUID()
       return { visit: scope.started, workspace: scope.workspace, person }
+    },
+
+    visiting() {
+      const scope = visits.getStore()
+      const visit = scope?.visit ?? scope?.started
+      if (!scope || !visit || scope.live || scope.held) return undefined
+      return { visit, workspace: scope.workspace, person: scope.person }
     },
 
     async visitOf(request, workspace) {

@@ -4,17 +4,16 @@
  * docs/workspaces.md, "Temporary records".
  */
 import type { ScratchKind, ScratchRecord } from '@crombolo/data'
+import type { OwnRecord } from './scratch-own.ts'
 import type { ScratchPage } from './site-content.ts'
 import type { ScratchMember } from './site-members.ts'
 
-/** The kinds a list may hold, in the order their toggles are shown. */
+/** Crombolo's own kinds, in the order their toggles are shown; a developer's follow (story 733). */
 export const SCRATCH_KINDS: readonly ScratchKind[] = ['member', 'page']
 
-export const isScratchKind = (kind: unknown): kind is ScratchKind =>
-  typeof kind === 'string' && (SCRATCH_KINDS as readonly string[]).includes(kind)
-
 export interface ListedRecord {
-  kind: ScratchKind
+  /** `member`, `page`, or the kind a developer's own record was kept under. */
+  kind: string
   key: string
   name: string
   /** What tells it apart: a member's e-mail address; none for a page. */
@@ -34,6 +33,17 @@ const pageName = (page: ScratchPage) => {
 
 /** A record as it is listed. Pure. */
 export function listedRecord(record: ScratchRecord): ListedRecord {
+  if (record.kind === 'own') {
+    const { kind, key } = record.data as OwnRecord
+    return {
+      kind,
+      key,
+      name: key,
+      detail: null,
+      state: 'made',
+      madeAt: record.madeAt.toISOString(),
+    }
+  }
   const base = { kind: record.kind, key: record.key, madeAt: record.madeAt.toISOString() }
   if (record.kind === 'member') {
     const member = record.data as ScratchMember
@@ -48,12 +58,22 @@ export function listedRecord(record: ScratchRecord): ListedRecord {
   return { ...base, name: pageName(page), detail: null, state: stateOf(page) }
 }
 
+/** Every kind a list may be asked for: Crombolo's own, then the developer's it holds. Pure. */
+export function kindsOf(records: readonly { kind: string }[]): string[] {
+  const own = new Set(records.map((r) => r.kind).filter((kind) => !isCrombolos(kind)))
+  return [...SCRATCH_KINDS, ...[...own].sort((a, b) => a.localeCompare(b))]
+}
+
+const isCrombolos = (kind: string) => (SCRATCH_KINDS as readonly string[]).includes(kind)
+
 /** How many of each kind a list holds, in the toggles' order; a kind it lacks is left out. Pure. */
 export function kindCounts(
-  records: readonly { kind: ScratchKind }[],
-): { kind: ScratchKind; count: number }[] {
-  return SCRATCH_KINDS.map((kind) => ({
-    kind,
-    count: records.filter((r) => r.kind === kind).length,
-  })).filter((k) => k.count > 0)
+  records: readonly { kind: string }[],
+): { kind: string; count: number }[] {
+  return kindsOf(records)
+    .map((kind) => ({
+      kind,
+      count: records.filter((r) => r.kind === kind).length,
+    }))
+    .filter((k) => k.count > 0)
 }

@@ -244,6 +244,7 @@ export function sesEmail(options: SesOptions): EmailPort {
   return {
     description: `ses (${options.region})`,
     provider: 'ses',
+    from: options.from,
 
     async send(message) {
       const from = message.from ?? options.from

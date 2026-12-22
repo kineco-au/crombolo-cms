@@ -27,6 +27,7 @@ import {
 } from '@crombolo/data'
 import { inScratch, recordIntercepted, type SiteContent, type SiteDocument } from '@crombolo/render'
 import { createNodeLookup, loadAccess } from './access.ts'
+import { temporaryIn, temporaryRefusal } from './scratch-refusals.ts'
 import {
   documentName,
   fromDocumentValues,
@@ -87,6 +88,8 @@ export interface SiteContentDeps {
 /** What a wrapped action's page writes need: the visit's place, and the checks the real ones make. */
 export interface ScratchContent {
   here(start: boolean): ScratchPlace | undefined
+  /** Story 733: the visit, for code wrapped or not. */
+  visiting?(): ScratchPlace | undefined
   checks: DocumentOperations
   checksIn(workspace: Workspace): DocumentOperations
 }
@@ -275,6 +278,33 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
   const NOWHERE: ScratchPlace = { visit: '', workspace: '' }
   const dataTypes = new DataTypeRepository(db)
   const scratching = () => (deps.scratch && inScratch() ? deps.scratch : undefined)
+  /** Story 733: the visit an action, wrapped or not, runs in; a page's render reads the live site. */
+  const visiting = () => (writes.getStore() ? deps.scratch?.visiting?.() : undefined)
+  /** The store a page is in, for a write that is not a wrapped action's: as the visit sees it. */
+  const holding = async (key: string) => {
+    const wrapped = scratching()
+    if (wrapped) return wrapped
+    const place = UUID.test(key) ? visiting() : undefined
+    return place && (await stored(place, key)) ? deps.scratch : undefined
+  }
+  /** A real page is refused what only the visit's store has: what it would refer to, by name. */
+  const temporary = async (
+    given: Readonly<Record<string, unknown>> | undefined,
+    parent?: string | null,
+  ) => {
+    const place = visiting()
+    if (!place) return undefined
+    for (const [field, value] of [
+      ...(parent ? [['parent', parent] as const] : []),
+      ...Object.entries(given ?? {}),
+    ]) {
+      const name = await temporaryIn(db, place, value)
+      if (!name) continue
+      const message = temporaryRefusal(name)
+      return Outcome.unprocessableContent([{ field, message }], message)
+    }
+    return undefined
+  }
   const checksNow = (scratch: ScratchContent) => {
     const workspace = at().workspace
     return workspace ? scratch.checksIn(workspace) : scratch.checks
@@ -440,8 +470,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
     async get(key) {
       const who = await principal()
       if (!who) return notActing()
-      const scratch = scratching()
-      const place = scratch?.here(false)
+      const place = scratching()?.here(false) ?? visiting()
       if (place && UUID.test(key)) {
         const held = await stored(place, key)
         if (held?.deleted) return Outcome.notFound()
@@ -485,6 +514,8 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
       })
       if ('errors' in converted)
         return Outcome.unprocessableContent(converted.errors, 'Some values could not be placed.')
+      const refused = scratch ? undefined : await temporary(input.values, input.parent)
+      if (refused) return refused
       const key = crypto.randomUUID()
       const made = {
         key,
@@ -525,12 +556,14 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
     },
 
     async update(key, change) {
-      const scratch = scratching()
+      const scratch = await holding(key)
       if (scratch) return scratchUpdate(scratch, key, change)
       const actor = await writer()
       if (actor instanceof Outcome) return actor
       const existing = UUID.test(key) ? await at().repo.byKey(key) : undefined
       if (!existing) return Outcome.notFound()
+      const refused = await temporary(change.values)
+      if (refused) return refused
       const converted = toDocumentValues(
         change.values ?? {},
         await properties(existing.contentTypeKey),
@@ -570,7 +603,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
     },
 
     async publish(key, options = {}) {
-      const scratch = scratching()
+      const scratch = await holding(key)
       if (scratch) return scratchPublish(scratch, key, options.cultures ?? null)
       const actor = await writer()
       if (actor instanceof Outcome) return actor
@@ -581,7 +614,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
     },
 
     async unpublish(key, options = {}) {
-      const scratch = scratching()
+      const scratch = await holding(key)
       if (scratch) return scratchUnpublish(scratch, key, options.cultures ?? null)
       const actor = await writer()
       if (actor instanceof Outcome) return actor
@@ -591,7 +624,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
     },
 
     async delete(key) {
-      const scratch = scratching()
+      const scratch = await holding(key)
       if (scratch) return scratchDelete(scratch, key)
       const actor = await writer()
       if (actor instanceof Outcome) return actor

@@ -479,6 +479,9 @@ export function tracedEmail<T extends EmailPort | undefined>(email: T): T {
     get provider() {
       return email.provider
     },
+    get from() {
+      return email.from
+    },
     ...(refresh ? { refresh: () => refresh.call(email) } : {}),
     send: (message) =>
       inSpan(

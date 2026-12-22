@@ -40,6 +40,7 @@ export function customEmail(options: CustomEmailOptions): EmailPort {
   return {
     description: `custom (${options.url})`,
     provider: 'custom',
+    from: options.from,
 
     async send(message) {
       const from = message.from ?? options.from

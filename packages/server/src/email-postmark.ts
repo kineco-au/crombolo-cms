@@ -34,6 +34,7 @@ export function postmarkEmail(options: PostmarkOptions): EmailPort {
   return {
     description: stream === 'outbound' ? 'postmark' : `postmark (${stream})`,
     provider: 'postmark',
+    from: options.from,
 
     async send(message) {
       const from = message.from ?? options.from

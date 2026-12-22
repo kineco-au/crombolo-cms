@@ -107,6 +107,7 @@ import {
   currentAuditContext,
   type Db,
   DomainRepository,
+  dropUnlistedScratch,
   ExternalLoginRepository,
   ensureFormLibraryTypes,
   ensureKeyValue,
@@ -463,6 +464,7 @@ import {
   ACTIONS_PATH,
   type InterceptedOperation,
   type InterceptPlace,
+  isScratchPath,
   type SiteRoute,
 } from '@crombolo/common'
 import {
@@ -543,7 +545,9 @@ import { createRoutes, type DeclaredRoute, SITE_ROUTE_OWNER, siteRouteProblems }
 import { componentAliasesIn, importSchema, type SchemaBoot, watchSchema } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { carriesVisit } from './scratch.ts'
+import { scratchPorts } from './scratch-own.ts'
 import { madeUrl, markScratchContent, sameAddress, scratchNode } from './scratch-pages.ts'
+import { serveScratch } from './scratch-served.ts'
 import { SECRET_KEY_VARIABLE, sealSecret, usableSecretKey } from './secrets.ts'
 import { createSeoHost, originOf, publicOrigin } from './seo.ts'
 import {
@@ -1765,6 +1769,14 @@ export async function createServer(
     shop: core.customerSessions
       ? { sessions: core.customerSessions, cartCookie: cartCookieName(config.secureCookies) }
       : null,
+    scratch: {
+      visits: scratch,
+      secret: formSecret,
+      originOf: (request) => {
+        const workspace = servingWorkspace()
+        return workspace ? workspaceOrigin(workspace, request).origin : originOf(request, config)
+      },
+    },
   })
   // Story 444: another site holds the members, so none signs in, registers or resets here.
   const membersSource = core.membersSource
@@ -2935,6 +2947,8 @@ export async function createServer(
       const site = await workspaceSites.siteFor(workspace)
       return (await site.cache.byRoute(new URL(path, 'http://site').pathname))?.key
     },
+    // Story 733: signed in as one of them, or holding a link or an e-mail of theirs, no longer.
+    onScratchCleared: (workspace, visits) => dropUnlistedScratch(db, workspace, visits),
     onClosed: (key) => {
       workspaceProcesses?.stop(key)
       // Story 726: what testers' visits kept in it goes with it.
@@ -3438,8 +3452,48 @@ export async function createServer(
     const seen = forSite(request)
     return withInterceptedList(
       request,
-      await siteRequestAsked.run(request, () => siteRoute(seen, url)),
+      await siteRequestAsked.run(request, () => inVisit(seen, () => siteRoute(seen, url))),
     )
+  }
+
+  /**
+   * Story 733: a request off the live site, answered as part of the tester's visit it names, so
+   * what the visit's scratch store holds is found by whatever answers it.
+   */
+  async function inVisit(request: Request, run: () => Promise<Response>): Promise<Response> {
+    const site = workspaceSiteScope.getStore()
+    if (
+      !site?.workspace &&
+      !site?.drafts &&
+      !(readCookie(request, PREVIEW_COOKIE) && (await editorOf(request)))
+    )
+      return run()
+    return scratch.within(
+      request,
+      site?.workspace?.key ?? '',
+      run,
+      async () => (await site?.poster?.())?.userKey ?? null,
+    )
+  }
+
+  /** Story 733: a member's sign-in, reset and the rest, at its place, so an e-mail is listed. */
+  async function memberRoute(request: Request, pathname: string): Promise<Response | undefined> {
+    const answer = () =>
+      members.handle(
+        request,
+        pathname,
+        callerAddress(peers.get(request), request.headers.get('x-forwarded-for')),
+      )
+    if (!scratch.visiting()) return answer()
+    const intercepted: InterceptedOperation[] = []
+    const response = await interceptIn(
+      await requestPlace(request),
+      `the route ${request.method} ${pathname}`,
+      answer,
+      intercepted,
+      core.interception,
+    )
+    return response && answerIntercepted(response, intercepted, carryIntercepted)
   }
 
   /**
@@ -3475,13 +3529,18 @@ export async function createServer(
   async function siteRoute(request: Request, url: URL): Promise<Response> {
     const { pathname } = url
     if (pathname.startsWith(`${MEMBER_ROUTE_PREFIX}/`)) {
-      const response = await members.handle(
-        request,
-        pathname,
-        callerAddress(peers.get(request), request.headers.get('x-forwarded-for')),
-      )
+      const response = await memberRoute(request, pathname)
       if (response) return response
     }
+
+    // Story 733: an intercepted e-mail or an upload, to the visit whose store keeps it.
+    if (isScratchPath(pathname))
+      return serveScratch(
+        db,
+        request,
+        pathname,
+        await scratch.visitOf(request, servingWorkspace()?.key ?? ''),
+      )
 
     // Story 219: a server action, answered where the site is, through the routes' pipeline.
     if (pathname.startsWith(`${ACTIONS_PATH}/`)) {
@@ -3624,8 +3683,8 @@ export async function createServer(
           : notFoundAction()
       }
       // Story 726: a wrapped action's writes from Main's preview are the visit's.
-      const inVisit = () => scratch.within(request, '', async () => main())
-      return served ? workspaceSiteScope.exit(inVisit) : inVisit()
+      const visited = () => scratch.within(request, '', async () => main(), null, !preview)
+      return served ? workspaceSiteScope.exit(visited) : visited()
     }
     const workspace = await new WorkspaceRepository(db).byKey(named)
     if (workspace?.state !== 'open')
@@ -4802,7 +4861,8 @@ export async function createServer(
       },
       site: () =>
         siteServicesFor(
-          run.preview ? undefined : async () => (await members.session(request))?.member,
+          async () =>
+            (run.preview ? await members.visiting() : await members.session(request))?.member,
         )(),
       preview: run.preview,
       signal: request.signal,
@@ -7779,11 +7839,14 @@ export async function createServer(
     const culture = link ? link.culture : new URL(request.url).searchParams.get('culture')
     const draft = await draftModel(key, culture, principal, workspace)
     if (!draft) return undefined
-    // The visitor: signed out, or a stand-in member of groups the editor chose (story 443).
-    const member = link ? undefined : await previewMember(request, principal)
+    // The visitor: signed out, or a stand-in member of groups the editor chose (story 443), or
+    // whoever the visit is signed in as from its scratch store (story 733).
+    const visiting = link ? undefined : await members.visiting()
+    const member = visiting?.member ?? (link ? undefined : await previewMember(request, principal))
     return renderer.renderModel(draft.content, draft.culture, {
       ...(await pageRequest(request)),
       member,
+      ...(visiting ? { antiforgery: visiting.antiforgery } : {}),
       search: siteSearchFor(db, cache, member),
       site: siteServicesFor(member),
       // Blocks with no component say so here, and only here (story 184).
@@ -7996,7 +8059,7 @@ export async function createServer(
       (!content && !run.preview && (await cache.redirect(host, pathname)) !== undefined)
     )
       return renderPage(request, pathname, host)
-    const member = run.preview ? undefined : (await members.session(request))?.member
+    const member = (run.preview ? await members.visiting() : await members.session(request))?.member
     let shown = content
     if (content) {
       const decision = await members.decide(content, member)
@@ -8039,7 +8102,8 @@ export async function createServer(
     host: string,
   ): Promise<Response | undefined> {
     if (rememberedPages.size === 0 || !request.headers.has('if-none-match')) return undefined
-    if (personalCookies.some((name) => readCookie(request, name))) return undefined
+    if (personalCookies.some((name) => readCookie(request, name)) || carriesVisit(request))
+      return undefined
     const search = new URL(request.url).search
     const answer = rememberedPages.get(`${host}${pathname}${search}`)
     if (!answer || !notModified(request, answer.etag)) return undefined
@@ -8285,12 +8349,12 @@ export async function createServer(
       node,
     )
     const editor = preview ? await editorOf(request) : undefined
-    const member = editor
-      ? await previewMember(request, editor)
-      : (await members.session(request))?.member
+    const session = editor ? await members.visiting() : await members.session(request)
+    const member = session?.member ?? (editor ? await previewMember(request, editor) : undefined)
     return renderer.renderModel(content, culture, {
       ...(await pageRequest(request)),
       member,
+      ...(session ? { antiforgery: session.antiforgery } : {}),
       search: siteSearchFor(db, cache, member),
       site: siteServicesFor(member),
       ...(preview ? { preview: true } : {}),
@@ -8699,6 +8763,7 @@ export async function createServer(
     intercept: createIntercept({
       db,
       scratch,
+      ports: scratchPorts(db, scratch),
       siteFor: siteServicesFor,
       membersElsewhere: core.membersSource !== undefined,
     }),

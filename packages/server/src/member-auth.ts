@@ -73,7 +73,14 @@ import { createExternalSignIn, type ExternalAccount } from './external-sign-in.t
 import { IdentityProviderOverrides } from './identity-provider-overrides.ts'
 import { logger } from './logging.ts'
 import { MemberClaims } from './member-claims.ts'
-import { createMemberResetLinks, type ResetLinkOutcome } from './member-reset.ts'
+import {
+  createMemberResetLinks,
+  MEMBER_RESET_HOURS,
+  type ResetLinkOutcome,
+} from './member-reset.ts'
+import type { Scratch } from './scratch.ts'
+import { createScratchMembers } from './scratch-members.ts'
+import { temporaryRefusal } from './scratch-refusals.ts'
 import { SharedRateLimiter } from './shared-rate-limit.ts'
 import { MEMBER_TWO_FACTOR_PROVIDER, TwoFactorService } from './two-factor.ts'
 import { servingWorkspace } from './workspace-site-scope.ts'
@@ -98,6 +105,15 @@ export interface MemberAuthOptions {
   email?: () => EmailPort | undefined
   /** Story 573: the shop's sign-ins, and the cart's cookie a sign-in makes the customer's. */
   shop?: { sessions: ShopCustomerSessions; cartCookie: string } | null
+  /**
+   * Story 733: a tester's visit, whose scratch store's members sign in for it alone, and the
+   * address their reset links go to, which is where the visit is.
+   */
+  scratch?: {
+    visits: Pick<Scratch, 'visiting'>
+    secret: string
+    originOf(request: Request): string
+  }
 }
 
 export { MEMBER_RESET_HOURS } from './member-reset.ts'
@@ -116,6 +132,8 @@ export interface MemberAuth {
   resolve(request: Request): Promise<RequestMember | undefined>
   /** The member this request's cookie carries, and its anti-forgery token (story 186). */
   session(request: Request): Promise<MemberSession | undefined>
+  /** Story 733: the visit's scratch member signed in, off the live site; undefined for any other. */
+  visiting(): Promise<MemberSession | undefined>
   /**
    * Whether a member may see a page, and what to render instead when not. The
    * answer is Umbraco's: the login page for a visitor who is not signed in, the
@@ -261,6 +279,8 @@ export function createMemberAuth(
     via?: string,
     shop?: string,
   ) => {
+    // Story 733: whoever the visit was signed in as from its scratch store no longer is.
+    await scratchMembers?.signOut()
     const expires = Math.floor(Date.now() / 1000) + config.memberSessionMinutes * 60
     const ticket = await signMemberTicket(await secret(), {
       id: key,
@@ -299,6 +319,23 @@ export function createMemberAuth(
     email: member.email,
     groups: member.roles,
   })
+
+  const resets = createMemberResetLinks(db, config, () => options.email?.())
+  const { mailer, providerOf, providerWords, sendResetLink } = resets
+  const scratchMembers = options.scratch
+    ? createScratchMembers({
+        db,
+        visits: options.scratch.visits,
+        secret: options.scratch.secret,
+        siteName: config.siteName,
+        viewable: viewableOf,
+        liveEmail: async (email) => (await members.byEmail(email)) !== undefined,
+        from: () => options.email?.()?.from,
+        resetMail: async (member, token, origin) =>
+          resets.resetMail(member, resets.resetLink(token, origin)),
+        resetHours: MEMBER_RESET_HOURS,
+      })
+    : undefined
 
   const claims = new MemberClaims(db, members, memberTypes, options.log)
 
@@ -393,6 +430,8 @@ export function createMemberAuth(
         )
 
   const session: MemberAuth['session'] = async (request) => {
+    const visiting = await scratchMembers?.session()
+    if (visiting) return visiting
     const key = await secret()
     const ticket = await readMemberTicket(key, readCookie(request, cookie))
     if (!ticket) return undefined
@@ -416,6 +455,7 @@ export function createMemberAuth(
 
   // Story 573: the shop's sign-in a live ticket names.
   options.shop?.sessions.attach(async (request) => {
+    if (await scratchMembers?.session()) return undefined
     const ticket = await readMemberTicket(await secret(), readCookie(request, cookie))
     if (!ticket?.shop) return undefined
     return (await session(request)) ? ticket.shop : undefined
@@ -469,6 +509,13 @@ export function createMemberAuth(
         { returnUrl: `${back}${back.includes('?') ? '&' : '?'}memberLoginFailed=1` },
       )
     if (!member) {
+      const visiting = await scratchMembers?.signIn(username, input.password ?? '')
+      if (visiting)
+        return answer(
+          request,
+          { ok: true, body: { member: visiting } },
+          { returnUrl: returnUrl ?? '/' },
+        )
       // Spend the same time as a real verification would, so a missing username
       // is not distinguishable by how quickly it fails.
       await verifyPassword(input.password ?? '', await hashPassword(crypto.randomUUID()))
@@ -577,6 +624,11 @@ export function createMemberAuth(
     const member = await resolve(request)
     if (!member) return Response.json({ error: 'Sign in first.' }, { status: 401 })
     const refused = (message: string, status = 400) => Response.json({ error: message }, { status })
+    // Story 733: a second factor is a real record, which one of the scratch store's cannot have.
+    const visiting = await scratchMembers?.session()
+    if (visiting && step === '' && request.method === 'GET')
+      return Response.json({ available: false, enabled: false, recoveryCodesLeft: 0 })
+    if (visiting) return refused(temporaryRefusal(visiting.member.name))
     if (step === '') {
       if (request.method !== 'GET') return new Response(null, { status: 405 })
       return Response.json({
@@ -619,6 +671,7 @@ export function createMemberAuth(
   const logout = async (request: Request): Promise<Response> => {
     const input = await readInput(request)
     const returnUrl = safeReturnUrl(input.returnUrl) ?? '/'
+    await scratchMembers?.signOut()
     const ticket = await readMemberTicket(await secret(), readCookie(request, cookie))
     const idToken = ticket?.shop ? await options.shop?.sessions.end(ticket.shop) : undefined
     const signOutUrl = ticket?.via
@@ -724,9 +777,6 @@ export function createMemberAuth(
   const signInLimit = (caller: string | undefined) =>
     limiter.take(`member-sign-in:${caller ?? 'unknown'}`, limits.signInPerIpPerMinute, MINUTE)
 
-  const resets = createMemberResetLinks(db, config, () => options.email?.())
-  const { mailer, providerOf, providerWords, sendResetLink } = resets
-
   const forgotPassword = async (
     request: Request,
     caller: string | undefined,
@@ -761,6 +811,8 @@ export function createMemberAuth(
     // Past an address's limit the answer is the same, and nothing more is sent.
     if (await limiter.take(`member-forgot-address:${email}`, limits.forgotPerAddressPerHour, HOUR))
       return sent
+    // Story 733: one the visit's scratch store made is sent nothing: the e-mail is kept to be seen.
+    if (await scratchMembers?.forgot(email, options.scratch?.originOf(request) ?? '')) return sent
     const origin = new URL(request.url).origin
     // Sent after answering, so how long the answer takes says nothing of the address.
     void (async () => {
@@ -814,6 +866,12 @@ export function createMemberAuth(
         },
         { returnUrl: again('expired', false) },
       )
+    if (token && (await scratchMembers?.reset(token, password)))
+      return answer(
+        request,
+        { ok: true, body: { ok: true } },
+        { returnUrl: flagged(back, 'memberPasswordReset=1') },
+      )
     const key = token ? await members.takeResetToken(hashToken(token)) : undefined
     const member = key ? await members.byKey(key) : undefined
     if (!member || (await providerOf(member.key))) return expired()
@@ -838,6 +896,7 @@ export function createMemberAuth(
   return {
     resolve,
     session,
+    visiting: async () => scratchMembers?.session(),
     decide,
     sendResetLink,
     async byKey(key) {

@@ -44,6 +44,7 @@ import {
 } from '@crombolo/render'
 import { recordAudit } from './adapters/audit.ts'
 import { MANAGED_MEMBER, mayChange } from './managed-members.ts'
+import { temporaryIn, temporaryRefusal } from './scratch-refusals.ts'
 import { apiUserPrincipal, NO_VISIT, siteWriteScope } from './site-content.ts'
 
 export interface SiteMembersDeps {
@@ -56,7 +57,11 @@ export interface SiteMembersDeps {
   /** Story 726: the member type `register` makes when none is named. */
   registrationType?: string
   /** Story 726: where a wrapped action's member writes go off the live site. */
-  scratch?: { here(start: boolean): ScratchPlace | undefined }
+  scratch?: {
+    here(start: boolean): ScratchPlace | undefined
+    /** Story 733: the visit, for code wrapped or not. */
+    visiting?(): ScratchPlace | undefined
+  }
 }
 
 /** A member as a visit's scratch store holds them (story 726). */
@@ -73,6 +78,10 @@ export interface ScratchMember {
   /** Group names. */
   groups: string[]
   values: DocumentValue[]
+  /** Story 733: what they sign in with, for the visit alone, as a live member's is kept. */
+  password?: { hash: string; config: string }
+  /** Changed with the password, which ends a session begun before it. */
+  stamp?: string
 }
 
 /** What a member write in a wrapped action does, as the page lists it. */
@@ -250,6 +259,19 @@ export function createSiteMembers(deps: SiteMembersDeps) {
     // Story 726: a wrapped action's member writes off the live site, kept in the visit's store.
     const NOWHERE: ScratchPlace = { visit: '', workspace: '' }
     const scratching = () => (deps.scratch && inScratch() ? deps.scratch : undefined)
+    /**
+     * Story 733: the store a member is in, for a write that is not a wrapped action's: only
+     * the store has one it made, and one it changed is as the visit sees them there.
+     */
+    const holding = async (key: string) => {
+      const wrapped = scratching()
+      if (wrapped) return wrapped
+      return (await heldAt(deps.scratch?.visiting?.(), key)) ? deps.scratch : undefined
+    }
+    /** Where a read looks first: any member the store holds in an action, one it made in a page. */
+    const lookIn = () => scratching()?.here(false) ?? deps.scratch?.visiting?.()
+    const seenHere = (held: ScratchMember | undefined) =>
+      held && (inScratch() || siteWriteScope() || held.made) ? held : undefined
     const heldAt = (place: ScratchPlace | undefined, key: string) =>
       place && UUID.test(key)
         ? scratchRecord<ScratchMember>(db, place, 'member', normaliseUuid(key)).then((r) => r?.data)
@@ -345,7 +367,7 @@ export function createSiteMembers(deps: SiteMembersDeps) {
       const member = await look()
       if (!member) return Outcome.notFound('There is no such member.')
       // Found by what the visit's own copy of them no longer holds, or deleted there.
-      if (await heldAt(scratching()?.here(false), member.key))
+      if (seenHere(await heldAt(lookIn(), member.key)))
         return Outcome.notFound('There is no such member.')
       return ok(await shown(who, member))
     }
@@ -363,9 +385,9 @@ export function createSiteMembers(deps: SiteMembersDeps) {
         roles: held.groups,
       }) as unknown as MemberCredentials
 
-    /** The visit's member a read names by key, e-mail or sign-in name, in a wrapped action. */
+    /** The visit's member a read names by key, e-mail or sign-in name. */
     const heldBy = (field: 'key' | 'email' | 'username', value: string) => async () => {
-      const place = scratching()?.here(false)
+      const place = lookIn()
       if (!place) return undefined
       const record =
         field === 'key'
@@ -373,7 +395,7 @@ export function createSiteMembers(deps: SiteMembersDeps) {
             ? await scratchRecord<ScratchMember>(db, place, 'member', normaliseUuid(value))
             : undefined
           : await scratchMemberBy<ScratchMember>(db, place, field, value)
-      return record ? { key: record.key, member: record.data } : undefined
+      return record && seenHere(record.data) ? { key: record.key, member: record.data } : undefined
     }
 
     const regroup = async (key: string, names: readonly string[], joining: boolean) => {
@@ -386,7 +408,7 @@ export function createSiteMembers(deps: SiteMembersDeps) {
         return Outcome.forbidden(
           `This site's code may not change who is in ${closed.map((n) => `"${n}"`).join(', ')}.`,
         )
-      const scratch = scratching()
+      const scratch = await holding(key)
       if (scratch) {
         const base = await baseOf(scratch.here(false) ?? NOWHERE, key)
         if (!base) return Outcome.notFound('There is no such member.')
@@ -463,6 +485,15 @@ export function createSiteMembers(deps: SiteMembersDeps) {
                 approved: true,
                 groups: [],
                 values: [],
+                ...(input.password !== undefined
+                  ? {
+                      password: {
+                        hash: await hashPassword(input.password),
+                        config: passwordConfigJson(),
+                      },
+                    }
+                  : {}),
+                stamp: crypto.randomUUID(),
               },
               'register',
             )
@@ -511,7 +542,7 @@ export function createSiteMembers(deps: SiteMembersDeps) {
         const who = await caller()
         if (who instanceof Outcome) return who
         if (who.kind !== 'member') return Outcome.forbidden('No member is signed in.')
-        const held = await heldAt(scratching()?.here(false), who.key)
+        const held = seenHere(await heldAt(lookIn(), who.key))
         if (held && !held.deleted) return ok(await shownHeld(who, normaliseUuid(who.key), held))
         const member = held ? undefined : await members.byKey(who.key)
         return member ? ok(await shown(who, member)) : Outcome.forbidden('No member is signed in.')
@@ -562,7 +593,7 @@ export function createSiteMembers(deps: SiteMembersDeps) {
         const who = await writer()
         if (who instanceof Outcome) return who
         if (who.kind === 'member' && !isSelf(who, key)) return notTheirs()
-        const scratch = scratching()
+        const scratch = await holding(key)
         const base = scratch ? await baseOf(scratch.here(false) ?? NOWHERE, key) : undefined
         const member = scratch
           ? base && { ...(base.live ?? emptyOf(key, base.held)), name: base.held.name }
@@ -605,6 +636,13 @@ export function createSiteMembers(deps: SiteMembersDeps) {
           if (!mayWrite(who, property))
             return Outcome.forbidden(`"${alias}" may not be changed here.`)
           const storage = (await dataTypes.byKey(property.dataTypeKey))?.dbType ?? 'Ntext'
+          const temporary = scratch
+            ? undefined
+            : await temporaryIn(db, deps.scratch?.visiting?.(), value)
+          if (temporary) {
+            errors.push({ field: alias, message: temporaryRefusal(temporary) })
+            continue
+          }
           const problem = shapeProblem(value, storage)
           if (problem) errors.push({ field: alias, message: `${property.name} ${problem}.` })
           else set.set(alias, value)
@@ -669,7 +707,7 @@ export function createSiteMembers(deps: SiteMembersDeps) {
         if (who instanceof Outcome) return who
         if (who.kind === 'member')
           return Outcome.forbidden('A member cannot delete their account: queue a job that does.')
-        const scratch = scratching()
+        const scratch = await holding(key)
         if (scratch) {
           const base = await baseOf(scratch.here(false) ?? NOWHERE, key)
           if (!base) return Outcome.notFound('There is no such member.')

@@ -989,6 +989,7 @@ export function memberAuthOff(auth: MemberAuth, source: string): MemberAuth {
     ...auth,
     resolve: async () => undefined,
     session: async () => undefined,
+    visiting: async () => undefined,
     byKey: async () => undefined,
     handle: async () => keptAt(source),
     sendResetLink: async () => ({ refused: 'unavailable' }),

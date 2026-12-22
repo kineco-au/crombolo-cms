@@ -184,6 +184,9 @@ export async function siteEmail(
     get provider() {
       return fresh()?.provider ?? 'none'
     },
+    get from() {
+      return fresh()?.from
+    },
     async send(message: EmailMessage) {
       if (Date.now() - readAt >= ttl) await reload()
       return current

@@ -3,7 +3,8 @@ import { BaseCommand } from '../../base.ts'
 import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
 
 interface Listed {
-  kind: 'member' | 'page'
+  /** `member`, `page`, or a kind of the site's own code (story 733). */
+  kind: string
   key: string
   name: string
   detail: string | null
@@ -25,8 +26,7 @@ export default class WorkspaceRecords extends BaseCommand {
   static override flags = {
     ...siteFlags,
     kind: Flags.string({
-      summary: 'only records of this kind',
-      options: ['member', 'page'],
+      summary: "only records of this kind: member, page, or one of the site's own code",
       exclusive: ['clear'],
     }),
     clear: Flags.boolean({ summary: 'destroy them, every kind' }),
@@ -67,7 +67,7 @@ export default class WorkspaceRecords extends BaseCommand {
       const { items, kinds } = await site.json<{
         items: Listed[]
         kinds: Array<{ kind: string; count: number }>
-      }>('GET', flags.kind ? `${at}?kind=${flags.kind}` : at)
+      }>('GET', flags.kind ? `${at}?kind=${encodeURIComponent(flags.kind)}` : at)
       if (items.length === 0) this.say('  no temporary records')
       for (const r of items)
         this.say(

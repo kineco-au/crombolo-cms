@@ -21,6 +21,7 @@ import {
   boundedTranslation,
   COMMERCE_EDITORS,
   ObjectTypes,
+  Outcome,
   PRODUCT_CATALOGUE_TYPE_ALIAS,
 } from '@crombolo/core'
 import {
@@ -160,6 +161,8 @@ import { lockGate } from './route-table.ts'
 import { bootSchema, CacheInstructionPoller, type CachePollerOptions } from './schema.ts'
 import { useSchemaStore } from './schema-store.ts'
 import { createScratch, SCRATCH_JOB_PREFIX, SCRATCH_JOB_WORDS } from './scratch.ts'
+import { scratchPorts } from './scratch-own.ts'
+import { temporaryIn, temporaryRefusal } from './scratch-refusals.ts'
 import { usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
 import { siteBackOfficeProblems } from './site-backoffice.ts'
@@ -1338,6 +1341,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     )
   // Story 726: what a wrapped action writes off the live site, kept for the tester's visit.
   const scratch = createScratch({ db, secret: formSecret, secure: config.secureCookies })
+  // Story 733: what a wrapped operation keeps with `whenIntercepted`'s scratch.
+  interception.keepIn(scratchPorts(db, scratch))
   const siteMembersFor = membersSource
     ? createRemoteSiteMembers({ db, source: membersSource, groups: config.members?.groups })
     : createSiteMembers({
@@ -1351,6 +1356,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       })
   const scratchContent = {
     here: scratch.here,
+    visiting: scratch.visiting,
     checks: operations.checks,
     checksIn: (workspace: Workspace) => operations.checksIn(workspace),
   }
@@ -1404,6 +1410,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
           recordIntercepted({ does: SCRATCH_JOB_WORDS, shows: name })
           return `${SCRATCH_JOB_PREFIX}${crypto.randomUUID()}`
         }
+        // Story 733: thrown as `redirect()` is, since an id is all a job answers with.
+        const temporary = await temporaryIn(db, scratch.visiting(), payload)
+        if (temporary) throw Outcome.unprocessableContent([], temporaryRefusal(temporary))
         return jobRunner.jobsFor(SITE_OWNER, await queuedBy()).enqueue(name, payload)
       },
       status: async (id) =>

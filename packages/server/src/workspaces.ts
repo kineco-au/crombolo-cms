@@ -85,7 +85,7 @@ import {
 import type { WorkspaceMerging } from './node-operations.ts'
 import { packChange } from './remote-changes.ts'
 import { any, type Gate, type Params, read, routeTable, write, writes } from './route-table.ts'
-import { isScratchKind, kindCounts, listedRecord, SCRATCH_KINDS } from './scratch-listed.ts'
+import { kindCounts, kindsOf, listedRecord } from './scratch-listed.ts'
 import { originOf } from './seo.ts'
 import type { SharedCheckResult } from './shared-check.ts'
 import { mayDraftInMain, type Told, withoutApprovalRefused } from './without-approval.ts'
@@ -1199,7 +1199,7 @@ export function createWorkspacesApi(
     onClosed?: (key: string) => void
     /**
      * Story 734: a person cleared their temporary records in a workspace, made in these visits;
-     * story 733 ends a session started there as one of them. Nothing to end until it is built.
+     * story 733 ends a session started there as one of them, and what else the visits kept.
      */
     onScratchCleared?: (workspace: string, visits: readonly string[]) => Promise<void> | void
     /** The files a discarded workspace's values named, for those nothing else does to go (story 390). */
@@ -2909,9 +2909,10 @@ export function createWorkspacesApi(
       ':key/records',
       inOne(async ({ request, principal }, { found }) => {
         const kind = new URL(request.url).searchParams.get('kind')
-        if (kind !== null && !isScratchKind(kind))
-          return refused(`A kind is one of ${SCRATCH_KINDS.join(', ')}.`, 400)
         const all = (await scratchRecordsOf(db, found.key, principal.id)).map(listedRecord)
+        // Story 733: a developer's own kinds are those the list holds.
+        if (kind !== null && !kindsOf(all).includes(kind))
+          return refused(`A kind is one of ${kindsOf(all).join(', ')}.`, 400)
         return json({
           total: all.length,
           kinds: kindCounts(all),

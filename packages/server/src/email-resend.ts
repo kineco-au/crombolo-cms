@@ -31,6 +31,7 @@ export function resendEmail(options: ResendOptions): EmailPort {
   return {
     description: 'resend',
     provider: 'resend',
+    from: options.from,
 
     async send(message) {
       const from = message.from ?? options.from

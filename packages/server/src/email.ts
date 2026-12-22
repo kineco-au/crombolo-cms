@@ -59,6 +59,8 @@ export interface EmailPort {
   /** Named in the boot banner and in logs: `resend`, `postmark (broadcast)`, … */
   readonly description: string
   readonly provider: EmailProvider
+  /** The sender a message uses when it names none, where the port says (story 733). */
+  readonly from?: EmailAddress
   send(message: EmailMessage): Promise<EmailResult>
 }
 
