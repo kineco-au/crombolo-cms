@@ -2371,6 +2371,10 @@ export default function ProfilePage() {
   once it polls. A CDN's copies are purged by the publish webhook
   ([`operations.md`](operations.md), "Purging on publish").
 - **Where:** on `all` and `web` nodes, never on an `api` node.
+- **In a workspace** (story 722), its own copy of the modules is loaded with its views, so a
+  template importing one it made or changed compiles and the generation's checks run on them.
+  A post from its site still runs Main's action, by the same id, until story 724
+  ([`workspaces.md`](workspaces.md)).
 
 ## Islands
 

@@ -6,6 +6,19 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A workspace holds its own copy of the site's actions (722).** A workspace now copies
+  `components/actions/` as it opens. In it the Actions row lists the workspace's modules, made,
+  opened, saved, renamed and deleted there as a template is: with the Code permission, never while
+  code is locked, compiled first and audited. One the workspace has not changed follows Main's, as
+  its types do; one it changed keeps its own and is marked *Changed in Main* when Main moves on,
+  with *Update from Main*, *Undo change*, *Copy to another workspace*, the diff and the conflict
+  view as for any other file. Folders of actions are made in Main. A workflow covering *Types and
+  code* covers a workspace's actions. Its preview renders with its own modules; a post from its
+  site still runs Main's action until 724, and its merge leaves its own changes to actions out
+  until 723, which ship in this release. The greyed row and "Actions are changed in Main." are
+  gone. `crombolo components new actions/<name> --workspace <name>` writes one into a workspace.
+  Migration 153.
+
 - **A preview from a workspace shows the workspace's draft (721).** *Save and preview*, and every
   preview opened in a workspace, shows the workspace's draft of each page reached from it, with
   its templates, views and stylesheets; a page it has not changed shows Main's draft. 716's *Save
@@ -114,6 +127,9 @@ point at `docs/stories/`.
 - 152 `RemoveRequestsForOnePage` (story 692): every page's own request is deleted, with its
   stages and history; a workspace's are left as they were. It refuses while one is still open,
   naming each, its page and where it waits.
+- 153 `GiveWorkspacesMainsActions` (story 722): every open workspace holding no staged change is
+  given Main's action modules from the site's list, in place of any copy it held from before
+  story 645, changed or not. One whose site keeps no list follows Main's on its next request.
 
 ### Upgrade notes
 
@@ -123,6 +139,10 @@ point at `docs/stories/`.
   deleted with their notes; the audit log keeps who sent and decided each, and when.
 - Scripts reading `items` from `crombolo approvals list -o json` or the remote `approvals` list
   read `workspaces`; those passing `--comment` pass `--note`, and those passing `--on-edit` drop it.
+- **A change to an action hidden in a workspace goes (story 722).** A workspace opened before
+  story 645 may hold a change to an action that was hidden and never merged; the upgrade replaces
+  it with Main's. Copy any such change out before upgrading: the workspace's files
+  (`GET <back office>/crombolo/api/workspaces/{key}/files`) list it.
 
 ## v0.107.0 — 2026-12-21
 

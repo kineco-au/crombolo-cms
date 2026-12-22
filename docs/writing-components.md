@@ -612,8 +612,13 @@ save is audited and recorded as a change, as a template's is. A type's Template 
 (Ctrl or Cmd and click). The links follow the template's imports from `actions/`: a
 namespace import's `cart.add`, or a name imported by itself.
 
-Actions are changed in Main only. In a workspace they show greyed and open read-only, and a
-workspace's preview posts to Main's actions ([`workspaces.md`](workspaces.md)). A change that
+A workspace holds its own copy of the actions (story 722): in one, the Actions row lists the
+workspace's modules, made, saved, renamed and deleted there under the same rules, each it has
+not changed following Main's; folders are made in Main. A workspace's preview renders with its
+own modules, so a template importing one it made compiles, but a post from it still runs Main's
+action until story 724, and its merge leaves its own changes to actions out until story 723
+([`workspaces.md`](workspaces.md)). `crombolo components new actions/<name> --workspace <name>`
+writes one into a workspace. A change that
 adds, changes or removes one lists it apart from its templates, as an endpoint anyone can
 post to ([`changes.md`](changes.md)). `crombolo components list` names each module as
 `action`, with its ids.

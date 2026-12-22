@@ -33,8 +33,9 @@ which.
   site's schema files, each it has not changed following Main's (story 558), and the
   workspace's own rows built from it (below).
 - **Components, stylesheets and scripts** (`377`): a frozen copy of the site's, its
-  changes rendered with its own views (below). Files the site reads only as it starts
-  are carried to the merge.
+  changes rendered with its own views (below), its server actions following Main's while it
+  has not changed them (story `722`). Files the site reads only as it starts are carried to
+  the merge.
 - **Media and Library items** (`390`), made, changed, moved, sorted and deleted as pages
   are; a media item's file is its own until the merge (below).
 - **Languages, the dictionary, blueprints and forms** (`392`): all but blueprints as files
@@ -149,7 +150,8 @@ wrote it.
   Main's, as its text and its base, and its rows are built again if it has them, under
   the schema lock in one transaction. A file it changed keeps its own until it is updated
   from Main. So a type it has not changed reads as Main has it now, and a property
-  Main gained after it opened takes a value there. Where Main's would not build with
+  Main gained after it opened takes a value there. Its action modules follow Main's the same
+  way (story 722). Where Main's would not build with
   the workspace's changes, nothing moves and it keeps its types as they were. This was
   chosen over hooking every place Main's types change (a merge, a sync, a back-office
   save, an applied change, another node): following on use needs no hook, reads the
@@ -264,22 +266,34 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   workspace, as any other file of it (story 498). A component that does not compile is refused on save,
   saying the line. Where the site keeps these files read-only (story 337), a workspace
   may not change them either.
-- **No actions (story 645).** A workspace takes no copy of `components/actions/`: an action
-  is an endpoint anyone can post to, so it changes in Main or from the repository. With the
-  header the components' tree leaves `actions/` out, and a save, a new module, a rename or a
-  delete there is refused with "Actions are changed in Main.". The back office still lists
-  them in Components, greyed, and opens one read-only with Save disabled. A workspace's own
-  view tree is written with Main's action modules as they are now, so its forms name and post
-  to Main's and no draft server code runs. A workspace opened before this keeps the copy it
-  took; it is hidden and refused in the same way, and an action it changed is left out of its
-  merge, its diff and the change it is sent as: the preview says
-  "components/actions/<file> is not merged: actions are changed in Main." under To know, and
-  the rest merges. Only a change staged from another site merges an action, as the change's own.
+- **Actions (story 722).** A workspace takes a copy of `components/actions/` as it opens, in
+  the same list as its other components, each text kept once by hash. One it has not changed
+  follows Main's, as its types do (story 558, below): `follow` brings each such module to Main's
+  text on every request with the header, so one Main changed, made or removed is so in the
+  workspace, and none of them builds rows, so they move even where its types cannot. One it
+  changed, made or removed keeps its own, and is marked "Changed in Main" when Main moves on.
+  With the header the Actions row in Components lists the workspace's modules
+  (`GET <plugin>/api/actions`), and one is made, opened, saved, renamed and deleted there as a
+  template is: with the Code permission, never while code is locked, compiled first, its name
+  held to an action's (`workspaceActionFilePort`), audited. Folders are the site's, as a
+  template's are: the row offers no folder changes in a workspace, and `actions/folders` answers
+  409 "Folders are the site’s, and are changed in Main.". An action is code, so a workflow
+  covering *Types and code* covers it. *Undo change*, *Copy to another workspace*, *Update from
+  Main*, the diff and the conflict view treat it as any other file, and its screen has the
+  "Changed in Main" line any file's has. A post from the workspace's site still runs Main's
+  action until story 724, and the merge still leaves out an action the workspace changed itself
+  (`actionsLeftOut`, story 645) until story 723: the preview says "components/actions/<file> is
+  not merged: actions are changed in Main." under To know. Only a change staged from another
+  site merges an action, as the change's own. At the upgrade to 0.108.0, migration 153 gave
+  every open workspace without a staged change Main's actions, replacing a copy hidden since
+  story 645, changed or not.
 - **Its own views.** A workspace that changed a component renders with a tree of its
   own (`workspace-views.ts`): its whole copy of the components written into a folder
   under `<componentsCacheDir>-workspaces/<key>/`, with a snapshot over it, so an
   unchanged template importing a changed component renders the changed one, and each
-  save is read fresh at a new path with nothing restarted. One that changed none renders
+  save is read fresh at a new path with nothing restarted. Its actions are its own (story
+  722), so a template importing one it made or changed compiles, and a generation whose
+  actions fail their checks is not taken. One that changed none renders
   with Main's, and opening one builds nothing. The tree lives in the workspace's own
   process (below).
 - **A process of its own (story 378).** A workspace that changed a view renders in a Bun
@@ -679,7 +693,8 @@ Main's.
   since the workspace's copy began: a page whose latest event in Main is newer than the one its
   copy began from (`workspace_document.base_event_id`, `WorkspaceRepository.pagesBehindMain`);
   a file whose text in Main now is not the base its copy began from (`behindMain` in
-  `workspace-schema.ts`, the test *Update from Main* already makes). A file carried to the merge
+  `workspace-schema.ts`, the test *Update from Main* already makes), an action module among
+  them (story 722). A file carried to the merge
   (`site/`) follows no copy of Main's and is never marked. `GET /{key}/changes` and
   `GET /{key}/files` answer `changedInMain: true` on such an item, and `GET /{key}/marks`
   answers `main`, each marked item by the names a tree or screen knows it by, `readOnly`, and
