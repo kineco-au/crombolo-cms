@@ -1,6 +1,6 @@
 # Server actions: changed in a workspace, with operations its developer can have intercepted off the live site
 
-**Status:** accepted 2026-12-22, stories `722`–`728`; the open decisions are asked story by story · **Date:** 2026-12-22
+**Status:** accepted 2026-12-22, stories `722`–`728` and `733`; the open decisions are asked story by story · **Date:** 2026-12-22
 
 Let a workspace hold its own copy of `components/actions/`, change it, run it from its preview and
 merge it, in place of every workspace posting to Main's actions. A draft action is trusted code, as a
@@ -110,9 +110,11 @@ the four:
 - **`interceptable(action)`**, the same function given an action, wraps one whose calls to Crombolo's own services should be
   intercepted.
   - On the live site the action is unchanged.
-  - Anywhere else the `site` and `cart` it is handed list each write and perform none, answering
-    with a result of the right shape: a new page or member has a key, and a read by that key later
-    in the same post finds it. Nothing is kept once the post is answered.
+  - Anywhere else the `site` and `cart` it is handed make each write in a **scratch store**
+    (decided 2026-12-22, story `726`): kept apart from the live tables and from the workspace,
+    tied to the tester's visit, and destroyed when it ends. A new page or member has a key, and a
+    read by that key finds it, in the same post or a later one of the visit. Never real rows
+    marked as temporary.
   - Anything else in the action, a bare `fetch` included, runs for real.
 - **`preview` and `workspace`** in an action's context say which of the four it is: `preview` is
   what the renderer's `isPreview()` already means, an editor looking at a draft, and `workspace` is
@@ -297,16 +299,16 @@ Raised 2026-12-22 and not decided. Each needs an answer before stage two is a st
 4. **The site's own tables.** Actions, named queries and jobs write them through `db`, and a
    workspace has no copy of them. A query cannot be answered in its shape without running it, so
    `interceptable(action)` cannot cover them as it covers `site` and `cart`.
-5. **Signing a member in or out, and cookies.** Neither is a write to the site's data. An
-   intercepted registration followed by a sign-in has no member to sign in.
+5. **Signing a member in or out, and cookies.** Settled by the scratch store: a member a visit
+   made is signed in for that visit alone (story `733`).
 6. **Email Crombolo itself sends,** such as a member's password reset: listed as its own line
    ("Send a password reset email"), or only as the call that caused it.
-7. **A journey of several posts.** Nothing an intercepted post did is kept, so the next step of a
-   registration, a checkout or a reset finds nothing to go on.
+7. **A journey of several posts.** Settled by the scratch store: what a visit's posts made is
+   there for its next post (stories `726`, `733`).
 8. **Reads that cost or count.** A paid service asked a question, a search that is logged, a page
    view counted. None is a write, and none is intercepted.
-9. **Files.** An upload through `site` is covered as any write; one a developer stores themselves
-   needs wrapping, and the file it was given is gone when the post is answered.
+9. **Files.** An upload through `site` is kept with the visit's scratch store (story `733`); one
+   a developer stores themselves needs wrapping.
 
 ## Alternatives considered
 
@@ -394,9 +396,10 @@ Accept it in two stages, each useful alone:
 | `723` | A workspace's actions merge with it | 6 |
 | `724` | A post is run by the workspace whose page drew the form | 2, 4 |
 | `725` | A developer wraps an operation so that it happens only on the live site | "Not yet covered" 1, 2 |
-| `726` | A developer wraps an action so that its writes through site and cart are intercepted | 3; "Not yet covered" 4, 5, 6, 9 |
+| `726` | A developer wraps an action so that its writes go to a scratch store off the live site | 3; "Not yet covered" 4 |
 | `727` | The rule for where to intercept can be replaced | 5, 10 |
 | `728` | A developer sees what each action has intercepted | 1 |
+| `733` | A tester follows a journey of several posts off the live site | "Not yet covered" 5, 6, 7, 9 |
 
 Stage one is `722` and `723`; stage two the rest. Open decision 8 is the design board, asked with
 `725` and `728`. Open decision 9, stories `647`–`649`, is not in a story and is still the

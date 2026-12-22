@@ -298,13 +298,14 @@ it.
 | `723` | A workspace's actions merge with it | should | M | backlog | 722 |
 | `724` | A post is run by the workspace whose page drew the form | should | L | backlog | 722, 723 |
 | `725` | A developer wraps an operation so that it happens only on the live site | should | M | backlog | 724 |
-| `726` | A developer wraps an action so that its writes through site and cart are intercepted | should | L | backlog | 725 |
+| `726` | A developer wraps an action so that its writes go to a scratch store off the live site | should | L | backlog | 725 |
 | `727` | The rule for where to intercept can be replaced | should | M | backlog | 725, 726 |
 | `728` | A developer sees what each action has intercepted | should | M | backlog | 725, 726, 727 |
 | `729` | A pushed workspace keeps its name and can land open to work in | should | M | ready | 457, 658 |
 | `730` | A workspace is linked to its copy on another site, and a push or pull updates it | should | L | backlog | 729 |
 | `731` | A copy of a site holds the changes its source holds | should | M | ready | 383 |
 | `732` | A workspace started from another site's Main in one command | could | S | backlog | 730, 731 |
+| `733` | A tester follows a journey of several posts off the live site | should | M | backlog | 726 |
 
 ### Epic T — Types and templates
 
