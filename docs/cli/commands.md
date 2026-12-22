@@ -7689,6 +7689,7 @@ crombolo workspace merge <workspaces> [--profile <profile>] [--env <env>] [--inc
 - `merged` (boolean)
 - `blockers` (array of string)
 - `changeId` (string)
+- `actions` (array of object)
 - `choices` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`, `confirmation_required`.
@@ -7795,6 +7796,7 @@ crombolo workspace push <workspace> [--profile <profile>] [--env <env>] [--inclu
 - `where` (string)
 - `to` (string)
 - `workspace` (string)
+- `actions` (array of object)
 - `conflicts` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `confirmation_required`.

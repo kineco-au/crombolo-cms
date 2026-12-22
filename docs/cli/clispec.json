@@ -27596,6 +27596,13 @@
           "nullable": true
         },
         {
+          "name": "actions",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "choices",
           "type": "array",
           "description": "each extension's choice for the merge, default where nobody answered (story 696)",
@@ -27860,6 +27867,13 @@
           "name": "workspace",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "actions",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
         },
         {
           "name": "conflicts",
