@@ -169,6 +169,7 @@ import {
   ISLAND_LOADER_PATH,
   ISLAND_LOADER_SCRIPT,
   ISLANDS_PATH,
+  interceptedSoFar,
   LIVE_EVENTS_PATH,
   LIVE_RELOAD_SCRIPT,
   LIVE_RELOAD_SCRIPT_PATH,
@@ -8012,7 +8013,13 @@ export async function createServer(
    * as they may see it, rendered down to that part. Never kept, and nothing
    * for an address this site did not sign or a page they may not see.
    */
-  async function deferredPart(request: Request, url: URL): Promise<Response> {
+  function deferredPart(request: Request, url: URL): Promise<Response> {
+    const module = readDeferredAddress(url.searchParams, verifyDeferred)?.module
+    const from = module ? `the deferred part ${module}` : 'a deferred part'
+    return renderAt(request, from, () => deferredPartOnce(request, url))
+  }
+
+  async function deferredPartOnce(request: Request, url: URL): Promise<Response> {
     const unkept = { 'cache-control': PRIVATE_NO_STORE }
     const part = readDeferredAddress(url.searchParams, verifyDeferred)
     const content = part ? await cache.byKey(part.key, part.culture) : undefined
@@ -8135,9 +8142,25 @@ export async function createServer(
     )
   }
 
+  /**
+   * Story 725: a render at the request's place, its templates' wrapped operations intercepted
+   * off the live site and listed in what it answers.
+   */
+  async function renderAt(
+    request: Request,
+    from: string,
+    render: () => Promise<Response>,
+  ): Promise<Response> {
+    const intercepted: InterceptedOperation[] = []
+    const response = await interceptIn(await requestPlace(request), from, render, intercepted)
+    return answerIntercepted(response, intercepted, carryIntercepted)
+  }
+
   /** A page, and an action's flash cleared once it has been read (story 219). */
   async function renderPage(request: Request, pathname: string, host: string): Promise<Response> {
-    const response = await renderPageOnce(request, pathname, host)
+    const response = await renderAt(request, `the page ${pathname}`, () =>
+      renderPageOnce(request, pathname, host),
+    )
     if (!readCookie(request, ACTION_FLASH_COOKIE)) return response
     // Rebuilt rather than changed: a redirect's headers cannot be.
     const headers = new Headers(response.headers)
@@ -8234,10 +8257,12 @@ export async function createServer(
           if (config.development && member) noteMemberFiles(result.content, result.memberFiles)
         }
         // Story 572: a cart page is the visitor's own, whatever it read.
+        // Story 725: nor a page whose render intercepted anything.
         if (
           personal ||
           result.personal ||
-          result.content.contentType.alias === COMMERCE_CART_TYPE_ALIAS
+          result.content.contentType.alias === COMMERCE_CART_TYPE_ALIAS ||
+          interceptedSoFar().length > 0
         ) {
           response.headers.set('cache-control', PRIVATE_NO_STORE)
           return response
@@ -8298,7 +8323,7 @@ export async function createServer(
       }
       case 'outcome': {
         const { outcome } = result
-        const shared = !(personal || result.personal)
+        const shared = !(personal || result.personal || interceptedSoFar().length > 0)
         const headers: Record<string, string> = {
           ...cleared,
           ...(shared ? {} : { 'cache-control': PRIVATE_NO_STORE }),

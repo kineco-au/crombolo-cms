@@ -26,7 +26,7 @@ import type {
   RenderResult,
   SiteServices,
 } from '@crombolo/render'
-import { withPageStylesheet } from '@crombolo/render'
+import { recordIntercepted, withPageStylesheet } from '@crombolo/render'
 import type { CommerceCache } from './commerce-cache.ts'
 import type {
   ChildAct,
@@ -371,6 +371,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
             request: plainOf(request),
             revision: revision(),
             site: site !== undefined,
+            place: { preview: request.preview === true, workspace: workspace.name },
           },
           (call) =>
             inRequest(() =>
@@ -387,6 +388,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
               ),
             ),
         )
+        for (const operation of answer.intercepted ?? []) recordIntercepted(operation)
         return resultOf(answer, content, options.stylesheet?.())
       }
       return new Proxy(shared, {

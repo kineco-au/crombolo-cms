@@ -6,9 +6,12 @@
  */
 import { expireCookie } from '@crombolo/auth'
 import {
+  INTERCEPTED_CARD_END,
+  INTERCEPTED_CLASS,
   type InterceptedOperation,
   type InterceptPlace,
   interceptedCard,
+  interceptedItems,
   isLivePlace,
 } from '@crombolo/common'
 import { interceptionScope } from '@crombolo/render'
@@ -99,16 +102,24 @@ export const interceptedCookieGone = (secure: boolean): string =>
 const isHtml = (response: Response) =>
   (response.headers.get('content-type') ?? '').startsWith('text/html')
 
-/** A page with the card in it, before `</body>`; anything else as it is. */
+/** The page with the operations in its card: the one already there, else a new one before `</body>`. Pure. */
+export function cardIn(html: string, operations: readonly InterceptedOperation[]): string {
+  const opened = html.indexOf(`<dialog open class="${INTERCEPTED_CLASS}"`)
+  const closing = opened < 0 ? -1 : html.indexOf(`</ul>${INTERCEPTED_CARD_END}`, opened)
+  if (closing >= 0)
+    return `${html.slice(0, closing)}${interceptedItems(operations.slice(0, MOST))}${html.slice(closing)}`
+  const card = interceptedCard(operations.slice(0, MOST))
+  const end = html.lastIndexOf('</body>')
+  return end < 0 ? `${html}${card}` : `${html.slice(0, end)}${card}${html.slice(end)}`
+}
+
+/** A page with the card in it; anything else as it is. */
 export async function withInterceptedCard(
   response: Response,
   operations: readonly InterceptedOperation[],
 ): Promise<Response> {
   if (operations.length === 0 || !response.body || !isHtml(response)) return response
-  const html = await response.text()
-  const card = interceptedCard(operations.slice(0, MOST))
-  const end = html.lastIndexOf('</body>')
-  const drawn = end < 0 ? `${html}${card}` : `${html.slice(0, end)}${card}${html.slice(end)}`
+  const drawn = cardIn(await response.text(), operations)
   const headers = new Headers(response.headers)
   headers.delete('content-length')
   headers.delete('etag')

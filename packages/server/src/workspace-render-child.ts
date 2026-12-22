@@ -14,7 +14,13 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { type CookieOptions, type InterceptedOperation, isOutcome, Ok } from '@crombolo/common'
+import {
+  type CookieOptions,
+  type InterceptedOperation,
+  type InterceptPlace,
+  isOutcome,
+  Ok,
+} from '@crombolo/common'
 import {
   BUILT_IN_FORM_TYPES,
   type FormFieldTypeInfo,
@@ -147,6 +153,8 @@ export interface ChildRender {
   site: boolean
   /** The site's forms as JSON, when they are not those last sent. */
   forms?: string
+  /** Story 725: where the page is, for what its templates wrap with `interceptable`. */
+  place?: InterceptPlace
 }
 
 /** The node's answer to an `ask`. */
@@ -172,6 +180,8 @@ export type ChildAnswer =
       revalidate?: number | false
       memberFiles?: string[]
       outcome?: { status: number; message?: string; location?: string }
+      /** Story 725: what its templates did not perform, for the node to log and list. */
+      intercepted?: InterceptedOperation[]
     }
 
 let db: Db | undefined
@@ -315,9 +325,14 @@ async function render(message: ChildRender) {
         ? { site: services(plain.member, (call) => ask(message.id, call)) }
         : {}),
     }
-    const result = await drawing.run({ id: message.id, fields }, () =>
-      renderer.renderModel(content, message.culture, request),
-    )
+    const intercepted: InterceptedOperation[] = []
+    const draw = () =>
+      drawing.run({ id: message.id, fields }, () =>
+        renderer.renderModel(content, message.culture, request),
+      )
+    const result = await (message.place
+      ? interceptionScope({ place: message.place, intercepted }, draw)
+      : draw())
     const answer: ChildAnswer = { type: 'rendered', id: message.id, status: result.status }
     if (result.status === 'ok' || result.status === 'outcome') {
       answer.personal = result.personal
@@ -332,6 +347,7 @@ async function render(message: ChildRender) {
       }
       answer.html = html
     }
+    if (intercepted.length > 0) answer.intercepted = intercepted
     if (result.status === 'error') answer.error = result.error.message
     if (result.status === 'redirect') answer.location = result.location
     if (result.status === 'outcome')

@@ -63,13 +63,20 @@ const STYLE = `.${INTERCEPTED_CLASS}{position:fixed;inset:auto 16px 16px auto;z-
  * script, so a page with a strict policy shows it too. Pure.
  */
 export function interceptedCard(operations: readonly InterceptedOperation[]): string {
-  const items = operations
+  return `<dialog open class="${INTERCEPTED_CLASS}" aria-labelledby="${INTERCEPTED_CLASS}-heading"><style>${STYLE}</style><h2 id="${INTERCEPTED_CLASS}-heading">${INTERCEPTED_HEADING}</h2><ul>${interceptedItems(operations)}</ul>${INTERCEPTED_CARD_END}`
+}
+
+/** What closes the card's list, where more of a request's operations join it. */
+export const INTERCEPTED_CARD_END = '<form method="dialog"><button>Close</button></form></dialog>'
+
+/** The card's list items, one per operation. Pure. */
+export function interceptedItems(operations: readonly InterceptedOperation[]): string {
+  return operations
     .map(
       (op) =>
         `<li><span class="does">${escapeText(op.does)}</span>${op.shows !== undefined ? `<span class="shows">${escapeText(op.shows)}</span>` : ''}</li>`,
     )
     .join('')
-  return `<dialog open class="${INTERCEPTED_CLASS}" aria-labelledby="${INTERCEPTED_CLASS}-heading"><style>${STYLE}</style><h2 id="${INTERCEPTED_CLASS}-heading">${INTERCEPTED_HEADING}</h2><ul>${items}</ul><form method="dialog"><button>Close</button></form></dialog>`
 }
 
 /** Shows the card in the page in a browser, in place of one already there. */
