@@ -1,12 +1,12 @@
-# Server actions: changed in a workspace, with effects its developer can hold in a preview
+# Server actions: changed in a workspace, with operations its developer can hold off the live site
 
 **Status:** proposed; the direction is decided, the API and the rest to be confirmed · **Date:** 2026-12-22
 
 Let a workspace hold its own copy of `components/actions/`, change it, run it from its preview and
 merge it, in place of every workspace posting to Main's actions. A draft action is trusted code, as a
 draft template is, and runs as one. A developer who wants a preview to be safe says so in the code:
-an operation they wrap is listed in the preview and not performed, and the same code performs it in
-Main. This reverses decision 2 of story `645` ("never copied into a workspace"), which
+an operation they wrap is listed and not performed anywhere but the live site, and the same code
+performs it there. This reverses decision 2 of story `645` ("never copied into a workspace"), which
 [`actions-in-components.md`](actions-in-components.md) left as its open decision 5.
 
 This replaces the proposal of 2026-12-21, which ran every action in a sandbox.
@@ -17,8 +17,15 @@ This replaces the proposal of 2026-12-21, which ran every action in a sandbox.
   are its developers' own code, and are trusted.
 - **Holding is asked for, never the default.** Nothing an action does is wrapped unless its developer
   wraps it. A draft action that wraps nothing does in a workspace what it would do in Main.
-- **One piece of code for both.** What is wrapped runs safely in a workspace and performs the
-  operation in Main, with no branch in the action.
+- **One piece of code for both.** What is wrapped is performed on the live site and held everywhere
+  else, with no branch in the action.
+- **Held everywhere but the live site.** That is a workspace's site, a workspace's preview, and
+  Main's own preview of a draft: side effects are next to never meant from a preview.
+- **Wrapped only, in Main's preview too.** An action that wraps nothing runs for real there, as it
+  does today.
+- **The names:** `perform`, `simulated`, `whenHeld`, `shows`, and `preview` and `workspace` in an
+  action's context. "Effect" would be taken for React's, and "in preview" already means an editor
+  looking at a draft, in Main as in a workspace.
 
 ## The problem
 
@@ -61,44 +68,57 @@ real data, send its emails and take its payments".
   a page and the action it posts to come from one snapshot, as in Main. A workspace that changed
   no component has no tree of its own and goes on using Main's.
 - It runs where the workspace's templates are drawn, with what they have. No new process.
-- Each form a workspace draws carries a signed hidden field naming the workspace. A post is run
-  by the workspace its form names, never by whichever cookie the browser holds.
+- Each form a workspace or a preview draws carries a signed hidden field saying where it was drawn:
+  the workspace, and whether it was a preview. A post is run by the workspace its form names, never
+  by whichever cookie the browser holds, and is held or performed by what the field says.
 - A workspace that is stopped, over its memory, or failing answers the post with an error naming
   the workspace. It never falls back to Main's action.
 
-**A developer holds what a preview should not do.** Two functions and one value, all new:
+**A developer holds what should happen only on the live site.** Two functions and two values, all
+new to an action:
 
 ```ts
-import { effect } from '@crombolo/crombolo/server'
+import { perform } from '@crombolo/crombolo/server'
 import { simulated, type ActionContext } from '@crombolo/crombolo/routes'
 ```
 
-- **`effect(does, run, options?)`** wraps one operation of the developer's own: a call to a payment
+Where a form was posted from is two facts, and a wrapped operation is performed in one place of
+the four:
+
+| Posted from | `preview` | `workspace` | A wrapped operation |
+|---|---|---|---|
+| The live site | `false` | none | performed |
+| Main's preview of a draft | `true` | none | held |
+| A workspace's site | `false` | its name | held |
+| A workspace's preview | `true` | its name | held |
+
+- **`perform(does, run, options?)`** wraps one operation of the developer's own: a call to a payment
   or mail service, a write to another database.
-  - In Main it calls `run` and returns what it returns.
-  - In a workspace it does not call `run`. It lists `does`, with `options.shows`, and returns
-    `options.inPreview()`.
-  - `inPreview` is required by the types when `run` returns a value, so code that reads a result
+  - On the live site it calls `run` and returns what it returns.
+  - Anywhere else it does not call `run`. It lists `does`, with `options.shows`, and returns
+    `options.whenHeld({ preview, workspace })`.
+  - `whenHeld` is required by the types when `run` returns a value, so code that reads a result
     always has one.
   - It reads where it is from the request, as `site()` does, so it works in a helper as in an
     action. A helper wrapped once makes every action that calls it safe.
 - **`simulated(action)`** wraps an action whose calls to Crombolo's own services should be held.
-  - In Main the action is unchanged.
-  - In a workspace the `site` and `cart` it is handed list each write and perform none, answering
+  - On the live site the action is unchanged.
+  - Anywhere else the `site` and `cart` it is handed list each write and perform none, answering
     with a result of the right shape: a new page or member has a key, and a read by that key later
     in the same post finds it. Nothing is kept once the post is answered.
   - Anything else in the action, a bare `fetch` included, runs for real.
-- **`workspace`** in an action's context is the workspace's name, or `undefined` in Main, for the
-  rare action that has to branch.
+- **`preview` and `workspace`** in an action's context say which of the four it is: `preview` is
+  what the renderer's `isPreview()` already means, an editor looking at a draft, and `workspace` is
+  the workspace's name, or `undefined` in Main. For the rare action that has to branch.
 
 ```ts
 // components/lib/mail.ts — wrapped once, safe wherever it is called from
-import { effect } from '@crombolo/crombolo/server'
+import { perform } from '@crombolo/crombolo/server'
 
 export function sendMail(to: string, subject: string, html: string) {
-  return effect('Send an email', () => transport.sendMail({ to, subject, html }), {
+  return perform('Send an email', () => transport.sendMail({ to, subject, html }), {
     shows: { to, subject },
-    inPreview: () => ({ messageId: 'preview' }),
+    whenHeld: () => ({ messageId: 'held' }),
   })
 }
 ```
@@ -117,13 +137,14 @@ export const register = simulated(async (formData: FormData, { site }: ActionCon
 })
 ```
 
-In Main this registers the member and sends the email. Posted to from a workspace's preview it does
-neither, answers as it would have, and the preview lists:
+On the live site this registers the member and sends the email. Posted to from a workspace, or from
+Main's preview, it does neither, answers as it would have, and the page lists:
 
 - Register a member: `ada@example.test`
 - Send an email: to `ada@example.test`, "Welcome"
 
-An action written without either function is not touched, in a workspace or in Main.
+An action written without either function is not touched, in a workspace, in a preview or on the
+live site.
 
 **What an action that holds nothing does in a workspace.** Open decision 2. Proposed, as a
 workspace's site treats its pages' calls:
@@ -134,17 +155,18 @@ workspace's site treats its pages' calls:
 | a form's entries, `members`, `jobs` | no | Main's, for real |
 | `commerce`, `cart()` | no | Main's, for real |
 
-**What a preview shows.**
+**What is shown.**
 
-- After a post, the preview lists what was held: each `does`, with what it `shows`. Whoever made
-  the post sees it, and nobody else. It is not stored.
+- After a post that held something, the page lists it: each `does`, with what it `shows`. That is
+  on a workspace's site, in its preview and in Main's preview. Whoever made the post sees it, and
+  nobody else. It is not stored.
 - The Actions tree marks an action that is wrapped in `simulated`, and a module that calls
-  `effect`, so a reviewer can see which actions a preview holds and which it runs.
-- A test reads the same list: a helper runs an action as a workspace would and returns its result
-  and what it held.
+  `perform`, so a reviewer can see which actions hold what they do and which run it.
+- A test reads the same list: a helper runs an action as anywhere but the live site would and
+  returns its result and what it held.
 
 ```ts
-const { result, held } = await preview(account.register, form({ email: 'ada@example.test', name: 'Ada' }))
+const { result, held } = await runHeld(account.register, form({ email: 'ada@example.test', name: 'Ada' }))
 expect(held.map((h) => h.does)).toEqual(['Register a member', 'Send an email'])
 ```
 
@@ -173,10 +195,10 @@ expect(held.map((h) => h.does)).toEqual(['Register a member', 'Send an email'])
    A link's holder can set off a draft action that holds nothing (open decision 4).
 3. **Half held.** `simulated` holds `site` and `cart`; a `fetch` beside them runs. Nothing can
    know what a developer forgot. `crombolo components check` can warn of what it recognises, a
-   `fetch` that sends or a mail or payment package, outside an `effect` in a module that holds
+   `fetch` that sends or a mail or payment package, outside a `perform` in a module that holds
    other things.
-4. **A stand-in can be wrong.** `inPreview` is the developer's guess at what the service answers. A
-   preview shows the path where everything succeeds, never a declined card or a refused address.
+4. **A stand-in can be wrong.** `whenHeld` is the developer's guess at what the service answers. A
+   held post shows the path where everything succeeds, never a declined card or a refused address.
 5. **Reads after a held write.** A read by key later in the post finds it. A named query does not,
    and neither does the page drawn after the redirect.
 6. **A test submission that merges.** Content an action writes without holding it is one of the
@@ -199,7 +221,10 @@ expect(held.map((h) => h.does)).toEqual(['Register a member', 'Send an email'])
     alone: the three-way merge does, and a test must hold it.
 13. **An endpoint nobody read.** With *Publish without approval* (story `703`), or a workflow that
     does not cover the workspace, an action change reaches Main unread.
-14. **Old code stays loaded.** A changed action's earlier code stays in memory until its process
+14. **Main's preview changes for code that asks.** Today a form posted from Main's preview of a
+    draft runs for real. Once an operation is wrapped it is held there, so an editor who tests a
+    form in the preview no longer gets its email. Nothing changes for code that wraps nothing.
+15. **Old code stays loaded.** A changed action's earlier code stays in memory until its process
     exits, in a workspace as in Main. Stories `647`–`649` were to fix that for Main, and the sandbox
     would have replaced them; they are a decision of their own again (open decision 9).
 
@@ -212,10 +237,13 @@ expect(held.map((h) => h.does)).toEqual(['Register a member', 'Send an email'])
 - **Held unless asked otherwise.** Every `site()` write and every sending `fetch` listed and not
   performed in a workspace, with a way to opt out. Safe when nothing is written for it, but it
   changes what code does without being asked, and a wrapped `fetch` cannot give back an answer the
-  code can use. Declined: holding is asked for.
-- **A flag and nothing else.** The action is told it is in a workspace and branches. No machinery,
-  but two paths through every action, and the one Main runs is the one never previewed. Kept as
-  `workspace` in the context, for what the two functions do not fit.
+  code can use. Declined: holding is asked for. Asked again for Main's preview alone, and declined
+  there too (maintainer, 2026-12-22): it cannot hold a bare `fetch`, an action that wraps nothing
+  would then do one thing in Main's preview and another in a workspace, and forms in the previews
+  of sites running today would stop writing.
+- **A flag and nothing else.** The action is told where it is and branches. No machinery, but two
+  paths through every action, and the one the live site runs is the one never tried first. Kept as
+  `preview` and `workspace` in the context, for what the two functions do not fit.
 - **Settings for previews.** The config names test keys and a test mailbox, and a draft action runs
   for real against them. A declined card can be previewed, but each site has to set it up, and
   nothing lists what happened. Could follow, beside this.
@@ -236,7 +264,7 @@ For:
 
 - A form and its action are changed, previewed, reviewed and merged as one piece of work.
 - Nothing existing breaks: an action that wraps nothing runs as it does today.
-- One piece of code, with no branch, is safe in a preview and real in Main.
+- One piece of code, with no branch, is held everywhere but the live site and real on it.
 - A list of what a post would do is better to review than a diff, and the same list serves tests.
 - No new process, runtime or declaration.
 
@@ -253,13 +281,12 @@ Accept it in two stages, each useful alone:
 
 1. **Changed and merged in a workspace,** a post to a changed action refused in the preview: "This
    runs once the workspace is merged."
-2. **Run in the preview,** with `effect`, `simulated`, the list of what was held and the mark in
+2. **Run in the preview,** with `perform`, `simulated`, the list of what was held and the mark in
    the Actions tree.
 
 ## Open decisions
 
-1. **The names and shape of the API:** `effect`, `simulated`, `inPreview`, `shows`, `workspace`,
-   and the test helper.
+1. **The test helper's name and its command's.** The API's own names are decided, above.
 2. **Where a write that is not held lands:** the table above; or content too written to Main.
 3. **What `simulated` holds:** every write through `site`, content included (proposed, so a test
    submission never merges); or everything but content. And the cart: kept for the preview's
@@ -267,12 +294,12 @@ Accept it in two stages, each useful alone:
 4. **Who may post to a draft action:** a workspace's members and a preview link's holder; or only
    members, a link's holder refused where the action holds nothing.
 5. **A site-wide setting:** none (proposed); or one in the config that holds every action's `site`
-   and `cart` writes in previews, off unless set.
+   and `cart` writes everywhere but the live site, off unless set.
 6. **Who may merge an action change:** anyone who may merge the workspace, as its templates; or
    only someone with the Code permission.
 7. **A copy or an overlay:** frozen at open as the other components are (proposed), or only the
    changed modules over Main's current ones.
-8. **Screens and words:** the list in the preview, the mark in the Actions tree, the errors; the
+8. **Screens and words:** the list of what was held, the mark in the Actions tree, the errors; the
    greyed row, the read-only editor and "Actions are changed in Main." go. Needs a design board.
 9. **Stories `647`–`649`:** go ahead as accepted, for Main's actions; or wait for this.
 
@@ -293,15 +320,15 @@ Stage two, run in the preview:
 
 7. A workspace's generation loads its own actions, and its site answers `/crombolo/actions/{id}`
    from them.
-8. The signed field naming the workspace in every form and island call a workspace draws, and the
-   refusal of a post that names another. No fallback: the errors for a workspace stopped, over
-   memory or failing.
-9. `effect`: the request's place read as `site()` reads it, the types that require `inPreview`,
-   and its behaviour in a job and in a template.
+8. The signed field in every form and island call a workspace or a preview draws, saying where it
+   was drawn, and the refusal of a post that names another workspace. No fallback: the errors for
+   a workspace stopped, over memory or failing.
+9. `perform`: the request's place read as `site()` reads it, the types that require `whenHeld`,
+   `preview` and `workspace` in an action's context, and its behaviour in a job and in a template.
 10. `simulated`: `site` and `cart` that list each write and answer in its shape, with the reads
     that find a held write for the length of the post.
-11. The list in the preview, the mark in the Actions tree, and what `crombolo components check`
-    warns of.
+11. The list of what was held, on a workspace's site and in every preview, the mark in the Actions
+    tree, and what `crombolo components check` warns of.
 12. The test helper, and a command that runs an action as a preview would and prints what it held.
 13. Tests of each rule on both databases, a browser test of a form changed with its action, and
     [`workspaces.md`](../workspaces.md), [`rendering.md`](../rendering.md),
