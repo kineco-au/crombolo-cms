@@ -304,7 +304,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
             >${toggle.label} <span class="count">${toggle.count}</span></button>`,
           )}
         </div>
-        <uui-button look="secondary" label="Clear" @click=${() => this.#clearRecords(view)}>Clear</uui-button>
+        <uui-button look="outline" label="Clear" @click=${() => this.#clearRecords(view)}>Clear</uui-button>
       </div>
       <ul class="changes records">
         ${shown.map(
@@ -330,7 +330,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
             label=${t.label}
             ?active=${tab === t.id}
             @click=${() => showTab(view.key, t.id)}
-          >${t.label} <span class="tab-count">${t.count}</span></uui-tab>`,
+          ><span>${t.label} <span class="tab-count">${t.count}</span></span></uui-tab>`,
         )}
       </uui-tab-group>
       <div class="tab-panel" role="tabpanel" aria-label=${tab === 'records' ? 'Temporary records' : 'Changes'}>
