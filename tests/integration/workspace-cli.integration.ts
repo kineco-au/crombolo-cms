@@ -1,7 +1,7 @@
 /**
  * Story 386 end to end: a workspace opened and changed with the real command line on a
- * site in a folder, pushed to another copy run with `crombolo start`, where it waits
- * unmerged while the live site serves what it did, and merged there from the command
+ * site in a folder, pushed to another copy run with `crombolo start`, and pushed again by its
+ * link with no site named (story 730), where it waits unmerged while the live site serves what it did, and merged there from the command
  * line, signed in as its administrator, with nothing asked.
  *
  * Named `*.integration.ts`, so `bun test` does not collect it: it spawns
@@ -273,6 +273,37 @@ describe('a workspace from the command line, to a running site', () => {
     expect(pushed).toMatchObject({ name: 'Spring sale', editable: false })
     expect(await served.live()).not.toContain('Spring sale')
 
+    // Story 730: linked, the next push names no site and updates the one workspace there.
+    await crombolo(
+      'content',
+      'update',
+      '/Home',
+      '--set',
+      'title=Spring sale, extended',
+      '--publish',
+      '--workspace',
+      'Spring sale',
+    )
+    const again = (await crombolo('workspace', 'push', mine.key, '--yes')) as {
+      workspace: string
+      linked: boolean
+    }
+    expect(again).toMatchObject({ workspace: pushed.workspace, linked: true })
+    const status = (await crombolo('workspace', 'status', mine.key)) as { linked: unknown }
+    expect(status.linked).toMatchObject({
+      site: new URL(served.origin).host,
+      environment: 'production',
+      toSend: 0,
+      toBring: 0,
+      asked: true,
+    })
+    // The hosted end knows this one by its name alone, never by its folder.
+    const theirs = (await (
+      await served.call('GET', `${WORKSPACES}/${pushed.workspace}/link`)
+    ).json()) as { link: { site: { address: string | null } } }
+    expect(theirs.link.site.address).toBeNull()
+    expect(await served.live()).not.toContain('Spring sale')
+
     const merged = (await crombolo(
       'workspace',
       'merge',
@@ -285,6 +316,6 @@ describe('a workspace from the command line, to a running site', () => {
     )) as { merged: boolean; where: string }
     expect(merged.merged).toBe(true)
     expect(merged.where).toContain('served › production › workspace')
-    await served.liveSays('Spring sale')
+    await served.liveSays('Spring sale, extended')
   }, 120_000)
 })

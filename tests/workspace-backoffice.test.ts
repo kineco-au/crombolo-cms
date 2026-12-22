@@ -130,6 +130,7 @@ import {
   inkOn,
   inWorkspace,
   itemQuery,
+  linkedValue,
   markOf,
   menuFor,
   mergedWithin,
@@ -600,6 +601,27 @@ describe('the Workspaces page', () => {
       ['Shared with', 'Nobody else', ''],
     ])
     expect(facts({ ...view, staged: true })[2]?.[2]).toContain('another site')
+  })
+
+  test('says what it is linked to, and what each side has that the other lacks (story 730)', () => {
+    const linked = (toSend: number, toBring: number) =>
+      facts(view, [], 0, undefined, [], {
+        name: 'Spring',
+        site: { name: 'staging.example' },
+        toSend,
+        toBring,
+      })[3]
+    expect(linked(2, 1)).toEqual([
+      'Linked to',
+      'Spring on staging.example',
+      '2 to send, 1 to bring in',
+    ])
+    expect(linked(0, 1)?.[2]).toBe('1 to bring in')
+    expect(linked(0, 0)?.[2]).toBe('Up to date')
+    expect(facts(view)).toHaveLength(3)
+    expect(linkedValue({ field: '@deleted' }, true)).toBe('Deleted')
+    expect(linkedValue({ field: '@published' }, false)).toBe('Not published')
+    expect(linkedValue({ field: 'title||' }, 'Sale')).toBe('Sale')
   })
 })
 

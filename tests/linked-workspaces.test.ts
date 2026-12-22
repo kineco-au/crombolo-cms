@@ -1,0 +1,858 @@
+/**
+ * Story 730: a workspace linked to its copy on another site. Between two running sites, each
+ * push and pull updates the one workspace at the other end, three ways from what the two last
+ * agreed, however it stands there: what both changed alike is no conflict, what they changed
+ * apart is one, settled where it arrived. Nothing is merged by it, nothing is skipped as held,
+ * and once either end is merged or discarded the link ends.
+ */
+import { afterAll, afterEach, describe, expect, test } from 'bun:test'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
+import {
+  ContentTypeRepository,
+  cromboloPlan,
+  DocumentRepository,
+  LinkedWorkspaceRepository,
+  linkedWorkspacesMigration,
+  migrate,
+  UserGroupRepository,
+  WorkspaceFileRepository,
+  WorkspaceRepository,
+} from '@crombolo/data'
+import { encodePng, REMOTE_API_PATH } from '@crombolo/server'
+import { beside, dropBesides } from './support/beside.ts'
+import { dialectUnderTest, migratedDb, undoLinkedWorkspaces } from './support/db.ts'
+import {
+  BACKOFFICE,
+  giveAdminsInstallCode,
+  type Harness,
+  ORIGIN,
+  signedInServer,
+  signInAsGroup,
+  V1,
+} from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
+const HOME = '6b2f1f0e-3c1d-4a8e-9f00-000000000730'
+const VIEW = 'components/content-types/contentPage.tsx'
+const NO_VIEW = 'stylesheets/notes.css'
+const KEPT = ['one', 'two', 'three', 'four', 'five', 'six', 'seven'].map((n) => `// ${n}`)
+const view = (lines = KEPT) =>
+  `${lines.join('\n')}\nexport default function Page() {\n  return <main />\n}\n`
+
+const PAGE_TS = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    intro: { type: textstring, name: 'Intro' },
+  },
+})
+`
+const REVIEW = `import { workflow } from '@crombolo/crombolo/schema'
+import { contentPage } from '../content-types/contentPage.type.ts'
+
+export const review = workflow({
+  name: 'Review',
+  appliesTo: { contentTypes: [contentPage] },
+  publishersMaySkip: false,
+  selfApproval: 'allowed',
+  stages: [{ alias: 'admin', name: 'Admin', approvers: ['admin'], sendBack: 'editor' }],
+})
+`
+
+const open: Harness[] = []
+const dirs: string[] = []
+afterEach(async () => {
+  while (open.length > 0)
+    await open
+      .pop()
+      ?.db.close()
+      .catch(() => {})
+  while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
+}, 30_000)
+afterAll(dropBesides, 120_000)
+
+interface Link {
+  revision: number
+  agreed: unknown
+  toSend: number
+  toBring: number
+}
+interface Answer {
+  workspace: string | null
+  name?: string
+  conflicts: Array<{ says: string }>
+  pages: Array<{ name: string; action: string }>
+  files: Array<{ path: string }>
+  refused?: boolean
+  code?: string
+  sentBy?: { name: string; you: boolean }
+  link?: Link
+}
+
+/** One copy of the site, holding Home as every copy began. */
+async function site(name: string, options: { mainMergeOnly?: boolean; review?: boolean } = {}) {
+  mkdirSync(join(process.cwd(), 'output'), { recursive: true })
+  const root = mkdtempSync(join(process.cwd(), 'output', 'linked-'))
+  dirs.push(root)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/content-types/contentPage.type.ts': PAGE_TS,
+    [VIEW]: view(),
+    ...(options.review ? { 'components/workflows/review.ts': REVIEW } : {}),
+  })
+  const h = await signedInServer({
+    ...(options.review ? { server: { asBefore669: true } } : {}),
+    config: {
+      siteName: name,
+      stylesheetsDir: join(root, 'css'),
+      scriptsDir: join(root, 'scripts'),
+      publicDir: join(root, 'public'),
+      siteDir: root,
+      schemaDir: join(root, 'schema'),
+      componentsDir: join(root, 'components'),
+      componentsCacheDir: join(root, '.cache', 'components'),
+      mediaDir: join(root, 'media'),
+      schemaWritable: true,
+      workspaces: true,
+      ...(options.mainMergeOnly ? { mainMergeOnly: true } : {}),
+      remote: {
+        enabled: true,
+        environment: 'production',
+        protected: false,
+        approvals: false,
+        maxUploadBytes: 16 * 1024 ** 2,
+        access: 'all',
+      },
+    },
+  })
+  open.push(h)
+  await giveAdminsInstallCode(h)
+  const db = h.server.db
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
+  const send = (
+    method: string,
+    path: string,
+    body?: unknown,
+    workspace?: string,
+    who: Harness = h,
+  ) =>
+    who.call(path, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        ...(workspace ? { 'crombolo-workspace': workspace } : {}),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
+  const ok = async (response: Response, status = 200) => {
+    expect(response.status, await response.clone().text()).toBe(status)
+    return response
+  }
+  const remote = (path: string, init: RequestInit = {}, who: Harness = h) =>
+    h.server.fetch(
+      new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/${path}`, {
+        ...init,
+        headers: { cookie: who.cookie(), ...(init.headers as Record<string, string>) },
+      }),
+    )
+  const publish = async (key: string, workspace?: string) =>
+    ok(
+      await send(
+        'PUT',
+        `${V1}/document/${key}/publish`,
+        { publishSchedules: [{ culture: null }] },
+        workspace,
+      ),
+    )
+  const make = async (
+    key: string,
+    called: string,
+    values: Record<string, string>,
+    workspace?: string,
+    parent?: string,
+    live = true,
+  ) => {
+    await ok(
+      await send(
+        'POST',
+        `${V1}/document`,
+        {
+          id: key,
+          documentType: { id: typeKey },
+          parent: parent ? { id: parent } : null,
+          values: Object.entries(values).map(([alias, value]) => ({
+            alias,
+            culture: null,
+            segment: null,
+            value,
+          })),
+          variants: [{ culture: null, segment: null, name: called }],
+        },
+        workspace,
+      ),
+      201,
+    )
+    if (live) await publish(key, workspace)
+  }
+  const openWorkspace = async (called: string) =>
+    (
+      (await (await ok(await send('POST', WORKSPACES, { name: called }), 201)).json()) as {
+        key: string
+      }
+    ).key
+  const merge = async (key: string) =>
+    ok(await send('POST', `${WORKSPACES}/${key}/merge`, { accept: ['page-deleted'] }))
+  if (options.mainMergeOnly) {
+    const begun = await openWorkspace('Begun')
+    await make(HOME, 'Home', { title: 'Welcome' }, begun)
+    await merge(begun)
+  }
+  // A page a workflow covers is a draft in Main from before it did.
+  else await make(HOME, 'Home', { title: 'Welcome' }, undefined, undefined, !options.review)
+  const read = async (workspace?: string, key = HOME) => {
+    const response = await send('GET', `${V1}/document/${key}`, undefined, workspace)
+    return response.ok
+      ? ((await response.json()) as Record<string, unknown> & {
+          values: Array<{ alias: string; value: unknown }>
+          variants: Array<{ name: string }>
+          isTrashed?: boolean
+        })
+      : undefined
+  }
+  const field = async (alias: string, workspace?: string, key = HOME) =>
+    (await read(workspace, key))?.values.find((v) => v.alias === alias)?.value
+  /** Saves values, in a workspace when one is named, and publishes them there. */
+  const edit = async (values: Record<string, string>, workspace?: string, key = HOME) => {
+    const document = await read(workspace, key)
+    if (!document) throw new Error('no page')
+    const kept = document.values.filter((v) => !(v.alias in values))
+    await ok(
+      await send(
+        'PUT',
+        `${V1}/document/${key}`,
+        {
+          ...document,
+          values: [
+            ...kept,
+            ...Object.entries(values).map(([alias, value]) => ({
+              alias,
+              culture: null,
+              segment: null,
+              value,
+            })),
+          ],
+        },
+        workspace,
+      ),
+    )
+    await publish(key, workspace)
+  }
+  /** An image made in a workspace: its address, as its file has it. */
+  const image = async (called: string, workspace: string) => {
+    const id = crypto.randomUUID()
+    const form = new FormData()
+    form.set('Id', id)
+    const png = encodePng({ width: 2, height: 2, data: new Uint8Array(16).fill(200) })
+    form.set('File', new File([png as Uint8Array<ArrayBuffer>], `${called}.png`))
+    expect((await h.call(`${V1}/temporary-file`, { method: 'POST', body: form })).status).toBe(201)
+    const made = await ok(
+      await send(
+        'POST',
+        `${V1}/media`,
+        {
+          mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Image },
+          parent: null,
+          values: [
+            {
+              alias: 'umbracoFile',
+              culture: null,
+              segment: null,
+              value: { src: '', temporaryFileId: id, crops: [], focalPoint: null },
+            },
+          ],
+          variants: [{ culture: null, segment: null, name: called }],
+        },
+        workspace,
+      ),
+      201,
+    )
+    const key = made.headers.get('umb-generated-resource') as string
+    const media = (await (
+      await ok(await send('GET', `${V1}/media/${key}`, undefined, workspace))
+    ).json()) as { values: Array<{ alias: string; value: { src: string } }> }
+    return media.values.find((v) => v.alias === 'umbracoFile')?.value.src as string
+  }
+  const served = async (src: string) =>
+    (await h.server.fetch(new Request(`${ORIGIN}${src}`))).status
+  const workspaces = new WorkspaceRepository(db)
+  const files = new WorkspaceFileRepository(db)
+  const idOf = async (key: string) => (await workspaces.byKey(key))?.id as number
+  const write = async (key: string, path: string, text: string | null) =>
+    files.write(await idOf(key), path, text, 'none')
+  const text = async (key: string, path = VIEW) => (await files.held(await idOf(key), path))?.text
+  const parentOf = async (workspace: string, key: string) =>
+    (await new DocumentRepository(db, { workspace: await idOf(workspace) }).byKey(key))?.parentKey
+  const link = async (key: string, who: Harness = h) =>
+    (await (await send('GET', `${WORKSPACES}/${key}/link`, undefined, undefined, who)).json()) as {
+      workspace?: { state: string }
+      link: {
+        site: { name: string }
+        workspace: string
+        name: string
+        revision: number
+        toSend: number
+        toBring: number
+        conflicts: number
+      } | null
+      ended?: { how: string }
+    }
+  const plan = async (key: string) =>
+    (await (await ok(await send('GET', `${WORKSPACES}/${key}/merge`))).json()) as {
+      conflicts: Array<{ field: string }>
+      linked?: Array<{
+        site: string
+        kind: string
+        key: string
+        field?: string
+        mine: unknown
+        theirs: unknown
+        base: unknown
+        words?: string
+      }>
+    }
+  const settle = async (key: string, page: string, answers: Record<string, string>) =>
+    send('POST', `${WORKSPACES}/${key}/conflicts`, { page, answers, linked: true })
+  const settleFile = async (key: string, answer: Record<string, string>) =>
+    send('POST', `${WORKSPACES}/${key}/files/resolve`, { ...answer, linked: true })
+  return {
+    name,
+    root,
+    h,
+    db,
+    send,
+    ok,
+    remote,
+    make,
+    publish,
+    openWorkspace,
+    merge,
+    read,
+    field,
+    edit,
+    workspaces,
+    write,
+    text,
+    parentOf,
+    image,
+    served,
+    link,
+    plan,
+    settle,
+    settleFile,
+  }
+}
+type Site = Awaited<ReturnType<typeof site>>
+
+/** One push or pull, as the command line makes it: taken from one end, sent to the other. */
+async function exchange(
+  from: Site,
+  key: string,
+  to: Site,
+  options: { query?: string; who?: Harness; record?: boolean } = {},
+): Promise<Answer & { status: number }> {
+  const linked = (await from.link(key)).link
+  const taken = await from.ok(await from.remote(`workspaces/${key}/change?linked=true`))
+  const link = {
+    workspace: key,
+    name: (await from.workspaces.byKey(key))?.name,
+    site: { name: from.name, address: `https://${from.name}`, environment: 'production' },
+    ...(linked ? { to: linked.workspace, revision: linked.revision } : {}),
+  }
+  const answered = await to.remote(
+    `changes?${options.query ?? 'stage=true'}&link=${encodeURIComponent(JSON.stringify(link))}`,
+    {
+      method: 'PUT',
+      body: new Uint8Array(await taken.arrayBuffer()) as Uint8Array<ArrayBuffer>,
+      headers: {
+        'crombolo-sha256': taken.headers.get('crombolo-sha256') as string,
+        'content-type': 'application/gzip',
+      },
+    },
+    options.who,
+  )
+  const body = (await answered.json()) as Answer
+  if (body.link && body.workspace && options.record !== false) {
+    const { toSend, revision, agreed } = body.link
+    await from.ok(
+      await from.send('PUT', `${WORKSPACES}/${key}/link`, {
+        workspace: body.workspace,
+        name: body.name,
+        site: { name: to.name, address: `https://${to.name}`, environment: 'production' },
+        revision,
+        agreed,
+        toBring: toSend,
+      }),
+    )
+  }
+  return { ...body, status: answered.status }
+}
+
+/** Two copies of the site, a workspace begun on the first and pushed open to work in. */
+async function linkedPair(options: Parameters<typeof site>[1] = {}, first = { title: 'Spring' }) {
+  const here = await site('dev.example')
+  const there = await beside(() => site('staging.example', options))
+  const mine = await here.openWorkspace('Spring')
+  await here.edit(first, mine)
+  const pushed = await exchange(here, mine, there, { query: 'stage=true&editable=true' })
+  expect(pushed, JSON.stringify(pushed)).toMatchObject({ status: 200, name: 'Spring' })
+  return { here, there, mine, theirs: pushed.workspace as string }
+}
+
+const counts = async (s: Site, key: string) => {
+  const { link } = await s.link(key)
+  return link && { toSend: link.toSend, toBring: link.toBring, conflicts: link.conflicts }
+}
+const EVEN = { toSend: 0, toBring: 0, conflicts: 0 }
+
+describe(`migration 157, linked workspaces (${dialectUnderTest})`, () => {
+  test('ships in 0.108.0, makes the table, and is undone and applied again', async () => {
+    expect(linkedWorkspacesMigration).toMatchObject({
+      name: 'AddLinkedWorkspaces',
+      kind: 'expand',
+      release: '0.108.0',
+    })
+    const db = await migratedDb()
+    try {
+      expect(await new LinkedWorkspaceRepository(db).ended()).toEqual([])
+      await undoLinkedWorkspaces(db)
+      await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
+        linkedWorkspacesMigration.from,
+        linkedWorkspacesMigration.to,
+      ])
+      await expect(new LinkedWorkspaceRepository(db).ended()).rejects.toThrow()
+      await migrate(db, cromboloPlan, { by: 'test' })
+      expect((await new LinkedWorkspaceRepository(db).openLinks()).size).toBe(0)
+    } finally {
+      await db.close()
+    }
+  }, 60_000)
+})
+
+describe(`a workspace linked to its copy on another site (${dialectUnderTest}, story 730)`, () => {
+  test('a first push links both ends; trips each way with edits on both sides update the one workspace', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    expect((await here.link(mine)).link).toMatchObject({
+      site: { name: 'staging.example' },
+      workspace: theirs,
+      name: 'Spring',
+      ...EVEN,
+    })
+    expect((await there.link(theirs)).link).toMatchObject({
+      site: { name: 'dev.example' },
+      workspace: mine,
+      ...EVEN,
+    })
+
+    // Edited on both sides between trips: another field there, a file and the title here.
+    await there.edit({ intro: 'From the team' }, theirs)
+    await here.edit({ title: 'Spring sale' }, mine)
+    await here.write(mine, VIEW, view(['// one, here', ...KEPT.slice(1)]))
+    expect(await counts(here, mine)).toEqual({ toSend: 2, toBring: 0, conflicts: 0 })
+    const second = await exchange(here, mine, there)
+    expect(second).toMatchObject({ status: 200, workspace: theirs, conflicts: [] })
+    expect(second.pages.map((p) => p.name)).toEqual(['Home'])
+    expect(second.files.map((f) => f.path)).toEqual([VIEW])
+    expect(await there.field('title', theirs)).toBe('Spring sale')
+    expect(await there.field('intro', theirs)).toBe('From the team')
+    expect(await there.text(theirs)).toContain('// one, here')
+    expect(await counts(here, mine)).toEqual({ toSend: 0, toBring: 1, conflicts: 0 })
+    expect(await counts(there, theirs)).toEqual({ toSend: 1, toBring: 0, conflicts: 0 })
+
+    // The same file on both sides, in lines apart: merged, and no conflict.
+    await there.write(theirs, VIEW, view(['// one, here', ...KEPT.slice(1, -1), '// seven, there']))
+    const back = await exchange(there, theirs, here)
+    expect(back).toMatchObject({ status: 200, workspace: mine, conflicts: [] })
+    expect(await here.field('intro', mine)).toBe('From the team')
+    expect(await here.field('title', mine)).toBe('Spring sale')
+    expect(await here.text(mine)).toContain('// seven, there')
+    expect(await counts(here, mine)).toEqual(EVEN)
+    expect(await counts(there, theirs)).toEqual(EVEN)
+
+    await here.write(mine, VIEW, view(['// one, again', ...KEPT.slice(1, -1), '// seven, there']))
+    await there.write(theirs, VIEW, view(['// one, here', ...KEPT.slice(1, -1), '// seven, again']))
+    expect((await exchange(here, mine, there)).conflicts).toEqual([])
+    expect(await there.text(theirs)).toBe(
+      view(['// one, again', ...KEPT.slice(1, -1), '// seven, again']),
+    )
+    expect(await counts(here, mine)).toEqual({ toSend: 0, toBring: 1, conflicts: 0 })
+    await exchange(there, theirs, here)
+    expect(await here.text(mine)).toBe(await there.text(theirs))
+
+    // Nothing reached either Main, and each side has the one workspace.
+    for (const s of [here, there]) {
+      expect(await s.field('title')).toBe('Welcome')
+      expect((await s.workspaces.all()).filter((w) => w.state === 'open')).toHaveLength(1)
+    }
+  }, 120_000)
+
+  test('changed alike is no conflict; changed apart is one where it arrived, settled either way', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    await here.edit({ title: 'Same', intro: 'Ours' }, mine)
+    await there.edit({ title: 'Same', intro: 'Theirs' }, theirs)
+    const pushed = await exchange(here, mine, there)
+    expect(pushed.status).toBe(409)
+    expect(pushed.conflicts.map((c) => c.says)).toEqual([
+      `"Spring": "Home": intro was changed here since. Choose which to keep in the workspace's conflicts.`,
+    ])
+    expect(await there.field('intro', theirs)).toBe('Theirs')
+    const { linked, conflicts } = await there.plan(theirs)
+    expect(conflicts).toEqual([])
+    expect(linked).toEqual([
+      {
+        site: 'dev.example',
+        kind: 'page',
+        key: HOME,
+        name: 'Home',
+        field: 'intro||',
+        base: null,
+        mine: 'Theirs',
+        theirs: 'Ours',
+        words: 'intro',
+      } as never,
+    ])
+    expect(await counts(there, theirs)).toEqual({ toSend: 0, toBring: 0, conflicts: 1 })
+    expect(await counts(here, mine)).toEqual(EVEN)
+    // Until it is settled the workspace does not merge, and it is not sent back.
+    const refused = await there.send('POST', `${WORKSPACES}/${theirs}/merge`, { accept: [] })
+    expect(refused.status).toBe(409)
+    expect(((await refused.json()) as { blockers: string[] }).blockers).toEqual([
+      '"Home": intro was changed in both the workspace and its copy on dev.example.',
+    ])
+    expect((await exchange(there, theirs, here)).conflicts).toEqual([])
+    expect(await here.field('intro', mine)).toBe('Ours')
+
+    // Kept as it is there, it is what the other end takes next.
+    await there.ok(await there.settle(theirs, HOME, { 'intro||': 'mine' }))
+    expect(await counts(there, theirs)).toEqual({ toSend: 1, toBring: 0, conflicts: 0 })
+    expect((await exchange(there, theirs, here)).conflicts).toEqual([])
+    expect(await here.field('intro', mine)).toBe('Theirs')
+
+    // Met here by a pull this time, and the other end's taken.
+    await here.edit({ title: 'Here' }, mine)
+    await there.edit({ title: 'There' }, theirs)
+    expect((await exchange(there, theirs, here)).conflicts).toHaveLength(1)
+    expect((await here.plan(mine)).linked).toMatchObject([
+      { site: 'staging.example', mine: 'Here', theirs: 'There', base: 'Same' },
+    ])
+    await here.ok(await here.settle(mine, HOME, { 'title||': 'theirs' }))
+    expect(await here.field('title', mine)).toBe('There')
+    expect(await counts(here, mine)).toEqual(EVEN)
+    expect((await here.plan(mine)).linked).toBeUndefined()
+    expect((await here.settle(mine, HOME, { 'title||': 'theirs' })).status).toBe(404)
+  }, 120_000)
+
+  test('a file both changed in the same lines is a conflict, settled by a side or a text', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    const both = async (n: string) => {
+      await here.write(mine, VIEW, view([`// here ${n}`, ...KEPT.slice(1)]))
+      await there.write(theirs, VIEW, view([`// there ${n}`, ...KEPT.slice(1)]))
+      const pushed = await exchange(here, mine, there)
+      expect(pushed.conflicts.map((c) => c.says)[0]).toContain(`${VIEW} was changed here since`)
+    }
+    await both('1')
+    expect((await there.plan(theirs)).linked).toMatchObject([{ kind: 'file', key: VIEW }])
+    expect((await there.settleFile(theirs, { path: VIEW, side: 'theirs' })).status).toBe(200)
+    expect(await there.text(theirs)).toContain('// here 1')
+    expect(await counts(there, theirs)).toEqual(EVEN)
+
+    await both('2')
+    const marked = await there.settleFile(theirs, { path: VIEW, text: '<<<<<<< mine\n' })
+    expect(marked.status).toBe(400)
+    const joined = view(['// both 2', ...KEPT.slice(1)])
+    expect((await there.settleFile(theirs, { path: VIEW, text: joined })).status).toBe(200)
+    expect(await there.text(theirs)).toBe(joined)
+    await exchange(there, theirs, here)
+    expect(await here.text(mine)).toBe(joined)
+    expect((await there.settleFile(theirs, { path: VIEW, side: 'mine' })).status).toBe(409)
+  }, 120_000)
+
+  test('a type both changed is merged as a type, and a property changed two ways is asked', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    const TYPE = 'components/content-types/contentPage.type.ts'
+    const adding = (alias: string, type = PAGE_TS) =>
+      type.replace(
+        "    intro: { type: textstring, name: 'Intro' },\n",
+        (line) => `${line}    ${alias}: { type: textstring, name: '${alias}' },\n`,
+      )
+    await here.write(mine, TYPE, adding('outro'))
+    await there.write(theirs, TYPE, adding('aside'))
+    expect(await exchange(here, mine, there)).toMatchObject({ status: 200, conflicts: [] })
+    const both = (await there.text(theirs, TYPE)) as string
+    expect(both).toContain('outro:')
+    expect(both).toContain('aside:')
+    await exchange(there, theirs, here)
+    expect(await here.text(mine, TYPE)).toBe(both)
+
+    await here.write(mine, TYPE, both.replace("name: 'Title'", "name: 'Heading'"))
+    await there.write(theirs, TYPE, both.replace("name: 'Title'", "name: 'Headline'"))
+    expect((await exchange(here, mine, there)).conflicts).toHaveLength(1)
+    expect(await there.text(theirs, TYPE)).toContain("name: 'Headline'")
+  }, 120_000)
+
+  test('media a push carries is held with the linked workspace until its merge', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    const src = await here.image('Banner', mine)
+    expect(await exchange(here, mine, there)).toMatchObject({ status: 200, conflicts: [] })
+    const held = join(there.root, 'media', '.staged', theirs, src.replace(/^\/media\//, ''))
+    expect(existsSync(held)).toBe(true)
+    expect(await there.served(src)).toBe(404)
+    expect(await counts(here, mine)).toEqual(EVEN)
+    await there.merge(theirs)
+    expect(await there.served(src)).toBe(200)
+    expect(existsSync(held)).toBe(false)
+  }, 120_000)
+
+  test('a field Main there changed since is asked against Main, beside the link', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    // Home, which the workspace there holds a copy of: its merge asks.
+    await there.edit({ intro: 'Main there' })
+    await here.edit({ intro: 'New here' }, mine)
+    expect((await exchange(here, mine, there)).conflicts).toEqual([])
+    const { conflicts, linked } = await there.plan(theirs)
+    expect(conflicts.map((c) => c.field)).toEqual(['intro||'])
+    expect(linked).toBeUndefined()
+    expect(await counts(here, mine)).toEqual(EVEN)
+    // Undone here, it is Main's there again, with nothing to ask.
+    await here.edit({ intro: '' }, mine)
+    expect((await exchange(here, mine, there)).conflicts).toEqual([])
+    expect((await there.plan(theirs)).conflicts).toEqual([])
+
+    // A page the workspace there has not touched: said as it is pushed, and undone alike.
+    const news = crypto.randomUUID()
+    for (const s of [here, there]) await s.make(news, 'News', { title: 'News' })
+    await there.edit({ title: 'Main there' }, undefined, news)
+    await here.edit({ title: 'New here' }, mine, news)
+    expect((await exchange(here, mine, there)).conflicts.map((c) => c.says)).toEqual([
+      `"Spring": "News": title was changed here since. Choose which to keep in the workspace's conflicts.`,
+    ])
+    expect((await there.plan(theirs)).conflicts.map((c) => c.field)).toEqual(['title||'])
+    expect(await counts(here, mine)).toEqual(EVEN)
+    await here.ok(await here.send('DELETE', `${WORKSPACES}/${mine}/changes/${news}`), 204)
+    expect((await exchange(here, mine, there)).conflicts).toEqual([])
+    expect((await there.plan(theirs)).conflicts).toEqual([])
+    expect(await counts(here, mine)).toEqual(EVEN)
+  }, 120_000)
+
+  test('pages made, moved, deleted and undone travel, and a page one end deleted and the other changed is asked', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    const [about, team] = [crypto.randomUUID(), crypto.randomUUID()]
+    await here.make(about, 'About', { title: 'About us' }, mine)
+    await here.make(team, 'Team', { title: 'The team' }, mine, about)
+    await here.write(mine, NO_VIEW, 'a {}\n')
+    expect(await exchange(here, mine, there)).toMatchObject({ status: 200, conflicts: [] })
+    expect(await there.field('title', theirs, team)).toBe('The team')
+    expect(await there.text(theirs, NO_VIEW)).toBe('a {}\n')
+    expect(await counts(here, mine)).toEqual(EVEN)
+    expect(await counts(there, theirs)).toEqual(EVEN)
+
+    // Edited there and here in fields apart, and moved here.
+    await there.edit({ intro: 'Who we are' }, theirs, team)
+    await here.ok(await here.send('PUT', `${V1}/document/${team}/move`, { target: null }, mine))
+    await here.write(mine, NO_VIEW, null)
+    expect(await exchange(here, mine, there)).toMatchObject({ status: 200, conflicts: [] })
+    expect(await there.parentOf(theirs, team)).toBeNull()
+    expect((await there.text(theirs, NO_VIEW)) ?? null).toBeNull()
+    await exchange(there, theirs, here)
+    expect(await here.field('intro', mine, team)).toBe('Who we are')
+
+    // Home's change undone here is undone there.
+    await here.ok(await here.send('DELETE', `${WORKSPACES}/${mine}/changes/${HOME}`), 204)
+    expect(await exchange(here, mine, there)).toMatchObject({ status: 200, conflicts: [] })
+    expect(await there.field('title', theirs)).toBe('Welcome')
+    expect(await counts(here, mine)).toEqual(EVEN)
+    expect(await counts(there, theirs)).toEqual(EVEN)
+
+    // Deleted there, untouched here: gone here too.
+    await there.ok(
+      await there.send('PUT', `${V1}/document/${about}/move-to-recycle-bin`, undefined, theirs),
+    )
+    expect(await exchange(there, theirs, here)).toMatchObject({ status: 200, conflicts: [] })
+    expect((await here.link(mine)).link).toMatchObject(EVEN)
+    // Deleted here, changed there: asked there, and kept.
+    await here.ok(
+      await here.send('PUT', `${V1}/document/${team}/move-to-recycle-bin`, undefined, mine),
+    )
+    await there.edit({ title: 'The whole team' }, theirs, team)
+    expect((await exchange(here, mine, there)).conflicts[0]?.says).toContain(
+      'whether it is deleted was changed here since',
+    )
+    await there.ok(await there.settle(theirs, team, { '@deleted': 'mine' }))
+    expect(await exchange(there, theirs, here)).toMatchObject({ status: 200, conflicts: [] })
+    expect(await here.field('title', mine, team)).toBe('The whole team')
+    expect(await counts(here, mine)).toEqual(EVEN)
+  }, 120_000)
+
+  test('locked there until opened, it takes each push; opened to work in, it still does, on a Main that is merge-only', async () => {
+    const here = await site('dev.example')
+    const there = await beside(() => site('staging.example', { mainMergeOnly: true }))
+    const mine = await here.openWorkspace('Spring')
+    await here.edit({ title: 'One' }, mine)
+    const { workspace: theirs } = (await exchange(here, mine, there)) as { workspace: string }
+    expect(await there.workspaces.byKey(theirs)).toMatchObject({ stagedAsCame: true })
+    await here.edit({ title: 'Two' }, mine)
+    expect(await exchange(here, mine, there)).toMatchObject({ status: 200, workspace: theirs })
+    expect(await there.workspaces.byKey(theirs)).toMatchObject({ stagedAsCame: true })
+    expect(await there.field('title', theirs)).toBe('Two')
+
+    await there.ok(await there.send('POST', `${WORKSPACES}/${theirs}/editable`))
+    await there.edit({ intro: 'Worked on there' }, theirs)
+    await here.edit({ title: 'Three' }, mine)
+    expect(await exchange(here, mine, there)).toMatchObject({ status: 200, workspace: theirs })
+    expect(await there.workspaces.byKey(theirs)).toMatchObject({ stagedAsCame: false })
+    expect(await there.field('title', theirs)).toBe('Three')
+    expect(await there.field('title')).toBe('Welcome')
+    await there.merge(theirs)
+    expect(await there.field('title')).toBe('Three')
+    expect(await there.field('intro')).toBe('Worked on there')
+  }, 120_000)
+
+  test('merged at the other end, the link ends there and says so; it is never skipped as held after', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    await there.merge(theirs)
+    expect(await there.link(theirs)).toMatchObject({ link: null, ended: { how: 'merged' } })
+    expect((await exchange(here, mine, there)).code).toBe('not-found')
+    // Told, neither end is linked, and the workspace here keeps its work.
+    await there.ok(await there.send('DELETE', `${WORKSPACES}/${theirs}/link`), 204)
+    await here.ok(await here.send('DELETE', `${WORKSPACES}/${mine}/link`), 204)
+    expect(await here.link(mine)).toMatchObject({ link: null })
+    expect(await here.field('title', mine)).toBe('Spring')
+    await here.edit({ intro: 'More since' }, mine)
+    const again = await exchange(here, mine, there)
+    expect(again).toMatchObject({ status: 200, name: 'Spring', conflicts: [] })
+    expect(again.workspace).not.toBe(theirs)
+    expect(await there.field('intro', again.workspace as string)).toBe('More since')
+    expect(await counts(here, mine)).toEqual(EVEN)
+    // What was merged there is this site's to take, by a key it does not hold.
+    const { items } = (await (await there.remote('changes?take=5')).json()) as {
+      items: Array<{ key: string }>
+    }
+    const held = (await (
+      await here.remote(`changes/held?keys=${items.map((c) => c.key).join(',')}`)
+    ).json()) as { held: string[] }
+    expect(held.held).toEqual([])
+  }, 120_000)
+
+  test('discarded at either end, whoever was in it is told, and nobody else', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    const other = await signInAsGroup(there.h, 'writer')
+    await there.ok(await there.send('DELETE', `${WORKSPACES}/${theirs}`), 204)
+    expect(await there.link(theirs)).toMatchObject({
+      workspace: { state: 'discarded' },
+      link: null,
+      ended: { how: 'discarded', name: 'Spring' },
+    })
+    expect(
+      (await there.send('GET', `${WORKSPACES}/${theirs}/link`, undefined, undefined, other)).status,
+    ).toBe(404)
+    await here.ok(await here.send('DELETE', `${WORKSPACES}/${mine}`), 204)
+    const ended = await here.h.json<{ items: Array<{ key: string; name: string }> }>(
+      `${WORKSPACES}/linked/ended`,
+    )
+    expect(ended.items).toEqual([{ key: mine, name: 'Spring' }])
+    expect(await other.json<unknown>(`${WORKSPACES}/linked/ended`)).toEqual({ items: [] })
+    await here.ok(await here.send('DELETE', `${WORKSPACES}/${mine}/link`), 204)
+    expect(await new LinkedWorkspaceRepository(here.db).of(mine)).toBeUndefined()
+  }, 120_000)
+
+  test('waiting for approval there, a push is refused naming who sent it, and nothing is staged', async () => {
+    const { here, there, mine, theirs } = await linkedPair({ review: true })
+    const accept = (
+      await there.h.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${theirs}/merge`)
+    ).findings.map((f) => f.id)
+    await there.ok(await there.send('POST', `${WORKSPACES}/${theirs}/send`, { accept }), 201)
+    await here.edit({ title: 'Later' }, mine)
+    for (const query of ['check=true', 'stage=true']) {
+      const refused = await exchange(here, mine, there, { query })
+      expect(refused).toMatchObject({
+        status: 409,
+        refused: true,
+        code: 'waiting-for-approval',
+        sentBy: { you: true },
+      })
+    }
+    expect(await there.field('title', theirs)).toBe('Spring')
+    // It is read, so a pull from it is taken and recorded.
+    expect(await exchange(there, theirs, here)).toMatchObject({ status: 200 })
+
+    const groups = new UserGroupRepository(there.db)
+    const admin = await groups.byAlias('admin')
+    const colleague = await signInAsGroup(there.h, admin?.alias as string, 'sam@example.com')
+    const userKey = (await colleague.json<{ id: string }>(`${V1}/user/current`)).id
+    await there.ok(await there.send('POST', `${WORKSPACES}/${theirs}/members`, { userKey }))
+    const other = await exchange(here, mine, there, { who: colleague })
+    expect(other.sentBy?.you).toBe(false)
+    expect(other.sentBy?.name).toBeTruthy()
+  }, 120_000)
+
+  test('only a member who may apply changes pushes into it; a missed answer is caught up with', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    await here.edit({ title: 'Later' }, mine)
+    const writer = await signInAsGroup(there.h, 'writer')
+    expect((await exchange(here, mine, there, { who: writer })).status).toBe(403)
+    const admin = await signInAsGroup(there.h, 'admin', 'kim@example.com')
+    expect((await exchange(here, mine, there, { who: admin })).status).toBe(404)
+    expect(await there.field('title', theirs)).toBe('Spring')
+
+    // The answer never reached this end: the next push says the other has moved on.
+    await exchange(here, mine, there, { record: false })
+    expect(await there.field('title', theirs)).toBe('Later')
+    expect((await exchange(here, mine, there)).code).toBe('link-moved')
+    const missed = (await (
+      await there.send('GET', `${WORKSPACES}/${theirs}/link?agreed=true`)
+    ).json()) as { link: { revision: number; toSend: number }; agreed: unknown }
+    const record = (workspace: string) =>
+      here.send('PUT', `${WORKSPACES}/${mine}/link`, {
+        workspace,
+        name: 'Spring',
+        site: { name: 'staging.example' },
+        revision: missed.link.revision,
+        agreed: missed.agreed,
+        toBring: missed.link.toSend,
+      })
+    expect((await record(crypto.randomUUID())).status).toBe(409)
+    await here.ok(await record(theirs))
+    expect(await counts(here, mine)).toEqual(EVEN)
+    await here.edit({ title: 'Latest' }, mine)
+    expect(await exchange(here, mine, there)).toMatchObject({ status: 200, conflicts: [] })
+    expect(await there.field('title', theirs)).toBe('Latest')
+  }, 120_000)
+
+  test('a check says what a push would bring and changes nothing; a bad link is refused', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    await here.edit({ title: 'Later' }, mine)
+    const checked = await exchange(here, mine, there, { query: 'check=true' })
+    expect(checked).toMatchObject({ status: 200, workspace: null, name: 'Spring' })
+    expect(checked.pages).toMatchObject([{ name: 'Home', action: 'update' }])
+    expect(await there.field('title', theirs)).toBe('Spring')
+    const taken = await here.remote(`workspaces/${mine}/change?linked=true`)
+    const bad = await there.remote('changes?stage=true&link=%7B%7D', {
+      method: 'PUT',
+      body: new Uint8Array(await taken.arrayBuffer()) as Uint8Array<ArrayBuffer>,
+      headers: { 'crombolo-sha256': taken.headers.get('crombolo-sha256') as string },
+    })
+    expect(bad.status).toBe(400)
+    const discovery = (await (
+      await there.h.server.fetch(new Request(`${ORIGIN}/.well-known/crombolo-remote`))
+    ).json()) as { capabilities: string[] }
+    expect(discovery.capabilities).toContain('workspace-links')
+  }, 120_000)
+})

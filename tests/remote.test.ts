@@ -295,6 +295,7 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'changes',
         // Story 729: a change staged under its own name.
         'changes-named',
+        'workspace-links',
         // Story 241: installed bundles, managed as Settings → Bundles does.
         'bundle-manage',
       ],
