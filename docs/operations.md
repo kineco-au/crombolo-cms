@@ -487,6 +487,10 @@ members: {
 - **The command line:** `crombolo members reset-password <member>` sends the link, or prints
   it where the site cannot send mail; `--password` sets one directly.
 
+On a workspace's site and in a preview, a member a tester's visit made signs in and resets their
+password through the same endpoints, for that visit alone, and is sent no e-mail
+([rendering](rendering.md#following-a-journey), story 733).
+
 A session is a signed ticket in a cookie — no server-side session table, so a
 load-balanced set needs only the shared signing key (generated once into
 `key_value`). The ticket carries the member's security stamp and it is checked on

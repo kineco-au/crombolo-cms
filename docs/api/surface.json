@@ -770,6 +770,8 @@
       "type RefusalStatus",
       "type Register",
       "Result",
+      "type Scratched",
+      "type ScratchFile",
       "SHOP_NOT_ANSWERING",
       "site",
       "type SiteCarts",
@@ -792,7 +794,8 @@
       "type SiteMembers",
       "type SiteQueries",
       "type SiteServices",
-      "type VisitorCart"
+      "type VisitorCart",
+      "type VisitScratch"
     ],
     "deprecated": []
   },

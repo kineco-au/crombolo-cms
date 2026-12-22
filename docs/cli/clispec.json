@@ -28112,8 +28112,7 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["member", "page"],
-          "description": "only records of this kind"
+          "description": "only records of this kind: member, page, or one of the site's own code"
         },
         {
           "name": "--clear",

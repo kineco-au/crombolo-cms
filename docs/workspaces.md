@@ -587,8 +587,10 @@ written there from any workspace. [`changes.md`](changes.md#settings-in-a-change
   renderer answer from the workspace while a request is served for it: the server's
   `cache` and `renderer` follow the request's scope. The Delivery API does at both its
   addresses, Crombolo's `/crombolo/delivery/api` and Umbraco's `/umbraco/delivery/api`,
-  under the same rules (story `711`); nothing else under the back office's path or
-  `/umbraco/` is ever a workspace's (`besideWorkspaceSites`, `workspace-access.ts`).
+  under the same rules (story `711`). So are its actions (story `724`), its members' sign-in,
+  `/umbraco/members/`, and what a visit's scratch store shows, `/crombolo/scratch/` (story
+  `733`); nothing else under the back office's path or `/umbraco/` is ever a workspace's
+  (`besideWorkspaceSites`, `workspace-access.ts`).
 - **Who may look:** a member, who gets in by `POST /{key}/open { path }`: a link with a
   signed token used once within five minutes and swapped for a host-only cookie, checked
   again on every request (still a member, still enabled, the workspace still open); or
@@ -835,16 +837,17 @@ sees what their testing left and starts again.
   return to it (`chosenTab` and `showTab` in `workspaces-state.js`).
 - **The list** is each record by its name, then its kind and what tells it apart: "Ada
   Lovelace — Member, ada@example.test", "Spring offer — Page, new", "Cottage — Page,
-  changed" (`workspace-records-model.js`). Members and pages are the kinds the store holds;
-  an order has none to hold until there is an order API (story 726).
+  changed" (`workspace-records-model.js`). Members and pages are Crombolo's kinds; a record the
+  site's own code kept with `scratch.put` (story 733) is listed by its key under the kind the
+  code gave it. A session, a reset link, an e-mail and an upload go with the visit and are not
+  listed.
 - **A toggle for each kind** the list holds, with its count, shows or hides its records; all
   are on as the page opens. They are the back office's filter pills, the Changes panel's
   (`filter-pills.js`, shared by both).
 - **Clear,** at the right of the toggles, asks with the back office's own confirmation ("Clear
   temporary records?"), then destroys every record the person's visits made in the workspace,
-  whatever the toggles show. A session started as one of them would end with it: story 733's
-  scratch sign-in is not built, so there is none yet, and `onScratchCleared` in
-  `workspaces.ts`, told the workspace and the visits cleared, is where it ends one.
+  whatever the toggles show. A session started as one of them ends with it, as do the visits'
+  links, e-mails and uploads (`onScratchCleared` in `workspaces.ts`, `dropUnlistedScratch`).
 - **Whose they are.** The visit's cookie is set on the workspace's site, often its own host,
   which the back office never sees; so each record says whose it is instead: the back-office
   person whose post kept it, by their user key (`person`, migration 156). A post on the
@@ -853,10 +856,10 @@ sees what their testing left and starts again.
   visit of theirs, in any browser, is listed together. A link's holder is nobody: their records
   are on no page, and go as every visit's do. Nobody else's are listed, an administrator's view
   included, and Clear touches only the person's own.
-- **Over HTTP:** `GET /{key}/records` (`?kind=member|page`) and `DELETE /{key}/records`, for
+- **Over HTTP:** `GET /{key}/records` (`?kind=`, a member, a page or a kind it lists) and `DELETE /{key}/records`, for
   anyone who may read the workspace, a workspace waiting for approval or a locked site
   included, as they change nothing it holds.
-- **From the command line:** `crombolo workspace records <workspace>`, `--kind member|page`,
+- **From the command line:** `crombolo workspace records <workspace>`, `--kind <kind>`,
   `--clear`, with `-o json`, for whoever the command acts as.
 
 ## Over HTTP

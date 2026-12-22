@@ -6,6 +6,20 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A tester follows a journey of several posts off the live site (733).** On a workspace's site,
+  in its preview and in Main's preview, a member a wrapped action registered signs in with the
+  site's own form, for that visit alone: `member` is them in pages and actions, members-only
+  pages open, and the session ends with the visit's store. Their password reset works too: the
+  e-mail is not sent, and "Intercepted, not performed" offers *See the email*, which opens it
+  beside the page with its links working. `whenIntercepted` is handed the visit's `scratch`, with
+  `put`, `get` and `list` by a kind of your own, uploads included; those records are on the
+  *Temporary records* tab and in `crombolo workspace records --kind <kind>`. An update or a delete
+  of a temporary record from an action that is not wrapped changes it in the store, and a page, a
+  member or a job that would refer to one is refused, naming it. The card has its Close at the
+  top. No migration. *Upgrade notes:* nothing to do. On a workspace's own host,
+  `/umbraco/members/` now answers only those let into the workspace, as its pages do. A
+  custom e-mail port may say its sender as `from`, for the card to show.
+
 - **What each action has intercepted is shown, and one can be tried (728).** Actions, in
   Components, now lists every action rather than every module: what uses it, what it has
   intercepted off the live site ("Site and cart" for one wrapped whole, each operation by what it

@@ -2430,7 +2430,8 @@ export function sendMail(to: string, subject: string, html: string) {
 
 - **Performed,** it calls `run` and answers what `run` answers, always as a promise: `await` it.
 - **Intercepted,** `run` is not called. `does` is listed with what `options.shows`, and the answer
-  is `options.whenIntercepted({ preview, workspace })`, or `undefined` without one. The types
+  is `options.whenIntercepted({ preview, workspace, scratch })`, or `undefined` without one
+  (`scratch`: [below](#a-record-of-your-own)). The types
   require `whenIntercepted` where `run` answers something, so code that reads a result always
   has one, of the same type. It is the developer's guess at what the service answers: a post
   that intercepts shows the path where everything succeeds.
@@ -2521,12 +2522,13 @@ export const register = interceptable(async (form, { site }) => {
 - **Not covered.** The cart really changes, as it is the browser's own, and a checkout is the
   shop's, not the site's. The site's own tables, written through a named query, are written.
   An operation the action calls that is not `site()`'s is performed, unless it is wrapped with
-  `interceptable(does, run)` too. A scratch member cannot sign in, and no e-mail is drawn for
-  it. A read that costs, or is counted, is made.
+  `interceptable(does, run)` too. A read that costs, or is counted, is made.
 - **How long it lasts.** An hour after the visit's last request; each request moves it on, at
   most once a minute. Exit preview ends the visit's store at once and clears its cookie, and a
   workspace's merge or discard ends every visit's store in it. Rows an hour old are deleted
-  every five minutes by the node that runs jobs (`sweepScratchRecords`). Nothing here is audited, as
+  every five minutes by the node that runs jobs (`sweepScratchRecords`). The visit's session,
+  links, e-mails, files and a developer's own records are rows of the same table, so they end
+  with it. Nothing here is audited, as
   nothing is written. `scratchRecords` and `clearScratchVisit` in `@crombolo/data` list and
   end a visit's store.
 - **Seen and cleared by the tester (story 734).** Each record is the back-office person's
@@ -2535,6 +2537,92 @@ export const register = interceptable(async (form, { site }) => {
   `crombolo workspace records <name>` (`--kind`, `--clear`). `scratchRecordsOf` and
   `clearScratchOf` read and clear them ([workspaces](workspaces.md#temporary-records-story-734)).
   A preview in Main has no workspace's page, so its records are seen on the card alone.
+
+#### Following a journey
+
+What a visit's store holds is there for the steps that follow (story 733), wrapped or not: a
+tester registers, signs in, resets a password and changes their details as a member nobody else
+sees.
+
+- **Signing in.** The site's sign-in form (`SignInForm`, `POST /umbraco/members/login`), posted
+  on a workspace's site or in a preview, looks for a live member first, then for one the visit's
+  store made, with the password `site().members.register` was given. `member` in a page's and an
+  action's context is then that member, `site().members.me()` finds them, and members-only pages
+  open. Signing in a member the live site has is real, there as anywhere, and takes over from the
+  store's; signing out ends either. In Main's preview they are shown in place of the preview's
+  stand-in member. The store's member has no second factor to set up.
+- **The session is a row of the store** (`scratch-members.ts`), found by the visit's own cookie:
+  no other cookie is set, and nothing the browser holds names a member. It is read only while a
+  request off the live site is answered as part of the visit (`scratch.visiting()`), in the
+  workspace it began in, so it is nobody to another visit, to another workspace, to the live site
+  (a form the live site drew included, whatever cookies come with it), to a bundle's route, a job
+  and the Delivery API. *Clear*, Exit preview, the hour, a merge and a discard end it.
+- **A reset** (`ForgotPasswordForm`, `ResetPasswordForm`): asked for a member of the store's, the
+  e-mail is written by `members.resetPasswordEmail`, or in Crombolo's words, kept with the store
+  and never sent. Its link opens the page on the address the visit is on. The link's token is the
+  store's: it works once, sets the store's member's password, ends their session, and is expired
+  to the live site and to every other visit, as a live member's link is to the store. An address
+  a live member has is sent theirs for real. The site needs its reset page and e-mail set up, as
+  on the live site.
+- **The e-mail is seen as it would look.** The card lists "Send an email" with *See the email*,
+  which opens it beside the page, From, To and Subject above it, with no script (the browser's own
+  popover). It is a document of its own at `/crombolo/scratch/emails/<id>`, answered to its visit
+  alone and in a sandbox twice over, the frame's and its own `Content-Security-Policy`: it has no
+  origin, runs no script, sends no form and cannot move the page. Its links open in a new tab. One
+  with only text is shown as text, its addresses as links. Crombolo has no e-mail that confirms an
+  address: a site that sends its own keeps its token with
+  [`scratch.put`](#a-record-of-your-own), and the card shows what it `shows`.
+- **A write to a temporary record goes to the store, wrapped or not:** an action that is not
+  wrapped updating, publishing or deleting a page or a member the store holds changes it there,
+  and the card lists it. Its reads by key find the store's too. A new page or member from it is
+  real, as before.
+- **A real record never refers to a temporary one.** A write through `site().content` or
+  `site().members` whose values, or parent, hold the key of a page or a member the store made is
+  refused with 422, naming it: "Ada is a temporary record and can't be saved outside this
+  preview." So is a job queued with one: `jobs.enqueue` throws the refusal, as `redirect()`
+  throws, and the action answers with it. A developer's own record is recognised when its key is
+  a UUID; any other key could be ordinary text. **SQL is not checked:** a named query that
+  writes a temporary record's key into one of the site's own tables leaves it there after the
+  visit.
+
+#### A record of your own
+
+`whenIntercepted` is handed the visit's store as `scratch`, so an operation of the site's own
+can be read back by the next post (story 733):
+
+```ts
+export function takePayment(id: string, amount: number) {
+  return interceptable('Take a payment', () => payments.take(id, amount), {
+    shows: { amount },
+    whenIntercepted: ({ scratch }) => scratch.put('payment', id, { id, amount, state: 'paid' }),
+  })
+}
+
+export function paymentOf(id: string) {
+  return interceptable('Read a payment', () => payments.read(id), {
+    whenIntercepted: ({ scratch }) => scratch.get<Payment>('payment', id),
+  })
+}
+```
+
+- **`put(kind, key, value)`** keeps a record, in place of one of the same kind and key, and
+  answers it as kept; **`get(kind, key)`** answers it or `undefined`; **`list(kind)`** answers
+  `{ key, value }` for each, oldest first. A value is kept as JSON, so a `Date` comes back as
+  text. A kind is any words of yours but `member`, `page` and `order`, which are Crombolo's.
+- **An upload.** A `File` anywhere in a value is kept with the store, and is in its place
+  `{ name, type, size, url }`: `url` shows it to this visit alone, for a page to draw, and nothing
+  is added to the media library. A type that could run something is served in a sandbox.
+
+  ```ts
+  const src = await interceptable('Store a photo', () => bucket.upload(photo), {
+    whenIntercepted: async ({ scratch }) => (await scratch.put('photo', photo.name, photo)).url,
+  })
+  ```
+- **For the visit, and gone with it,** in the workspace or in Main's preview it was kept in. In a
+  job, which is no visit's, it lasts until the job ends. In `intercept()` it is in the store the
+  call is given and answers.
+- **Listed under your kind** on the workspace's *Temporary records* tab and by `crombolo workspace
+  records <name> --kind payment`, each by its key.
 
 #### Where to intercept: a rule of your own
 

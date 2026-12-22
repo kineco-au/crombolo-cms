@@ -659,6 +659,22 @@ cart, which really changes, an operation that is not `site()`'s and is not wrapp
 read that costs or is counted. It lasts an hour after the visit's last request, and Exit
 preview, a merge or a discard ends it ([`rendering.md`](rendering.md#a-whole-action-and-its-scratch-store)).
 
+A tester can follow the steps after it (story 733). A member the store holds signs in with the
+site's own sign-in form for that visit alone, resets their password by the link in an e-mail the
+card opens with *See the email*, and is `member` in pages and actions. An action that is not
+wrapped changes them in the store too. What an operation of your own would have made is kept with
+the `scratch` its `whenIntercepted` is handed, for a later post to read:
+
+```ts
+whenIntercepted: ({ scratch }) => scratch.put('payment', id, { id, amount, state: 'paid' })
+// and in the operation that reads it
+whenIntercepted: ({ scratch }) => scratch.get('payment', id)
+```
+
+A `File` in what is put is kept too, and its `url` shows it to that visit. A real page, member or
+job that would refer to a temporary one is refused, naming it; a query of your own that writes
+one's key is not checked ([`rendering.md`](rendering.md#following-a-journey)).
+
 Where either is intercepted can be replaced (story 727): give `interceptIn`, a function told
 `preview`, `workspace`, `workspaceKey` and `workflows` and answering `true` to intercept, to one
 operation's options, to `interceptable(action, { interceptIn })`, or for the whole site as
