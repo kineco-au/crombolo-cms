@@ -2021,6 +2021,25 @@ An edit made on one node there reaches only that node, and is lost at the next
 deploy. A template is code the server runs, so a site that wants only its
 developers to change one should set it.
 
+## A rule that intercepts on the live site
+
+A site's code may replace the rule for where what it wraps in `interceptable` is intercepted
+(story 727, [`rendering.md`](rendering.md#where-to-intercept-a-rule-of-your-own)). The default
+never intercepts on the live site; a developer's rule may, by mistake, and the visitor is then
+answered as if their email had gone.
+
+- **At a start and each new generation of the views,** the config's rule and each wrapped
+  action's are asked what they would answer on the live site, and one that would intercept is
+  a warning in the log naming it: `The action account.register would be intercepted on the live
+  site by its interceptIn.`
+- **`crombolo status`** says the same among its warnings, and `-o json` carries
+  `interceptOnLive`: `{ config, actions }`, whether the config's rule would, and each action
+  whose rule would, by id. It changes nothing the command exits with. `/health` and the back
+  office say nothing of it.
+- **Each time one intercepts there,** `crombolo.intercepted` has a warning: `Intercepted "Send
+  an email" on the live site, from the action notes.send: a rule for where to intercept
+  answered true there`. A rule given to one operation is only found this way.
+
 ## Running a cluster
 
 A deployed site is run as well as served: backed up, given content, upgraded.

@@ -183,6 +183,9 @@ crombolo status
 - `backOffice` (object)
 - `problems` (array of string)
 - `warnings` (array of string)
+- `interceptOnLive` (object)
+  - `config` (boolean)
+  - `actions` (array of string)
 
 **Fails with:** `usage`, `internal`.
 
@@ -2542,6 +2545,7 @@ crombolo components check
 - `strayTemplates` (array of string)
 - `gaps` (array of object)
 - `actionWarnings` (array of string)
+- `interceptOnLive` (object)
 - `publicClashes` (array of object)
 - `fileClashes` (array of object)
 

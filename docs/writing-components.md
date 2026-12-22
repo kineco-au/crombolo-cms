@@ -658,6 +658,16 @@ cart, which really changes, an operation that is not `site()`'s and is not wrapp
 read that costs or is counted. It lasts an hour after the visit's last request, and Exit
 preview, a merge or a discard ends it ([`rendering.md`](rendering.md#a-whole-action-and-its-scratch-store)).
 
+Where either is intercepted can be replaced (story 727): give `interceptIn`, a function told
+`preview`, `workspace`, `workspaceKey` and `workflows` and answering `true` to intercept, to one
+operation's options, to `interceptable(action, { interceptIn })`, or for the whole site as
+`actions: { interceptIn }` in `crombolo.config.ts`; the nearest wins. It is asked on the live
+site too, so write it to answer `false` there: `({ preview, workspace }) => preview ||
+(workspace !== undefined && workspace !== 'UAT')` lets a workspace named UAT send for real,
+where `workspace !== 'UAT'` would stop the live site's email. A start, each new generation,
+`crombolo components check` and `crombolo status` warn of one that would intercept on the live
+site ([`rendering.md`](rendering.md#where-to-intercept-a-rule-of-your-own)).
+
 `crombolo components new actions/<name> --workspace <name>`
 writes one into a workspace. A change that
 adds, changes or removes one lists it apart from its templates, as an endpoint anyone can

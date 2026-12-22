@@ -3150,6 +3150,11 @@
           }
         },
         {
+          "name": "interceptOnLive",
+          "type": "object",
+          "description": "whether the config's rule for where to intercept would intercept on the live site, and each action whose rule would; a warning, never a problem"
+        },
+        {
           "name": "publicClashes",
           "type": "array",
           "description": "public files at an address something else answers; a page is the server's to report, as it starts",
@@ -18706,6 +18711,24 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "interceptOnLive",
+          "type": "object",
+          "description": "whether the config's rule for where to intercept would intercept on the live site (`config`), and each action whose rule would (`actions`), by id",
+          "fields": [
+            {
+              "name": "config",
+              "type": "boolean"
+            },
+            {
+              "name": "actions",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
         }
       ],
       "errors": ["usage", "internal"],

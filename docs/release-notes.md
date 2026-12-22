@@ -22,6 +22,21 @@ point at `docs/stories/`.
   conflict. Take a fresh copy with this release's `crombolo pull --from`; nothing brings an
   earlier copy level.
 
+- **The rule for where to intercept can be replaced (727).** `interceptIn`, a function told
+  `preview`, `workspace`, `workspaceKey` and `workflows` (the aliases of the workflows covering
+  the workspace; in Main none of the last three) and answering `true` to intercept, can be given
+  to one operation (`interceptable(does, run, { interceptIn })`), to a whole action
+  (`interceptable(action, { interceptIn })`) and for the site, as `actions: { interceptIn }` in
+  `crombolo.config.ts`; the nearest wins, and the default still intercepts everywhere but the
+  live site. A rule is asked on the live site too: an operation it intercepts there is a
+  warning in the log each time, the visitor answered as if it had been performed and shown
+  nothing. A rule that throws or answers anything but true or false intercepts and is logged.
+  At a start, at each new generation of the views and in `crombolo components check`, the
+  config's rule and each action's are asked as the live site would ask them, and one that would
+  intercept is a warning naming it; `crombolo status` names them too, with `interceptOnLive`
+  in `-o json`. No migration. Upgrade notes: nothing to do; a site that sets no rule is
+  unchanged.
+
 - **A workspace's page lists the temporary records a tester's visit made (734).** Under a
   workspace's details, its page has two tabs, *Changes*, as before with *Undo change*, and
   *Temporary records*, each with its count; the address holds the tab. *Temporary records*

@@ -2473,7 +2473,7 @@ export function sendMail(to: string, subject: string, html: string) {
   tries a form in the preview does not get its email. An action that wraps nothing runs as it
   always has, in a workspace, a preview and on the live site.
 - **No command.** It is a function for site code; story 728 adds the command that tries an
-  action. Replacing where it intercepts is story 727.
+  action. Where it intercepts can be replaced ([below](#where-to-intercept-a-rule-of-your-own)).
 
 #### A whole action, and its scratch store
 
@@ -2535,6 +2535,73 @@ export const register = interceptable(async (form, { site }) => {
   `crombolo workspace records <name>` (`--kind`, `--clear`). `scratchRecordsOf` and
   `clearScratchOf` read and clear them ([workspaces](workspaces.md#temporary-records-story-734)).
   A preview in Main has no workspace's page, so its records are seen on the card alone.
+
+#### Where to intercept: a rule of your own
+
+Where an operation or an action is intercepted is a rule, `interceptIn` (story 727), and the
+default is the table above:
+
+```ts
+const interceptIn = ({ preview, workspace }) => preview || workspace !== undefined
+```
+
+A developer may give their own, so that, say, a workspace used for acceptance testing sends for
+real. It is given in three places, and the nearest wins: the operation's, then its action's,
+then the config's, then the default.
+
+```ts
+const uatIsReal = ({ preview, workspace }) =>
+  preview || (workspace !== undefined && workspace !== 'UAT')
+
+// one operation
+interceptable('Send an email', () => transport.sendMail(mail), { interceptIn: uatIsReal })
+
+// one action: its writes through site(), and every operation it wraps with no rule of its own
+export const register = interceptable(async (form, { site }) => { … }, { interceptIn: uatIsReal })
+
+// the whole site, in crombolo.config.ts
+export default defineConfig({ actions: { interceptIn: uatIsReal } })
+```
+
+- **What a rule is told** (`InterceptRulePlace`): `preview`; `workspace`, its name;
+  `workspaceKey`, its key, so a rule outlasts a rename; and `workflows`, the aliases of the
+  workflows covering the workspace as it stands, as *Send for approval* reads them. In Main,
+  the live site and Main's preview, there is no workspace, no key and no workflows: the three
+  are absent. Not who posted. The key and the workflows are read only when a rule is asked,
+  once for a request.
+- **It answers `true` to intercept.** One that throws, or answers anything but `true` or
+  `false` (a promise included), intercepts, to be safe, and is a warning in
+  `crombolo.intercepted`: `interceptIn given to "Send an email" threw: …; intercepted in the
+  workspace "UAT" to be safe, from the action notes.send`.
+- **It is asked everywhere, the live site included.** The default answers no there, so nothing
+  is intercepted on the live site unless a rule was written that intercepts it. That is also the
+  easy mistake: `workspace !== 'UAT'` is true where there is no workspace, and stops the live
+  site's email.
+- **Intercepted on the live site,** an operation is a warning each time, in
+  `crombolo.intercepted`: `Intercepted "Send an email" on the live site, from the action
+  notes.send: a rule for where to intercept answered true there`, never what it `shows`. The
+  visitor is answered with `whenIntercepted`, as if it had been performed, and nothing is
+  listed to them: no card, no cookie, no `intercepted` beside an island's result. An action
+  its rule intercepts there keeps its writes in the scratch store, as it would off it.
+- **Checked before a post arrives.** At a start, at each new generation of the views and in
+  `crombolo components check`, the config's rule and each wrapped action's (its own, else the
+  config's) are asked what they would answer on the live site, with no workspace, key or
+  workflows, and one that would intercept is a warning naming it: `The action
+  account.register would be intercepted on the live site by its interceptIn.`, and
+  `actions.interceptIn in crombolo.config.ts would intercept on the live site: what it covers
+  would not be performed there.` `crombolo status` says the same, and `-o json` has
+  `interceptOnLive`: `{ config, actions }`. `/health` says nothing of it. A rule given to a
+  single operation cannot be found without running it, so that one is caught by the warning
+  when it first intercepts. A rule is asked once there, so one that changes its answer with
+  the time or a setting is caught only for the answer it gave.
+- **No switch for the whole site.** Only what a developer wraps is intercepted; the config's
+  rule changes where, not what.
+- **A workspace's own process** holds no config: it asks the node that took the request for the
+  config's answer, the key and the workflows, over the channel its `site()` calls use
+  (`answerInterceptionAsk`, `askedInterceptionScope`), and the node logs a rule's failure.
+- **A job keeps the place, not the rule.** A job queued from an action is run at the post's
+  place, and what it wraps is asked by its own rule, else the config's, else the default: an
+  action's rule is not carried to it, as a function cannot be stored.
 
 ## Islands
 
