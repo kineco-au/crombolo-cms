@@ -89,6 +89,8 @@ export function commerceReads(): CommerceReads | undefined {
 export interface PageActions {
   idOf?(action: unknown): string | undefined
   flash?: { id: string; state: ActionState }
+  /** Story 724: the signed field each action form and island call carries, where a workspace or a preview draws the page. */
+  place?: string
 }
 
 /** What `cookies()` and `headers()` read: the request's, or nothing for a static page. */
@@ -240,7 +242,11 @@ export function actionIdFor(action: unknown, where: string): string {
  * Where an action's form returns, and the member's token: the hidden fields
  * every action form carries.
  */
-export function actionFormFields(): { returnTo: string; antiforgery: string | undefined } {
+export function actionFormFields(): {
+  returnTo: string
+  antiforgery: string | undefined
+  place: string | undefined
+} {
   const scope = store.getStore()
   const url = scope?.page?.request.url
   let returnTo = '/'
@@ -248,7 +254,12 @@ export function actionFormFields(): { returnTo: string; antiforgery: string | un
     const parsed = new URL(url, 'http://localhost')
     returnTo = `${parsed.pathname}${parsed.search}`
   }
-  return { returnTo, antiforgery: memberAntiforgery(scope) }
+  return { returnTo, antiforgery: memberAntiforgery(scope), place: scope?.actions?.place }
+}
+
+/** Story 724: where the page drawing an island's call was drawn, signed; undefined on the live site. */
+export function actionPlace(): string | undefined {
+  return store.getStore()?.actions?.place
 }
 
 /** The member's token, which makes the page theirs. */

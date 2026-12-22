@@ -18,11 +18,22 @@ export const ACTIONS_PATH = '/crombolo/actions'
 export const ACTION_ANTIFORGERY_HEADER = 'Crombolo-Antiforgery'
 const ANTIFORGERY_META = 'crombolo-antiforgery'
 
+/**
+ * The signed field naming where a form or an island's call was drawn (story 724): the
+ * workspace, and whether it was a preview. Only a workspace's pages and previews carry it.
+ */
+export const ACTION_PLACE_FIELD = '__place'
+
 /** What an action is given besides the form's data: a route's context, less its params. */
 export type ActionContext<Site = unknown, Member = unknown> = Omit<
   RouteContext<Site, Member>,
   'params'
->
+> & {
+  /** Story 724: posted from a preview, an editor looking at a draft. */
+  preview: boolean
+  /** Story 724: the name of the workspace whose page drew the form; undefined in Main. */
+  workspace: string | undefined
+}
 
 /** An action: the form's data in, a `Response` or a `Result` out. */
 export type ServerAction<Site = unknown, Member = unknown> = (
@@ -59,16 +70,21 @@ export function clientAction<A extends (...args: never[]) => unknown>(action: A)
   return action as unknown as ClientAction<A>
 }
 
-/** An action in an island's props, as the server writes it. */
+/** An action in an island's props, as the server writes it; `$place` where a workspace or a preview drew it. */
 export interface ActionReference {
   $action: string
+  $place?: string
 }
 
-const isReference = (value: unknown): value is ActionReference =>
-  typeof value === 'object' &&
-  value !== null &&
-  Object.keys(value).length === 1 &&
-  typeof (value as { $action?: unknown }).$action === 'string'
+const isReference = (value: unknown): value is ActionReference => {
+  if (typeof value !== 'object' || value === null) return false
+  const keys = Object.keys(value)
+  const { $action, $place } = value as { $action?: unknown; $place?: unknown }
+  return (
+    typeof $action === 'string' &&
+    (keys.length === 1 || (keys.length === 2 && typeof $place === 'string'))
+  )
+}
 
 /** The JSON an action answers a browser's call with. */
 interface ActionAnswer {
@@ -93,7 +109,7 @@ export function reviveActions<T>(props: T, antiforgery?: () => string | null): T
         ?.querySelector(`meta[name="${ANTIFORGERY_META}"]`)
         ?.getAttribute('content') ?? null)
   const revive = (value: unknown): unknown => {
-    if (isReference(value)) return callAction(value.$action, token)
+    if (isReference(value)) return callAction(value.$action, token, value.$place)
     if (Array.isArray(value)) return value.map(revive)
     if (typeof value === 'object' && value !== null)
       return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, revive(item)]))
@@ -102,11 +118,12 @@ export function reviveActions<T>(props: T, antiforgery?: () => string | null): T
   return revive(props) as T
 }
 
-function callAction(id: string, token: () => string | null) {
+function callAction(id: string, token: () => string | null, place: string | undefined) {
   return async (input: FormData | Record<string, string | Blob>): Promise<Result<unknown>> => {
-    const body = input instanceof FormData ? input : new FormData()
-    if (!(input instanceof FormData))
-      for (const [name, value] of Object.entries(input)) body.append(name, value)
+    const body = new FormData()
+    if (input instanceof FormData) for (const [name, value] of input) body.append(name, value)
+    else for (const [name, value] of Object.entries(input)) body.append(name, value)
+    if (place) body.set(ACTION_PLACE_FIELD, place)
     const headers: Record<string, string> = { accept: 'application/json' }
     const antiforgery = token()
     if (antiforgery) headers[ACTION_ANTIFORGERY_HEADER] = antiforgery

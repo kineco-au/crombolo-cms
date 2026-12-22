@@ -8,7 +8,7 @@
  */
 
 import { contentHash, hashedAddress } from './assets.ts'
-import { actionIdOf, markIslands } from './context.ts'
+import { actionIdOf, actionPlace, markIslands } from './context.ts'
 import { escapeHtml, RawHtml } from './html.ts'
 import { ISLAND_LOADER_SCRIPT } from './islands-loader.ts'
 import { type Child, renderToString } from './jsx-runtime.ts'
@@ -100,8 +100,11 @@ export function serializeProps(
     seen.delete(value)
   }
   check(props, 'props')
+  const place = actionPlace()
   return JSON.stringify(props, (_key, value) =>
-    typeof value === 'function' ? { $action: actionIdOf(value) } : value,
+    typeof value === 'function'
+      ? { $action: actionIdOf(value), ...(place ? { $place: place } : {}) }
+      : value,
   )
     .replaceAll('<', '\\u003c')
     .replaceAll('>', '\\u003e')
