@@ -17,6 +17,7 @@
 import { normaliseUuid, SystemNodes } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
+  type Arrival,
   appendCacheInstruction,
   ChangeRepository,
   ContentAppliedRepository,
@@ -26,7 +27,9 @@ import {
   type Finding,
   FolderRepository,
   Locks,
+  type Named,
   type NodeRow,
+  nameIn,
   type PageAccess,
   type PageMarkers,
   PublicAccessRepository,
@@ -471,9 +474,12 @@ export async function revertRun(
       // Where each node stands *now*, before this revert touches it, so the
       // revert records its own "before" and can itself be reverted.
       const before = new Map<string, PageMarkers>()
+      const calledBefore = new Map<string, Named[]>()
       for (const change of todo) {
         const markers = await repo(change.kind).eventMarkers(change.nodeKey)
         if (markers) before.set(change.nodeKey, markers)
+        if (change.kind === 'document')
+          calledBefore.set(change.nodeKey, await repo(change.kind).names(change.nodeKey))
       }
 
       // Folders the previous revert recycled come back first, so what was in them
@@ -496,7 +502,7 @@ export async function revertRun(
       // rollback and publish below have a node in the tree to work on.
       for (const change of inTreeOrder(todo)) {
         if (change.action !== 'recycle') continue
-        await repo(change.kind).restore(change.nodeKey, undefined)
+        await repo(change.kind).restore(change.nodeKey, undefined, { keepNames: true })
         restored.push(change.nodeKey)
       }
 
@@ -571,6 +577,26 @@ export async function revertRun(
         else await repo(change.kind).moveToRecycleBin(change.nodeKey)
         recycled.push(change.nodeKey)
       }
+
+      // Story 739: a name it brings back that a page made since has is a free one instead.
+      const pages = repo('document')
+      const back: Arrival[] = []
+      for (const change of todo) {
+        const node = change.kind === 'document' && (await pages.nodes.byKey(change.nodeKey))
+        if (!node || node.trashed) continue
+        const was = calledBefore.get(change.nodeKey) ?? []
+        const above = node.parentId > 0 ? await pages.nodes.byId(node.parentId) : undefined
+        back.push({
+          key: node.key,
+          parentKey: above?.key ?? null,
+          names: await pages.names(node.key),
+          ...(byKey.get(change.nodeKey)?.trashed
+            ? {}
+            : { gave: (n: Named) => nameIn(was, n.culture) !== n.name }),
+        })
+      }
+      for (const [key, names] of (await pages.namesArriving(back)).names)
+        await pages.rename(key, names)
 
       // Folders last and deepest first, once what the run put in them has gone, and
       // only if nothing else is left in them.

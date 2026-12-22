@@ -24,6 +24,7 @@ import {
 } from '@crombolo/core'
 import {
   type AppliedState,
+  type Arrival,
   appliedValueKey,
   ContentAppliedRepository,
   ContentTypeRepository,
@@ -33,7 +34,10 @@ import {
   DocumentRepository,
   type Finding,
   LanguageRepository,
+  type Named,
   type NodeRow,
+  nameIn,
+  nameTakenWords,
   SYSTEM_CONTENT_TYPES,
   systemContentTypeAggregate,
 } from '@crombolo/data'
@@ -289,6 +293,8 @@ export interface NodePlan {
   keepOrder?: boolean
   /** It is in the recycle bin here, and a replace takes it back out before writing it. */
   restore?: boolean
+  /** Its names, where a page here the bundle does not carry has one of them already (story 739). */
+  names?: Named[]
 }
 
 /** The handle a node's name takes in findings and `--resolve`. */
@@ -664,6 +670,8 @@ export async function checkBundle(
   }
 
   const siblingNames = new Map<string, Set<string>>()
+  /** Where each page that is here stands, and what it is called (story 739). */
+  const standing = new Map<string, { parentKey: string | null; names: Named[] }>()
   // What earlier imports applied: the third side of every comparison below.
   const appliedBefore = await new ContentAppliedRepository(db).byKeys(set.nodes.map((n) => n.key))
 
@@ -807,7 +815,9 @@ export async function checkBundle(
           ).map((r) => r.text ?? ''),
         )
       siblingNames.set(parentKey ?? '', siblings)
-      if (node.kind !== 'blueprint' && siblings.has(name))
+      // Story 739: a page beside one of its name takes a free one, said below.
+      const free = node.kind === 'document' && !options.replace
+      if (node.kind !== 'blueprint' && !free && siblings.has(name))
         findings.push({
           kind: 'person',
           code: 'name-collision',
@@ -905,6 +915,11 @@ export async function checkBundle(
     const resolution = answers?.[WHOLE_NODE] ?? options.resolveAll
     const subjectType = node.kind === 'media' ? 'media' : 'document'
     const current = await repoFor(node.kind).byKey(node.key)
+    if (current)
+      standing.set(node.key, {
+        parentKey: current.parentKey,
+        names: current.variants.map(({ culture, name }) => ({ culture, name })),
+      })
     const currentByKey = new Map(
       (current?.values ?? []).map((v) => [appliedValueKey(v.alias, v.culture, v.segment), v]),
     )
@@ -1072,6 +1087,56 @@ export async function checkBundle(
       },
       findings: out,
     }
+  }
+
+  // Story 739: a replace keeps what the file holds, and two pages of one name in it stay so.
+  if (!options.replace) {
+    const planned = new Map(
+      plan.filter((entry) => entry.action !== 'skip').map((entry) => [entry.key, entry]),
+    )
+    const arrivals: Arrival[] = []
+    for (const node of set.nodes) {
+      const entry = planned.get(node.key)
+      if (node.kind !== 'document' || !entry) continue
+      const names = node.variants.map(({ culture, name }) => ({ culture, name }))
+      const here = standing.get(node.key)
+      if (!here) {
+        const above =
+          node.parent && (planned.has(node.parent) || (await nodes.byKey(node.parent)))
+            ? node.parent
+            : (underOf(options, node.kind)?.key ?? null)
+        arrivals.push({ key: node.key, parentKey: above, names })
+        continue
+      }
+      const kept = (n: Named) =>
+        entry.resolution === 'keep-local' || entry.keepNames?.includes(n.culture ?? '') === true
+      arrivals.push({
+        key: node.key,
+        parentKey: entry.moveTo === undefined ? here.parentKey : entry.moveTo,
+        names: names.map((n) =>
+          kept(n) ? { ...n, name: nameIn(here.names, n.culture) ?? n.name } : n,
+        ),
+        ...(entry.moveTo === undefined
+          ? { gave: (n: Named) => nameIn(here.names, n.culture) !== n.name }
+          : {}),
+      })
+    }
+    const { names, taken } = await repoFor('document').namesArriving(arrivals, {
+      together: new Set(arrivals.map((a) => a.key)),
+    })
+    for (const [key, given] of names) (planned.get(key) as NodePlan).names = given
+    for (const t of taken)
+      findings.push({
+        kind: 'auto',
+        code: 'name-collision',
+        subjectType: 'document',
+        subjectKey: t.key,
+        subjectName: t.asked,
+        propertyAlias: null,
+        culture: t.culture,
+        message: nameTakenWords(t),
+        link: null,
+      })
   }
 
   // Story 456: what a node would hold once written is held to Umbraco's block rules

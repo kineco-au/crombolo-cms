@@ -148,10 +148,13 @@ export function createUndoRoutes(options: UndoRouteOptions) {
           reason: `It was rolled back to a draft, and not published: ${published.reason}`,
         })
     }
+    const given = 'named' in rolled ? rolled.named : undefined
     return Response.json({
-      page: { key: version.key, name: version.name },
+      page: { key: version.key, name: given?.[0]?.name ?? version.name },
       version: id,
       published: publish,
+      // Story 739: a name it brought back that a page there has now.
+      ...(given ? { warnings: rolled.warnings } : {}),
       ...(scope.cultures ? { cultures: scope.cultures } : {}),
       ...(scope.properties ? { properties: scope.properties } : {}),
     })
@@ -284,7 +287,12 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     if (!done.ok) return refused(done)
     const queued = (done as { queued?: string }).queued
     if (queued) return Response.json({ item: described(item), queued }, { status: 202 })
-    return Response.json({ item: described(item), restored: true })
+    const given = 'named' in done ? done.named : undefined
+    return Response.json({
+      item: { ...described(item), name: given?.[0]?.name ?? item.name },
+      restored: true,
+      ...(given ? { warnings: done.warnings } : {}),
+    })
   }
 
   const described = (item: BinItem) => ({ key: item.key, name: item.name, kind: item.kind })

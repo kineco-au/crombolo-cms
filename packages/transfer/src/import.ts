@@ -53,6 +53,7 @@ import {
   LEFT_OUT_PREFIX,
   Locks,
   MediaAccessRepository,
+  nameIn,
   type PageMarkers,
   type PagePlace,
   PLACE_PREFIX,
@@ -298,6 +299,16 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
       (node) => planByKey.get(node.key)?.action !== 'skip',
     )
 
+    /** A node's names, or the free ones the check found for it (story 739). */
+    const namedAs = (node: BundleNode) => {
+      const given = planByKey.get(node.key)?.names
+      return node.variants.map(({ culture, segment, name }) => ({
+        culture,
+        segment,
+        name: (given && nameIn(given, culture)) ?? name,
+      }))
+    }
+
     // Folders first, in the source's order within a parent, so what a folder holds
     // lands in it. One that is here stays as it is (stories 283, 616).
     const foldersHere = new Set<string>()
@@ -373,11 +384,8 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
         contentTypeKey: type.key,
         parentKey,
         values: [],
-        variants: node.variants.map((v) => ({
-          culture: v.culture,
-          segment: v.segment,
-          name: v.name,
-        })),
+        variants: namedAs(node),
+        keepNames: true,
       })
       created.add(node.key)
       landedUnder.set(node.key, parentKey)
@@ -392,7 +400,7 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
         node.parent && (await repo.nodes.byKey(node.parent))
           ? node.parent
           : (underOf(options, node.kind)?.key ?? null)
-      const restored = await repo.restore(node.key, parentKey)
+      const restored = await repo.restore(node.key, parentKey, { keepNames: true })
       if (restored === 'invalid')
         throw new Error(
           `"${node.key}" could not be taken out of the recycle bin: its parent is in it.`,
@@ -468,7 +476,7 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
               segment: v.segment,
               name: v.name,
             }))
-          : node.variants.map((v) => ({
+          : namedAs(node).map((v) => ({
               culture: v.culture,
               segment: v.segment,
               name: keptCultures.has(v.culture ?? '')
@@ -476,6 +484,7 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
                   v.name)
                 : v.name,
             })),
+        keepNames: true,
       })
       if (plan) applied.push(plan)
     }
@@ -484,7 +493,7 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
     for (const node of ordered) {
       const moveTo = planByKey.get(node.key)?.moveTo
       if (moveTo === undefined) continue
-      await repoFor(node.kind).move(node.key, moveTo)
+      await repoFor(node.kind).move(node.key, moveTo, { keepNames: true })
     }
 
     // Nodes the bundle reordered, and the site did not, take the bundle's order

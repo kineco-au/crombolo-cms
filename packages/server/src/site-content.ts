@@ -19,8 +19,10 @@ import {
   DocumentRepository,
   type DocumentRepositoryOptions,
   keepScratchRecord,
+  nameIn,
   type ScratchPlace,
   scratchRecord,
+  scratchRecords,
   UserRepository,
   type Workspace,
   WorkspaceRepository,
@@ -361,6 +363,44 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
     })
     return done(key)
   }
+  /**
+   * Story 739: a scratch page's names as the real write would save them: each it is given, free
+   * beside the live pages there as the visit has them, and beside those the visit made.
+   */
+  const freeNames = async (
+    place: ScratchPlace,
+    key: string,
+    parent: string | null,
+    variants: ScratchPage['variants'],
+    before: ScratchPage['variants'] = [],
+  ): Promise<ScratchPage['variants']> => {
+    const held = await scratchRecords<ScratchPage>(db, place, 'page')
+    const above = parent === null ? null : normaliseUuid(parent)
+    const own = normaliseUuid(key)
+    const { names } = await at().repo.namesArriving(
+      [
+        ...held
+          .filter((r) => r.key !== own && !r.data.deleted && r.data.parent === above)
+          .map((r) => ({
+            key: r.key,
+            parentKey: above,
+            names: r.data.variants,
+            gave: () => false,
+          })),
+        {
+          key: own,
+          parentKey: above,
+          names: variants,
+          gave: (n) => nameIn(before, n.culture) !== n.name,
+        },
+      ],
+      { without: new Set(held.map((r) => r.key)) },
+    )
+    const free = names.get(own)
+    return free
+      ? variants.map((v) => ({ ...v, name: nameIn(free, v.culture) ?? v.name }))
+      : variants
+  }
   const inputOf = (key: string, page: ScratchPage) => ({
     key,
     contentTypeKey: page.contentTypeKey,
@@ -408,6 +448,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
     if (!checked.ok) return outcomeOf(checked)
     const into = scratch.here(true)
     if (!into) return Outcome.forbidden(NO_VISIT)
+    next.variants = await freeNames(into, key, base.parent, variants, base.variants)
     return keep(into, key, next, 'update')
   }
 
@@ -545,7 +586,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
             contentType: type.alias,
             contentTypeKey: type.key,
             parent: input.parent ? normaliseUuid(input.parent) : null,
-            variants: made.variants,
+            variants: await freeNames(place, key, input.parent, made.variants),
             values: await withEditors(type.key, converted.values),
           },
           'create',
