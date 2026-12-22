@@ -1,7 +1,7 @@
 # 744 — Entries are kept by their form and shown in the Inbox in its own words
 
 **Epic:** J — Forms · **Priority:** must · **Size:** L · **Release:** 0.109.0
-**Depends on:** 740, 743
+**Depends on:** 740, 741, 743
 
 ## Story
 

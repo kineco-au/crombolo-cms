@@ -12,7 +12,7 @@ with one call each, so that what the built-in handlers did needs no handler.
 
 From the proposal
 [`forms-through-actions.md`](../../proposals/forms-through-actions.md), rewritten and accepted
-2026-12-23: a form is a type, a template and an action.
+2026-12-22: a form is a component over a type and an action.
 
 Three handlers do this for a form today (`sendEmail`, `sendToUrl`, `saveAsContent`,
 [`forms.md`](../../forms.md), "Handlers"). An action has no way to send an e-mail through Crombolo:

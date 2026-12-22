@@ -228,9 +228,9 @@ no forms builder.
 
 ## Pitfalls
 
-1. **Every site with a form is changed at the upgrade.** Each form file becomes a type, a form,
-   and an action where it had handlers. What cannot be converted has to be
-   named before the upgrade, not found after it.
+1. **Every site with a form is changed at the upgrade.** Each form file becomes a type, a form, and
+   an action where it had handlers. What cannot be converted has to be named before the upgrade, not
+   found after it.
 2. **It breaks what a release before it promised.** `form()`, `<Form form>`, the route and the
    handlers are in use. It lands before 1.0, in one release (decision 1), so no release has both.
 3. **Nobody lays out a form without code.** Pages, groups, columns and what is e-mailed to whom were
@@ -246,17 +246,15 @@ no forms builder.
    actions lack today.
 7. **Every allowed editor needs an input a visitor can use,** drawn on the public site. The
    fourteen field types and a bundle's own become property editors with a public side.
-8. **Captions in every language.** A form's captions take dictionary keys today (story `293`). A
-   property's name is an editor's label in one language. To be checked in the code: what a type's
-   property name may hold.
+8. **Captions in every language.** A form's captions take dictionary keys today (story `293`). A form's
+   type's property names take them too (story `740`).
 9. **An editor's label is not a visitor's caption** where a form is drawn over an editors' type.
-   An
-   option beside the property carries the visitor's words (story `741`).
+   An option beside the property carries the visitor's words (story `741`).
 10. **Library forms** are a type derived from each form, holding an editor's words around it. With
     the form a type already, they have to become something else or go.
 11. **A page left open across the upgrade** posts to an address that is gone.
-12. **Spam.** A flagged submission is stored today so that a site can tune its guards. With
-    `entry.accept()` the developer's code runs first, so where spam is judged has to be decided.
+12. **Spam.** A flagged submission is stored today so that a site can tune its guards. It still is, and
+    is judged before the developer's code runs (story `742`).
 13. **Entries of a type since deleted** have no type to be drawn from, and are listed under its
     last name with what was stored.
 14. **The forms designer goes,** and the type designer has to learn what a form's field needs.
