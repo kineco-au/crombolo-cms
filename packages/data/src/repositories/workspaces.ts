@@ -281,6 +281,18 @@ export class WorkspaceRepository {
       .execute()
   }
 
+  /** Story 729: an open workspace with this name, whatever its case. */
+  async openNamed(name: string): Promise<Workspace | undefined> {
+    const wanted = name.trim().toLowerCase()
+    const rows = await this.#db.q
+      .selectFrom('workspace')
+      .select(['id', 'name'])
+      .where('state', '=', 'open')
+      .execute()
+    const found = rows.find((r) => String(r.name).trim().toLowerCase() === wanted)
+    return found ? this.byId(Number(found.id)) : undefined
+  }
+
   async rename(id: number, name: string): Promise<void> {
     await this.#db.q
       .updateTable('workspace')

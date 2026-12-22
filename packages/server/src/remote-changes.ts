@@ -21,7 +21,12 @@ import {
 } from '@crombolo/transfer'
 import { changedActions } from './action-modules.ts'
 import { codeFilesOf } from './change-code.ts'
-import { ChangeExportRefused, type ChangeTransfer, SENT_BACK } from './change-transfer.ts'
+import {
+  ChangeExportRefused,
+  type ChangeTransfer,
+  SENT_BACK,
+  stagedName,
+} from './change-transfer.ts'
 import type { CromboloConfig } from './config.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, type Params, read, routeTable, write } from './route-table.ts'
@@ -477,17 +482,24 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
           })
         // Story 386: what applying it here would do, staged and set aside again.
         if (url.searchParams.get('check') === 'true') {
-          const outcome = await transfer.stage([received], principal, undefined, true)
+          const outcome = await transfer.stage([received], principal, undefined, true, false, true)
           const workspaces = new WorkspaceRepository(options.db)
           if (outcome.workspace)
             await workspaces.discard(outcome.workspace.id, principal.id, { quiet: true })
           // Story 403: a change needing what this site lacks is refused, here as when staged.
           if (outcome.refused)
             return Response.json(
-              { skipped: outcome.skipped, conflicts: outcome.conflicts, refused: true },
+              {
+                skipped: outcome.skipped,
+                conflicts: outcome.conflicts,
+                refused: true,
+                ...(outcome.nameTaken ? { nameTaken: outcome.nameTaken } : {}),
+              },
               { status: 409 },
             )
           return Response.json({
+            // Story 729: what the workspace staging it opens is called.
+            name: stagedName([received.change]),
             skipped: outcome.skipped,
             conflicts: outcome.conflicts,
             pages: received.change.pages.map((p) => ({
@@ -525,7 +537,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
               detail:
                 'It is worked in where it arrives, three ways against Main: stage it without into.',
             })
-          const outcome = await transfer.stage([received], principal, into)
+          const outcome = await transfer.stage([received], principal, into, false, false, !into)
           // Story 386: a workspace pulled to work on, rather than a change to look at.
           if (url.searchParams.get('editable') === 'true' && outcome.workspace)
             await workspaces.setStaged(outcome.workspace.id, outcome.workspace.stagedChanges, false)
@@ -535,12 +547,14 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
           return Response.json(
             {
               workspace: outcome.workspace?.key ?? null,
+              ...(outcome.workspace ? { name: outcome.workspace.name } : {}),
               skipped: outcome.skipped,
               conflicts: outcome.conflicts,
               // Story 723: its action modules apart, as the check lists them.
               actions: changedActions(received.change.files),
               // Story 462: refused before anything was staged, as the check says.
               ...(outcome.refused ? { refused: true } : {}),
+              ...(outcome.nameTaken ? { nameTaken: outcome.nameTaken } : {}),
               ...(outcome.notes ? { notes: outcome.notes } : {}),
               ...(outcome.waiting ? { waiting: outcome.waiting } : {}),
             },
@@ -587,7 +601,8 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
 
   return {
     capabilities(): string[] {
-      return options.changes() && options.atLeast('read') ? ['changes'] : []
+      // Story 729: `changes-named` stages a change under its own name, refusing one taken.
+      return options.changes() && options.atLeast('read') ? ['changes', 'changes-named'] : []
     },
 
     routes,

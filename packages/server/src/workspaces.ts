@@ -508,6 +508,9 @@ const refused = (message: string, status: number) => json({ message }, status)
 
 /** Story 642: the site's own workspace is Main, so no other may be called so. */
 const MAIN_NAME_TAKEN = "Main is the site's own workspace: choose another name."
+/** Story 729: a name another open workspace has. */
+const nameTaken = (name: string) =>
+  `Another open workspace is called "${name}": choose another name.`
 const isMainName = (name: string) => name.trim().toLowerCase() === 'main'
 
 /** Story 678: a change goes between workspaces by a copy, and into Main only by a merge. */
@@ -2871,6 +2874,8 @@ export function createWorkspacesApi(
           const name = nameOf(asked)
           if (!name) return refused('A workspace needs a name of up to 255 characters.', 400)
           if (isMainName(name)) return refused(MAIN_NAME_TAKEN, 400)
+          const other = await workspaces.openNamed(name)
+          if (other && other.id !== found.id) return refused(nameTaken(other.name), 400)
           await workspaces.rename(found.id, name)
           await audit(principal, 'Rename', found, `Renamed "${found.name}" to "${name}"`, client)
           return json(await viewed((await workspaces.byKey(found.key)) as Workspace, principal))

@@ -397,7 +397,13 @@ export interface StageOutcome {
   waiting?: ChangeConflict[]
   /** Story 593: the merge's findings the changes answer themselves, by id. */
   accept?: string[]
+  /** Story 729: refused because an open workspace here has the name it would open under. */
+  nameTaken?: string
 }
+
+/** Story 729: the name a workspace opened for staged changes has: a change's own, or how many. */
+export const stagedName = (changes: ReadonlyArray<Pick<ChangeBundle, 'key' | 'name'>>): string =>
+  changes.length === 1 ? (changes[0]?.name ?? changes[0]?.key ?? '') : `${changes.length} changes`
 
 export type ApplyOutcome =
   | {
@@ -1137,6 +1143,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     quiet = false,
     /** Story 462: applied at once, so a change that would wait for an upgrade is refused. */
     refuseWaiting = false,
+    /** Story 729: a new workspace's name another open workspace has is refused. */
+    refuseTakenName = false,
   ): Promise<StageOutcome> {
     const changes = new ChangeRepository(db)
     const keys = bundles.map((b) => b.change.key)
@@ -1234,10 +1242,20 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const workspaces = new WorkspaceRepository(db)
     let workspace = into
     if (!workspace) {
-      const name =
-        todo.length === 1
-          ? `Change: ${todo[0]?.change.name ?? todo[0]?.change.key}`
-          : `${todo.length} changes`
+      const name = stagedName(todo.map((b) => b.change))
+      const taken = refuseTakenName ? await workspaces.openNamed(name) : undefined
+      if (taken)
+        return {
+          workspace: undefined,
+          skipped,
+          refused: true,
+          nameTaken: taken.name,
+          conflicts: todo.map((b) => ({
+            change: b.change.key,
+            item: 'workspace',
+            says: `An open workspace here is called "${taken.name}" already, so nothing was staged.`,
+          })),
+        }
       workspace = await workspaces.open({ name, ownerKey: principal.id, quiet })
       await options.schema()?.snapshot(workspace.id)
     }
