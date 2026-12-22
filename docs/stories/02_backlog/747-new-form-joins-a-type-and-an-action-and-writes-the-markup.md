@@ -42,7 +42,8 @@ Settled, told to the maintainer:
 5. **Forms in Components' tree** lists the forms' files. The editor fills the column edge to edge, with
    no border or space around it. A panel at its right names the form's type and action, each a link,
    its fields, any the markup leaves out marked *Not placed*, and its entries. The panel opens and
-   closes, and stays as each person left it (the maintainer's, with the design).
+   closes, and stays as each person left it (the maintainer's, with the design). Story `759` gives the other
+   components' editors the same.
 6. **A form's type** is made and edited in the type designer, listed with the content types. A field
    of one has its choices, its limits, *Sensitive*, *Autocomplete* and *Show it when* among its
    settings, and only the inputs a visitor can fill are offered.

@@ -351,6 +351,7 @@ locked where the code is locked. The stories record decisions to settle before e
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
+| `759` | Every component's code editor fills its column, with a panel that opens and closes | should | M | ready | — |
 
 ### Epic V — Commerce
 
