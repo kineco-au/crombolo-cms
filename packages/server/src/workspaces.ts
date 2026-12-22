@@ -36,6 +36,7 @@ import {
   appliedWith,
   type ChangeChoice,
   ContentTypeRepository,
+  clearScratchOf,
   type Db,
   DocumentRepository,
   describeRefFailure,
@@ -48,6 +49,7 @@ import {
   readWorkflows,
   resolveNodeRef,
   type StoredWorkflow,
+  scratchRecordsOf,
   UnknownPropertyError,
   UserGroupRepository,
   UserRepository,
@@ -83,6 +85,7 @@ import {
 import type { WorkspaceMerging } from './node-operations.ts'
 import { packChange } from './remote-changes.ts'
 import { any, type Gate, type Params, read, routeTable, write, writes } from './route-table.ts'
+import { isScratchKind, kindCounts, listedRecord, SCRATCH_KINDS } from './scratch-listed.ts'
 import { originOf } from './seo.ts'
 import type { SharedCheckResult } from './shared-check.ts'
 import { mayDraftInMain, type Told, withoutApprovalRefused } from './without-approval.ts'
@@ -172,6 +175,8 @@ const WORKSPACE_READS = new Set([
   // Story 667: what its trees and pages mark, and its request, for an approver looking round.
   'marks',
   'request',
+  // Story 734: the person's own temporary records, whoever else it is shared with.
+  'records',
 ])
 const POSTED_READS = new Set(['check', 'open'])
 
@@ -530,6 +535,8 @@ export const SENT = { title: 'Waiting for approval', detail: SENT_READ_ONLY } as
 
 /** Story 664: what is still done to a workspace waiting for approval: looking, sharing, its request. */
 const OPEN_WHILE_SENT = new Set([
+  // Story 734: a tester's temporary records are not what is approved.
+  'records',
   'check',
   'open',
   'links',
@@ -1187,6 +1194,11 @@ export function createWorkspacesApi(
     pageAt?: (workspace: { id: number; key: string }, path: string) => Promise<string | undefined>
     /** Told when a workspace is merged or discarded, for what is held for it. */
     onClosed?: (key: string) => void
+    /**
+     * Story 734: a person cleared their temporary records in a workspace, made in these visits;
+     * story 733 ends a session started there as one of them. Nothing to end until it is built.
+     */
+    onScratchCleared?: (workspace: string, visits: readonly string[]) => Promise<void> | void
     /** The files a discarded workspace's values named, for those nothing else does to go (story 390). */
     onDiscardedFiles?: (urls: string[]) => void
     /** A member's way into the workspace's site (story 379): a link with a single-use token. */
@@ -1773,7 +1785,9 @@ export function createWorkspacesApi(
       (request.method === 'GET' &&
         (sub === undefined || WORKSPACE_READS.has(sub)) &&
         (sub !== 'changes' || !member)) ||
-      (request.method === 'POST' && !member && sub !== undefined && POSTED_READS.has(sub))
+      (request.method === 'POST' && !member && sub !== undefined && POSTED_READS.has(sub)) ||
+      // Story 734: clearing changes only the person's own temporary records.
+      (request.method === 'DELETE' && sub === 'records' && !member)
     // An administrator reads any, whoever it is shared with, and merges any (story 650).
     // Story 672: and merges one without approval, whoever it is shared with.
     const adminMerge =
@@ -2883,6 +2897,32 @@ export function createWorkspacesApi(
             ...(c.kind === 'changed' && behind.has(c.key) ? { changedInMain: true } : {}),
           })),
         })
+      }),
+    ),
+    // Story 734: the temporary records the person's own visits made in it, `?kind=` one kind.
+    read(
+      ':key/records',
+      inOne(async ({ request, principal }, { found }) => {
+        const kind = new URL(request.url).searchParams.get('kind')
+        if (kind !== null && !isScratchKind(kind))
+          return refused(`A kind is one of ${SCRATCH_KINDS.join(', ')}.`, 400)
+        const all = (await scratchRecordsOf(db, found.key, principal.id)).map(listedRecord)
+        return json({
+          total: all.length,
+          kinds: kindCounts(all),
+          items: kind === null ? all : all.filter((r) => r.kind === kind),
+        })
+      }),
+    ),
+    // Story 734: Clear, the person's own temporary records in it destroyed.
+    write(
+      'DELETE',
+      ':key/records',
+      'allowed',
+      inOne(async ({ principal }, { found }) => {
+        const { cleared, visits } = await clearScratchOf(db, found.key, principal.id)
+        if (visits.length > 0) await options.onScratchCleared?.(found.key, visits)
+        return json({ cleared })
       }),
     ),
     // What it holds, by the name each tree knows an item by, for the trees to mark.

@@ -33,6 +33,8 @@ interface VisitScope {
   visit: string | undefined
   /** The workspace's key the request is served in; empty for Main's preview. */
   workspace: string
+  /** Story 734: the back-office person posting, by their user key; none for a link's holder. */
+  person: string | null
   /** A visit this request started, for the cookie its answer sets. */
   started?: string
 }
@@ -59,8 +61,16 @@ export const carriesVisit = (request: Request): boolean =>
   (request.headers.get('cookie') ?? '').includes(`${SCRATCH_COOKIE}=`)
 
 export interface Scratch {
-  /** Runs a post with its visit, and sets the cookie on its answer when it started one. */
-  within(request: Request, workspace: string, run: () => Promise<Response>): Promise<Response>
+  /**
+   * Runs a post with its visit, and sets the cookie on its answer when it started one; what it
+   * keeps is `person`'s, the back-office person posting, by their user key (story 734).
+   */
+  within(
+    request: Request,
+    workspace: string,
+    run: () => Promise<Response>,
+    person?: string | null,
+  ): Promise<Response>
   /** Where a scratch write goes now; with `start`, a visit is started when there is none. */
   here(start: boolean): ScratchPlace | undefined
   /** The visit a request names, its store's hour moved on; undefined when it names none. */
@@ -87,8 +97,8 @@ export function createScratch(options: { db: Db; secret: string; secure: boolean
     carriesVisit(request) ? readVisit(secret, readCookie(request, SCRATCH_COOKIE)) : undefined
 
   return {
-    async within(request, workspace, run) {
-      const scope: VisitScope = { visit: named(request), workspace }
+    async within(request, workspace, run, person) {
+      const scope: VisitScope = { visit: named(request), workspace, person: person ?? null }
       if (scope.visit) await touch(scope.visit).catch(() => {})
       const response = await visits.run(scope, run)
       if (!scope.started) return response
@@ -108,10 +118,11 @@ export function createScratch(options: { db: Db; secret: string; secure: boolean
       const scope = visits.getStore()
       if (!scope) return undefined
       const visit = scope.visit ?? scope.started
-      if (visit) return { visit, workspace: scope.workspace }
+      const person = scope.person
+      if (visit) return { visit, workspace: scope.workspace, person }
       if (!start) return undefined
       scope.started = crypto.randomUUID()
-      return { visit: scope.started, workspace: scope.workspace }
+      return { visit: scope.started, workspace: scope.workspace, person }
     },
 
     async visitOf(request, workspace) {

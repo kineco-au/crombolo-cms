@@ -3618,13 +3618,18 @@ export async function createServer(
     } else
       route = siteActions.routeFor(id, inProcess(workspace, id, where.revision, request, extra))
     if (!route) return notFoundAction()
-    const answered = await scratch.within(request, workspace.key, () =>
-      withWorkspaceContent(workspace, () =>
-        siteRoutes.invoke(route, request, url, {}, { checks: true, extra, place: extra }),
-      ),
-    )
     // Who posted, as the audit says it: a link's holder as the link.
     const poster = (await site?.poster?.()) ?? { userKey: null, userName: null }
+    // Story 734: what the post keeps in the scratch store is the poster's, listed on their page.
+    const answered = await scratch.within(
+      request,
+      workspace.key,
+      () =>
+        withWorkspaceContent(workspace, () =>
+          siteRoutes.invoke(route, request, url, {}, { checks: true, extra, place: extra }),
+        ),
+      poster.userKey,
+    )
     await recordAudit(db, {
       category: 'content',
       action: 'ActionPosted',
