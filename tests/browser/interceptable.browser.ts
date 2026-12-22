@@ -1,7 +1,8 @@
 /**
  * Story 725: a form on a workspace's site posts to an action that wraps its email in
  * `interceptable`. The page it returns to lists what was intercepted, the card closes with
- * its own button, and the next page does not show it again.
+ * its own button, and the next page does not show it again. A template that wraps an
+ * operation shows the card on the page it rendered.
  */
 import { expect, signIn, test } from './fixtures.ts'
 
@@ -93,4 +94,42 @@ ${template.content.replace(
   await page.reload()
   await expect(page.getByLabel('Your name')).toBeVisible()
   await expect(page.getByRole('dialog', { name: 'Intercepted, not performed' })).toHaveCount(0)
+})
+
+test('a page whose template wraps an operation lists it on a workspace’s site', async ({
+  page,
+}) => {
+  await signIn(page)
+  const made = await page.request.post(WORKSPACES, {
+    data: { name: `Views ${Math.random().toString(36).slice(2, 7)}` },
+  })
+  expect(made.ok()).toBe(true)
+  const workspace = ((await made.json()) as { key: string }).key
+  const inside = { 'crombolo-workspace': workspace }
+  const template = (await (
+    await page.request.get(partial('/content-types/homePage.tsx'), { headers: inside })
+  ).json()) as { content: string }
+  const counting = `import { interceptable } from '@crombolo/crombolo/server'
+${template.content
+  .replace('export default function', 'export default async function')
+  .replace(
+    '<main>',
+    `<main><p id="viewed">{await interceptable('Count a page view', async () => 'counted', { shows: 'the home page', whenIntercepted: () => 'not counted' })}</p>`,
+  )}`
+  const saved = await page.request.put(partial('/content-types/homePage.tsx'), {
+    headers: inside,
+    data: { content: counting },
+  })
+  expect(saved.status(), await saved.text()).toBeLessThan(300)
+
+  const opening = await page.request.post(`${WORKSPACES}/${workspace}/open`, {
+    data: { path: '/' },
+  })
+  expect(opening.status(), await opening.text()).toBe(200)
+  await page.goto(((await opening.json()) as { url: string }).url)
+  await expect(page.locator('#viewed')).toHaveText('not counted', { timeout: 20_000 })
+  const card = page.getByRole('dialog', { name: 'Intercepted, not performed' })
+  await expect(card).toBeVisible()
+  await expect(card.getByText('Count a page view')).toBeVisible()
+  await expect(card.getByText('the home page')).toBeVisible()
 })

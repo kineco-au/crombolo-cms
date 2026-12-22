@@ -23,6 +23,7 @@ import {
 } from '@crombolo/render'
 import {
   answerIntercepted,
+  cardIn,
   INTERCEPTED_COOKIE,
   interceptedCookie,
   interceptIn,
@@ -289,6 +290,14 @@ describe('the card (story 725)', () => {
     expect(await withInterceptedCard(json, list)).toBe(json)
     const empty = new Response('<p>x</p>', { headers: { 'content-type': 'text/html' } })
     expect(await withInterceptedCard(empty, [])).toBe(empty)
+  })
+
+  test('a page that has the card already gets one card listing both', async () => {
+    const page = `<html><body>${interceptedCard([{ does: 'First' }])}</body></html>`
+    const both = cardIn(page, [{ does: 'Second', shows: 'more' }])
+    expect(both.match(/<dialog/g)).toHaveLength(1)
+    expect(both).toMatch(/First<\/span><\/li><li><span class="does">Second[\s\S]*more/)
+    expect(cardIn('<p>part</p>', [{ does: 'Alone' }])).toMatch(/^<p>part<\/p><dialog open/)
   })
 
   test('a redirect carries the cookie to the page it goes to', async () => {
