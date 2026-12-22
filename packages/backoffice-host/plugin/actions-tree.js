@@ -2,7 +2,7 @@
  * Story 645: Actions, a row of Components: the modules under `components/actions/`, in
  * their folders, each opening its screen, and the row itself the list of them. Made, renamed
  * and deleted here (story 713); in a workspace, its own copy of them (story 722), whose
- * folders are made in Main.
+ * folders are made in Main, marked and undone as every tree's items are.
  */
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
@@ -28,9 +28,14 @@ import {
 } from './actions-model.js'
 import { ask } from './ask.js'
 import { actionButtons } from './dialog-actions.js'
+import './item-marks.js'
 import { WORKSPACE_CHOSEN } from './workspace-contract.js'
+import { undoChoices, watchUndo } from './workspace-undo.js'
 
 const RELOADS = ['crombolo:definitions-changed', ACTIONS_CHANGED, WORKSPACE_CHOSEN]
+
+/** How the workspace's marks name a module or folder: by its path in the components' files. */
+const markedAs = (path) => (path ? `/actions/${path}` : '/actions')
 
 const url = (path) => {
   const at = new URL(path, document.baseURI)
@@ -60,8 +65,11 @@ export default class CromboloActionsTreeElement extends UmbLitElement {
     this._open = new Set([...this._open, ...openedFor(location.pathname, location.search)])
   }
 
+  #stopUndo
+
   connectedCallback() {
     super.connectedCallback()
+    this.#stopUndo = watchUndo(this)
     this.#load()
     for (const event of RELOADS) window.addEventListener(event, this.#load)
     window.addEventListener('changestate', this.#follow)
@@ -70,6 +78,7 @@ export default class CromboloActionsTreeElement extends UmbLitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback()
+    this.#stopUndo?.()
     for (const event of RELOADS) window.removeEventListener(event, this.#load)
     window.removeEventListener('changestate', this.#follow)
     window.removeEventListener('popstate', this.#follow)
@@ -184,17 +193,18 @@ export default class CromboloActionsTreeElement extends UmbLitElement {
 
   /** A row's "…" and, for a row that makes one, "+", as the Forms tree draws them. */
   #menu(kind, path, label) {
-    const choices = actionChoices(
-      kind,
-      path,
-      this._list.editable,
-      this._list.foldersEditable !== false,
-    )
+    const choices = [
+      ...actionChoices(kind, path, this._list.editable, this._list.foldersEditable !== false),
+      ...(kind === 'module'
+        ? undoChoices(this, markedAs(path), (change) => this.#send(change))
+        : []),
+    ]
     if (choices.length === 0) return nothing
     const id = `menu-${this.#popovers.length}`
     const run = (choice) => () => {
       this.renderRoot.querySelector(`#${id}`)?.hidePopover?.()
-      this.#run(choice.verb, kind, path)
+      if (choice.run) choice.run()
+      else this.#run(choice.verb, kind, path)
     }
     this.#popovers.push(html`<uui-popover-container id=${id} placement="bottom-start">
       <umb-popover-layout>
@@ -237,6 +247,8 @@ export default class CromboloActionsTreeElement extends UmbLitElement {
             @click-label=${() => this.#toggle(entry.path, !open)}
           >
             <umb-icon slot="icon" name="icon-folder"></umb-icon>
+            <span slot="label">${entry.name}</span>
+            <crombolo-item-marks slot="label" .unique=${markedAs(entry.path)}></crombolo-item-marks>
             ${this.#menu('folder', entry.path, entry.name)}
             ${open ? this.#entries(entry.path) : nothing}
           </uui-menu-item>`
@@ -248,6 +260,8 @@ export default class CromboloActionsTreeElement extends UmbLitElement {
           ?active=${`${location.pathname}${location.search}` === href}
         >
           <umb-icon slot="icon" name="icon-flash"></umb-icon>
+          <span slot="label">${entry.name}</span>
+          <crombolo-item-marks slot="label" .unique=${markedAs(entry.path)}></crombolo-item-marks>
           ${this.#menu('module', entry.path, entry.name)}
         </uui-menu-item>`
       },
@@ -273,6 +287,7 @@ export default class CromboloActionsTreeElement extends UmbLitElement {
       >
         <umb-icon slot="icon" name="icon-flash"></umb-icon>
         <span slot="label">Actions</span>
+        <crombolo-item-marks slot="label" .unique=${markedAs('')}></crombolo-item-marks>
         <span slot="badge" class="count">${count}</span>
         ${this.#menu('folder', '', 'Actions')}
         ${open ? this.#entries('') : nothing}

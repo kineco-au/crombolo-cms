@@ -2,7 +2,7 @@
  * Story 645: the site's server actions: listed and read from Main through the back office's
  * own API, saved through the components' file API as any component is.
  */
-import { workspaceHeaders } from './workspace-client.js'
+import { tellWorkspacesChanged, workspaceHeaders } from './workspace-client.js'
 
 /**
  * Told on `window` once a module or folder is saved, made, renamed or deleted, so the tree and
@@ -41,13 +41,17 @@ const refused = (answer, otherwise) => ({
     (answer.status === 403 ? 'You are not allowed to do that.' : otherwise),
 })
 
-const send = (url, method, body) =>
-  call(url, {
+/** A change; once made, the workspace's marks and counts are read again. */
+async function send(url, method, body) {
+  const answer = await call(url, {
     method,
     ...(body
       ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
       : {}),
   })
+  if (answer.ok) tellWorkspacesChanged()
+  return answer
+}
 
 const fileApi = (path = '') =>
   `${base()}/management/api/v1/partial-view${path && `/${encodeURIComponent(`/actions/${path}`)}`}`

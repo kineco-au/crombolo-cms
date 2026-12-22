@@ -2,7 +2,8 @@
  * Story 645: server actions in Components. The Actions row lists the site's modules with
  * their count; a module opens in the code editor with its actions beside it, saved in Main.
  * Story 713: the row itself opens the list, and makes the first action of a site with none.
- * Story 722: in a workspace the same module is changed and saved there, and Main keeps its own.
+ * Story 722: in a workspace the same module is changed and saved there, and Main keeps its own;
+ * the tree marks it, and its menu undoes it.
  */
 import type { Page } from '@playwright/test'
 import { expect, settle, signIn, test, treeRow, workspaceSwitch } from './fixtures.ts'
@@ -170,4 +171,24 @@ test('in a workspace, a module is changed and saved there, and Main keeps its ow
   )
   expect(await read(key)).toBe(changed)
   expect(await read()).toBe(mains)
+
+  // The tree marks the changed module, and the folder row above it, as every tree does.
+  const module = tree.locator('uui-menu-item[label="notes.ts"]')
+  const mark = module.locator('crombolo-item-marks')
+  await expect(mark).toBeVisible()
+  await expect(mark).toHaveAttribute('title', `Changed in ${name}`)
+  await expect(row.locator('crombolo-item-marks').first()).toHaveAttribute(
+    'title',
+    `Something below it is changed in ${name}`,
+  )
+
+  // Its menu undoes the change, once asked.
+  await module.locator('#menu-item').first().hover()
+  await tree.getByRole('button', { name: 'Actions for notes.ts' }).click()
+  await tree.locator('uui-menu-item[label="Undo change"]').click()
+  const asked = page.locator('umb-confirm-modal')
+  await expect(asked.locator('uui-dialog-layout h3')).toContainText('Undo the changes to')
+  await asked.locator('#confirm').click()
+  await expect(mark).toBeHidden()
+  expect(await read(key)).toBe(mains)
 })
