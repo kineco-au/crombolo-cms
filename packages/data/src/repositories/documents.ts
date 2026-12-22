@@ -6540,6 +6540,30 @@ export class DocumentRepository {
     const propertyTypes = await this.#propertyTypes(contentTypeNodeId)
     const languages = await this.#languages()
     const values = await this.#readValues(node.id, propertyTypes, languages, {})
+    const blocked = await this.#blockedBy(propertyTypes, values, cultures, languages)
+    if (blocked) throw blocked
+  }
+
+  /**
+   * Story 726: what a publish of these values would be refused for, as `publish` refuses it,
+   * without one: the check a scratch write makes in place of the real publish.
+   */
+  async publishBlocked(
+    input: { contentTypeKey: string; values: readonly DocumentValue[] },
+    cultures: readonly string[] | null,
+  ): Promise<PublishBlockedError | undefined> {
+    const contentTypeNodeId = (await this.#nodes.byKey(input.contentTypeKey))?.id
+    if (!contentTypeNodeId) return undefined
+    const propertyTypes = await this.#propertyTypes(contentTypeNodeId)
+    return this.#blockedBy(propertyTypes, input.values, cultures, await this.#languages())
+  }
+
+  async #blockedBy(
+    propertyTypes: readonly PropertyTypeRow[],
+    values: readonly DocumentValue[],
+    cultures: readonly string[] | null,
+    languages: ReadonlyArray<{ isoCode: string }>,
+  ): Promise<PublishBlockedError | undefined> {
     const errors = validateValues(
       propertyTypes,
       values,
@@ -6553,13 +6577,14 @@ export class DocumentRepository {
         (e) => !e.path && e.messages.every((m) => isMandatoryMessage(propertyTypes, e.alias, m)),
       )
       const names = [...new Set(errors.map(nameOf))]
-      throw new PublishBlockedError(
+      return new PublishBlockedError(
         required.length === errors.length
           ? `Required: ${names.join(', ')} must have a value before publishing.`
           : `Not valid: ${names.join(', ')} must be corrected before publishing.`,
         errors,
       )
     }
+    return undefined
   }
 
   /**

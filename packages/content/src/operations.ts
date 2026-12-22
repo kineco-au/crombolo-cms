@@ -1008,7 +1008,12 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         )
         if (refusal) return needsApproval(refusal)
       }
-      const errors = await repo.validate(input, cultures)
+      // Story 726: checked only, it stands for a page made and then published, refused as that is.
+      if (options.checkOnly) {
+        const blocked = await repo.publishBlocked(input, cultures)
+        if (blocked) return refusalFrom(blocked)
+      }
+      const errors = options.checkOnly ? [] : await repo.validate(input, cultures)
       if (errors.length > 0) return validationRefusal(errors)
       try {
         const userId = await userIdOf(actor)
@@ -1064,8 +1069,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         if (refusal) return needsApproval(refusal)
       }
       if (options.checkOnly) {
-        const errors = await repo.validate({ ...input, key }, cultures)
-        if (errors.length > 0) return validationRefusal(errors)
+        const blocked = await repo.publishBlocked(
+          { contentTypeKey: existing.contentTypeKey, values: input.values },
+          cultures,
+        )
+        if (blocked) return refusalFrom(blocked)
       }
       try {
         const before = await options.redirects?.capture(key)
@@ -1124,8 +1132,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       }
       if (options.checkOnly) {
         const page = await repo.byKey(key)
-        const errors = page ? await repo.validate(page, request.cultures) : []
-        if (errors.length > 0) return validationRefusal(errors)
+        const blocked = page && (await repo.publishBlocked(page, request.cultures))
+        if (blocked) return refusalFrom(blocked)
       }
       const now = request.now ?? Date.now()
       const later = (s: ScheduleEntry) => s.publishTime !== null && s.publishTime.getTime() > now
