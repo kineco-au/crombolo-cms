@@ -640,6 +640,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `721` | A preview from a workspace shows the workspace's draft | should | M | done | — |
 | `722` | A workspace holds its own copy of the site's actions | should | L | done | 645, 679 |
 | `723` | A workspace's actions merge with it | should | M | done | 722 |
+| `724` | A post is run by the workspace whose page drew the form | should | L | done | 722, 723 |
 
 
 ### Epic T — Types and templates
