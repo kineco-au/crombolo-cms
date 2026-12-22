@@ -433,7 +433,8 @@ live site the cart's `checkoutUrl` sends the visitor there, and anywhere else to
 
 ## Checking out off the live site
 
-On a workspace's site, in its preview and in Main's preview, checking out makes a **temporary
+On a workspace's site, in its preview and in Main's preview, an editor's or a preview link's,
+checking out makes a **temporary
 order** instead of reaching the shop's checkout, so buying can be tried without paying (story
 738). Nothing is paid, no stock moves, and the shop is not told: it is asked for the cart, and
 nothing else.

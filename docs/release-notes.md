@@ -33,6 +33,17 @@ point at `docs/stories/`.
   shop is unchanged. No migration. *Upgrade notes:* nothing to do. A test that followed a
   workspace's or a preview's cart to the shop's checkout now reaches the temporary order.
 
+- **A preview link into Main is a preview to the site's code (738).** A browser that used one was
+  the live site to `interceptable` (725, 726), so an action posted from the draft it opened was
+  performed. It now intercepts, on every page that browser opens, until the link's 30 minutes are
+  over or *Exit preview*, which ends it too; middleware's `context.preview` is `true` there. A
+  link into a workspace is as it was. *Upgrade note:* whoever opened a link and then wants the
+  live site in the same browser waits for it to end, or uses a private window.
+
+- **`@crombolo/delivery-client` says an app is previewing on cart changes too (738),** as it did on
+  reads, and the Delivery API takes a preview token for a cart as it does for a page. A preview
+  whose token has run out is refused a cart, with a 401, as it is a page.
+
 - **A tester follows a journey of several posts off the live site (733).** On a workspace's site,
   in its preview and in Main's preview, a member a wrapped action registered signs in with the
   site's own form, for that visit alone: `member` is them in pages and actions, members-only

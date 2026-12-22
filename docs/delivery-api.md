@@ -504,8 +504,9 @@ keeps nothing (story `576`, [`commerce.md`](commerce.md#the-cart)):
   `commerce/cart/remove` with `{ id, lineIds }`, and `commerce/cart/discount` with
   `{ id, codes }`.
 
-On a workspace's site, and for a `Preview: true` request, the cart's `checkoutUrl` is Crombolo's
-own, which makes a temporary order in place of the shop's
+On a workspace's site, and for a `Preview: true` request (with the key or a preview token, as for a
+page; `@crombolo/delivery-client` sends it on reads and changes alike), the cart's `checkoutUrl` is
+Crombolo's own, which makes a temporary order in place of the shop's
 ([`commerce.md`](commerce.md#checking-out-off-the-live-site), story `738`).
 
 A change answers `{ cart }`, `null` once the shop has forgotten it; a `400` for a body that

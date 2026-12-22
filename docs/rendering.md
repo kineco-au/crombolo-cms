@@ -1736,6 +1736,11 @@ back-office sign-in, for a tool with a browser of its own:
 - **The cookie** renders that page's draft as the person, with their read rights
   checked again on every request, and published content everywhere else.
   Locking them out, disabling them or changing their password ends it.
+- **The whole site is a preview** to that browser while the cookie lasts, the published pages
+  included (story 738): what the site's code wraps is
+  [intercepted](#performed-only-on-the-live-site), and a cart's checkout makes a temporary order.
+  Nothing on the page ends it: it ends with the cookie's 30 minutes, or at *Exit preview* in the
+  same browser. Until then, use another browser, or a private window, for the live site.
 - **In a workspace:** `{ document, workspace }` makes a link to the workspace's draft, its
   published pages elsewhere (story 721,
   [`workspaces.md`](workspaces.md#previews-in-a-workspace-story-721)).
@@ -2161,7 +2166,8 @@ Each stage is an onion, outermost first:
   a reference, and the log names the middleware.
 - **Preview.** The chain runs with the previewing editor as the visitor and
   `context.preview` true. A redirect shows the editor a notice instead of
-  moving the frame.
+  moving the frame. A browser that used a preview link has `context.preview` true too, and
+  its redirects are followed.
 - **The member's session** is looked up only when it is needed: for the `page`
   stage, or when `context.site()` reads something personal.
 - **Next.js code.** `fromNextMiddleware(fn, { matcher })` runs a Next.js-style
@@ -2428,7 +2434,7 @@ export function sendMail(to: string, subject: string, html: string) {
 | Posted from, or rendered on | `preview` | `workspace` | A wrapped operation |
 |---|---|---|---|
 | The live site | `false` | none | performed |
-| Main's preview of a draft | `true` | none | intercepted |
+| Main's preview of a draft, an editor's or through a [preview link](#preview) | `true` | none | intercepted |
 | A workspace's site | `false` | its name | intercepted |
 | A workspace's preview | `true` | its name | intercepted |
 
@@ -2445,8 +2451,8 @@ export function sendMail(to: string, subject: string, html: string) {
 - **Wherever there is a request:** an action, a route handler, middleware, a page's template,
   and a content event a request set off. An action's place is its form's signed field
   (`__place`, story 724); a route's, middleware's and a page's are where the request was made: a
-  workspace's site or its preview, or Main's preview, an editor previewing a draft, as
-  middleware's `preview` says. A route a bundle declares, a staff screen's route and anything
+  workspace's site or its preview, or Main's preview, an editor previewing a draft or a browser
+  that used a preview link (story 738), as middleware's `preview` says. A route a bundle declares, a staff screen's route and anything
   with no request and no job perform.
 - **A page's render** is at its request's place: a template, a component it draws, an island's
   server render and a deferred part fetched for the page. A workspace's own templates render in
