@@ -52,6 +52,9 @@ describe('a returnUrl that leaves the site', () => {
     // otherwise pass a leading-slash test and then become protocol-relative.
     expect(localReturnUrl('/\t/evil.example')).toBeUndefined()
     expect(localReturnUrl('/\n\\evil.example')).toBeUndefined()
+    // Dots are resolved away too, which can leave two slashes at the start.
+    for (const dotted of ['/.//evil.example', '/a/..//evil.example', '/%2e//evil.example'])
+      expect(localReturnUrl(dotted)).toBeUndefined()
     expect(localReturnUrl(undefined)).toBeUndefined()
     expect(localReturnUrl('')).toBeUndefined()
   })

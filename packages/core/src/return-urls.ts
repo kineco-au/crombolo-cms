@@ -34,7 +34,8 @@ export function localReturnUrl(value: string | null | undefined): string | undef
   if (!cleaned.startsWith('/')) return undefined
   try {
     const resolved = new URL(cleaned, PROBE)
-    if (resolved.origin !== PROBE) return undefined
+    // A path left starting `//` once its dots are resolved, as `/.//evil.com` is, names a host.
+    if (resolved.origin !== PROBE || resolved.pathname.startsWith('//')) return undefined
     return `${resolved.pathname}${resolved.search}${resolved.hash}`
   } catch {
     return undefined

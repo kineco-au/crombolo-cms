@@ -72,6 +72,11 @@ point at `docs/stories/`.
   into Main. The address `/crombolo/preview/exit` is Crombolo's. No migration. *Upgrade notes:*
   nothing to do.
 
+- **A return address written with dots no longer leaves the site.** `/.//other.example`, given as
+  where to go after signing in, was read as a path on the site and sent a browser to the other host.
+  It is now refused, as `//other.example` is. Found building 757, whose way out checks its address
+  the same way.
+
 - **Off the live site, a checkout makes a temporary order in place of the shop's (738).** On a
   workspace's site, in its preview and in Main's preview, every checkout address a cart gives
   (`cart().checkoutUrl`, an island's cart, the Delivery API's `commerce/cart`) is Crombolo's own.
