@@ -3,7 +3,7 @@
  * live site and whose rule says where; a module's panel says the same of its own; and the
  * tree marks a module that has something intercepted.
  */
-import { expect, settle, signIn, test, treeRow } from './fixtures.ts'
+import { expect, settle, signIn, test } from './fixtures.ts'
 
 const FILES = '/crombolo/management/api/v1/partial-view'
 
@@ -86,7 +86,6 @@ test('Actions lists what each has intercepted, as a module’s panel does, and t
     await expect(cells('notes.save').nth(3)).toHaveText('')
 
     const tree = page.locator('crombolo-actions-tree')
-    await tree.locator(treeRow('Actions')).first().locator('#caret-button').first().click()
     const mark = (name: string) =>
       tree
         .locator(`uui-menu-item[label="${name}"]`)

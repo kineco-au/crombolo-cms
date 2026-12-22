@@ -354,6 +354,9 @@ export default class CromboloActionModuleElement extends UmbLitElement {
       font-weight: 700;
       overflow-wrap: anywhere;
     }
+    aside a {
+      color: var(--uui-color-interactive-emphasis);
+    }
     .used {
       color: var(--uui-color-text-alt);
       font-size: var(--uui-type-small-size);

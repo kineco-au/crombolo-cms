@@ -54,7 +54,7 @@ Each call runs `crombolo <command> -o json` as its own process in the site's fol
 through the agent's token, with a two-minute limit, 4 MB of output at most and two calls of yours
 running at once. No command that reads or writes a file by name on the site's machine is offered over
 HTTP: those that take a file, a folder, a bundle or `--out`, `media import` and `changes stage`; the
-`--set-file`, `--file` and `--csv` flags are left out of the tools that have them.
+`--set-file`, `--file`, `--csv` and `--scratch` flags are left out of the tools that have them.
 
 An allowed agent is listed in your profile under **Signed in as you**, beside your terminals, with
 what it can do. **Sign out** there ends its access at once, refresh token included. To change what it

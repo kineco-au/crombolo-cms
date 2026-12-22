@@ -5,16 +5,17 @@ import { createServer, type ServerHandle } from './server.ts'
 
 /**
  * The site its settings name, or, with no database yet, an empty one in memory with its
- * types. It serves nothing, runs no job, and makes no database.
+ * types. It serves nothing, runs no job, makes no database, and logs to its files alone.
  */
 export function siteToTry(config: CromboloConfig): Promise<ServerHandle> {
   const none =
     config.dialect === 'sqlite' &&
     (config.sqliteFile === ':memory:' || !existsSync(config.sqliteFile))
+  const quiet = { ...config, logToConsole: false }
   return createServer(
     none
-      ? { ...config, role: 'api', runJobs: false, sqliteFile: ':memory:' }
-      : { ...config, role: 'web' },
+      ? { ...quiet, role: 'api', runJobs: false, sqliteFile: ':memory:' }
+      : { ...quiet, role: 'web' },
     { watchSiteFiles: false },
   )
 }

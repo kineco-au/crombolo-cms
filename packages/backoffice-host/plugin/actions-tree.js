@@ -39,7 +39,7 @@ const markedAs = (path) => (path ? `/actions/${path}` : '/actions')
 
 /** Story 728: a module that has something intercepted. */
 const INTERCEPTS = html`<svg
-  slot="badge"
+  slot="label"
   class="intercepts"
   role="img"
   aria-label="Intercepted off the live site"
@@ -320,12 +320,17 @@ export default class CromboloActionsTreeElement extends UmbLitElement {
       font-size: var(--uui-type-small-size);
     }
     .intercepts {
+      flex: none;
+      margin-left: auto;
       width: 16px;
       height: 16px;
       fill: none;
       stroke: var(--uui-color-text-alt);
       stroke-width: 2;
       stroke-linecap: round;
+    }
+    crombolo-item-marks:not([hidden]) + .intercepts {
+      margin-left: var(--uui-size-space-2);
     }
     .ask {
       display: flex;

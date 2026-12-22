@@ -180,6 +180,9 @@ export default class CromboloActionsOverviewElement extends UmbLitElement {
       vertical-align: top;
       overflow-wrap: anywhere;
     }
+    a {
+      color: var(--uui-color-interactive-emphasis);
+    }
     .action {
       font-weight: 700;
       text-decoration: none;
