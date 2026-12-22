@@ -150,4 +150,6 @@ migration), `tests/linked-workspaces-cli.test.ts` (three sites in folders, each 
 process), `tests/workspace-backoffice.test.ts`, `tests/remote.test.ts`, and
 `tests/integration/workspace-cli.integration.ts` (a hosted site over HTTP).
 `tests/browser/workspace-linked.browser.ts` is written, type-checked and linted, and has not been
-run: the browser suite runs in CI. Not run: Postgres.
+run: the browser suite runs in CI. Ran on SQLite: the full suite (8,133 pass, 30 skipped, one
+failure, `cli-spec.test.ts` unable to open `docs/cli/clispec.json` in its container, which passed run
+again alone), and `first-boot` and `workspace-cli` of the integration suite. Not run: Postgres.
