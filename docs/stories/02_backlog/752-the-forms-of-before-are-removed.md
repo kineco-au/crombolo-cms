@@ -1,6 +1,6 @@
 # 752 — The forms of before are removed
 
-**Epic:** J — Forms · **Priority:** must · **Size:** L
+**Epic:** J — Forms · **Priority:** must · **Size:** L · **Release:** the one after 0.108.0
 **Depends on:** 751
 
 ## Story
@@ -19,7 +19,7 @@ Removed, with their tests, docs and words:
 
 - **Definitions:** `form()` and the `.form.ts` format, `parse-forms.ts` and `validate-forms.ts`
   in `@crombolo/schema`, the fourteen field types, pages, groups, columns and `stepPages`.
-- **The runtime:** `POST /crombolo/forms/<key>` (after the release story `751` keeps it for), the
+- **The runtime:** `POST /crombolo/forms/<key>` (unless story `751` keeps it for a release), the
   form's token and signed cookie, `submitForm`, `<Form form>`, its `components` and `className`.
 - **Handlers:** `sendEmail`, `sendToUrl` and `saveAsContent` as handlers, `formHandler`,
   `formValidator`, the `handlers/` folder and its checks, the handlers' queue, handler secrets, and
@@ -47,8 +47,10 @@ Open, each to be asked on its own when this story is planned:
    `crombolo upgrade forms`, as story `646` did for actions (proposed).
 3. **The deprecated command names** (`crombolo forms entries …`, if story `744` renamed them):
    removed here or a release later.
-4. **The release:** the one after story `751` ships (proposed), so every site has had a release in
-   which both work; or the same release.
+
+Taken 2026-12-22: **the release.** Stories `740`–`753` all ship together, in the release after
+0.108.0, so there is no release in which both kinds of form work. Decision 1's second half,
+decision 3 and story `751`'s decision about a page left open are asked with that in mind.
 
 ## Acceptance criteria
 

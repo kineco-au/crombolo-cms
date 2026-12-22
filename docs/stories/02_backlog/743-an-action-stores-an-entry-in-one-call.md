@@ -1,6 +1,6 @@
 # 743 — An action stores an entry in one call
 
-**Epic:** J — Forms · **Priority:** must · **Size:** M
+**Epic:** J — Forms · **Priority:** must · **Size:** M · **Release:** the one after 0.108.0
 **Depends on:** 740
 
 ## Story

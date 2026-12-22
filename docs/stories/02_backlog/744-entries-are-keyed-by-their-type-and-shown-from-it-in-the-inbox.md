@@ -1,6 +1,6 @@
 # 744 — Entries are keyed by their type and shown from it in the Inbox
 
-**Epic:** J — Forms · **Priority:** must · **Size:** L
+**Epic:** J — Forms · **Priority:** must · **Size:** L · **Release:** the one after 0.108.0
 **Depends on:** 740, 743
 
 ## Story

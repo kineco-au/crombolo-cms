@@ -1,6 +1,6 @@
 # 753 — Forms are tested end to end, documented and walked through
 
-**Epic:** J — Forms · **Priority:** must · **Size:** M
+**Epic:** J — Forms · **Priority:** must · **Size:** M · **Release:** the one after 0.108.0
 **Depends on:** 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750, 751, 752
 
 ## Story

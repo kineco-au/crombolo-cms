@@ -225,7 +225,7 @@ The back office's designer for forms is rebuilt as a tool whose output is those 
    where it had layout, and an action where it had handlers. What cannot be converted has to be
    named before the upgrade, not found after it.
 2. **It breaks what a release before it promised.** `form()`, `<Form form>`, the route and the
-   handlers are in use. Whether it lands before 1.0 is a decision of its own.
+   handlers are in use. It lands before 1.0, in one release (decision 1), so no release has both.
 3. **The builder stops laying out.** Pages, groups and columns were arranged in the designer;
    after this they are the template's, which is code. Saving a form already needs Code.
 4. **Retries were the queue's.** A handler was retried; an action runs once, in the request. What
@@ -295,8 +295,8 @@ Against:
 
 Each is asked when its story is planned.
 
-1. **The release:** before 1.0, since it breaks what sites use; or after, beside the old forms for
-   a time.
+1. **The release:** taken 2026-12-22. All of it ships together in the release after 0.108.0, so
+   before 1.0.
 2. **What the builder offers for "what happens":** an action written from chosen steps, the
    developer's once changed (proposed); or steps declared on the type, which keeps a handler list.
 3. **Captions:** the property's name, with dictionary keys allowed in a form's type (proposed); or

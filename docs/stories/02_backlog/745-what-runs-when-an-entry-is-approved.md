@@ -1,6 +1,6 @@
 # 745 — What runs when an entry is approved
 
-**Epic:** J — Forms · **Priority:** should · **Size:** M
+**Epic:** J — Forms · **Priority:** should · **Size:** M · **Release:** the one after 0.108.0
 **Depends on:** 742, 744
 
 ## Story
