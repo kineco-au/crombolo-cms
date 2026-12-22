@@ -1257,7 +1257,7 @@ boundaries, `exports`, or dependencies.
 A site tests its server actions with `intercept` from `@crombolo/crombolo/testing` (story 728),
 under `bun test` in the site's folder. It runs the action as anywhere but the live site would:
 what it wraps in `interceptable` is intercepted, and what it writes through `site()` is kept in
-a scratch store, so nothing is stored or sent.
+a scratch store, so nothing intercepted is stored or sent. What it does unwrapped really happens.
 
 ```ts
 import { expect, test } from 'bun:test'

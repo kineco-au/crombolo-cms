@@ -32,7 +32,7 @@ export default class ComponentsIntercept extends BaseCommand {
   static override summary =
     'try a server action as anywhere but the live site runs it, and see what was intercepted'
   static override description =
-    'Runs the action here with the fields given. What it wraps in `interceptable` is intercepted and listed, and what it writes through `site()` is kept in memory: nothing is stored or sent. An action with nothing intercepted is refused, since it would run for real. With --scratch, what one step made is there for the next.'
+    'Runs the action here with the fields given. What it wraps in `interceptable` is intercepted and listed, and what it writes through `site()` is kept in memory: nothing intercepted is stored or sent, and what it does unwrapped really happens. An action with nothing intercepted is refused, since it would run for real. With --scratch, what one step made is there for the next.'
   static override examples = [
     '<%= config.bin %> components intercept account.register email=ada@example.test name=Ada',
     '<%= config.bin %> components intercept account.register email=ada@example.test --scratch visit.json',
