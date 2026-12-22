@@ -316,26 +316,51 @@ describe('workspaces from the command line', () => {
     cpSync(siteA(), siteB(), { recursive: true })
     ok(siteA(), 'content', 'update', '/Home', '--set', 'title=Summer', ...IN)
     const mine = own(siteA())
-    const dry = json<{ workspace: string | null }>(
-      siteA(),
+    // Story 729: the copy there has a workspace of that name open, so nothing is sent.
+    const taken = cli(siteA(), ['workspace', 'push', mine.key, '--to', 'b', '--yes'])
+    expect(taken.code).not.toBe(0)
+    expect(taken.out + taken.err).toContain('A workspace called "Mine" is open there already')
+    expect(taken.out + taken.err).toContain('crombolo workspace rename "Mine" <new-name>')
+    const theirs = own(siteB())
+    const renamed = json<{ name: string; was: string }>(
+      siteB(),
       'workspace',
-      'push',
-      mine.key,
-      '--to',
-      'b',
+      'rename',
+      'Mine',
+      'Mine on B',
     )
-    expect(dry.workspace).toBeNull()
-    const pushed = json<{ workspace: string }>(
+    expect(renamed).toMatchObject({ name: 'Mine on B', was: 'Mine' })
+    const dry = cli(siteA(), ['workspace', 'push', mine.key, '--to', 'b', '--editable'])
+    expect(dry.code, dry.out + dry.err).toBe(0)
+    expect(dry.out).toContain('would open "Mine" there, open to work in')
+    const pushed = json<{ workspace: string; name: string; editable: boolean }>(
       siteA(),
       'workspace',
       'push',
       mine.key,
       '--to',
       'b',
+      '--editable',
       '--yes',
     )
     expect(pushed.workspace).toMatch(/^[0-9a-f-]{36}$/)
+    expect(pushed).toMatchObject({ name: 'Mine', editable: true })
     expect(await titleIn(siteB(), HOME())).toBe('Edited in Main')
+    const db = await connect({ dialect: 'sqlite', file: join(siteB(), 'site.sqlite') })
+    try {
+      expect(await new WorkspaceRepository(db).byKey(pushed.workspace)).toMatchObject({
+        name: 'Mine',
+        stagedReadOnly: false,
+      })
+    } finally {
+      await db.close()
+    }
+    // A name another open workspace has, and Main's, are refused.
+    const again = cli(siteB(), ['workspace', 'rename', theirs.key, 'mine'])
+    expect(again.code).not.toBe(0)
+    expect(again.out + again.err).toContain('Another open workspace is called "Mine"')
+    expect(cli(siteB(), ['workspace', 'rename', theirs.key, 'Main']).code).not.toBe(0)
+    ok(siteB(), 'workspace', 'discard', theirs.key, '--yes')
     ok(siteB(), 'workspace', 'merge', pushed.workspace, '--yes')
     expect(await titleIn(siteB(), HOME())).toBe('Summer')
 

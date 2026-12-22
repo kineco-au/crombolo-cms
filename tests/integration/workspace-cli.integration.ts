@@ -267,8 +267,10 @@ describe('a workspace from the command line, to a running site', () => {
       '--to-env',
       'production',
       '--yes',
-    )) as { workspace: string; to: string }
+    )) as { workspace: string; to: string; name: string; editable: boolean }
     expect(pushed.to).toBe('served › production (main)')
+    // Story 729: under its own name, locked until opened to work in.
+    expect(pushed).toMatchObject({ name: 'Spring sale', editable: false })
     expect(await served.live()).not.toContain('Spring sale')
 
     const merged = (await crombolo(
