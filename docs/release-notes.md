@@ -100,10 +100,9 @@ point at `docs/stories/`.
   into Main. The address `/crombolo/preview/exit` is Crombolo's. No migration. *Upgrade notes:*
   nothing to do.
 
-- **A return address written with dots no longer leaves the site.** `/.//other.example`, given as
-  where to go after signing in, was read as a path on the site and sent a browser to the other host.
-  It is now refused, as `//other.example` is. Found building 757, whose way out checks its address
-  the same way.
+- **An import's check says every item whose name is taken.** Of several media or Library items in one
+  folder that each met another of their name, only the first was listed, by `site check` and before
+  an import.
 
 - **`crombolo workspace address` gives an address that opens.** In a site's folder it answered
   `http://localhost/…`, with no port. It is now at the site's application address, or, with none
@@ -436,6 +435,11 @@ point at `docs/stories/`.
 
 ### Security
 
+- **A return address written with dots no longer leaves the site.** `/.//other.example`, given as
+  where to go after signing in, was read as a path on the site and sent a browser to the other host.
+  It is now refused, as `//other.example` is. Found building 757, whose way out checks its address
+  the same way.
+
 - **A sensitive answer is held back from search, and once its form or field is gone (758).** Two
   ways round *See sensitive answers*, each open to someone with a back-office account that may read
   form entries and not see sensitive answers:
@@ -503,6 +507,8 @@ point at `docs/stories/`.
   story 645 may hold a change to an action that was hidden and never merged; the upgrade replaces
   it with Main's. Copy any such change out before upgrading: the workspace's files
   (`GET <back office>/crombolo/api/workspaces/{key}/files`) list it.
+- **Look for pages of one name (story 739).** `crombolo upgrade check` lists the pages a site has
+  beside another of the same name. Nothing is renamed by the upgrade: rename one of each pair.
 - **Pushing a workspace needs the site there upgraded too (story 729).** `workspace push` is
   refused, before anything is sent, by a site that does not list `changes-named`. Scripts that
   find a pushed workspace by "Change: <name>" find it by its own name. Two open workspaces with

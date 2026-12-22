@@ -410,6 +410,22 @@ describe(`checking a bundle (${dialectUnderTest})`, () => {
     expect(check.outstanding.map((f) => f.code)).not.toContain('name-collision')
   })
 
+  test('each item beside one of its name is said, not only the first in its folder', async () => {
+    await make('Second landing', campaigns.key)
+    const [node] = withNode((n) => n).nodes
+    const beside = (name: string) => ({
+      ...(node as NonNullable<typeof node>),
+      key: crypto.randomUUID(),
+      kind: 'media' as const,
+      parent: campaigns.key,
+      variants: [{ culture: null, segment: null, name, published: false }],
+    })
+    const set = { ...own, nodes: [beside('Landing'), beside('Second landing')] }
+    const { findings } = await checkBundle(h.server.db, set)
+    const clashes = findings.filter((f) => f.code === 'name-collision')
+    expect(clashes.map((f) => f.subjectName).sort()).toEqual(['Landing', 'Second landing'])
+  })
+
   test('media whose file is absent needs a person, unless it is allowed', async () => {
     const withMedia: ContentSet = {
       manifest: {

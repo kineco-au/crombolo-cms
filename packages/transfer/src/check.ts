@@ -803,8 +803,9 @@ export async function checkBundle(
     if (!existing) {
       // A sibling of the same name is a URL clash, which is a person's call. A blueprint has no URL.
       const parentKey = underOf(options, node.kind)?.key ?? node.parent
+      const beside = `${parentKey ?? ''} ${name}`
       const siblings =
-        siblingNames.get(parentKey ?? '') ??
+        siblingNames.get(beside) ??
         new Set(
           (
             await nodes.childrenNamed(
@@ -814,7 +815,7 @@ export async function checkBundle(
             )
           ).map((r) => r.text ?? ''),
         )
-      siblingNames.set(parentKey ?? '', siblings)
+      siblingNames.set(beside, siblings)
       // Story 739: a page beside one of its name takes a free one, said below.
       const free = node.kind === 'document' && !options.replace
       if (node.kind !== 'blueprint' && !free && siblings.has(name))
