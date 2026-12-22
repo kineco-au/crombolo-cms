@@ -1,6 +1,6 @@
 # Server actions: changed in a workspace, with operations its developer can have intercepted off the live site
 
-**Status:** proposed; the direction is decided, the API and the rest to be confirmed · **Date:** 2026-12-22
+**Status:** accepted 2026-12-22, stories `722`–`728`; the open decisions are asked story by story · **Date:** 2026-12-22
 
 Let a workspace hold its own copy of `components/actions/`, change it, run it from its preview and
 merge it, in place of every workspace posting to Main's actions. A draft action is trusted code, as a
@@ -385,6 +385,23 @@ Accept it in two stages, each useful alone:
 9. **Stories `647`–`649`:** go ahead as accepted, for Main's actions; or wait for this.
 10. **What the rule is told:** `preview` and the workspace's name (proposed), or more, such as the
     workflow that covers the workspace or who posted.
+
+## Stories
+
+| Story | What | Asks open decision |
+|---|---|---|
+| `722` | A workspace holds its own copy of the site's actions | 7 |
+| `723` | A workspace's actions merge with it | 6 |
+| `724` | A post is run by the workspace whose page drew the form | 2, 4 |
+| `725` | A developer wraps an operation so that it happens only on the live site | "Not yet covered" 1, 2 |
+| `726` | A developer wraps an action so that its writes through site and cart are intercepted | 3; "Not yet covered" 4, 5, 6, 9 |
+| `727` | The rule for where to intercept can be replaced | 5, 10 |
+| `728` | A developer sees what each action has intercepted | 1 |
+
+Stage one is `722` and `723`; stage two the rest. Open decision 8 is the design board, asked with
+`725` and `728`. Open decision 9, stories `647`–`649`, is not in a story and is still the
+maintainer's to settle. The built-in forms ("Not yet covered", 3) are
+[`forms-through-actions.md`](forms-through-actions.md).
 
 ## Outline of the work
 
