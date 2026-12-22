@@ -10,10 +10,10 @@ import {
   recordWords,
   shownRecords,
 } from '../packages/backoffice-host/plugin/workspace-records-model.js'
-import { isScratchKind, kindCounts, listedRecord } from '../packages/server/src/scratch-listed.ts'
+import { kindCounts, kindsOf, listedRecord } from '../packages/server/src/scratch-listed.ts'
 
 const at = new Date('2026-12-22T10:00:00Z')
-const record = (kind: 'page' | 'member', data: unknown): ScratchRecord => ({
+const record = (kind: 'page' | 'member' | 'own', data: unknown): ScratchRecord => ({
   visit: 'v',
   workspace: 'w',
   kind,
@@ -77,11 +77,26 @@ describe('a record as it is listed', () => {
     expect(kindCounts([])).toEqual([])
   })
 
-  test('a kind is a member or a page', () => {
-    expect(isScratchKind('member')).toBe(true)
-    expect(isScratchKind('page')).toBe(true)
-    expect(isScratchKind('order')).toBe(false)
-    expect(isScratchKind(undefined)).toBe(false)
+  test('a developer’s own record is listed by its key, under the developer’s kind (story 733)', () => {
+    const own = { kind: 'payment', key: 'pay-1', value: { amount: 12 } }
+    expect(listedRecord(record('own', own))).toMatchObject({
+      kind: 'payment',
+      key: 'pay-1',
+      name: 'pay-1',
+      detail: null,
+      state: 'made',
+    })
+  })
+
+  test('a kind asked for is a member, a page, or a developer’s the list holds', () => {
+    expect(kindsOf([])).toEqual(['member', 'page'])
+    const held = [{ kind: 'payment' }, { kind: 'page' }, { kind: 'booking' }, { kind: 'payment' }]
+    expect(kindsOf(held)).toEqual(['member', 'page', 'booking', 'payment'])
+    expect(kindCounts(held)).toEqual([
+      { kind: 'page', count: 1 },
+      { kind: 'booking', count: 1 },
+      { kind: 'payment', count: 2 },
+    ])
   })
 })
 

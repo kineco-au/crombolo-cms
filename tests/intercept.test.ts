@@ -272,6 +272,7 @@ describe('on a site with a database', () => {
     const tried = createIntercept({
       db: site.db,
       scratch: { against: (_held, go) => go() },
+      ports: () => async () => undefined,
       siteFor: () => () => services as never,
       membersElsewhere: true,
     })

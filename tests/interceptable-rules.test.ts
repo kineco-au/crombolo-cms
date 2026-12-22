@@ -14,6 +14,7 @@ import {
   answerInterceptionAsk,
   askedInterceptionScope,
   defaultInterceptIn,
+  type InterceptionAsk,
   type InterceptRule,
   inScratch,
   interceptedSoFar,
@@ -297,7 +298,7 @@ describe("a workspace's own process asks the node (story 727)", () => {
       () => {
         // The process's scope, its questions answered in the node's, as its calls are.
         const inNode = AsyncLocalStorage.snapshot()
-        const ask = (asked: 'facts' | 'site' | 'failed', args: unknown[]) =>
+        const ask = (asked: InterceptionAsk, args: unknown[]) =>
           inNode(() => answerInterceptionAsk(asked, args))
         const inProcess = (siteRule: boolean, run: () => Promise<unknown>) =>
           interceptionScope(askedInterceptionScope(UAT, [], siteRule, ask), run)

@@ -507,6 +507,11 @@ describe('what is never a workspace’s site (story 711)', () => {
       expect(beside(backOffice)).toBe(true)
       expect(beside('/umbraco/management/api/v1/document')).toBe(true)
       expect(beside('/about')).toBe(false)
+      // Story 733: its members sign in there, and a visit is shown what its store keeps.
+      expect(beside('/umbraco/members/login')).toBe(false)
+      expect(beside('/umbraco/membership')).toBe(true)
+      expect(beside('/crombolo/scratch/emails/1')).toBe(false)
+      expect(beside('/crombolo/scratch/files/1/a.png')).toBe(false)
     }
     expect(besideWorkspaceSites('/crombolo/delivery/apix', '/crombolo')).toBe(true)
     expect(besideWorkspaceSites('/crombolo/api/workspaces', '/crombolo')).toBe(true)
