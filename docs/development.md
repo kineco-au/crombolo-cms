@@ -271,6 +271,7 @@ Design documents, in reading order; planned work is in the stories:
 | [api-contract](api-contract.md) | the vendored contract, and how a handler is held to it |
 | [backoffice-hosting](backoffice-hosting.md) | vendoring the SPA, the shells, the auth wire contract, de-branding |
 | [rendering](rendering.md) | TSX templates and the JSX runtime, the published cache and how fresh each node is, views, hostnames, cultures |
+| [actions](actions.md) | server actions: writing one, changing it in a workspace, `interceptable` and the scratch store, and trying one |
 | [features](features.md) | what is implemented, and what is out of scope |
 | [roadmap](roadmap.md) | where this is going, the risks, and what diverges from Umbraco on purpose |
 | [stories](stories/README.md) | every piece of work, built and planned, by epic and state |

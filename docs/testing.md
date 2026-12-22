@@ -1259,45 +1259,9 @@ boundaries, `exports`, or dependencies.
 ## Testing a site's own actions
 
 A site tests its server actions with `intercept` from `@crombolo/crombolo/testing` (story 728),
-under `bun test` in the site's folder. It runs the action as anywhere but the live site would:
-what it wraps in `interceptable` is intercepted, and what it writes through `site()` is kept in
-a scratch store, so nothing intercepted is stored or sent. What it does unwrapped really happens.
-
-```ts
-import { expect, test } from 'bun:test'
-import { intercept } from '@crombolo/crombolo/testing'
-import * as account from '../components/actions/account.ts'
-
-test('registers, then changes the member it made', async () => {
-  const { result, intercepted, scratch } = await intercept(account.register, {
-    email: 'ada@example.test',
-    name: 'Ada',
-  })
-  expect(result.isOk()).toBe(true)
-  expect(intercepted.map((i) => i.does)).toEqual(['Register a member', 'Send an email'])
-
-  const next = await intercept(
-    account.rename,
-    { name: 'Ada L' },
-    { scratch, member: 'ada@example.test' },
-  )
-  expect(next.intercepted.map((i) => i.does)).toEqual(['Change a member'])
-})
-```
-
-- The form is a `FormData`, or an object of its fields.
-- `result` is what the action answered, a `redirect()` or `notFound()` it threw included; any
-  other error is thrown to the test.
-- `scratch` is the store its run used. Given back, the next call runs against it; without it,
-  each call starts with none, so tests share nothing.
-- `member` is who is signed in, by key, e-mail or sign-in name. Nobody is without it.
-- It runs on the database the site's settings name, read and never written. A checkout with no
-  database, as in CI, has an empty site of its types in memory; `CROMBOLO_SQLITE_FILE=:memory:`
-  asks for that anywhere.
-- An operation the action does not wrap runs for real
-  ([`rendering.md`](rendering.md#trying-an-action)).
-
-`tests/intercept.test.ts` runs such a test in a site of its own.
+under `bun test` in the site's folder: the example, what it answers and what it does not cover are in
+[`actions.md`](actions.md#trying-an-action). `tests/intercept.test.ts` runs such a test in a site of
+its own, and `tests/docs-actions.test.ts` the guide's.
 
 ## The signed-in harness
 

@@ -191,8 +191,7 @@ export function NewsletterForm({ topics }: { topics: string[] }) {
 - **A form that posts to the site's own code** posts to a server action: a function
   exported from a module under `components/actions/`, imported by its relative path and
   given as `<form action={newsletter.join}>`. It changes with the views that use it, keeps
-  nothing between calls, and starts nothing as it loads ([`rendering.md`](rendering.md),
-  "Server actions").
+  nothing between calls, and starts nothing as it loads ([`actions.md`](actions.md)).
 
 ## Blocks
 
@@ -589,7 +588,7 @@ export default async function Photos({ member, searchParams }: PageProps) {
 | fetching in a server component | `site()`, the site's services as the visitor, returning `Result`s you `unwrap()` |
 | `middleware.ts` | `middleware` in the config, by stage; `fromNextMiddleware` runs a Next.js one ([`rendering.md`](rendering.md#middleware)) |
 | `app/api/…/route.ts` | `routes` in the config, `route(path, { GET, POST })` from `@crombolo/crombolo/routes`; `fromRouteModule` takes a `route.ts` as it is ([`rendering.md`](rendering.md#route-handlers)) |
-| server actions | modules under `components/actions/`, each export one, as a `'use server'` file's ([`rendering.md`](rendering.md#server-actions)) |
+| server actions | modules under `components/actions/`, each export one, as a `'use server'` file's ([`actions.md`](actions.md)) |
 
 A page that awaits `searchParams` or reads `cookies()` or `headers()` is never
 shared by a cache; one that reads none is kept as the site is configured.
@@ -598,8 +597,7 @@ shared by a cache; one that reads none is kept as the site is configured.
 
 The Actions row of Components lists each module under `components/actions/`, with its
 actions and the templates and components that use each (story 645). Clicking the row opens
-every action the site has, with what uses it, what it has intercepted off the live site and
-whose rule says where (story 728, below), and its "…" and "+", and each folder's, make a **New action** or a **New
+every action the site has, and its "…" and "+", and each folder's, make a **New action** or a **New
 folder…**; a folder and a module are renamed and deleted from their own "…" (story 713). A new
 action opens in the editor as a working one, `send`, which reads the form and answers with what
 it was sent, and its file is written when it is saved; `crombolo components new
@@ -615,97 +613,16 @@ namespace import's `cart.add`, or a name imported by itself.
 
 A workspace holds its own copy of the actions (story 722): in one, the Actions row lists the
 workspace's modules, made, saved, renamed and deleted there under the same rules, each it has
-not changed following Main's; folders are made in Main. A workspace's preview renders with its
-own modules, so a template importing one it made compiles, and its merge carries them (story
-723). A form on its site or in its preview posts to the workspace's own action (story 724), so a
-field added to a form and to the action that reads it are tried together before the merge. The
-action is told `preview` and `workspace` in its context. What it writes through
-`site().content` is one of the workspace's changes; everything else it does, an email, a job, a
-member's change, a payment, is real ([`workspaces.md`](workspaces.md), "Posts to its actions"),
-unless it is wrapped.
+not changed following Main's; folders are made in Main. A form on its site or in its preview posts
+to its own action, and its merge carries them
+([`actions.md`](actions.md#changing-one-in-a-workspace)).
 
-An operation wrapped in `interceptable` from `@crombolo/crombolo/server` is performed on the
-live site and intercepted everywhere else: on a workspace's site, in its preview and in Main's
-preview (story 725). Wrap it once, where it is made, and every action, route, template, job
-and event handler that calls it is safe:
-
-```ts
-// components/lib/mail.ts
-import { interceptable } from '@crombolo/crombolo/server'
-
-export function sendMail(to: string, subject: string, html: string) {
-  return interceptable('Send an email', () => transport.sendMail({ to, subject, html }), {
-    shows: { to, subject },
-    whenIntercepted: () => ({ messageId: 'intercepted' }),
-  })
-}
-```
-
-`does`, the first argument, says what it would have done, and `shows` what the page lists
-beside it; `whenIntercepted` answers in place of the service, and is required where the code
-reads what it answers. After the post, the page lists each one under "Intercepted, not
-performed", to whoever posted, once. Nothing the action does not wrap is held back, and Main's
-preview now intercepts what is wrapped, where it used to perform it ([`rendering.md`](rendering.md#performed-only-on-the-live-site)).
-
-A whole action can be wrapped instead (story 726): `export const register =
-interceptable(async (form, { site }) => …)`. Off the live site, what it writes through `site()`,
-a page made, changed, published, unpublished or deleted, a member registered, changed or
-deleted, a job queued, is kept in the tester's visit's scratch store and listed on the card;
-each is checked as the real write is and refused in its words. A later post of the same visit
-finds it by key, and the visit sees a page the store changed, made or took down at its address.
-A scratch store does not cover lists and counts (`children`, navigation, search, named queries,
-which answer the live site's), the site's own tables (a named query that writes, writes), the
-cart, which really changes, an operation that is not `site()`'s and is not wrapped itself, and a
-read that costs or is counted. It lasts an hour after the visit's last request, and Exit
-preview, a merge or a discard ends it ([`rendering.md`](rendering.md#a-whole-action-and-its-scratch-store)).
-
-A tester can follow the steps after it (story 733). A member the store holds signs in with the
-site's own sign-in form for that visit alone, resets their password by the link in an e-mail the
-card opens with *See the email*, and is `member` in pages and actions. An action that is not
-wrapped changes them in the store too. What an operation of your own would have made is kept with
-the `scratch` its `whenIntercepted` is handed, for a later post to read:
-
-```ts
-whenIntercepted: ({ scratch }) => scratch.put('payment', id, { id, amount, state: 'paid' })
-// and in the operation that reads it
-whenIntercepted: ({ scratch }) => scratch.get('payment', id)
-```
-
-A `File` in what is put is kept too, and its `url` shows it to that visit. A real page, member or
-job that would refer to a temporary one is refused, naming it; a query of your own that writes
-one's key is not checked ([`rendering.md`](rendering.md#following-a-journey)).
-
-Where either is intercepted can be replaced (story 727): give `interceptIn`, a function told
-`preview`, `workspace`, `workspaceKey` and `workflows` and answering `true` to intercept, to one
-operation's options, to `interceptable(action, { interceptIn })`, or for the whole site as
-a top-level `interceptIn` in `crombolo.config.ts`; the nearest wins. It is asked on the live
-site too, so write it to answer `false` there: `({ preview, workspace }) => preview ||
-(workspace !== undefined && workspace !== 'UAT')` lets a workspace named UAT send for real,
-where `workspace !== 'UAT'` would stop the live site's email. A start, each new generation,
-`crombolo components check` and `crombolo status` warn of one that would intercept on the live
-site ([`rendering.md`](rendering.md#where-to-intercept-a-rule-of-your-own)).
-
-**What each action has intercepted** is shown before anyone posts to it (story 728), since one
-that wraps nothing sends real email from a preview. The Actions list has a row for each action:
-"Site and cart" where it is wrapped whole, each operation it reaches by its `does`, or
-"Nothing"; and under Rule, "Default", or "Its own" where the action or an operation gives
-`interceptIn`. A module's panel says the same of its actions, each operation linked to the file
-it is wrapped in, and the tree marks a module with something intercepted. `crombolo components
-list --actions` prints the same columns.
-
-It is read from the code, never by running it: the action's own function, the functions of its
-module it names, and what it imports from files under `components/` by a relative path, as far as
-they lead. So write `does` as a plain string: one worked out in code is shown as "An operation".
-A name is followed wherever it is written, so an operation behind an `if` is listed; one reached
-through an object handed in, a dynamic `import()` or an alias from `tsconfig.json` is not. It
-says what is wrapped, not what was forgotten: a `fetch` beside a wrapped operation is real.
-
-**Try one before posting to it** with `intercept` from `@crombolo/crombolo/testing` in a test
-([`testing.md`](testing.md#testing-a-sites-own-actions)), or from the command line:
-
-```sh
-crombolo components intercept account.register email=ada@example.test name=Ada
-```
+The list has a row for each action: what uses it, what it has intercepted off the live site, "Site
+and cart" where it is wrapped whole, each operation by its `does`, or "Nothing", and whose rule says
+where. A module's panel says the same, and the tree marks a module with something intercepted (story
+728). `crombolo components list --actions` prints the same columns. Wrapping an email, a payment or
+a whole action in `interceptable`, what that covers, and trying one with `intercept()` or `crombolo
+components intercept`, are in [`actions.md`](actions.md#performed-only-on-the-live-site).
 
 `crombolo components new actions/<name> --workspace <name>`
 writes one into a workspace. A change that
@@ -815,7 +732,7 @@ export default function Page() {
 - **Its props travel as JSON,** so they are data: a function, a class instance,
   a `Date` or a cycle is a template error naming the prop. The one function it
   may be given is one of the site's server actions, which it calls as a
-  function from the browser ([`rendering.md`](rendering.md), "Server actions"):
+  function from the browser ([`actions.md`](actions.md#from-an-island)):
   `<Enquiry send={enquiries.send} />`, typed in the component as
   `send: ClientAction<typeof send>` from `@crombolo/common`.
 - **`children`** are rendered on the server, shown until the component mounts,
