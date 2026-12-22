@@ -435,7 +435,13 @@ describe('a change moved between two running copies of a site', () => {
     for (let i = 0; i < 2; i++) {
       const staged = await served.put(events, '?stage=true')
       expect(staged.status, await staged.clone().text()).toBe(200)
-      stagings.push(((await staged.json()) as { workspace: string }).workspace)
+      const workspace = ((await staged.json()) as { workspace: string }).workspace
+      stagings.push(workspace)
+      // Story 729: an open workspace's name is refused, so each is renamed before the next.
+      const renamed = await served.call('PATCH', `${WORKSPACES}/${workspace}`, {
+        name: `Events ${i + 1}`,
+      })
+      expect(renamed.status, await renamed.clone().text()).toBe(200)
     }
     expect(new Set(stagings).size).toBe(2)
     for (const workspace of stagings) {
