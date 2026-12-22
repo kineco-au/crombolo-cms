@@ -51,7 +51,9 @@ E-mail goes through the site's test e-mail port, so a test can say what was sent
         e-mail intercepted and logged; one queued on the live site sends it.
   - [ ] **A wrapped action and its scratch store (726, 734):** a registration on a workspace's site
         makes no member in `members list`; a later post of the same visit reads the member by key;
-        a second visit does not; the cart really changes and a checkout makes no order;
+        the page a wrapped
+        action changed is rendered changed for that visit and as it is for another; a second visit
+        does not find the member; the cart really changes and a checkout makes no order;
         `workspace records <name>` lists the visit's records, `--kind` filters them, `--clear`
         clears them; the workspace's merge leaves none.
   - [ ] **A journey (733):** register, see the reset e-mail, follow its link, set a password, sign

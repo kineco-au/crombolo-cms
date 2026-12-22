@@ -43,9 +43,12 @@ Taken 2026-12-22, each asked on its own:
 6. **Each tester's own visit** has its own scratch store. Nobody else sees it.
 7. **It lasts one hour without a visit.** *Exit preview*, and the workspace's merge or discard,
    end it at once.
-8. **Reads by key and identity only.** A read by key or address finds a scratch page; a member is
-   found by key, e-mail or sign-in name. Lists, counts, search and named queries answer the live
-   site's alone.
+8. **Reads by key and identity, and the page itself.** A read by key or address finds a scratch
+   page; a member is found by key, e-mail or sign-in name. A page the visit's store made, changed,
+   unpublished or deleted is rendered as the store has it, for that visit alone, at its address:
+   changed it shows the change, made and published it is there, unpublished or deleted it is not
+   found (decided 2026-12-22, after an example of a listing marked sold). Lists, counts, navigation,
+   search and named queries answer the live site's alone.
 9. **A job a wrapped action queues is listed, not queued.**
 10. **The real checks run:** an intercepted write is checked as the real one is, and an e-mail is
     refused if a real member or the tester's own scratch member holds it.
@@ -58,6 +61,9 @@ Taken 2026-12-22, each asked on its own:
       on the page, as in story `725`. Nothing is written to the live tables or to the workspace.
 - [ ] A read by key through `site`, in the same post or a later one of the same visit, finds what
       the store holds; a member is found by e-mail or sign-in name too.
+- [ ] A page the store made, changed, unpublished or deleted is rendered at its address as the store
+      has it, for that visit alone: a test changes a page in a wrapped action, opens it in the same
+      visit and sees the change, and in another visit sees the page as it is.
 - [ ] Each write is checked as the real one is, and a refusal is the real one's.
 - [ ] Per decision 4, the cart changes and a checkout makes a scratch order.
 - [ ] A store is one tester's visit's. Nobody else's visit sees it.
