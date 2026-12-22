@@ -7,6 +7,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { SAMPLE_CHECKOUT, sampleCommerce } from '@crombolo/commerce-sample'
 import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import { redirect } from '@crombolo/render'
@@ -129,6 +130,7 @@ beforeAll(async () => {
       deliveryApi: { enabled: true, apiKey: 'key' },
       redirects: [redirect('/old', '/news')],
       pages: { notFound: '/lost' },
+      commerce: sampleCommerce(),
     },
   })
   const db = h.server.db
@@ -253,6 +255,61 @@ describe('caching', () => {
     const error = await thrown(() => crombolo({ cache: cache16 }).item(keys.story))
     expect((error as { status?: number }).status).toBe(401)
     expect(next.tags).toEqual([])
+  })
+})
+
+describe('the cart', () => {
+  const line = { variantId: 'sample:variant:MUG-S', quantity: 1 }
+  /** Every checkout address a cart gives, on a read and on each change. */
+  const checkouts = async (cart: ReturnType<typeof crombolo>['cart']) => {
+    const added = await cart.add(undefined, [line])
+    const id = (added.ok && added.cart?.id) || ''
+    const first = (added.ok && added.cart?.lines[0]?.id) || ''
+    const changed = [
+      added,
+      await cart.add(id, [line]),
+      await cart.update(id, [{ id: first, quantity: 3 }]),
+      await cart.discount(id, ['SAMPLE10']),
+      await cart.remove(id, [first]),
+    ].map((answer) => (answer.ok && answer.cart?.checkoutUrl) || '')
+    return { id, all: [...changed, (await cart.read(id))?.checkoutUrl ?? ''] }
+  }
+
+  test('checks out at the shop, and in Draft Mode at a temporary order (756)', async () => {
+    const { cart } = crombolo({ apiKey: 'key', cache: cache16 })
+    const live = await checkouts(cart)
+    expect(live.all).toEqual(Array(6).fill(`${SAMPLE_CHECKOUT}${live.id}`))
+
+    // The same client: Draft Mode is asked of each request.
+    next.draft = true
+    const { id, all } = await checkouts(cart)
+    for (const address of all) {
+      const url = new URL(address)
+      expect(`${url.origin}${url.pathname}`).toBe(`${cms}/crombolo/scratch/checkout`)
+      expect(url.searchParams.get('cart')).toBe(id)
+      expect(url.searchParams.get('pass')).toBeTruthy()
+    }
+    const held = await cart.add(id, [line])
+    const followed = await fetch((held.ok && held.cart?.checkoutUrl) || '', { redirect: 'manual' })
+    expect(followed.status).toBe(303)
+    const order = await fetch(new URL(followed.headers.get('location') as string, cms), {
+      headers: {
+        cookie: followed.headers
+          .getSetCookie()
+          .map((c) => c.split(';')[0])
+          .join('; '),
+      },
+    })
+    expect(await order.text()).toContain('Nothing was paid and the shop was not told.')
+    expect(next.tags).toEqual([])
+  })
+
+  test('is refused with a preview token that is not one, as a page is', async () => {
+    next.draft = true
+    next.cookies.set(session.PREVIEW_COOKIE, 'not-a-real-token')
+    const { cart } = crombolo()
+    expect(await thrown(() => cart.add(undefined, [line]))).toMatchObject({ status: 401 })
+    expect(await thrown(() => cart.read('any'))).toMatchObject({ status: 401 })
   })
 })
 

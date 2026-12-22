@@ -7,6 +7,7 @@
 import { SCRATCH_CHECKOUT_PATH } from '@crombolo/common'
 import { type Cart, type CartLine, type Money, type TemporaryOrder, uuidV5 } from '@crombolo/core'
 import { escapeHtml } from '@crombolo/render'
+import { ORDER_PASS_PARAM } from './order-pass.ts'
 
 /** What the card lists it as. */
 export const ORDER_WORDS = 'Place an order'
@@ -18,9 +19,21 @@ export interface HeldOrder {
   order: Omit<TemporaryOrder, 'shopUrl'>
 }
 
-/** Where a cart checks out off the live site: the cart named, with the culture its prices are in. */
-export function checkoutAddress(origin: string, cartId: string, culture: string): string {
-  const query = new URLSearchParams({ cart: cartId, ...(culture ? { culture } : {}) })
+/**
+ * Where a cart checks out off the live site: the cart named, with the culture its prices are in
+ * and, for an app, the pass that lets its visitor's browser in (story 756).
+ */
+export function checkoutAddress(
+  origin: string,
+  cartId: string,
+  culture: string,
+  pass?: string,
+): string {
+  const query = new URLSearchParams({
+    cart: cartId,
+    ...(culture ? { culture } : {}),
+    ...(pass ? { [ORDER_PASS_PARAM]: pass } : {}),
+  })
   return `${origin.replace(/\/$/, '')}${SCRATCH_CHECKOUT_PATH}?${query}`
 }
 
@@ -158,7 +171,7 @@ export function temporaryOrderPage(order: TemporaryOrder, culture: string | null
               )
             : ''
         }${row('Total', money(order.total))}</tfoot></table><p class="note">Tax and shipping are added at the shop's checkout.</p>`
-  return `<!DOCTYPE html><html lang="${text(culture || 'en')}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Order not placed</title><style>${STYLE}</style></head><body><main><span class="tag">Temporary order</span><h1>Order not placed</h1>${parts}<div><a href="${text(order.shopUrl)}">Back to the shop</a></div></main></body></html>`
+  return `<!DOCTYPE html><html lang="${text(culture || 'en')}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Order not placed</title><style>${STYLE}</style></head><body><main><span class="tag">Temporary order</span><h1>Order not placed</h1>${parts}${order.shopUrl ? `<div><a href="${text(order.shopUrl)}">Back to the shop</a></div>` : ''}</main></body></html>`
 }
 
 /** What `crombolo components new` writes for the order's template: Crombolo's page, the site's to change. */

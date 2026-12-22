@@ -107,7 +107,8 @@ export interface Crombolo<Schema extends DeliverySchema = DeliverySchema>
   readonly fresh: CromboloReads<Schema>
   /**
    * The site's carts by id (story 576), never kept: the app keeps the id, in a cookie of
-   * its own, and changes the cart from a server action.
+   * its own, and changes the cart from a server action. In Draft Mode the cart is a preview's,
+   * so its checkout makes a temporary order rather than reaching the shop's (story 756).
    */
   readonly cart: DeliveryCarts
   /**
@@ -256,6 +257,9 @@ export function createCrombolo<Schema extends DeliverySchema = DeliverySchema>(
     } satisfies CromboloReads<Schema>
   }
 
+  const carts = createDeliveryClient<Schema>({ ...base, fetch: uncached }).cart
+  const cart = async () => (await draftClient())?.cart ?? carts
+
   const tagged = options.revalidate === 'etag' ? revalidated : kept
   const crombolo = reads(async () => (await draftClient()) ?? tagged)
 
@@ -263,7 +267,13 @@ export function createCrombolo<Schema extends DeliverySchema = DeliverySchema>(
     ...crombolo,
     options,
     fresh: reads(async () => (await draftClient()) ?? revalidated, revalidated),
-    cart: createDeliveryClient<Schema>({ ...base, fetch: uncached }).cart,
+    cart: {
+      read: async (...args) => (await cart()).read(...args),
+      add: async (...args) => (await cart()).add(...args),
+      update: async (...args) => (await cart()).update(...args),
+      remove: async (...args) => (await cart()).remove(...args),
+      discount: async (...args) => (await cart()).discount(...args),
+    },
     async member() {
       const secret = sessionSecret(options.secret ?? process.env.CROMBOLO_NEXT_SECRET)
       const session = await unseal<MemberSession>(

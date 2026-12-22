@@ -83,6 +83,8 @@ export interface Scratch {
     person?: Person,
     live?: boolean,
   ): Promise<Response>
+  /** Story 756: runs what a visit named by another cookie than this store's asked for. */
+  asVisit<T>(at: { visit: string; workspace: string }, run: () => Promise<T>): Promise<T>
   /** Story 728: runs an action being tried against a store held in memory, for no visit. */
   against<T>(held: HeldScratch, run: () => T): T
   /** Where a scratch write goes now; with `start`, a visit is started when there is none. */
@@ -131,6 +133,11 @@ export function createScratch(options: { db: Db; secret: string; secure: boolean
         statusText: response.statusText,
         headers,
       })
+    },
+
+    async asVisit({ visit, workspace }, run) {
+      await touch(visit).catch(() => {})
+      return visits.run({ visit, workspace, person: null, live: false }, run)
     },
 
     against: (held, run) =>

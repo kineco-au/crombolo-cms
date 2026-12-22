@@ -549,6 +549,19 @@ import {
   requestCookies,
   runStage,
 } from './middleware.ts'
+import {
+  ORDER_PASS_ISSUER,
+  ORDER_PASS_PARAM,
+  ORDER_PASS_REFUSED,
+  ORDER_PASS_SECONDS,
+  ORDER_VISIT_COOKIE,
+  type OrderPass,
+  orderVisitCookie,
+  readOrderPass,
+  readOrderVisit,
+  signOrderPass,
+  signOrderVisit,
+} from './order-pass.ts'
 import { CORE_JOB_OWNER, type JobRunner } from './owner-jobs.ts'
 import { callerAddress, RateLimiter } from './rate-limit.ts'
 import { syncConfiguredRedirects } from './redirects.ts'
@@ -2169,7 +2182,7 @@ export async function createServer(
                   core.commerceCache,
                   config.commerceMarkets,
                   core.commerce ?? undefined,
-                  checkoutOffLive,
+                  checkoutForApp,
                 ),
               }
             : {}),
@@ -4214,9 +4227,11 @@ export async function createServer(
     request: Request,
     next: () => Promise<Response>,
   ): Promise<Response> {
-    if (!workspacesOn(config)) return next()
     const url = new URL(request.url)
     const path = url.pathname
+    const order = isScratchPath(path) ? await inOrderVisit(request, url) : undefined
+    if (order) return order
+    if (!workspacesOn(config)) return next()
     if (besideWorkspaceSites(path, paths.backOfficePath)) return next()
     const hosts = workspaceHostsOf()
     const named = hosts?.parse(url.host)
@@ -4671,6 +4686,13 @@ export async function createServer(
    * as the middleware chain reads it, or the live site.
    */
   async function requestPlace(request: Request): Promise<InterceptPlace> {
+    const passed = orderVisits.get(request)
+    if (passed)
+      return {
+        preview: true,
+        workspace: passed.workspace?.name,
+        ...(passed.workspace ? { workspaceKey: passed.workspace.key } : {}),
+      }
     const site = workspaceSiteScope.getStore()
     const key = site?.workspace?.key
     const workspace = key
@@ -4699,6 +4721,122 @@ export async function createServer(
     )
   }
   core.setCheckout(checkoutOffLive)
+
+  /**
+   * Story 756: the same for a cart the Delivery API answers. An app previewing drafts, or a
+   * workspace by its link, is not the browser that will follow the address, so the address
+   * carries a pass for it. Who is asking has been checked before a cart is read.
+   */
+  async function checkoutForApp(cartId: string, culture: string): Promise<string | undefined> {
+    const address = await checkoutOffLive(cartId, culture)
+    const request = siteRequestAsked.getStore()
+    const workspace = servingWorkspace()
+    if (!address || !request) return address
+    if (!isPreview(request) && !(workspace && request.headers.has(WORKSPACE_LINK_HEADER)))
+      return address
+    const pass = signOrderPass(previewSecret, {
+      cart: cartId,
+      ...(workspace ? { workspace: workspace.key } : {}),
+      id: crypto.randomUUID(),
+      expires: Date.now() + ORDER_PASS_SECONDS * 1000,
+    })
+    return checkoutAddress(originOf(request, config), cartId, culture, pass)
+  }
+
+  /** Story 756: who a pass, or the cookie a used one left, lets in to the checkout and its orders. */
+  interface PassedVisit {
+    visit: string
+    workspace?: Workspace
+    /** The pass being followed; none for an order's page. */
+    pass?: OrderPass
+  }
+  const orderVisits = new WeakMap<Request, PassedVisit>()
+
+  const passRefused = () =>
+    new Response(ORDER_PASS_REFUSED, {
+      status: 404,
+      headers: {
+        'content-type': 'text/plain; charset=utf-8',
+        'cache-control': PRIVATE_NO_STORE,
+        'referrer-policy': 'no-referrer',
+      },
+    })
+
+  /**
+   * Story 756: a checkout followed with a pass, or an order asked for by the browser that used
+   * one, answered wherever it is asked: on a closed site or a workspace's host as on Main's.
+   * Undefined for any other request, which goes on as it was: the pass is no preview and no way
+   * in to anything else, and its cookie is sent nowhere else.
+   */
+  async function inOrderVisit(request: Request, url: URL): Promise<Response | undefined> {
+    const token =
+      url.pathname === SCRATCH_CHECKOUT_PATH ? url.searchParams.get(ORDER_PASS_PARAM) : null
+    const key = url.pathname.startsWith(`${SCRATCH_ORDERS_PATH}/`)
+      ? url.pathname.slice(SCRATCH_ORDERS_PATH.length + 1)
+      : undefined
+    const cookie = readCookie(request, ORDER_VISIT_COOKIE)
+    if (token === null && !(key && cookie)) return undefined
+    const kept = cookie ? readOrderVisit(previewSecret, cookie) : undefined
+    const pass = token === null ? undefined : readOrderPass(previewSecret, token)
+    if (token !== null && pass?.cart !== url.searchParams.get('cart')) return passRefused()
+    const from = pass ?? kept
+    if (!from) return undefined
+    // Its own workspace, on its own host where workspaces have one, and Main's nowhere else.
+    const named = workspacesOn(config) ? workspaceHostsOf()?.parse(url.host) : undefined
+    const workspace =
+      from.workspace && workspacesOn(config)
+        ? await new WorkspaceRepository(db).byKey(from.workspace)
+        : undefined
+    const here = from.workspace
+      ? workspace?.state === 'open' && (!workspaceHostsOf() || named?.key === workspace.key)
+      : !named
+    if (!here) return pass ? passRefused() : undefined
+    const visit = kept && sameWorkspaceKey(kept.workspace, from.workspace) ? kept.visit : undefined
+    const at = { visit: visit ?? crypto.randomUUID(), workspace: workspace?.key ?? '' }
+    // An order of a visit let in some other way is that visit's.
+    if (key && !(await scratchRecord(db, at, 'order', key))) return undefined
+    const seen = forSite(request)
+    orderVisits.set(seen, {
+      visit: at.visit,
+      ...(workspace ? { workspace } : {}),
+      ...(pass ? { pass } : {}),
+    })
+    const answered = () =>
+      siteRequestAsked.run(request, () => scratch.asVisit(at, () => scratchOrders(seen, url)))
+    const response = await withInterceptedList(
+      request,
+      await (workspace ? inWorkspaceOf(workspace, url.pathname, answered) : answered()),
+    )
+    if (!pass) return response
+    // The address still holds the pass, where the answer is no redirect away from it.
+    const headers = new Headers(response.headers)
+    headers.set('referrer-policy', 'no-referrer')
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    })
+  }
+
+  /** Uses a pass; false when it was used before. */
+  const usePass = (pass: OrderPass) =>
+    new SingleUseTokens(db).use(ORDER_PASS_ISSUER, pass.id, new Date(pass.expires))
+
+  /** Story 756: the app that previews the site, where its preview address says it is; none set, none. */
+  function appAddress(culture: string | null): string | undefined {
+    const { preview } = deliverySettings
+    const template =
+      previewUrlFor(deliverySettings, COMMERCE_CART_TYPE_ALIAS) ??
+      Object.keys(preview.urls)
+        .map((alias) => previewUrlFor(deliverySettings, alias))
+        .find((url) => url !== undefined)
+    if (!template) return undefined
+    try {
+      return new URL('/', fillPreviewUrl(template, { path: '/', id: '', culture, token: '' })).href
+    } catch {
+      return undefined
+    }
+  }
 
   /** Story 725: the cookie carrying what a request intercepted to the page it redirects to. */
   const carryIntercepted = (operations: readonly InterceptedOperation[]) =>
@@ -8495,6 +8633,7 @@ export async function createServer(
         status: 303,
         headers: { location, 'cache-control': PRIVATE_NO_STORE, ...headers },
       })
+    const passed = orderVisits.get(request)
     const address = callerAddress(peers.get(request), request.headers.get('x-forwarded-for'))
     let cart: Cart | null
     try {
@@ -8503,25 +8642,54 @@ export async function createServer(
           ? await cartToCheckOut(core.commerce, config.commerceMarkets, id, culture ?? '', address)
           : null
     } catch {
-      return statusResponse(
-        request,
-        url.pathname,
-        url.host,
-        undefined,
-        { status: 503, name: 'unavailable', message: SHOP_NOT_ANSWERING, errors: [] },
-        { 'cache-control': PRIVATE_NO_STORE },
-      )
+      const down: PageOutcome = {
+        status: 503,
+        name: 'unavailable',
+        message: SHOP_NOT_ANSWERING,
+        errors: [],
+      }
+      // A pass opens no page of the site's, its error page included.
+      if (passed)
+        return new Response(genericStatusPage(down), {
+          status: down.status,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': PRIVATE_NO_STORE,
+          },
+        })
+      return statusResponse(request, url.pathname, url.host, undefined, down, {
+        'cache-control': PRIVATE_NO_STORE,
+      })
     }
-    if (!cart || cart.lines.length === 0) return goTo((await shopPages(url.host, culture)).cart)
+    if (!cart || cart.lines.length === 0) {
+      if (!passed) return goTo((await shopPages(url.host, culture)).cart)
+      const app = appAddress(culture)
+      return app ? goTo(app) : passRefused()
+    }
     const key = orderKey(cart)
     const visit = scratch.visiting()
-    if (!visit || !(await scratchRecord(db, visit, 'order', key))) {
-      const held: HeldOrder = { made: true, culture, order: orderOf(cart) }
-      if (held.order.soldOut.length > 0) return drawOrder(request, url, held)
+    const made = visit && (await scratchRecord(db, visit, 'order', key))
+    const held: HeldOrder = { made: true, culture, order: orderOf(cart) }
+    if (!made && held.order.soldOut.length > 0) return drawOrder(request, url, held)
+    // Spent by the order it makes, never by a refusal the visitor can put right. A used one
+    // still finds an order this same browser made.
+    const unspent = !passed?.pass || (await usePass(passed.pass))
+    if (!made) {
+      if (!unspent) return passRefused()
       const place = scratch.here(true)
       if (!place) throw new Error('A checkout off the live site is always part of a visit.')
       await keepScratchRecord(db, place, { kind: 'order', key, data: held })
       recordIntercepted({ does: ORDER_WORDS, shows: orderWords(held) })
+    }
+    if (passed) {
+      // The app keeps the cart's id itself, so its cart is not emptied.
+      const value = signOrderVisit(previewSecret, {
+        visit: passed.visit,
+        ...(passed.workspace ? { workspace: passed.workspace.key } : {}),
+      })
+      return goTo(`${SCRATCH_ORDERS_PATH}/${key}`, {
+        'set-cookie': orderVisitCookie(value, config.secureCookies),
+      })
     }
     // Emptied as a placed order leaves it: the shop's own cart is left to expire.
     const cookie = cartCookieName(config.secureCookies)
@@ -8555,7 +8723,15 @@ export async function createServer(
   async function drawOrder(request: Request, url: URL, held: HeldOrder): Promise<Response> {
     const refusal = held.order.soldOut.length > 0
     const pages = await shopPages(url.host, held.culture)
-    const order = { ...held.order, shopUrl: refusal ? pages.cart : pages.shop }
+    const passed = orderVisits.get(request)
+    // Story 756: what the site's layout loads and links to is not open to a pass on a closed
+    // site or in a workspace, so Crombolo's own page is drawn there.
+    const open = !passed || !(closed || passed.workspace)
+    const back = refusal ? pages.cart : pages.shop
+    const order = {
+      ...held.order,
+      shopUrl: (passed && appAddress(held.culture)) ?? (open ? back : ''),
+    }
     const answer = (html: string) =>
       new Response(html, {
         status: refusal ? 409 : 200,
@@ -8565,8 +8741,10 @@ export async function createServer(
           'x-robots-tag': 'noindex, nofollow',
         },
       })
-    if (pages.on) {
-      const { preview } = await requestPlace(request)
+    if (pages.on && open) {
+      // To a pass the page is not a draft's, though its forms and what it wraps are a preview's.
+      const place = await requestPlace(request)
+      const preview = place.preview && !passed
       const editor = preview ? await editorOf(request) : undefined
       const session = editor ? await members.visiting() : await members.session(request)
       const member = session?.member ?? (editor ? await previewMember(request, editor) : undefined)
@@ -8578,7 +8756,7 @@ export async function createServer(
         search: siteSearchFor(db, cache, member),
         site: siteServicesFor(member),
         ...(preview ? { preview: true } : {}),
-        actions: { place: actionPlaceField(preview) },
+        actions: { place: actionPlaceField(place.preview) },
       })
       if (result.status === 'ok') return answer(result.html)
       if (result.status === 'error' && !request.signal.aborted)

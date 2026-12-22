@@ -339,6 +339,14 @@ async function inPreview(s: Site, workspace?: string): Promise<Browser> {
 const own = (origin: string, cart: string) =>
   `${origin}${SCRATCH_CHECKOUT_PATH}?${new URLSearchParams({ cart })}`
 
+/** An address as an app is given it, without the pass its visitor's browser is let in by (756). */
+const unpassed = (address: string | undefined | false) => {
+  const url = new URL(address || 'about:blank')
+  expect(url.searchParams.get('pass')).toBeTruthy()
+  url.searchParams.delete('pass')
+  return url.href
+}
+
 const given = (html: string) =>
   JSON.parse(
     (/<pre id="order">(.*?)<\/pre>/s.exec(html)?.[1] ?? 'null')
@@ -383,7 +391,7 @@ describe(`a cart's checkout address (${dialectUnderTest})`, () => {
     const drafts = await live.fetch(`${DELIVERY}?id=${id}`, {
       headers: { preview: 'true', 'api-key': 'a-delivery-key-1' },
     })
-    expect(((await drafts.json()) as Cart).checkoutUrl).toBe(own(ORIGIN, filled.cart.id))
+    expect(unpassed(((await drafts.json()) as Cart).checkoutUrl)).toBe(own(ORIGIN, filled.cart.id))
     // And there is nothing at Crombolo's own address on the live site.
     const nowhere = await live.follow(own(ORIGIN, filled.cart.id))
     expect(nowhere.response.status).toBe(404)
@@ -426,7 +434,7 @@ describe(`a cart's checkout address (${dialectUnderTest})`, () => {
       { preview: () => true, apiKey: 'a-delivery-key-1' },
     ]) {
       const { id, all } = await addresses(app(options))
-      expect(all).toEqual(Array(6).fill(own(ORIGIN, id)))
+      expect(all.map(unpassed)).toEqual(Array(6).fill(own(ORIGIN, id)))
     }
     const published = await addresses(app({}))
     expect(published.all).toEqual(Array(6).fill(`${SAMPLE_CHECKOUT}${published.id}`))
