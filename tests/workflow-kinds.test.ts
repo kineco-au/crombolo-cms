@@ -402,7 +402,49 @@ async function site(workflows: Record<string, string>) {
       groups: Array<{ workflow: { name: string }; items: Array<{ kind: string; name: string }> }>
       uncovered: Array<{ kind: string; name: string }>
     }
-  return { admin, call, opened, image, policy, stylesheet, coverage, covers, send, approve, inFull }
+  return {
+    admin,
+    root,
+    people,
+    call,
+    ok,
+    opened,
+    image,
+    policy,
+    stylesheet,
+    coverage,
+    covers,
+    send,
+    approve,
+    inFull,
+  }
+}
+
+const CART_ACTION = "export function add() {\n  return 'added'\n}\n"
+const CART_MORE = "export function add() {\n  return 'more'\n}\n"
+const GIFT_ACTION = "export function give() {\n  return 'given'\n}\n"
+
+/** A workspace that changes the cart's action and makes a gift's (stories 722, 723). */
+async function actionsChanged(s: Awaited<ReturnType<typeof site>>, name: string): Promise<string> {
+  const key = await s.opened(name)
+  await s.ok(
+    await s.call(
+      'PUT',
+      `${V1}/partial-view/${encodeURIComponent('/actions/cart.ts')}`,
+      { content: CART_MORE },
+      key,
+    ),
+  )
+  await s.ok(
+    await s.call(
+      'POST',
+      `${V1}/partial-view`,
+      { name: 'gift.ts', parent: { path: '/actions' }, content: GIFT_ACTION },
+      key,
+    ),
+    201,
+  )
+  return key
 }
 
 describe(`a workspace changing a kind a workflow covers (${dialectUnderTest}, story 673)`, () => {
@@ -450,29 +492,84 @@ describe(`a workspace changing a kind a workflow covers (${dialectUnderTest}, st
   test('a workspace’s action covered by Types and code (story 722)', async () => {
     const s = await site({
       'components/workflows/codeReview.ts': CODE_REVIEW,
-      'components/actions/cart.ts': "export function add() {\n  return 'added'\n}\n",
+      'components/actions/cart.ts': CART_ACTION,
     })
-    const key = await s.opened('Cart')
-    const saved = await s.call(
-      'PUT',
-      `${V1}/partial-view/${encodeURIComponent('/actions/cart.ts')}`,
-      { content: "export function add() {\n  return 'more'\n}\n" },
-      key,
-    )
-    expect(saved.status, await saved.clone().text()).toBe(200)
-    const made = await s.call(
-      'POST',
-      `${V1}/partial-view`,
-      {
-        name: 'gift.ts',
-        parent: { path: '/actions' },
-        content: "export function give() {\n  return 'given'\n}\n",
-      },
-      key,
-    )
-    expect(made.status, await made.clone().text()).toBe(201)
+    const key = await actionsChanged(s, 'Cart')
     expect(await s.covers(key)).toEqual({ 'Code review': ['types:cart.ts', 'types:gift.ts'] })
     expect((await s.coverage(key)).uncovered).toEqual([])
+  })
+
+  test('Types and code stops a workspace of actions only, and its approval merges them (story 723)', async () => {
+    const s = await site({
+      'components/workflows/codeReview.ts': CODE_REVIEW,
+      'components/actions/cart.ts': CART_ACTION,
+    })
+    const key = await actionsChanged(s, 'Cart')
+    const direct = await s.call('POST', `${WORKSPACES}/${key}/merge`, {})
+    expect(direct.status).toBe(409)
+    expect(readFileSync(join(s.root, 'components/actions/cart.ts'), 'utf8')).toBe(CART_ACTION)
+    await s.send(key)
+    const full = await s.inFull('code', key)
+    expect(full.groups.map((g) => [g.workflow.name, g.items.map((i) => i.name)])).toEqual([
+      ['Code review', ['cart.ts', 'gift.ts']],
+    ])
+    // The Inbox's comparison of one, as its approver opens it.
+    const compared = await (s.people.code as Harness).call(
+      `${WORKSPACES}/${key}/changes/diff?path=${encodeURIComponent('components/actions/cart.ts')}`,
+    )
+    expect(compared.status, await compared.clone().text()).toBe(200)
+    expect(JSON.stringify(await compared.json())).toContain('more')
+    expect((await s.approve('code', key)).state).toBe('merged')
+    expect(readFileSync(join(s.root, 'components/actions/cart.ts'), 'utf8')).toBe(CART_MORE)
+    expect(readFileSync(join(s.root, 'components/actions/gift.ts'), 'utf8')).toBe(GIFT_ACTION)
+  })
+
+  test('a workflow of pages only lets an action ride along (story 723)', async () => {
+    const s = await site({
+      'components/workflows/legalReview.ts': LEGAL,
+      'components/actions/cart.ts': CART_ACTION,
+    })
+    // Actions only: no workflow covers it, so it merges at once.
+    const alone = await actionsChanged(s, 'Cart')
+    expect(await s.covers(alone)).toEqual({})
+    await s.ok(await s.call('POST', `${WORKSPACES}/${alone}/merge`, {}))
+    expect(readFileSync(join(s.root, 'components/actions/cart.ts'), 'utf8')).toBe(CART_MORE)
+
+    // Beside a covered page: Legal's approval merges both.
+    const key = await s.opened('Cookies')
+    await s.policy('Cookie policy', key)
+    const later = CART_MORE.replace("'more'", "'most'")
+    await s.ok(
+      await s.call(
+        'PUT',
+        `${V1}/partial-view/${encodeURIComponent('/actions/cart.ts')}`,
+        { content: later },
+        key,
+      ),
+    )
+    expect(await s.covers(key)).toEqual({ Legal: ['page:Cookie policy'] })
+    expect((await s.coverage(key)).uncovered.map((i) => `${i.kind}:${i.name}`)).toEqual([
+      'types:cart.ts',
+    ])
+    await s.send(key)
+    expect((await s.approve('legal', key)).state).toBe('merged')
+    expect(readFileSync(join(s.root, 'components/actions/cart.ts'), 'utf8')).toBe(later)
+  })
+
+  test('an administrator merges one without approval, with a reason (stories 672, 723)', async () => {
+    const s = await site({
+      'components/workflows/codeReview.ts': CODE_REVIEW,
+      'components/actions/cart.ts': CART_ACTION,
+    })
+    const key = await actionsChanged(s, 'Cart')
+    const done = (await (
+      await s.ok(
+        await s.call('POST', `${WORKSPACES}/${key}/without-approval`, { reason: 'Checkout down' }),
+      )
+    ).json()) as { request: { state: string } }
+    expect(done.request.state).toBe('merged')
+    expect(readFileSync(join(s.root, 'components/actions/cart.ts'), 'utf8')).toBe(CART_MORE)
+    expect(readFileSync(join(s.root, 'components/actions/gift.ts'), 'utf8')).toBe(GIFT_ACTION)
   })
 
   test('a kind two workflows cover needs both', async () => {

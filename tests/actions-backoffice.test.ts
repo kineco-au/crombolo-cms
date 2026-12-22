@@ -2,7 +2,9 @@
  * Story 645: server actions in the back office. Listed in Components with where each is
  * used, opened and saved with Code, never while code is locked; and shown apart from the
  * rest in a change. Story 722: a workspace holds its own copy, following Main's while it has
- * not changed one, made, saved, renamed and deleted there under a template's rules.
+ * not changed one, made, saved, renamed and deleted there under a template's rules. Story 723:
+ * merged, diffed and exported with the rest of its changes, and refused where Main's actions
+ * would not load after.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
@@ -878,46 +880,6 @@ describe('actions in a workspace (story 722)', () => {
     expect(await text(send, 'cart.ts', sale.key)).toBe(CART.replace('removed', 'theirs'))
   })
 
-  test('its diff shows them; its merge still leaves them out until story 723', async () => {
-    const { h, root, send, save, opened } = await site()
-    const sale = await opened('Spring sale')
-    const drafted = CART.replace("ok('removed')", "ok('drafted')")
-    expect((await save('/actions/cart.ts', drafted, sale.key)).status).toBe(200)
-    expect(
-      (await save('/parts/add-button.tsx', BUTTON.replace('Add<', 'Add one<'), sale.key)).status,
-    ).toBe(200)
-
-    const diff = (await (await send('GET', `${WORKSPACES}/${sale.key}/diff`)).json()) as {
-      actions: Array<{ path: string; change: string; actions: string[] }>
-      files: Array<{ path: string; mine: string | null }>
-    }
-    expect(diff.files.map((f) => f.path)).toEqual([CART_KEY, 'components/parts/add-button.tsx'])
-    expect(diff.files[0]?.mine).toBe(drafted)
-    expect(diff.actions).toEqual([
-      { path: CART_KEY, change: 'changed', actions: ['cart.add', 'cart.remove'] },
-    ])
-
-    const preview = (await (await send('GET', `${WORKSPACES}/${sale.key}/merge`)).json()) as {
-      notes?: Array<{ says: string }>
-      files: { writes: string[] }
-    }
-    expect(preview.files.writes).toEqual(['components/parts/add-button.tsx'])
-    expect(preview.notes?.map((n) => n.says)).toContain(
-      'components/actions/cart.ts is not merged: actions are changed in Main.',
-    )
-    const taken = await h.server.fetch(
-      new Request(`http://localhost${BACKOFFICE}/crombolo/api/workspaces/${sale.key}/change`, {
-        headers: { authorization: `Bearer ${await h.bearer()}` },
-      }),
-    )
-    expect(taken.status).toBe(200)
-    const bundle = Buffer.from(Bun.gunzipSync(new Uint8Array(await taken.arrayBuffer())))
-    expect(bundle.includes('drafted')).toBe(false)
-
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
-    expect(readFileSync(join(root, 'components', 'actions', 'cart.ts'), 'utf8')).toBe(CART)
-  })
-
   test('its views hold its own: a template importing one it made compiles, and a post runs Main’s', async () => {
     const { h, send, save, opened } = await site()
     const sale = await opened('Spring sale')
@@ -975,6 +937,210 @@ describe('actions in a workspace (story 722)', () => {
   test('an action file is code, as a template is', () => {
     expect(areaOfFile(CART_KEY)).toBe('code')
     expect(areaOfFile('components/actions/shop/newsletter.ts')).toBe('code')
+  })
+})
+
+describe('a workspace’s actions merge with it (story 723)', () => {
+  const CART_KEY = 'components/actions/cart.ts'
+  const MAIN_CART = () => readFileSync(join(siteRoot, 'components', 'actions', 'cart.ts'), 'utf8')
+  let siteRoot = ''
+  const idOf = async (h: Harness, key: string) =>
+    (await new WorkspaceRepository(h.server.db).byKey(key))?.id as number
+  type Preview = {
+    notes?: Array<{ says: string }>
+    files: { writes: string[]; conflicts: Array<{ path: string }>; problems: string[] }
+  }
+  const merging = async (send: Sent, key: string) => {
+    const preview = (await (await send('GET', `${WORKSPACES}/${key}/merge`)).json()) as Preview
+    return preview
+  }
+  type Sent = (
+    method: string,
+    path: string,
+    body?: unknown,
+    workspace?: string,
+  ) => Promise<Response>
+  const refusedWith = async (send: Sent, key: string) => {
+    const refused = await send('POST', `${WORKSPACES}/${key}/merge`, {})
+    expect(refused.status).toBe(409)
+    return ((await refused.json()) as { blockers: string[] }).blockers
+  }
+  const opening = async () => {
+    const made = await site()
+    siteRoot = made.root
+    return made
+  }
+
+  test('merged by line with Main’s, listed apart in its diff, and carried by the change it is exported as', async () => {
+    const { h, send, save, opened } = await opening()
+    const sale = await opened('Spring sale')
+    const drafted = CART.replace("ok('removed')", "ok('drafted')")
+    expect((await save('/actions/cart.ts', drafted, sale.key)).status).toBe(200)
+    expect(
+      (await save('/parts/add-button.tsx', BUTTON.replace('Add<', 'Add one<'), sale.key)).status,
+    ).toBe(200)
+    // Main changes another line of it.
+    expect((await save('/actions/cart.ts', CART.replace("ok('added')", "ok('main')"))).status).toBe(
+      200,
+    )
+
+    const diff = (await (await send('GET', `${WORKSPACES}/${sale.key}/diff`)).json()) as {
+      actions: Array<{ path: string; change: string; actions: string[] }>
+      files: Array<{ path: string; mine: string | null; merged?: string | null }>
+    }
+    expect(diff.files.map((f) => f.path)).toEqual([CART_KEY, 'components/parts/add-button.tsx'])
+    expect(diff.actions).toEqual([
+      { path: CART_KEY, change: 'changed', actions: ['cart.add', 'cart.remove'] },
+    ])
+    const merged = CART.replace("ok('added')", "ok('main')").replace(
+      "ok('removed')",
+      "ok('drafted')",
+    )
+    expect(diff.files[0]?.merged).toBe(merged)
+
+    const preview = await merging(send, sale.key)
+    expect(preview.notes).toBeUndefined()
+    expect(preview.files.writes).toEqual([CART_KEY, 'components/parts/add-button.tsx'])
+    expect(preview.files.problems).toEqual([])
+
+    const taken = await h.server.fetch(
+      new Request(`http://localhost${BACKOFFICE}/crombolo/api/workspaces/${sale.key}/change`, {
+        headers: { authorization: `Bearer ${await h.bearer()}` },
+      }),
+    )
+    expect(taken.status).toBe(200)
+    const bundle = Buffer.from(Bun.gunzipSync(new Uint8Array(await taken.arrayBuffer())))
+    expect(bundle.includes("ok('drafted')")).toBe(true)
+
+    const done = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    expect(done.status, await done.clone().text()).toBe(200)
+    expect(MAIN_CART()).toBe(merged)
+    // The change the merge is recorded as lists it among its actions.
+    const changeId = ((await done.json()) as { changeId: string }).changeId
+    const recorded = (await (
+      await send('GET', `${BACKOFFICE}/crombolo/api/changes/${changeId}`)
+    ).json()) as { actions?: Array<{ path: string; change: string; actions: string[] }> }
+    expect(recorded.actions).toEqual([
+      { path: CART_KEY, change: 'changed', actions: ['cart.add', 'cart.remove'] },
+    ])
+  })
+
+  test('changed here and in Main on one line: settled in the conflict view, then merged', async () => {
+    const { send, save, opened } = await opening()
+    const sale = await opened('Spring sale')
+    const mine = CART.replace("ok('removed')", "ok('mine')")
+    expect((await save('/actions/cart.ts', mine, sale.key)).status).toBe(200)
+    expect(
+      (await save('/actions/cart.ts', CART.replace("ok('removed')", "ok('theirs')"))).status,
+    ).toBe(200)
+    expect((await merging(send, sale.key)).files.conflicts.map((c) => c.path)).toEqual([CART_KEY])
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(409)
+    const settled = await send('POST', `${WORKSPACES}/${sale.key}/files/resolve`, {
+      path: CART_KEY,
+      side: 'mine',
+    })
+    expect(settled.status, await settled.clone().text()).toBe(200)
+    const done = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    expect(done.status, await done.clone().text()).toBe(200)
+    expect(MAIN_CART()).toBe(mine)
+  })
+
+  test('one Main changed and the workspace did not is left as Main has it', async () => {
+    const { send, save, opened } = await opening()
+    const sale = await opened('Spring sale')
+    expect(
+      (await save('/parts/add-button.tsx', BUTTON.replace('Add<', 'Add one<'), sale.key)).status,
+    ).toBe(200)
+    const theirs = CART.replace("ok('removed')", "ok('theirs')")
+    expect((await save('/actions/cart.ts', theirs)).status).toBe(200)
+    expect((await merging(send, sale.key)).files.writes).toEqual([
+      'components/parts/add-button.tsx',
+    ])
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect(MAIN_CART()).toBe(theirs)
+  })
+
+  test('refused, naming the file, where Main’s actions would not load after; nothing is written', async () => {
+    const { h, send, save, opened } = await opening()
+    const store = new WorkspaceFileRepository(h.server.db)
+    const unchanged = () => {
+      expect(MAIN_CART()).toBe(CART)
+      expect(existsSync(join(siteRoot, 'components', 'actions', 'cart.tsx'))).toBe(false)
+      expect(
+        readFileSync(join(siteRoot, 'components', 'actions', 'shop', 'newsletter.ts'), 'utf8'),
+      ).toBe(JOIN)
+    }
+
+    // An export that is not a function.
+    const one = await opened('Not a function')
+    expect(
+      (await save('/actions/shop/newsletter.ts', 'export const join = 1\n', one.key)).status,
+    ).toBe(200)
+    expect(await refusedWith(send, one.key)).toContainEqual(
+      expect.stringMatching(
+        /^A component would break: components\/actions\/shop\/newsletter\.ts: "shop\/newsletter\.join" is not a function\./,
+      ),
+    )
+    unchanged()
+
+    // A module that does not compile, as a merge by line can leave one.
+    const two = await opened('Does not compile')
+    await store.write(await idOf(h, two.key), CART_KEY, 'export function add( {\n')
+    expect(await refusedWith(send, two.key)).toContainEqual(
+      expect.stringMatching(/^A component would break: components\/actions\/cart\.ts/),
+    )
+    unchanged()
+
+    // Two modules answering as one id.
+    const three = await opened('Twins')
+    await store.write(
+      await idOf(h, three.key),
+      'components/actions/cart.tsx',
+      "export function add() {\n  return 'twin'\n}\n",
+    )
+    expect(await refusedWith(send, three.key)).toContainEqual(
+      'A component would break: components/actions/cart.tsx: and components/actions/cart.ts both answer as "cart.add".',
+    )
+    unchanged()
+
+    // An action Main's templates import, removed.
+    const four = await opened('Removed')
+    expect(
+      (await send('DELETE', `${V1}/partial-view/${enc('/actions/cart.ts')}`, undefined, four.key))
+        .status,
+    ).toBe(200)
+    const blockers = await refusedWith(send, four.key)
+    expect(blockers.filter((b) => b.startsWith('A component would break'))).toEqual([
+      'A component would break: components/content-types/contentPage.tsx: imports components/actions/cart.ts, which this merge removes.',
+      'A component would break: components/parts/add-button.tsx: imports components/actions/cart.ts, which this merge removes.',
+    ])
+    unchanged()
+    for (const { key } of [one, two, three, four])
+      expect((await new WorkspaceRepository(h.server.db).byKey(key))?.state).toBe('open')
+  })
+
+  test('merging one needs Code, and the refusal says so', async () => {
+    const { h, send, save, opened } = await opening()
+    const sale = await opened('Spring sale')
+    expect(
+      (await save('/actions/cart.ts', CART.replace("ok('removed')", "ok('gone')"), sale.key))
+        .status,
+    ).toBe(200)
+    const writer = await signInAsGroup(h, 'writer')
+    const joined = await send('POST', `${WORKSPACES}/${sale.key}/members`, {
+      userKey: (await writer.json<{ id: string }>(`${V1}/user/current`)).id,
+    })
+    expect(joined.status, await joined.clone().text()).toBeLessThan(300)
+    const refused = await writer.call(`${WORKSPACES}/${sale.key}/merge`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+    expect(refused.status).toBe(403)
+    expect(((await refused.json()) as { refusals: string[] }).refusals).toContain(
+      'You may not change the site’s templates, stylesheets or scripts.',
+    )
+    expect(MAIN_CART()).toBe(CART)
   })
 })
 
