@@ -1,20 +1,27 @@
 /**
  * Story 716: a covered page's bottom bar in Main, by its model: which buttons show for whom,
  * the workspaces offered, the two saves (and what a save not taken leaves), the menus, and the
- * headers the plain Save and *Publish without approval* send.
+ * headers the plain Save and *Publish without approval* send. Story 720: the same for media,
+ * Library items and the types, code and settings a workflow covers by kind.
  */
 import { describe, expect, test } from 'bun:test'
 import {
   coveredPrompt,
   DRAFT_IN_MAIN_HEADER,
   SAVED_FROM_MAIN_HEADER,
+  SAVED_ITEM_HEADER,
 } from '../packages/backoffice-host/plugin/covered-prompt-model.js'
 import {
   askedOf,
+  askedOfKind,
+  COVERED_KIND_CONDITION,
   COVERED_SAVE_ACTIONS,
   COVERED_SAVE_CONDITION,
   COVERED_SAVE_WORDS,
+  coveredKindManifests,
   coveredSaveManifests,
+  KIND_BARS,
+  kindActions,
   openedIn,
   openThereAddress,
   saveAsNew,
@@ -294,5 +301,141 @@ describe('the manifests (story 716)', () => {
     // Save into workspace only where there is one to offer.
     const into = manifests.find((m) => m.alias === `${COVERED_SAVE_ACTIONS.save.split}.Into`)
     expect(into?.conditions).toEqual([{ alias: COVERED_SAVE_CONDITION, match: 'into' }])
+  })
+})
+
+describe('items of a kind (story 720)', () => {
+  const kindBar = (answer: unknown) =>
+    ['split', 'menu', 'publish', 'umbraco-publish', 'into', 'without'].filter((m) =>
+      shown(answer, m),
+    )
+  const media = { covered: true, saveInMain: false, publish: 'keep', workspaces: [] }
+
+  test('an editor: Save only opens its two saves', () => {
+    expect(kindBar({ ...media, withoutApproval: false })).toEqual(['menu', 'umbraco-publish'])
+    expect(kindBar({ ...media, withoutApproval: false, workspaces: [HARBOUR] })).toEqual([
+      'menu',
+      'umbraco-publish',
+      'into',
+    ])
+  })
+
+  test('an administrator on media, types and code or settings: Save without approval too, never a plain Save', () => {
+    expect(kindBar({ ...media, withoutApproval: true })).toEqual([
+      'menu',
+      'umbraco-publish',
+      'without',
+    ])
+  })
+
+  test('an administrator on a Library item: a plain Save, and Publish without approval', () => {
+    expect(
+      kindBar({ covered: true, saveInMain: true, withoutApproval: false, publish: 'reason' }),
+    ).toEqual(['split', 'publish'])
+    expect(
+      kindBar({ covered: true, saveInMain: false, withoutApproval: false, publish: 'none' }),
+    ).toEqual(['menu'])
+  })
+
+  test('nothing covers it: the bar is as it was', () => {
+    expect(kindBar(UNCOVERED)).toEqual(['umbraco-publish'])
+  })
+
+  test('the server is asked of the kind, and of the item by its tree’s name', () => {
+    expect(askedOfKind('media')).toEqual({ kind: 'media', item: '' })
+    expect(askedOfKind('types', '%2Fsite%dot%css')).toEqual({
+      kind: 'types',
+      item: '%2Fsite%dot%css',
+    })
+    expect(COVERED_SAVE_WORDS.already('Spring', 'item')).toBe('Spring already changes this item.')
+  })
+
+  const manifests = coveredKindManifests({
+    kindCondition: 'K',
+    save: 'S',
+    publish: 'P',
+    item: 'I',
+    element: 'E',
+  }) as Array<{
+    type: string
+    alias: string
+    overwrites?: string[]
+    forWorkspaceActions?: string | string[]
+    meta?: { label: string; mode?: string; inner?: string; kind?: string; does?: string }
+    conditions?: Array<{ alias: string; match?: unknown; kind?: string }>
+  }>
+
+  test('each bar takes the place of its workspace’s Save, the plugin’s own where it has one', () => {
+    expect(manifests[0]).toMatchObject({ type: 'condition', alias: COVERED_KIND_CONDITION })
+    const of = (name: string) => KIND_BARS.find((b) => b.name === name) as (typeof KIND_BARS)[0]
+    const menu = (name: string) => manifests.find((m) => m.alias === kindActions(of(name)).menu)
+    expect(menu('Media')?.overwrites).toEqual(['Umb.WorkspaceAction.Media.Save'])
+    expect(menu('DocumentType')?.overwrites).toEqual([
+      'Crombolo.WorkspaceAction.DocumentType.Save',
+      'Umb.WorkspaceAction.DocumentType.Save',
+    ])
+    expect(menu('DocumentType')?.meta?.inner).toBe('Crombolo.WorkspaceAction.DocumentType.Save')
+    expect(menu('Stylesheet')?.overwrites).toEqual(['Umb.WorkspaceAction.Stylesheet.Save'])
+    expect(
+      KIND_BARS.map((b) => [b.kind, b.workspace]).filter(([kind]) => kind !== 'types'),
+    ).toEqual([
+      ['media', 'Umb.Workspace.Media'],
+      ['library', 'Umb.Workspace.Element'],
+    ])
+    expect(menu('Media')?.conditions).toContainEqual({
+      alias: 'Umb.Condition.UserPermission.Fallback',
+      allOf: ['Crombolo.Media.Update'],
+    })
+  })
+
+  test('the menu: the two saves and Save without approval; a Library item’s publish too', () => {
+    const menuOf = (alias: string) =>
+      manifests
+        .filter(
+          (m) =>
+            m.type === 'workspaceActionMenuItem' && [m.forWorkspaceActions].flat().includes(alias),
+        )
+        .map((m) => [m.meta?.label, m.conditions?.[0]?.match ?? null])
+    const media = kindActions(KIND_BARS[0] as (typeof KIND_BARS)[0])
+    expect(menuOf(media.menu)).toEqual([
+      ['Save as new workspace', null],
+      ['Save into workspace', 'into'],
+      ['Save without approval', 'without'],
+    ])
+    const library = kindActions(KIND_BARS[1] as (typeof KIND_BARS)[0])
+    expect(manifests.find((m) => m.alias === library.publish)?.overwrites).toEqual([
+      'Umb.WorkspaceAction.Element.SaveAndPublish',
+    ])
+    expect(menuOf(library.publish).map(([label]) => label)).toEqual([
+      'Schedule publish',
+      'Unpublish',
+    ])
+    expect(manifests.some((m) => m.alias === media.publish)).toBe(false)
+  })
+
+  test('a save into a workspace names the item on its first write alone, past an upload', async () => {
+    const p = coveredPrompt({
+      ask: async () => undefined,
+      open: async () => ({ key: 'x' }),
+      send: async () => new Response(null),
+      switchTo: async () => {},
+      chosen: () => null,
+      settle: async () => {},
+    })
+    const base = 'http://site.test/admin/management/api/v1'
+    await p.inWorkspace(
+      'harbour',
+      async () => {
+        const upload = p.onRequest(new Request(`${base}/temporary-file`, { method: 'POST' }))
+        expect(upload.headers.get(SAVED_ITEM_HEADER)).toBeNull()
+        const first = p.onRequest(new Request(`${base}/document-type/t`, { method: 'PUT' }))
+        expect(first.headers.get('Crombolo-Saved-Item')).toBe('t')
+        expect(first.headers.get('Crombolo-Saved-From-Main')).toBe('true')
+        const second = p.onRequest(new Request(`${base}/template/t`, { method: 'PUT' }))
+        expect(second.headers.get('Crombolo-Saved-Item')).toBeNull()
+        expect(second.headers.get('Crombolo-Workspace')).toBe('harbour')
+      },
+      { [SAVED_FROM_MAIN_HEADER]: 'true', [SAVED_ITEM_HEADER]: 't' },
+    )
   })
 })

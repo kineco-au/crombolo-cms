@@ -438,6 +438,15 @@ describe('at the command line (story 684)', () => {
     ) as Listed
     expect(listed.versions[0]).toMatchObject({ kind: 'rollback', where: 'workspace' })
 
+    // Story 720: the bar's Save into workspace is --workspace naming one already open, and its
+    // plain Save of a Library item no command: Main still refuses an administrator.
+    ok('media', 'folder', 'new', '/Photos/More', '--workspace', 'Photos')
+    ok('content', 'update', 'library:/Footer', '--set', 'alias=foot', '--workspace', 'Footer')
+    ok('assets', 'new', 'stylesheet', 'more.css', '--workspace', 'Styles')
+    ok('seo', 'set', 'siteName', 'Harbourside', '--workspace', 'Rename')
+    refused(['content', 'update', 'library:/Footer', '--set', 'alias=nope'], 'Brand covers')
+    expect(alias()).toBe('bottom')
+
     const names = (await database((db) => new WorkspaceRepository(db).all())).map((w) => w.name)
     expect(names.sort()).toEqual(['Footer', 'Photos', 'Rename', 'Styles', 'Tidy'])
 
