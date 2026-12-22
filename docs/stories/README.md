@@ -306,6 +306,7 @@ it.
 | `731` | A copy of a site holds the changes its source holds | should | M | ready | 383 |
 | `732` | A workspace started from another site's Main in one command | could | S | backlog | 730, 731 |
 | `733` | A tester follows a journey of several posts off the live site | should | M | backlog | 726 |
+| `734` | A workspace's page lists the temporary records a tester's visit made | should | M | backlog | 726 |
 
 ### Epic T — Types and templates
 

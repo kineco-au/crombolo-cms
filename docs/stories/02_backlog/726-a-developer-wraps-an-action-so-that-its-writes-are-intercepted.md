@@ -40,20 +40,16 @@ Taken 2026-12-22, each asked on its own:
 5. **The site's own tables are real unless wrapped.** A developer's SQL runs as written; a write
    to intercept is wrapped on its own with `interceptable('…', …)`.
 
-Open, to be asked before building:
-
-6. **Who shares a scratch store:** each tester's own visit (proposed); or everyone in the
-   workspace, so one person registers and another checks the account.
-
-Chosen as defaults, to be confirmed with the plan:
-
-- **How long it lasts:** until an hour without a visit, *Exit preview*, or the workspace's merge
-  or discard, whichever comes first.
-- **What reads find it:** a read by key, and a member by e-mail or sign-in name. Lists, counts and
-  searches answer the live site's alone.
-- **The real checks run:** an intercepted write is checked as the real one is (a value that
-  cannot be placed, an e-mail already registered, on the live site or in the store) and only the
-  write itself is kept apart.
+6. **Each tester's own visit** has its own scratch store. Nobody else sees it.
+7. **It lasts one hour without a visit.** *Exit preview*, and the workspace's merge or discard,
+   end it at once.
+8. **Reads by key and identity only.** A read by key or address finds a scratch page; a member is
+   found by key, e-mail or sign-in name. Lists, counts, search and named queries answer the live
+   site's alone.
+9. **A job a wrapped action queues is listed, not queued.**
+10. **The real checks run:** an intercepted write is checked as the real one is, and an e-mail is
+    refused if a real member or the tester's own scratch member holds it.
+11. **The back office lists a tester's own records** on the workspace's page: story `734`.
 
 ## Acceptance criteria
 
@@ -64,14 +60,16 @@ Chosen as defaults, to be confirmed with the plan:
       the store holds; a member is found by e-mail or sign-in name too.
 - [ ] Each write is checked as the real one is, and a refusal is the real one's.
 - [ ] Per decision 4, the cart changes and a checkout makes a scratch order.
-- [ ] Per decision 6, who shares a store. Nobody else's visit sees it.
+- [ ] A store is one tester's visit's. Nobody else's visit sees it.
 - [ ] The store is a table of its own, so every node of a site answers a visit alike. Its
       migration names the release it ships in and is undone in every test rewind.
-- [ ] What a store holds is destroyed when its time is up, at *Exit preview*, and when its
+- [ ] What a store holds is destroyed an hour after its last visit, at *Exit preview*, and when its
       workspace is merged or discarded. A test holds each.
 - [ ] A wrapped export is still an action to `<form action>`, `formAction`, `actionState()`, an
       island and the build's checks.
-- [ ] No command of its own: story `728`'s command tries a wrapped action.
+- [ ] A job the action queues is listed and not queued.
+- [ ] No command of its own: story `728`'s command tries a wrapped action, and story `734`'s
+      lists and clears a visit's records.
 - [ ] Tests on SQLite and Postgres of each service's writes, intercepted and not, of a read in a
       later post, and of one visit not seeing another's.
 - [ ] `docs/rendering.md`, `docs/writing-components.md`, saying what a scratch store does not

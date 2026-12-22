@@ -1,6 +1,6 @@
 # Server actions: changed in a workspace, with operations its developer can have intercepted off the live site
 
-**Status:** accepted 2026-12-22, stories `722`–`728` and `733`; the open decisions are asked story by story · **Date:** 2026-12-22
+**Status:** accepted 2026-12-22, stories `722`–`728`, `733` and `734`; the open decisions are asked story by story · **Date:** 2026-12-22
 
 Let a workspace hold its own copy of `components/actions/`, change it, run it from its preview and
 merge it, in place of every workspace posting to Main's actions. A draft action is trusted code, as a
@@ -400,6 +400,7 @@ Accept it in two stages, each useful alone:
 | `727` | The rule for where to intercept can be replaced | 5, 10 |
 | `728` | A developer sees what each action has intercepted | 1 |
 | `733` | A tester follows a journey of several posts off the live site | "Not yet covered" 5, 6, 7, 9 |
+| `734` | A workspace's page lists the temporary records a tester's visit made | none: decided with `726` |
 
 Stage one is `722` and `723`; stage two the rest. Open decision 8 is the design board, asked with
 `725` and `728`. Open decision 9, stories `647`–`649`, is not in a story and is still the
