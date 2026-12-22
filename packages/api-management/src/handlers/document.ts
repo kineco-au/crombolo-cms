@@ -1019,9 +1019,9 @@ export function registerDocumentHandlers(
       )
     })
 
-    router.handle('DeletePreview', () => {
+    router.handle('DeletePreview', async (ctx) => {
       const headers = new Headers()
-      for (const cookie of preview.exit()) headers.append('set-cookie', cookie)
+      for (const cookie of await preview.exit(ctx.request)) headers.append('set-cookie', cookie)
       return new Response(null, { status: 200, headers })
     })
   }

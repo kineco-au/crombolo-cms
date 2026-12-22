@@ -20,6 +20,7 @@ import {
   removeKeptFigures,
   SearchIndex,
   sendSynonyms,
+  sweepScratchRecords,
   WebhookDeliveryRepository,
 } from '@crombolo/data'
 import type { PublishedCache } from '@crombolo/render'
@@ -42,6 +43,8 @@ export const ACTIVITY_CAP = 100_000
 
 export interface JobsOptions {
   db: Db
+  /** How often the scratch stores of visits an hour old are cleared (story 726). */
+  scratchSweepMs?: number
   /** Whether a page type has a template: one with none is left out of site search (story 498). */
   hasTemplate?: (typeAlias: string) => boolean
   cache: PublishedCache
@@ -456,6 +459,9 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
       hourly(runActivityRetention)
       // Story 602: an analytics tool's answers are kept a month, for when it is down.
       hourly(() => removeKeptFigures(options.db, new Date(Date.now() - 30 * 86_400_000)))
+      // Story 726: a visit's scratch store goes an hour after its last request; a read already
+      // finds nothing of it, so this only clears the rows.
+      every(options.scratchSweepMs ?? 5 * 60_000, () => sweepScratchRecords(options.db))
       const files = options.mediaFiles
       if (files) hourly(() => files.cleanupExpired())
     },

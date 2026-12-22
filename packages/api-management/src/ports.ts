@@ -207,8 +207,8 @@ export interface PreviewPort {
    * request works in (story 721).
    */
   enter(principal?: Principal): string[] | Promise<string[]>
-  /** `Set-Cookie` values that leave it. */
-  exit(): string[]
+  /** `Set-Cookie` values that leave it; story 726: what the request's visit kept goes too. */
+  exit(request?: Request): string[] | Promise<string[]>
   /**
    * Where a page previews in the site's app, with a preview token for the
    * editor in it, or why it cannot; absent when the site has no app preview.

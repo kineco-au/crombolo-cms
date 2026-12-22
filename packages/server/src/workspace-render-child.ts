@@ -41,6 +41,7 @@ import {
   MediaCache,
   type PageActions,
   PublishedCache,
+  type PublishedNode,
   RawHtml,
   type RenderRequest,
   type RequestMember,
@@ -56,6 +57,7 @@ import {
 import type { CromboloConfig } from './config.ts'
 import { formSigningSecret, signFormToken } from './form-submit.ts'
 import { requestCookies } from './middleware.ts'
+import { revivedNode } from './scratch-pages.ts'
 import { siteSearchFor } from './site-search.ts'
 import {
   createProcessServices,
@@ -155,6 +157,9 @@ export interface ChildRender {
   forms?: string
   /** Story 725: where the page is, for what its templates wrap with `interceptable`. */
   place?: InterceptPlace
+  /** Story 726: the page as the visit's scratch store has it, and its address. */
+  node?: PublishedNode
+  url?: string
 }
 
 /** The node's answer to an `ask`. */
@@ -285,6 +290,15 @@ async function init(message: ChildInit) {
 /** The page to render: the published one, or its draft as preview shows it. */
 async function contentOf(message: ChildRender) {
   if (!cache || !db || !schema || !workspace) return undefined
+  if (message.node) {
+    const snapshot = await cache.snapshot()
+    return contentForNode(
+      revivedNode(message.node),
+      message.url ?? `/${message.node.key}`,
+      message.culture,
+      snapshot.languages,
+    ).withValueContext(await cache.valueContext(message.culture))
+  }
   const published = await cache.byKey(message.key, message.culture)
   if (!message.draft) return published
   const draft = await loadDraftNode(db, message.key, { ...schema, workspace: workspace.id })

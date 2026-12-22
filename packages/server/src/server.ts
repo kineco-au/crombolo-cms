@@ -133,6 +133,7 @@ import {
   SharedLinkRepository,
   SITE_OWNER,
   SingleUseTokens,
+  scratchRecords,
   searchProvidersOf,
   siteSearch,
   siteSearchState,
@@ -539,6 +540,8 @@ import { any, lockGate, mount, type RouteTable, read, routeTable, write } from '
 import { createRoutes, type DeclaredRoute, SITE_ROUTE_OWNER, siteRouteProblems } from './routes.ts'
 import { componentAliasesIn, importSchema, type SchemaBoot, watchSchema } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
+import { carriesVisit } from './scratch.ts'
+import { madeUrl, markScratchContent, sameAddress, scratchNode } from './scratch-pages.ts'
 import { SECRET_KEY_VARIABLE, sealSecret, usableSecretKey } from './secrets.ts'
 import { createSeoHost, originOf, publicOrigin } from './seo.ts'
 import {
@@ -579,7 +582,7 @@ import {
   sectionClashes,
 } from './site-backoffice.ts'
 import { createSiteBackOfficeBuild } from './site-backoffice-build.ts'
-import { userPrincipalByKey, withWorkspaceContent } from './site-content.ts'
+import { type ScratchPage, userPrincipalByKey, withWorkspaceContent } from './site-content.ts'
 import type { MemoryHooks, SiteMemory } from './site-memory.ts'
 import { isFiltered, siteSearchFor } from './site-search.ts'
 import {
@@ -911,6 +914,7 @@ export async function createServer(
     jobs,
     wake,
     urlChange,
+    scratch,
   } = core
   // Story 559: a request that held a content lock too long is undone, and said so here.
   const stopHeldWarnings = db.locks.onHeldTooLong(({ route, lock, heldMs }) =>
@@ -2477,6 +2481,7 @@ export async function createServer(
       enter: (principal) => previewInWorkspace.enter(principal),
       exit: () => previewInWorkspace.exit(),
     },
+    endScratchVisit: (request) => scratch.end(request),
     schema,
     mediaFiles,
     email,
@@ -2924,6 +2929,8 @@ export async function createServer(
     },
     onClosed: (key) => {
       workspaceProcesses?.stop(key)
+      // Story 726: what testers' visits kept in it goes with it.
+      void scratch.endWorkspace(key).catch(() => {})
       workspaceSites.forget(key)
       void workspaceChecks.closed(key).catch((error: unknown) =>
         logger('workspaces').warn('A closed workspace kept its errors: {error}', {
@@ -3594,7 +3601,9 @@ export async function createServer(
             )
           : notFoundAction()
       }
-      return served ? workspaceSiteScope.exit(main) : main()
+      // Story 726: a wrapped action's writes from Main's preview are the visit's.
+      const inVisit = () => scratch.within(request, '', async () => main())
+      return served ? workspaceSiteScope.exit(inVisit) : inVisit()
     }
     const workspace = await new WorkspaceRepository(db).byKey(named)
     if (workspace?.state !== 'open')
@@ -3609,8 +3618,10 @@ export async function createServer(
     } else
       route = siteActions.routeFor(id, inProcess(workspace, id, where.revision, request, extra))
     if (!route) return notFoundAction()
-    const answered = await withWorkspaceContent(workspace, () =>
-      siteRoutes.invoke(route, request, url, {}, { checks: true, extra, place: extra }),
+    const answered = await scratch.within(request, workspace.key, () =>
+      withWorkspaceContent(workspace, () =>
+        siteRoutes.invoke(route, request, url, {}, { checks: true, extra, place: extra }),
+      ),
     )
     // Who posted, as the audit says it: a link's holder as the link.
     const poster = (await site?.poster?.()) ?? { userKey: null, userName: null }
@@ -8172,12 +8183,92 @@ export async function createServer(
     })
   }
 
+  /**
+   * Story 726: the page at an address as the visit's scratch store has it, off the live site;
+   * undefined when the store holds nothing of it, which a request with no visit's cookie is
+   * told before anything is read.
+   */
+  async function scratchRender(
+    request: Request,
+    pathname: string,
+    host: string,
+  ): Promise<RenderResult | undefined> {
+    if (!carriesVisit(request)) return undefined
+    const site = workspaceSiteScope.getStore()
+    const preview = site
+      ? Boolean(site.drafts)
+      : Boolean(readCookie(request, PREVIEW_COOKIE) && (await editorOf(request)))
+    if (!site?.workspace && !preview) return undefined
+    const place = await scratch.visitOf(request, site?.workspace?.key ?? '')
+    if (!place) return undefined
+    const pages = await scratchRecords<ScratchPage>(db, place, 'page')
+    if (pages.length === 0) return undefined
+    const held = new Map(pages.map((record) => [normaliseUuid(record.key), record.data]))
+    const asked = UUID_PATH.exec(pathname)?.[1]
+    const resolved = asked ? undefined : await cache.resolve(host, pathname)
+    let key = asked ? normaliseUuid(asked) : resolved && normaliseUuid(resolved.content.key)
+    let culture = resolved?.culture ?? null
+    let url = resolved?.content.url
+    if (!key || !held.has(key)) {
+      if (resolved) return undefined
+      for (const [made, page] of held) {
+        if (!page.made || !page.published || page.deleted) continue
+        const parentUrl = page.parent ? (await cache.byKey(page.parent))?.url : undefined
+        if (page.parent && parentUrl === undefined) continue
+        if (sameAddress(madeUrl(page, parentUrl, null), pathname)) {
+          key = made
+          url = madeUrl(page, parentUrl, null)
+          break
+        }
+      }
+      if (!key || !held.has(key)) return undefined
+    }
+    const page = held.get(key) as ScratchPage
+    if (page.deleted || (!page.published && !(preview && asked))) return { status: 'notFound' }
+    const workspace = site?.workspace ? { workspace: site.workspace.id } : {}
+    const options = {
+      nodeState: schema.nodeState,
+      nodeId: schema.nodeId,
+      environment: config.environment,
+      ...workspace,
+    }
+    const live = page.made ? undefined : await loadDraftNode(db, key, options)
+    const parent =
+      page.made && page.parent ? await loadDraftNode(db, page.parent, options) : undefined
+    const node = scratchNode(key, page, live, parent)
+    const snapshot = await cache.snapshot()
+    if (node.cultures.length > 0 && !culture)
+      culture = snapshot.defaultCulture ?? node.cultures[0] ?? null
+    const content = markScratchContent(
+      contentForNode(node, url ?? `/${key}`, culture, snapshot.languages).withValueContext(
+        await cache.valueContext(culture),
+      ),
+      node,
+    )
+    const editor = preview ? await editorOf(request) : undefined
+    const member = editor
+      ? await previewMember(request, editor)
+      : (await members.session(request))?.member
+    return renderer.renderModel(content, culture, {
+      ...(await pageRequest(request)),
+      member,
+      search: siteSearchFor(db, cache, member),
+      site: siteServicesFor(member),
+      ...(preview ? { preview: true } : {}),
+      actions: {
+        flash: siteActions.readFlash(readCookie(request, ACTION_FLASH_COOKIE)),
+        place: actionPlaceField(preview),
+      },
+    })
+  }
+
   async function renderPageOnce(
     request: Request,
     pathname: string,
     host: string,
   ): Promise<Response> {
-    const kept = await unchangedPage(request, pathname, host)
+    const scratched = await scratchRender(request, pathname, host)
+    const kept = scratched ? undefined : await unchangedPage(request, pathname, host)
     if (kept) {
       noteOnSpan({ 'crombolo.render.skipped': true })
       return kept
@@ -8185,12 +8276,12 @@ export async function createServer(
     // The render reads the snapshot anyway: built first, so a fresh server's first page has a basis.
     if (publishedValidator) await cache.snapshot()
     const basis = publishedValidator ? validatorBasis(true) : undefined
-    const preview = await renderPreview(request, pathname, host)
+    const preview = scratched ? undefined : await renderPreview(request, pathname, host)
     // An `api` node renders for preview and nothing else. The backoffice opens a
     // site URL to preview a draft, so the renderer has to be here; serving the
     // published site as well would mean a second public copy of it on whatever
     // address the editing box answers.
-    if (!preview && config.role === 'api')
+    if (!preview && !scratched && config.role === 'api')
       return new Response('Not Found', {
         status: 404,
         headers: { 'content-type': 'text/plain; charset=utf-8' },
@@ -8209,10 +8300,11 @@ export async function createServer(
     // visitor sees as the login page, at the same address.
     // Whether the page itself read anything personal, the member included, it
     // says in its result (story 206).
-    let personal = Boolean(preview || submission || cookie || actionCookie)
+    let personal = Boolean(scratched || preview || submission || cookie || actionCookie)
     const rendering = performance.now()
     const requestSpan = activeSpan()
     const result =
+      scratched ??
       preview ??
       (await inSpan('render', {}, async (span) => {
         const rendered = await renderer.render(pathname, host, {
