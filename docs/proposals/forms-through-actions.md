@@ -131,7 +131,7 @@ export default function TradeApplication({ fields, submit }: FormLayoutProps<typ
 ### The action says what happens
 
 ```tsx
-<Form type={tradeApplication} action={apply} />
+<Form type={tradeApplication} />
 ```
 
 ```ts
@@ -160,7 +160,9 @@ export const apply = interceptable(
   rules.
 - **`entry.accept()`** stores the entry and answers with the thank-you. **`entry.refuse(errors)`**
   answers with errors against fields.
-- **A form with no action of its own** gets a default one that only accepts.
+- **A form's action is the one written for its type** (story `742`), wherever the form is drawn. A
+  page may name another, `action={…}`. A type with none gets a default one that only accepts.
+- **What looks like spam never reaches the action,** and is stored with its mark for review.
 - **What the three handlers did is code:** sending an e-mail, posting to an address and making a
   page are calls an action makes, each wrapped so it is intercepted off the live site. Work that
   must be retried is a job (`site().jobs.enqueue`).
@@ -201,7 +203,7 @@ export const callback = storeEntry(callbackRequest)
   opened read-only with the type's own labels and editors; sensitive answers held back from anyone
   without the permission; approve, reject, delete and export, each with its command.
 - **The live site's entries stay on the live side** (stories `542`, `547`).
-- **Off the live site** an accepted entry is a temporary record of the visit, of a new kind,
+- **Off the live site** an accepted entry, its action wrapped or not, is a temporary record of the visit, of a new kind,
   *Entries* (story `734`), listed on the card as "Store an entry in Apply for a trade account".
 - **Approval:** a form's type may ask for it. What runs when an editor approves is a second
   function beside the action, run from the queue with retries:
@@ -310,8 +312,8 @@ Each is asked when its story is planned.
    kept as a derived type.
 6. **A bundle's field and handler types:** property editors with a public side, and functions an
    action calls (proposed).
-7. **Spam:** judged by `<Form>` and `formAction` before the developer's code, a flagged entry
-   stored as today (proposed).
+7. **Spam:** taken 2026-12-22, judged before the developer's code, a flagged entry stored as today
+   (story `742`).
 8. **A page left open across the upgrade:** the old address answers for one release, handing the
    post to the converted form's action (proposed); or it is refused with a message to reload.
 9. **The names:** `formType`, `formAction`, `entry.accept()`, `entry.refuse()`,

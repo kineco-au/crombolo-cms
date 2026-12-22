@@ -28,8 +28,7 @@ Open, each to be asked on its own when this story is planned:
 
 1. **The way in:** the Delivery API takes the post and runs the form's action (proposed); or
    actions take posts from the Delivery API's origins generally.
-2. **Which action:** the one named on the form's type for apps (proposed), since no page chose
-   one; or the default action only.
+2. **Which action:** taken 2026-12-22 with story `742`, the one written for the form's type.
 3. **An app showing a workspace's site** (story `711`): the post says so as its fields did, and is
    run by that workspace.
 4. **The answer's shape:** today's `{ ok, message, entryId }` and `422 { errors }` kept

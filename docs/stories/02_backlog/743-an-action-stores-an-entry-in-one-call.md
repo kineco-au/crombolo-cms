@@ -32,8 +32,8 @@ Open, each to be asked on its own when this story is planned:
 
 1. **The names:** `site().entries.store`, `storeEntry`, and what a refusal is called
    (`stored.refused`).
-2. **Off the live site:** the write goes to the visit's temporary records inside a wrapped
-   action, and is real in an unwrapped one, as `site().members.register` is (proposed).
+2. **Off the live site:** taken 2026-12-22 with story `742`. The entry is always the visit's
+   temporary record, in a wrapped action or not, unless the site's `interceptIn` performs there.
 3. **A posted field matching no property:** ignored silently (proposed); or listed in the
    server's log at debug, to catch a mistyped input name.
 4. **From the command line:** `crombolo entries add <type> field=value …` (proposed), for tests

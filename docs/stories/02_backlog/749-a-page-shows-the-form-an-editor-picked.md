@@ -27,8 +27,7 @@ Open, each to be asked on its own when this story is planned:
 
 1. **Library forms:** an ordinary element type the site declares, with a form picker and its
    words (proposed), existing ones converted by story `751`; or the derived type kept.
-2. **Which action a picked form is sent to:** the one named on the form's type (proposed), as the
-   template cannot know which form was picked.
+2. **Which action:** taken 2026-12-22 with story `742`, the one written for the form's type.
 3. **An entry's Library form:** kept on the entry as the element it was sent from (proposed), so
    the Inbox's filter stays.
 4. **The picker's screen:** as today, listing forms' types. A design board only if it changes.

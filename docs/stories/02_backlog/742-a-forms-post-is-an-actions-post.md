@@ -33,19 +33,31 @@ name, an e-mail address, a sign-in name, a password and a type, and no propertie
 
 ## Decisions
 
-Open, each to be asked on its own when this story is planned:
+Taken 2026-12-22, the first three asked on their own:
 
-1. **Where the action is named:** `action` on `<Form>` (proposed), so a page chooses; or on the
-   form's type, so every page showing it gets the same.
-2. **Spam:** judged by `formAction` before the developer's code, a flagged entry stored as today
-   and the code not run (proposed); or the developer's code is told and decides.
-3. **The default action off the live site:** wrapped, so its entry is a temporary record
-   (proposed, with story `744`); or real, as an unwrapped action's writes are.
-4. **The names:** `formAction`, `entry.accept()`, `entry.refuse()`, `entry.values`.
-5. **The cap and the timing guard** (`maxEntries`, `minimumSubmitSeconds`, story `740`): refused
-   before the action's code, as today (proposed).
-6. **How the server knows which properties `<Form>` named** over an editors' type: in the signed
-   field an action's form already carries (proposed).
+1. **A form's action is the one written for its type:** `formAction(enquiry, …)` is the action of
+   every form of `enquiry`, drawn on a page, picked by an editor (story `749`) or drawn by an app
+   (story `748`). A page may name another, `<Form type={enquiry} action={sendToSales} />`. Two for
+   one type, with a form of it that names neither, is reported by `crombolo components check`, and
+   that form is refused at its render, naming both.
+2. **What looks like spam never reaches the action.** Crombolo judges it first, by the hidden field
+   and `minimumSubmitSeconds`; a flagged submission is stored with its mark for review, whether or
+   not the action stores entries, and the sender is told that it worked, as today. A password is
+   never kept with it.
+3. **An entry sent off the live site is always temporary,** the action wrapped or not: it is a
+   record of the tester's visit, listed on the card, and never among the live site's. Storing it is
+   Crombolo's own operation, under the site's `interceptIn`, which a site may use to have real
+   entries from a workspace. The rest of an unwrapped action is real, as any action's is.
+
+Settled from the code, told to the maintainer:
+
+4. **The names:** `formAction`, `entry.values`, `entry.accept()`, `entry.refuse()`.
+   `entry.accept({ redirectTo })` sends the visitor on; the thank-you is the template's.
+5. **`maxEntries`** refuses before the action's code, as today.
+6. **The properties `<Form>` named** over an editors' type are in the signed field an action's form
+   already carries.
+7. **An upload** is kept only once the entry is accepted. Today it is placed before the answers are
+   checked and left behind by a form that is refused (`form-submit.ts`).
 
 ## Acceptance criteria
 
@@ -62,7 +74,13 @@ Open, each to be asked on its own when this story is planned:
       sign-up form registers a member in one call.
 - [ ] `entry.accept()` stores the entry and answers with the thank-you or a redirect;
       `entry.refuse()` answers with the errors given.
-- [ ] A form with no action is accepted by the default one.
+- [ ] A form with no action written for its type is accepted by the default one. One with a single
+      action uses it with nothing said on the page, a page may name another, and two are reported
+      and refused as decided.
+- [ ] A submission flagged as spam is stored with its mark, the action is not run, and the answer is
+      the one an accepted entry gets; a test with an action that stores nothing.
+- [ ] Off the live site an accepted entry is a temporary record from a wrapped action, an unwrapped
+      one and the default one, and with an `interceptIn` that performs in a workspace it is real.
 - [ ] A form posted from a workspace's site is checked against the workspace's type and run by the
       workspace's action; a test of a field added in the workspace.
 - [ ] An upload is kept only when the entry is accepted.
