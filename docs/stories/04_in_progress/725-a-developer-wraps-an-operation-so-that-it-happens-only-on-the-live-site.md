@@ -92,6 +92,16 @@ what was intercepted", on the board "Story 645: server actions in the back offic
   outside (`outsideInterception`), so a route inside it has its own. A workspace's process runs
   its action under the place the post carried (`workspace-render-child.ts`) and hands back what it
   intercepted; the node logs and lists it as the post's (`recordIntercepted` in `inProcess`).
+- **Page renders** (`renderAt` in `server.ts`): every page, Main's preview and a workspace's site
+  and preview included, and each deferred part, renders inside `interceptIn` at
+  `requestPlace`, `from` `the page <path>` or `the deferred part <module>`. A workspace's own
+  templates render in its process: `inProcess` (`workspace-processes.ts`) sends the place with
+  `ChildRender` (`place`), the child renders inside `interceptionScope` and answers
+  `intercepted` beside the page, and the node records it as the page's. A page whose render
+  intercepted anything is answered `private, no-store` before it reaches `cacheable` or the
+  remembered ETags; `answerIntercepted` puts the card in it, or the cookie on a redirect. A card
+  already in the page, from a post's cookie, takes the page's operations too (`cardIn`). The live
+  site's renders are unchanged: nothing is intercepted there, so nothing is added.
 - **Decision 2, jobs.** Migration 154 `AddJobPlaces` (release 0.108.0) adds `job.preview` and
   `job.workspace`. `createJobRunner` reads the place where a job is queued (a request's, or the
   running job's for one it queues), stores it off the live site only, and runs every job inside
@@ -115,10 +125,8 @@ what was intercepted", on the board "Story 645: server actions in the back offic
   island's call is answered with `intercepted` beside its result and `callAction` shows the card
   (`showIntercepted`).
 - **Deviations.** `interceptable` always answers a promise, even for a `run` that is not async,
-  so one code path holds for both. A page's template is not covered: it performs, as decision 1
-  names an action, a route, middleware and a content event (a template's operations would need
-  the workspace's process to carry the place to its renders). An island's call that answers with
-  a redirect navigates before its card can show.
+  so one code path holds for both. An island's call that answers with a redirect navigates
+  before its card can show.
 - **New words.** "Intercepted, not performed", "Close".
 - **Tests** (SQLite: the full suite 8035 pass, 30 skip, 0 fail; the integration suite 157 pass,
   2 skip; the browser test alone. Postgres not run here). `tests/interceptable.test.ts`: each row of the table, outside any request, through
@@ -130,5 +138,9 @@ what was intercepted", on the board "Story 645: server actions in the back offic
   a post from Main's preview set off; jobs queued from a workspace and its preview, on the live
   site and by nothing. `tests/interceptable-jobs.test.ts`: the runner's places, a job a job
   queues, a schedule, a run inside a request. `tests/job-places-migration.test.ts`: migration
-  154. Every rewind undoes 154 (`JOB_PLACES_REWIND`, `undoJobPlaces`). Browser:
-  `tests/browser/interceptable.browser.ts`, the card after a post on a workspace's site.
+  154. `tests/interceptable-pages.test.ts` (a real process): a template wrapping an operation on
+  the live site (performed, the page shared as before), in Main's preview, on a workspace's site
+  rendered by Main's template and in its own process, and in its preview (intercepted, the card
+  in the page, `private, no-store`, no ETag, logged as the page). Every rewind undoes 154
+  (`JOB_PLACES_REWIND`, `undoJobPlaces`). Browser: `tests/browser/interceptable.browser.ts`, the
+  card after a post on a workspace's site, and on a page whose template wraps an operation.

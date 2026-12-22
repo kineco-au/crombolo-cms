@@ -2421,7 +2421,7 @@ export function sendMail(to: string, subject: string, html: string) {
 }
 ```
 
-| Posted from | `preview` | `workspace` | A wrapped operation |
+| Posted from, or rendered on | `preview` | `workspace` | A wrapped operation |
 |---|---|---|---|
 | The live site | `false` | none | performed |
 | Main's preview of a draft | `true` | none | intercepted |
@@ -2437,12 +2437,19 @@ export function sendMail(to: string, subject: string, html: string) {
 - **Where it is** comes from the request being answered, or the job being run, as `site()`'s
   services do, never from an argument: one in a helper makes every action that calls the helper
   safe, with no change to them.
-- **Wherever there is a request:** an action, a route handler, middleware, and a content event a
-  request set off. An action's place is its form's signed field (`__place`, story 724); a route's
-  and middleware's are where the request was made: a workspace's site or its preview, or Main's
-  preview, an editor previewing a draft, as middleware's `preview` says. A route a bundle
-  declares, a staff screen's route, a page's template and anything with no request and no job
-  perform.
+- **Wherever there is a request:** an action, a route handler, middleware, a page's template,
+  and a content event a request set off. An action's place is its form's signed field
+  (`__place`, story 724); a route's, middleware's and a page's are where the request was made: a
+  workspace's site or its preview, or Main's preview, an editor previewing a draft, as
+  middleware's `preview` says. A route a bundle declares, a staff screen's route and anything
+  with no request and no job perform.
+- **A page's render** is at its request's place: a template, a component it draws, an island's
+  server render and a deferred part fetched for the page. A workspace's own templates render in
+  its process, which is told the place and answers what it intercepted beside the page. A page
+  whose render intercepted anything has the card in it, as a post's page does, and is never
+  kept or shared: it is answered `private, no-store`, with no ETag. One that answers with a
+  redirect carries the cookie. On the live site a render is as it was. A page that a post
+  returned to, and that intercepted something itself, shows one card listing both.
 - **A job takes the place of the post that queued it:** it is queued with that post's `preview`
   and `workspace` (`job.preview`, `job.workspace`, migration 154), as is a job another job queues,
   and what it wraps is intercepted as it would have been in the post. A content event's handler
@@ -2458,7 +2465,8 @@ export function sendMail(to: string, subject: string, html: string) {
   a page has the card in it.
 - **One info line for each,** in the `crombolo.intercepted` log: `Intercepted "Send an email"
   in the workspace "Spring sale", from the action notes.send`, naming the workspace or the
-  preview, the action, route, middleware, job or event handler, and what it `does`. Never what
+  preview, the action, route, middleware, page (`the page /home`), deferred part, job or event
+  handler, and what it `does`. Never what
   it `shows`, which may be someone's address. One a workspace's own process intercepts is
   logged by the node that took the post.
 - **In Main's preview,** an action that wraps an operation no longer performs it: an editor who

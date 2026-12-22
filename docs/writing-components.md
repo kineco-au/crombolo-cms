@@ -625,8 +625,8 @@ unless it is wrapped.
 
 An operation wrapped in `interceptable` from `@crombolo/crombolo/server` is performed on the
 live site and intercepted everywhere else: on a workspace's site, in its preview and in Main's
-preview (story 725). Wrap it once, where it is made, and every action, route, job and event
-handler that calls it is safe:
+preview (story 725). Wrap it once, where it is made, and every action, route, template, job
+and event handler that calls it is safe:
 
 ```ts
 // components/lib/mail.ts
