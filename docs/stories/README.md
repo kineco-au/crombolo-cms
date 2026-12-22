@@ -311,7 +311,6 @@ it.
 | `715` | A page opened as it was at a version in its history | should | M | ready | 368, 592, 714 |
 | `735` | Server actions in workspaces are tested end to end | must | M | in progress | 722, 723, 724, 725, 726, 727, 728, 733, 734 |
 | `736` | Server actions and interception are documented and walked through | must | M | in progress | 722–735 |
-| `737` | The walkthroughs come in a command-line and a back-office way | must | L | in progress | 736 |
 
 ### Epic T — Types and templates
 
