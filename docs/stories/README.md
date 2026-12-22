@@ -294,7 +294,7 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | ready | 368, 592, 714 |
-| `720` | Media, Library items and kinds say on their buttons that they save to a workspace | should | M | ready | 716 |
+| `720` | Media, Library items and kinds say on their buttons that they save to a workspace | should | M | in progress | 716 |
 | `721` | A preview from a workspace shows the workspace's draft | should | M | ready | — |
 
 ### Epic T — Types and templates
