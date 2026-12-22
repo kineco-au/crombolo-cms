@@ -130,6 +130,8 @@ export {
   searchTerms,
   searchWords,
   storingFormFields,
+  type TemporaryOrder,
+  type TemporaryOrderLine,
   TRANSLATION_TIMEOUT_MS,
   type TranslatedText,
   type TranslationCall,

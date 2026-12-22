@@ -1224,6 +1224,8 @@ export function createWorkspacesApi(
      * story 733 ends a session started there as one of them, and what else the visits kept.
      */
     onScratchCleared?: (workspace: string, visits: readonly string[]) => Promise<void> | void
+    /** Story 738: whether the site has a shop, whose checkouts make temporary orders. */
+    shop?: boolean
     /** The files a discarded workspace's values named, for those nothing else does to go (story 390). */
     onDiscardedFiles?: (urls: string[]) => void
     /** A member's way into the workspace's site (story 379): a link with a single-use token. */
@@ -3060,8 +3062,9 @@ export function createWorkspacesApi(
         const kind = new URL(request.url).searchParams.get('kind')
         const all = (await scratchRecordsOf(db, found.key, principal.id)).map(listedRecord)
         // Story 733: a developer's own kinds are those the list holds.
-        if (kind !== null && !kindsOf(all).includes(kind))
-          return refused(`A kind is one of ${kindsOf(all).join(', ')}.`, 400)
+        const known = kindsOf(all, options.shop === true)
+        if (kind !== null && !known.includes(kind))
+          return refused(`A kind is one of ${known.join(', ')}.`, 400)
         return json({
           total: all.length,
           kinds: kindCounts(all),

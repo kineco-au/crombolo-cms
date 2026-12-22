@@ -7,10 +7,18 @@ import type { Db } from './database.ts'
 import { DbDate } from './dialect.ts'
 
 /**
- * What a row is: a page or a member; a developer's own record, `own` (story 733); and what
- * goes with a visit but is nobody's record, so is never listed.
+ * What a row is: a page or a member; an order a checkout made (story 738); a developer's own
+ * record, `own` (story 733); and what goes with a visit but is nobody's record, so is never listed.
  */
-export type ScratchKind = 'page' | 'member' | 'own' | 'file' | 'email' | 'token' | 'session'
+export type ScratchKind =
+  | 'page'
+  | 'member'
+  | 'order'
+  | 'own'
+  | 'file'
+  | 'email'
+  | 'token'
+  | 'session'
 
 /** Kept with a visit and gone with it, and not one of its records: never listed or counted. */
 export const UNLISTED_SCRATCH: readonly ScratchKind[] = ['file', 'email', 'token', 'session']

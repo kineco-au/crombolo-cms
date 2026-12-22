@@ -5,6 +5,7 @@
  */
 import type { DeliveryCartPort } from '@crombolo/api-delivery'
 import {
+  type Cart,
   type CartLineInput,
   type CartLineUpdate,
   COMMERCE_CART_TYPE_ALIAS,
@@ -68,13 +69,32 @@ const NO_SHOP: SiteCommerce = {
 export const cartCookieName = (secure: boolean) =>
   secure ? '__Host-crombolo-cart' : 'crombolo-cart'
 
+/**
+ * Story 738: where a cart checks out for the request being answered: Crombolo's own address off
+ * the live site, undefined on it, where the shop's stands.
+ */
+export type CheckoutAddress = (cartId: string, culture: string) => Promise<string | undefined>
+
+/** A cart as it is given out, its checkout the shop's on the live site alone. */
+const givenCart = async <T extends Cart | null>(
+  cart: T,
+  culture: string,
+  checkout: CheckoutAddress | undefined,
+): Promise<T> => {
+  const own = cart && (await checkout?.(cart.id, culture))
+  return own ? { ...cart, checkoutUrl: own } : cart
+}
+
 /** The connector's cart calls, never cached, made for the visitor asking (story 572). */
 export function siteCarts(
   connector: CommerceConnector,
   secure: boolean,
   markets: Readonly<Record<string, string>> = {},
   customers: Pick<ShopCustomerSessions, 'current' | 'identify'> | null = null,
+  checkout?: CheckoutAddress,
 ): SiteCarts {
+  const given = async <T extends Cart | null>(cart: Promise<T>) =>
+    givenCart(await cart, currentCulture() ?? '', checkout)
   const call = () => {
     const address = requestValues()?.address
     return {
@@ -92,15 +112,28 @@ export function siteCarts(
       const made = await connector.createCart(lines, call())
       const token = await customers?.current().catch(() => undefined)
       if (token) await customers?.identify(made.id, token).catch(() => {})
-      return made
+      return given(Promise.resolve(made))
     },
-    get: (id) => connector.cart(id, call()),
-    add: (id, lines) => connector.addLines(id, lines, call()),
-    update: (id, lines) => connector.updateLines(id, lines, call()),
-    remove: (id, lineIds) => connector.removeLines(id, lineIds, call()),
-    discount: (id, codes) => connector.applyDiscountCodes(id, codes, call()),
+    get: (id) => given(connector.cart(id, call())),
+    add: (id, lines) => given(connector.addLines(id, lines, call())),
+    update: (id, lines) => given(connector.updateLines(id, lines, call())),
+    remove: (id, lineIds) => given(connector.removeLines(id, lineIds, call())),
+    discount: (id, codes) => given(connector.applyDiscountCodes(id, codes, call())),
   }
 }
+
+/** Story 738: a cart as its page read it, in the culture its checkout address says. */
+export const cartToCheckOut = (
+  connector: CommerceConnector,
+  markets: Readonly<Record<string, string>>,
+  id: string,
+  culture: string,
+  buyerIp: string | undefined,
+): Promise<Cart | null> =>
+  connector.cart(id, {
+    context: { ...marketContext(markets, culture), ...(buyerIp ? { buyerIp } : {}) },
+    signal: new AbortController().signal,
+  })
 
 const forSale = (product: Product) => product.status === 'active'
 
@@ -125,7 +158,10 @@ export function deliveryCommerce(
   cache: CommerceCache,
   markets: Readonly<Record<string, string>>,
   connector?: CommerceConnector,
+  checkout?: CheckoutAddress,
 ) {
+  const given = async <T extends Cart | null>(cart: Promise<T>, culture: string | null) =>
+    givenCart(await cart, culture ?? '', checkout)
   const shop = (culture: string | null) =>
     siteCommerce(cache, null, undefined, markets, async () => marketContext(markets, culture ?? ''))
   const call = (culture: string | null) => {
@@ -143,21 +179,26 @@ export function deliveryCommerce(
     ...(connector
       ? {
           cart: {
-            read: (id: string, culture: string | null) => connector.cart(id, call(culture)),
+            read: (id: string, culture: string | null) =>
+              given(connector.cart(id, call(culture)), culture),
             // A cart the shop has forgotten is dropped, and another started.
             add: async (
               id: string | undefined,
               lines: readonly CartLineInput[],
               culture: string | null,
-            ) =>
-              (id ? await connector.addLines(id, [...lines], call(culture)) : null) ??
-              connector.createCart([...lines], call(culture)),
+            ) => {
+              const added = id ? await connector.addLines(id, [...lines], call(culture)) : null
+              return given(
+                added ? Promise.resolve(added) : connector.createCart([...lines], call(culture)),
+                culture,
+              )
+            },
             update: (id: string, lines: readonly CartLineUpdate[], culture: string | null) =>
-              connector.updateLines(id, [...lines], call(culture)),
+              given(connector.updateLines(id, [...lines], call(culture)), culture),
             remove: (id: string, lineIds: readonly string[], culture: string | null) =>
-              connector.removeLines(id, [...lineIds], call(culture)),
+              given(connector.removeLines(id, [...lineIds], call(culture)), culture),
             discount: (id: string, codes: readonly string[], culture: string | null) =>
-              connector.applyDiscountCodes(id, [...codes], call(culture)),
+              given(connector.applyDiscountCodes(id, [...codes], call(culture)), culture),
           } satisfies DeliveryCartPort,
         }
       : {}),

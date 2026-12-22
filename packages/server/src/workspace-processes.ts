@@ -514,6 +514,7 @@ function plainOf(request: RenderRequest): PlainRequest {
     'submission',
     'part',
     'product',
+    'order',
     'outcome',
   ] as const)
     if (request[key] !== undefined) (plain as Record<string, unknown>)[key] = request[key]

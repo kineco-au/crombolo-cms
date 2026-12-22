@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
+import { TEMPORARY_ORDER_TEMPLATE_ALIAS } from '@crombolo/core'
 import {
   blockScaffold,
   CONTENT_TYPES_DIR,
@@ -18,6 +19,7 @@ import {
   emailScaffold,
   isSafeAlias,
   templatesIn,
+  temporaryOrderScaffold,
 } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -35,6 +37,7 @@ export default class ComponentsNew extends BaseCommand {
     '<%= config.bin %> components new forms/contactUs',
     '<%= config.bin %> components new --folder shared/my-records',
     '<%= config.bin %> components new actions/newsletter',
+    '<%= config.bin %> components new commerceCart/temporaryOrder',
   ]
   static override args = {
     alias: Args.string({ description: "the component's alias" }),
@@ -69,12 +72,19 @@ export default class ComponentsNew extends BaseCommand {
     const config = await siteConfig()
     if (flags.block !== undefined) return this.#block(flags.block, args.alias, config, flags)
     if (!args.alias) this.fail('usage', 'Name the component, or pass --block <element alias>.')
-    const alias = args.alias
+    // Story 738: the temporary order's template, a shop's alone, goes beside the Cart's.
+    const order =
+      Boolean(config.commerce) && `/${args.alias}`.endsWith(`/${TEMPORARY_ORDER_TEMPLATE_ALIAS}`)
+    const alias =
+      order && args.alias === TEMPORARY_ORDER_TEMPLATE_ALIAS
+        ? `${CONTENT_TYPES_DIR}/${args.alias}`
+        : args.alias
     if (!isSafeAlias(args.alias))
       this.fail('usage', `"${args.alias}" is not a path inside ${here(config.componentsDir)}.`)
     if (alias.startsWith(`${ACTIONS_DIR}/`)) return this.#action(alias, config, flags)
-    const existing = componentFileFor(config.componentsDir, args.alias)
+    const existing = componentFileFor(config.componentsDir, alias)
     if (existsSync(existing)) this.fail('conflict', `${here(existing)} already exists.`)
+    if (order && alias.startsWith(`${CONTENT_TYPES_DIR}/`)) return this.#order(alias, config, flags)
     if (alias.startsWith('forms/')) return this.#form(alias, config, flags)
     // A page type's own name makes its template, in its place (story 498); so does
     // its path. It gets the page scaffold, which takes PageProps; a file in emails/,
@@ -120,6 +130,30 @@ export default class ComponentsNew extends BaseCommand {
       created: here(file),
       template: Boolean(type),
       email,
+      block: false,
+      form: false,
+      action: false,
+    }
+  }
+
+  /** The template of the order a checkout off the live site makes (story 738). */
+  async #order(
+    alias: string,
+    config: Awaited<ReturnType<typeof siteConfig>>,
+    flags: KindFlags & { folder?: boolean },
+  ) {
+    if (flags.folder)
+      this.fail('usage', "The temporary order's template is one file of its name, not a folder.")
+    const present = templatesIn(config.componentsDir, 'type').get(TEMPORARY_ORDER_TEMPLATE_ALIAS)
+    if (present)
+      this.fail('conflict', `${here(join(config.componentsDir, `${present}.tsx`))} already exists.`)
+    const file = componentFileFor(config.componentsDir, alias)
+    await writeFileWhere(this, config, file, temporaryOrderScaffold(), flags)
+    this.say(`  created  ${here(file)}`)
+    return {
+      created: here(file),
+      template: true,
+      email: false,
       block: false,
       form: false,
       action: false,

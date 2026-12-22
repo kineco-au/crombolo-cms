@@ -4,19 +4,23 @@
  * docs/workspaces.md, "Temporary records".
  */
 import type { ScratchKind, ScratchRecord } from '@crombolo/data'
+import { type HeldOrder, orderWords } from './scratch-orders.ts'
 import type { OwnRecord } from './scratch-own.ts'
 import type { ScratchPage } from './site-content.ts'
 import type { ScratchMember } from './site-members.ts'
 
-/** Crombolo's own kinds, in the order their toggles are shown; a developer's follow (story 733). */
-export const SCRATCH_KINDS: readonly ScratchKind[] = ['member', 'page']
+/**
+ * Crombolo's own kinds, in the order their toggles are shown; a developer's follow (story 733).
+ * An order is one only where the site has a shop, or the list holds one (story 738).
+ */
+export const SCRATCH_KINDS: readonly ScratchKind[] = ['member', 'order', 'page']
 
 export interface ListedRecord {
-  /** `member`, `page`, or the kind a developer's own record was kept under. */
+  /** `member`, `order`, `page`, or the kind a developer's own record was kept under. */
   kind: string
   key: string
   name: string
-  /** What tells it apart: a member's e-mail address; none for a page. */
+  /** What tells it apart: a member's e-mail address; none for an order or a page. */
   detail: string | null
   /** Made by the visit, changed, or deleted, from the live site's. */
   state: 'made' | 'changed' | 'deleted'
@@ -54,14 +58,23 @@ export function listedRecord(record: ScratchRecord): ListedRecord {
       state: stateOf(member),
     }
   }
+  if (record.kind === 'order')
+    return { ...base, name: orderWords(record.data as HeldOrder), detail: null, state: 'made' }
   const page = record.data as ScratchPage
   return { ...base, name: pageName(page), detail: null, state: stateOf(page) }
 }
 
-/** Every kind a list may be asked for: Crombolo's own, then the developer's it holds. Pure. */
-export function kindsOf(records: readonly { kind: string }[]): string[] {
-  const own = new Set(records.map((r) => r.kind).filter((kind) => !isCrombolos(kind)))
-  return [...SCRATCH_KINDS, ...[...own].sort((a, b) => a.localeCompare(b))]
+/**
+ * Every kind a list may be asked for: Crombolo's own, orders where there is a shop, then the
+ * developer's it holds. Pure.
+ */
+export function kindsOf(records: readonly { kind: string }[], shop = false): string[] {
+  const held = new Set(records.map((r) => r.kind))
+  const own = [...held].filter((kind) => !isCrombolos(kind))
+  return [
+    ...SCRATCH_KINDS.filter((kind) => kind !== 'order' || shop || held.has(kind)),
+    ...own.sort((a, b) => a.localeCompare(b)),
+  ]
 }
 
 const isCrombolos = (kind: string) => (SCRATCH_KINDS as readonly string[]).includes(kind)

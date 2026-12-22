@@ -16,6 +16,8 @@ import {
   PRODUCT_CATALOGUE_TYPE_ALIAS,
   PRODUCT_TEMPLATE_ALIAS,
   type ProductReference,
+  TEMPORARY_ORDER_TEMPLATE_ALIAS,
+  type TemporaryOrder,
 } from '@crombolo/core'
 import { withHeadScript, withPageStylesheet } from './assets.ts'
 import { componentStackOf, trackComponent } from './component-stack.ts'
@@ -168,6 +170,8 @@ export interface RenderRequest {
   productAt?: (handle: string) => Promise<ProductReference | undefined>
   /** The product a catalogue's product template draws, as `resolvePage` found it. */
   product?: ProductReference
+  /** Story 738: the temporary order its template draws, on the Cart page or the home page. */
+  order?: TemporaryOrder
   access?: (content: PublishedContent) => Promise<AccessDecision>
   /**
    * A form submission the server has just handled, for this request's page.
@@ -486,7 +490,11 @@ export class Renderer {
     request: RenderRequest = {},
   ): Promise<RenderResult> {
     const template = await this.#templateFor(
-      request.product ? PRODUCT_TEMPLATE_ALIAS : content.contentType.alias,
+      request.order
+        ? TEMPORARY_ORDER_TEMPLATE_ALIAS
+        : request.product
+          ? PRODUCT_TEMPLATE_ALIAS
+          : content.contentType.alias,
     )
     if (!template) return { status: 'noTemplate', content }
     return this.#renderPage(content, template, culture, request)
@@ -647,6 +655,7 @@ export class Renderer {
         ? Promise.resolve({})
         : personalPromise(queryOf(request.url ?? `${origin}/`)),
       outcome: request.outcome,
+      ...(request.order ? { order: request.order } : {}),
       urls: {
         absolute: (target) => absoluteUrl(target.url, origin),
         alternates: (target) => urlsIn(snapshot, target.key),

@@ -219,6 +219,15 @@ export function shopPlacementAllowed(type: string, parentType?: string): boolean
 /** The template a catalogue renders each product with, beside its own. */
 export const PRODUCT_TEMPLATE_ALIAS = `${PRODUCT_CATALOGUE_TYPE_ALIAS}/product`
 
+/** The template of the order a checkout off the live site makes (story 738), beside the Cart's. */
+export const TEMPORARY_ORDER_TEMPLATE_ALIAS = `${COMMERCE_CART_TYPE_ALIAS}/temporaryOrder`
+
+/** The shop's templates that draw no type of their own, each named by its folder too. */
+export const SHOP_TEMPLATE_ALIASES: readonly string[] = [
+  PRODUCT_TEMPLATE_ALIAS,
+  TEMPORARY_ORDER_TEMPLATE_ALIAS,
+]
+
 export function isSystemContentType(kind: 'document' | 'media' | 'member', key: string): boolean {
   if (kind === 'media') return isSystemMediaType(key)
   if (kind === 'member') return isSystemMemberType(key)

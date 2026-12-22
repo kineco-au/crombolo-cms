@@ -12,6 +12,7 @@ import {
   type FormSubmissionState,
   isFileTreeAlias,
   type Product,
+  type TemporaryOrder,
 } from '@crombolo/core'
 import type { PropertiesFor } from './definitions.ts'
 import type { RawHtml } from './html.ts'
@@ -368,6 +369,11 @@ export interface PagePropsOf<Properties = any> {
    * the catalogue. Undefined on any other page.
    */
   product?: Product
+  /**
+   * The order a checkout off the live site made, or refused, for the order's template (story
+   * 738); the model is the Cart page, or the home page. Undefined on any other page.
+   */
+  order?: TemporaryOrder
   urls: {
     /** A page's address with scheme and host; undefined for one with no address here. */
     absolute(content: PublishedContent): string | undefined

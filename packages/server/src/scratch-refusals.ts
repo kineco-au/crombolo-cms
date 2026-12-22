@@ -24,8 +24,8 @@ export function keysIn(value: unknown): Set<string> {
 }
 
 /**
- * The name of the record in a value that only this visit's store has: a page or member it
- * made, or a developer's own whose key is a UUID, since any other key could be ordinary text.
+ * The name of the record in a value that only this visit's store has: a page, member or order
+ * it made, or a developer's own whose key is a UUID, since any other key could be ordinary text.
  */
 export async function temporaryIn(
   db: Db,
@@ -38,7 +38,7 @@ export async function temporaryIn(
   for (const record of await scratchRecords(db, place)) {
     if (record.kind !== 'own' && !(record.data as { made?: boolean }).made) continue
     const listed = listedRecord(record)
-    if (keys.has(plain(listed.key))) return listed.name
+    if (keys.has(plain(listed.key))) return record.kind === 'order' ? 'The order' : listed.name
   }
   return undefined
 }

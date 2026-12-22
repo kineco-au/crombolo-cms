@@ -17,6 +17,7 @@ import {
   fillPreviewUrl,
   hasValidApiKey,
   isPreflight,
+  isPreview,
   memberAuthorizationEnabled,
   preflightResponse,
   previewProblems,
@@ -73,6 +74,7 @@ import {
   ADMIN_GROUP_ALIAS,
   type AreaName,
   CACHE_KEEP_FOR_ALIAS,
+  type Cart,
   CHOICE_SOURCE_KINDS,
   type ChoiceSourceKind,
   COMMERCE_CART_TYPE_ALIAS,
@@ -94,6 +96,7 @@ import {
   normaliseUuid,
   ObjectTypes,
   PREVIEW_HUB_PATH,
+  PRODUCT_CATALOGUE_TYPE_ALIAS,
   RemotePermissions,
   type SchemaForm,
   SERVER_EVENT_HUB_PATH,
@@ -118,6 +121,7 @@ import {
   inRequest,
   isWorkspaceMember,
   JobRepository,
+  keepScratchRecord,
   latestContentVersionId,
   listLibraryForms,
   MAIN_WORKSPACE_KEY,
@@ -134,6 +138,7 @@ import {
   SharedLinkRepository,
   SITE_OWNER,
   SingleUseTokens,
+  scratchRecord,
   scratchRecords,
   searchProvidersOf,
   siteSearch,
@@ -160,6 +165,7 @@ import {
   chosenLifetime,
   contentForNode,
   contentHash,
+  currentInterceptPlace,
   DEFERRED_LOADER,
   DEFERRED_LOADER_PATH,
   DEFERRED_PATH,
@@ -193,6 +199,7 @@ import {
   recordIntercepted,
   rememberedHeaders,
   resolveCacheSettings,
+  SHOP_NOT_ANSWERING,
   type SiteServices,
   type SnapshotStatus,
   setAssetResolver,
@@ -264,7 +271,7 @@ const SITEMAP_PATH = /^\/sitemap(-pages|-products-\d+)?\.xml$/
 
 import { setsAllowed } from '@crombolo/mcp'
 import { refuseActionsBefore } from './actions-before.ts'
-import { deliveryCommerce } from './commerce-site.ts'
+import { cartToCheckOut, deliveryCommerce } from './commerce-site.ts'
 import { COMMERCE_WEBHOOK_PATH, handleCommerceWebhook } from './commerce-webhooks.ts'
 import { checkComponents, checkTypes, listEmailTemplates, siteLayouts } from './components.ts'
 import {
@@ -465,7 +472,10 @@ import {
   ACTIONS_PATH,
   type InterceptedOperation,
   type InterceptPlace,
+  isLivePlace,
   isScratchPath,
+  SCRATCH_CHECKOUT_PATH,
+  SCRATCH_ORDERS_PATH,
   type SiteRoute,
 } from '@crombolo/common'
 import {
@@ -546,6 +556,16 @@ import { createRoutes, type DeclaredRoute, SITE_ROUTE_OWNER, siteRouteProblems }
 import { componentAliasesIn, importSchema, type SchemaBoot, watchSchema } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { carriesVisit } from './scratch.ts'
+import {
+  checkoutAddress,
+  type HeldOrder,
+  isFollowed,
+  ORDER_WORDS,
+  orderKey,
+  orderOf,
+  orderWords,
+  temporaryOrderPage,
+} from './scratch-orders.ts'
 import { scratchPorts } from './scratch-own.ts'
 import { madeUrl, markScratchContent, sameAddress, scratchNode } from './scratch-pages.ts'
 import { serveScratch } from './scratch-served.ts'
@@ -2147,6 +2167,7 @@ export async function createServer(
                   core.commerceCache,
                   config.commerceMarkets,
                   core.commerce ?? undefined,
+                  checkoutOffLive,
                 ),
               }
             : {}),
@@ -2951,6 +2972,7 @@ export async function createServer(
       return (await site.cache.byRoute(new URL(path, 'http://site').pathname))?.key
     },
     // Story 733: signed in as one of them, or holding a link or an e-mail of theirs, no longer.
+    shop: core.commerce !== null,
     onScratchCleared: (workspace, visits) => dropUnlistedScratch(db, workspace, visits),
     onClosed: (key) => {
       workspaceProcesses?.stop(key)
@@ -3387,7 +3409,9 @@ export async function createServer(
         const refusal = await sharedRefusal(request, { api: true })
         if (refusal) return refusal
       }
-      const response = await inSpan('delivery api', {}, () => deliveryApi.handle(request))
+      const response = await inSpan('delivery api', {}, () =>
+        siteRequestAsked.run(request, () => deliveryApi.handle(request)),
+      )
       if (response) return response
     }
 
@@ -3544,6 +3568,10 @@ export async function createServer(
       const response = await memberRoute(request, pathname)
       if (response) return response
     }
+
+    // Story 738: a cart's checkout off the live site, and the temporary orders it makes.
+    if (pathname === SCRATCH_CHECKOUT_PATH || pathname.startsWith(`${SCRATCH_ORDERS_PATH}/`))
+      return scratchOrders(request, url)
 
     // Story 733: an intercepted e-mail or an upload, to the visit whose store keeps it.
     if (isScratchPath(pathname))
@@ -4615,6 +4643,26 @@ export async function createServer(
       Boolean(readCookie(request, PREVIEW_COOKIE) && (await editorOf(request)))
     return { preview, workspace, ...(key ? { workspaceKey: key } : {}) }
   }
+
+  /**
+   * Story 738: where a cart checks out off the live site, which is where the code reading it
+   * is, else where the request was made; undefined on the live site.
+   */
+  async function checkoutOffLive(cartId: string, culture: string): Promise<string | undefined> {
+    const request = siteRequestAsked.getStore()
+    const here = currentInterceptPlace()
+    // Asked through the Delivery API, an app reading drafts is a preview too.
+    const live = here
+      ? isLivePlace(here)
+      : !request || (!isPreview(request) && isLivePlace(await requestPlace(request)))
+    if (live) return undefined
+    return checkoutAddress(
+      request ? originOf(request, config) : config.applicationUrl,
+      cartId,
+      culture,
+    )
+  }
+  core.setCheckout(checkoutOffLive)
 
   /** Story 725: the cookie carrying what a request intercepted to the page it redirects to. */
   const carryIntercepted = (operations: readonly InterceptedOperation[]) =>
@@ -8375,6 +8423,135 @@ export async function createServer(
         place: actionPlaceField(preview),
       },
     })
+  }
+
+  /**
+   * Story 738: the checkout of a cart off the live site, which makes a temporary order in the
+   * visit's store and goes to it, and the orders, each answered to its visit alone.
+   */
+  async function scratchOrders(request: Request, url: URL): Promise<Response> {
+    const refused = (status: number, headers: Record<string, string> = {}) =>
+      new Response(status === 404 ? 'Not Found' : null, {
+        status,
+        headers: { 'cache-control': PRIVATE_NO_STORE, ...headers },
+      })
+    if (!core.commerce || isLivePlace(await requestPlace(request))) return refused(404)
+    if (request.method !== 'GET') return refused(405, { allow: 'GET' })
+    if (url.pathname !== SCRATCH_CHECKOUT_PATH) {
+      const key = url.pathname.slice(SCRATCH_ORDERS_PATH.length + 1)
+      const visit = scratch.visiting()
+      const held = visit && (await scratchRecord<HeldOrder>(db, visit, 'order', key))?.data
+      if (!held) return refused(404)
+      return renderAt(request, 'a temporary order', () => drawOrder(request, url, held))
+    }
+    // A browser reading ahead makes no order: it asks again once the link is followed.
+    if (!isFollowed(request.headers)) return refused(503)
+    return renderAt(request, 'the checkout', () => checkOut(request, url))
+  }
+
+  async function checkOut(request: Request, url: URL): Promise<Response> {
+    const id = url.searchParams.get('cart') ?? ''
+    const named = url.searchParams.get('culture')?.toLowerCase()
+    const culture =
+      (await cache.snapshot()).languages.find((l) => l.isoCode.toLowerCase() === named)?.isoCode ??
+      null
+    const goTo = (location: string, headers: Record<string, string> = {}) =>
+      new Response(null, {
+        status: 303,
+        headers: { location, 'cache-control': PRIVATE_NO_STORE, ...headers },
+      })
+    const address = callerAddress(peers.get(request), request.headers.get('x-forwarded-for'))
+    let cart: Cart | null
+    try {
+      cart =
+        id && core.commerce
+          ? await cartToCheckOut(core.commerce, config.commerceMarkets, id, culture ?? '', address)
+          : null
+    } catch {
+      return statusResponse(
+        request,
+        url.pathname,
+        url.host,
+        undefined,
+        { status: 503, name: 'unavailable', message: SHOP_NOT_ANSWERING, errors: [] },
+        { 'cache-control': PRIVATE_NO_STORE },
+      )
+    }
+    if (!cart || cart.lines.length === 0) return goTo((await shopPages(url.host, culture)).cart)
+    const key = orderKey(cart)
+    const visit = scratch.visiting()
+    if (!visit || !(await scratchRecord(db, visit, 'order', key))) {
+      const held: HeldOrder = { made: true, culture, order: orderOf(cart) }
+      if (held.order.soldOut.length > 0) return drawOrder(request, url, held)
+      const place = scratch.here(true)
+      if (!place) throw new Error('A checkout off the live site is always part of a visit.')
+      await keepScratchRecord(db, place, { kind: 'order', key, data: held })
+      recordIntercepted({ does: ORDER_WORDS, shows: orderWords(held) })
+    }
+    // Emptied as a placed order leaves it: the shop's own cart is left to expire.
+    const cookie = cartCookieName(config.secureCookies)
+    const emptied = readCookie(request, cookie) === cart.id
+    return goTo(
+      `${SCRATCH_ORDERS_PATH}/${key}`,
+      emptied ? { 'set-cookie': expireCookie(cookie, config.secureCookies) } : {},
+    )
+  }
+
+  /** The Cart page, and the shop: the first catalogue with a template, else the home page. */
+  async function shopPages(host: string, culture: string | null) {
+    const pages = (await cache.contentIn(culture)).filter((page) => page.url !== '#')
+    const ofType = (alias: string) => pages.find((page) => page.contentType.alias === alias)
+    const home = await cache.resolve(host, '/')
+    const catalogue = renderer.templateOf(PRODUCT_CATALOGUE_TYPE_ALIAS)
+      ? ofType(PRODUCT_CATALOGUE_TYPE_ALIAS)
+      : undefined
+    const cartPage = ofType(COMMERCE_CART_TYPE_ALIAS)
+    const shop = catalogue?.url ?? home?.content.url ?? '/'
+    return {
+      shop,
+      cart: cartPage?.url ?? shop,
+      /** The page the order's template is drawn on, for its layout. */
+      on: cartPage ?? home?.content,
+      culture: culture ?? home?.culture ?? null,
+    }
+  }
+
+  /** An order, or its refusal, in the site's template for it, else on Crombolo's plain page. */
+  async function drawOrder(request: Request, url: URL, held: HeldOrder): Promise<Response> {
+    const refusal = held.order.soldOut.length > 0
+    const pages = await shopPages(url.host, held.culture)
+    const order = { ...held.order, shopUrl: refusal ? pages.cart : pages.shop }
+    const answer = (html: string) =>
+      new Response(html, {
+        status: refusal ? 409 : 200,
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': PRIVATE_NO_STORE,
+          'x-robots-tag': 'noindex, nofollow',
+        },
+      })
+    if (pages.on) {
+      const { preview } = await requestPlace(request)
+      const editor = preview ? await editorOf(request) : undefined
+      const session = editor ? await members.visiting() : await members.session(request)
+      const member = session?.member ?? (editor ? await previewMember(request, editor) : undefined)
+      const result = await renderer.renderModel(pages.on, pages.culture, {
+        ...(await pageRequest(request)),
+        order,
+        member,
+        ...(session ? { antiforgery: session.antiforgery } : {}),
+        search: siteSearchFor(db, cache, member),
+        site: siteServicesFor(member),
+        ...(preview ? { preview: true } : {}),
+        actions: { place: actionPlaceField(preview) },
+      })
+      if (result.status === 'ok') return answer(result.html)
+      if (result.status === 'error' && !request.signal.aborted)
+        renderLog.error("Template error while rendering a temporary order's page: {detail}", {
+          detail: renderer.inSource(result.error.stack ?? result.error.message),
+        })
+    }
+    return answer(temporaryOrderPage(order, held.culture))
   }
 
   async function renderPageOnce(

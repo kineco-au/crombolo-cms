@@ -5,7 +5,7 @@
  */
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { PRODUCT_TEMPLATE_ALIAS } from '@crombolo/core'
+import { SHOP_TEMPLATE_ALIASES } from '@crombolo/core'
 
 /** The folder each kind of template is kept under: a form's component under `forms/` (story 096). */
 export const TEMPLATE_DIRS = { type: 'content-types', form: 'forms' } as const
@@ -51,11 +51,9 @@ function allTemplates(componentsDir: string, kind: TemplateKind): Map<string, st
       }
       const name = NAME.exec(entry.name)?.[1]
       if (!name) continue
-      // Story 570: a catalogue's product template is named by its folder too.
-      const type =
-        `${alias.split('/').at(-1)}/${name}` === PRODUCT_TEMPLATE_ALIAS
-          ? PRODUCT_TEMPLATE_ALIAS
-          : name
+      // Stories 570, 738: a catalogue's product template and a cart's order are named by their folder too.
+      const inFolder = `${alias.split('/').at(-1)}/${name}`
+      const type = SHOP_TEMPLATE_ALIASES.includes(inFolder) ? inFolder : name
       found.set(type, [...(found.get(type) ?? []), `${alias}/${name}`])
     }
   }

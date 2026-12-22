@@ -4,7 +4,7 @@ import { CliError } from '../../errors.ts'
 import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
 
 interface Listed {
-  /** `member`, `page`, or a kind of the site's own code (story 733). */
+  /** `member`, `order`, `page`, or a kind of the site's own code (story 733). */
   kind: string
   key: string
   name: string
@@ -27,7 +27,8 @@ export default class WorkspaceRecords extends BaseCommand {
   static override flags = {
     ...siteFlags,
     kind: Flags.string({
-      summary: "only records of this kind: member, page, or one of the site's own code",
+      summary:
+        "only records of this kind: member, page, order on a site with a shop, or one of the site's own code",
       exclusive: ['clear'],
     }),
     clear: Flags.boolean({ summary: 'destroy them, every kind' }),
@@ -70,10 +71,12 @@ export default class WorkspaceRecords extends BaseCommand {
         kinds: Array<{ kind: string; count: number }>
       }>('GET', at)
       const { kinds } = all
-      // A kind of the site's own code is known only by a record of it.
-      const known = [...new Set(['member', 'page', ...kinds.map((k) => k.kind)])]
-      if (flags.kind !== undefined && !known.includes(flags.kind))
-        throw new CliError('usage', `A kind is one of ${known.join(', ')}.`)
+      // One it lists none of may still be a kind, as an order is where there is a shop.
+      if (flags.kind !== undefined && !kinds.some((k) => k.kind === flags.kind)) {
+        const asked = await site.call('GET', `${at}?kind=${encodeURIComponent(flags.kind)}`)
+        if (asked.status === 400)
+          throw new CliError('usage', ((await asked.json()) as { message: string }).message)
+      }
       const items = flags.kind ? all.items.filter((r) => r.kind === flags.kind) : all.items
       if (items.length === 0) this.say('  no temporary records')
       for (const r of items)

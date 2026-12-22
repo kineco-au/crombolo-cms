@@ -34,9 +34,15 @@ export interface InterceptedOperation {
 /** Where a visit is shown what its scratch store keeps: its e-mails, and its files (story 733). */
 export const SCRATCH_EMAILS_PATH = '/crombolo/scratch/emails'
 export const SCRATCH_FILES_PATH = '/crombolo/scratch/files'
+/** Story 738: a cart's checkout off the live site, and the temporary orders it makes. */
+export const SCRATCH_CHECKOUT_PATH = '/crombolo/scratch/checkout'
+export const SCRATCH_ORDERS_PATH = '/crombolo/scratch/orders'
 
 export const isScratchPath = (path: string): boolean =>
-  path.startsWith(`${SCRATCH_EMAILS_PATH}/`) || path.startsWith(`${SCRATCH_FILES_PATH}/`)
+  path === SCRATCH_CHECKOUT_PATH ||
+  [SCRATCH_EMAILS_PATH, SCRATCH_FILES_PATH, SCRATCH_ORDERS_PATH].some((under) =>
+    path.startsWith(`${under}/`),
+  )
 
 /** The live site, where every wrapped operation is performed. */
 export const LIVE_PLACE: InterceptPlace = Object.freeze({ preview: false, workspace: undefined })

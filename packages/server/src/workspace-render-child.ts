@@ -103,6 +103,7 @@ export type PlainRequest = Pick<
   | 'submission'
   | 'part'
   | 'product'
+  | 'order'
   | 'outcome'
 > & { headers?: Array<[string, string]>; flash?: PageActions['flash']; place?: string }
 

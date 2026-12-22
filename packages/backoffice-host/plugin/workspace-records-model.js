@@ -7,6 +7,7 @@
 export const KIND_NAMES = {
   __proto__: null,
   member: { one: 'Member', many: 'Members' },
+  order: { one: 'Order', many: 'Orders' },
   page: { one: 'Page', many: 'Pages' },
 }
 
@@ -28,12 +29,14 @@ export const shownRecords = (items = [], hidden = new Set()) =>
 
 /**
  * What a record is, after its name: "Member, ada@example.test" for a member the visit
- * registered, "Page, new", "Page, changed", "Member, ada@example.test, deleted".
+ * registered, "Order" for one a checkout made (story 738), "Page, new", "Page, changed",
+ * "Member, ada@example.test, deleted".
  */
 export function recordWords(record) {
   const kind = KIND_NAMES[record.kind]?.one ?? record.kind
-  const registered = record.kind === 'member' && record.state === 'made'
-  return [kind, record.detail, registered ? '' : STATE_WORDS[record.state]]
+  const plainlyNew =
+    (record.kind === 'member' || record.kind === 'order') && record.state === 'made'
+  return [kind, record.detail, plainlyNew ? '' : STATE_WORDS[record.state]]
     .filter(Boolean)
     .join(', ')
 }

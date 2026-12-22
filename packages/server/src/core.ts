@@ -91,7 +91,7 @@ import { CommerceCache, checkCommerceVersion, commerceItemsOf } from './commerce
 import { ShopCustomerSessions } from './commerce-customers.ts'
 import { CommerceHandleIndex } from './commerce-handles.ts'
 import { CommerceFailureRecorder } from './commerce-health.ts'
-import { siteCarts, siteCommerce } from './commerce-site.ts'
+import { type CheckoutAddress, siteCarts, siteCommerce } from './commerce-site.ts'
 import { type CromboloConfig, contentLocked, VERSION } from './config.ts'
 import { createContentDispatcher } from './content-dispatch.ts'
 import { createContentEventSink } from './content-events.ts'
@@ -1367,13 +1367,21 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         ? editedAtDetail(config.contentEditedAt.trim())
         : `${CONTENT_LOCKED.title}. ${CONTENT_LOCKED.detail}`
       : undefined
+  // Story 738: where a cart checks out, which the server knows from the request.
+  let checkoutAt: CheckoutAddress | undefined
   const siteServicesFor = createSiteServices({
     db,
     cache,
     commerce: siteCommerce(
       commerceCache,
       commerce
-        ? siteCarts(commerce, config.secureCookies, config.commerceMarkets, customerSessions)
+        ? siteCarts(
+            commerce,
+            config.secureCookies,
+            config.commerceMarkets,
+            customerSessions,
+            async (cartId, culture) => checkoutAt?.(cartId, culture),
+          )
         : null,
       cache,
       config.commerceMarkets,
@@ -1584,6 +1592,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     /** The server's own handler, which `api` calls through once the server is built (story 308). */
     setBundleDispatch(dispatch: (request: Request) => Promise<Response>) {
       bundleDispatch = dispatch
+    },
+    setCheckout(checkout: CheckoutAddress) {
+      checkoutAt = checkout
     },
     diagnostics,
     extensions,

@@ -251,8 +251,42 @@ export interface Cart {
   subtotal: Money
   total: Money
   discountCodes: { code: string; applicable: boolean }[]
-  /** The platform's checkout for this cart. */
+  /** The platform's checkout for this cart; off the live site, Crombolo's own (story 738). */
   checkoutUrl: string
+}
+
+/** A line of a temporary order. */
+export interface TemporaryOrderLine {
+  /** The product's title, with the variant's where it has one. */
+  title: string
+  quantity: number
+  /** What the line comes to; the lines add up to the subtotal wherever the shop's figures do. */
+  price: Money
+  product: CartLine['product']
+  variant: CartLine['variant']
+}
+
+/**
+ * What checking out off the live site makes in place of the shop's order (story 738), for the
+ * site's template to draw: nothing was paid, and the shop was not told. Its figures are the
+ * cart's; tax and shipping are the shop's checkout's.
+ */
+export interface TemporaryOrder {
+  /** Null where the checkout was refused and no order was made: `soldOut` says of what. */
+  id: string | null
+  lines: TemporaryOrderLine[]
+  quantity: number
+  subtotal: Money
+  /**
+   * What was taken off, with every code that applied. A shop says what they took together, not
+   * each: `amount` is that, or null where its totals do not show it. Null for no discount.
+   */
+  discount: { codes: string[]; amount: Money | null } | null
+  total: Money
+  /** The lines sold out since they were added, by title; empty for an order that was made. */
+  soldOut: string[]
+  /** The way back: the shop's page, or the cart's for a refused checkout. */
+  shopUrl: string
 }
 
 /** A notice from the platform that something changed, once its signature is checked. */
