@@ -500,7 +500,12 @@ const server = await createServer(
       workspaces: true,
       // Story 445: members this client creates are kept by it; members-managed.browser.ts makes it.
       // Story 444: the second site below says who acted; members-elsewhere.browser.ts makes its account.
-      members: { managedBy: [MEMBER_DIRECTORY.id], actorsFrom: [MEMBERS_CONTENT_SITE.id] },
+      // Story 733: the page a reset's link opens; scratch-journey.browser.ts makes it.
+      members: {
+        managedBy: [MEMBER_DIRECTORY.id],
+        actorsFrom: [MEMBERS_CONTENT_SITE.id],
+        resetPasswordPage: '/tester-account',
+      },
       // Story 542: the content site below reads these members through this site's remote.
       remote: {
         enabled: true,
