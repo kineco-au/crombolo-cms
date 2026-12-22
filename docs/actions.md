@@ -176,9 +176,9 @@ better [wrapped](#performed-only-on-the-live-site).
 // components/actions/feedback.ts
 import { type ActionContext, ok } from '@crombolo/crombolo/routes'
 
-export async function send(form: FormData, { preview, workspace }: ActionContext) {
+export async function send(_form: FormData, { preview, workspace }: ActionContext) {
   const tried = preview || workspace !== undefined
-  return ok({ says: tried ? 'Thanks. This was a test.' : 'Thanks.', to: form.get('page') })
+  return ok({ says: tried ? 'Thanks. This was a test.' : 'Thanks.' })
 }
 ```
 
@@ -222,8 +222,10 @@ An action that is not wrapped does what it does, wherever it is posted from:
 | Changes the cart | Real; its checkout makes a [temporary order](commerce.md#checking-out-off-the-live-site) | The same |
 | Writes the site's own tables, sends an email, calls another service | Real | Real |
 
-A workspace waiting for approval, or holding a staged change, refuses the page writes. The rest of
-this guide is how a developer has the real ones intercepted instead.
+A workspace waiting for approval, or holding a staged change, refuses the page writes. A
+member or a page a tester's visit made is changed in the visit's store, wrapped or not
+([Following a journey](#following-a-journey)). The rest of this guide is how a developer has the real
+ones intercepted instead.
 
 ## Performed only on the live site
 
