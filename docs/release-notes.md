@@ -37,7 +37,8 @@ point at `docs/stories/`.
   the live site to `interceptable` (725, 726), so an action posted from the draft it opened was
   performed. It now intercepts, on every page that browser opens, until the link's 30 minutes are
   over or *Exit preview*, which ends it too; middleware's `context.preview` is `true` there. A
-  link into a workspace is as it was. *Upgrade note:* whoever opened a link and then wants the
+  link into a workspace is as it was. A form on a not-found or error page posts from where that
+  page was drawn too: in a preview, the back office's included, it was the live site's. *Upgrade note:* whoever opened a link and then wants the
   live site in the same browser waits for it to end, or uses a private window.
 
 - **`@crombolo/delivery-client` says an app is previewing on cart changes too (738),** as it did on

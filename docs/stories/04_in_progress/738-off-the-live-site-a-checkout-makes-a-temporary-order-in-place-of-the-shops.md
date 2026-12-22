@@ -117,6 +117,9 @@ Taken by the build:
   the forms' signed field all follow it; the published pages beside its draft are
   `private, no-store` and not counted. *Exit preview* ends it. A link into a workspace is as it
   was.
+- A form on a not-found or error page says where its page was drawn, as any page's does
+  (`statusResponse` and `renderNotFoundPage`), so it is intercepted in a preview and on a
+  workspace's site; the page is `private, no-store` there.
 
 Limits:
 
@@ -127,6 +130,7 @@ Limits:
   checkout is still the shop's.
 - A page a workspace's own process draws, as it changed a component, fails on a React island and
   leaves an `<Island>` unmounted, on `main` as here, since story 378.
+- A page opened through a preview link shows its holder no way out of the preview.
 
 Words a person sees: the design's; "Place an order" and "3 items, £115.20" on the card; "Orders"
 and "Order" on the tab.
