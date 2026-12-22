@@ -33,22 +33,25 @@ whether the first conflict stops the set.
 
 ## Decisions
 
-Open, to be asked before building:
+Taken 2026-12-22, each asked on its own:
 
-1. **Where it is stopped:** a page made, renamed or moved beside one of the same name takes a free
-   name, as a copy does, in a workspace and at its merge (where a page Main gained since shows)
-   (proposed); or it is refused there, naming the other page; or staging stops calling it a
-   conflict when the source itself holds the page it meets.
-2. **A site already holding two:** how the change it holds is passed on, and whether
-   `crombolo upgrade check` names the pairs.
+1. **A page made, renamed or moved beside one of the same name takes a free name,** as a copy
+   does ("Team (1)"): in Main, in a workspace, and at a merge, where a page Main gained since
+   shows. Through the back office, the Management API, the `crombolo content` commands and a
+   site import alike.
+2. **A site already holding two is named, not changed:** `crombolo upgrade check` lists each pair
+   by name and place, and its owner renames one. A test shows the change it holds, staged with
+   that rename, passes on.
 
 ## Acceptance criteria
 
 - [ ] A test first shows today's behaviour: two pages of one name merged on one site, the second's
       change refused on a copy with the same history.
-- [ ] Per decision 1, a site never ends up holding a change that a site with the same history must
+- [ ] A page made, renamed or moved beside one of the same name takes a free name, saying so, and
+      a site never ends up holding a change that a site with the same history must
       refuse for a page of the same name at the same address, through the back office, the
       Management API, `crombolo content` commands and a merge.
-- [ ] Per decision 2, what a site already holding two does.
+- [ ] `crombolo upgrade check` names each pair a site already holds; the old change, staged with
+      a rename of one of them, passes on to a copy with the same history.
 - [ ] Tests on SQLite and Postgres between two real sites.
 - [ ] `docs/changes.md`, `docs/workspaces.md` and the release notes.
