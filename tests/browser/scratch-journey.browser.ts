@@ -28,7 +28,12 @@ export const join = interceptable(async (form, { site }) => {
 test('a tester registers, signs in and resets a password as a member nobody else sees', async ({
   page,
   browser,
+  diagnostics,
 }) => {
+  // Playwright's own scripts, refused by the sandbox the e-mail is shown in.
+  diagnostics.allowed.push(
+    `Blocked script execution in 'http://localhost:${process.env.CROMBOLO_BROWSER_PORT ?? 3210}/crombolo/scratch/emails/`,
+  )
   await signIn(page)
   const suffix = Math.random().toString(36).slice(2, 7)
   const ada = `ada-${suffix}@example.test`
@@ -110,6 +115,11 @@ ${template.content.replace('<main>', '<main><Account />')}`
   await expect(panel.getByText(ada, { exact: true })).toBeVisible()
   const link = page.frameLocator('aside iframe').getByRole('link')
   await expect(link).toBeVisible()
+  // Nothing of ours is among them: the e-mail as it is served carries no script.
+  const shown = await panel.locator('iframe').getAttribute('src')
+  const email = await page.request.get(shown ?? '')
+  expect(email.status()).toBe(200)
+  expect(await email.text()).not.toContain('<script')
 
   const [tab] = await Promise.all([page.context().waitForEvent('page'), link.click()])
   await tab.getByLabel('New password').fill('another-password-2')
