@@ -26,12 +26,21 @@ Adding the transform alone would swap the 500 for an island that silently does n
 
 ## Decisions
 
-Open, each to be asked on its own when this story is planned:
+Taken 2026-12-22, the first asked on its own:
 
-1. **Where the browser code is built:** in the workspace's process, once for each generation and
-   only where it has client modules (proposed, its memory measured first against story `698`); or by
-   the node.
-2. **A build that fails:** the fallback shown and the failure logged, as Main does (proposed).
+1. **A site that builds its islands with Vite** (`islands.manifest`): once a workspace changes a
+   browser component, Crombolo builds all of that workspace's islands from its code, never some of
+   them, since two builds on a page are two copies of React. Until then the workspace uses Main's
+   Vite files. A component that needs a Vite plugin may not build, and is decision 3's. With
+   `islands.devServer`, in development, the same holds: the dev server has Main's files.
+
+Settled from the code, told to the maintainer:
+
+2. **Where it is built:** as Main's are, once for each generation of the workspace's views and only
+   where it has client modules, in a short-lived process so that its memory is given back. Measured
+   against story `698`'s 512 MB before it is settled.
+3. **A build that fails** leaves each island's fallback and logs why, as Main's does.
+4. **Its files** are served inside the workspace's own site, to someone let into it.
 
 ## Acceptance criteria
 
@@ -39,7 +48,10 @@ Open, each to be asked on its own when this story is planned:
 - [ ] A `'use client'` component and an `<Island>` draw and mount on a workspace's site, in its
       preview and through its preview link, with the workspace's version of the component.
 - [ ] A workspace's island files are served inside its own site only, to someone let into it.
-- [ ] A site that builds its islands with Vite (`islands` in the config) works the same.
+- [ ] On a site that builds its islands with Vite, a workspace that changed no browser component uses
+      Main's files, and one that did has all its islands built by Crombolo; a test of each.
+- [ ] A build that fails leaves the page drawn with the fallbacks, and the log names the component
+      and why.
 - [ ] An island's action posts to the workspace (story `724`), and its cart's checkout is Crombolo's
       (story `738`).
 - [ ] The memory and time a build takes in a workspace's process are measured and in the docs.

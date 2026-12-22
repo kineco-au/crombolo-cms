@@ -131,7 +131,7 @@ requests, only server-side and build-time front ends can call it.
 | `217` | Pages only an app renders | could | S | ready | 208 |
 | `584` | A GraphQL API for reading content | could | L | ready | — |
 | `706` | A headless site filters and sorts pages by their own properties | should | M | backlog | — |
-| `756` | A cart in Next's draft mode checks out to a temporary order | should | S | backlog | 738 |
+| `756` | A cart in Next's draft mode checks out to a temporary order | should | S | ready | 738 |
 
 ### Epic G — Trusting and extending bundles
 
@@ -313,10 +313,9 @@ it.
 | `735` | Server actions in workspaces are tested end to end | must | M | ready | 722, 723, 724, 725, 726, 727, 728, 733, 734 |
 | `736` | Server actions and interception are documented and walked through | must | M | backlog | 722–735 |
 | `737` | The walkthroughs come in a command-line and a back-office way | must | L | backlog | 736 |
-| `738` | Off the live site, a checkout makes a temporary order in place of the shop's | must | M | in progress | 726, 734 |
 | `739` | Two pages of one name beside each other leave a site holding a change it can't pass on | must | M | in progress | |
-| `755` | Islands work on a workspace's site once it changes a component | must | L | ready | — |
-| `757` | Someone who opened a preview link can leave the preview | should | S | backlog | 738 |
+| `755` | Islands work on a workspace's site once it changes a component | must | L | in progress | — |
+| `757` | Someone who opened a preview link can leave the preview | should | S | ready | 738 |
 
 ### Epic T — Types and templates
 
