@@ -54,7 +54,7 @@ Taken 2026-12-22, each asked on its own:
 ## Design
 
 "A linked workspace says where its other half is", on the board "Story 645: server actions in the
-back office" (https://claude.ai/artifact/RpLqH6Hy5e7nebncCjUi3Q), to be approved before building.
+back office" (https://claude.ai/artifact/RpLqH6Hy5e7nebncCjUi3Q), approved 2026-12-22.
 
 ## Acceptance criteria
 
