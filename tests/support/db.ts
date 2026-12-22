@@ -313,8 +313,19 @@ export const PAGE_REQUESTS_REMOVED_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'RemoveRequestsForOnePage'",
 ]
 
+/** The statement that undoes 153 (story 722): the actions it gave workspaces stay theirs. */
+export const WORKSPACE_ACTIONS_REWIND: readonly string[] = [
+  "DELETE FROM migration_history WHERE name = 'GiveWorkspacesMainsActions'",
+]
+
+/** Undoes 153 (story 722): a workspace's actions may be its own again. */
+export async function undoWorkspaceActions(db: Db): Promise<void> {
+  for (const statement of WORKSPACE_ACTIONS_REWIND) await db.exec(statement)
+}
+
 /** Undoes 152 (story 692): a page's own requests may be there again. */
 export async function undoPageRequestsRemoved(db: Db): Promise<void> {
+  await undoWorkspaceActions(db)
   for (const statement of PAGE_REQUESTS_REMOVED_REWIND) await db.exec(statement)
 }
 

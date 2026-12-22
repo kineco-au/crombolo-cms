@@ -14,7 +14,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_PAGE_REQUESTS_REMOVED,
+  STATE_WORKSPACE_ACTIONS,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -220,10 +220,11 @@ describe('upgrading from the previous release', () => {
       'AddMergeChoices',
       'KeepWebhooksInTheDatabase',
       'RemoveRequestsForOnePage',
+      'GiveWorkspacesMainsActions',
     ])
-    expect(await readState(db)).toBe(STATE_PAGE_REQUESTS_REMOVED)
+    expect(await readState(db)).toBe(STATE_WORKSPACE_ACTIONS)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.108.0', steps: 103 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.108.0', steps: 104 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

@@ -20,6 +20,7 @@ import {
   WorkspaceRepository,
   webhookChangesInWorkspaces,
   webhooksInDatabaseMigration,
+  workspaceActionsMigration,
 } from '@crombolo/data'
 import {
   moveWebhookFiles,
@@ -33,10 +34,11 @@ import { migratedDb, undoWebhooksInDatabase } from './support/db.ts'
 /** Undoes 151 and puts the schema's state back where 150 left it, so the next migrate runs 151. */
 async function before151(db: Db): Promise<void> {
   await undoWebhooksInDatabase(db)
-  await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?)', [
+  await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?)', [
     mergeChoicesMigration.to,
     webhooksInDatabaseMigration.to,
     pageRequestsRemovedMigration.to,
+    workspaceActionsMigration.to,
   ])
 }
 

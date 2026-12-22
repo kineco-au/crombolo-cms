@@ -149,6 +149,7 @@ import { webhooksMigration } from './webhooks.ts'
 import { webhooksInDatabaseMigration } from './webhooks-in-database.ts'
 import { workflowsInMainMigration } from './workflows-in-main.ts'
 import { workspaceAccessMigration } from './workspace-access.ts'
+import { workspaceActionsMigration } from './workspace-actions.ts'
 import { workspaceColourMigration } from './workspace-colour.ts'
 import { workspaceConflictsMigration } from './workspace-conflicts.ts'
 import { workspaceDescriptionMigration } from './workspace-description.ts'
@@ -319,4 +320,5 @@ export const cromboloPlan = new MigrationPlan([
   mergeChoicesMigration,
   webhooksInDatabaseMigration,
   pageRequestsRemovedMigration,
+  workspaceActionsMigration,
 ])

@@ -22,6 +22,7 @@ import {
   seedIdentity,
   WorkspaceRepository,
   webhooksInDatabaseMigration,
+  workspaceActionsMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoOwnWorkspacesNamed } from './support/db.ts'
 
@@ -107,7 +108,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
       .execute()
 
     await undoOwnWorkspacesNamed(db)
-    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?)', [
+    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?)', [
       approvalNoticesMigration.to,
       ownWorkspacesNamedMigration.to,
       rolledBackToMigration.to,
@@ -115,6 +116,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
       mergeChoicesMigration.to,
       webhooksInDatabaseMigration.to,
       pageRequestsRemovedMigration.to,
+      workspaceActionsMigration.to,
     ])
     await db.q
       .updateTable('workspace')
