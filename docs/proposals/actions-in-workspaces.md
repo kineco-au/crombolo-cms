@@ -25,6 +25,8 @@ This replaces the proposal of 2026-12-21, which ran every action in a sandbox.
   does today.
 - **The rule is a function.** Whether a wrapped operation is held is decided by a function with a
   default, the table below, which a developer can replace.
+- **The default never holds on the live site; a developer's own rule may.** It is asked everywhere,
+  the live site included, and an operation held on the live site is a warning in the log.
 - **The names:** `perform`, `simulated`, `whenHeld`, `shows`, and `preview` and `workspace` in an
   action's context. "Effect" would be taken for React's, and "in preview" already means an editor
   looking at a draft, in Main as in a workspace.
@@ -134,9 +136,13 @@ actions: { held: uatIsReal }
 ```
 
 - The nearest one wins: the operation's, then its action's, then the config's, then the default.
-- **It is never asked on the live site** (proposed, open decision 10). There an operation is always
-  performed. Otherwise a rule such as `workspace !== 'UAT'`, true where there is no workspace, would
-  quietly stop the live site's email.
+- **A developer's rule is asked on the live site too.** The default answers no there, so nothing
+  is held on the live site unless a rule was written that holds it. One that does is the
+  developer's choice, and is also the easy mistake: `workspace !== 'UAT'` is true where there is no
+  workspace, and would stop the live site's email.
+- **So an operation held on the live site is a warning in the log,** each time: the action and
+  what it `does`, never what it `shows`, which may be someone's address. Nothing is listed to the
+  visitor there, who is answered as if it had been performed.
 - A rule in an action is draft code like the rest, so a workspace can change it for itself. The
   config's is changed only by a deploy.
 - The Actions tree says which actions carry a rule of their own, since it cannot say what a
@@ -255,9 +261,11 @@ expect(held.map((h) => h.does)).toEqual(['Register a member', 'Send an email'])
 14. **Main's preview changes for code that asks.** Today a form posted from Main's preview of a
     draft runs for real. Once an operation is wrapped it is held there, so an editor who tests a
     form in the preview no longer gets its email. Nothing changes for code that wraps nothing.
-15. **A workspace named in code.** A rule that names a workspace breaks when someone renames it, or
+15. **A rule that holds on the live site by mistake.** The visitor is answered as if the email
+    went, and only the log says it did not. `/health` and `crombolo status` could say so too.
+16. **A workspace named in code.** A rule that names a workspace breaks when someone renames it, or
     opens another with that name. It may need more to go on than a name (open decision 10).
-16. **Old code stays loaded.** A changed action's earlier code stays in memory until its process
+17. **Old code stays loaded.** A changed action's earlier code stays in memory until its process
     exits, in a workspace as in Main. Stories `647`–`649` were to fix that for Main, and the sandbox
     would have replaced them; they are a decision of their own again (open decision 9).
 
@@ -335,9 +343,8 @@ Accept it in two stages, each useful alone:
 8. **Screens and words:** the list of what was held, the mark in the Actions tree, the errors; the
    greyed row, the read-only editor and "Actions are changed in Main." go. Needs a design board.
 9. **Stories `647`–`649`:** go ahead as accepted, for Main's actions; or wait for this.
-10. **The rule's reach:** never asked on the live site (proposed), or asked everywhere, so a site
-    can hold an operation on the live site too. And what it is told: `preview` and the workspace's
-    name (proposed), or more, such as the workflow that covers the workspace or who posted.
+10. **What the rule is told:** `preview` and the workspace's name (proposed), or more, such as the
+    workflow that covers the workspace or who posted.
 
 ## Outline of the work
 
@@ -361,7 +368,8 @@ Stage two, run in the preview:
    a workspace stopped, over memory or failing.
 9. `perform`: the request's place read as `site()` reads it, the types that require `whenHeld`,
    `preview` and `workspace` in an action's context, and its behaviour in a job and in a template.
-   The rule for held, and the three places it can be replaced.
+   The rule for held, the three places it can be replaced, and the warning when one holds on the
+   live site.
 10. `simulated`: `site` and `cart` that list each write and answer in its shape, with the reads
     that find a held write for the length of the post.
 11. The list of what was held, on a workspace's site and in every preview, the mark in the Actions
