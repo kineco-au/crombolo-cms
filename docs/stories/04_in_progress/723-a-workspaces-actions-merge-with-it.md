@@ -93,10 +93,14 @@ Taken 2026-12-22:
   `tests/workflow-kinds.test.ts`: *Types and code* stops a workspace of actions, the Inbox lists
   and compares them, approval merges them; a pages-only workflow lets them ride along; merged
   without approval. `tests/workspace-actions-cli.test.ts`: diff, merge `--dry-run`, push to a
-  second site and merge there. `tests/browser/actions.browser.ts`: the merge view lists the
-  changed action first under Actions, and merging writes it to Main.
-- **Not changed.** *Merge into Main*, in the bar and on the Workspaces page, counts a
-  workspace's pages (`GET …/workspaces/{key}/changes`), so a workspace holding only files (an
-  action or a template alike) shows it disabled, "It holds no changes to merge."; its merge view
-  still opens at its address (`…/workspaces?workspace=<key>&view=merge`), and the command line
-  merges it. That predates this story and is left for a story of its own.
+  second site and merge there. `tests/workspace-backoffice.test.ts`: a workspace of one action and
+  no page enables Merge. `tests/browser/actions.browser.ts`: the workspace's page and the bar offer
+  Merge, the merge view lists the changed action first under Actions with no empty heading and no
+  page count, and merging writes it to Main.
+- **A workspace of files alone.** *Merge into Main*, in the bar and on the Workspaces page, and
+  the bar's count, now count a workspace's files with its pages (`heldCount`, `heldIn` in
+  `workspace-client.js`), so a workspace holding only an action (or a template) may be merged.
+  The files are read from `GET …/workspaces/{key}/files?listed=true` (`workspaces.ts`), their
+  paths alone with no merge plan; `…/changes` answers as before. The merge view leaves out
+  *What it changes* when the actions listed above are all it holds, and its page count pill when
+  it holds no page.

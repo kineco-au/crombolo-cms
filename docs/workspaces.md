@@ -299,6 +299,10 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   it, and one covering only pages lets it ride along ([docs/workflows.md](workflows.md)).
   `crombolo workspace diff`, `workspace merge` (its `--dry-run` too) and `workspace push` print
   them as `action` lines and answer them as `actions`.
+  *Merge into Main*, in the bar and on the Workspaces page, counts a workspace's files with its
+  pages (`GET …/workspaces/{key}/files?listed=true`, their paths without a merge plan), so one
+  holding only an action is merged as one holding a page; its merge view then shows the Actions
+  group alone.
 - **Its own views.** A workspace that changed a component renders with a tree of its
   own (`workspace-views.ts`): its whole copy of the components written into a folder
   under `<componentsCacheDir>-workspaces/<key>/`, with a snapshot over it, so an

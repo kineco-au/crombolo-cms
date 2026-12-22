@@ -19,7 +19,9 @@ point at `docs/stories/`.
   along, and *Save without approval* carries them. `crombolo workspace merge` (with `--dry-run`)
   and `workspace push` print a workspace's actions as `action` lines, as `workspace diff` does,
   and staging a change (`PUT changes?stage=true`) answers its `actions`. The note "…is not
-  merged: actions are changed in Main." is gone. No migration.
+  merged: actions are changed in Main." is gone. *Merge into Main*, in the bar and on the
+  Workspaces page, now counts a workspace's files with its pages, so a workspace holding only an
+  action or a template is no longer shown as having nothing to merge. No migration.
 
 - **A workspace holds its own copy of the site's actions (722).** A workspace now copies
   `components/actions/` as it opens. In it the Actions row lists the workspace's modules, made,
