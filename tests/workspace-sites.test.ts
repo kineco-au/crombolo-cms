@@ -516,10 +516,19 @@ describe('what is never a workspace’s site (story 711)', () => {
       expect(beside('/crombolo/islands/0123456789abcdef/manifest.json')).toBe(false)
       expect(beside('/crombolo/islands.js')).toBe(false)
       expect(beside('/crombolo/islands.01234567.js')).toBe(false)
+      // Story 758: its pages' other scripts, and what they ask for.
+      for (const script of ['forms', 'deferred', 'bundle']) {
+        expect(beside(`/crombolo/${script}.js`)).toBe(false)
+        expect(beside(`/crombolo/${script}.01234567.js`)).toBe(false)
+      }
+      expect(beside('/crombolo/forms/9c4a7d1e-0001-4b2a-9f31-6d8e2c5a7b40')).toBe(false)
+      expect(beside('/crombolo/deferred')).toBe(false)
     }
     expect(besideWorkspaceSites('/crombolo/delivery/apix', '/crombolo')).toBe(true)
     expect(besideWorkspaceSites('/crombolo/api/workspaces', '/crombolo')).toBe(true)
     expect(besideWorkspaceSites('/crombolo/islandsx', '/crombolo')).toBe(true)
+    expect(besideWorkspaceSites('/crombolo/bundle.jsx', '/crombolo')).toBe(true)
+    expect(besideWorkspaceSites('/crombolo/api/forms', '/crombolo')).toBe(true)
   })
 })
 

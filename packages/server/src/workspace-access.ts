@@ -15,7 +15,16 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { ACTIONS_PATH, isScratchPath, PREVIEW_EXIT_PATH } from '@crombolo/common'
 import { DELIVERY_API_PREFIX, FIXED_DELIVERY_API_PREFIX } from '@crombolo/core'
-import { ISLAND_LOADER_PATH, ISLANDS_PATH, splitHashedAddress } from '@crombolo/render'
+import {
+  BUNDLE_SCRIPT_PATH,
+  DEFERRED_LOADER_PATH,
+  DEFERRED_PATH,
+  FORM_SCRIPT_PATH,
+  FORM_SUBMIT_PATH,
+  ISLAND_LOADER_PATH,
+  ISLANDS_PATH,
+  splitHashedAddress,
+} from '@crombolo/render'
 import { MEMBER_ROUTE_PREFIX } from './member-auth.ts'
 
 export const WORKSPACE_HANDOFF_PARAM = 'crombolo-workspace'
@@ -125,24 +134,33 @@ export function accessCookie(value: string | null, secure: boolean): string {
 export const linkSecretHash = (secret: string): string =>
   createHash('sha256').update(secret).digest('hex')
 
-/** The islands' loader, at its plain address or the one naming its content. */
-const isIslandLoader = (path: string) =>
-  path === ISLAND_LOADER_PATH || splitHashedAddress(path)?.path === ISLAND_LOADER_PATH
+const PAGE_SCRIPTS: ReadonlySet<string> = new Set([
+  ISLAND_LOADER_PATH,
+  FORM_SCRIPT_PATH,
+  DEFERRED_LOADER_PATH,
+  BUNDLE_SCRIPT_PATH,
+])
+
+/** A script a site's page loads, at its plain address or the one naming its content. */
+const isPageScript = (path: string) =>
+  PAGE_SCRIPTS.has(path) || PAGE_SCRIPTS.has(splitHashedAddress(path)?.path ?? '')
 
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`)
 
 /**
  * Whether a path is the CMS's own and never a workspace's site: the back office and Umbraco's
  * paths. The Delivery API is a workspace's at both its addresses (story 711), and so are its
- * actions (story 724), its members' sign-in, what a visit's scratch store shows (story 733) and
- * its islands with their loader (story 755), under the back office's path where that is `/crombolo`.
+ * actions (story 724), its members' sign-in, what a visit's scratch store shows (story 733), its
+ * islands (story 755), and the scripts its pages load with the forms and deferred parts they ask
+ * for (story 758), under the back office's path where that is `/crombolo`.
  */
 export function besideWorkspaceSites(path: string, backOfficePath: string): boolean {
   if (path.startsWith(DELIVERY_API_PREFIX) || under(path, FIXED_DELIVERY_API_PREFIX)) return false
   if (path === PREVIEW_EXIT_PATH) return true
   if (path.startsWith(`${ACTIONS_PATH}/`)) return false
   if (path.startsWith(`${MEMBER_ROUTE_PREFIX}/`) || isScratchPath(path)) return false
-  if (path.startsWith(`${ISLANDS_PATH}/`) || isIslandLoader(path)) return false
+  if (path.startsWith(`${ISLANDS_PATH}/`) || isPageScript(path)) return false
+  if (path.startsWith(`${FORM_SUBMIT_PATH}/`) || path === DEFERRED_PATH) return false
   return under(path, backOfficePath) || path.startsWith('/umbraco/')
 }
 

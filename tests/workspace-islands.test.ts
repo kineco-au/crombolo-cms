@@ -361,6 +361,34 @@ describe(`islands on a workspace's site (story 755, ${dialectUnderTest})`, () =>
     }
   }, 30_000)
 
+  test('on a closed site, the scripts a page’s forms and deferred parts need come with it (story 758)', async () => {
+    const s = await site({ config: { siteAccess: 'users' } as Partial<CromboloConfig> })
+    const key = await s.opened('Spring sale', { '/shared/words.ts': WORDS })
+    const { on, ask } = await s.visitor(key)
+    const stranger = browser(s.h)
+    for (const script of ['forms', 'deferred', 'bundle']) {
+      const plain = `/crombolo/${script}.js`
+      const answered = await on(plain)
+      expect(answered.status, plain).toBe(200)
+      expect(answered.headers.get('content-type'), plain).toContain('javascript')
+      for (const at of [ORIGIN, hostOf(key)])
+        expect((await stranger.get(`${at}${plain}`)).status, `${at}${plain}`).not.toBe(200)
+    }
+    // What those scripts ask for is answered by the site, not refused at its door: a part and
+    // a form it does not have.
+    const part = await on('/crombolo/deferred')
+    expect([part.status, await part.text()]).toEqual([404, ''])
+    const post = (get: typeof ask) =>
+      get(`${hostOf(key)}/crombolo/forms/${crypto.randomUUID()}`, {
+        method: 'POST',
+        headers: { accept: 'application/json' },
+        body: new URLSearchParams({ a: 'b' }),
+      })
+    const sent = await post(ask)
+    expect(await sent.json()).toEqual({ ok: false, error: 'No such form.' })
+    expect(await (await post(stranger.ask)).text()).not.toContain('No such form.')
+  }, 30_000)
+
   test('a node that did not draw the page builds them when asked', async () => {
     const s = await site()
     const key = await s.opened('Spring sale', { '/shared/words.ts': WORDS.replace('mains', 'x') })

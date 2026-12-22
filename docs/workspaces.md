@@ -610,8 +610,10 @@ written there from any workspace. [`changes.md`](changes.md#settings-in-a-change
   `cache` and `renderer` follow the request's scope. The Delivery API does at both its
   addresses, Crombolo's `/crombolo/delivery/api` and Umbraco's `/umbraco/delivery/api`,
   under the same rules (story `711`). So are its actions (story `724`), its members' sign-in,
-  `/umbraco/members/`, and what a visit's scratch store shows, `/crombolo/scratch/` (story
-  `733`); nothing else under the back office's path or `/umbraco/` is ever a workspace's
+  `/umbraco/members/`, what a visit's scratch store shows, `/crombolo/scratch/` (story
+  `733`), its islands (story `755`), and the scripts its pages load, `/crombolo/forms.js`,
+  `deferred.js` and `bundle.js`, with the forms and deferred parts they ask for (story `758`);
+  nothing else under the back office's path or `/umbraco/` is ever a workspace's
   (`besideWorkspaceSites`, `workspace-access.ts`).
 - **Who may look:** a member, who gets in by `POST /{key}/open { path }`: a link with a
   signed token used once within five minutes and swapped for a host-only cookie, checked

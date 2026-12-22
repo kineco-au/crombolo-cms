@@ -50,6 +50,14 @@ point at `docs/stories/`.
   Vite plugins. No migration. *Upgrade notes:* nothing to do. A build takes some 30 MB for about a
   tenth of a second, one at a time.
 
+- **A form works on a workspace's site where the site is closed (758).** With the back office at
+  `/crombolo`, its default, someone let into a workspace by a link was refused `/crombolo/forms.js`,
+  `deferred.js` and `bundle.js`, and what they ask for: a form's conditions and steps did nothing
+  there, it could not be sent, and a deferred part never came. They are now the workspace's site's,
+  as they already were with the back office at another path, so on an open site a deferred part
+  there is the workspace's rather than Main's. A form sent there is still a real entry. On a
+  workspace's own address a stranger is refused them, as its pages. No migration.
+
 - **A workspace started from another site's Main in one command (732).** `crombolo workspace open
   <name> --from <site> --yes` brings the changes merged on that site that this one lacks, as
   `workspace pull --from` does, then opens the workspace here and an empty one of the same name
