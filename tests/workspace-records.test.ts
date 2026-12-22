@@ -13,7 +13,7 @@ import {
 import { kindCounts, kindsOf, listedRecord } from '../packages/server/src/scratch-listed.ts'
 
 const at = new Date('2026-12-22T10:00:00Z')
-const record = (kind: 'page' | 'member' | 'own', data: unknown): ScratchRecord => ({
+const record = (kind: 'page' | 'member' | 'order' | 'own', data: unknown): ScratchRecord => ({
   visit: 'v',
   workspace: 'w',
   kind,
@@ -88,6 +88,21 @@ describe('a record as it is listed', () => {
     })
   })
 
+  test('an order by how many items it is of and what they come to (story 738)', () => {
+    const order = { quantity: 3, total: { amount: '115.20', currency: 'GBP' } }
+    expect(listedRecord(record('order', { made: true, culture: null, order }))).toMatchObject({
+      kind: 'order',
+      name: '3 items, £115.20',
+      detail: null,
+      state: 'made',
+    })
+  })
+
+  test('orders are a kind where the site has a shop, or the list holds one (story 738)', () => {
+    expect(kindsOf([], true)).toEqual(['member', 'order', 'page'])
+    expect(kindsOf([{ kind: 'order' }])).toEqual(['member', 'order', 'page'])
+  })
+
   test('a kind asked for is a member, a page, or a developer’s the list holds', () => {
     expect(kindsOf([])).toEqual(['member', 'page'])
     const held = [{ kind: 'payment' }, { kind: 'page' }, { kind: 'booking' }, { kind: 'payment' }]
@@ -134,5 +149,8 @@ describe('the Temporary records tab', () => {
     ])
     expect(recordWords({ ...items[0], state: 'deleted' })).toBe('Member, ada@example.test, deleted')
     expect(recordWords({ ...items[0], state: 'changed' })).toBe('Member, ada@example.test, changed')
+    const order = { kind: 'order', name: '3 items, £115.20', detail: null, state: 'made' }
+    expect(recordWords(order)).toBe('Order')
+    expect(recordToggles([{ kind: 'order', count: 1 }])[0]?.label).toBe('Orders')
   })
 })

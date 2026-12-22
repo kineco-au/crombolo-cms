@@ -1,6 +1,7 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { problemOf } from '../../remote/client.ts'
 import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
 
 interface Listed {
@@ -74,8 +75,7 @@ export default class WorkspaceRecords extends BaseCommand {
       // One it lists none of may still be a kind, as an order is where there is a shop.
       if (flags.kind !== undefined && !kinds.some((k) => k.kind === flags.kind)) {
         const asked = await site.call('GET', `${at}?kind=${encodeURIComponent(flags.kind)}`)
-        if (asked.status === 400)
-          throw new CliError('usage', ((await asked.json()) as { message: string }).message)
+        if (asked.status === 400) throw new CliError('usage', (await problemOf(asked)).message)
       }
       const items = flags.kind ? all.items.filter((r) => r.kind === flags.kind) : all.items
       if (items.length === 0) this.say('  no temporary records')

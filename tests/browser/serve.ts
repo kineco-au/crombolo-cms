@@ -916,6 +916,8 @@ const cartSite = await createServer(
       adminPassword: BROWSER_ADMIN.password,
       development: true,
       secureCookies: false,
+      // Story 738: a checkout off the live site; temporary-order.browser.ts.
+      workspaces: true,
       commerce: sampleCommerce(),
     },
     cartRoot,
