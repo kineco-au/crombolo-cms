@@ -35,3 +35,4 @@ until a proposal is accepted.
 | [Permissions: a dead verb, media in steps, what a bundle may bring, and the Site gate](permissions-tidy-up.md) | proposed | 2026-12-20 |
 | [Workflows: steps that do things, with approval as one kind of step](workflow-steps.md) | proposed, decisions to be confirmed | 2026-12-20 |
 | [Server actions: changed in a workspace, with operations its developer can have intercepted off the live site](actions-in-workspaces.md) | proposed; no sandbox and opt-in holding decided, the rest to be confirmed | 2026-12-22 |
+| [Forms: a submission goes the way an action's post does](forms-through-actions.md) | proposed | 2026-12-22 |

@@ -292,8 +292,8 @@ Raised 2026-12-22 and not decided. Each needs an answer before stage two is a st
 2. **A job.** It runs later, with no request, so it has no `preview` and no `workspace` of its own.
    Whether it takes them from the post that queued it is not said.
 3. **The built-in forms.** A form made in the back office is posted to Crombolo, not to an action.
-   From a workspace's site or a preview it stores a real entry and runs its real workflow, email
-   and webhook included, as today.
+   From a workspace's site or a preview it stores a real entry and runs its real handlers, email
+   and webhook included, as today. Proposed apart: [`forms-through-actions.md`](forms-through-actions.md).
 4. **The site's own tables.** Actions, named queries and jobs write them through `db`, and a
    workspace has no copy of them. A query cannot be answered in its shape without running it, so
    `interceptable(action)` cannot cover them as it covers `site` and `cart`.
