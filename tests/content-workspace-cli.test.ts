@@ -146,11 +146,8 @@ describe('content commands in a named workspace', () => {
     expect(bread.path).toBe('/Home/Offers/Bread')
     refused(['content', 'show', '/Home/Offers'], 'not_found', 'nothing named "Offers"')
     refused(['content', 'show', made.key], 'not_found', 'is not a page')
-    refused(
-      ['content', 'new', '/Home/Offers', '--type', 'contentPage', ...IN],
-      'refused',
-      'already a page "Offers"',
-    )
+    const second = ok('content', 'new', '/Home/Offers', '--type', 'contentPage', '--dry-run', ...IN)
+    expect(second).toContain('would make  /Home/Offers (1)')
     const branch = json<{ pages: Array<{ name: string }>; workspace: string }>(
       ...['content', 'publish', '/Home/Offers', '--descendants', ...IN],
     )

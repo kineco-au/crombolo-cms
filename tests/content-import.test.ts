@@ -114,6 +114,36 @@ const readValue = async (h: Harness, key: string, alias: string) => {
 }
 
 describe(`importing a bundle (${dialectUnderTest})`, () => {
+  test('a page beside one here of its name takes a free one; two in the file keep theirs', async () => {
+    const source = await site()
+    const team = await make(source.h, source.typeKey, 'Team', null)
+    const about = await make(source.h, source.typeKey, 'About', null)
+    const news = await make(source.h, source.typeKey, 'News', about)
+    const other = await make(source.h, source.typeKey, 'Other', about)
+    const set = await exportFrom(
+      source.h,
+      [await nodeOf(source.h, team), await nodeOf(source.h, about)],
+      true,
+    )
+    // As a site from before 0.108.0 may hold them.
+    for (const node of set.nodes)
+      if (node.key === other) for (const v of node.variants) v.name = 'News'
+
+    const target = await site()
+    const own = await make(target.h, target.typeKey, 'Team', null)
+    const db = target.h.server.db
+    const docs = new DocumentRepository(db)
+    const names = async (keys: string[]) =>
+      Promise.all(keys.map(async (key) => (await docs.names(key))[0]?.name))
+    expect((await importBundle(db, set)).runId).toBeDefined()
+    expect(await names([own, team, news, other])).toEqual(['Team', 'Team (1)', 'News', 'News'])
+
+    // Imported again, nothing of it is new, and its page keeps the name it was given.
+    const again = await importBundle(db, set)
+    expect(again.check.counts).toMatchObject({ create: 0, update: 0 })
+    expect(await names([own, team, news, other])).toEqual(['Team', 'Team (1)', 'News', 'News'])
+  }, 30_000)
+
   test('creates what is not here, as a draft, and records the run', async () => {
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
     const source = await site()

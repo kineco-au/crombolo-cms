@@ -394,7 +394,7 @@ describe(`checking a bundle (${dialectUnderTest})`, () => {
     expect(check.plan.find((p) => p.key === doomed)?.action).toBe('skip')
   })
 
-  test('a sibling of the same name is a URL clash a person decides about', async () => {
+  test('a page beside one of its name takes a free one, said rather than asked about', async () => {
     const twin = withNode((node) => ({
       ...node,
       key: crypto.randomUUID(),
@@ -402,7 +402,12 @@ describe(`checking a bundle (${dialectUnderTest})`, () => {
       variants: [{ culture: null, segment: null, name: 'Landing', published: false }],
     }))
     const check = await checkBundle(h.server.db, twin)
-    expect(check.findings.find((f) => f.code === 'name-collision')?.kind).toBe('person')
+    const clash = check.findings.find((f) => f.code === 'name-collision')
+    expect(clash?.kind).toBe('auto')
+    expect(clash?.message).toBe(
+      'There is already a page called "Landing" there, so this one is called "Landing (1)".',
+    )
+    expect(check.outstanding.map((f) => f.code)).not.toContain('name-collision')
   })
 
   test('media whose file is absent needs a person, unless it is allowed', async () => {

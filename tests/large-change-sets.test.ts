@@ -463,6 +463,8 @@ describe(`a large change saved in sets (${dialectUnderTest})`, () => {
       if (clash) await save(s, s.docs(), 42, { name: 'Page 6' })
       const first = await s.stage(made, clash ? 409 : 200)
       left.push(first.conflicts, await kept(s))
+      // Story 739: it merges once one of the two at the address has another name.
+      if (clash) await save(s, s.docs(), 42, { name: 'Page 42' })
       await s.merged(first.workspace)
       left.push(await kept(s))
       // Changed here since: the next change finds a field it did not leave.

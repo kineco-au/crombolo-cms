@@ -701,6 +701,40 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
     expect(await counts(here, mine)).toEqual(EVEN)
   }, 120_000)
 
+  test('a page of one name made at each end is met where it arrived, and one rename settles both', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    const [ours, own] = [crypto.randomUUID(), crypto.randomUUID()]
+    await here.make(ours, 'Team', {}, mine)
+    await there.make(own, 'Team', {}, theirs)
+    const pushed = await exchange(here, mine, there)
+    expect(pushed.conflicts.map((c) => c.says).join()).toContain('"Team" was made here too')
+    expect(await there.field('title', theirs, HOME)).toBe('Spring')
+    const refused = await there.send('POST', `${WORKSPACES}/${theirs}/merge`, { accept: [] })
+    expect(refused.status).toBe(409)
+    expect(await refused.text()).toContain('rename one of them first')
+
+    const page = await there.read(theirs, own)
+    await there.ok(
+      await there.send(
+        'PUT',
+        `${V1}/document/${own}`,
+        { ...page, variants: [{ culture: null, segment: null, name: 'Their team' }] },
+        theirs,
+      ),
+    )
+    await there.publish(own, theirs)
+    const pulled = await exchange(there, theirs, here)
+    expect(pulled.conflicts).toEqual([])
+    expect(await counts(here, mine)).toEqual(EVEN)
+    expect(await counts(there, theirs)).toEqual(EVEN)
+    await there.merge(theirs)
+    await here.merge(mine)
+    for (const s of [here, there]) {
+      expect((await s.read(undefined, ours))?.variants[0]?.name).toBe('Team')
+      expect((await s.read(undefined, own))?.variants[0]?.name).toBe('Their team')
+    }
+  }, 60_000)
+
   test('locked there until opened, it takes each push; opened to work in, it still does, on a Main that is merge-only', async () => {
     const here = await site('dev.example')
     const there = await beside(() => site('staging.example', { mainMergeOnly: true }))

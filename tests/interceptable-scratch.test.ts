@@ -319,6 +319,23 @@ describe(`an action wrapped whole, on the live site (story 726, ${dialectUnderTe
 })
 
 describe(`an action wrapped whole, off the live site (story 726, ${dialectUnderTest})`, () => {
+  test('a page made beside one of its name, live or the visit’s own, takes a free one', async () => {
+    const s = await site()
+    const key = await s.opened('Spring sale')
+    const host = s.hostOf(key)
+    const tester = await onSite(s, key)
+    const make = async (name: string) => {
+      const answer = await answered(
+        await act(tester.fetch, host, `${host}/cottage`, 'shop.make', { name, parent: s.home }),
+      )
+      return answer.intercepted?.[0]?.shows
+    }
+    expect(await make('Cottage')).toBe('Cottage (1)')
+    expect(await make('Cottage')).toBe('Cottage (2)')
+    expect(await make('Barn')).toBe('Barn')
+    expect(await make('Barn')).toBe('Barn (1)')
+  }, 30_000)
+
   test("from a workspace's site, a page change is the visit's alone, and listed", async () => {
     const s = await site()
     const key = await s.opened('Spring sale')
