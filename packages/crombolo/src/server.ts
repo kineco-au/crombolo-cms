@@ -1,7 +1,8 @@
 /**
  * The site's own services for page code (story 206): `site()`, acting as the
  * visitor, and the `Result` its services return. And what a site's named
- * queries are written against (story 189).
+ * queries are written against (story 189). And `interceptable`, an operation performed
+ * only on the live site (story 725).
  */
 export {
   assertSafeLocation,
@@ -21,6 +22,10 @@ export {
   type CartContext,
   type CartResult,
   cart,
+  type InterceptableAnswering,
+  type InterceptableOptions,
+  type InterceptablePlace,
+  interceptable,
   type Listing,
   type ListingChange,
   type ListingFilter,

@@ -10,7 +10,9 @@ import { type CorsPolicy, isPreflight, preflightResponse, withCors } from '@crom
 import {
   type CookieOptions,
   type FieldError,
+  type InterceptPlace,
   isOutcome,
+  LIVE_PLACE,
   Ok,
   type Outcome,
   type RouteMethod,
@@ -18,6 +20,7 @@ import {
   type SiteRoute,
 } from '@crombolo/common'
 import { ANTIFORGERY_HEADER, type PageOutcome, requestScope } from '@crombolo/render'
+import { answerIntercepted, interceptIn } from './intercepted.ts'
 import { isSitePath, requestCookies } from './middleware.ts'
 import { RateLimiter } from './rate-limit.ts'
 import { SITE_BACKOFFICE_OWNER } from './site-backoffice.ts'
@@ -51,6 +54,10 @@ export interface RouteDeps<Member extends RouteMember> {
   /** The origins a route with `cors: true` answers. */
   cors?: CorsPolicy
   now?: () => number
+  /** Story 725: where a request to one of the site's own routes was made. */
+  placeOf?(request: Request): Promise<InterceptPlace>
+  /** Story 725: the cookie carrying what a request intercepted to the page it redirects to. */
+  interceptedCookie?(operations: readonly { does: string; shows?: string }[]): string
 }
 
 /** A route with what it needs added to its context, such as a bundle's capabilities. */
@@ -60,6 +67,8 @@ export interface RouteInvokeOptions {
   extra?: Record<string, unknown>
   /** `site()` for the handler in place of the member's: a staff screen's, as the user (story 431). */
   site?: () => unknown
+  /** Story 725: where it was posted from, as an action's signed field says. */
+  place?: InterceptPlace
 }
 
 /** Who the site's own routes are declared by; a bundle's say its id. */
@@ -356,23 +365,38 @@ export function createRoutes<Member extends RouteMember>(
           resolve('overran')
         }, deps.timeoutMs)
     })
+    // Story 725: an action's place is its field's; a site route's, where it was asked.
+    const place =
+      options.place ??
+      (entry.owner === SITE_ROUTE_OWNER ? await deps.placeOf?.(request) : undefined) ??
+      LIVE_PLACE
+    const from = entry.owner.startsWith('the action ')
+      ? entry.owner
+      : `the route ${method} ${route.path}`
+    const intercepted: { does: string; shows?: string }[] = []
     let response: Response
     try {
       const work = Promise.resolve().then(() =>
-        requestScope(
-          { headers: request.headers, address: deps.callerAddress(request), host: url.host },
-          site,
+        interceptIn(
+          place,
+          from,
           () =>
-            // The site's own routes may change content (story 298), named for the audit.
-            entry.owner === SITE_ROUTE_OWNER || entry.owner === SITE_BACKOFFICE_OWNER
-              ? withSiteWrites(
-                  {
-                    via: `${entry.owner === SITE_ROUTE_OWNER ? 'route' : 'back-office route'} ${method} ${route.path}`,
-                    source: 'request',
-                  },
-                  () => handler(request, context as never),
-                )
-              : handler(request, context as never),
+            requestScope(
+              { headers: request.headers, address: deps.callerAddress(request), host: url.host },
+              site,
+              () =>
+                // The site's own routes may change content (story 298), named for the audit.
+                entry.owner === SITE_ROUTE_OWNER || entry.owner === SITE_BACKOFFICE_OWNER
+                  ? withSiteWrites(
+                      {
+                        via: `${entry.owner === SITE_ROUTE_OWNER ? 'route' : 'back-office route'} ${method} ${route.path}`,
+                        source: 'request',
+                      },
+                      () => handler(request, context as never),
+                    )
+                  : handler(request, context as never),
+            ),
+          intercepted,
         ),
       )
       work.catch(() => {})
@@ -409,6 +433,8 @@ export function createRoutes<Member extends RouteMember>(
     } finally {
       clearTimeout(timer)
     }
+    if (deps.interceptedCookie)
+      response = await answerIntercepted(response, intercepted, deps.interceptedCookie)
 
     const headers = new Headers(response.headers)
     for (const cookie of cookies) headers.append('set-cookie', cookie)

@@ -4,6 +4,7 @@
  * one, its id the module's path there and the export's name, `profile.save`
  * (story 644). docs/rendering.md, "Server actions".
  */
+import { type InterceptedOperation, showIntercepted } from './intercepted.ts'
 import type { FieldError, OutcomeStatus, Result } from './result.ts'
 import { Outcome, ok } from './result.ts'
 import type { RouteContext } from './routes.ts'
@@ -94,6 +95,8 @@ interface ActionAnswer {
   message?: string
   errors?: FieldError[]
   redirect?: string
+  /** Story 725: what the call did not perform, off the live site. */
+  intercepted?: InterceptedOperation[]
 }
 
 /**
@@ -134,6 +137,7 @@ function callAction(id: string, token: () => string | null, place: string | unde
       credentials: 'same-origin',
     })
     const answer = (await response.json()) as ActionAnswer
+    if (answer.intercepted?.length) showIntercepted(answer.intercepted)
     if (answer.redirect) {
       globalThis.location?.assign(answer.redirect)
       return Outcome.seeOther(answer.redirect)

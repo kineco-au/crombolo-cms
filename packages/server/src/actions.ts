@@ -18,7 +18,7 @@ import {
   route,
   type ServerAction,
 } from '@crombolo/common'
-import { type GenerationActions, loadActions } from '@crombolo/render'
+import { type GenerationActions, interceptedSoFar, loadActions } from '@crombolo/render'
 import { readSignedFlash, writeSignedFlash } from './form-submit.ts'
 import { hmac, sameSignature } from './preview-tokens.ts'
 import type { DeclaredRoute } from './routes.ts'
@@ -161,10 +161,13 @@ export function actionRoutes(
         answer = error
       }
       if (answer instanceof Response) return answer
+      // Story 725: an island's call is told what was intercepted; a form's page reads its cookie.
+      const intercepted = interceptedSoFar()
+      const listed = intercepted.length > 0 ? { intercepted: [...intercepted] } : {}
       if (isOutcome(answer)) {
         if (answer.isRedirect)
           return json
-            ? Response.json({ ok: true, redirect: answer.location })
+            ? Response.json({ ok: true, redirect: answer.location, ...listed })
             : back(answer.location as string, { id, state: { ok: true } })
         const state: ActionState = {
           ok: false,
@@ -175,14 +178,20 @@ export function actionRoutes(
         }
         return json
           ? Response.json(
-              { ok: false, status: answer.status, message: answer.message, errors: answer.errors },
+              {
+                ok: false,
+                status: answer.status,
+                message: answer.message,
+                errors: answer.errors,
+                ...listed,
+              },
               { status: answer.status },
             )
           : back(to, { id, state })
       }
       const value = answer instanceof Ok ? answer.value : answer
       return json
-        ? Response.json({ ok: true, value })
+        ? Response.json({ ok: true, value, ...listed })
         : back(to, { id, state: { ok: true, value } })
     }
     return {

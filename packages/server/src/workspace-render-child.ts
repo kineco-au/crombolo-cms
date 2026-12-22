@@ -14,7 +14,7 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { type CookieOptions, isOutcome, Ok } from '@crombolo/common'
+import { type CookieOptions, type InterceptedOperation, isOutcome, Ok } from '@crombolo/common'
 import {
   BUILT_IN_FORM_TYPES,
   type FormFieldTypeInfo,
@@ -31,6 +31,7 @@ import {
 import {
   contentForNode,
   type FormFieldRenderer,
+  interceptionScope,
   MediaCache,
   type PageActions,
   PublishedCache,
@@ -128,6 +129,8 @@ export interface ChildActed {
   response?: { status: number; headers: Array<[string, string]>; body: string }
   error?: string
   cookies?: Array<[string, string, CookieOptions]>
+  /** Story 725: what the action did not perform, for the node to log and list. */
+  intercepted?: InterceptedOperation[]
 }
 
 export interface ChildRender {
@@ -358,9 +361,15 @@ function formOf(fields: readonly PlainField[]): FormData {
 
 /** Story 724: one of the workspace's own actions, run for a post its site took. */
 async function act(message: ChildAct) {
+  const intercepted: InterceptedOperation[] = []
   const answer = (said: Omit<ChildActed, 'type' | 'id'>) => {
     try {
-      send({ type: 'acted', id: message.id, ...said })
+      send({
+        type: 'acted',
+        id: message.id,
+        ...said,
+        ...(intercepted.length > 0 ? { intercepted } : {}),
+      })
     } catch {
       send({
         type: 'acted',
@@ -397,14 +406,19 @@ async function act(message: ChildAct) {
     }
     let result: unknown
     try {
-      result = await requestScope(
-        {
-          headers,
-          ...(message.request.address ? { address: message.request.address } : {}),
-          ...(message.request.host ? { host: message.request.host } : {}),
-        },
-        site,
-        () => action(formOf(message.form), context),
+      // Story 725: what it wraps is intercepted where it was posted from; the node logs each.
+      result = await interceptionScope(
+        { place: { preview: message.preview, workspace: message.workspace }, intercepted },
+        () =>
+          requestScope(
+            {
+              headers,
+              ...(message.request.address ? { address: message.request.address } : {}),
+              ...(message.request.host ? { host: message.request.host } : {}),
+            },
+            site,
+            () => action(formOf(message.form), context),
+          ),
       )
     } catch (error) {
       if (!isOutcome(error)) throw error

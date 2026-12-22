@@ -175,6 +175,7 @@ import {
   type Lifetime,
   lifetimeFor,
   notModified,
+  outsideInterception,
   type PageOutcome,
   PRIVATE_NO_STORE,
   PublishedCache,
@@ -186,6 +187,7 @@ import {
   type RenderResult,
   type RequestMember,
   readDeferredAddress,
+  recordIntercepted,
   rememberedHeaders,
   resolveCacheSettings,
   type SiteServices,
@@ -454,7 +456,12 @@ export { PREVIEW_COOKIE }
 /** The groups a back-office user previews as a member of (story 443). */
 export const PREVIEW_MEMBER_COOKIE = 'crombolo-preview-member'
 
-import { ACTIONS_PATH, type SiteRoute } from '@crombolo/common'
+import {
+  ACTIONS_PATH,
+  type InterceptedOperation,
+  type InterceptPlace,
+  type SiteRoute,
+} from '@crombolo/common'
 import {
   type ContentPrincipal,
   reasonFromHeader,
@@ -481,6 +488,15 @@ import {
   type ImportToStage,
   importNote,
 } from './import-staging.ts'
+import {
+  answerIntercepted,
+  INTERCEPTED_COOKIE,
+  interceptedCookie,
+  interceptedCookieGone,
+  interceptIn,
+  readInterceptedCookie,
+  withInterceptedCard,
+} from './intercepted.ts'
 import {
   builtIslandFile,
   devServerIslandManifest,
@@ -2293,6 +2309,8 @@ export async function createServer(
     logError: (message, properties) => renderLog.error(message, properties),
     showDetails: config.errors.showDetails,
     cors: formCors,
+    placeOf: (request) => requestPlace(request),
+    interceptedCookie: (operations) => carryIntercepted(operations),
   })
   // Story 346: an extension started while the site runs adds its routes here, checked as these were.
   core.setRouteTable({
@@ -3388,7 +3406,28 @@ export async function createServer(
     }
     // Story 446: the site's code is never shown the back office's cookies.
     const seen = forSite(request)
-    return siteRequestAsked.run(request, () => siteRoute(seen, url))
+    return withInterceptedList(
+      request,
+      await siteRequestAsked.run(request, () => siteRoute(seen, url)),
+    )
+  }
+
+  /**
+   * Story 725: the page a post returned to, with what the post intercepted listed in it, to the
+   * person who posted it and once only.
+   */
+  async function withInterceptedList(request: Request, response: Response): Promise<Response> {
+    const cookie = readCookie(request, INTERCEPTED_COOKIE)
+    if (!cookie || request.method !== 'GET') return response
+    if (!(response.headers.get('content-type') ?? '').startsWith('text/html')) return response
+    const shown = await withInterceptedCard(
+      response,
+      readInterceptedCookie(formSecret, cookie) ?? [],
+    )
+    const headers = new Headers(shown.headers)
+    headers.append('set-cookie', interceptedCookieGone(config.secureCookies))
+    headers.set('cache-control', PRIVATE_NO_STORE)
+    return new Response(shown.body, { status: shown.status, statusText: shown.statusText, headers })
   }
 
   /** Everything the site answers: its member routes, actions, scripts, media and pages. */
@@ -3541,7 +3580,17 @@ export async function createServer(
       const main = () => {
         const route = siteActions.match(url.pathname)
         return route
-          ? siteRoutes.invoke(route, request, url, {}, { checks: true, extra: { preview } })
+          ? siteRoutes.invoke(
+              route,
+              request,
+              url,
+              {},
+              {
+                checks: true,
+                extra: { preview },
+                place: { preview, workspace: undefined },
+              },
+            )
           : notFoundAction()
       }
       return served ? workspaceSiteScope.exit(main) : main()
@@ -3560,7 +3609,7 @@ export async function createServer(
       route = siteActions.routeFor(id, inProcess(workspace, id, where.revision, request, extra))
     if (!route) return notFoundAction()
     const answered = await withWorkspaceContent(workspace, () =>
-      siteRoutes.invoke(route, request, url, {}, { checks: true, extra }),
+      siteRoutes.invoke(route, request, url, {}, { checks: true, extra, place: extra }),
     )
     // Who posted, as the audit says it: a link's holder as the link.
     const poster = (await site?.poster?.()) ?? { userKey: null, userName: null }
@@ -3640,6 +3689,9 @@ export async function createServer(
       )
       for (const [name, value, options] of answer.type === 'acted' ? (answer.cookies ?? []) : [])
         context.setCookie(name, value, options)
+      // Story 725: what its process intercepted, logged and listed here as this post's.
+      for (const operation of answer.type === 'acted' ? (answer.intercepted ?? []) : [])
+        recordIntercepted(operation)
       return actedAnswer(workspace.name, answer, (message) =>
         siteRoutes.problem(request, 503, { message }),
       )
@@ -4423,7 +4475,34 @@ export async function createServer(
     personal: boolean
     /** The route stage has run; a rewrite it made is not routed through it again. */
     routed: boolean
+    /** Story 725: where the request was made, and what its middleware intercepted. */
+    place: InterceptPlace
+    intercepted: InterceptedOperation[]
   }
+
+  /** Story 725: a stage's middleware at the request's place; crombolo's own handling outside it. */
+  const inMiddleware = (run: ChainRun, work: () => Promise<Response>) =>
+    interceptIn(run.place, 'the middleware', work, run.intercepted)
+
+  /**
+   * Story 725: where a site request was made: a workspace's site or its preview, Main's preview
+   * as the middleware chain reads it, or the live site.
+   */
+  async function requestPlace(request: Request): Promise<InterceptPlace> {
+    const site = workspaceSiteScope.getStore()
+    const key = site?.workspace?.key
+    const workspace = key
+      ? ((await new WorkspaceRepository(db).byKey(key))?.name ?? key)
+      : undefined
+    const preview =
+      Boolean(site?.drafts) ||
+      Boolean(readCookie(request, PREVIEW_COOKIE) && (await editorOf(request)))
+    return { preview, workspace }
+  }
+
+  /** Story 725: the cookie carrying what a request intercepted to the page it redirects to. */
+  const carryIntercepted = (operations: readonly InterceptedOperation[]) =>
+    interceptedCookie(formSecret, operations, config.secureCookies)
 
   const chainOf = () => config.middleware
   const anyMiddleware = () => {
@@ -4448,20 +4527,25 @@ export async function createServer(
       preview: Boolean(readCookie(request, PREVIEW_COOKIE) && (await editorOf(request))),
       personal: false,
       routed: false,
+      place: await requestPlace(request),
+      intercepted: [],
     }
     try {
-      const response = await runStage({
-        stage: 'request',
-        chain: chainOf()?.request,
-        request,
-        budget: run.budget,
-        context: (current) => chainContext(current, run, {}),
-        inner: (current) => {
-          assertSiteTarget(new URL(current.url), run)
-          return siteFiles(current, run)
-        },
-      })
-      return finishChain(response, run)
+      const response = await inMiddleware(run, () =>
+        runStage({
+          stage: 'request',
+          chain: chainOf()?.request,
+          request,
+          budget: run.budget,
+          context: (current) => chainContext(current, run, {}),
+          inner: (current) =>
+            outsideInterception(() => {
+              assertSiteTarget(new URL(current.url), run)
+              return siteFiles(current, run)
+            }),
+        }),
+      )
+      return await answerIntercepted(finishChain(response, run), run.intercepted, carryIntercepted)
     } catch (error) {
       return middlewareFailure(request, url, error)
     }
@@ -7827,21 +7911,24 @@ export async function createServer(
       // The redirect tables answer first, and there is no page for the later stages.
       if (redirected) return renderPage(request, pathname, host)
       run.routed = true
-      return runStage({
-        stage: 'route',
-        chain: chain.route,
-        request,
-        budget: run.budget,
-        context: (current) => chainContext(current, run, { page: resolved?.content }),
-        inner: (current) => {
-          const to = new URL(current.url)
-          if (to.pathname === pathname)
-            return pageStage(current, pathname, host, run, resolved?.content)
-          // Resolved again from the start: redirects, access, the page found there.
-          assertSiteTarget(to, run)
-          return renderSite(current, to.pathname, host, run)
-        },
-      })
+      return inMiddleware(run, () =>
+        runStage({
+          stage: 'route',
+          chain: chain.route,
+          request,
+          budget: run.budget,
+          context: (current) => chainContext(current, run, { page: resolved?.content }),
+          inner: (current) =>
+            outsideInterception(() => {
+              const to = new URL(current.url)
+              if (to.pathname === pathname)
+                return pageStage(current, pathname, host, run, resolved?.content)
+              // Resolved again from the start: redirects, access, the page found there.
+              assertSiteTarget(to, run)
+              return renderSite(current, to.pathname, host, run)
+            }),
+        }),
+      )
     }
     return pageStage(request, pathname, host, run)
   }
@@ -7871,21 +7958,24 @@ export async function createServer(
       if (decision.status === 'substitute')
         shown = (await cache.byKey(decision.contentKey, content.culture)) ?? content
     }
-    return runStage({
-      stage: 'page',
-      chain: chain?.page,
-      request,
-      budget: run.budget,
-      context: (current) => chainContext(current, run, { page: shown, member }),
-      inner: (current) => {
-        if (new URL(current.url).pathname !== pathname)
-          throw new MiddlewareError(
-            'the page stage',
-            'A rewrite is refused in the page stage: which page renders, and who may see it, is already decided.',
-          )
-        return renderPage(current, pathname, host)
-      },
-    })
+    return inMiddleware(run, () =>
+      runStage({
+        stage: 'page',
+        chain: chain?.page,
+        request,
+        budget: run.budget,
+        context: (current) => chainContext(current, run, { page: shown, member }),
+        inner: (current) =>
+          outsideInterception(() => {
+            if (new URL(current.url).pathname !== pathname)
+              throw new MiddlewareError(
+                'the page stage',
+                'A rewrite is refused in the page stage: which page renders, and who may see it, is already decided.',
+              )
+            return renderPage(current, pathname, host)
+          }),
+      }),
+    )
   }
 
   function pageEtag(basis: string, content: PublishedContent, host: string, search: string) {
