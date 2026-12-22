@@ -372,7 +372,25 @@ form. The backoffice lists orphaned entries under the form's last known name.
 read for anyone without the sensitive-data permission — redacted in the API
 response, not in the UI, so the values never reach a browser that may not see
 them. The same gate covers CSV export, which refuses rather than silently
-exporting blanks. An inbox is outside that permission altogether, so a Send email
+exporting blanks.
+
+Two rules hold on every way in: the Inbox, a form's list, another site's Inbox, the
+command line, an agent (story `758`).
+
+- **A search matches only what its reader is shown.** Without *See sensitive answers* it passes
+  over sensitive answers and their labels, so neither the entries found nor the total says that
+  one matched. The database is given the fields it may match, by form
+  (`FormEntryQuery.searchable`).
+- **An answer whose form or field is gone is withheld** from someone without the permission,
+  whatever it was: nothing says any longer whether it was sensitive. A search passes over it too.
+
+What anyone who reads entries may see is one function, `openFields`
+(`packages/server/src/forms.ts`): the fields the form has now and does not mark sensitive. A
+sensitive field's file is 404 to someone without the permission, as one that is not there.
+Deleting entries by what a sensitive field holds, or one the form no longer has, is refused
+without it, a dry run too; deleting by id is not. The audit log names no sensitive field's file.
+
+An inbox is outside that permission altogether, so a Send email
 handler leaves sensitive answers out unless it opts in (story `091`, "An e-mail
 template" below).
 
@@ -479,6 +497,8 @@ in [backoffice-hosting](backoffice-hosting.md#the-two-sides) and the
   - every `--where` must hold;
   - `--all-forms` looks in every form with those fields, for a request to delete someone's
     data;
+  - a field that a form marks sensitive, or no longer has, needs *See sensitive answers*
+    (story `758`);
   - it lists what it takes first, and without a terminal it needs `--yes`.
 - `crombolo forms entries approve --id <id>…` and `reject --id <id>…` (story 542) decide
   entries as the Inbox does: approving runs the approve handlers, and each is audited as
@@ -678,7 +698,8 @@ marked `sensitive` is left out of the template's props (`leftOut`, empty
 `values`), the default body ("(sensitive, not included)"), `{alias}`
 substitution in every setting, and the attachments. Before story `091` all four
 included them; a form with sensitive fields that relied on that now needs the
-opt-in.
+opt-in. An answer to a field the form no longer has, in an entry approved since, is
+left out the same way (story `758`).
 
 **Validation** holds `template` to a component that exists — at boot, in
 `types check`, in a bundle install and in the designer's save, all from the same

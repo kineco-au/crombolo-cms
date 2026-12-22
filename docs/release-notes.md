@@ -393,6 +393,35 @@ point at `docs/stories/`.
   and the command says that the site is stopped and why. Larger instances restart as before, with
   no outage. No migration.
 
+### Security
+
+- **A sensitive answer is held back from search, and once its form or field is gone (758).** Two
+  ways round *See sensitive answers*, each open to someone with a back-office account that may read
+  form entries and not see sensitive answers:
+  - The entries' search matched sensitive answers too. The answer read *Withheld*, but the entry
+    being found said that a guess at it was right. Since 0.5.0; since 0.96.0 in a site showing its
+    live site's entries. A search now passes over what its reader may not see, in the entries and
+    in the total.
+  - A sensitive answer was shown once its form was deleted, or its field was taken out of the
+    form. Since 0.5.0. Every answer whose form or field is gone now reads *Withheld* to someone
+    without the permission, in the Inbox, `crombolo forms entries`, `crombolo inbox` and to an
+    agent over MCP.
+
+  Four narrower ones are closed with them. A sensitive field's file could be read at its address by
+  someone who may read entries and knew that address (since 0.96.0). Someone who may review entries
+  could tell whether a sensitive answer was a given one by deleting by it, a dry run included
+  (since 0.87.0): `crombolo forms entries delete --where` on such a field, or one that is gone, now
+  needs *See sensitive answers*. The audit log named a sensitive file that another site added to
+  its Media (since 0.96.0). A *Send email* handler run as an entry is approved sent an answer to a
+  field taken out of the form since (since 0.17.0): it is left out unless the handler includes
+  sensitive answers. An extension reading entries as itself is held to the same. With the permission
+  nothing changes. No migration.
+
+  *Upgrade notes:* upgrade the site that holds the entries: a live site on an older release still
+  answers another site's search as before. Give *See sensitive answers* to whoever reads the
+  entries of deleted forms, or deletes entries by a sensitive field. Audit entries already written
+  keep the file names they have.
+
 ### Migrations
 
 - 152 `RemoveRequestsForOnePage` (story 692): every page's own request is deleted, with its

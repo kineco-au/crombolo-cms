@@ -856,7 +856,7 @@ refused (403 `needs-person`). `{form}` is a form's alias or key.
 | `GET <api>/environments/{id}/form-entries/forms` | `{ items }`: each form's `alias`, `name`, `key`, `entries` (spam left out) and `libraryForms` |
 | `GET <api>/environments/{id}/form-entries/{form}[?library&since&until&state&skip&take]` | `{ form, total, items }`, newest first, sensitive values `redacted` without the permission; `library` a Library form's key or name, or `none` |
 | `GET <api>/environments/{id}/form-entries/{form}/csv[?library&since&until]` | every matching entry as the back office's CSV; 403 `needs-sensitive` where a sensitive column would be blank |
-| `POST <api>/environments/{id}/form-entries/delete` `{ ids } \| { form \| allForms, where: [{ field, value }] }, dryRun?` | `{ dryRun, deleted: [{ id, form, at }] }`; one audit entry per deletion |
+| `POST <api>/environments/{id}/form-entries/delete` `{ ids } \| { form \| allForms, where: [{ field, value }] }, dryRun?` | `{ dryRun, deleted: [{ id, form, at }] }`; one audit entry per deletion; 403 `needs-sensitive` where `where` names a field a form marks sensitive, or no longer has, without the permission |
 | `POST <api>/environments/{id}/form-entries/state` `{ ids, state }` (`form-entry-decisions`, story 542) | `{ decided: [{ id, state }], missing }`; `state` `approved` or `rejected`; approving runs the approve handlers; each audited; needs Review and access level `content` |
 
 ## Form entries for another site (`form-entries-held`, optional)
@@ -879,7 +879,8 @@ below `form-entries-held/` are the back office's, docs/forms.md, "Entries in the
 | `GET …/form-entries-held/entries/{id}/file?src=` | a file sent with that entry, and no other |
 
 `?sensitive=false` on any of them withholds sensitive answers whatever the account may see,
-so a person sees no more there than their own site allows them.
+so a person sees no more there than their own site allows them; `search` then passes over them,
+and over answers whose form or field is gone (story `758`).
 
 ## Members for another site (`members-held`, optional)
 
@@ -976,7 +977,8 @@ An item is `{ id, name, bytes, mime, at, from, sensitive, mediaKey?, chain? }`:
   an audit entry, "Received file added to Media", on the entry or media item, detailed
   "<person> on <site> added <file> to their Media", the person from `Crombolo-Acting-For`
   where the account is trusted to name them (`forms.actorsFrom`, `members.actorsFrom`) and
-  `site` the asking site's name. Nothing else is written: a site whose content is locked
+  `site` the asking site's name; a sensitive field's file is "a sensitive file" there, never
+  named (story `758`). Nothing else is written: a site whose content is locked
   answers it as any read.
 
 ## The site's own tables (`site-tables`, optional)
