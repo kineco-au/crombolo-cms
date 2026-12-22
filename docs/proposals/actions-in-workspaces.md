@@ -1,4 +1,4 @@
-# Server actions: changed in a workspace, with operations its developer can hold off the live site
+# Server actions: changed in a workspace, with operations its developer can have intercepted off the live site
 
 **Status:** proposed; the direction is decided, the API and the rest to be confirmed · **Date:** 2026-12-22
 
@@ -15,21 +15,23 @@ This replaces the proposal of 2026-12-21, which ran every action in a sandbox.
 
 - **No sandbox.** A sandbox is for code nobody here wrote, which is an extension. A site's components
   are its developers' own code, and are trusted.
-- **Holding is asked for, never the default.** Nothing an action does is wrapped unless its developer
-  wraps it. A draft action that wraps nothing does in a workspace what it would do in Main.
-- **One piece of code for both.** What is wrapped is performed on the live site and held everywhere
-  else, with no branch in the action.
-- **Held everywhere but the live site.** That is a workspace's site, a workspace's preview, and
+- **Intercepting is asked for, never the default.** Nothing an action does is wrapped unless its
+  developer wraps it. A draft action that wraps nothing does in a workspace what it would do in Main.
+- **One piece of code for both.** What is wrapped is performed on the live site and intercepted
+  everywhere else, with no branch in the action.
+- **Intercepted everywhere but the live site.** That is a workspace's site, a workspace's preview, and
   Main's own preview of a draft: side effects are next to never meant from a preview.
 - **Wrapped only, in Main's preview too.** An action that wraps nothing runs for real there, as it
   does today.
-- **The rule is a function.** Whether a wrapped operation is held is decided by a function with a
+- **The rule is a function.** Whether a wrapped operation is intercepted is decided by a function with a
   default, the table below, which a developer can replace.
-- **The default never holds on the live site; a developer's own rule may.** It is asked everywhere,
-  the live site included, and an operation held on the live site is a warning in the log.
-- **The names:** `perform`, `simulated`, `whenHeld`, `shows`, and `preview` and `workspace` in an
-  action's context. "Effect" would be taken for React's, and "in preview" already means an editor
-  looking at a draft, in Main as in a workspace.
+- **The default never intercepts on the live site; a developer's own rule may.** It is asked everywhere,
+  the live site included, and an operation intercepted on the live site is a warning in the log.
+- **The names:** `operation`, `interceptable`, `whenIntercepted`, `interceptIn`, `shows`, and
+  `preview` and `workspace` in an action's context. Each has to be true on the live site as off
+  it. "Perform" and "simulated" each described one of the two; "effect" would be taken for
+  React's; "held" suggests a release later, which never comes; and "in preview" already means an
+  editor looking at a draft, in Main as in a workspace.
 
 ## The problem
 
@@ -74,16 +76,16 @@ real data, send its emails and take its payments".
 - It runs where the workspace's templates are drawn, with what they have. No new process.
 - Each form a workspace or a preview draws carries a signed hidden field saying where it was drawn:
   the workspace, and whether it was a preview. A post is run by the workspace its form names, never
-  by whichever cookie the browser holds, and is held or performed by what the field says.
+  by whichever cookie the browser holds, and is intercepted or performed by what the field says.
 - A workspace that is stopped, over its memory, or failing answers the post with an error naming
   the workspace. It never falls back to Main's action.
 
-**A developer holds what should happen only on the live site.** Two functions and two values, all
+**A developer marks what should happen only on the live site.** Two functions and two values, all
 new to an action:
 
 ```ts
-import { perform } from '@crombolo/crombolo/server'
-import { simulated, type ActionContext } from '@crombolo/crombolo/routes'
+import { operation } from '@crombolo/crombolo/server'
+import { interceptable, type ActionContext } from '@crombolo/crombolo/routes'
 ```
 
 Where a form was posted from is two facts, and a wrapped operation is performed in one place of
@@ -92,20 +94,21 @@ the four:
 | Posted from | `preview` | `workspace` | A wrapped operation |
 |---|---|---|---|
 | The live site | `false` | none | performed |
-| Main's preview of a draft | `true` | none | held |
-| A workspace's site | `false` | its name | held |
-| A workspace's preview | `true` | its name | held |
+| Main's preview of a draft | `true` | none | intercepted |
+| A workspace's site | `false` | its name | intercepted |
+| A workspace's preview | `true` | its name | intercepted |
 
-- **`perform(does, run, options?)`** wraps one operation of the developer's own: a call to a payment
+- **`operation(does, run, options?)`** wraps one operation of the developer's own: a call to a payment
   or mail service, a write to another database.
   - On the live site it calls `run` and returns what it returns.
   - Anywhere else it does not call `run`. It lists `does`, with `options.shows`, and returns
-    `options.whenHeld({ preview, workspace })`.
-  - `whenHeld` is required by the types when `run` returns a value, so code that reads a result
+    `options.whenIntercepted({ preview, workspace })`.
+  - `whenIntercepted` is required by the types when `run` returns a value, so code that reads a result
     always has one.
   - It reads where it is from the request, as `site()` does, so it works in a helper as in an
     action. A helper wrapped once makes every action that calls it safe.
-- **`simulated(action)`** wraps an action whose calls to Crombolo's own services should be held.
+- **`interceptable(action)`** wraps an action whose calls to Crombolo's own services should be
+  intercepted.
   - On the live site the action is unchanged.
   - Anywhere else the `site` and `cart` it is handed list each write and perform none, answering
     with a result of the right shape: a new page or member has a key, and a read by that key later
@@ -115,39 +118,39 @@ the four:
   what the renderer's `isPreview()` already means, an editor looking at a draft, and `workspace` is
   the workspace's name, or `undefined` in Main. For the rare action that has to branch.
 
-**The rule for held can be replaced.** The default is one function, and a developer can give
-another, for one operation, one action or the whole site:
+**The rule for where to intercept can be replaced.** The default is one function, and a developer can
+give another, for one operation, one action or the whole site:
 
 ```ts
 // the default
-const held = ({ preview, workspace }: Place) => preview || workspace !== undefined
+const interceptIn = ({ preview, workspace }: Place) => preview || workspace !== undefined
 
 // one operation: a workspace named UAT sends its email for real
-perform('Send an email', () => transport.sendMail({ to, subject, html }), {
-  whenHeld: () => ({ messageId: 'held' }),
-  held: ({ preview, workspace }) => preview || (workspace !== undefined && workspace !== 'UAT'),
+operation('Send an email', () => transport.sendMail({ to, subject, html }), {
+  whenIntercepted: () => ({ messageId: 'intercepted' }),
+  interceptIn: ({ preview, workspace }) => preview || (workspace !== undefined && workspace !== 'UAT'),
 })
 
 // one action: every write through its `site` and `cart`
-export const register = simulated(async (formData, { site }) => { … }, { held: uatIsReal })
+export const register = interceptable(async (formData, { site }) => { … }, { interceptIn: uatIsReal })
 
 // the whole site, in crombolo.config.ts
-actions: { held: uatIsReal }
+actions: { interceptIn: uatIsReal }
 ```
 
 - The nearest one wins: the operation's, then its action's, then the config's, then the default.
 - **A developer's rule is asked on the live site too.** The default answers no there, so nothing
-  is held on the live site unless a rule was written that holds it. One that does is the
+  is intercepted on the live site unless a rule was written that intercepts it. One that does is the
   developer's choice, and is also the easy mistake: `workspace !== 'UAT'` is true where there is no
   workspace, and would stop the live site's email.
-- **So an operation held on the live site is a warning in the log,** each time: the action and
+- **So an operation intercepted on the live site is a warning in the log,** each time: the action and
   what it `does`, never what it `shows`, which may be someone's address. Nothing is listed to the
   visitor there, who is answered as if it had been performed.
 - **And it is checked before a post ever arrives.** At a start, at each new generation of the
   views, and in `crombolo components check`, the config's rule and each action's are asked what
-  they would answer on the live site, and one that would hold is a warning naming the action. A
-  rule given to a single `perform` cannot be found without running the action, so that one is
-  caught only by the warning when it first holds. A rule is asked once there, so one that changes
+  they would answer on the live site, and one that would intercept is a warning naming the action. A
+  rule given to a single `operation` cannot be found without running the action, so that one is
+  caught only by the warning when it first intercepts. A rule is asked once there, so one that changes
   its answer with the time or a setting is caught only for the answer it gave.
 - A rule in an action is draft code like the rest, so a workspace can change it for itself. The
   config's is changed only by a deploy.
@@ -156,22 +159,22 @@ actions: { held: uatIsReal }
 
 ```ts
 // components/lib/mail.ts — wrapped once, safe wherever it is called from
-import { perform } from '@crombolo/crombolo/server'
+import { operation } from '@crombolo/crombolo/server'
 
 export function sendMail(to: string, subject: string, html: string) {
-  return perform('Send an email', () => transport.sendMail({ to, subject, html }), {
+  return operation('Send an email', () => transport.sendMail({ to, subject, html }), {
     shows: { to, subject },
-    whenHeld: () => ({ messageId: 'held' }),
+    whenIntercepted: () => ({ messageId: 'intercepted' }),
   })
 }
 ```
 
 ```ts
 // components/actions/account.ts
-import { Outcome, ok, simulated, type ActionContext } from '@crombolo/crombolo/routes'
+import { Outcome, ok, interceptable, type ActionContext } from '@crombolo/crombolo/routes'
 import { sendMail } from '../lib/mail.ts'
 
-export const register = simulated(async (formData: FormData, { site }: ActionContext) => {
+export const register = interceptable(async (formData: FormData, { site }: ActionContext) => {
   const email = String(formData.get('email') ?? '')
   const made = await site.members.register({ email, name: String(formData.get('name') ?? '') })
   if (!made.ok) return Outcome.unprocessableContent([{ field: 'email', message: 'Already registered.' }])
@@ -189,10 +192,10 @@ Main's preview, it does neither, answers as it would have, and the page lists:
 An action written without either function is not touched, in a workspace, in a preview or on the
 live site.
 
-**What an action that holds nothing does in a workspace.** Open decision 2. Proposed, as a
+**What an action that wraps nothing does in a workspace.** Open decision 2. Proposed, as a
 workspace's site treats its pages' calls:
 
-| Through `site()` | A workspace has its own? | A post from a workspace's site, not held |
+| Through `site()` | A workspace has its own? | A post from a workspace's site, not intercepted |
 |---|---|---|
 | `content`, `queries` | yes | reads and writes the workspace's copy; a write is one of the workspace's changes |
 | a form's entries, `members`, `jobs` | no | Main's, for real |
@@ -200,17 +203,17 @@ workspace's site treats its pages' calls:
 
 **What is shown.**
 
-- After a post that held something, the page lists it: each `does`, with what it `shows`. That is
-  on a workspace's site, in its preview and in Main's preview. Whoever made the post sees it, and
+- After a post where something was intercepted, the page lists it: each `does`, with what it `shows`.
+  That is on a workspace's site, in its preview and in Main's preview. Whoever made the post sees it, and
   nobody else. It is not stored.
-- The Actions tree marks an action that is wrapped in `simulated`, and a module that calls
-  `perform`, so a reviewer can see which actions hold what they do and which run it.
+- The Actions tree marks an action that is wrapped in `interceptable`, and a module that calls
+  `operation`, so a reviewer can see which actions have what they do intercepted and which run it.
 - A test reads the same list: a helper runs an action as anywhere but the live site would and
-  returns its result and what it held.
+  returns its result and what was intercepted.
 
 ```ts
-const { result, held } = await runHeld(account.register, form({ email: 'ada@example.test', name: 'Ada' }))
-expect(held.map((h) => h.does)).toEqual(['Register a member', 'Send an email'])
+const { result, intercepted } = await runIntercepted(account.register, form({ email: 'ada@example.test', name: 'Ada' }))
+expect(intercepted.map((i) => i.does)).toEqual(['Register a member', 'Send an email'])
 ```
 
 **A merge carries them.**
@@ -231,24 +234,25 @@ expect(held.map((h) => h.does)).toEqual(['Register a member', 'Send an email'])
 
 ## Pitfalls
 
-1. **What is not held is real.** A draft action that wraps nothing adds real entries, sends real
+1. **What is not intercepted is real.** A draft action that wraps nothing adds real entries, sends real
    email and takes real payments from a preview, and it is draft code doing so, where today it is
    Main's. The mark in the Actions tree is the only thing that says which.
 2. **Who can post.** A workspace's site answers its members and anyone holding its preview link.
-   A link's holder can set off a draft action that holds nothing (open decision 4).
-3. **Half held.** `simulated` holds `site` and `cart`; a `fetch` beside them runs. Nothing can
+   A link's holder can set off a draft action that wraps nothing (open decision 4).
+3. **Half covered.** `interceptable` covers `site` and `cart`; a `fetch` beside them runs. Nothing can
    know what a developer forgot. `crombolo components check` can warn of what it recognises, a
-   `fetch` that sends or a mail or payment package, outside a `perform` in a module that holds
+   `fetch` that sends or a mail or payment package, outside a `operation` in a module that wraps
    other things.
-4. **A stand-in can be wrong.** `whenHeld` is the developer's guess at what the service answers. A
-   held post shows the path where everything succeeds, never a declined card or a refused address.
-5. **Reads after a held write.** A read by key later in the post finds it. A named query does not,
-   and neither does the page drawn after the redirect.
-6. **A test submission that merges.** Content an action writes without holding it is one of the
+4. **A stand-in can be wrong.** `whenIntercepted` is the developer's guess at what the service answers. A
+   post with its operations intercepted shows the path where everything succeeds, never a declined card
+   or a refused address.
+5. **Reads after an intercepted write.** A read by key later in the post finds it. A named query does
+   not, and neither does the page drawn after the redirect.
+6. **A test submission that merges.** Content an action writes outside `interceptable` is one of the
    workspace's changes, and merges into Main with the rest.
 7. **A cart cannot only be listed.** A shop's preview shows nothing if nothing stays in the cart
    (open decision 3).
-8. **What a job does is not shown.** A held `jobs` call lists the job and what it was given, not
+8. **What a job does is not shown.** An intercepted `jobs` call lists the job and what it was given, not
    what it would have done.
 9. **A draft action has what a draft template has:** the server's environment and its network.
    Whether a workspace should have the site's settings at all is a separate question, for
@@ -265,9 +269,9 @@ expect(held.map((h) => h.does)).toEqual(['Register a member', 'Send an email'])
 13. **An endpoint nobody read.** With *Publish without approval* (story `703`), or a workflow that
     does not cover the workspace, an action change reaches Main unread.
 14. **Main's preview changes for code that asks.** Today a form posted from Main's preview of a
-    draft runs for real. Once an operation is wrapped it is held there, so an editor who tests a
+    draft runs for real. Once an operation is wrapped it is intercepted there, so an editor who tests a
     form in the preview no longer gets its email. Nothing changes for code that wraps nothing.
-15. **A rule that holds on the live site by mistake.** The visitor is answered as if the email
+15. **A rule that intercepts on the live site by mistake.** The visitor is answered as if the email
     went, and only the log says it did not. The check at a start finds the config's rule and an
     action's, not one given to a single operation. `/health` and `crombolo status` could say so
     too.
@@ -283,11 +287,11 @@ expect(held.map((h) => h.does)).toEqual(['Register a member', 'Send an email'])
   declared, in Main and in a workspace. It treated the site's own developers as it treats an
   extension's, left templates outside it, broke every existing action that used a key or a service,
   and cost a process, slower posts and a second runtime. Declined (maintainer, 2026-12-22).
-- **Held unless asked otherwise.** Every `site()` write and every sending `fetch` listed and not
+- **Intercepted unless asked otherwise.** Every `site()` write and every sending `fetch` listed and not
   performed in a workspace, with a way to opt out. Safe when nothing is written for it, but it
   changes what code does without being asked, and a wrapped `fetch` cannot give back an answer the
-  code can use. Declined: holding is asked for. Asked again for Main's preview alone, and declined
-  there too (maintainer, 2026-12-22): it cannot hold a bare `fetch`, an action that wraps nothing
+  code can use. Declined: intercepting is asked for. Asked again for Main's preview alone, and declined
+  there too (maintainer, 2026-12-22): it cannot intercept a bare `fetch`, an action that wraps nothing
   would then do one thing in Main's preview and another in a workspace, and forms in the previews
   of sites running today would stop writing.
 - **A flag and nothing else.** The action is told where it is and branches. No machinery, but two
@@ -313,15 +317,16 @@ For:
 
 - A form and its action are changed, previewed, reviewed and merged as one piece of work.
 - Nothing existing breaks: an action that wraps nothing runs as it does today.
-- One piece of code, with no branch, is held everywhere but the live site and real on it.
+- One piece of code, with no branch, is intercepted everywhere but the live site and real on it.
 - A list of what a post would do is better to review than a diff, and the same list serves tests.
 - No new process, runtime or declaration.
 
 Against:
 
 - Safety depends on the developer asking for it, operation by operation.
-- A preview of a held action shows what the code means to do, not what the service will answer.
-- A draft action that holds nothing does real things from a preview.
+- A post with its operations intercepted shows what the code means to do, not what the service will
+  answer.
+- A draft action that wraps nothing does real things from a preview.
 - It reverses a decision of story `645`, with its screens, words and tests.
 
 ## Recommendation
@@ -330,25 +335,25 @@ Accept it in two stages, each useful alone:
 
 1. **Changed and merged in a workspace,** a post to a changed action refused in the preview: "This
    runs once the workspace is merged."
-2. **Run in the preview,** with `perform`, `simulated`, the list of what was held and the mark in
-   the Actions tree.
+2. **Run in the preview,** with `operation`, `interceptable`, the list of what was intercepted and the
+   mark in the Actions tree.
 
 ## Open decisions
 
 1. **The test helper's name and its command's.** The API's own names are decided, above.
-2. **Where a write that is not held lands:** the table above; or content too written to Main.
-3. **What `simulated` holds:** every write through `site`, content included (proposed, so a test
+2. **Where a write that is not intercepted lands:** the table above; or content too written to Main.
+3. **What `interceptable` covers:** every write through `site`, content included (proposed, so a test
    submission never merges); or everything but content. And the cart: kept for the preview's
-   visitor with only the checkout held (proposed), or all of it held.
+   visitor with only the checkout intercepted (proposed), or all of it intercepted.
 4. **Who may post to a draft action:** a workspace's members and a preview link's holder; or only
-   members, a link's holder refused where the action holds nothing.
-5. **A site-wide setting:** none (proposed); or one in the config that holds every action's `site`
+   members, a link's holder refused where the action wraps nothing.
+5. **A site-wide setting:** none (proposed); or one in the config that intercepts every action's `site`
    and `cart` writes everywhere but the live site, off unless set.
 6. **Who may merge an action change:** anyone who may merge the workspace, as its templates; or
    only someone with the Code permission.
 7. **A copy or an overlay:** frozen at open as the other components are (proposed), or only the
    changed modules over Main's current ones.
-8. **Screens and words:** the list of what was held, the mark in the Actions tree, the errors; the
+8. **Screens and words:** the list of what was intercepted, the mark in the Actions tree, the errors; the
    greyed row, the read-only editor and "Actions are changed in Main." go. Needs a design board.
 9. **Stories `647`–`649`:** go ahead as accepted, for Main's actions; or wait for this.
 10. **What the rule is told:** `preview` and the workspace's name (proposed), or more, such as the
@@ -374,16 +379,18 @@ Stage two, run in the preview:
 8. The signed field in every form and island call a workspace or a preview draws, saying where it
    was drawn, and the refusal of a post that names another workspace. No fallback: the errors for
    a workspace stopped, over memory or failing.
-9. `perform`: the request's place read as `site()` reads it, the types that require `whenHeld`,
+9. `operation`: the request's place read as `site()` reads it, the types that require `whenIntercepted`,
    `preview` and `workspace` in an action's context, and its behaviour in a job and in a template.
-   The rule for held, the three places it can be replaced, the warning when one holds on the
+   The rule `interceptIn`, the three places it can be replaced, the warning when one intercepts on
+   the
    live site, and the check of the config's and each action's rule at a start, at each
    generation and in `crombolo components check`.
-10. `simulated`: `site` and `cart` that list each write and answer in its shape, with the reads
-    that find a held write for the length of the post.
-11. The list of what was held, on a workspace's site and in every preview, the mark in the Actions
+10. `interceptable`: `site` and `cart` that list each write and answer in its shape, with the reads
+    that find an intercepted write for the length of the post.
+11. The list of what was intercepted, on a workspace's site and in every preview, the mark in the Actions
     tree, and what `crombolo components check` warns of.
-12. The test helper, and a command that runs an action as a preview would and prints what it held.
+12. The test helper, and a command that runs an action as a preview would and prints what was
+    intercepted.
 13. Tests of each rule on both databases, a browser test of a form changed with its action, and
     [`workspaces.md`](../workspaces.md), [`rendering.md`](../rendering.md),
     [`writing-components.md`](../writing-components.md), [`changes.md`](../changes.md) and the
