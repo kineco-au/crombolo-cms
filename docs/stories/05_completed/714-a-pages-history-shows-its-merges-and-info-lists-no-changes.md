@@ -97,3 +97,6 @@ Not decided by the maintainer: said to them 2026-12-21, and to be changed if the
 Browser tests `history.browser.ts` and `approver-comments.browser.ts` passed locally, after the
 tests were fixed for the `Save…` label and the comparison's headings were kept from breaking
 mid-word. Postgres is left to CI.
+
+Words approved by the maintainer 2026-12-22, the ones chosen in the build included: "Nothing", "No longer kept.",
+"…", "· goes live <date>", "The site" for a merge no person made, and the command line's merge lines.
