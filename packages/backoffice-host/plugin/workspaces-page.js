@@ -1,6 +1,7 @@
 /**
  * The workspace chosen in the list at Workspaces: what it is for, who sees it, who made
- * it and when, who it is shared with and what it changed. Its owner renames it, says
+ * it and when, who it is shared with, and below, as tabs, what it changed and the temporary
+ * records the person's own visits to its site made (story 734). Its owner renames it, says
  * what it is for and who sees it; it is entered, merged, shared and deleted from here.
  * Main, chosen there, says what Main is.
  */
@@ -10,6 +11,7 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { changedActionRows } from './actions-model.js'
 import { ask } from './ask.js'
 import { actionButtons } from './dialog-actions.js'
+import { filterPillStyles } from './filter-pills.js'
 import { choiceGroupStyles, choiceGroups } from './merge-choices.js'
 import { choicesBody } from './merge-choices-model.js'
 import { switchWorkspace } from './workspace-choosing.js'
@@ -36,13 +38,16 @@ import {
   workspaceTarget,
 } from './workspace-switch.js'
 import './workspace-request.js'
+import { recordToggles, recordWords, shownRecords } from './workspace-records-model.js'
 import { SEND_LABEL, VIEW_REQUEST } from './workspace-request-model.js'
 import { UNDO_LABEL, undoChange } from './workspace-undo.js'
 import {
   chosenChange,
+  chosenTab,
   chosenView,
   chosenWorkspace,
   mergedAddress,
+  showTab,
   showWorkspace,
   watchWorkspaces,
   workspacesChanged,
@@ -152,6 +157,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     _merge: { state: true },
     _summary: { state: true },
     _palette: { state: true },
+    _hidden: { state: true },
   }
 
   #mine = { enabled: false }
@@ -166,6 +172,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     this._status = ''
     this._detail = { members: [], changes: [] }
     this._merge = undefined
+    this._hidden = new Set()
   }
 
   async connectedCallback() {
@@ -203,7 +210,10 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   }
 
   async #choose(key) {
-    if (key !== this._chosen) this._status = ''
+    if (key !== this._chosen) {
+      this._status = ''
+      this._hidden = new Set()
+    }
     this._chosen = this.#workspaces.some((w) => w.key === key) ? key : 'main'
     const view = this.#view()
     if (!view) {
@@ -213,10 +223,11 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     }
     if (chosenView() === 'merge' || chosenView() === 'changes') return this.#plan(view)
     this._merge = undefined
-    const [members, changes, files] = await Promise.all([
+    const [members, changes, files, records] = await Promise.all([
       workspacesApi.members(view.key).catch(() => ({ items: [], groups: [] })),
       workspacesApi.changes(view.key).catch(() => ({ items: [] })),
       workspacesApi.listedFiles(view.key).catch(() => ({ changes: [] })),
+      workspacesApi.records(view.key).catch(() => ({ items: [], kinds: [] })),
     ])
     if (this._chosen === view.key)
       this._detail = {
@@ -225,7 +236,106 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         changes: changes.items ?? [],
         // Story 723: what Merge counts, its files with its pages.
         held: heldCount(changes, files),
+        records: { items: records.items ?? [], kinds: records.kinds ?? [] },
       }
+  }
+
+  /** Story 734: Clear, the person's own temporary records in it destroyed, once asked. */
+  async #clearRecords(view) {
+    const yes = await ask(this, {
+      headline: 'Clear temporary records?',
+      content: `Your temporary records in ${view.name} are deleted.`,
+      confirmLabel: 'Clear',
+    })
+    if (!yes) return
+    try {
+      await workspacesApi.clearRecords(view.key)
+      this._status = 'Temporary records cleared.'
+    } catch (error) {
+      this._status = error.message
+    }
+    await this.#choose(view.key)
+  }
+
+  #toggle(kind) {
+    const hidden = new Set(this._hidden)
+    if (hidden.has(kind)) hidden.delete(kind)
+    else hidden.add(kind)
+    this._hidden = hidden
+  }
+
+  #changesTab(view, changes) {
+    return changes.length === 0
+      ? html`<p class="hint">None yet.</p>`
+      : html`<ul class="changes">
+          ${changes.map(
+            (change) =>
+              html`<li>
+                <strong>${change.name}</strong>
+                <span class="hint">${changeWords(change)}</span>
+                ${
+                  view.member && change.key
+                    ? html`<button
+                        type="button"
+                        class="link"
+                        @click=${() => this.#undo(view, change)}
+                      >
+                        ${UNDO_LABEL}
+                      </button>`
+                    : nothing
+                }
+              </li>`,
+          )}
+        </ul>`
+  }
+
+  #recordsTab(view) {
+    const { items, kinds } = this._detail.records ?? { items: [], kinds: [] }
+    if (items.length === 0) return html`<p class="hint">None yet.</p>`
+    const shown = shownRecords(items, this._hidden)
+    return html`<div class="records-bar">
+        <div class="filters" role="group" aria-label="Show">
+          ${recordToggles(kinds, this._hidden).map(
+            (toggle) => html`<button
+              type="button"
+              class="pill"
+              aria-pressed=${toggle.on ? 'true' : 'false'}
+              @click=${() => this.#toggle(toggle.kind)}
+            >${toggle.label} <span class="count">${toggle.count}</span></button>`,
+          )}
+        </div>
+        <uui-button look="secondary" label="Clear" @click=${() => this.#clearRecords(view)}>Clear</uui-button>
+      </div>
+      <ul class="changes records">
+        ${shown.map(
+          (record) =>
+            html`<li>
+              <strong>${record.name}</strong>
+              <span class="hint">${recordWords(record)}</span>
+            </li>`,
+        )}
+      </ul>`
+  }
+
+  #tabs(view, changes) {
+    const tab = chosenTab()
+    const records = this._detail.records?.items.length ?? 0
+    const tabs = [
+      { id: 'changes', label: 'Changes', count: changes.length },
+      { id: 'records', label: 'Temporary records', count: records },
+    ]
+    return html`<uui-tab-group class="tabs">
+        ${tabs.map(
+          (t) => html`<uui-tab
+            label=${t.label}
+            ?active=${tab === t.id}
+            @click=${() => showTab(view.key, t.id)}
+          >${t.label} <span class="tab-count">${t.count}</span></uui-tab>`,
+        )}
+      </uui-tab-group>
+      <div class="tab-panel" role="tabpanel" aria-label=${tab === 'records' ? 'Temporary records' : 'Changes'}>
+        ${tab === 'records' ? this.#recordsTab(view) : this.#changesTab(view, changes)}
+      </div>`
   }
 
   /** What merging it would do, read again after each conflict is settled. */
@@ -813,33 +923,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
             </div>`,
         )}
       </div>
-      <div class="field">
-        <span class="label">Changes</span>
-        ${
-          changes.length === 0
-            ? html`<p class="hint">None yet.</p>`
-            : html`<ul class="changes">
-                ${changes.map(
-                  (change) =>
-                    html`<li>
-                      <strong>${change.name}</strong>
-                      <span class="hint">${changeWords(change)}</span>
-                      ${
-                        view.member && change.key
-                          ? html`<button
-                              type="button"
-                              class="link"
-                              @click=${() => this.#undo(view, change)}
-                            >
-                              ${UNDO_LABEL}
-                            </button>`
-                          : nothing
-                      }
-                    </li>`,
-                )}
-              </ul>`
-        }
-      </div></section>
+      <div class="field wide">${this.#tabs(view, changes)}</div></section>
       <span slot="footer-info" class="hint" role="status">${this._status || (inIt ? 'This tab is in this workspace.' : '')}</span>
       ${actionButtons(
         {
@@ -1192,7 +1276,29 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
 
   static styles = [
     choiceGroupStyles,
+    filterPillStyles,
     css`
+    .tabs {
+      --uui-tab-group-gap: 18px;
+      border-bottom: 1px solid var(--uui-color-border);
+    }
+    .tab-count {
+      margin-left: var(--uui-size-space-2, 6px);
+      color: var(--uui-color-text-alt);
+      font-size: var(--uui-type-small-size);
+    }
+    .tab-panel {
+      padding-top: var(--uui-size-space-4, 12px);
+    }
+    .records-bar {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--uui-size-space-4, 12px);
+    }
+    .records-bar .filters {
+      flex: 1;
+      padding-left: 0;
+    }
     :host {
       display: block;
       height: 100%;

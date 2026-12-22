@@ -694,6 +694,9 @@ export const workspacesApi = {
   privacy: (key, privacy) => call(`/${key}`, { method: 'PATCH', body: privacy }),
   discard: (key) => call(`/${key}`, { method: 'DELETE' }),
   changes: (key) => call(`/${key}/changes`),
+  /** Story 734: the temporary records the person's own visits made in it. */
+  records: (key) => call(`/${key}/records`),
+  clearRecords: (key) => call(`/${key}/records`, { method: 'DELETE' }),
   marks: (key) => call(`/${key}/marks`),
   beneath: (key, page) => call(`/${key}/beneath/${page}`),
   diff: (key) => call(`/${key}/diff?against=main`),

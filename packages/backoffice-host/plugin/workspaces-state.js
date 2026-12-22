@@ -1,8 +1,8 @@
 /**
  * What the Workspaces place shares between its list, in the sidebar, and what it shows
  * beside it. Which workspace is chosen, and whether it is being merged, are in the
- * address (`?workspace=<key>&view=merge`), so Back, a reload and a link all come to the
- * same view.
+ * address (`?workspace=<key>&view=merge`), and so is its page's tab (`&tab=records`), so
+ * Back, a reload and a link all come to the same view.
  */
 import { WORKSPACES } from './content-strip-items.js'
 import { tellWorkspacesChanged } from './workspace-client.js'
@@ -51,10 +51,24 @@ export function showMerged(changeId) {
   tell('chosen')
 }
 
-export function showWorkspace(key, view = 'info', replace = false) {
+/** Story 734: the tab its page shows, Changes or Temporary records. */
+export const TABS = ['changes', 'records']
+
+export const chosenTab = () => {
+  const tab = new URLSearchParams(location.search).get('tab')
+  return TABS.includes(tab) ? tab : 'changes'
+}
+
+/** Story 734: shows a tab of a workspace's page, a step Back returns from. */
+export function showTab(key, tab) {
+  showWorkspace(key, 'info', false, tab)
+}
+
+export function showWorkspace(key, view = 'info', replace = false, tab = 'changes') {
   const to = new URL(WORKSPACES.path, document.baseURI)
   to.searchParams.set('workspace', key)
   if (VIEWS.has(view)) to.searchParams.set('view', view)
+  else if (tab !== 'changes' && TABS.includes(tab)) to.searchParams.set('tab', tab)
   const address = `${to.pathname}${to.search}`
   if (`${location.pathname}${location.search}` !== address)
     history[replace ? 'replaceState' : 'pushState'](null, '', address)
