@@ -6,6 +6,28 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A page made, renamed or moved beside one of its name takes a free one (739).** Two pages at one
+  place could have one name, so one address, and the change that made the second was refused on a
+  copy of the site holding the same history. The second is now called "Team (1)", as a copy is: in
+  the back office, which says so in a message, through the Management API, in `crombolo content`,
+  from a site's own code, restored from the recycle bin, rolled back, in a workspace, and at a
+  merge, where Main gained a page of that name since. A page in languages is compared in each.
+  Saving a page without changing its name never renames it. A live page renamed by a move has the
+  name published with it, where it held nothing unpublished and whoever moved it may publish it.
+  `content new` takes a free name where it refused a name taken; `content update --name` answers
+  `name`; `workspace merge` prints each page renamed, with `warnings` in `-o json`. An import no longer
+  asks about a page beside one of its name (`name-collision`): it takes a free name, and a replace
+  keeps what the file holds. A change that brings a page beside one of the same name is still a
+  conflict, now for one renamed or moved too, and the page waits in the workspace rather than being left
+  out: the merge is refused until one of the two has another name. `crombolo upgrade check` lists
+  the pages a site already has beside another of the same name (`sameNames` in `-o json`). No
+  migration.
+
+  *Upgrade note:* nothing is renamed by the upgrade. Run `crombolo upgrade check`: for each pair it
+  lists, rename one page, and stage the change that renamed it together with the older change
+  where that one is refused on a copy. A script that relied on `content new` refusing a name
+  taken should look for the page first (`crombolo content show`).
+
 - **A workspace started from another site's Main in one command (732).** `crombolo workspace open
   <name> --from <site> --yes` brings the changes merged on that site that this one lacks, as
   `workspace pull --from` does, then opens the workspace here and an empty one of the same name

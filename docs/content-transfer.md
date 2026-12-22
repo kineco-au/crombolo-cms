@@ -380,7 +380,7 @@ skipped — and findings in three kinds:
 | `local-trashed` | blocking | the target is in the recycle bin here, and importing would revive it silently. Not raised by a replace for a node of the same type, which it takes back out of the bin (story `476`) |
 | `invalid-blocks` | blocking | the page would hold blocks a save refuses (story 456): one finding per problem, naming the page, the property and the path into its value, in Umbraco's words. Checked on what the page would hold once written — its values here with the bundle's laid over them — before anything is written ([`api-contract.md`](api-contract.md), "Blocks are validated as Umbraco's are") |
 | `local-edit` | person | it is already here and one property differs; one finding per property (and culture) |
-| `name-collision` | person | a sibling of the same name, so the two would share a URL |
+| `name-collision` | auto for a page, person for the rest | a page takes a free name, "Team (1)", beside one here of its name that the bundle does not carry; two in the bundle keep theirs, and a replace keeps every name as the file has it (story 739). A media or Library item of a sibling's name asks a person |
 | `missing-blob` | person | the media file is not in this environment's store |
 | `unresolved-reference` | person | a value points at something that is neither here nor carried |
 | `missing-property` | auto | the type here has no such property, retired or never had, so that value is left out and the rest of the page imported (story 563) |

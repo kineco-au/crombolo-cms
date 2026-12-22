@@ -398,7 +398,7 @@ Management API's (above, "Moving a change without the remote").
   earlier change staged there left as this one found it keeps the base it has and takes this
   one's *after*, so two changes to one file merge as the later left it; each page
   with only the fields the change altered. A field the target changed since, a page made
-  separately at the same address, a delete of a page edited or still used there, or a
+  separately at the same address (below), a delete of a page edited or still used there, or a
   move of a page moved there since, is a conflict. Its address serves it (`379`), and its
   merge applies it, recording the change under its own key with every change it holds
   in `applied_change` (migration 088), so a change is applied once. One reverted where it
@@ -411,6 +411,26 @@ Management API's (above, "Moving a change without the remote").
   `depends`, a page is looked for in the workspace before Main, so one an earlier change
   made is changed or deleted there rather than made twice, and staging a change already
   staged there skips it. A page that cannot be staged is a conflict naming it.
+- **A site takes no change a copy with the same history must refuse over a name** (story
+  `739`). A page made, renamed or moved beside one of its name takes a free one when it is
+  written, at a merge too ([architecture](architecture.md#content-writes)), and the change
+  carries the name that was saved, so every site that takes the same changes has the same names.
+  - **Staging changes no name.** A page a change brings beside one here of the same name, that
+    the change did not bring, is a conflict ("was made here too"; "is at the address of another
+    page here" for one renamed or moved). It is looked for once the whole change is staged, in
+    the workspace as it then is (`namesMet`), so a page the same change renames, moves or deletes
+    is in nobody's way.
+  - **The page is staged all the same,** and the workspace merges once either of the two has
+    another name (the finding `same-address`, `blocking`): by a change with the rename staged into
+    it (`&into=`), by a rename in Main here, or by one made in the workspace, opened to work in.
+    Before 0.108.0 the page was left out, and the merge went without it.
+  - **A page Main here gained after the staging** is no conflict: the merge gives the page it
+    brings a free name, as any merge does.
+  - **Two pages of one name from before 0.108.0** stay as they are. `crombolo upgrade check` lists
+    them, with where they are and their keys. Their owner renames one, and the change that made
+    the second passes on staged with the change that renamed it. `workspace pull --from` brings
+    changes one at a time, so it stops at the one that made the second.
+  - **Two of one name in one change or one site file** arrive as they are, and stay so.
 - **What is here already as it leaves it is held** (story `459`): a file whose text is the
   change's *after*, a page whose fields and parent are as it leaves them, a delete of
   something already in the bin or gone, is staged as nothing, never a conflict, even when

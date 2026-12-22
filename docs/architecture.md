@@ -92,6 +92,19 @@ the rules do not depend on what started the change.
   workspace's merge (each page it makes or moves, against Main's definitions
   as the merge leaves them) apply too. `site apply`, from a bundle or a site's
   content files, writes through the repository and is not checked.
+- **A page's name beside others** (story `739`). A page made, renamed, moved, restored from
+  the recycle bin or rolled back to another name, where a page at the same place has that name,
+  takes a free one, "Team (1)", as a copy does, whatever the case of either. The rule is
+  `page-names.ts` in `@crombolo/data`, kept by `DocumentRepository` on every write, so nothing
+  that writes a page goes round it; `keepNames` leaves names as given, for what has settled them
+  already: a staged change, a merge and an import. A name is beside others in its own language,
+  and a page in no language is beside every language's. A save that leaves a name alone never
+  changes it, nor does a sort or a publish. In a workspace the pages beside it are Main's as the
+  workspace has them, and its own. A page moved while live, with nothing unpublished, has its new
+  name published with it, where the person moving it may publish it; otherwise the name is a
+  draft's. Media, Library items and blueprints keep their names. The operation answers the names
+  not free in `named`, and says so in `warnings`: a toast in the back office
+  (`Umb-Notifications`), a line on the command line.
 - **A refusal is a value**, not an exception: `notFound`, `forbidden`,
   `needsApproval`, `invalid`, `conflict`, `blocked`, `validation`, `stale` or
   `revisionRequired`, with the status a transport would answer and the reason

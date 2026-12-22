@@ -1042,6 +1042,14 @@ tree's lock:
   not have refuses the merge, saying which. A page whose rule alone changed is not saved
   again. The merge view lists in `notes` each group a rule names that the site has not
   got: the rule goes in, and nobody is in the group until someone is.
+- **A page beside one Main gained since takes a free name** (story `739`). Each page the merge
+  makes, renames or moves is named beside those that will be there once all of it is done
+  (`namesAtMerge`): one Main gained since the workspace opened, or since it made the page, keeps
+  its name, and the workspace's takes "Team (1)" ([architecture](architecture.md#content-writes)).
+  What the merge deletes or moves away stands in the way of none. The answer lists them (`named`,
+  and in words `warnings`), a rehearsal's too, as do the audit and `workspace merge`, and the
+  change it records carries the names saved. In the workspace itself the rule is kept as pages
+  are made, renamed and moved there.
 - **A conflict is answered in the workspace:** `POST /{key}/conflicts` takes `mine` or
   `theirs` per field, and the page begins again from Main's latest, keeping the
   workspace's value or taking Main's, so the next merge finds nothing to ask. Every field

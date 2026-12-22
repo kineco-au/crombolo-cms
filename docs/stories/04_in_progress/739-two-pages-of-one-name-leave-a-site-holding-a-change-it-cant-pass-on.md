@@ -45,13 +45,52 @@ Taken 2026-12-22, each asked on its own:
 
 ## Acceptance criteria
 
-- [ ] A test first shows today's behaviour: two pages of one name merged on one site, the second's
+- [x] A test first shows today's behaviour: two pages of one name merged on one site, the second's
       change refused on a copy with the same history.
-- [ ] A page made, renamed or moved beside one of the same name takes a free name, saying so, and
+- [x] A page made, renamed or moved beside one of the same name takes a free name, saying so, and
       a site never ends up holding a change that a site with the same history must
       refuse for a page of the same name at the same address, through the back office, the
       Management API, `crombolo content` commands and a merge.
-- [ ] `crombolo upgrade check` names each pair a site already holds; the old change, staged with
+- [x] `crombolo upgrade check` names each pair a site already holds; the old change, staged with
       a rename of one of them, passes on to a copy with the same history.
-- [ ] Tests on SQLite and Postgres between two real sites.
-- [ ] `docs/changes.md`, `docs/workspaces.md` and the release notes.
+- [ ] Tests on SQLite and Postgres between two real sites. *Ran on SQLite only; Postgres is left
+      to CI.*
+- [x] `docs/changes.md`, `docs/workspaces.md` and the release notes.
+
+## Implementation
+
+- **The rule** is `packages/data/src/page-names.ts`, pure, kept by `DocumentRepository` on every
+  write: `#create`, `#update`, `move`, `restore`, `rollback`. `keepNames` leaves names as given, for
+  what has settled them already: a staged change, a merge, an import, an exact undo. `pagesBelow`
+  reads the pages at a place, Main's or as a workspace has them (its own, renamed, moved in, moved
+  away, waiting to go). A name is compared in its language, whatever its case; a page in no
+  language is beside every language's.
+- **Restore and rollback** follow the rule, a restore being a move out of the bin and a rollback of
+  a name a rename. Sorting, publishing and a save that leaves the name alone never rename.
+- **A move** that renames writes a version of its own (`rename`), published with it where the page was
+  live with nothing unpublished and the person may publish it; otherwise a draft.
+- **A merge** settles its pages' names against what Main will hold once all of it is done
+  (`namesAtMerge`), and its change records the names saved.
+- **Between sites** staging keeps every name. `namesMet` in `change-transfer.ts` looks for a clash once
+  a change is staged whole, in the workspace as it then is; the page is staged beside the other,
+  a conflict, and the merge is refused (`same-address`) until one has another name. Before, the page was
+  left out and the merge went without it. A page renamed or moved is held to the same, not only one
+  made. What came in one change or file with two of one name keeps both (`together`).
+- **An import** gives a page beside one here that its file does not carry a free name (`check.ts`,
+  `namesInFile` for one staged); `name-collision` is `auto` for a page. A replace keeps the file's.
+- **A change undone** gives back a name a page has since as a free one (`revert.ts`).
+- **`upgrade check`** lists the pages from `pagesOfOneName`, reading only.
+- **The scratch store** names a page as the real write would, beside the live pages and the visit's.
+
+**Words a person sees.** `There is already a page called "Team" there, so this one is called "Team
+(1)".`, with `in da-DK` after "there" for a language. Staging: `"Team" is at the address of another page
+here.` for a page renamed or moved. A merge: `"Team" is at the address of another page here: rename one of them
+first.` `upgrade check`: `names    2 pages under /Home are called "Staff": rename one of them (<key>, <key>)`.
+
+**Not done.** `workspace pull --from` brings changes one at a time, so it stops at an old change of a
+pair even where a later one renames it: the two are staged together over HTTP (`&into=`), or one of
+the pages is renamed on the copy.
+
+**Tests.** `tests/page-names.test.ts` (between two sites, one after the other),
+`tests/page-names-cli.test.ts`, and cases in `tests/linked-workspaces.test.ts`,
+`tests/content-import.test.ts`, `tests/content-check.test.ts`, `tests/interceptable-scratch.test.ts`.
