@@ -6,7 +6,14 @@
 import type { Db } from './database.ts'
 import { DbDate } from './dialect.ts'
 
-export type ScratchKind = 'page' | 'member'
+/**
+ * What a row is: a page or a member; a developer's own record, `own` (story 733); and what
+ * goes with a visit but is nobody's record, so is never listed.
+ */
+export type ScratchKind = 'page' | 'member' | 'own' | 'file' | 'email' | 'token' | 'session'
+
+/** Kept with a visit and gone with it, and not one of its records: never listed or counted. */
+export const UNLISTED_SCRATCH: readonly ScratchKind[] = ['file', 'email', 'token', 'session']
 
 /** How long a visit's store lasts after its last request. */
 export const SCRATCH_LASTS_MS = 60 * 60_000
@@ -30,8 +37,11 @@ export interface ScratchRecord<T = unknown> {
 export interface ScratchPlace {
   visit: string
   workspace: string
-  /** Story 734: the back-office person posting, by their user key; none for a link's holder. */
-  person?: string | null
+  /**
+   * Story 734: the back-office person posting, by their user key, looked up when a record is
+   * kept; none for a link's holder.
+   */
+  person?: string | null | (() => Promise<string | null>)
   /** Story 728: kept here in place of the table, while an action is tried. */
   held?: HeldScratch
 }
@@ -99,7 +109,10 @@ const heldRecord = <T>(
   matches: (record: HeldScratchRecord) => boolean,
 ): ScratchRecord<T> | undefined => {
   const found = held.records.find(matches)
-  if (!found) return undefined
+  return found && asRecord<T>(at, found)
+}
+
+const asRecord = <T>(at: ScratchPlace, found: HeldScratchRecord): ScratchRecord<T> => {
   const now = new Date()
   return {
     ...found,
@@ -112,13 +125,17 @@ const heldRecord = <T>(
   }
 }
 
-/** A visit's records in a workspace, of one kind or all, oldest first; none once it has lapsed. */
+/** A visit's records in a workspace, of one kind or all listed, oldest first; none once it has lapsed. */
 export async function scratchRecords<T = unknown>(
   db: Db,
   at: ScratchPlace,
   kind?: ScratchKind,
   now = Date.now(),
 ): Promise<ScratchRecord<T>[]> {
+  if (at.held)
+    return at.held.records
+      .filter((r) => (kind ? r.kind === kind : !UNLISTED_SCRATCH.includes(r.kind)))
+      .map((r) => asRecord<T>(at, r))
   const rows = await db.q
     .selectFrom('scratch_record')
     .select(COLUMNS)
@@ -126,6 +143,7 @@ export async function scratchRecords<T = unknown>(
     .where('workspace', '=', at.workspace)
     .where('seen_at', '>=', cutoff(now))
     .$if(kind !== undefined, (q) => q.where('kind', '=', kind as string))
+    .$if(kind === undefined, (q) => q.where('kind', 'not in', [...UNLISTED_SCRATCH]))
     .orderBy('id')
     .execute()
   return rows.map((row) => recordOf<T>(row as Row))
@@ -193,6 +211,7 @@ export async function scratchRecordsOf<T = unknown>(
     .where('person', '=', lower(person) ?? '')
     .where('seen_at', '>=', cutoff(now))
     .$if(kind !== undefined, (q) => q.where('kind', '=', kind as string))
+    .$if(kind === undefined, (q) => q.where('kind', 'not in', [...UNLISTED_SCRATCH]))
     .orderBy('id')
     .execute()
   return rows.map((row) => recordOf<T>(row as Row))
@@ -215,13 +234,14 @@ export async function clearScratchOf(
     .where('workspace', '=', workspace)
     .where('person', '=', who)
     .execute()
+  const theirs = () =>
+    db.q.deleteFrom('scratch_record').where('workspace', '=', workspace).where('person', '=', who)
   const cleared = removed(
-    await db.q
-      .deleteFrom('scratch_record')
-      .where('workspace', '=', workspace)
-      .where('person', '=', who)
+    await theirs()
+      .where('kind', 'not in', [...UNLISTED_SCRATCH])
       .executeTakeFirst(),
   )
+  await theirs().execute()
   return { cleared, visits: held.map((row) => row.visit) }
 }
 
@@ -257,7 +277,7 @@ export async function keepScratchRecord(
   const values = {
     email: lower(record.email),
     username: lower(record.username),
-    person: lower(at.person),
+    person: lower(typeof at.person === 'function' ? await at.person() : at.person),
     data: JSON.stringify(record.data),
     seen_at: seen,
   }
@@ -276,6 +296,45 @@ export async function keepScratchRecord(
     )
     .execute()
   await touchScratchVisit(db, at.visit, now)
+}
+
+/** Destroys one record a visit holds, and answers whether it was there and still lasted. */
+export async function dropScratchRecord(
+  db: Db,
+  at: ScratchPlace,
+  kind: ScratchKind,
+  key: string,
+  now = Date.now(),
+): Promise<boolean> {
+  if (at.held) {
+    const before = at.held.records.length
+    at.held.records = at.held.records.filter((r) => r.kind !== kind || r.key !== key.toLowerCase())
+    return at.held.records.length < before
+  }
+  const gone = await db.q
+    .deleteFrom('scratch_record')
+    .where('visit', '=', at.visit)
+    .where('workspace', '=', at.workspace)
+    .where('kind', '=', kind)
+    .where('record_key', '=', key.toLowerCase())
+    .where('seen_at', '>=', cutoff(now))
+    .executeTakeFirst()
+  return removed(gone) > 0
+}
+
+/** Destroys what these visits keep in a workspace beside their records: sessions, links, e-mails. */
+export async function dropUnlistedScratch(
+  db: Db,
+  workspace: string,
+  visits: readonly string[],
+): Promise<void> {
+  if (visits.length === 0) return
+  await db.q
+    .deleteFrom('scratch_record')
+    .where('workspace', '=', workspace)
+    .where('visit', 'in', [...visits])
+    .where('kind', 'in', [...UNLISTED_SCRATCH])
+    .execute()
 }
 
 /** A request of the visit: its records last another hour, unless they have already lapsed. */

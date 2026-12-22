@@ -14,11 +14,29 @@ export interface InterceptPlace {
   workspaceKey?: string
 }
 
+/** An e-mail Crombolo would have sent, kept with the visit's scratch store (story 733). */
+export interface InterceptedEmail {
+  /** Its key in the store. */
+  id: string
+  from: string
+  to: string
+  subject: string
+}
+
 /** One operation that was not performed: what it `does`, and what it `shows`, as text. */
 export interface InterceptedOperation {
   does: string
   shows?: string
+  /** The e-mail it is, which the card can open. */
+  email?: InterceptedEmail
 }
+
+/** Where a visit is shown what its scratch store keeps: its e-mails, and its files (story 733). */
+export const SCRATCH_EMAILS_PATH = '/crombolo/scratch/emails'
+export const SCRATCH_FILES_PATH = '/crombolo/scratch/files'
+
+export const isScratchPath = (path: string): boolean =>
+  path.startsWith(`${SCRATCH_EMAILS_PATH}/`) || path.startsWith(`${SCRATCH_FILES_PATH}/`)
 
 /** The live site, where every wrapped operation is performed. */
 export const LIVE_PLACE: InterceptPlace = Object.freeze({ preview: false, workspace: undefined })
@@ -50,35 +68,69 @@ const escapeText = (value: string) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string,
   )
 
-const STYLE = `.${INTERCEPTED_CLASS}{position:fixed;inset:auto 16px 16px auto;z-index:2147483647;margin:0;padding:0;border:0;border-radius:10px;background:#fff;color:#1f1f1f;box-shadow:0 6px 24px rgba(0,0,0,.18);width:min(360px,calc(100vw - 32px));max-height:min(60vh,480px);overflow:auto;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;text-align:left}
-.${INTERCEPTED_CLASS} h2{margin:0;padding:10px 14px;background:#e8d5c6;color:#54321f;font-size:14px;font-weight:600;line-height:1.4;border-radius:10px 10px 0 0}
-.${INTERCEPTED_CLASS} ul{list-style:none;margin:0;padding:6px 14px}
-.${INTERCEPTED_CLASS} li{padding:6px 0;border-bottom:1px solid #eee}
-.${INTERCEPTED_CLASS} li:last-child{border-bottom:0}
-.${INTERCEPTED_CLASS} .does{display:block;font-weight:600}
-.${INTERCEPTED_CLASS} .shows{display:block;color:#555;overflow-wrap:anywhere;white-space:pre-wrap}
-.${INTERCEPTED_CLASS} form{display:flex;justify-content:flex-end;margin:0;padding:0 14px 12px}
-.${INTERCEPTED_CLASS} button{font:inherit;padding:4px 14px;border:1px solid #54321f;border-radius:6px;background:#fff;color:#54321f;cursor:pointer}`
+const CARD = `.${INTERCEPTED_CLASS}`
+const EMAIL = `${INTERCEPTED_CLASS}-email`
+const FONT = '14px/1.45 Lato,system-ui,-apple-system,"Segoe UI",sans-serif'
+const HEAD = (at: string, inset: string) =>
+  `${at} .head{display:flex;align-items:center;background:#e8d5c6;margin:0;padding:0 4px 0 ${inset}}
+${at} h2{flex:1;margin:0;padding:0;color:#54321f;font-family:inherit;font-size:15px;font-weight:700;line-height:1.45}
+${at} .head button{width:44px;height:44px;margin:0;padding:0;border:0;background:transparent;color:#54321f;display:grid;place-items:center;cursor:pointer}`
+
+const STYLE = `${CARD}{position:fixed;inset:auto 28px 28px auto;z-index:2147483647;margin:0;padding:0;border:1px solid #e7dcd2;border-radius:10px;background:#fff;color:#25160e;box-shadow:0 8px 24px rgba(84,50,31,.18);width:min(340px,calc(100vw - 56px));max-height:min(60vh,480px);overflow:auto;font:${FONT};text-align:left}
+${HEAD(CARD, '16px')}
+${CARD} .head form{margin:0}
+${CARD} ul{list-style:none;margin:0;padding:0 16px 6px}
+${CARD} li{display:flex;flex-direction:column;gap:2px;margin:0;padding:10px 0;border-bottom:1px solid #efe3d6}
+${CARD} li:last-child{border-bottom:0}
+${CARD} .does{font-weight:700}
+${CARD} .shows{color:#5c4335;overflow-wrap:anywhere;white-space:pre-wrap}
+${CARD} .see{align-self:flex-start;min-height:44px;margin:0 0 -10px;padding:10px 0;border:0;background:none;color:#ad4f2c;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+${CARD} button:focus-visible{outline:2px solid #cb6f48;outline-offset:2px}
+.${EMAIL}{position:fixed;inset:0 0 0 auto;box-sizing:border-box;width:min(520px,100vw);height:auto;max-width:none;max-height:none;margin:0;padding:0;border:0;border-left:1px solid #e7dcd2;background:#fff7ea;color:#25160e;box-shadow:-8px 0 24px rgba(84,50,31,.18);overflow:hidden;font:${FONT}}
+.${EMAIL}:popover-open{display:flex;flex-direction:column}
+${HEAD(`.${EMAIL}`, '20px')}
+.${EMAIL} .head{min-height:48px}
+.${EMAIL} dl{display:flex;flex-direction:column;gap:6px;margin:0;padding:14px 20px;border-bottom:1px solid #efe3d6;background:#fff}
+.${EMAIL} dl div{display:flex;gap:12px}
+.${EMAIL} dt{min-width:64px;margin:0;color:#6b4d3d;font-size:13px;font-weight:400}
+.${EMAIL} dd{margin:0;overflow-wrap:anywhere}
+.${EMAIL} dl div:last-child dd{font-weight:700}
+.${EMAIL} iframe{flex:1;min-height:0;margin:20px;border:1px solid #dfe6ea;border-radius:8px;background:#fff}`
+
+const CROSS =
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>'
 
 /**
  * The card listing what a post intercepted: a `<dialog>` its own button closes, with no
  * script, so a page with a strict policy shows it too. Pure.
  */
 export function interceptedCard(operations: readonly InterceptedOperation[]): string {
-  return `<dialog open class="${INTERCEPTED_CLASS}" aria-labelledby="${INTERCEPTED_CLASS}-heading"><style>${STYLE}</style><h2 id="${INTERCEPTED_CLASS}-heading">${INTERCEPTED_HEADING}</h2><ul>${interceptedItems(operations)}</ul>${INTERCEPTED_CARD_END}`
+  return `<dialog open class="${INTERCEPTED_CLASS}" aria-labelledby="${INTERCEPTED_CLASS}-heading"><style>${STYLE}</style><div class="head"><h2 id="${INTERCEPTED_CLASS}-heading">${INTERCEPTED_HEADING}</h2><form method="dialog"><button aria-label="Close">${CROSS}</button></form></div><ul>${interceptedItems(operations)}</ul>${INTERCEPTED_CARD_END}`
 }
 
-/** What closes the card's list, where more of a request's operations join it. */
-export const INTERCEPTED_CARD_END = '<form method="dialog"><button>Close</button></form></dialog>'
+/** What closes the card, where more of a request's operations join its list. */
+export const INTERCEPTED_CARD_END = '</dialog>'
 
 /** The card's list items, one per operation. Pure. */
 export function interceptedItems(operations: readonly InterceptedOperation[]): string {
   return operations
     .map(
       (op) =>
-        `<li><span class="does">${escapeText(op.does)}</span>${op.shows !== undefined ? `<span class="shows">${escapeText(op.shows)}</span>` : ''}</li>`,
+        `<li><span class="does">${escapeText(op.does)}</span>${op.shows !== undefined ? `<span class="shows">${escapeText(op.shows)}</span>` : ''}${op.email ? emailPanel(op.email) : ''}</li>`,
     )
     .join('')
+}
+
+/**
+ * *See the email* and the panel it opens beside the page, by the browser's own popover and so
+ * with no script. The e-mail is a document of its own, held in a sandbox: it runs nothing and
+ * reaches nothing of the page's, and its links open in a tab of their own.
+ */
+function emailPanel(email: InterceptedEmail): string {
+  const id = `${EMAIL}-${escapeText(email.id)}`
+  const row = (term: string, said: string) =>
+    `<div><dt>${term}</dt><dd>${escapeText(said)}</dd></div>`
+  return `<button type="button" class="see" popovertarget="${id}">See the email</button><aside popover id="${id}" class="${EMAIL}" aria-label="The email"><div class="head"><h2>Intercepted email</h2><button type="button" aria-label="Close" popovertarget="${id}" popovertargetaction="hide">${CROSS}</button></div><dl>${row('From', email.from)}${row('To', email.to)}${row('Subject', email.subject)}</dl><iframe src="${SCRATCH_EMAILS_PATH}/${encodeURIComponent(email.id)}" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" loading="lazy" title="${escapeText(email.subject)}"></iframe></aside>`
 }
 
 /** Shows the card in the page in a browser, in place of one already there. */

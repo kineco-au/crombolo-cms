@@ -14,6 +14,7 @@ import {
   LIVE_PLACE,
   showsText,
 } from '@crombolo/common'
+import { type VisitScratch, type VisitScratchPort, visitScratch } from './visit-scratch.ts'
 
 /** What a rule for where to intercept is told (story 727); in Main, no workspace, key or workflows. */
 export interface InterceptRulePlace {
@@ -52,6 +53,8 @@ export interface InterceptionScope {
   siteRule?(): Promise<boolean>
   /** Told of a rule that threw or answered something other than true or false. */
   ruleFailed?(whose: string, what: string): void
+  /** The visit's scratch store, for what `whenIntercepted` keeps in it (story 733). */
+  scratch?: VisitScratchPort
   /** Everything wrapped is intercepted, and no rule is asked: an action being tried (story 728). */
   always?: true
 }
@@ -176,7 +179,7 @@ export async function interceptsAt(
 }
 
 /** What a workspace's own process asks the node of the place it runs at (story 727). */
-export type InterceptionAsk = 'facts' | 'site' | 'failed'
+export type InterceptionAsk = 'facts' | 'site' | 'failed' | 'scratch'
 
 /** Answers a process's question of the place it runs at, from the scope running now. */
 export async function answerInterceptionAsk(
@@ -187,6 +190,10 @@ export async function answerInterceptionAsk(
   if (!scope) throw new Error('The request the workspace was asked for has ended.')
   if (asked === 'facts') return (await scope.facts?.()) ?? {}
   if (asked === 'site') return scope.siteRule ? scope.siteRule() : !isLivePlace(scope.place)
+  if (asked === 'scratch') {
+    const [call, given] = args as Parameters<VisitScratchPort>
+    return portOf(scope)(call, given)
+  }
   scope.ruleFailed?.(String(args[0]), String(args[1]))
   return null
 }
@@ -218,6 +225,7 @@ export function askedInterceptionScope(
             ),
         }
       : {}),
+    scratch: (call, given) => ask('scratch', [call, given]),
     ruleFailed: (whose, what) => {
       ask('failed', [whose, what]).catch(() => {})
     },
@@ -245,8 +253,16 @@ async function intercepts(
   return !isLivePlace(scope.place)
 }
 
-/** What `whenIntercepted` is told: where the operation was not performed. */
-export type InterceptablePlace = Readonly<InterceptPlace>
+const NO_STORE: VisitScratchPort = async () => {
+  throw new Error('There is no scratch store here.')
+}
+const portOf = (scope: InterceptionScope): VisitScratchPort => scope.scratch ?? NO_STORE
+
+/** What `whenIntercepted` is told: where the operation was not performed, and the visit's scratch. */
+export type InterceptablePlace = Readonly<InterceptPlace> & {
+  /** Story 733: where it keeps what the operation would have made, for the rest of the visit. */
+  readonly scratch: VisitScratch
+}
 
 interface InterceptableShared {
   /** What the page lists beside `does`: text, or an object shown as JSON. Never logged. */
@@ -339,7 +355,7 @@ export function interceptable<A extends AnyAction>(
 /**
  * Performs `run` on the live site and answers what it does. Anywhere else, in a workspace or
  * a preview, `run` is not called: `does` is listed with what `options.shows`, and the answer
- * is `options.whenIntercepted({ preview, workspace })`. `options.interceptIn` replaces where.
+ * is `options.whenIntercepted({ preview, workspace, scratch })`. `options.interceptIn` replaces where.
  * Outside a request or a job, it performs.
  */
 export function interceptable<T>(
@@ -403,6 +419,12 @@ async function operation<T>(
   list({ does, ...(shows !== undefined ? { shows } : {}) })
   const stand = options?.whenIntercepted
   return (
-    stand ? await stand({ preview: place.preview, workspace: place.workspace }) : undefined
+    stand
+      ? await stand({
+          preview: place.preview,
+          workspace: place.workspace,
+          scratch: visitScratch(portOf(scope)),
+        })
+      : undefined
   ) as Awaited<T>
 }

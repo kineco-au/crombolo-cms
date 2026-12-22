@@ -37,6 +37,8 @@ export {
   type QueryCaller,
   type QueryUser,
   type Register,
+  type Scratched,
+  type ScratchFile,
   SHOP_NOT_ANSWERING,
   type SiteCarts,
   type SiteCommerce,
@@ -58,6 +60,7 @@ export {
   type SiteServices,
   site,
   type VisitorCart,
+  type VisitScratch,
 } from '@crombolo/render'
 export type {
   JobInfo,
