@@ -261,6 +261,11 @@ export interface DocumentOperationsOptions {
    * *Save*: an administrator signed in for themselves.
    */
   draftInMain?(principal: ContentPrincipal): Promise<boolean>
+  /**
+   * Story 726: every check a write makes, and nothing written: a write a wrapped action makes
+   * off the live site is checked as the real one is, then kept in the scratch store instead.
+   */
+  checkOnly?: boolean
 }
 
 /** What a protected page is refused. */
@@ -328,8 +333,12 @@ const refuse = (kind: Refusal['kind'], status: number, reason: string): Refusal 
   reason,
 })
 
+/** Where a write that only checks stops: every check passed, and nothing is written. */
+class CheckedOnly extends Error {}
+
 /** A write the repository refused as a rule, as a refusal; anything else is thrown on. */
 function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefined): Refusal {
+  if (error instanceof CheckedOnly) return { ok: true } as never
   if (error instanceof WriteRejectedError) return refuse('conflict', 409, error.message)
   if (error instanceof InvalidParentError) return refuse('invalid', 400, error.message)
   if (error instanceof PublishBlockedError)
@@ -371,6 +380,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     /** The pages it writes, read first: what they served cannot be read after (story 594). */
     writes: readonly string[] = [],
   ): Promise<T> => {
+    if (options.checkOnly) throw new CheckedOnly()
     const recorded: DocumentEvent[] = []
     const result = await repo.atomically(async (tx, txDb) => {
       const stood = new Map<string, PageMarkers>()
@@ -817,7 +827,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     const writes = found.filter((node) => !node.trashed && !below(node))
     const changedKeys = found.filter((node) => !node.trashed).map((node) => node.key)
     const unchanged = found.filter((node) => node.trashed).map((node) => node.key)
-    if (many.dryRun || writes.length === 0) return { ok: true, changed: changedKeys, unchanged }
+    if (many.dryRun || options.checkOnly || writes.length === 0)
+      return { ok: true, changed: changedKeys, unchanged }
     await commit(
       actor,
       async (tx) => {
@@ -1052,6 +1063,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         const refusal = await options.approvals?.publishRefusal(gate.who, key, 'publish')
         if (refusal) return needsApproval(refusal)
       }
+      if (options.checkOnly) {
+        const errors = await repo.validate({ ...input, key }, cultures)
+        if (errors.length > 0) return validationRefusal(errors)
+      }
       try {
         const before = await options.redirects?.capture(key)
         const userId = await userIdOf(actor)
@@ -1106,6 +1121,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!gate.skip) {
         const refusal = await options.approvals?.publishRefusal(gate.who, key, 'publish')
         if (refusal) return needsApproval(refusal)
+      }
+      if (options.checkOnly) {
+        const page = await repo.byKey(key)
+        const errors = page ? await repo.validate(page, request.cultures) : []
+        if (errors.length > 0) return validationRefusal(errors)
       }
       const now = request.now ?? Date.now()
       const later = (s: ScheduleEntry) => s.publishTime !== null && s.publishTime.getTime() > now
@@ -1813,7 +1833,13 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
 export function createWorkspaceOperations(
   options: Pick<
     DocumentOperationsOptions,
-    'db' | 'repository' | 'refusalReason' | 'checkItem' | 'protectedPage' | 'approvedHere'
+    | 'db'
+    | 'repository'
+    | 'refusalReason'
+    | 'checkItem'
+    | 'protectedPage'
+    | 'approvedHere'
+    | 'checkOnly'
   >,
   workspace: { id: number; name: string },
 ): DocumentOperations {
@@ -1825,6 +1851,7 @@ export function createWorkspaceOperations(
     checkItem: options.checkItem,
     protectedPage: options.protectedPage,
     ...(options.approvedHere ? { approvedHere: options.approvedHere } : {}),
+    ...(options.checkOnly ? { checkOnly: true } : {}),
   })
 }
 

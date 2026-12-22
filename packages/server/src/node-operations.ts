@@ -15,6 +15,7 @@ import {
   createMediaOperations,
   createWorkspaceOperations,
   type DocumentOperations,
+  type DocumentOperationsOptions,
   type ElementOperations,
   type EventSink,
   type ItemCheck,
@@ -97,6 +98,10 @@ export interface NodeOperations {
   documents: DocumentOperations
   /** The document operations in a workspace (story 375). */
   documentsIn(workspace: Workspace): DocumentOperations
+  /** Story 726: Main's document operations that check a write and make none. */
+  checks: DocumentOperations
+  /** Story 726: a workspace's, that check a write and make none. */
+  checksIn(workspace: Workspace): DocumentOperations
   /** Its media and Library operations (story 390). */
   mediaIn(workspace: Workspace): MediaOperations
   elementsIn(workspace: Workspace): ElementOperations
@@ -292,7 +297,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     email: options.email,
     backOfficeUrl: options.backOfficeUrl,
   })
-  const documents = createDocumentOperations({
+  const documentOptions: DocumentOperationsOptions = {
     db,
     repository,
     events: contentEvents,
@@ -322,6 +327,13 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
             ),
           draftInMain: (principal) => mayDraftInMain(db, principal),
         }),
+  }
+  const documents = createDocumentOperations(documentOptions)
+  // Story 726: a scratch write is checked as the real one is, and nothing written.
+  const checks = createDocumentOperations({
+    ...documentOptions,
+    onChange: undefined,
+    checkOnly: true,
   })
   // Story 684: in Main, a workflow naming media or the Library holds their writes, as 669 pages.
   const kindGated = (kind: 'media' | 'library') =>
@@ -384,7 +396,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       events: workspaceElementEventSink(workspace.name),
     })
   /** The document operations in a workspace (story 375): its pages, audited, announced nowhere else. */
-  const documentsIn = (workspace: Workspace): DocumentOperations =>
+  const documentsIn = (workspace: Workspace, checkOnly = false): DocumentOperations =>
     createWorkspaceOperations(
       {
         db,
@@ -393,9 +405,11 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         checkItem,
         protectedPage,
         approvedHere: (principal, key, act) => workflowApproves(db, workspace, principal, key, act),
+        ...(checkOnly ? { checkOnly } : {}),
       },
       { id: workspace.id, name: workspace.name },
     )
+  const checksIn = (workspace: Workspace) => documentsIn(workspace, true)
   // Story 376: a workspace's files merge before its pages, on the same transaction.
   const workspaceSchema = options.nodeState
     ? createWorkspaceSchema(db, options.config, {
@@ -635,7 +649,9 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     comments,
     translations,
     documents,
-    documentsIn,
+    documentsIn: (workspace: Workspace) => documentsIn(workspace),
+    checks,
+    checksIn,
     mediaIn,
     elementsIn,
     media,
