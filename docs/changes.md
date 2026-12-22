@@ -507,6 +507,26 @@ Management API's (above, "Moving a change without the remote").
 - **Page edits since a point** export as one change, each page as it stood then and now.
 - **A whole site** applied into a site with no pages is its first change (`bundle`); over
   one holding pages, it is recorded as `replace`.
+- **A copy holds the changes its source holds** (story `731`). A site export lists, in
+  `changes.json`, the key of every change its site holds (`ChangeRepository.heldKeys`: applied
+  here and not reverted, or made here), anonymised or sealed alike, since the keys say nothing
+  of the content. Its import, however the copy is made (`crombolo pull --from`, into an empty
+  folder or over a site, `start --from`, `site import`, a push to a hosted site), records each
+  one it lacks in `applied_change` under its own run (`heldWith`), so `workspace pull --from`
+  the source brings only what was merged there since, and says "Nothing to bring" when there
+  is none. One it holds already stays on the run that holds it, so reverting the copy takes away
+  only what it brought; a key longer than a change's own, an import known by its bundle's id, is
+  not recorded. An import a workflow sends for approval carries them as its staged change's
+  `includes`, held at its merge. A replace leaves what the site held before as it was.
+- **A copy made before 0.108.0 holds none of them.** Its file has no `changes.json`, the import
+  says "changes  not known", and `workspace pull --from` the source offers every change there,
+  the newest 500: one whose result the copy has is staged as nothing (story `459`), and the
+  first older one to something changed again since is a conflict, which stops the pull with the
+  change left in a workspace. Take a fresh copy instead.
+- **What a copy holds is what the change's key says**, as its source held it when the copy was
+  taken: a person's direct edits still gathering then (an `edit` change not yet closed) are held
+  as one change, and a later edit in it does not come; a copy of the published snapshot holds a
+  change whose drafts it does not carry.
 
 ### An extension's version (story 462)
 

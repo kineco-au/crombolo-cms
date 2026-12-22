@@ -6,6 +6,22 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A copy of a site holds the changes its source holds (731).** A site export lists the key of
+  every change its site holds in a new `changes.json`, anonymised or sealed alike, and its import
+  holds them, however the copy is made: `crombolo pull --from`, into an empty folder or over a
+  site, `start --from`, `site import`, or a push. So `crombolo workspace pull --from <source>` on
+  a fresh copy brings only what was merged there since, and says "Nothing to bring" when there is
+  none. `site export` says how many it holds (`changes` in `-o json`); `site import`, `start
+  --from` and `pull --from` into a folder say "changes  holds the N change(s) …", or "changes  not
+  known" for a file from an earlier release, which imports as before (`bundle.changes` and
+  `changes` in `-o json`, `null` then). An import a workflow sends for approval holds them at its
+  merge. Reverting the copy takes away what it brought. No migration.
+
+  *Upgrade note:* a copy taken before this release holds none of its source's changes, and
+  `workspace pull --from` the source offers them all and stops at the first older one as a
+  conflict. Take a fresh copy with this release's `crombolo pull --from`; nothing brings an
+  earlier copy level.
+
 - **A workspace's page lists the temporary records a tester's visit made (734).** Under a
   workspace's details, its page has two tabs, *Changes*, as before with *Undo change*, and
   *Temporary records*, each with its count; the address holds the tab. *Temporary records*

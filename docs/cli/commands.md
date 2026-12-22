@@ -6345,6 +6345,7 @@ crombolo site export [--out <out>] [--subtree <subtree>] [--only] [--with-bluepr
 - `sections` (object)
 - `media` (object)
 - `anonymised` (integer)
+- `changes` (integer)
 - `siteData` (object)
 - `bundleId` (string)
 - `expected` (array of object)
@@ -6900,6 +6901,7 @@ crombolo pull [--from <from>] [--to <to>] [--from-env <from-env>] [--to-env <to-
 - `anonymised` (boolean)
 - `started` (boolean)
 - `runId` (string)
+- `changes` (integer)
 - `media` (object)
 - `serving` (object)
 
@@ -6946,6 +6948,7 @@ crombolo push [--from <from>] [--to <to>] [--from-env <from-env>] [--to-env <to-
 - `anonymised` (boolean)
 - `started` (boolean)
 - `runId` (string)
+- `changes` (integer)
 - `media` (object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `timeout`, `unavailable`, `confirmation_required`.

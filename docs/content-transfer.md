@@ -940,6 +940,7 @@ manifest fields beyond the usual:
 | `scope: "site"` | a whole site: `import` replaces with it, and refuses to replace with anything else |
 | `media: "omitted"` | written without `--with-media`, the default since story 195: importing it needs `--allow-missing-media`, so arriving without the files is a decision |
 | `requires` | the server bundles the site wires, by package name and version, leaving out the packages the installation lists as `hostProvided` (story 177); an import refuses while one is missing or older here |
+| `changesManifest` | `changes.json` (story 731): `{ "held": [keys] }`, every change the site holds, sorted, inside the hash; an import holds them too ([`changes.md`](changes.md), "Between sites"). A file from before 0.108.0 has none: it imports holding none, and the import's `bundle.changes` is `null` |
 
 `provenance.cmsVersion` records the CMS that wrote it, and the package's peer range
 (`>=` that version) is what makes an older CMS refuse it with the version named.
@@ -954,6 +955,12 @@ only what was picked, forms, approval workflows and user groups among it, with
 what they need ([`bundles.md`](bundles.md), "The Bundle Editor"). Content travels in the open, and the
 site's own tables only with `--with-site-data`, sealed under a passphrase. People never do (story
 478): members and users move in their own files.
+
+**The changes it holds** travel with it, anonymised or sealed: `site export` says how many
+(`changes` in its `-o json`), and `site import`, `start --from` and `pull --from` into a folder
+say "changes  holds the N change(s) <site> held", or "changes  not known" for a file from an
+earlier release, which they import as before. An older CMS refuses a newer file by its
+package's peer range, as for any other change to the file.
 
 **It streams.** `exportSite` (`packages/server/src/site-file.ts`) writes the
 tarball as it goes (`TarballWriter`, `tar.ts`): each media file streams from the
