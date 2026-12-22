@@ -185,6 +185,7 @@ export default class CromboloSeoDashboardElement extends UmbLitElement {
         <div class="actions">
           <crombolo-covered-save
             kind="settings"
+            placement="top-start"
             ?disabled=${this._saving || Object.keys(this._draft).length === 0}
             .save=${() => this.#save(this._draft)}
           ></crombolo-covered-save>

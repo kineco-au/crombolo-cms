@@ -41,6 +41,7 @@ export class CromboloCoveredSaveElement extends UmbLitElement {
     label: { type: String },
     look: { type: String },
     named: { type: String },
+    placement: { type: String },
     disabled: { type: Boolean },
     save: { attribute: false },
     _answer: { state: true },
@@ -51,6 +52,7 @@ export class CromboloCoveredSaveElement extends UmbLitElement {
     super()
     this.label = W.save
     this.look = 'primary'
+    this.placement = 'top-end'
     this._answer = UNCOVERED
   }
 
@@ -129,7 +131,12 @@ export class CromboloCoveredSaveElement extends UmbLitElement {
         ?disabled=${this.disabled}
         >${this.label}<uui-symbol-expand id="expand"></uui-symbol-expand
       ></uui-button>
-      <uui-popover-container id="menu" margin="6" placement="top-end" @toggle=${this.#toggled}>
+      <uui-popover-container
+        id="menu"
+        margin="6"
+        placement=${this.placement}
+        @toggle=${this.#toggled}
+      >
         <umb-popover-layout>
           <uui-menu role="menu" aria-label=${this.label}>
             ${item(W.asNew, 'new')}

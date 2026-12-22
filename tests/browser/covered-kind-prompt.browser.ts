@@ -22,6 +22,13 @@ test('Save on a covered setting in Main asks for a workspace, and the change is 
   ).effective.siteName
   const suffix = Math.random().toString(36).slice(2, 7)
   const alias = `settingsKind${suffix}`
+  // Story 720: opened before the workflow covers Settings, so its Save is the plain one and the
+  // server's refusal is what asks.
+  await page.goto('/crombolo/section/settings/dashboard/search-and-sharing/settings')
+  await settle(page)
+  const form = page.locator('crombolo-seo-dashboard')
+  const siteName = form.locator('uui-input[label="Site name"] input')
+  await expect(siteName).toBeVisible({ timeout: 30_000 })
   const saved = await page.request.put(`${APPROVALS}/workflows/${alias}`, {
     data: {
       workflow: {
@@ -50,11 +57,6 @@ test('Save on a covered setting in Main asks for a workspace, and the change is 
   expect(saved.status(), await saved.text()).toBe(200)
   const workspaceName = `Rename ${suffix}`
   try {
-    await page.goto('/crombolo/section/settings/dashboard/search-and-sharing/settings')
-    await settle(page)
-    const form = page.locator('crombolo-seo-dashboard')
-    const siteName = form.locator('uui-input[label="Site name"] input')
-    await expect(siteName).toBeVisible({ timeout: 30_000 })
     await siteName.fill(`Harbour ${suffix}`)
     await form.getByRole('button', { name: 'Save', exact: true }).click()
 

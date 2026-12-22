@@ -93,6 +93,7 @@ export default class CromboloNotFoundPageElement extends UmbLitElement {
       <div class="row">
         <crombolo-covered-save
           kind="settings"
+          placement="top-start"
           ?disabled=${this._saving || !this._draft}
           .save=${() => this.#save(this._draft)}
         ></crombolo-covered-save>
