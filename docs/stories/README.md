@@ -294,7 +294,7 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | ready | 368, 592, 714 |
-| `726` | A developer wraps an action so that its writes go to a scratch store off the live site | should | L | backlog | 725 |
+| `726` | A developer wraps an action so that its writes go to a scratch store off the live site | should | L | in progress | 725 |
 | `727` | The rule for where to intercept can be replaced | should | M | backlog | 725, 726 |
 | `728` | A developer sees what each action has intercepted | should | M | backlog | 725, 726, 727 |
 | `729` | A pushed workspace keeps its name and can land open to work in | should | M | ready | 457, 658 |
