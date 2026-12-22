@@ -34,7 +34,8 @@ Settled with the design, told to the maintainer:
 
 "Someone who opened a preview link can leave the preview" and "On a phone, from a link into a
 workspace", on the board "Story 645: server actions in the back office"
-(https://claude.ai/artifact/RpLqH6Hy5e7nebncCjUi3Q). Awaiting approval.
+(https://claude.ai/artifact/RpLqH6Hy5e7nebncCjUi3Q). Approved
+2026-12-22.
 
 ## Acceptance criteria
 
