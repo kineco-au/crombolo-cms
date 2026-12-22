@@ -7,7 +7,15 @@
  * under Actions, and writes it to Main.
  */
 import type { Page } from '@playwright/test'
-import { expect, settle, signIn, test, treeRow, workspaceSwitch } from './fixtures.ts'
+import {
+  expect,
+  settle,
+  signIn,
+  test,
+  treeRow,
+  workspaceControl,
+  workspaceSwitch,
+} from './fixtures.ts'
 
 const MODULE = '/crombolo/section/content/structure/actions?module=notes.ts'
 
@@ -221,20 +229,26 @@ test('a workspace’s changed action is listed first in its merge, and merged in
       ([key, name]) => sessionStorage.setItem('crombolo.workspace', JSON.stringify({ key, name })),
       [key, name],
     )
-    // The bar counts pages, so a workspace of files alone opens its merge by its address.
-    await page.goto(`/crombolo/section/content/workspaces?workspace=${key}&view=merge`)
+    // A workspace of actions alone has something to merge: its page and the bar both offer it.
+    await page.goto(`/crombolo/section/content/workspaces?workspace=${key}`)
     await settle(page)
     await expect(workspaceSwitch(page)).toContainText(name, { timeout: 20_000 })
+    const place = page.locator('crombolo-workspaces-page')
+    await expect(place.getByRole('button', { name: 'Merge into Main', exact: true })).toBeEnabled({
+      timeout: 20_000,
+    })
+    await expect(workspaceControl(page, 'Merge into Main')).toBeEnabled({ timeout: 20_000 })
+    await workspaceControl(page, 'Merge into Main').click()
+    await expect(page).toHaveURL(/view=merge/)
 
     const merging = page.locator('crombolo-workspaces-page .merge')
     const actions = merging.locator('.field.actions')
     await expect(actions.locator('h3')).toHaveText('Actions')
     await expect(actions).toContainText('Anyone can send to these from the site.')
     await expect(actions.locator('li', { hasText: 'notes.archive' })).toContainText('Changed')
-    const headings = await merging.locator('.field.wide h3').allTextContents()
-    expect(headings.findIndex((h) => h.startsWith('Actions'))).toBeLessThan(
-      headings.findIndex((h) => h.startsWith('What it changes')),
-    )
+    // Its actions are all it holds: listed first, with no empty heading and no "0 pages".
+    expect(await merging.locator('.field.wide h3').allTextContents()).toEqual(['Actions'])
+    await expect(merging.locator('.chip')).toHaveCount(0)
     await expect(merging).not.toContainText('is not merged')
 
     await page
