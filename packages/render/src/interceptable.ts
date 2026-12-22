@@ -1,7 +1,8 @@
 /**
  * `interceptable` (story 725): one operation of the developer's own, performed on the live
  * site and intercepted everywhere else. Where it is comes from the request being answered, or
- * the job, so a helper wrapped once is safe wherever it is called from.
+ * the job, so a helper wrapped once is safe wherever it is called from. Given an action
+ * (story 726), what it writes through `site()` off the live site goes to the scratch store.
  * docs/rendering.md, "Performed only on the live site".
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -81,15 +82,72 @@ type OptionsFor<R> = [R] extends [void]
   ? [options?: InterceptableOptions<R>]
   : [options: InterceptableAnswering<R>]
 
+/** Kept on `globalThis` too: set while a wrapped action runs off the live site. */
+const SCRATCH_KEY = Symbol.for('crombolo.scratch-scope')
+if (!shared[SCRATCH_KEY]) shared[SCRATCH_KEY] = new AsyncLocalStorage<true>()
+const scratch = shared[SCRATCH_KEY] as AsyncLocalStorage<true>
+
+/** Whether the code running now is a wrapped action off the live site, whose writes are scratch. */
+export function inScratch(): boolean {
+  return scratch.getStore() === true && !isLivePlace(store.getStore()?.place ?? LIVE_PLACE)
+}
+
+/** Runs code as a wrapped action's: a call a workspace's process made from inside one. */
+export function scratchScope<T>(run: () => T): T {
+  return scratch.run(true, run)
+}
+
+/** Marks an action wrapped whole, for the tools that list them. */
+const WRAPPED = Symbol.for('crombolo.interceptable-action')
+
+/** Whether an action was wrapped whole in `interceptable`. */
+export function isInterceptableAction(action: unknown): boolean {
+  return typeof action === 'function' && (action as { [WRAPPED]?: true })[WRAPPED] === true
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: an action of any form, any context
+type AnyAction = (formData: FormData, context: any) => any
+
+/**
+ * An action whose writes through `site()` are kept in the scratch store anywhere but the live
+ * site, for the tester's visit alone. On the live site it is the action, unchanged.
+ */
+export function interceptable<A extends AnyAction>(action: A): A
 /**
  * Performs `run` on the live site and answers what it does. Anywhere else, in a workspace or
  * a preview, `run` is not called: `does` is listed with what `options.shows`, and the answer
  * is `options.whenIntercepted({ preview, workspace })`. Outside a request or a job, it performs.
  */
-export async function interceptable<T>(
+export function interceptable<T>(
   does: string,
   run: () => T,
-  ...[options]: OptionsFor<Awaited<T>>
+  ...options: OptionsFor<Awaited<T>>
+): Promise<Awaited<T>>
+export function interceptable(
+  does: string | AnyAction,
+  run?: () => unknown,
+  options?: InterceptableOptions<unknown>,
+): unknown {
+  if (typeof does === 'function') return wrapAction(does)
+  return operation(does, run as () => unknown, options)
+}
+
+function wrapAction<A extends AnyAction>(action: A): A {
+  if (isInterceptableAction(action)) return action
+  const wrapped = function (this: unknown, formData: FormData, context: unknown) {
+    const place = store.getStore()?.place ?? LIVE_PLACE
+    if (isLivePlace(place)) return action.call(this, formData, context)
+    return scratch.run(true, () => action.call(this, formData, context))
+  }
+  Object.defineProperty(wrapped, 'name', { value: action.name })
+  Object.defineProperty(wrapped, WRAPPED, { value: true })
+  return wrapped as A
+}
+
+async function operation<T>(
+  does: string,
+  run: () => T,
+  options: InterceptableOptions<Awaited<T>> | undefined,
 ): Promise<Awaited<T>> {
   if (typeof does !== 'string' || does.trim() === '')
     throw new TypeError('interceptable() is given what the operation does, as words.')
