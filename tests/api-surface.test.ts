@@ -47,6 +47,7 @@ describe('the supported surface', () => {
         './navigation',
         './headers',
         './server',
+        './testing',
         './middleware',
         './routes',
         './islands-react',

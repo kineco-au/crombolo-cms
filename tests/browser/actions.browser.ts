@@ -44,7 +44,7 @@ test('the Actions row lists the modules, and one opens with its actions, saved i
   await expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
 })
 
-test('clicking the Actions row selects it and opens the modules', async ({ page }) => {
+test('clicking the Actions row selects it and opens the actions', async ({ page }) => {
   await signIn(page)
   await page.goto('/crombolo/section/content/structure')
   await settle(page)
@@ -57,7 +57,7 @@ test('clicking the Actions row selects it and opens the modules', async ({ page 
 
   const screen = page.locator('crombolo-actions-overview')
   await expect(screen.getByRole('button', { name: 'New action' })).toBeVisible()
-  await screen.getByRole('link', { name: 'notes.ts' }).click()
+  await screen.getByRole('link', { name: 'notes.save' }).click()
   await expect(page).toHaveURL(/structure\/actions\?module=notes\.ts/)
   await expect(row).not.toHaveAttribute('active')
 })

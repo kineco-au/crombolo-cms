@@ -597,8 +597,9 @@ shared by a cache; one that reads none is kept as the site is configured.
 ### Actions in the back office
 
 The Actions row of Components lists each module under `components/actions/`, with its
-actions and the templates and components that use each (story 645). Clicking the row opens the
-list of them, and its "…" and "+", and each folder's, make a **New action** or a **New
+actions and the templates and components that use each (story 645). Clicking the row opens
+every action the site has, with what uses it, what it has intercepted off the live site and
+whose rule says where (story 728, below), and its "…" and "+", and each folder's, make a **New action** or a **New
 folder…**; a folder and a module are renamed and deleted from their own "…" (story 713). A new
 action opens in the editor as a working one, `send`, which reads the form and answers with what
 it was sent, and its file is written when it is saved; `crombolo components new
@@ -667,6 +668,28 @@ site too, so write it to answer `false` there: `({ preview, workspace }) => prev
 where `workspace !== 'UAT'` would stop the live site's email. A start, each new generation,
 `crombolo components check` and `crombolo status` warn of one that would intercept on the live
 site ([`rendering.md`](rendering.md#where-to-intercept-a-rule-of-your-own)).
+
+**What each action has intercepted** is shown before anyone posts to it (story 728), since one
+that wraps nothing sends real email from a preview. The Actions list has a row for each action:
+"Site and cart" where it is wrapped whole, each operation it reaches by its `does`, or
+"Nothing"; and under Rule, "Default", or "Its own" where the action or an operation gives
+`interceptIn`. A module's panel says the same of its actions, each operation linked to the file
+it is wrapped in, and the tree marks a module with something intercepted. `crombolo components
+list --actions` prints the same columns.
+
+It is read from the code, never by running it: the action's own function, the functions of its
+module it names, and what it imports from files under `components/` by a relative path, as far as
+they lead. So write `does` as a plain string: one worked out in code is shown as "An operation".
+A name is followed wherever it is written, so an operation behind an `if` is listed; one reached
+through an object handed in, a dynamic `import()` or an alias from `tsconfig.json` is not. It
+says what is wrapped, not what was forgotten: a `fetch` beside a wrapped operation is real.
+
+**Try one before posting to it** with `intercept` from `@crombolo/crombolo/testing` in a test
+([`testing.md`](testing.md#testing-a-sites-own-actions)), or from the command line:
+
+```sh
+crombolo components intercept account.register email=ada@example.test name=Ada
+```
 
 `crombolo components new actions/<name> --workspace <name>`
 writes one into a workspace. A change that

@@ -28,7 +28,8 @@ export const sendMail = (to: string, subject: string) =>
   })
 `
 
-const ACCOUNT = `import { Outcome, ok, redirect } from '@crombolo/crombolo/routes'
+const ACCOUNT = `import { redirect } from '@crombolo/crombolo/navigation'
+import { Outcome, ok } from '@crombolo/crombolo/routes'
 import { cart, interceptable } from '@crombolo/crombolo/server'
 import { sendMail } from '../lib/mail.ts'
 

@@ -6,6 +6,20 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **What each action has intercepted is shown, and one can be tried (728).** Actions, in
+  Components, now lists every action rather than every module: what uses it, what it has
+  intercepted off the live site ("Site and cart" for one wrapped whole, each operation by what it
+  does, or "Nothing"), and whether its rule is the default or its own. A module's panel says the
+  same of its actions, and the tree marks a module with something intercepted. It is read from the
+  action's code and what it imports. `crombolo components list --actions` prints the same
+  columns, with `-o json`. In a site's tests, `intercept(action, form)` from the new
+  `@crombolo/crombolo/testing` runs an action as anywhere but the live site would and answers its
+  result, what was intercepted and its scratch store, which the next call can run against
+  (`{ scratch }`), signed in as a member of it (`{ member }`); `crombolo components intercept
+  <action> field=value` does it from the command line, with `--scratch <file>`, `--member
+  <e-mail>` and `-o json`. Neither stores or sends what is wrapped, or anything written through
+  `site()`; an action with nothing intercepted is refused by the command. No migration.
+
 - **A copy of a site holds the changes its source holds (731).** A site export lists the key of
   every change its site holds in a new `changes.json`, anonymised or sealed alike, and its import
   holds them, however the copy is made: `crombolo pull --from`, into an empty folder or over a

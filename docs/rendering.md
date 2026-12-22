@@ -2604,6 +2604,28 @@ export default defineConfig({ interceptIn: uatIsReal })
   place, and what it wraps is asked by its own rule, else the config's, else the default: an
   action's rule is not carried to it, as a function cannot be stored.
 
+#### Trying an action
+
+`intercept(action, form)`, from `@crombolo/crombolo/testing`, and `crombolo components intercept
+<action> field=value` run an action as Main's preview would (story 728) and say what was
+intercepted. How to use the first is in [`testing.md`](testing.md#testing-a-sites-own-actions).
+
+- **Everything wrapped is intercepted.** No rule is asked, so one that lets a preview or a
+  workspace perform sends nothing here.
+- **Nothing written through `site()` is stored,** wrapped or not: it goes to a scratch store held
+  in memory (`HeldScratch` in `@crombolo/data`), after the real write's checks. A write the
+  action does not wrap is in the store and not in the list, since a preview would make it.
+- **What it cannot hold is refused:** a change to the shop's cart, and to a member another site
+  holds. The site's own tables and an operation that is not wrapped are real, as in a preview;
+  the command refuses an action that has nothing intercepted.
+- **A journey** passes the store on: `{ scratch }`, or `--scratch <file>`, JSON written back after
+  each step. `{ member }`, or `--member <e-mail>`, is who is signed in: a member the store holds
+  or the site's, as a member changes only their own record.
+- **The site** is the folder's, on the database its settings name, opened as a `web` node: it
+  migrates nothing and runs no job. With no SQLite file yet it is an empty site of its types in
+  memory, and no file is made (`siteToTry`).
+- **The code read,** for the lists: `action-interceptions.ts` in `@crombolo/server`.
+
 ## Islands
 
 A view whose first statement is `'use client'` runs in the browser (story 209;

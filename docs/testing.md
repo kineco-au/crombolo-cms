@@ -821,6 +821,7 @@ packed file.
 | `blocks/rich-text-blocks.browser.ts` | story 456: a block inserted in rich text from the toolbar, deleted and brought back by the editor's undo, saved, published and rendered |
 | `blocks/variant-blocks.browser.ts` | story 456: a block that varies by culture edited in English and Danish, published in each, each rendered with its own text under its path-prefix hostname |
 | `keyboard.browser.ts` | story 275: a workflow stage moved with the arrow keys and connected with Enter, a form's field and page moved with Alt and the arrows, each announced and keeping the focus; a refused save announced with the focus on why, a save announced with the focus on the saved form, and a dialog taking the focus and giving it back |
+| `intercepted.browser.ts` | story 728: Actions lists each action with what uses it, what it has intercepted and its rule; a module's panel the same, an operation linked to its file; the tree's mark |
 | `extension-root.browser.ts` | story 459: an extension's root listed in Installed and under Home with its owner line; its Title changed in a workspace and merged into Main; a write to its public route read back from the `web` node; removed in Installed, the dialog naming its root and the page under it, and the root restored from the recycle bin |
 
 ### In the pipeline
@@ -1250,6 +1251,49 @@ init`, a view, boot, sign in, create a type and a page through the API, render.
 It found a JSX import-source name that resolved everywhere except from a real
 site. Until it is automated, it is the manual gate for any change to package
 boundaries, `exports`, or dependencies.
+
+## Testing a site's own actions
+
+A site tests its server actions with `intercept` from `@crombolo/crombolo/testing` (story 728),
+under `bun test` in the site's folder. It runs the action as anywhere but the live site would:
+what it wraps in `interceptable` is intercepted, and what it writes through `site()` is kept in
+a scratch store, so nothing is stored or sent.
+
+```ts
+import { expect, test } from 'bun:test'
+import { intercept } from '@crombolo/crombolo/testing'
+import * as account from '../components/actions/account.ts'
+
+test('registers, then changes the member it made', async () => {
+  const { result, intercepted, scratch } = await intercept(account.register, {
+    email: 'ada@example.test',
+    name: 'Ada',
+  })
+  expect(result.isOk()).toBe(true)
+  expect(intercepted.map((i) => i.does)).toEqual(['Register a member', 'Send an email'])
+
+  const next = await intercept(
+    account.rename,
+    { name: 'Ada L' },
+    { scratch, member: 'ada@example.test' },
+  )
+  expect(next.intercepted.map((i) => i.does)).toEqual(['Change a member'])
+})
+```
+
+- The form is a `FormData`, or an object of its fields.
+- `result` is what the action answered, a `redirect()` or `notFound()` it threw included; any
+  other error is thrown to the test.
+- `scratch` is the store its run used. Given back, the next call runs against it; without it,
+  each call starts with none, so tests share nothing.
+- `member` is who is signed in, by key, e-mail or sign-in name. Nobody is without it.
+- It runs on the database the site's settings name, read and never written. A checkout with no
+  database, as in CI, has an empty site of its types in memory; `CROMBOLO_SQLITE_FILE=:memory:`
+  asks for that anywhere.
+- An operation the action does not wrap runs for real
+  ([`rendering.md`](rendering.md#trying-an-action)).
+
+`tests/intercept.test.ts` runs such a test in a site of its own.
 
 ## The signed-in harness
 
