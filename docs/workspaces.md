@@ -1546,11 +1546,15 @@ merged is checked together by `changes check --since <change>` (story `406`,
   it; in Main nothing is marked. The site answers what a
   workspace holds, by the name each tree knows an item by, at `GET /{key}/marks`
   (`workspace-marks.ts`): pages, media and Library items by key, types, forms
-  and dictionary items by key, templates by key and files by their path; `undo` names, for
+  and dictionary items by key, templates by key and files by their path, and in `below`
+  the pages above a marked page and the folders above a marked file (`/actions/shop`,
+  story 722); `undo` names, for
   each marked page or file, what *Undo change* puts back and the name it asks by (story 677;
   a dictionary item has none, being one line of the dictionary's file). The trees get
   the element from the fork's tree row (`docs/backoffice-hosting.md`), which gives it each
-  item's `unique`; the tree of forms, which the plugin draws, uses the same.
+  item's `unique`; the trees of forms and of actions, which the plugin draws, use the same,
+  and offer *Undo change* and *Copy to workspace…* in a marked item's menu (story 722 for
+  actions, by the module's path, `/actions/cart.ts`).
 - **The strip and the switch keep up:** a save through the Management API, or a workspace
   opened, renamed or deleted, is told on `window` (`crombolo:workspaces-changed`), and the
   switch's name and count and the icons' state are read again.

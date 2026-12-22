@@ -97,7 +97,12 @@ applies. No new board.
   places one under "Actions" (`filePlace`). The merge plan's `actionsLeftOut`, the preview's note
   and the exported change are left for 723.
 - **Back office.** `actions-model.js`: no `workspace` reason, and `actionChoices` takes whether
-  folders may be changed. `actions-tree.js`: no greyed row. `action-module.js`: the screen carries
+  folders may be changed. `actions-tree.js`: no greyed row; each module, folder and the Actions
+  row carry `crombolo-item-marks` by `/actions/<path>`, and a marked module's menu offers *Copy
+  to workspace…* and *Undo change* (`undoChoices`, as the forms tree does). `workspace-marks.ts`
+  answers in `below` the folders above any marked file, so the code trees' folders are marked
+  too. `actions-client.js` tells the workspace changed after each save, so the marks are read
+  again (it does not go through the back office's HTTP client). `action-module.js`: the screen carries
   `crombolo-screen-banner` for `/actions/<path>`, so the "Changed in Main" line and the update
   view show as on any file's screen.
 - **Command line.** `crombolo components new actions/<name> --workspace <name>` writes the module
