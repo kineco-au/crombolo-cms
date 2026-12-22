@@ -8911,7 +8911,12 @@ export async function createServer(
     outcome: PageOutcome,
     headers: Record<string, string> = {},
   ): Promise<Response> {
-    const html = { 'content-type': 'text/html; charset=utf-8', ...headers }
+    const place = actionPlaceField(await previewsMain(request))
+    const html = {
+      'content-type': 'text/html; charset=utf-8',
+      ...headers,
+      ...(place ? { 'cache-control': PRIVATE_NO_STORE } : {}),
+    }
     const kind = statusPageKind(outcome.status)
     const found = await resolveStatusPage(cache, config.pages, kind, host, pathname)
     if (found) {
@@ -8920,6 +8925,7 @@ export async function createServer(
         outcome,
         search: siteSearchFor(db, cache, member),
         site: siteServicesFor(member),
+        actions: { place },
         ...(await pageRequest(request)),
       })
       if (result.status === 'ok')
@@ -8949,10 +8955,12 @@ export async function createServer(
   ): Promise<Response | undefined> {
     const found = await seo.notFound(host, pathname)
     if (!found) return undefined
+    const place = actionPlaceField(await previewsMain(request))
     const result = await renderer.renderModel(found.content, found.culture, {
       member,
       search: siteSearchFor(db, cache, member),
       site: siteServicesFor(member),
+      actions: { place },
       ...(await pageRequest(request)),
     })
     if (result.status !== 'ok') {
@@ -8965,7 +8973,10 @@ export async function createServer(
     }
     return new Response(result.html, {
       status: 404,
-      headers: { 'content-type': 'text/html; charset=utf-8' },
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        ...(place ? { 'cache-control': PRIVATE_NO_STORE } : {}),
+      },
     })
   }
 

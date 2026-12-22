@@ -3,7 +3,8 @@
  * code as the back office's is, on every page the browser opens while the link lasts: what is
  * wrapped is intercepted, a wrapped action's writes are the visit's, middleware and a rule are
  * told `preview`, and a cart's checkout is Crombolo's own. Once the link has ended it is the live
- * site again. A link into a workspace is the workspace's preview, as it was.
+ * site again. A link into a workspace is the workspace's preview, as it was. A form on a
+ * not-found page is where its page is, in every preview and on a workspace's site.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -59,6 +60,8 @@ const VIEW = `import { cart, interceptable } from '@crombolo/crombolo/server'
 import * as shop from '../actions/shop.ts'
 
 export default async function Listing({ model }) {
+  // The not-found page has a form and nothing else, so nothing else makes it private.
+  if (model.name === 'Lost') return <main><h1>Lost</h1><form action={shop.send}><button>Send</button></form></main>
   const said = await interceptable('Count a view', () => 'performed', {
     whenIntercepted: ({ preview, workspace }) => 'intercepted ' + preview + ' ' + (workspace ?? 'main'),
   })
@@ -105,7 +108,7 @@ export async function add(_form, context) {
 }
 `
 
-async function site() {
+async function site(config: Record<string, unknown> = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'preview-link-intercepts-'))
   dirs.push(root)
@@ -130,6 +133,7 @@ async function site() {
       apiClient: CLIENT,
       content: { actAs: CLIENT.id },
       commerce: sampleCommerce(),
+      ...config,
       middleware: {
         page: [
           async (_request: Request, next: () => unknown, context: { preview: boolean }) => {
@@ -160,7 +164,8 @@ async function site() {
   const home = await page('Home')
   const cottage = await page('Cottage', home)
   const barn = await page('Barn', home)
-  return { h, seen, home, cottage, barn }
+  const lost = await page('Lost', home)
+  return { h, seen, home, cottage, barn, lost }
 }
 type Site = Awaited<ReturnType<typeof site>>
 
@@ -212,6 +217,26 @@ async function linked(s: Site, document: string, by: Harness = s.h, workspace?: 
   const b = browser(s)
   expect((await b.fetch(((await asked.json()) as { url: string }).url)).status).toBe(303)
   expect(b.jar.has(PREVIEW_LINK_COOKIE)).toBe(true)
+  return b
+}
+
+/** The administrator's own browser: in Main's preview, or on a workspace's site by its cookie. */
+async function administrators(s: Site, workspace?: string) {
+  const b = browser(s)
+  if (workspace) {
+    const opening = await s.h.post(`${BACKOFFICE}/crombolo/api/workspaces/${workspace}/open`, {
+      path: '/',
+    })
+    const { url } = (await opening.json()) as { url: string }
+    expect((await b.fetch(url)).status).toBe(303)
+    return b
+  }
+  const entered = await s.h.call(
+    `${V1}/document/${s.home}/preview-url?providerAlias=umbDocumentUrlProvider`,
+  )
+  expect(entered.status).toBe(200)
+  for (const pair of s.h.cookie().split('; '))
+    b.jar.set(pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1))
   return b
 }
 
@@ -351,5 +376,47 @@ describe(`a used preview link into Main (${dialectUnderTest})`, () => {
     expect((await holder.act('send', '/cottage')).value).toMatchObject({ told: [true, 'Spring'] })
     // Another page of it is the workspace's site's own, as its forms say.
     expect((await holder.act('send', '/barn')).value).toMatchObject({ told: [false, 'Spring'] })
+  }, 60_000)
+})
+
+describe(`a form on a not-found page (${dialectUnderTest})`, () => {
+  const isAsAnyPages = async (s: Site) => {
+    const made = await s.h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Spring' })
+    const { key } = (await made.json()) as { key: string }
+    for (const [b, told] of [
+      [await administrators(s), [true, 'main']],
+      [await linked(s, s.cottage), [true, 'main']],
+      [await administrators(s, key), [false, 'Spring']],
+    ] as const) {
+      const page = await b.fetch('/nothing-here')
+      expect(page.status).toBe(404)
+      expect(page.headers.get('cache-control')).toBe('private, no-store')
+      expect(await page.text()).toContain('<h1>Lost</h1>')
+      const posted = await b.act('send', '/nothing-here')
+      expect(posted.value).toEqual({ sent: 'intercepted', ruled: 'intercepted', told: [...told] })
+    }
+    const live = browser(s)
+    const page = await live.fetch('/nothing-here')
+    expect(page.status).toBe(404)
+    expect(page.headers.get('cache-control') ?? '').not.toContain('private')
+    expect(await page.text()).not.toContain(ACTION_PLACE_FIELD)
+    expect((await live.act('send', '/nothing-here')).value).toEqual({
+      sent: 'sent',
+      ruled: 'told',
+      told: [false, 'main'],
+    })
+  }
+
+  test('the config names is intercepted off the live site, and performed on it', async () => {
+    await isAsAnyPages(await site({ pages: { notFound: '/lost' } }))
+  }, 60_000)
+
+  test('Search & sharing names is too', async () => {
+    const s = await site()
+    const saved = await s.h.put(`${BACKOFFICE}/crombolo/api/seo/settings`, {
+      notFoundPage: [{ document: s.lost }],
+    })
+    expect(saved.status).toBe(200)
+    await isAsAnyPages(s)
   }, 60_000)
 })
