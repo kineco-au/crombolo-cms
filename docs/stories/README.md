@@ -294,7 +294,6 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | ready | 368, 592, 714 |
-| `723` | A workspace's actions merge with it | should | M | in progress | 722 |
 | `724` | A post is run by the workspace whose page drew the form | should | L | backlog | 722, 723 |
 | `725` | A developer wraps an operation so that it happens only on the live site | should | M | backlog | 724 |
 | `726` | A developer wraps an action so that its writes go to a scratch store off the live site | should | L | backlog | 725 |
