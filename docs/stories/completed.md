@@ -645,6 +645,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `726` | A developer wraps an action so that its writes go to a scratch store off the live site | should | L | done | 725 |
 | `734` | A workspace's page lists the temporary records a tester's visit made | should | M | done | 726 |
 | `729` | A pushed workspace keeps its name and can land open to work in | should | M | done | 457, 658 |
+| `731` | A copy of a site holds the changes its source holds | should | M | done | 383 |
 
 
 ### Epic T — Types and templates
