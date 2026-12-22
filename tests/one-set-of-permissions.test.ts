@@ -226,7 +226,7 @@ describe('a file a workspace carries asks what changing it directly does (story 
         'stylesheets/b.css': 'x',
         'scripts/a.js': 'x',
       }),
-    ).toEqual(['You may not change the site’s templates, stylesheets or scripts.'])
+    ).toEqual(['You may not change the site’s templates, actions, stylesheets or scripts.'])
   })
 })
 

@@ -79,9 +79,9 @@ Taken 2026-12-22:
   paths, so `GET …/workspaces/{key}/change`, `workspace push` and `workspace diff --against
   <env>` carry them. `PUT changes?stage=true` (`remote-changes.ts`) now answers `actions` as the
   check does. As for a template, staging one on another site needs *Install code on this site*.
-- **Permissions and approval.** Nothing new: an action file is `code` (`areaOfFile`), so
-  `fileRefusals` asks Code at the merge, refusing with the existing "You may not change the
-  site’s templates, stylesheets or scripts."; coverage counts it as *Types and code* (722).
+- **Permissions and approval.** An action file is `code` (`areaOfFile`), so `fileRefusals` asks
+  Code at the merge; its refusal now names actions, "You may not change the site’s templates,
+  actions, stylesheets or scripts." Coverage counts it as *Types and code* (722).
 - **Command line.** `workspace merge` (and `--dry-run`, and `--without-approval`) reads the
   diff's `actions` first and prints each as an `action` line, answering `actions`;
   `workspace push` prints and answers the `actions` the other site's check or staging gives.
