@@ -1,4 +1,5 @@
 import { BaseCommand } from '../../base.ts'
+import { linkReader, standingWords } from '../../support/linked-workspaces.ts'
 import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
 import {
   type ItemReview,
@@ -44,6 +45,13 @@ export default class WorkspaceStatus extends BaseCommand {
         description:
           'while it waits or once sent back (story 697): state, and each workflow with its stages in order (state, approvedBy, after, sentBack) and its items with a mark at each stage; uncovered',
       },
+      {
+        name: 'linked',
+        type: 'object',
+        nullable: true,
+        description:
+          'its copy on another site: site, environment, workspace (its key there), name, toSend and toBring (the changes each side has that the other lacks), conflicts (to settle here), ended (merged or discarded there, or null) and asked (whether that site answered; if not, toBring is as the last push or pull left it)',
+      },
     ],
     errors: ['usage', 'auth', 'not_found', 'refused'],
   } as const
@@ -72,6 +80,7 @@ export default class WorkspaceStatus extends BaseCommand {
       ]
       const plan = await site.json<{
         conflicts: unknown[]
+        linked?: unknown[]
         findings: unknown[]
         notes?: Array<{ says: string }>
       }>('GET', `workspaces/${key}/merge`)
@@ -98,7 +107,12 @@ export default class WorkspaceStatus extends BaseCommand {
       const shown = asked.request ?? asked.past.find((r) => r.standing)
       const standing = shown?.standing
       if (shown && standing) for (const line of standingLines(shown, standing)) this.say(line)
-      if (plan.conflicts.length > 0) this.outcome = 'conflicts_found'
+      // Story 730: its copy on another site, asked there where a profile reaches it.
+      const reader = linkReader(site)
+      const linked = await reader.standing(key).finally(() => reader.close())
+      if (linked) this.say(`  Linked to ${standingWords(linked)}`)
+      if (plan.conflicts.length > 0 || (plan.linked ?? []).length > 0)
+        this.outcome = 'conflicts_found'
       return {
         changes: items.map((c) => {
           const r = reviewed.get(c.key)
@@ -108,6 +122,7 @@ export default class WorkspaceStatus extends BaseCommand {
         findings: plan.findings.length,
         notes,
         changedInMain,
+        linked,
         approvals: shown && standing ? { state: shown.state, ...standing } : null,
       }
     })

@@ -2,9 +2,23 @@ import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { problemOf } from '../../remote/client.ts'
-import { workSite } from '../../support/work-site.ts'
 import {
-  type ChangedActions,
+  type Chosen,
+  type Exchanged,
+  endedNamed,
+  exchange,
+  LINKS,
+  type Link,
+  level,
+  linkAt,
+  linkEnded,
+  linkedSite,
+  sayExchanged,
+  siteArgs,
+  waitingRefusal,
+} from '../../support/linked-workspaces.ts'
+import { type WorkSite, workSite } from '../../support/work-site.ts'
+import {
   onSite,
   sayActions,
   siteFlags,
@@ -14,17 +28,19 @@ import {
 
 export default class WorkspacePush extends BaseCommand {
   static override summary =
-    'send a workspace from here to a workspace on another site, where it is looked at and merged; it never merges'
+    'send a workspace from here to its copy on another site, where it is looked at and merged; it never merges'
+  static override description =
+    'The first push opens a workspace there under the same name and links the two. Every one after it updates that workspace with what changed here since the two last agreed, and needs no --to. What both changed differently is left there to settle: `crombolo workspace conflicts` lists it. A workspace waiting for approval there takes nothing until it is withdrawn or decided.'
   static override examples = [
     '<%= config.bin %> workspace push "Spring sale" --to riverside --to-env production --yes',
     '<%= config.bin %> workspace push "Spring sale" --to riverside --editable --yes',
+    '<%= config.bin %> workspace push "Spring sale" --yes',
   ]
   static override args = { workspace: workspaceArg }
   static override flags = {
     ...siteFlags,
     to: Flags.string({
-      summary: 'the site it goes to, by its profile',
-      required: true,
+      summary: 'the site it goes to, by its profile; not needed once it is linked to one',
       helpValue: '<name>',
     }),
     'to-env': Flags.string({ summary: 'its environment', helpValue: '<id>' }),
@@ -49,118 +65,236 @@ export default class WorkspacePush extends BaseCommand {
       // Story 723: the action modules it carries, with their actions' ids.
       { name: 'actions', type: 'array', items: { type: 'object' } },
       { name: 'conflicts', type: 'array', items: { type: 'object' } },
+      // Story 730: whether the two are linked, and what each lacks of the other's after it.
+      { name: 'linked', type: 'boolean' },
+      { name: 'toSend', type: 'integer', nullable: true },
+      { name: 'toBring', type: 'integer', nullable: true },
     ],
     outcomes: ['conflicts_found'],
-    errors: ['usage', 'auth', 'not_found', 'refused', 'confirmation_required'],
+    errors: ['usage', 'auth', 'not_found', 'conflict', 'refused', 'confirmation_required'],
   } as const
 
   async run() {
     const { args, flags } = await this.parse(WorkspacePush)
     const editable = flags.editable === true
+    const given = { profile: flags.to, env: flags['to-env'] }
+    return onSite(
+      this,
+      flags,
+      args.workspace,
+      async (site, found) => {
+        const chosen = found as Chosen
+        const own = await linkAt(site, chosen.key)
+        if (own?.ended?.site && own.ended.workspace) {
+          const link = { site: own.ended.site, name: own.ended.name ?? chosen.name }
+          const other = await linkedSite('push', chosen, link, given, flags)
+          try {
+            return await linkEnded(
+              'push',
+              site,
+              chosen,
+              { ...other, key: own.ended.workspace, name: link.name },
+              { how: own.ended.how, end: 'here' },
+              flags.yes,
+            )
+          } finally {
+            await other.site.close()
+          }
+        }
+        if (own?.link) {
+          const other = await linkedSite('push', chosen, own.link, given, flags)
+          try {
+            return await this.#update(site, chosen, own.link, other, editable, flags.yes)
+          } finally {
+            await other.site.close()
+          }
+        }
+        if (flags.to === undefined)
+          this.fail(
+            'usage',
+            `"${chosen.name}" is linked to no other site yet.`,
+            'Name the site it goes to with --to <name>.',
+          )
+        const there = await workSite({ profile: flags.to, env: flags['to-env'] })
+        try {
+          return await this.#first(site, chosen, there, editable, flags)
+        } finally {
+          await there.close()
+        }
+      },
+      endedNamed,
+    )
+  }
+
+  /** The first push: a workspace opened there, and the two linked where that site can be. */
+  async #first(
+    site: WorkSite,
+    chosen: Chosen,
+    there: WorkSite,
+    editable: boolean,
+    flags: { profile?: string; env?: string; yes: boolean },
+  ) {
     const landing = editable ? 'open to work in' : 'locked until opened to work in'
-    return onSite(this, flags, args.workspace, async (site, chosen) => {
-      const there = await workSite({ profile: flags.to, env: flags['to-env'] })
-      try {
-        this.say(`  → ${there.where()}`)
-        // Story 729: a site that would rename it, or take a name already open there, says so first.
-        if (!there.offers('changes-named'))
-          this.fail(
-            'refused',
-            `${there.where()} needs a newer crombolo to take a workspace under its own name.`,
-            `${there.site} has to be upgraded first.`,
-          )
-        const taken = await site.call('GET', `workspaces/${chosen?.key}/change`)
-        if (!taken.ok)
-          this.fail('refused', `The workspace could not be taken: it answered ${taken.status}.`)
-        const bytes = new Uint8Array(await taken.arrayBuffer())
-        const headers = {
-          'content-type': 'application/gzip',
-          'crombolo-sha256': taken.headers.get('crombolo-sha256') ?? '',
-        }
-        const rename = (name: string) =>
-          this.fail(
-            'refused',
-            `A workspace called "${name}" is open there already, so nothing was sent.`,
-            `Rename yours and push again: crombolo workspace rename "${chosen?.name}" <new-name>${sourceFlags(flags)}`,
-          )
-        if (!flags.yes) {
-          const answered = await there.call('PUT', 'changes?check=true', bytes, headers)
-          const checked = (await refusedOrBody(answered)) as {
-            name?: string
-            nameTaken?: string
-            pages?: Array<{ name: string; action: string }>
-            files?: Array<{ path: string; class: string }>
-            actions?: ChangedActions
-            conflicts?: Array<{ says: string }>
-            notes?: Array<{ says: string }>
-          }
-          if (checked.nameTaken) rename(checked.nameTaken)
-          for (const p of checked.pages ?? []) this.say(`  page  ${p.action.padEnd(7)} ${p.name}`)
-          sayActions(this, checked.actions)
-          for (const f of checked.files ?? []) this.say(`  file  ${f.path} (${f.class})`)
-          for (const c of answered.status === 409 ? (checked.conflicts ?? []) : [])
-            this.say(`  refused  ${c.says}`)
-          for (const n of checked.notes ?? []) this.say(`  note  ${n.says}`)
-          const name = checked.name ?? chosen?.name ?? null
-          if (name) this.say(`  would open "${name}" there, ${landing}`)
-          this.say('  Nothing was sent: --yes sends it.')
-          this.changedNothing = true
-          return {
-            to: there.where(),
-            workspace: null,
-            name,
-            editable,
-            actions: checked.actions ?? [],
-            conflicts: [],
-          }
-        }
-        const staged = await there.call(
-          'PUT',
-          `changes?stage=true${editable ? '&editable=true' : ''}`,
-          bytes,
-          headers,
-        )
-        const body = (await refusedOrBody(staged)) as {
-          workspace: string | null
-          name?: string
-          nameTaken?: string
-          actions?: ChangedActions
-          conflicts: Array<{ says: string }>
-          waiting?: Array<{ says: string }>
-          notes?: Array<{ says: string }>
-        }
-        if (body.nameTaken) rename(body.nameTaken)
-        sayActions(this, body.actions)
-        for (const c of body.conflicts ?? []) this.say(`  conflict  ${c.says}`)
-        for (const w of body.waiting ?? []) this.say(`  waiting  ${w.says}`)
-        for (const n of body.notes ?? []) this.say(`  note  ${n.says}`)
-        if ((body.conflicts ?? []).length > 0) this.outcome = 'conflicts_found'
-        const name = body.name ?? null
-        if (body.workspace)
-          this.say(`  sent: "${name ?? chosen?.name}" there, ${landing} (${body.workspace})`)
-        else this.say('  nothing was staged there')
-        return {
-          to: there.where(),
-          workspace: body.workspace,
-          name,
-          editable: editable && body.workspace !== null,
-          actions: body.actions ?? [],
-          conflicts: body.conflicts ?? [],
-        }
-      } finally {
-        await there.close()
+    this.say(`  → ${there.where()}`)
+    // Story 729: a site that would rename it, or take a name already open there, says so first.
+    if (!there.offers('changes-named'))
+      this.fail(
+        'refused',
+        `${there.where()} needs a newer crombolo to take a workspace under its own name.`,
+        `${there.site} has to be upgraded first.`,
+      )
+    // Story 730: an older site at either end takes it as before, and the two are not linked.
+    const older = [site, there].find((one) => !one.offers(LINKS))
+    const answered = older
+      ? await sentUnlinked(site, chosen, there, editable, flags.yes)
+      : await exchange({ site, ...chosen }, { site: there }, { check: !flags.yes, editable })
+    const { body } = answered
+    if (body.nameTaken)
+      this.fail(
+        'refused',
+        `A workspace called "${body.nameTaken}" is open there already, so nothing was sent.`,
+        `Rename yours and push again: crombolo workspace rename "${chosen.name}" <new-name>${siteArgs(flags)}`,
+      )
+    if (!flags.yes) {
+      for (const p of body.pages ?? []) this.say(`  page  ${p.action.padEnd(7)} ${p.name}`)
+      sayActions(this, body.actions)
+      for (const f of body.files ?? []) this.say(`  file  ${f.path} (${f.class})`)
+      for (const c of answered.status === 409 ? (body.conflicts ?? []) : [])
+        this.say(`  refused  ${c.says}`)
+      for (const n of body.notes ?? []) this.say(`  note  ${n.says}`)
+      const name = body.name ?? chosen.name
+      this.say(`  would open "${name}" there, ${landing}`)
+      this.say('  Nothing was sent: --yes sends it.')
+      this.changedNothing = true
+      return {
+        to: there.where(),
+        workspace: null,
+        name,
+        editable,
+        actions: body.actions ?? [],
+        conflicts: [],
+        linked: false,
+        toSend: null,
+        toBring: null,
       }
-    })
+    }
+    sayActions(this, body.actions)
+    for (const c of body.conflicts ?? []) this.say(`  conflict  ${c.says}`)
+    for (const w of body.waiting ?? []) this.say(`  waiting  ${w.says}`)
+    for (const n of body.notes ?? []) this.say(`  note  ${n.says}`)
+    if ((body.conflicts ?? []).length > 0) this.outcome = 'conflicts_found'
+    const name = body.name ?? null
+    if (body.workspace)
+      this.say(`  sent: "${name ?? chosen.name}" there, ${landing} (${body.workspace})`)
+    else this.say('  nothing was staged there')
+    if (body.link) this.say(`  linked to "${name}" on ${there.link.name}`)
+    else if (older && body.workspace)
+      this.say(`  not linked: ${older.where()} needs a newer crombolo`)
+    return {
+      to: there.where(),
+      workspace: body.workspace,
+      name,
+      editable: editable && body.workspace !== null,
+      actions: body.actions ?? [],
+      conflicts: body.conflicts ?? [],
+      linked: body.link !== undefined,
+      toSend: body.link?.toBring ?? null,
+      toBring: body.link?.toSend ?? null,
+    }
+  }
+
+  /** Every push after the first: the workspace it is linked to, updated. */
+  async #update(
+    site: WorkSite,
+    chosen: Chosen,
+    link: Link,
+    other: { site: WorkSite; flags: { profile?: string; env?: string } },
+    editable: boolean,
+    yes: boolean,
+  ) {
+    const there = other.site
+    this.say(`  → ${there.where()}`)
+    const at = await level(site, chosen, link, there, 'push')
+    if ('ended' in at)
+      return linkEnded(
+        'push',
+        site,
+        chosen,
+        { ...other, key: link.workspace, name: link.name },
+        { how: at.ended, end: 'there' },
+        yes,
+      )
+    const answer = {
+      to: there.where(),
+      workspace: link.workspace,
+      name: at.name,
+      editable,
+      linked: true,
+    }
+    const bring = (count: number) => {
+      if (count > 0)
+        this.say(`  ${count} there to bring in: crombolo workspace pull "${chosen.name}"`)
+    }
+    if (at.link.toSend === 0 && !editable) {
+      this.say(`  Nothing to send: "${at.name}" there has every change here.`)
+      bring(at.theirs.toSend)
+      this.changedNothing = true
+      return { ...answer, actions: [], conflicts: [], toSend: 0, toBring: at.theirs.toSend }
+    }
+    const { body } = await exchange(
+      { site, ...chosen, revision: at.link.revision },
+      { site: there, key: link.workspace },
+      { check: !yes, editable },
+    )
+    if (body.sentBy)
+      throw waitingRefusal(body.sentBy, at.name, `on ${there.link.name}`, 'push', other.flags)
+    sayActions(this, body.actions)
+    sayExchanged(this, body)
+    if (body.refused)
+      this.fail('refused', `"${at.name}" there could not take it. Nothing was sent.`, undefined, {
+        conflicts: body.conflicts ?? [],
+      })
+    if (!yes) {
+      this.say(`  would update "${at.name}" there`)
+      this.say('  Nothing was sent: --yes sends it.')
+      this.changedNothing = true
+    } else {
+      if ((body.conflicts ?? []).length > 0) this.outcome = 'conflicts_found'
+      this.say(`  sent: "${at.name}" there is updated (${link.workspace})`)
+      bring(body.link?.toSend ?? 0)
+    }
+    return {
+      ...answer,
+      actions: body.actions ?? [],
+      conflicts: body.conflicts ?? [],
+      toSend: body.link?.toBring ?? at.link.toSend,
+      toBring: body.link?.toSend ?? at.theirs.toSend,
+    }
   }
 }
 
-/** The flags naming the site pushed from, for a command suggested. */
-const sourceFlags = (flags: { profile?: string; env?: string }) =>
-  (flags.profile ? ` --profile ${flags.profile}` : '') + (flags.env ? ` --env ${flags.env}` : '')
-
-/** The answer's body, or the site's refusal, naming the right it needs, as an error. */
-async function refusedOrBody(answered: Response): Promise<unknown> {
-  if (answered.ok || answered.status === 409) return answered.json()
+/** Story 729's push, to or from a site that links no workspaces. */
+async function sentUnlinked(
+  site: WorkSite,
+  chosen: Chosen,
+  there: WorkSite,
+  editable: boolean,
+  yes: boolean,
+): Promise<{ status: number; body: Exchanged }> {
+  const taken = await site.call('GET', `workspaces/${chosen.key}/change`)
+  if (!taken.ok)
+    throw new CliError('refused', `The workspace could not be taken: it answered ${taken.status}.`)
+  const answered = await there.call(
+    'PUT',
+    yes ? `changes?stage=true${editable ? '&editable=true' : ''}` : 'changes?check=true',
+    new Uint8Array(await taken.arrayBuffer()),
+    {
+      'content-type': 'application/gzip',
+      'crombolo-sha256': taken.headers.get('crombolo-sha256') ?? '',
+    },
+  )
+  if (answered.ok || answered.status === 409)
+    return { status: answered.status, body: (await answered.json()) as Exchanged }
   const problem = await problemOf(answered)
   throw new CliError(answered.status === 403 ? 'auth' : 'refused', problem.message)
 }

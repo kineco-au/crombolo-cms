@@ -3,6 +3,7 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
 
+const LINKED = 'linked:'
 const MARKERS = /^(<{7}|={7}|>{7})( |$)/m
 
 export default class WorkspaceResolve extends BaseCommand {
@@ -11,12 +12,14 @@ export default class WorkspaceResolve extends BaseCommand {
   static override examples = [
     '<%= config.bin %> workspace resolve "Spring sale" 2f6c…#title|| --mine',
     '<%= config.bin %> workspace resolve "Spring sale" components/banner.tsx --file banner.tsx',
+    '<%= config.bin %> workspace resolve "Spring sale" linked:components/banner.tsx --theirs',
   ]
   static override args = {
     workspace: workspaceArg,
     item: Args.string({
       required: true,
-      description: 'a page’s part as `conflicts` names it (<key>#<part>), or a file’s path',
+      description:
+        'a page’s part as `conflicts` names it (<key>#<part>), or a file’s path; either after linked: for one with the site it is linked to',
     }),
   }
   static override flags = {
@@ -25,7 +28,10 @@ export default class WorkspaceResolve extends BaseCommand {
       summary: 'keep the workspace’s',
       exclusive: ['theirs', 'file', 'value'],
     }),
-    theirs: Flags.boolean({ summary: 'take Main’s', exclusive: ['mine', 'file', 'value'] }),
+    theirs: Flags.boolean({
+      summary: 'take Main’s, or the linked site’s',
+      exclusive: ['mine', 'file', 'value'],
+    }),
     file: Flags.string({ summary: 'a file’s merged text, from this file', helpValue: '<path>' }),
     value: Flags.string({ summary: 'a file’s merged text, given here', helpValue: '<text>' }),
   }
@@ -47,20 +53,25 @@ export default class WorkspaceResolve extends BaseCommand {
     if (!flags.mine && !flags.theirs && flags.file === undefined && flags.value === undefined)
       this.fail('usage', 'Say how: --mine, --theirs, --file <path> or --value <text>.')
     return onSite(this, flags, args.workspace, async (site, chosen) => {
-      const page = /^([0-9a-f-]{36})#(.+)$/i.exec(args.item)
+      // Story 730: one with the workspace it is linked to on another site.
+      const linked = args.item.startsWith(LINKED)
+      const item = linked ? args.item.slice(LINKED.length) : args.item
+      const page = /^([0-9a-f-]{36})#(.+)$/i.exec(item)
       if (page) {
         if (!flags.mine && !flags.theirs)
           this.fail('usage', 'A page’s part is settled with --mine or --theirs.')
         await site.json('POST', `workspaces/${chosen?.key}/conflicts`, {
           page: page[1],
           answers: { [page[2] as string]: flags.mine ? 'mine' : 'theirs' },
+          ...(linked ? { linked } : {}),
         })
       } else {
         const text = flags.file !== undefined ? readFileSync(flags.file, 'utf8') : flags.value
         if (text !== undefined && MARKERS.test(text))
           this.fail('refused', `${args.item} still holds conflict markers: settle them first.`)
         await site.json('POST', `workspaces/${chosen?.key}/files/resolve`, {
-          path: args.item,
+          path: item,
+          ...(linked ? { linked } : {}),
           ...(text !== undefined ? { text } : { side: flags.mine ? 'mine' : 'theirs' }),
         })
       }

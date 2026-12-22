@@ -18,13 +18,24 @@ export async function onSite<T>(
   flags: { profile?: string; env?: string; 'include-private'?: boolean },
   workspace: string | undefined,
   work: (site: WorkSite, chosen: { key: string; name: string } | undefined) => Promise<T>,
+  /** Finds a workspace no open one is, before it is refused as not there (story 730). */
+  otherwise?: (
+    site: WorkSite,
+    workspace: string,
+  ) => Promise<{ key: string; name: string } | undefined>,
 ): Promise<T & { where: string }> {
   // Loaded as the command runs, so declaring one loads no site package.
   const { workSite, workspaceNamed } = await import('./work-site.ts')
   const opened = await workSite(flags)
   const site = flags['include-private'] ? includingPrivate(opened) : opened
   try {
-    const chosen = workspace ? await workspaceNamed(site, workspace) : undefined
+    const chosen = workspace
+      ? await workspaceNamed(site, workspace).catch(async (error: unknown) => {
+          const found = await otherwise?.(site, workspace)
+          if (!found) throw error
+          return found
+        })
+      : undefined
     // Story 447: Main is named as the site itself is.
     const where = site.where(chosen?.key === 'main' ? undefined : chosen?.name)
     io.say(`  ${where}`)

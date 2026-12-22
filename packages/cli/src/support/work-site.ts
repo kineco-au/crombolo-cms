@@ -20,6 +20,8 @@ export interface WorkSite {
   /** What the site calls itself, and the environment acted on. */
   site: string
   environment: string
+  /** The site as a workspace linked to one there names it (story 730). */
+  link: { name: string; address: string; environment: string | null }
   /** `riverside › production (main)`, or `… › workspace Spring sale`. */
   where(workspace?: string): string
   /** A request to the environment's routes, by their path under it: `workspaces`. */
@@ -182,6 +184,11 @@ export async function workSite(
       kind: 'hosted',
       site: site.name,
       environment: env,
+      link: {
+        name: site.answersAs ?? new URL(site.url).host,
+        address: new URL(site.url).origin,
+        environment: env,
+      },
       where: whereOf(site.name, env),
       call,
       json: async (method, path, body) => jsonOf(await call(method, path, body)),
@@ -198,6 +205,7 @@ export async function workSite(
   const server = await createServer({ ...config, role: 'web' }, { watchSiteFiles: false })
   const person = await localPerson(server)
   const env = config.remote.environment
+  const folder = process.cwd()
   const call = async (
     method: string,
     path: string,
@@ -226,6 +234,7 @@ export async function workSite(
     kind: 'local',
     site: config.siteName,
     environment: env,
+    link: { name: config.siteName, address: folder, environment: null },
     where: whereOf(config.siteName, env),
     call,
     json: async (method, path, body) => jsonOf(await call(method, path, body)),
