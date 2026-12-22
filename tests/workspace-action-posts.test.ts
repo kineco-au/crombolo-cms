@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { sampleCommerce } from '@crombolo/commerce-sample'
 import { ACTION_PLACE_FIELD } from '@crombolo/common'
 import {
   AuditLog,
@@ -81,6 +82,7 @@ export async function save(form, { preview, workspace }) {
 
 /** The workspace's: a field Main's form does not have, and page writes of its own. */
 const DRAFT_NOTES = `import { ok, Outcome } from '@crombolo/common'
+import { cart } from '@crombolo/crombolo/server'
 
 export async function save(form, { preview, workspace }) {
   return ok({ by: 'workspace', name: String(form.get('name') ?? ''), colour: String(form.get('colour') ?? ''), preview, workspace: workspace ?? null, pid: process.pid })
@@ -100,6 +102,21 @@ export async function write(form, { site }) {
   return ok({ made: made.value.key, job })
 }
 
+export async function member(form, { site }) {
+  const members = site().members
+  const me = await members.me()
+  if (!me.isOk()) return Outcome.badRequest(me.message ?? 'nobody')
+  const saved = await members.update(me.value.key, { properties: { address: String(form.get('address')) } })
+  if (!saved.isOk()) return Outcome.badRequest(saved.message ?? 'not saved')
+  return ok(me.value.key)
+}
+
+export async function basket(form, context) {
+  const added = await cart(context).add({ variantId: String(form.get('variant')), quantity: 2 })
+  if (!added.ok) return Outcome.badRequest(added.message)
+  return ok(added.cart?.id ?? null)
+}
+
 export async function quiet() {
   return ok('nothing written')
 }
@@ -114,6 +131,18 @@ const DRAFT_VIEW = VIEW.replace(
   '<input name="name" /><input name="colour" />',
 )
 
+const MEMBER_TYPE = `import { memberType, textstring } from '@crombolo/crombolo/schema'
+
+export const recorder = memberType({
+  name: 'Recorder',
+  properties: {
+    address: { type: textstring, name: 'Address', memberCanView: true, memberCanEdit: true },
+  },
+})
+`
+
+const MUG = 'sample:variant:MUG-S'
+
 const CODE_REVIEW = `import { workflow } from '@crombolo/crombolo/schema'
 
 export const codeReview = workflow({
@@ -124,13 +153,21 @@ export const codeReview = workflow({
 })
 `
 
-async function site(options: { host?: string | null; workflow?: boolean; memory?: boolean } = {}) {
+async function site(
+  options: {
+    host?: string | null
+    workflow?: boolean
+    memory?: boolean
+    shop?: Map<string, unknown>
+  } = {},
+) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-action-posts-'))
   dirs.push(root)
   for (const dir of ['css', 'scripts']) mkdirSync(join(root, dir), { recursive: true })
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
+    'schema/member-types/recorder.type.ts': MEMBER_TYPE,
     'components/content-types/contentPage.type.ts': TYPE,
     'components/content-types/contentPage.tsx': VIEW,
     'components/actions/notes.ts': MAIN_NOTES,
@@ -155,6 +192,7 @@ async function site(options: { host?: string | null; workflow?: boolean; memory?
       apiClient: CLIENT,
       content: { actAs: CLIENT.id },
       jobs: { notes: { ping: async () => {} } } as never,
+      ...(options.shop ? { commerce: sampleCommerce({ carts: options.shop as never }) } : {}),
     },
   })
   open.push(h)
@@ -596,6 +634,85 @@ describe(`a post on a workspace's site (story 724, ${dialectUnderTest})`, () => 
     expect(await refused.text()).toContain(
       'A staged change is not edited here: change it where it was made and stage it again.',
     )
+  })
+})
+
+describe(`what else a workspace's action writes is Main's (story 724, ${dialectUnderTest})`, () => {
+  test('a member it updates is changed in Main, as the member signed in on its site', async () => {
+    const s = await site()
+    const key = await s.opened('Spring sale')
+    const types = await s.h.json<{ items: Array<{ id: string; name: string }> }>(
+      `${V1}/tree/member-type/root?take=100`,
+    )
+    const made = await s.h.post(`${V1}/member`, {
+      memberType: { id: types.items.find((t) => t.name === 'Recorder')?.id },
+      email: 'ada@example.test',
+      username: 'ada',
+      password: 'correct-horse-battery',
+      isApproved: true,
+      groups: [],
+      values: [{ alias: 'address', culture: null, segment: null, value: '1 Oak Lane' }],
+      variants: [{ culture: null, segment: null, name: 'ada' }],
+    })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const ada = made.headers.get('umb-generated-resource') as string
+
+    const b = await onSite(s, key)
+    const signedIn = await b.fetch(`${s.hostOf(key)}/umbraco/members/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: s.hostOf(key) },
+      body: JSON.stringify({ username: 'ada', password: 'correct-horse-battery' }),
+    })
+    expect(signedIn.status, await signedIn.clone().text()).toBeLessThan(300)
+    // The form as the page drew it for her: its token and its place.
+    const html = await (await b.get(`${s.hostOf(key)}/`)).text()
+    const antiforgery = /name="__antiforgery" value="([^"]+)"/.exec(html)?.[1] as string
+    expect(antiforgery).toBeDefined()
+    const posted = await b.post(s.hostOf(key), 'notes.member', {
+      address: '2 Elm Road',
+      __antiforgery: antiforgery,
+      [ACTION_PLACE_FIELD]: placeIn(html) as string,
+    })
+    expect(posted.status, await posted.clone().text()).toBe(200)
+    expect(((await posted.json()) as { value: string }).value).toBe(ada)
+
+    // Main's record, for real: members have no workspace to land in.
+    const stored = await s.h.json<{ values: Array<{ alias: string; value: unknown }> }>(
+      `${V1}/member/${ada}`,
+    )
+    expect(stored.values.find((v) => v.alias === 'address')?.value).toBe('2 Elm Road')
+    const audit = (await new AuditLog(s.db).query({}, { skip: 0, take: 100 })).items.filter(
+      (entry) => entry.entityKey === ada,
+    )
+    expect(audit.map((e) => `${e.action} ${e.userName}: ${e.detail}`)).toContain(
+      'Save ada: As the member: address, through action notes.member',
+    )
+    // Run by the workspace's own process.
+    expect(s.h.server.workspaceProcesses?.pidOf(key)).toBeDefined()
+    const diff = (await (
+      await s.send(s.h, 'GET', `${WORKSPACES}/${key}/diff?against=main`)
+    ).json()) as { pages: unknown[] }
+    expect(diff.pages).toEqual([])
+  })
+
+  test("a cart it adds to is the visitor's in Main's shop, its cookie set on the workspace's site", async () => {
+    const carts = new Map<string, unknown>()
+    const s = await site({ shop: carts })
+    const key = await s.opened('Spring sale')
+    const b = await onSite(s, key)
+    const place = placeIn(await (await b.get(`${s.hostOf(key)}/`)).text()) as string
+    const posted = await b.post(s.hostOf(key), 'notes.basket', {
+      variant: MUG,
+      [ACTION_PLACE_FIELD]: place,
+    })
+    expect(posted.status, await posted.clone().text()).toBe(200)
+    const id = ((await posted.json()) as { value: string }).value
+    expect(id).toBeTruthy()
+    // The one shop, Main's: the workspace has none of its own.
+    expect(carts.size).toBe(1)
+    expect(carts.get(id)).toMatchObject({ lines: [{ sku: 'MUG-S', quantity: 2 }] })
+    expect(s.h.server.workspaceProcesses?.pidOf(key)).toBeDefined()
+    expect(b.cookie()).toContain(`crombolo-cart=${encodeURIComponent(id)}`)
   })
 })
 
