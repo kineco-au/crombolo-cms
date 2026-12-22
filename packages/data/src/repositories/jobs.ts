@@ -32,6 +32,9 @@ export interface JobRow {
   queuedBy: string | null
   createdAt: Date
   finishedAt: Date | null
+  /** Story 725: where the post that queued it was made; the live site when neither is set. */
+  preview: boolean
+  workspace: string | null
 }
 
 const date = (value: unknown): Date | null => DbDate.fromDb(value) ?? null
@@ -63,6 +66,8 @@ function rowOf(row: any): JobRow {
     queuedBy: row.queued_by ?? null,
     createdAt: date(row.created_at) ?? new Date(0),
     finishedAt: date(row.finished_at),
+    preview: Boolean(row.preview),
+    workspace: row.workspace ?? null,
   }
 }
 
@@ -76,6 +81,8 @@ export class JobRepository {
     maxAttempts: number
     queuedBy: string | null
     runAt?: Date
+    /** Story 725: where the post that queued it was made. */
+    place?: { preview: boolean; workspace?: string | null }
   }): Promise<string> {
     const id = randomUUID()
     const now = DbDate.toDb(new Date())
@@ -97,6 +104,12 @@ export class JobRepository {
         queued_by: job.queuedBy,
         created_at: now,
         finished_at: null,
+        ...(job.place?.preview || job.place?.workspace
+          ? {
+              preview: this.db.dialect.boolValue(job.place.preview),
+              workspace: job.place.workspace ?? null,
+            }
+          : {}),
       })
       .execute()
     return id

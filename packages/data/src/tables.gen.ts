@@ -634,9 +634,11 @@ export interface CoreTables {
     next_attempt_at: Timestamp
     owner: string
     payload: string
+    preview: Default<Bool>
     progress: string | null
     queued_by: string | null
     state: string
+    workspace: string | null
   }
   job_schedule: {
     last_occurrence: Timestamp

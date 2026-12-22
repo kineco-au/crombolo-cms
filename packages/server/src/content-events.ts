@@ -7,6 +7,7 @@
  */
 
 import { CHANGE_PUBLISHED } from '@crombolo/api-management'
+import { type InterceptPlace, isLivePlace } from '@crombolo/common'
 import {
   type Actor,
   actorMemberKey,
@@ -44,6 +45,7 @@ import {
   ReferenceRepository,
   readWorkflows,
 } from '@crombolo/data'
+import { currentInterceptPlace } from '@crombolo/render'
 import type { ContentNotifier } from './content-notifications.ts'
 import { neededBy, servedView } from './served-schema.ts'
 import type { WebhookService } from './webhooks.ts'
@@ -84,6 +86,15 @@ const culturesOf = (event: DocumentEvent): string[] | null =>
 /** The site code a change came through (story 298), when it did. */
 const viaOf = (actor: MediaActor): { via?: string } =>
   actor.kind !== 'member' && actor.origin.via ? { via: actor.origin.via } : {}
+
+/**
+ * Story 725: where the request that made a change was made, off the live site, so a site
+ * handler it sets off intercepts what it wraps as the request would have.
+ */
+const placeOfWrite = (): { place?: InterceptPlace } => {
+  const place = currentInterceptPlace()
+  return place && !isLivePlace(place) ? { place } : {}
+}
 
 /** Who made a change, as the outbox keeps it: enough to name them and leave them out. */
 export const outboxActor = (actor: MediaActor) => {
@@ -483,6 +494,7 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
             cultures: culturesOf(event),
             actor: { kind: actor.kind, name: actorName(actor), ...viaOf(actor) },
             ...viaOf(actor),
+            ...placeOfWrite(),
           }
         : undefined
     const notification =

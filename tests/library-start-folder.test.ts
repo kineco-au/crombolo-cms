@@ -8,7 +8,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { createElementOperations, ELEMENT_VERBS, operatorActor, userActor } from '@crombolo/content'
 import { ROOT_ACCESS } from '@crombolo/core'
-import { ContentTypeRepository, cromboloPlan, migrate, UserGroupRepository } from '@crombolo/data'
+import {
+  ContentTypeRepository,
+  cromboloPlan,
+  jobPlacesMigration,
+  migrate,
+  UserGroupRepository,
+} from '@crombolo/data'
 import { createElementEventSink, createElementPort } from '@crombolo/server'
 import { migratedDb, undoGroupLibraryStart } from './support/db.ts'
 import { type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
@@ -297,7 +303,7 @@ describe('groups with the Library and no folder', () => {
       } = await import('@crombolo/data')
       // Undoing 135 undoes what came after it too.
       await db.exec(
-        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           groupLibraryStartMigration.from,
           groupLibraryStartMigration.to,
@@ -319,6 +325,7 @@ describe('groups with the Library and no folder', () => {
           webhooksInDatabaseMigration.to,
           pageRequestsRemovedMigration.to,
           workspaceActionsMigration.to,
+          jobPlacesMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

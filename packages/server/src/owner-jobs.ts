@@ -6,6 +6,7 @@
  * docs/rendering.md, "Background jobs"; docs/bundles.md, "Jobs".
  */
 
+import { type InterceptPlace, LIVE_PLACE } from '@crombolo/common'
 import {
   type Db,
   type JobProgress,
@@ -13,9 +14,12 @@ import {
   type JobRow,
   type JobState,
 } from '@crombolo/data'
+import { currentInterceptPlace } from '@crombolo/render'
 import { type Cron, isTimezone, nextOccurrence, parseCron } from './cron.ts'
+import { interceptIn, intercepts } from './intercepted.ts'
 import { logger } from './logging.ts'
 import { withSiteWrites } from './site-content.ts'
+import { SITE_EVENT_JOB } from './site-events.ts'
 import { inSpan, recordJob } from './telemetry.ts'
 
 /**
@@ -177,13 +181,28 @@ const statusOf = (job: JobRow): JobStatus => ({
   finishedAt: job.finishedAt?.toISOString() ?? null,
 })
 
+/** Where a job was queued from (story 725). Pure. */
+export const placeOfJob = (job: Pick<JobRow, 'preview' | 'workspace'>): InterceptPlace => ({
+  preview: job.preview,
+  workspace: job.workspace ?? undefined,
+})
+
+/** A job as the log names it: an event's handler by its event. Pure. */
+const jobWords = (job: Pick<JobRow, 'name' | 'payload'>): string =>
+  job.name === SITE_EVENT_JOB
+    ? `the handler for ${(job.payload as { alias?: string } | null)?.alias ?? 'an event'}`
+    : `the job ${job.name}`
+
 /** A schedule's key in `job_schedule`: its owner, its job and its timetable. */
 const scheduleKey = (owner: string, schedule: JobSchedule) =>
   `${owner}:${schedule.job}:${schedule.cron}:${schedule.timezone ?? 'UTC'}`.slice(0, 200)
 
 export interface JobRunner {
-  /** An owner's queue, recording `queuedBy` on what it queues. */
-  jobsFor(owner: string, queuedBy: string | null): OwnerJobs
+  /**
+   * An owner's queue, recording `queuedBy` on what it queues, and where it is queued from
+   * (story 725): `place`, else the request or job queuing it.
+   */
+  jobsFor(owner: string, queuedBy: string | null, place?: InterceptPlace): OwnerJobs
   /** Queues each occurrence that has fallen due, on this node only if it wins the claim. */
   runSchedules(now?: Date): Promise<number>
   /** Claims and runs due jobs until none is left or `limit` have run; what tests drive. */
@@ -228,6 +247,7 @@ export function createJobRunner(options: {
     name: string,
     payload: unknown,
     queuedBy: string | null,
+    place: InterceptPlace | undefined = currentInterceptPlace(),
   ) => {
     if (!ownerOf(owner)?.handlers.has(name)) throw new UnknownJobError(owner, name)
     const json = JSON.stringify(payload ?? null) ?? 'null'
@@ -240,14 +260,16 @@ export function createJobRunner(options: {
       payload: json,
       maxAttempts: DEFAULT_ATTEMPTS,
       queuedBy,
+      ...(intercepts(place) ? { place } : {}),
     })
     options.onEnqueued?.()
     return id
   }
 
-  const jobsFor = (owner: string, queuedBy: string | null): OwnerJobs =>
+  const jobsFor = (owner: string, queuedBy: string | null, place?: InterceptPlace): OwnerJobs =>
     Object.freeze({
-      enqueue: (name: string, payload?: unknown) => enqueue(owner, name, payload, queuedBy),
+      enqueue: (name: string, payload?: unknown) =>
+        enqueue(owner, name, payload, queuedBy, place ?? currentInterceptPlace()),
       async status(id: string) {
         const job = await jobs.get(id).catch(() => undefined)
         return job && job.owner === owner ? statusOf(job) : undefined
@@ -287,11 +309,14 @@ export function createJobRunner(options: {
         `job ${job.owner}/${job.name}`,
         { ...attributes, 'crombolo.job.attempt': job.attempts },
         async () => {
-          const run = () => handler(job.payload, { ...owner.context(), job: info })
+          const call = () => handler(job.payload, { ...owner.context(), job: info })
           // The site's jobs may change content (story 298), named for the audit.
-          await (owner.id === 'site'
-            ? withSiteWrites({ via: `job ${job.name}`, source: 'job' }, run)
-            : run())
+          const run = () =>
+            owner.id === 'site'
+              ? withSiteWrites({ via: `job ${job.name}`, source: 'job' }, call)
+              : call()
+          // Story 725: where the post that queued it was made; the live site for any other.
+          await interceptIn(placeOfJob(job), jobWords(job), run)
         },
       )
       await jobs.succeed(job.id)
@@ -361,7 +386,13 @@ export function createJobRunner(options: {
           if (!(await jobs.advanceSchedule(key, since, at))) continue
           const late = at.getTime() - due.getTime() > 90_000
           if (late && schedule.missed === 'skip') continue
-          await enqueue(owner.id, schedule.job, schedule.payload, `schedule ${schedule.cron}`)
+          await enqueue(
+            owner.id,
+            schedule.job,
+            schedule.payload,
+            `schedule ${schedule.cron}`,
+            LIVE_PLACE,
+          )
           queued++
         }
       }

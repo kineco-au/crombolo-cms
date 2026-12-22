@@ -16,6 +16,7 @@ import {
   APPROVAL_NOTICES_REWIND,
   AREA_NAMES_REWIND,
   FORM_HANDLER_NAMES_UNDO,
+  JOB_PLACES_REWIND,
   MERGE_CHOICES_REWIND,
   MERGED_COMMENTS_REWIND,
   OWN_WORKSPACES_NAMED_REWIND,
@@ -180,6 +181,7 @@ describe('the first boot of a self-hosted site', () => {
         sqlite.exec(`ALTER TABLE user_group DROP COLUMN ${column}`)
       for (const column of TRANSLATION_SERVICE_COLUMNS)
         sqlite.exec(`ALTER TABLE translation_job DROP COLUMN ${column}`)
+      for (const statement of JOB_PLACES_REWIND) sqlite.exec(statement)
       for (const statement of WORKSPACE_ACTIONS_REWIND) sqlite.exec(statement)
       for (const statement of PAGE_REQUESTS_REMOVED_REWIND) sqlite.exec(statement)
       for (const statement of WEBHOOKS_IN_DATABASE_REWIND) sqlite.exec(statement)

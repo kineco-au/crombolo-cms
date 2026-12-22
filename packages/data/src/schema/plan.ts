@@ -76,6 +76,7 @@ import { groupSharedFieldsMigration } from './group-shared-fields.ts'
 import { groupStartKeysMigration } from './group-start-keys.ts'
 import { identityMigration } from './identity.ts'
 import { imageAltTextMigration } from './image-alt-text.ts'
+import { jobPlacesMigration } from './job-places.ts'
 import { jobsMigration } from './jobs.ts'
 import { keysPerWorkspaceMigration } from './keys-per-workspace.ts'
 import { logViewerMigration } from './log-viewer.ts'
@@ -321,4 +322,5 @@ export const cromboloPlan = new MigrationPlan([
   webhooksInDatabaseMigration,
   pageRequestsRemovedMigration,
   workspaceActionsMigration,
+  jobPlacesMigration,
 ])

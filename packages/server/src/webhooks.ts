@@ -5,6 +5,7 @@
  */
 
 import { eventNameProblem, type RaisedWebhookEvent } from '@crombolo/api-management/domain'
+import type { InterceptPlace } from '@crombolo/common'
 import {
   type Db,
   NodeRepository,
@@ -228,7 +229,7 @@ export interface WebhookServiceOptions {
   siteEvents?: {
     handles(alias: string): boolean
     /** Queues the job that runs the handler; the delivery is done once it is queued. */
-    deliver(event: SiteContentEvent): Promise<void>
+    deliver(event: SiteEventDelivery): Promise<void>
   }
 }
 
@@ -242,6 +243,8 @@ export interface WebhookFacts extends RaisedWebhookEvent {
   actor?: { kind: string; name: string; via?: string }
   /** The site code a change came through, so a site handler is not called for its own. */
   via?: string
+  /** Story 725: where the request that made the change was made, off the live site. */
+  place?: InterceptPlace
   /** Its ancestors' keys, nearest first, for Crombolo's payload (story 208). */
   ancestors?: string[]
   /** Story 441: an approval step, facts only. */
@@ -339,15 +342,19 @@ const changeOf = (change: NonNullable<WebhookFacts['change']>) => ({
 })
 
 /** An event as the site's own handler receives it (story 298). Pure. */
-export function siteEventOf(facts: WebhookFacts): SiteContentEvent {
+export function siteEventOf(facts: WebhookFacts): SiteEventDelivery {
   return {
     alias: facts.alias,
     key: facts.key,
     contentType: facts.contentTypeAlias ?? null,
     cultures: facts.cultures ?? null,
     actor: { kind: facts.actor?.kind ?? 'unknown', name: facts.actor?.name ?? 'Unknown' },
+    ...(facts.place ? { place: facts.place } : {}),
   }
 }
+
+/** An event as the site's delivery carries it: with where its change was made (story 725). */
+export type SiteEventDelivery = SiteContentEvent & { place?: InterceptPlace }
 
 /** Story 696: a merge's choices as a payload names them. Pure. */
 const choicesOf = (choices: NonNullable<NonNullable<WebhookFacts['change']>['choices']>) =>
@@ -755,7 +762,7 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
         retry: false,
       }
     try {
-      await options.siteEvents.deliver(delivery.payload as SiteContentEvent)
+      await options.siteEvents.deliver(delivery.payload as SiteEventDelivery)
       return { ok: true }
     } catch (error) {
       return {

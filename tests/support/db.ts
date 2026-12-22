@@ -318,8 +318,21 @@ export const WORKSPACE_ACTIONS_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'GiveWorkspacesMainsActions'",
 ]
 
+/** The statements that undo 154 (story 725): no job says where it was queued from. */
+export const JOB_PLACES_REWIND: readonly string[] = [
+  'ALTER TABLE job DROP COLUMN preview',
+  'ALTER TABLE job DROP COLUMN workspace',
+  "DELETE FROM migration_history WHERE name = 'AddJobPlaces'",
+]
+
+/** Undoes 154 (story 725): each job's place. */
+export async function undoJobPlaces(db: Db): Promise<void> {
+  for (const statement of JOB_PLACES_REWIND) await db.exec(statement)
+}
+
 /** Undoes 153 (story 722): a workspace's actions may be its own again. */
 export async function undoWorkspaceActions(db: Db): Promise<void> {
+  await undoJobPlaces(db)
   for (const statement of WORKSPACE_ACTIONS_REWIND) await db.exec(statement)
 }
 

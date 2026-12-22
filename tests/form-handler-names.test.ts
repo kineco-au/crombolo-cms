@@ -153,6 +153,7 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
       'KeepWebhooksInTheDatabase',
       'RemoveRequestsForOnePage',
       'GiveWorkspacesMainsActions',
+      'AddJobPlaces',
     ])
 
     const [due] = await new FormHandlerRepository(db).due(new Date())

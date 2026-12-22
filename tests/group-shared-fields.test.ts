@@ -6,7 +6,13 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { deniedSharedWrite, sharedPart } from '@crombolo/content/rules'
-import { ContentTypeRepository, cromboloPlan, migrate, UserGroupRepository } from '@crombolo/data'
+import {
+  ContentTypeRepository,
+  cromboloPlan,
+  jobPlacesMigration,
+  migrate,
+  UserGroupRepository,
+} from '@crombolo/data'
 import { migratedDb, undoGroupSharedFields } from './support/db.ts'
 import { type Harness, signedInServer, signIn, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -391,7 +397,7 @@ test('an upgrade keeps what each group could do', async () => {
     } = await import('@crombolo/data')
     // Undoing 134 undoes what came after it too.
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         groupSharedFieldsMigration.from,
         groupLibraryStartMigration.to,
@@ -413,6 +419,7 @@ test('an upgrade keeps what each group could do', async () => {
         webhooksInDatabaseMigration.to,
         pageRequestsRemovedMigration.to,
         workspaceActionsMigration.to,
+        jobPlacesMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

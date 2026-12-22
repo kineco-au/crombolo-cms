@@ -14,6 +14,7 @@ import {
   declaredRoots,
   USER_DELEGATE,
 } from '@crombolo/backoffice-host/registry'
+import { LIVE_PLACE } from '@crombolo/common'
 import { mediaJobHandlers } from '@crombolo/content'
 import {
   boundedCommerce,
@@ -660,9 +661,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     // The site's own handlers (story 298): each event queues the job that runs one.
     siteEvents: {
       handles: (alias) => typeof config.events?.[alias] === 'function',
-      deliver: async (event) => {
+      // Story 725: run where the change that raised it was made; the live site for any other.
+      deliver: async ({ place, ...event }) => {
         await jobRunner
-          .jobsFor(SITE_OWNER, `${event.alias} for ${event.key}`)
+          .jobsFor(SITE_OWNER, `${event.alias} for ${event.key}`, place ?? LIVE_PLACE)
           .enqueue(SITE_EVENT_JOB, event)
       },
     },
