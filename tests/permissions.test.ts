@@ -269,6 +269,7 @@ describe('the media verbs (story 088)', () => {
       'RemoveRequestsForOnePage',
       'GiveWorkspacesMainsActions',
       'AddJobPlaces',
+      'AddScratchRecords',
     ])
     const held = async (key: string) =>
       (

@@ -13,6 +13,7 @@ import {
   cromboloPlan,
   jobPlacesMigration,
   migrate,
+  scratchRecordsMigration,
   UserGroupRepository,
 } from '@crombolo/data'
 import { createElementEventSink, createElementPort } from '@crombolo/server'
@@ -303,7 +304,7 @@ describe('groups with the Library and no folder', () => {
       } = await import('@crombolo/data')
       // Undoing 135 undoes what came after it too.
       await db.exec(
-        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           groupLibraryStartMigration.from,
           groupLibraryStartMigration.to,
@@ -326,6 +327,7 @@ describe('groups with the Library and no folder', () => {
           pageRequestsRemovedMigration.to,
           workspaceActionsMigration.to,
           jobPlacesMigration.to,
+          scratchRecordsMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

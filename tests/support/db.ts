@@ -325,8 +325,20 @@ export const JOB_PLACES_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddJobPlaces'",
 ]
 
+/** The statements that undo 155 (story 726): no visit keeps a scratch store. */
+export const SCRATCH_RECORDS_REWIND: readonly string[] = [
+  'DROP TABLE IF EXISTS scratch_record',
+  "DELETE FROM migration_history WHERE name = 'AddScratchRecords'",
+]
+
+/** Undoes 155 (story 726): the scratch store. */
+export async function undoScratchRecords(db: Db): Promise<void> {
+  for (const statement of SCRATCH_RECORDS_REWIND) await db.exec(statement)
+}
+
 /** Undoes 154 (story 725): each job's place. */
 export async function undoJobPlaces(db: Db): Promise<void> {
+  await undoScratchRecords(db)
   for (const statement of JOB_PLACES_REWIND) await db.exec(statement)
 }
 

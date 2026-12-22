@@ -20,6 +20,7 @@ import {
   ownWorkspacesNamedMigration,
   pageRequestsRemovedMigration,
   rolledBackToMigration,
+  scratchRecordsMigration,
   seedIdentity,
   WorkspaceRepository,
   webhooksInDatabaseMigration,
@@ -109,7 +110,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
       .execute()
 
     await undoOwnWorkspacesNamed(db)
-    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?)', [
+    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?)', [
       approvalNoticesMigration.to,
       ownWorkspacesNamedMigration.to,
       rolledBackToMigration.to,
@@ -119,6 +120,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
       pageRequestsRemovedMigration.to,
       workspaceActionsMigration.to,
       jobPlacesMigration.to,
+      scratchRecordsMigration.to,
     ])
     await db.q
       .updateTable('workspace')

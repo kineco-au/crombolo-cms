@@ -9,6 +9,7 @@ import {
   JobRepository,
   jobPlacesMigration,
   migrate,
+  scratchRecordsMigration,
   workspaceActionsMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoJobPlaces } from './support/db.ts'
@@ -38,9 +39,10 @@ describe(`migration 154, before and after (${dialectUnderTest})`, () => {
     const db = await migratedDb()
     dbs.push(db)
     await undoJobPlaces(db)
-    await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
+    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?)', [
       workspaceActionsMigration.to,
       jobPlacesMigration.to,
+      scratchRecordsMigration.to,
     ])
     const now = new Date().toISOString()
     const stamp = db.dialect.name === 'postgres' ? now : now.replace('T', ' ').slice(0, 19)
