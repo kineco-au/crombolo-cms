@@ -1,5 +1,6 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { CliError } from '../../errors.ts'
 import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
 
 interface Listed {
@@ -64,10 +65,16 @@ export default class WorkspaceRecords extends BaseCommand {
         this.say(`  cleared ${cleared} temporary record${cleared === 1 ? '' : 's'}`)
         return { items: [], kinds: [], cleared }
       }
-      const { items, kinds } = await site.json<{
+      const all = await site.json<{
         items: Listed[]
         kinds: Array<{ kind: string; count: number }>
-      }>('GET', flags.kind ? `${at}?kind=${encodeURIComponent(flags.kind)}` : at)
+      }>('GET', at)
+      const { kinds } = all
+      // A kind of the site's own code is known only by a record of it.
+      const known = [...new Set(['member', 'page', ...kinds.map((k) => k.kind)])]
+      if (flags.kind !== undefined && !known.includes(flags.kind))
+        throw new CliError('usage', `A kind is one of ${known.join(', ')}.`)
+      const items = flags.kind ? all.items.filter((r) => r.kind === flags.kind) : all.items
       if (items.length === 0) this.say('  no temporary records')
       for (const r of items)
         this.say(

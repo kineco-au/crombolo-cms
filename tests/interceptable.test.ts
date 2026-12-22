@@ -250,7 +250,7 @@ describe('the card (story 725)', () => {
     )
     expect(card).toContain('{&quot;to&quot;:&quot;&lt;ada&gt;&quot;}')
     expect(card).toContain('<li><span class="does">Ping</span></li>')
-    expect(card).toContain('<form method="dialog"><button>Close</button></form>')
+    expect(card).toContain('<form method="dialog"><button aria-label="Close">')
     expect(card).not.toContain('<script')
     expect(card).toContain('#e8d5c6')
     expect(card).toContain('#54321f')

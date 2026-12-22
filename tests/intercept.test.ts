@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MemberRepository } from '@crombolo/data'
-import { cart } from '@crombolo/render'
+import { cart, interceptable } from '@crombolo/render'
 import { NotTriedError, type ServerHandle, siteToTry } from '@crombolo/server'
 import {
   CART_NOT_TRIED,
@@ -253,6 +253,25 @@ describe('on a site with a database', () => {
     expect(result).toMatchObject({ value: true })
     expect(intercepted.map((i) => i.does)).toEqual(['Send an email'])
     expect(scratch.records.map((r) => [r.kind, r.email])).toEqual([['member', 'ada@example.test']])
+    expect(await stored()).toEqual({ member: undefined, scratch: 0, audited: 0 })
+  })
+
+  test('what a wrapped operation keeps is there for the next step (story 733)', async () => {
+    const pay = () =>
+      interceptable('Pay', () => 'performed' as unknown, {
+        whenIntercepted: ({ scratch }) => scratch.put('payment', 'p-1', { amount: 1 }),
+      })
+    const read = () =>
+      interceptable('Read', () => 'performed' as unknown, {
+        whenIntercepted: ({ scratch }) => scratch.get('payment', 'p-1'),
+      })
+    const first = await site.intercept('pay', pay, form({}))
+    expect(first.result).toEqual({ amount: 1 })
+    const scratch = JSON.parse(JSON.stringify(first.scratch))
+    expect((await site.intercept('read', read, form({}), { scratch })).result).toEqual({
+      amount: 1,
+    })
+    expect((await site.intercept('read', read, form({}))).result).toBeUndefined()
     expect(await stored()).toEqual({ member: undefined, scratch: 0, audited: 0 })
   })
 

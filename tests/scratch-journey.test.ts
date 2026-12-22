@@ -73,7 +73,7 @@ export default async function Listing({ model, member }) {
       <p id="price">{\`Price: \${model.value('price') ?? ''}.\`}</p>
       <p id="member">{\`Member: \${member ? member.name : 'nobody'}.\`}</p>
       <p id="me">{\`Me: \${me.isOk() ? me.value.name : 'nobody'}.\`}</p>
-      <img src={model.value('photo')?.src ?? ''} />
+      <img src={model.value('photo') ?? ''} />
       <form action={shop.register}><input name="email" /></form>
     </main>
   )
@@ -159,7 +159,7 @@ export const photograph = interceptable(async (form, { site }) => {
     shows: file.name,
     whenIntercepted: async ({ scratch }) => (await scratch.put('photo', file.name, file)).url,
   })
-  return ok({ src, ...said(await site().content.update(text(form, 'key'), { values: { photo: { src } } })) })
+  return ok({ src, ...said(await site().content.update(text(form, 'key'), { values: { photo: src } })) })
 })
 
 export async function add(_form, context) {
