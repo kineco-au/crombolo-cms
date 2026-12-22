@@ -1,6 +1,6 @@
 # 747 — The Forms Builder makes a type, a template and an action in the back office
 
-**Epic:** J — Forms · **Priority:** must · **Size:** L · **Release:** the one after 0.108.0
+**Epic:** J — Forms · **Priority:** must · **Size:** L · **Release:** 0.109.0
 **Depends on:** 740, 741, 742, 744, 745, 746
 
 ## Story

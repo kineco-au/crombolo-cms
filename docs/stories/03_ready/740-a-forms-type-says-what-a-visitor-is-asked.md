@@ -1,6 +1,6 @@
 # 740 — A form's type says what a visitor is asked
 
-**Epic:** J — Forms · **Priority:** must · **Size:** M · **Release:** the one after 0.108.0
+**Epic:** J — Forms · **Priority:** must · **Size:** M · **Release:** 0.109.0
 **Depends on:** none
 
 ## Story

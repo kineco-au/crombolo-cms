@@ -1,6 +1,6 @@
 # 751 — Existing forms are converted at the upgrade
 
-**Epic:** J — Forms · **Priority:** must · **Size:** L · **Release:** the one after 0.108.0
+**Epic:** J — Forms · **Priority:** must · **Size:** L · **Release:** 0.109.0
 **Depends on:** 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750
 
 ## Story

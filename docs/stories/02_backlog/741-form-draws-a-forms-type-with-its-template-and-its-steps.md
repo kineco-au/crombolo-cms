@@ -1,6 +1,6 @@
 # 741 — `<Form>` draws a form's type, with its template and its steps
 
-**Epic:** J — Forms · **Priority:** must · **Size:** L · **Release:** the one after 0.108.0
+**Epic:** J — Forms · **Priority:** must · **Size:** L · **Release:** 0.109.0
 **Depends on:** 740
 
 ## Story

@@ -1,6 +1,6 @@
 # 746 — What a submission does is code: an e-mail, an address, a page, a job
 
-**Epic:** J — Forms · **Priority:** must · **Size:** M · **Release:** the one after 0.108.0
+**Epic:** J — Forms · **Priority:** must · **Size:** M · **Release:** 0.109.0
 **Depends on:** 742
 
 ## Story

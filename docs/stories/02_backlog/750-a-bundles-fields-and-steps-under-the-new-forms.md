@@ -1,6 +1,6 @@
 # 750 — A bundle's fields and steps under the new forms
 
-**Epic:** J — Forms · **Priority:** should · **Size:** M · **Release:** the one after 0.108.0
+**Epic:** J — Forms · **Priority:** should · **Size:** M · **Release:** 0.109.0
 **Depends on:** 740, 746
 
 ## Story

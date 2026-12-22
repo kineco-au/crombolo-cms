@@ -295,8 +295,7 @@ Against:
 
 Each is asked when its story is planned.
 
-1. **The release:** taken 2026-12-22. All of it ships together in the release after 0.108.0, so
-   before 1.0.
+1. **The release:** taken 2026-12-22. All of it ships together in 0.109.0, so before 1.0.
 2. **What the builder offers for "what happens":** an action written from chosen steps, the
    developer's once changed (proposed); or steps declared on the type, which keeps a handler list.
 3. **Captions:** the property's name, with dictionary keys allowed in a form's type (proposed); or

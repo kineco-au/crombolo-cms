@@ -1,6 +1,6 @@
 # 748 — A separate app draws and posts a form
 
-**Epic:** J — Forms · **Priority:** should · **Size:** M · **Release:** the one after 0.108.0
+**Epic:** J — Forms · **Priority:** should · **Size:** M · **Release:** 0.109.0
 **Depends on:** 742
 
 ## Story

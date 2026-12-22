@@ -1,6 +1,6 @@
 # 749 — A page shows the form an editor picked, with their words around it
 
-**Epic:** J — Forms · **Priority:** must · **Size:** M · **Release:** the one after 0.108.0
+**Epic:** J — Forms · **Priority:** must · **Size:** M · **Release:** 0.109.0
 **Depends on:** 741, 742
 
 ## Story

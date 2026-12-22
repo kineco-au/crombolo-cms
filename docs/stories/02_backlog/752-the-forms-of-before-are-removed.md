@@ -1,6 +1,6 @@
 # 752 — The forms of before are removed
 
-**Epic:** J — Forms · **Priority:** must · **Size:** L · **Release:** the one after 0.108.0
+**Epic:** J — Forms · **Priority:** must · **Size:** L · **Release:** 0.109.0
 **Depends on:** 751
 
 ## Story
@@ -48,8 +48,8 @@ Open, each to be asked on its own when this story is planned:
 3. **The deprecated command names** (`crombolo forms entries …`, if story `744` renamed them):
    removed here or a release later.
 
-Taken 2026-12-22: **the release.** Stories `740`–`753` all ship together, in the release after
-0.108.0, so there is no release in which both kinds of form work. Decision 1's second half,
+Taken 2026-12-22: **the release.** Stories `740`–`753` all ship together in 0.109.0,
+so there is no release in which both kinds of form work. Decision 1's second half,
 decision 3 and story `751`'s decision about a page left open are asked with that in mind.
 
 ## Acceptance criteria
