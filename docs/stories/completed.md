@@ -638,6 +638,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `719` | A workspace's changed pages show their forms, products, results and status pages | must | S | done | 717 |
 | `720` | Media, Library items and kinds say on their buttons that they save to a workspace | should | M | done | 716 |
 | `721` | A preview from a workspace shows the workspace's draft | should | M | done | — |
+| `722` | A workspace holds its own copy of the site's actions | should | L | done | 645, 679 |
 
 
 ### Epic T — Types and templates

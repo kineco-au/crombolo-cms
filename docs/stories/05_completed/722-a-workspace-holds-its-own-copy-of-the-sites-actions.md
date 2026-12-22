@@ -33,7 +33,7 @@ Taken 2026-12-22, each asked on its own.
    the upgrade.
 5. **The command line:** only `crombolo components new` gains a workspace for an action, as it has
    for a template. `components list` and `check` take none for a template either, and a
-   workspace's actions show in `workspace diff` and `workspace files`.
+   workspace's actions show in `workspace diff`.
 
 ## Design
 
