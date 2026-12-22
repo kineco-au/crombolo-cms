@@ -1,0 +1,36 @@
+# 756 — A cart in Next's draft mode checks out to a temporary order
+
+**Epic:** F — Headless · **Priority:** should · **Size:** S
+**Depends on:** 738
+
+## Story
+
+As someone previewing a shop built with Next, I want its checkout to show me a temporary order, so
+that trying a draft never takes me to the shop's payment page.
+
+## Context
+
+Found building story `738`, 2026-12-22. `@crombolo/next-integration` makes its `cart` with no
+`preview` option (`packages/next-integration/src/index.ts`), so in draft mode the cart's checkout is
+still the shop's. Its reads use the draft client; the cart does not. `@crombolo/delivery-client`
+sends its preview on cart changes since story `738`.
+
+Passing the preview gives the cart Crombolo's checkout address, on Crombolo's own host. The order
+belongs to a visit there, and the visitor's browser is previewing in the app and not at that host,
+so the page would answer 404.
+
+## Decisions
+
+Open, to be asked when this story is planned:
+
+1. **How the visitor's browser is let in to its order:** the address carries a short-lived, signed,
+   single-use token made from the app's preview token (proposed); or the Delivery API answers the
+   order and the app draws it.
+
+## Acceptance criteria
+
+- [ ] In draft mode the integration's cart is read and changed as a preview, and out of it as now.
+- [ ] Following its checkout makes a temporary order and shows it, with nothing asked of the shop.
+- [ ] The address lets in that visitor alone, once, and for a short time.
+- [ ] Tests on SQLite and Postgres, and of the integration in and out of draft mode.
+- [ ] `docs/delivery-api.md`, the integration's docs and the release notes.
