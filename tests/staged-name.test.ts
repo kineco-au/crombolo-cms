@@ -200,7 +200,10 @@ async function site(options: { mainMergeOnly?: boolean } = {}) {
   return { h, send, remote, edit, field, opened, take, put, workspaces, openCount, rename, merge }
 }
 
-/** A workspace made on a copy of the site, with `values` saved on Home, as its change. */
+/**
+ * A workspace made on a copy of the site, with `values` saved on Home, as its change. On
+ * Postgres every site here is the one database, emptied: made before the site it is put to.
+ */
 async function pushedFrom(name: string, values: Record<string, string>) {
   const source = await site()
   const workspace = await source.opened(name)
@@ -242,6 +245,7 @@ describe(`a staged change named as its own (${dialectUnderTest}, story 729)`, ()
 
   test('a name an open workspace already has is refused, checked or staged, and nothing is staged; into is not', async () => {
     const change = await pushedFrom('Autumn', { intro: 'Leaves' })
+    const first = await pushedFrom('Spring sale', { title: 'Spring' })
     const target = await site()
     await target.opened('autumn')
     const before = await target.openCount()
@@ -259,8 +263,9 @@ describe(`a staged change named as its own (${dialectUnderTest}, story 729)`, ()
     }
 
     // Staged into a staged change, the name is that workspace's, and nothing is refused.
-    const first = await pushedFrom('Spring sale', { title: 'Spring' })
-    const staged = (await (await target.put(first, '?stage=true')).json()) as { workspace: string }
+    const landed = await target.put(first, '?stage=true')
+    expect(landed.status, await landed.clone().text()).toBe(200)
+    const staged = (await landed.json()) as { workspace: string }
     const into = await target.put(change, `?stage=true&into=${staged.workspace}`)
     expect(into.status, await into.clone().text()).toBe(200)
     expect(((await into.json()) as { workspace: string }).workspace).toBe(staged.workspace)

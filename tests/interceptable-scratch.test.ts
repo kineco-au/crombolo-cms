@@ -207,7 +207,7 @@ async function site() {
     return values.find((v) => v.alias === 'price')?.value
   }
   const rows = async () =>
-    (await db.query<{ n: number }>('SELECT COUNT(*) AS n FROM scratch_record'))[0]?.n ?? 0
+    Number((await db.query<{ n: number }>('SELECT COUNT(*) AS n FROM scratch_record'))[0]?.n ?? 0)
   /** Main's preview, entered by the administrator, or a second administrator's visit. */
   const enterPreview = async (who: Harness = h, workspace?: string) => {
     const entered = await who.call(
