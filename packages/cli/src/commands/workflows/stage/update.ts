@@ -80,7 +80,7 @@ export default class WorkflowsStageUpdate extends BaseCommand {
     const said = Object.entries(flags)
       .filter(
         ([flag, value]) =>
-          value !== undefined && !['kind', 'dry-run', 'no-apply', 'json'].includes(flag),
+          value !== undefined && !['kind', 'dry-run', 'no-apply', 'json', 'output'].includes(flag),
       )
       .map(
         ([flag, value]) => `  ${flag} ${Array.isArray(value) ? value.join(', ') : String(value)}`,

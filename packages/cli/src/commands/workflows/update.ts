@@ -120,7 +120,8 @@ export default class WorkflowsUpdate extends BaseCommand {
     await refuseUnknownApprovers(found.config, result.workflow)
     const named = Object.entries(flags)
       .filter(
-        ([flag, value]) => value !== undefined && !['dry-run', 'no-apply', 'json'].includes(flag),
+        ([flag, value]) =>
+          value !== undefined && !['dry-run', 'no-apply', 'json', 'output'].includes(flag),
       )
       .map(
         ([flag, value]) => `  ${flag} ${Array.isArray(value) ? value.join(', ') : String(value)}`,

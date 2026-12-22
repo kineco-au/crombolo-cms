@@ -469,6 +469,8 @@ point at `docs/stories/`.
   before are found too, with nothing to do.
 - **`crombolo types new member-type <alias> --at-root`** allows the type at the root, as `types update`
   does; the flag was ignored for member and media types.
+- **`crombolo workflows update` and `workflows stage update`** no longer list `output text` among what
+  they changed.
 
 ### Migrations
 

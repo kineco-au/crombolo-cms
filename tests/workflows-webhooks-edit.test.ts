@@ -266,6 +266,8 @@ export const searchIndex = webhook({
       '--scheduling',
     )
     expect(changed.code, changed.out).toBe(0)
+    expect(changed.out).toContain('  scheduling true')
+    expect(changed.out).not.toContain('output text')
     const shown = JSON.parse(
       run('workflows', 'show', 'signOff', '-o', 'json').stdout,
     ) as SchemaWorkflow
@@ -300,6 +302,7 @@ export const searchIndex = webhook({
       'majority',
     )
     expect(changed.code, changed.out).toBe(0)
+    expect(changed.out).not.toContain('output text')
     expect(stages().find((s) => s.alias === 'legal')).toMatchObject({
       approvers: ['admin', 'editor'],
       required: 'majority',
