@@ -309,12 +309,11 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | ready | 368, 592, 714 |
-| `732` | A workspace started from another site's Main in one command | could | S | in progress | 729, 730, 731 |
 | `735` | Server actions in workspaces are tested end to end | must | M | ready | 722, 723, 724, 725, 726, 727, 728, 733, 734 |
 | `736` | Server actions and interception are documented and walked through | must | M | backlog | 722–735 |
 | `737` | The walkthroughs come in a command-line and a back-office way | must | L | backlog | 736 |
 | `738` | Off the live site, a checkout makes a temporary order in place of the shop's | must | M | in progress | 726, 734 |
-| `739` | Two pages of one name beside each other leave a site holding a change it can't pass on | must | M | ready | |
+| `739` | Two pages of one name beside each other leave a site holding a change it can't pass on | must | M | in progress | |
 
 ### Epic T — Types and templates
 
