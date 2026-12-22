@@ -1359,6 +1359,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     content: createSiteContent({
       db,
       documents: operations.documents,
+      documentsIn: (workspace) => operations.documentsIn(workspace),
       actAs: config.content?.actAs,
       nodeState: schema.nodeState,
       nodeId: schema.nodeId,
@@ -1368,6 +1369,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       createSiteContent({
         db,
         documents: operations.documents,
+        documentsIn: (workspace) => operations.documentsIn(workspace),
         as: principal,
         nodeState: schema.nodeState,
         nodeId: schema.nodeId,

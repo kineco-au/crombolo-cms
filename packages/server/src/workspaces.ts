@@ -276,11 +276,7 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
     }
     // Story 383: a staged change is looked at and applied, never edited where it is staged.
     if (found.stagedReadOnly && request.method !== 'GET')
-      return problem(
-        409,
-        'This workspace holds a staged change',
-        'A staged change is not edited here: change it where it was made and stage it again.',
-      )
+      return problem(409, 'This workspace holds a staged change', STAGED_READ_ONLY)
     const workspace = found
     return {
       run: async <T>(fn: () => Promise<T>): Promise<T> => {
@@ -521,6 +517,10 @@ export const alreadyChanges = (workspace: string, what: 'page' | 'item' = 'page'
 
 const sameKey = (a: string, b: string) =>
   UUID.test(a) && UUID.test(b) && normaliseUuid(a) === normaliseUuid(b)
+
+/** Story 383: why a staged change is not edited where it is staged. */
+export const STAGED_READ_ONLY =
+  'A staged change is not edited here: change it where it was made and stage it again.'
 
 /** Story 664: why a workspace waiting for approval takes no change. */
 export const SENT_READ_ONLY = "Waiting for approval, so it can't be changed."

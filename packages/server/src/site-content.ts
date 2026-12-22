@@ -18,6 +18,8 @@ import {
   DocumentRepository,
   type DocumentRepositoryOptions,
   UserRepository,
+  type Workspace,
+  WorkspaceRepository,
 } from '@crombolo/data'
 import type { SiteContent, SiteDocument } from '@crombolo/render'
 import { createNodeLookup, loadAccess } from './access.ts'
@@ -27,6 +29,7 @@ import {
   toDocumentValues,
   type ValueProperty,
 } from './site-content-values.ts'
+import { SENT_READ_ONLY, STAGED_READ_ONLY } from './workspaces.ts'
 
 /** Where site code may write from, and what it is: `route POST /api/listings`, `job imports.nightly`. */
 interface WriteScope {
@@ -47,6 +50,16 @@ export function withSiteWrites<T>(scope: WriteScope, run: () => T): T {
 /** What site code is running, when it is one that may write; undefined in a page render. */
 export const siteWriteScope = (): Readonly<WriteScope> | undefined => writes.getStore()
 
+const drafted = new AsyncLocalStorage<Workspace>()
+
+/**
+ * Story 724: runs a workspace's own action, whose `site().content` reads and writes the
+ * workspace's pages, as the workspace's changes. Everything else it reaches stays Main's.
+ */
+export function withWorkspaceContent<T>(workspace: Workspace, run: () => T): T {
+  return drafted.run(workspace, run)
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export interface SiteContentDeps {
@@ -61,6 +74,8 @@ export interface SiteContentDeps {
   as?: Principal
   /** Story 543: why writes are refused, while the site's content is locked; else undefined. */
   locked?: () => string | undefined
+  /** Story 724: the document operations in a workspace, for a workspace's own action. */
+  documentsIn?: (workspace: Workspace) => DocumentOperations
 }
 
 const touched = new WeakMap<Db, Map<string, number>>()
@@ -143,8 +158,19 @@ function outcomeOf(refusal: Refusal) {
 }
 
 export function createSiteContent(deps: SiteContentDeps): SiteContent {
-  const { db, documents } = deps
-  const repo = new DocumentRepository(db, { nodeState: deps.nodeState, nodeId: deps.nodeId })
+  const { db } = deps
+  const mainRepo = new DocumentRepository(db, { nodeState: deps.nodeState, nodeId: deps.nodeId })
+  // Story 724: in a workspace's own action, its pages; anywhere else, Main's.
+  const at = () => {
+    const workspace = deps.documentsIn ? drafted.getStore() : undefined
+    return workspace
+      ? {
+          workspace,
+          documents: deps.documentsIn?.(workspace) as DocumentOperations,
+          repo: mainRepo.inWorkspace(workspace.id),
+        }
+      : { workspace: undefined, documents: deps.documents, repo: mainRepo }
+  }
   const types = new ContentTypeRepository(db)
   const nodes = createNodeLookup(db)
 
@@ -160,6 +186,12 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
   const writer = async () => {
     const locked = deps.locked?.()
     if (locked) return Outcome.forbidden(locked)
+    const workspace = at().workspace
+    if (workspace) {
+      const now = await new WorkspaceRepository(db).byKey(workspace.key)
+      if (now?.sent) return Outcome.forbidden(SENT_READ_ONLY)
+      if (now?.state !== 'open' || now.stagedReadOnly) return Outcome.forbidden(STAGED_READ_ONLY)
+    }
     const scope = writes.getStore()
     if (!scope)
       return Outcome.forbidden(
@@ -177,7 +209,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
     }))
 
   const read = async (key: string): Promise<SiteDocument | undefined> => {
-    const document = await repo.byKey(key)
+    const document = await at().repo.byKey(key)
     if (!document || document.isTrashed) return undefined
     return {
       key: document.key,
@@ -205,7 +237,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
       if (!who) return notActing()
       if (key !== null && (!UUID.test(key) || !(await canReadDocument(who, key, nodes))))
         return Outcome.notFound()
-      const page = await repo.children(key, 0, 10_000)
+      const page = await at().repo.children(key, 0, 10_000)
       const out: SiteDocument[] = []
       for (const row of page.items) {
         const childKey = normaliseUuid(row.key)
@@ -231,7 +263,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
       if ('errors' in converted)
         return Outcome.unprocessableContent(converted.errors, 'Some values could not be placed.')
       const key = crypto.randomUUID()
-      const result = await documents.create(actor, {
+      const result = await at().documents.create(actor, {
         key,
         contentTypeKey: type.key,
         parentKey: input.parent,
@@ -250,7 +282,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
     async update(key, change) {
       const actor = await writer()
       if (actor instanceof Outcome) return actor
-      const existing = UUID.test(key) ? await repo.byKey(key) : undefined
+      const existing = UUID.test(key) ? await at().repo.byKey(key) : undefined
       if (!existing) return Outcome.notFound()
       const converted = toDocumentValues(
         change.values ?? {},
@@ -275,7 +307,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
         !variants.some((v) => v.culture === change.culture)
       )
         variants.push({ culture: change.culture, segment: null, name: change.name })
-      const result = await documents.save(
+      const result = await at().documents.save(
         actor,
         existing.key,
         {
@@ -295,7 +327,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
       if (actor instanceof Outcome) return actor
       if (!UUID.test(key)) return Outcome.notFound()
       const cultures = options.cultures ?? null
-      const result = await documents.publish(actor, key, { cultures })
+      const result = await at().documents.publish(actor, key, { cultures })
       return result.ok ? done(key) : outcomeOf(result)
     },
 
@@ -303,7 +335,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
       const actor = await writer()
       if (actor instanceof Outcome) return actor
       if (!UUID.test(key)) return Outcome.notFound()
-      const result = await documents.unpublish(actor, key, options.cultures ?? null)
+      const result = await at().documents.unpublish(actor, key, options.cultures ?? null)
       return result.ok ? done(key) : outcomeOf(result)
     },
 
@@ -311,7 +343,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
       const actor = await writer()
       if (actor instanceof Outcome) return actor
       if (!UUID.test(key)) return Outcome.notFound()
-      const result = await documents.trash(actor, key)
+      const result = await at().documents.trash(actor, key)
       return result.ok ? done(key) : outcomeOf(result)
     },
   }
