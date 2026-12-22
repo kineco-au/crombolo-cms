@@ -6,6 +6,22 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **An operation wrapped in `interceptable` happens only on the live site (725).**
+  `interceptable(does, run, { shows, whenIntercepted })` from `@crombolo/crombolo/server` wraps
+  one operation of a site's own, an email or a payment: on the live site it runs, and on a
+  workspace's site, in its preview and in Main's preview it does not, answering
+  `whenIntercepted({ preview, workspace })` instead, which the types require where the answer is
+  read. Where it is comes from the request, so a helper wrapped once is safe in every action,
+  route handler, middleware and content event handler that calls it. A job queued by such a post
+  carries its `preview` and `workspace`, and intercepts what it wraps as the post would have; one
+  queued on the live site, by a schedule or by nothing, performs. The page a post returns to
+  lists each operation under "Intercepted, not performed", with what it `shows`, to whoever
+  posted and once, carried in a signed cookie for a minute and never stored; an island's call is
+  answered with the list beside its result. Each is one info line in the `crombolo.intercepted`
+  log, never with what it `shows`. **Main's preview changes for code that wraps:** a form tried
+  in Main's preview of a draft no longer sends what its action wraps, where before it ran for
+  real. An action that wraps nothing is untouched everywhere. Migration 154. No new command.
+
 - **A post is run by the workspace whose page drew the form (724).** A form on a workspace's
   site, or in its preview, now posts to the workspace's own action, run where its templates are
   drawn: in its own process, or as Main's where it changed no component. Every action form a
@@ -166,6 +182,8 @@ point at `docs/stories/`.
 - 153 `GiveWorkspacesMainsActions` (story 722): every open workspace holding no staged change is
   given Main's action modules from the site's list, in place of any copy it held from before
   story 645, changed or not. One whose site keeps no list follows Main's on its next request.
+- 154 `AddJobPlaces` (story 725): each job gains `preview` and `workspace`, where the post that
+  queued it was made. A job already queued has neither, and performs what it wraps.
 
 ### Upgrade notes
 
@@ -179,6 +197,9 @@ point at `docs/stories/`.
   story 645 may hold a change to an action that was hidden and never merged; the upgrade replaces
   it with Main's. Copy any such change out before upgrading: the workspace's files
   (`GET <back office>/crombolo/api/workspaces/{key}/files`) list it.
+- **Code that wraps an operation in `interceptable` stops performing it in Main's preview
+  (story 725).** Nothing to do for code that wraps nothing. Where an editor counted on a post
+  from the preview being sent for real, it is now listed on the page instead.
 
 ## v0.107.0 — 2026-12-21
 

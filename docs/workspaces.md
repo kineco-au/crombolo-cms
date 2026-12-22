@@ -334,8 +334,10 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
     "Waiting for approval, so it can't be changed.", and one holding a staged change, "A staged
     change is not edited here: change it where it was made and stage it again.", as `forbidden`.
     Members, jobs, the shop, the cart and the site's own tables (named queries) are Main's, for
-    real: a draft action that sends an email or queues a job does so. Stories `725` and `726`
-    let its developer have them intercepted.
+    real: a draft action that sends an email or queues a job does so, unless its developer
+    wraps the operation in `interceptable` (story 725, [`rendering.md`](rendering.md#performed-only-on-the-live-site)):
+    then it is intercepted and listed on the page the post returns to, and a job it queues
+    intercepts what it wraps too. Wrapping a whole action is story `726`.
   - **When it cannot answer.** A workspace whose process is stopped for the site's memory (story
     699), ends on its own, runs over its time, or has no actions that loaded answers 503 with
     words naming it, as a page for a browser and problem JSON for a call: "The workspace "Spring

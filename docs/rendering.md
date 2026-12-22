@@ -838,6 +838,10 @@ export default defineConfig({
   for a visitor does, but for `site.content` and `site.members`, which act as the API
   users the config names. Who queued it is recorded, shown to administrators, and
   grants nothing.
+- **Where it was queued from** (story 725): a job queued by a post from a workspace or a
+  preview carries that post's `preview` and `workspace`, and what it wraps in `interceptable`
+  is intercepted as in the post; one queued on the live site, by a schedule or by nothing
+  performs it ([Performed only on the live site](#performed-only-on-the-live-site)).
 - **Run** on a node that owns writes (`all` or `api`), one job at a time per
   node, claimed so two nodes never run the same one. A job that throws is
   tried again after 30 seconds, then a minute, two, four, up to an hour
@@ -984,6 +988,9 @@ export default defineConfig({
 - **Each event is a site job,** `crombolo:event`: the outbox dispatcher, which feeds webhooks and
   bundles' handlers, queues one per event the site handles, so it runs once per cluster, on a
   node that owns writes, retried on the jobs' back-off and listed with the site's other jobs.
+  One raised by a change a request made off the live site runs in that request's place, so what
+  its handler wraps in `interceptable` is intercepted (story 725,
+  [Performed only on the live site](#performed-only-on-the-live-site)).
 - **A handler gets** the event (`alias`, `key`, `contentType`, `cultures`, and `actor` with its
   kind and name), the site's own tables as `db`, `site()` and the job.
 - **A handler that writes** does so as the API user, through `event <alias>`. A change it makes
@@ -2394,6 +2401,72 @@ export default function ProfilePage() {
   its actions").
 - **In a preview,** the page returned to shows what the action answered, as the live site's
   does (story 724).
+
+### Performed only on the live site
+
+`interceptable(does, run, options?)`, from `@crombolo/crombolo/server`, wraps one operation of
+the site's own, a call to a mail or payment service or a write to another database, so that it
+is performed on the live site and intercepted everywhere else (story 725). Nothing is
+intercepted unless it is wrapped.
+
+```ts
+// components/lib/mail.ts: wrapped once, safe wherever it is called from
+import { interceptable } from '@crombolo/crombolo/server'
+
+export function sendMail(to: string, subject: string, html: string) {
+  return interceptable('Send an email', () => transport.sendMail({ to, subject, html }), {
+    shows: { to, subject },
+    whenIntercepted: () => ({ messageId: 'intercepted' }),
+  })
+}
+```
+
+| Posted from | `preview` | `workspace` | A wrapped operation |
+|---|---|---|---|
+| The live site | `false` | none | performed |
+| Main's preview of a draft | `true` | none | intercepted |
+| A workspace's site | `false` | its name | intercepted |
+| A workspace's preview | `true` | its name | intercepted |
+
+- **Performed,** it calls `run` and answers what `run` answers, always as a promise: `await` it.
+- **Intercepted,** `run` is not called. `does` is listed with what `options.shows`, and the answer
+  is `options.whenIntercepted({ preview, workspace })`, or `undefined` without one. The types
+  require `whenIntercepted` where `run` answers something, so code that reads a result always
+  has one, of the same type. It is the developer's guess at what the service answers: a post
+  that intercepts shows the path where everything succeeds.
+- **Where it is** comes from the request being answered, or the job being run, as `site()`'s
+  services do, never from an argument: one in a helper makes every action that calls the helper
+  safe, with no change to them.
+- **Wherever there is a request:** an action, a route handler, middleware, and a content event a
+  request set off. An action's place is its form's signed field (`__place`, story 724); a route's
+  and middleware's are where the request was made: a workspace's site or its preview, or Main's
+  preview, an editor previewing a draft, as middleware's `preview` says. A route a bundle
+  declares, a staff screen's route, a page's template and anything with no request and no job
+  perform.
+- **A job takes the place of the post that queued it:** it is queued with that post's `preview`
+  and `workspace` (`job.preview`, `job.workspace`, migration 154), as is a job another job queues,
+  and what it wraps is intercepted as it would have been in the post. A content event's handler
+  runs as such a job, in the place of the request whose change raised it. A job queued on the
+  live site, by a schedule or by nothing, performs.
+- **The list after a post.** The page a post returns to lists each `does` with what it
+  `shows`, text as it is and anything else as JSON, under "Intercepted, not performed", in a
+  card at the bottom right that closes with its own button and needs no script. Only whoever
+  posted sees it: the list travels in a signed cookie, `crombolo-intercepted`, for a minute,
+  is shown on the next page drawn and is gone after. It is not stored. An island's call is
+  answered with `intercepted` beside its result, and the card is shown in the page; a route
+  that answers with a redirect carries the cookie as an action does, and one that answers with
+  a page has the card in it.
+- **One info line for each,** in the `crombolo.intercepted` log: `Intercepted "Send an email"
+  in the workspace "Spring sale", from the action notes.send`, naming the workspace or the
+  preview, the action, route, middleware, job or event handler, and what it `does`. Never what
+  it `shows`, which may be someone's address. One a workspace's own process intercepts is
+  logged by the node that took the post.
+- **In Main's preview,** an action that wraps an operation no longer performs it: an editor who
+  tries a form in the preview does not get its email. An action that wraps nothing runs as it
+  always has, in a workspace, a preview and on the live site.
+- **No command.** It is a function for site code; story 728 adds the command that tries an
+  action. Wrapping a whole action, so that its `site` and `cart` write to a scratch store, is
+  story 726; replacing where it intercepts, story 727.
 
 ## Islands
 

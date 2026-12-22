@@ -620,7 +620,31 @@ own modules, so a template importing one it made compiles, and its merge carries
 field added to a form and to the action that reads it are tried together before the merge. The
 action is told `preview` and `workspace` in its context. What it writes through
 `site().content` is one of the workspace's changes; everything else it does, an email, a job, a
-member's change, a payment, is real ([`workspaces.md`](workspaces.md), "Posts to its actions"). `crombolo components new actions/<name> --workspace <name>`
+member's change, a payment, is real ([`workspaces.md`](workspaces.md), "Posts to its actions"),
+unless it is wrapped.
+
+An operation wrapped in `interceptable` from `@crombolo/crombolo/server` is performed on the
+live site and intercepted everywhere else: on a workspace's site, in its preview and in Main's
+preview (story 725). Wrap it once, where it is made, and every action, route, job and event
+handler that calls it is safe:
+
+```ts
+// components/lib/mail.ts
+import { interceptable } from '@crombolo/crombolo/server'
+
+export function sendMail(to: string, subject: string, html: string) {
+  return interceptable('Send an email', () => transport.sendMail({ to, subject, html }), {
+    shows: { to, subject },
+    whenIntercepted: () => ({ messageId: 'intercepted' }),
+  })
+}
+```
+
+`does`, the first argument, says what it would have done, and `shows` what the page lists
+beside it; `whenIntercepted` answers in place of the service, and is required where the code
+reads what it answers. After the post, the page lists each one under "Intercepted, not
+performed", to whoever posted, once. Nothing the action does not wrap is held back, and Main's
+preview now intercepts what is wrapped, where it used to perform it ([`rendering.md`](rendering.md#performed-only-on-the-live-site)). `crombolo components new actions/<name> --workspace <name>`
 writes one into a workspace. A change that
 adds, changes or removes one lists it apart from its templates, as an endpoint anyone can
 post to ([`changes.md`](changes.md)). `crombolo components list` names each module as
