@@ -13,7 +13,7 @@ import {
   entryAccess,
   formEntriesCsv,
 } from './form-entries-api.ts'
-import { parseEntryState, redactSensitive } from './forms.ts'
+import { openFields, parseEntryState, redactSensitive } from './forms.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 
@@ -156,7 +156,11 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
     })
   }
 
-  async function remove(request: Request, principal: Principal): Promise<Response> {
+  async function remove(
+    request: Request,
+    principal: Principal,
+    sensitive: boolean,
+  ): Promise<Response> {
     const said = (await request.json().catch(() => ({}))) as Record<string, unknown>
     const ids = Array.isArray(said.ids)
       ? said.ids.filter((id): id is string => typeof id === 'string')
@@ -189,6 +193,25 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
         if (!form) return problem(404, { code: 'not-found', title: 'There is no such form' })
         formKeys = [form.key ?? form.alias]
       }
+      // What a deletion finds says what an answer is, so it takes what reading the answer does.
+      const withheld = sensitive
+        ? []
+        : where
+            .map(({ field }) => field)
+            .filter((field) =>
+              options
+                .forms()
+                .some(
+                  (form) =>
+                    formKeys.includes(form.key ?? form.alias) &&
+                    !openFields(form).has(field.trim().toLowerCase()),
+                ),
+            )
+      if (withheld.length > 0)
+        return problem(403, {
+          code: 'needs-sensitive',
+          title: `Finding entries by ${[...new Set(withheld)].join(', ')} needs sensitive-data access: a form marks it sensitive, or no longer has it.`,
+        })
     }
     try {
       const done = await deleteFormEntries(
@@ -252,7 +275,7 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
       if (!access.manage) return forbidden('delete form entries')
       const level = options.levelRefusal()
       if (level) return level
-      return remove(request, principal)
+      return remove(request, principal, access.sensitive)
     }
     if (named === 'state' && options.decide) {
       if (request.method !== 'POST') return new Response(null, { status: 405 })

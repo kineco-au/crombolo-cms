@@ -16,7 +16,7 @@ interface Deleted {
 export default class FormsEntriesDelete extends BaseCommand {
   static override summary = 'delete form entries: by id, or by what a field holds'
   static override description =
-    "--where field=value matches a field of that alias holding that value, case and spaces aside, every --where at once; --all-forms looks in every form with such a field, which a request to delete someone's data needs. --dry-run lists what would go. Every deletion is in the audit log."
+    "--where field=value matches a field of that alias holding that value, case and spaces aside, every --where at once; --all-forms looks in every form with such a field, which a request to delete someone's data needs. A field whose answers you may not see is refused. --dry-run lists what would go. Every deletion is in the audit log."
   static override examples = [
     '<%= config.bin %> forms entries delete contact --id 2c9f…',
     '<%= config.bin %> forms entries delete --all-forms --where email=jo@example.com --dry-run',

@@ -9,14 +9,17 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AuditLog, FormEntryRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
-import { ADMIN } from './support/harness.ts'
+import { ADMIN, signInAsGroup, V1 } from './support/harness.ts'
 import {
   cli,
   keepSignIn,
   type LocalSite,
   localSite,
+  serveSite,
   sessionFor,
   withSiteDb,
 } from './support/local-site.ts'
@@ -239,4 +242,138 @@ describe('form entries in a site folder (story 243)', () => {
       old.stop(true)
     }
   }, 60_000)
+})
+
+describe('sensitive answers, from the command line and an agent (story 758)', () => {
+  const CLINIC = '9c4a7d1e-0758-4b2a-9f31-6d8e2c5a7b41'
+  const CLINIC_FORM = `import { form } from '@crombolo/crombolo/schema'
+
+export const clinic = form({
+  key: '${CLINIC}',
+  name: 'Clinic',
+  pages: [{ groups: [{ fields: [
+    { alias: 'email', type: 'email', caption: 'Email' },
+    { alias: 'phone', type: 'shortAnswer', caption: 'Phone', sensitive: true },
+  ] }] }],
+})
+`
+  let here: LocalSite
+  beforeAll(async () => {
+    here = localSite('sensitive-cli')
+    writeFiles(here.dir, { 'components/forms/clinic.form.ts': CLINIC_FORM })
+    const h = await serveSite(here)
+    try {
+      const entries = new FormEntryRepository(h.server.db)
+      const add = (formKey: string, formAlias: string, email: string) =>
+        entries.create({
+          formKey,
+          formAlias,
+          culture: null,
+          pageKey: null,
+          ipHash: null,
+          userAgent: null,
+          values: [
+            { fieldAlias: 'email', values: [email] },
+            { fieldAlias: 'phone', values: ['0400 111 222'] },
+            { fieldAlias: 'nickname', values: ['Bluebell'] },
+          ],
+        })
+      await add(CLINIC, 'clinic', 'jo@example.com')
+      await add('9c4a7d1e-1758-4b2a-9f31-6d8e2c5a7b41', 'deleted', 'foxglove@example.com')
+      for (const [alias, permissions] of [
+        ['reviewer', ['Crombolo.FormEntry.Read', 'Crombolo.FormEntry.Manage']],
+        [
+          'trusted',
+          ['Crombolo.FormEntry.Read', 'Crombolo.FormEntry.Manage', 'Crombolo.FormEntry.Sensitive'],
+        ],
+      ] as const) {
+        const made = await h.post(`${V1}/user-group`, {
+          name: alias,
+          alias,
+          sections: ['Umb.Section.Content'],
+          languages: [],
+          hasAccessToAllLanguages: true,
+          documentRootAccess: true,
+          documentStartNode: null,
+          mediaRootAccess: true,
+          mediaStartNode: null,
+          elementRootAccess: false,
+          elementStartNode: null,
+          fallbackPermissions: permissions,
+          permissions: [],
+        })
+        expect(made.status, await made.clone().text()).toBe(201)
+        await signInAsGroup(h, alias, `${alias}@example.com`)
+      }
+    } finally {
+      await h.db.close()
+    }
+  }, 120_000)
+  afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
+
+  const SECRETS = /0400|Bluebell|foxglove/
+
+  test('are hidden by the commands without the permission, and shown with it', async () => {
+    const run = (...args: string[]) => cli(here, args, { CROMBOLO_CLI_ACCESS: 'sign-in' })
+    const inbox = ['inbox', '--kind', 'entry', '--show', 'everything']
+    const deleting = ['forms', 'entries', 'delete', '--dry-run', '--where']
+
+    await keepSignIn(here, await sessionFor(here, 'reviewer@example.com'))
+    for (const args of [['forms', 'entries', 'clinic'], inbox])
+      for (const more of [[], ['-o', 'json']]) {
+        const listed = run(...args, ...more)
+        expect(listed.code, listed.err).toBe(0)
+        expect(listed.out, args.join(' ')).toContain('jo@example.com')
+        expect(listed.out, args.join(' ')).not.toMatch(SECRETS)
+      }
+    expect(run('forms', 'entries', 'clinic').out).toContain('phone=(hidden)')
+    expect(run('forms', 'entries', 'clinic').out).toContain('nickname=(hidden)')
+    const csv = run('forms', 'entries', 'clinic', '--csv', join(here.dir, 'clinic.csv'))
+    expect(csv.code).toBe(ERROR_KINDS.refused.exitCode)
+    for (const where of ['phone=0400 111 222', 'phone=0499', 'nickname=Bluebell']) {
+      const refused = run(...deleting, where, 'clinic')
+      expect(refused.code, where).toBe(ERROR_KINDS.refused.exitCode)
+      expect(refused.err).toContain('needs sensitive-data access')
+    }
+
+    await keepSignIn(here, await sessionFor(here, 'trusted@example.com'))
+    expect(run('forms', 'entries', 'clinic').out).toMatch(/phone=0400 111 222/)
+    expect(run(...inbox).out).toContain('0400 111 222')
+    const found = run(...deleting, 'phone=0400 111 222', 'clinic', '-o', 'json')
+    expect(json<{ deleted: unknown[] }>(found).deleted).toHaveLength(1)
+  }, 120_000)
+
+  test('are hidden from an agent acting as someone without it, over MCP', async () => {
+    await keepSignIn(here, await sessionFor(here, 'reviewer@example.com'))
+    const client = new Client({ name: 'a test agent', version: '1.0.0' })
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [BIN, 'mcp', '--tools', 'all'],
+        cwd: here.dir,
+        env: here.env({ CROMBOLO_CLI_ACCESS: 'sign-in' }),
+        stderr: 'ignore',
+      }),
+    )
+    try {
+      for (const [name, args] of [
+        ['forms_entries', { form: 'clinic' }],
+        ['inbox', { kind: 'entry', show: 'everything' }],
+      ] as const) {
+        const said = await client.callTool({ name, arguments: args })
+        const text = JSON.stringify(said)
+        expect(said.isError, text).toBeFalsy()
+        expect(text).toContain('jo@example.com')
+        expect(text).not.toMatch(SECRETS)
+      }
+      const refused = await client.callTool({
+        name: 'forms_entries_delete',
+        arguments: { form: 'clinic', where: ['phone=0400 111 222'], dry_run: true },
+      })
+      expect(refused.isError, JSON.stringify(refused)).toBe(true)
+      expect(JSON.stringify(refused)).toContain('needs sensitive-data access')
+    } finally {
+      await client.close()
+    }
+  }, 120_000)
 })
