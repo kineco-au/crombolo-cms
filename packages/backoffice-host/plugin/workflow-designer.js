@@ -47,6 +47,7 @@ import {
   missingGroups,
   wouldLoop,
 } from './workflow-graph.js'
+import { describeProblem, localProblems, problemAt } from './workflow-problems-model.js'
 import {
   filterPills,
   inFilter,
@@ -110,50 +111,6 @@ const select = (label, value, options, onChange, disabled) => html`<uui-select
   .options=${Object.entries(options).map(([key, name]) => ({ name, value: key, selected: key === value }))}
   @change=${(e) => onChange(e.target.value)}
 ></uui-select>`
-
-/**
- * A problem with a workflow in words that name its stage, rather than the file's path
- * (`stage[0].approvers`). Pure.
- */
-export function describeProblem(problem, workflow) {
-  const at = /^stage\[(\d+)\]\.(\w+)$/.exec(problem.path ?? '')
-  const stage = at ? workflow?.stages?.[Number(at[1])] : undefined
-  if (!at || !stage) {
-    if (problem.path === 'stage') return 'Add at least one stage.'
-    const said = problem.message ?? ''
-    return said ? `${said[0].toUpperCase()}${said.slice(1)}${/[.!?]$/.test(said) ? '' : '.'}` : ''
-  }
-  const name = stage.name || stage.alias
-  switch (at[2]) {
-    case 'approvers':
-      return `${name} needs at least one group to approve it.`
-    case 'alias':
-      return `Two stages have the alias "${stage.alias}": give one of them another.`
-    case 'next': {
-      const gone = /"([^"]+)"/.exec(problem.message ?? '')?.[1]
-      return `${name} leads to ${gone ? `"${gone}", ` : 'a stage '}which isn't a stage any more.`
-    }
-    case 'required':
-      return `${name}: at least one person must approve it.`
-    default:
-      return `${name}: ${problem.message}`
-  }
-}
-
-/** Which stage and field a problem is about, or undefined. Pure. */
-export const problemAt = (problem) => {
-  const at = /^stage\[(\d+)\]\.(\w+)$/.exec(problem.path ?? '')
-  return at ? { index: Number(at[1]), field: at[2] } : undefined
-}
-
-/** What the browser can see is wrong before asking the server. Pure. */
-export function localProblems(workflow) {
-  return (workflow?.stages ?? []).flatMap((stage, i) =>
-    (stage.approvers ?? []).length === 0
-      ? [{ path: `stage[${i}].approvers`, message: 'a stage needs an approver group' }]
-      : [],
-  )
-}
 
 /** A labelled field, as every backoffice editor lays one out. */
 const property = (

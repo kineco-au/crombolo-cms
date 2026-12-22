@@ -472,6 +472,8 @@ point at `docs/stories/`.
 - **`crombolo workflows update` and `workflows stage update`** no longer list `output text` among what
   they changed.
 - **The languages screen says "A Crombolo site"**, not "An".
+- **The workflow designer names the stages to connect** where more than one comes first; it said to
+  add a stage.
 
 ### Migrations
 
