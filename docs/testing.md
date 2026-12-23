@@ -376,18 +376,20 @@ each figure is the most seen, with its budget:
 | Step | Peak | Held | Resident | Heap |
 | --- | --- | --- | --- | --- |
 | first start | 470 | 405 of 465 | 386 of 485 | 198 of 250 |
-| restart | 470 | 316 of 365 | 257 of 325 | 91 of 115 |
+| restart | 470 | 316 of 365 | 322 of 405 | 140 of 175 |
 | 2,000 page requests | 243 | 235 of 275 | 239 of 300 | 90 of 115 |
 | back office | 403 | 385 of 445 | 374 of 470 | 203 of 255 |
 | workspace of ten pages | 283 | 249 of 290 | 262 of 330 | 108 of 135 |
 | site import | 489 | 392 of 455 | 400 of 500 | 148 of 185 |
 | published cache rebuild | 341 | 273 of 315 | 286 of 360 | 118 of 150 |
 | an extension's screen and a workspace's page | 502 | 433 of 500 | 271 of 340 | 107 of 135 |
-| `crombolo restart`, once used | 512 | 425 of 490 | 256 of 320 | 101 of 130 |
+| `crombolo restart`, once used | 512 | 425 of 490 | 317 of 400 | 140 of 175 |
 
 Three of the server's figures are from CI's first run of this test, on x64, 2026-12-22, which held less
 than the Mac at every step and had more resident at those three: their budgets are 25% over them by the
-same rule.
+same rule. The server's figures for the two restarts are from two CI runs on 2026-12-23, on runners a
+third or more slower: a start that takes longer has a sample land in it, where a quick one is missed.
+What they held was as before.
 
 Since story `755` that step builds the workspace's islands too, and the test checks that it did once
 every step is measured, since looking before the restart raised the heap read after it. In six runs

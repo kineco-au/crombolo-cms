@@ -100,14 +100,14 @@ const live = async (path: string) =>
  */
 const BUDGETS = {
   'first start': { held: 465, resident: 485, heap: 250 },
-  restart: { held: 365, resident: 325, heap: 115 },
+  restart: { held: 365, resident: 405, heap: 175 },
   '2,000 page requests': { held: 275, resident: 300, heap: 115 },
   'back office': { held: 445, resident: 470, heap: 255 },
   'workspace of ten pages': { held: 290, resident: 330, heap: 135 },
   'site import': { held: 455, resident: 500, heap: 185 },
   'published cache rebuild': { held: 315, resident: 360, heap: 150 },
   "an extension's screen and a workspace's page": { held: 500, resident: 340, heap: 135 },
-  'crombolo restart, once used': { held: 490, resident: 320, heap: 130 },
+  'crombolo restart, once used': { held: 490, resident: 400, heap: 175 },
 }
 type Step = keyof typeof BUDGETS
 
