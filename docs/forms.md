@@ -61,7 +61,8 @@ What a visitor is asked, said as a type: `formType`, beside `pageType` and `bloc
 its properties a field. It is the first part of the forms of stories 740 to 753, where a form is a
 component over a type and an action ([proposal](proposals/forms-through-actions.md)): the next section
 draws one. Nothing takes its post yet (story 742): until then the form's file, further down, is how a
-site has a form that keeps what it is sent.
+site has a form that keeps what it is sent. An action
+stores an entry of one ([below](#storing-an-entry-from-an-action-story-743)).
 
 ```ts
 // components/content-types/tableBooking.type.ts
@@ -335,6 +336,77 @@ action form's own fields ([`actions.md`](actions.md), "The post, and its answer"
 
 One that does not verify is refused, 403, and a step of a form that is gone or names another action, 404.
 A check on a workspace's site is not audited, as nothing is done.
+
+### Storing an entry from an action (story 743)
+
+`site().entries.store(type, form)` keeps what a form posted as an entry of its type. It takes the
+action's `FormData` whole, converts each answer by its property's kind, checks it as above, and
+answers a `Result`, so an action that only stores is one line:
+
+```ts
+// components/actions/callback.ts
+import { site } from '@crombolo/crombolo/server'
+import { callbackRequest } from '../content-types/callbackRequest.type.ts'
+
+export const callback = (form: FormData) => site().entries.store(callbackRequest, form)
+```
+
+- **It answers** `{ key, values }`: the entry's key, and each answer as `typedAnswers` gives it. Or a
+  refusal: 422 with errors by field, which the page shows from `actionState` as any action's are; 403
+  from a page's render, which stores nothing; 400 for a call written wrongly, saying what to write.
+- **From** an action, a route, a job or an event handler.
+- **Only the type's properties are read.** Crombolo's own fields in the form, and anything else
+  posted, are left out. In development the log names a field that matches no property, never what it
+  held.
+- **An upload** goes through the media library's rules and is put in the media store once every answer
+  is accepted, never before. In the entry it is its address. One posted as text is not one.
+- **A password is never kept:** a property whose name ends in `password` is left out.
+- **`maxEntries`** refuses with 422 and no field. `minimumSubmitSeconds` and the hidden field are a
+  drawn form's (story 742): a form written by hand has the action's own protection alone.
+
+**Values instead of the form,** where the code has reshaped them, by property:
+
+```ts
+await site().entries.store(callbackRequest, { name, guests: 4, news: true, menu: file })
+```
+
+Text, a number, true or false, a `Date` (the day it is in UTC, for a property without a time), a
+`File`, or a list. What is `null` or left out is not answered. Text for an upload is taken as the
+address of a file the code has put somewhere itself.
+
+**A type that is not a form's** says which of its properties to keep, and what its entries are called:
+
+```ts
+await site().entries.store(trader, form, {
+  fields: ['name', 'email', 'tradingName'],
+  name: 'Trade sign-up',
+})
+```
+
+It is refused without both, by the compiler and with 400. Of a member type, `fields` takes the
+account's `name`, `email` and `username` too, and never `password`. A form's type may be given a `name`
+as well, to list some of its entries apart, and no `fields`.
+
+**What it is kept under.** `form_entry.form_key` and `form_alias` are the type's key and alias. With a
+`name`, `form_alias` is the name, and `form_key` the type's key, a dot and a hash of the name, so that
+two names over one type are two lists; `entryTypeKey` (`site-entries.ts`) gives the type from either.
+The Inbox lists each beside the forms. Until story 744 it reads them as it does a deleted form's: under
+that alias, their answers withheld without *See sensitive answers*.
+
+**Its page and language.** `page_key` is the page an action's form or island was posted from, and
+`culture` that page's. Called from anywhere else there is no page, and the language is
+`Accept-Language` where it names one of the site's.
+
+**Off the live site** the entry is the visit's temporary record, whether or not the action is wrapped
+in `interceptable`, unless an `interceptIn` performs there, the action's or the site's
+([actions](actions.md#a-whole-action-and-its-scratch-store)).
+
+**Which type it is.** A definition handed over is the object its file exports, which has no alias. It
+is found by its `key`, else by its name and properties, in the files as they are now: in a workspace's
+own action, the workspace's. Two types with no key that say the same are refused, asking for one. An
+action may import a member type from `schema/member-types/`, which is outside `components/`.
+
+`crombolo entries add` stores one the same way ([below](#from-the-command-line-story-243)).
 
 ## The file format
 
@@ -784,6 +856,11 @@ in [backoffice-hosting](backoffice-hosting.md#the-two-sides) and the
 - `crombolo forms entries approve --id <id>…` and `reject --id <id>…` (story 542) decide
   entries as the Inbox does: approving runs the approve handlers, and each is audited as
   the person.
+
+- `crombolo entries add <type> <field>=<value>… [--file <field>=<path>]… [--fields <field,…>]
+  [--name <name>] [--language <iso>]` (story 743) keeps an entry of a type as `site().entries.store`
+  does, with the same refusals. A field given again is another choice. It says which fields it was
+  given and did not keep. Audited (`Added form entry`), and it needs what reviewing does.
 
 They act as the person signed in, with the Form entries permissions: reading entries,
 reviewing them, and seeing sensitive values. A site's command line never reads entries with

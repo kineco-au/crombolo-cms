@@ -57,6 +57,14 @@ export const newsletter = form({
 })
 `
 
+const SIGN_UP = `import { email, formType } from '@crombolo/crombolo/schema'
+
+export const signUp = formType({
+  name: 'Sign up',
+  properties: { email: { type: email, name: 'Email', mandatory: true } },
+})
+`
+
 const open: Harness[] = []
 const dirs: string[] = []
 afterEach(async () => {
@@ -68,13 +76,14 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-async function site() {
+async function site(access: 'all' | 'read' = 'all') {
   const root = mkdtempSync(join(process.cwd(), 'output', 'form-entries-remote-'))
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
     'components/forms/contactUs.form.ts': CONTACT,
     'components/forms/newsletter.form.ts': NEWSLETTER,
+    'components/content-types/signUp.type.ts': SIGN_UP,
   })
   mkdirSync(join(root, 'components'), { recursive: true })
   const h = await signedInServer({
@@ -88,7 +97,7 @@ async function site() {
         protected: false,
         approvals: false,
         maxUploadBytes: 16 * 1024 ** 2,
-        access: 'all',
+        access,
       },
     },
   })
@@ -267,5 +276,34 @@ describe(`form entries over the remote protocol (${dialectUnderTest}, story 243)
     })
     expect(refused.status).toBe(403)
     expect((await s.entries.byId(entry.id))?.state).toBe('submitted')
+  })
+
+  test('one added, under the permission and the access level that reviewing needs (story 743)', async () => {
+    const s = await site()
+    const add = (by: Harness, body: unknown) => s.remote(by, 'POST', 'form-entries/add', body)
+    const signUp = { type: 'signUp', answers: [['email', 'jo@example.com']] }
+    const made = await add(s.h, signUp)
+    expect(made.status, await made.clone().text()).toBe(201)
+    const { entry } = (await made.json()) as { entry: { id: string } }
+    expect(await s.entries.byId(entry.id)).toMatchObject({ formAlias: 'signUp' })
+
+    for (const [body, status, code] of [
+      [{ ...signUp, answers: [['email', 'jo']] }, 422, 'invalid'],
+      [{ ...signUp, type: 'nothing' }, 404, 'not-found'],
+      [{ ...signUp, answers: { email: 'jo@example.com' } }, 400, 'bad-request'],
+      [{ ...signUp, answers: [['email', { name: 'x.txt' }]] }, 400, 'bad-request'],
+      [{ answers: [] }, 400, 'bad-request'],
+    ] as const) {
+      const refused = await add(s.h, body)
+      expect(refused.status, JSON.stringify(body)).toBe(status)
+      expect(await refused.json()).toMatchObject({ code })
+    }
+    const writer = await signInAsGroup(s.h, 'writer', 'writer-743@example.com')
+    open.push(writer)
+    expect((await add(writer, signUp)).status).toBe(403)
+    const reading = await site('read')
+    const refused = await reading.remote(reading.h, 'POST', 'form-entries/add', signUp)
+    expect(refused.status).toBe(403)
+    expect((await reading.entries.list({})).total).toBe(0)
   })
 })

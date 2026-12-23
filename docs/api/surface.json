@@ -751,6 +751,8 @@
   },
   "@crombolo/crombolo/server": {
     "names": [
+      "type AnswerGiven",
+      "type AnswersGiven",
       "assertSafeLocation",
       "cart",
       "type CartContext",
@@ -803,6 +805,7 @@
       "type SiteDocument",
       "type SiteDocumentChange",
       "type SiteDocumentInput",
+      "type SiteEntries",
       "type SiteEventContext",
       "type SiteEventHandler",
       "type SiteJobs",
@@ -816,6 +819,8 @@
       "type SiteMembers",
       "type SiteQueries",
       "type SiteServices",
+      "type StoredAnswer",
+      "type StoredEntry",
       "type VisitorCart",
       "type VisitScratch"
     ],

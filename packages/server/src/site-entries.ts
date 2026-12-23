@@ -264,9 +264,9 @@ export function createSiteEntries(deps: SiteEntriesDeps): StoreEntry {
     if (sent) {
       const { host, pathname } = new URL(sent.url)
       const at = await cache.resolve(host, pathname)
-      if (at?.content) return { pageKey: at.content.key, culture: at.culture }
-      const key = pathname.replace(/^\/|\/$/g, '').toLowerCase()
-      if (UUID.test(key)) return { pageKey: key, culture: null }
+      const key = at?.content.key ?? pathname.replace(/^\/|\/$/g, '').toLowerCase()
+      if (UUID.test(key))
+        return { pageKey: key, culture: at?.culture ?? (await cache.cultureFor(host, pathname)) }
     }
     const asked = requestValues()?.headers.get('accept-language')?.trim()
     const known = asked && /^[\w-]+$/.test(asked) && (await cache.hasCulture(asked))

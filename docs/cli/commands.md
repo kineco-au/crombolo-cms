@@ -2690,7 +2690,7 @@ crombolo assets new <kind> <name> [--workspace <workspace>] [--without-approval]
 
 ## Content and media
 
-Pages and their approvals, what waits on you, media, the dictionary, translation, domains, search and sharing settings, analytics, and the recycle bin.
+Pages and their approvals, what waits on you, form entries, media, the dictionary, translation, domains, search and sharing settings, analytics, and the recycle bin.
 
 ### `crombolo search`
 
@@ -4300,6 +4300,32 @@ crombolo inbox read [<thread>] [--profile <profile>] [--env <env>]
 - `read` (integer)
 
 **Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
+
+### `crombolo entries add`
+
+Add an entry of a form's type. Each run acts again.
+
+```
+crombolo entries add <type> [--profile <profile>] [--env <env>] [--file <file>] [--fields <fields>] [--name <name>] [--language <language>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `type` | string | The type, by its alias, then its fields as field=value. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--file` | string[] | A file for an upload field, as field=path; repeatable. |
+| `--fields` | string | The fields to keep, of a type that is not a form's. |
+| `--name` | string | What its entries are listed under, in place of the type's name. |
+| `--language` | string | The language it was filled in. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `entry` (object)
+- `ignored` (array of string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `io`, `unavailable`.
 
 ### `crombolo media access set`
 
@@ -7883,7 +7909,7 @@ crombolo workspace records <workspace> [--profile <profile>] [--env <env>] [--in
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
-| `--kind` | string | Only records of this kind: member, page, order on a site with a shop, or one of the site's own code. |
+| `--kind` | string | Only records of this kind: entry, member, page, order on a site with a shop, or one of the site's own code. |
 | `--clear` | boolean | Destroy them, every kind. |
 
 **Output** (bounded, with `-o json`):

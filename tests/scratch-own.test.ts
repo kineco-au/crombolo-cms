@@ -43,7 +43,7 @@ describe('a developer’s records', () => {
 
   test('have a kind and a key that are text, and never one of Crombolo’s kinds', async () => {
     const scratch = heldIn({ records: [] })
-    for (const kind of ['member', 'Page', 'order'])
+    for (const kind of ['entry', 'member', 'Page', 'order'])
       await expect(scratch.put(kind, 'k', 1)).rejects.toThrow("Crombolo's own kinds")
     await expect(scratch.get('member', 'k')).rejects.toThrow("Crombolo's own kinds")
     await expect(scratch.put('', 'k', 1)).rejects.toThrow("record's kind is text")

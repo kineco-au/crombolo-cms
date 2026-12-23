@@ -50,7 +50,20 @@ point at `docs/stories/`.
   list and show them. Nothing draws or posts one yet: forms go on as they are. `docs/forms.md`, "A
   form's type". Migration 158 (`AddFormTypes`) adds two columns, null for every type there is.
 
-- **An email address data type is built in (740).** `email` is on every site at its next start; a site
+- **An action stores an entry in one call (743).** `site().entries.store(callbackRequest, form)` takes
+  a posted form whole, or values, reads only what the type asks, converts and checks each answer, and
+  answers with the entry or with what is wrong with each field. A page, block, media or member type's
+  entries keep the fields named, under a name given. A password is never kept. The entry is in the
+  Inbox, with the page it was sent from and its language. Off the live site it is a temporary record of
+  the visit, on the card and in the *Temporary records* tab, the action wrapped or not.
+  `crombolo entries add <type> field=value …` stores one, here or with `--profile`. `docs/forms.md`,
+  "Storing an entry from an action". No migration. `entry` is one of Crombolo's own kinds of temporary
+  record now: a site whose `whenIntercepted` keeps its own under that kind has to name another.
+
+- **An action may import a member type (743).** `schema/member-types/` is outside `components/`, so an
+  action that imported one at run time did not load. No migration.
+
+- **An email address data type is built in (740). `email` is on every site at its next start; a site
   with a data type of that alias keeps its own. A form's answer to it is checked as an address.
 
 - **`sensitive` on a page's or block's property no longer compiles (740).** `crombolo types check`

@@ -10,7 +10,7 @@ export default page(contentPage, {
     umbracoUrlAlias: 'docs/reference/command-line/content',
     'en-US': {
       title: 'Content and media',
-      intro: `Pages and their approvals, what waits on you, media, the dictionary, translation, domains, search and sharing settings, analytics, and the recycle bin.`,
+      intro: `Pages and their approvals, what waits on you, form entries, media, the dictionary, translation, domains, search and sharing settings, analytics, and the recycle bin.`,
       body: html`<h2 id="search"><code>crombolo search</code></h2>
 <p>Search the published site, as a visitor who is not signed in does. Changes nothing.</p>
 <pre><code>crombolo search &lt;query&gt; [--type &lt;type&gt;] [--tag &lt;tag&gt;] [--from &lt;from&gt;] [--to &lt;to&gt;] [--count &lt;count&gt;] [--culture &lt;culture&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -206,6 +206,10 @@ export default page(contentPage, {
 <p>Mark the comments in your Inbox as read, all or one thread’s. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo inbox read [&lt;thread&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>thread</code></td><td>Only this thread, by its id.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="entries-add"><code>crombolo entries add</code></h2>
+<p>Add an entry of a form's type. Each run acts again.</p>
+<pre><code>crombolo entries add &lt;type&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--file &lt;file&gt;] [--fields &lt;fields&gt;] [--name &lt;name&gt;] [--language &lt;language&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>type</code></td><td>The type, by its alias, then its fields as field=value. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--file</code></td><td>A file for an upload field, as field=path; repeatable.</td></tr><tr><td><code>--fields</code></td><td>The fields to keep, of a type that is not a form's.</td></tr><tr><td><code>--name</code></td><td>What its entries are listed under, in place of the type's name.</td></tr><tr><td><code>--language</code></td><td>The language it was filled in.</td></tr></tbody></table>
 <h2 id="media-access-set"><code>crombolo media access set</code></h2>
 <p>Set who can see and change a media folder or item. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media access set &lt;item&gt; [--anyone] [--back-office-only] [--group &lt;group&gt;] [--read] [--change] [--none] [--inherit] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
@@ -440,7 +444,7 @@ export default page(contentPage, {
     },
     'es-ES': {
       title: 'Content and media',
-      intro: `Pages and their approvals, what waits on you, media, the dictionary, translation, domains, search and sharing settings, analytics, and the recycle bin.`,
+      intro: `Pages and their approvals, what waits on you, form entries, media, the dictionary, translation, domains, search and sharing settings, analytics, and the recycle bin.`,
       body: html`<h2 id="search"><code>crombolo search</code></h2>
 <p>Search the published site, as a visitor who is not signed in does. Changes nothing.</p>
 <pre><code>crombolo search &lt;query&gt; [--type &lt;type&gt;] [--tag &lt;tag&gt;] [--from &lt;from&gt;] [--to &lt;to&gt;] [--count &lt;count&gt;] [--culture &lt;culture&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -636,6 +640,10 @@ export default page(contentPage, {
 <p>Mark the comments in your Inbox as read, all or one thread’s. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo inbox read [&lt;thread&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>thread</code></td><td>Only this thread, by its id.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="entries-add"><code>crombolo entries add</code></h2>
+<p>Add an entry of a form's type. Each run acts again.</p>
+<pre><code>crombolo entries add &lt;type&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--file &lt;file&gt;] [--fields &lt;fields&gt;] [--name &lt;name&gt;] [--language &lt;language&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>type</code></td><td>The type, by its alias, then its fields as field=value. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--file</code></td><td>A file for an upload field, as field=path; repeatable.</td></tr><tr><td><code>--fields</code></td><td>The fields to keep, of a type that is not a form's.</td></tr><tr><td><code>--name</code></td><td>What its entries are listed under, in place of the type's name.</td></tr><tr><td><code>--language</code></td><td>The language it was filled in.</td></tr></tbody></table>
 <h2 id="media-access-set"><code>crombolo media access set</code></h2>
 <p>Set who can see and change a media folder or item. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media access set &lt;item&gt; [--anyone] [--back-office-only] [--group &lt;group&gt;] [--read] [--change] [--none] [--inherit] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>

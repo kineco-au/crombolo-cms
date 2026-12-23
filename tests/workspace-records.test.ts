@@ -13,7 +13,10 @@ import {
 import { kindCounts, kindsOf, listedRecord } from '../packages/server/src/scratch-listed.ts'
 
 const at = new Date('2026-12-22T10:00:00Z')
-const record = (kind: 'page' | 'member' | 'order' | 'own', data: unknown): ScratchRecord => ({
+const record = (
+  kind: 'entry' | 'page' | 'member' | 'order' | 'own',
+  data: unknown,
+): ScratchRecord => ({
   visit: 'v',
   workspace: 'w',
   kind,
@@ -98,15 +101,25 @@ describe('a record as it is listed', () => {
     })
   })
 
-  test('orders are a kind where the site has a shop, or the list holds one (story 738)', () => {
-    expect(kindsOf([], true)).toEqual(['member', 'order', 'page'])
-    expect(kindsOf([{ kind: 'order' }])).toEqual(['member', 'order', 'page'])
+  test('an entry by what it is listed under, and by none of its answers (story 743)', () => {
+    const held = { made: true, formName: 'Trade sign-up', formAlias: 'Trade sign-up', values: [] }
+    expect(listedRecord(record('entry', held))).toMatchObject({
+      kind: 'entry',
+      name: 'Trade sign-up',
+      detail: null,
+      state: 'made',
+    })
   })
 
-  test('a kind asked for is a member, a page, or a developer’s the list holds', () => {
-    expect(kindsOf([])).toEqual(['member', 'page'])
+  test('orders are a kind where the site has a shop, or the list holds one (story 738)', () => {
+    expect(kindsOf([], true)).toEqual(['entry', 'member', 'order', 'page'])
+    expect(kindsOf([{ kind: 'order' }])).toEqual(['entry', 'member', 'order', 'page'])
+  })
+
+  test('a kind asked for is an entry, a member, a page, or a developer’s the list holds', () => {
+    expect(kindsOf([])).toEqual(['entry', 'member', 'page'])
     const held = [{ kind: 'payment' }, { kind: 'page' }, { kind: 'booking' }, { kind: 'payment' }]
-    expect(kindsOf(held)).toEqual(['member', 'page', 'booking', 'payment'])
+    expect(kindsOf(held)).toEqual(['entry', 'member', 'page', 'booking', 'payment'])
     expect(kindCounts(held)).toEqual([
       { kind: 'page', count: 1 },
       { kind: 'booking', count: 1 },
@@ -152,5 +165,7 @@ describe('the Temporary records tab', () => {
     const order = { kind: 'order', name: '3 items, £115.20', detail: null, state: 'made' }
     expect(recordWords(order)).toBe('Order')
     expect(recordToggles([{ kind: 'order', count: 1 }])[0]?.label).toBe('Orders')
+    expect(recordWords({ ...order, kind: 'entry', name: 'Table booking' })).toBe('Entry')
+    expect(recordToggles([{ kind: 'entry', count: 2 }])[0]?.label).toBe('Entries')
   })
 })

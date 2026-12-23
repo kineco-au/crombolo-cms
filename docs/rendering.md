@@ -792,6 +792,9 @@ with `unwrap()` (the value, or the outcome thrown) or `unwrapOr(fallback)`.
 - `site().queries.<module>.<name>(…)` runs one of the site's named queries
   (below).
 - `site().members` reads and changes members ("Members", below).
+- `site().entries.store(type, form)` keeps what was sent as an entry (story 743), from an action, a
+  route, a job or an event handler, never from a page's render
+  ([forms](forms.md#storing-an-entry-from-an-action-story-743)).
 - In preview the visitor is the previewing editor, with no member. Templates
   are trusted code; the scoping keeps one member's page from reaching another
   member's data by mistake, not a sandbox.

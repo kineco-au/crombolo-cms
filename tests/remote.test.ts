@@ -244,6 +244,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // read by a site whose entries this one holds.
         'form-entries',
         'form-entry-decisions',
+        // Story 743: an entry added.
+        'form-entry-add',
         'form-entries-held',
         // Stories 595, 583: what waits on a person, and comments on pages.
         'inbox',

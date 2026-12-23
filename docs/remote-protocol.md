@@ -858,6 +858,7 @@ refused (403 `needs-person`). `{form}` is a form's alias or key.
 | `GET <api>/environments/{id}/form-entries/{form}/csv[?library&since&until]` | every matching entry as the back office's CSV; 403 `needs-sensitive` where a sensitive column would be blank |
 | `POST <api>/environments/{id}/form-entries/delete` `{ ids } \| { form \| allForms, where: [{ field, value }] }, dryRun?` | `{ dryRun, deleted: [{ id, form, at }] }`; one audit entry per deletion; 403 `needs-sensitive` where `where` names a field a form marks sensitive, or no longer has, without the permission |
 | `POST <api>/environments/{id}/form-entries/state` `{ ids, state }` (`form-entry-decisions`, story 542) | `{ decided: [{ id, state }], missing }`; `state` `approved` or `rejected`; approving runs the approve handlers; each audited; needs Review and access level `content` |
+| `POST <api>/environments/{id}/form-entries/add` `{ type, answers: [[field, text \| { name, type?, data }]], fields?, name?, language? }` (`form-entry-add`, story 743) | 201 `{ entry: { id, form: { key, alias }, state, culture, values }, ignored }`; `type` an alias, `data` a file in base64, a field again for each of several choices; 422 `invalid` with `errors` by field, 404 `not-found` for no such type, 400 `bad-request` for one that needs `fields` and `name`; audited; needs Review and access level `content` |
 
 ## Form entries for another site (`form-entries-held`, optional)
 

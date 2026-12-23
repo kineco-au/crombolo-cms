@@ -223,6 +223,7 @@ An action that is not wrapped does what it does, wherever it is posted from:
 |---|---|---|
 | Makes, changes, publishes or deletes a page, through `site().content` | One of the workspace's changes: nothing of Main's moves | Real |
 | Registers or changes a member, through `site().members` | Real | Real |
+| Stores an entry, through `site().entries` | A [temporary record](#a-whole-action-and-its-scratch-store) of the visit | The same |
 | Queues a job | Real, in the place it was queued from | The same |
 | Changes the cart | Real; its checkout makes a [temporary order](commerce.md#checking-out-off-the-live-site) | The same |
 | Writes the site's own tables, sends an email, calls another service | Real | Real |
@@ -355,6 +356,10 @@ Posted on a workspace's site, `register` makes no member and sends nothing: the 
   `site().jobs.enqueue`, whose job is listed and not queued, answering an id starting `scratch-`. Each
   write is listed under "Intercepted, not performed" as an operation it wraps is ("Change a page", "Register a
   member", "Queue a job"), with the page's name, the member's e-mail or the job's name.
+- **An entry, wrapped or not.** `site().entries.store` (story 743) keeps it in the store in either
+  case, as an operation the site's own code had wrapped: listed as "Store an entry in Trade sign-up",
+  with none of its answers, its uploads kept with the visit. Only a rule that performs there
+  ([below](#where-to-intercept-a-rule-of-your-own)), the action's or the site's, makes it a real one.
 - **Checked as the real write is.** Each is run through the same document operations, member
   checks and permissions as the live write, told to commit nothing (`checkOnly` in
   `operations.ts`), so it is refused, or not, in the real write's words: a type there is none
@@ -378,8 +383,8 @@ Posted on a workspace's site, `register` makes no member and sends nothing: the 
 - **Not covered.** The cart really changes, as it is the browser's own; its checkout makes a
   temporary order in the store in place of the shop's, wrapped or not
   ([commerce](commerce.md#checking-out-off-the-live-site), story 738), as it does for an app of the
-  site's previewing drafts (story 756). A form's entry ([`forms.md`](forms.md)) is a real one. The
-  site's own tables, written through a named query, are written.
+  site's previewing drafts (story 756). An entry posted by a form's file ([`forms.md`](forms.md)) is a
+  real one. The site's own tables, written through a named query, are written.
   An operation the action calls that is not `site()`'s is performed, unless it is wrapped with
   `interceptable(does, run)` too. A read that costs, or is counted, is made.
 - **How long it lasts.** An hour after the visit's last request; each request moves it on, at
@@ -497,7 +502,7 @@ export function paymentOf(id: string) {
 - **`put(kind, key, value)`** keeps a record, in place of one of the same kind and key, and
   answers it as kept; **`get(kind, key)`** answers it or `undefined`; **`list(kind)`** answers
   `{ key, value }` for each, oldest first. A value is kept as JSON, so a `Date` comes back as
-  text. A kind is any words of yours but `member`, `page` and `order`, which are Crombolo's.
+  text. A kind is any words of yours but `entry`, `member`, `page` and `order`, which are Crombolo's.
 - **An upload.** A `File` anywhere in a value is kept with the store, and is in its place
   `{ name, type, size, url }`: `url` shows it to this visit alone, for a page to draw, and nothing
   is added to the media library. A type that could run something is served in a sandbox.
@@ -733,7 +738,8 @@ tried in a workspace or a preview:
 - **A `fetch`, or any library that makes one:** an email, a payment, another site's API. Wrapping the
   whole action does not cover it; wrap the call.
 - **The cart,** which is the browser's own. Its checkout alone is a temporary order.
-- **A form's entry,** posted from [`<Form>`](forms.md) on a workspace's site or in a preview.
+- **An entry of a form's file,** posted from [`<Form>`](forms.md) on a workspace's site or in a
+  preview. One an action stores is always intercepted.
 - **A read,** counted or charged for by whoever answers it.
 - **A route a bundle declares, and a staff screen's,** which are at the live site wherever they are
   called from.
