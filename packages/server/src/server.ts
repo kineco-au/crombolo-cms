@@ -122,6 +122,7 @@ import {
   JobRepository,
   keepScratchRecord,
   latestContentVersionId,
+  listFormElements,
   listLibraryForms,
   MAIN_WORKSPACE_KEY,
   MediaAccessRepository,
@@ -350,7 +351,7 @@ import { siteHandlersIn } from './form-site-code.ts'
 import { FORM_FLASH_COOKIE, readFlash, submitForm, wantsJson, writeFlash } from './form-submit.ts'
 import { describeFormTypes, formTypesFor } from './form-types.ts'
 import { formDetail, formSummary, formsByKey } from './forms.ts'
-import { refuseFormsBefore } from './forms-before.ts'
+import { pageHasChanged, refuseFormsBefore } from './forms-before.ts'
 import { mayGrant } from './grant-policy.ts'
 import { HOST_TOKEN_SECONDS, issueHostToken, reusedHostTokens } from './host-token.ts'
 import { canEncodeAvif, ImageProcessor, parseImagingQuery } from './imaging.ts'
@@ -7008,7 +7009,11 @@ export async function createServer(
             ? (await formsToPick(db, config, currentWorkspace(), formTypes)).made
             : core.currentForms().forms
           const { word } = await cache.fieldTools()
-          return Response.json({ items: made.map((form) => listedPick(form, word)) })
+          return Response.json({
+            items: made.map((form) => listedPick(form, word)),
+            // An element of the Library a page names already (story 751).
+            elements: await listFormElements(db),
+          })
         }
         // Which content types are made from a form, for the note in their editor.
         if (action === 'library-types' && request.method === 'GET')
@@ -8426,6 +8431,8 @@ export async function createServer(
    */
   async function submitFormRoute(request: Request, pathname: string): Promise<Response> {
     const key = decodeURIComponent(pathname.slice(`${FORM_SUBMIT_PATH}/`.length))
+    // Story 751: a page drawn before its form was converted, or the form is gone.
+    if (!forms.byKey(key)) return pageHasChanged(request)
     // Where to send a browser back to. The form was rendered on a page, and the
     // referer is the only thing that names it without the view passing it down.
     const back = (() => {

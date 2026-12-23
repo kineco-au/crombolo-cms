@@ -688,6 +688,81 @@ module would import something outside `components/` (a view is rendered from a s
 tree, and nothing above it, `rendering.md`), or when the config's `actions` is not a plain
 `actions: { … }` to take out. A site with none of the three is left untouched.
 
+### Forms as they were before
+
+Until 0.109.0 a form was a file of its own, `components/forms/**/<alias>.form.ts`, drawn by a component
+beside it where it had one, and running the code of `handlers/`. A form is a component over a type and an
+action now ([`forms.md`](forms.md#a-form-as-a-component-story-741)). From story `751` a site that still has
+a `.form.ts` or a file in `handlers/` does not start: `createServer` throws `FormsBeforeError`
+(`forms-before.ts` in `@crombolo/server`), naming each file, and `crombolo start`'s page says to run
+`crombolo upgrade check --fix`.
+
+```sh
+crombolo upgrade check          # each form, the files it becomes, or why it is left; changes nothing
+crombolo upgrade check --fix    # backs up, then writes them
+```
+
+Walked through:
+
+1. **Before installing 0.109.0,** let the forms' handlers finish, and merge or discard any workspace that
+   changed a form, its component or a handler. The check names each that is left, and `--fix` converts no form
+   until none is: a handler still waiting is dropped with `crombolo jobs drop <id>`. An entry waiting
+   for approval is kept, and is approved as before.
+2. **Install it, and run the check where the code is kept.** A site whose code arrives by a deploy is converted
+   in its repository, on a copy that has its content: the address of a page a form goes on to, and whether
+   there are Library forms, are read from the database.
+3. **Read what it says,** then run it with `--fix`. Each form becomes:
+
+   | File | What it is |
+   | --- | --- |
+   | `components/content-types/<alias>.type.ts` | its type: what it asks, its limits, its conditions, a page's or a group's on each of its fields |
+   | `components/forms/<alias>.tsx` | the form, of its key and alias, its markup written out, or its own component's |
+   | `components/actions/forms/<alias>.ts` | its action, where it had handlers, a validator, a page to go to, or kept no entries; `onApproved` where it did something on approval |
+
+   What forms share is written once: `components/shared/form-field.tsx`, which draws a field around an input of
+   the form's own; the modules of `handlers/`, their code unchanged, in `components/lib/handlers/`, or in
+   `jobs/handlers/` where one reaches code outside `components/`; `jobs/forms.ts`, which runs them, added to
+   the config's `jobs`; a data type for numbers with decimals; and the type the Library forms become. A page's
+   `<Form>` loses `submission`, and one that drew a definition draws the form, `<ContactUs />`. The version in
+   `schema/schema.ts` goes up a minor step, as a site in production takes one version of its definitions.
+4. **Write what it left.** The check says of each what stands in its way and what to write. Run it again
+   until none is left: nothing is converted twice.
+5. **Change the class names it lists.** A field's class is by its input, `crombolo-form__field--text` where it was
+   `--shortAnswer`, and a page of a form in steps is a `crombolo-form__step`. They stop nothing, and are listed
+   until the site's stylesheets and components no longer name them.
+6. **Deploy, run `crombolo upgrade`, and clear a CDN.** A page open since before, or kept by a CDN, is answered
+   410: "This page has changed since you opened it. Load it again to send your form.", with a link to it.
+
+**A form is converted whole or left,** with every file of it as it was, and the code it runs where it was, a copy
+going with the forms that share it. The rest are converted. One is left where
+
+- its own component uses `pages`, `form`, or `<FormPage>` and `<FormGroup>` other than as it was first
+  written, takes a prop of a page's, or reads what a field's type does not say;
+- a page gives its `<Form>` a `layout`, `layoutProps` or `components`, or reads its definition;
+- a handler has a secret header, whose value is sealed in the database. The header is named, never its value:
+  an action reads one from the environment;
+- it has an extension's field or handler;
+- what it did cannot be said exactly: two conditions no one condition holds, a sender written with a name,
+  `PUT`, a choice from a source written into an e-mail by its name, an upload of a form that keeps no entries,
+  a page to go to that is not published, a validator that reaches code outside `components/`.
+
+**Library forms** become elements of one type in the site's code, `formBlock`, whose picker names the form and whose
+component hands it their words. The code is written by `--fix` where the database has a Library form; the elements
+themselves are changed as the site next starts, or by `crombolo upgrade`, each with the words it had in every
+version. A page's form picker that named one still does, and draws it. An editor's words reach every form
+that is converted, so a page to go to, a button and who is e-mailed work for any form an editor then picks.
+A site whose code has no such type, but whose database has Library forms, is refused by `crombolo upgrade`,
+naming them: convert the code on a copy that has them.
+
+**Entries stay where they are,** as a form keeps its key.
+
+A bundle, a site's export, an extension or a change made on a release before that holds a `.form.ts` or a
+handler is refused by name (`formsBeforeIn`): upgrade the site it came from first. A change that takes one away
+is taken.
+
+Where it is: `packages/cli/src/support/upgrade-forms/`, `plan.ts` first; `adoptLibraryForms` in
+`@crombolo/data`.
+
 ## Templates
 
 A template is a `.tsx` file in the site's `components/`, executed by Bun with

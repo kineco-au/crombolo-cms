@@ -30,6 +30,7 @@ import {
   withFieldChoices,
   withFieldWords,
 } from '@crombolo/core'
+import { Blocks } from './blocks.ts'
 import {
   actionFormFields,
   actionIdFor,
@@ -47,6 +48,7 @@ import { NO_EXTENSION_FIELDS } from './extension-fields.ts'
 import { formActionProblem } from './form-action.ts'
 import { RawHtml } from './html.ts'
 import { type Child, element, Fragment, type Html, isPromise, jsx } from './jsx-runtime.ts'
+import type { PublishedElement } from './values.ts'
 
 /** What the call says, of which only these are used as a page renders. */
 export interface FormDefined {
@@ -123,8 +125,29 @@ export function defineForm(definition: FormDefined, markup?: FormMarkup): FormCo
   return Object.assign(component, { [DEFINED]: defined }) as FormComponent
 }
 
+/** The Library element each pick is of, where a page names one that shows a form (story 751). */
+const around = new WeakMap<PickedForm, PublishedElement>()
+
+/** A form as an element of the Library shows it. */
+export function shownBy(element: PublishedElement, form: PickedForm): PickedForm {
+  const picked = { ...form }
+  around.set(picked, element)
+  return picked
+}
+
 /** Draws a form an editor picked, as the views of the page have it. */
 export function drawPicked(picked: PickedForm, values: FormValuesGiven | undefined): Html {
+  const element = around.get(picked)
+  if (element)
+    return Blocks({
+      items: {
+        contentKey: element.key,
+        alias: null,
+        content: element,
+        settingsKey: null,
+        settings: null,
+      },
+    })
   const scope = formsInScope()
   const said = scope?.said.forms.find((form) => form.alias === picked.alias)
   const defined = said && definedOf(scope?.component(said.file))

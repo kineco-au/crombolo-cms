@@ -172,11 +172,16 @@ export function withoutSubmission(source: string): string {
     const now = text.replace(/\s+submission=\{[^{}]*\}/, '')
     out = out.slice(0, tag.start) + now + out.slice(tag.end)
   }
-  if (out === source) return source
-  const code = out.replace(/\/\*[\s\S]*?\*\/|(?<![:\w])\/\/[^\n]*/g, '')
-  const uses = code.match(/\bsubmission\b/g)?.length ?? 0
-  if (uses !== 1) return out
-  return out.replace(/(\{[^{}]*?)(?:,\s*submission\b(?=\s*,?\s*\})|\bsubmission,\s*)/, '$1')
+  return out === source ? source : withoutUnread(out)
+}
+
+/** A page's code without a `submission` it takes and never reads. */
+export function withoutUnread(source: string): string {
+  const code = source.replace(/\/\*[\s\S]*?\*\/|(?<![:\w])\/\/[^\n]*/g, '')
+  if (code.match(/\bsubmission\b/g)?.length !== 1) return source
+  return source
+    .replace(/(\{[^{}]*?)(?:,\s*submission\b(?=\s*,?\s*\})|\bsubmission,\s*)/, '$1')
+    .replace(/\(\{\s*submission\s*\}(?=\s*[):])/, '({}')
 }
 
 // ------------------------------------------------------------------ class names

@@ -7,13 +7,18 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { cpSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { UserGroupRepository } from '@crombolo/data'
+import { FormEntryRepository, UserGroupRepository } from '@crombolo/data'
 import { compileSeed, installBundleContent, seedKey } from '@crombolo/server'
 import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 
 const SITE = join(import.meta.dir, '..', 'sites', 'plain-signal')
 const API = '/umbraco/delivery/api/v2'
+
+interface ApiForm {
+  fields: { alias: string }[]
+  submit: { action: string; fields: Record<string, string>; honeypot: string }
+}
 
 let h: Harness
 let root: string
@@ -111,11 +116,8 @@ describe('Plain Signal', () => {
       modules: Record<string, string>
     }
     expect(Object.keys(manifest.modules)).toContain('shared/contact-form.tsx')
-    const form = await h.json<{
-      alias: string
-      pages: { groups: { fields: { alias: string }[] }[] }[]
-    }>(`${API}/forms/writeToTheDesk`)
-    expect(form.pages[0]?.groups[0]?.fields.map((f) => f.alias)).toEqual([
+    const form = await h.json<ApiForm>(`${API}/forms/writeToTheDesk`)
+    expect(form.fields.map((f) => f.alias)).toEqual([
       'readerName',
       'readerEmail',
       'reason',
@@ -123,6 +125,71 @@ describe('Plain Signal', () => {
       'message',
       'consent',
     ])
+  })
+
+  test('the contact form is sent from the page and from the island, a correction naming its story (751)', async () => {
+    const answers = {
+      readerName: 'Ada',
+      readerEmail: 'ada@example.test',
+      reason: 'A correction',
+      message: 'The date is wrong.',
+      consent: 'true',
+    }
+    const entries = new FormEntryRepository(h.server.db)
+    const kept = async () => (await entries.list({ includeSpam: true })).items
+    // As the island posts it: to where the Delivery API says, with the fields it gives.
+    const { submit } = await h.json<ApiForm>(`${API}/forms/writeToTheDesk`)
+    const island = (more: Record<string, string>) => {
+      const body = new FormData()
+      for (const [name, value] of Object.entries({
+        ...submit.fields,
+        [submit.honeypot]: '',
+        ...answers,
+        ...more,
+      }))
+        body.append(name, value)
+      return h.server.fetch(
+        new Request(new URL(submit.action, ORIGIN), {
+          method: 'POST',
+          body,
+          headers: { accept: 'application/json', origin: ORIGIN },
+        }),
+      )
+    }
+    const refused = await island({})
+    expect(refused.status).toBe(422)
+    expect(await refused.json()).toMatchObject({
+      errors: [{ field: 'storyLink', message: 'Tell us which story needs correcting' }],
+    })
+    expect(await (await island({ storyLink: 'Antibiotics' })).json()).toMatchObject({ ok: true })
+    expect((await kept()).map(({ formAlias }) => formAlias)).toEqual(['writeToTheDesk'])
+
+    // Without scripts, the page's own form: its words as they were.
+    const { html } = await page('/contact')
+    const form = html.split('<form ').find((part) => part.includes('data-form="writeToTheDesk"'))
+    expect(form).toContain('>Send to the desk</button>')
+    expect(form).toMatch(/<option[^>]*selected[^>]*>A question about a story/)
+    const body = new FormData()
+    for (const [tag] of (form as string).matchAll(/<input[^>]*type="hidden"[^>]*>/g))
+      body.append(/name="([^"]+)"/.exec(tag)?.[1] ?? '', /value="([^"]*)"/.exec(tag)?.[1] ?? '')
+    for (const [name, value] of Object.entries(answers)) body.append(name, value)
+    body.append('storyLink', 'Mammograms')
+    const sent = await h.server.fetch(
+      new Request(new URL(/action="([^"]+)"/.exec(form as string)?.[1] as string, ORIGIN), {
+        method: 'POST',
+        body,
+        redirect: 'manual',
+        headers: { 'sec-fetch-site': 'same-origin' },
+      }),
+    )
+    expect(sent.status).toBe(303)
+    const cookie = sent.headers
+      .getSetCookie()
+      .map((one) => one.split(';')[0])
+      .join('; ')
+    const thanked = await h.server.fetch(new Request(`${ORIGIN}/contact`, { headers: { cookie } }))
+    expect(await thanked.text()).toContain('we reply within three working days.')
+    expect(await kept()).toHaveLength(2)
   })
 
   test('the newsroom’s groups come from its files', async () => {

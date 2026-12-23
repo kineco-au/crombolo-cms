@@ -10,6 +10,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import {
+  formsBeforeIn,
   isMemberTypeBefore,
   MEMBER_TYPES_NOW,
   OLD_LAYOUT_BUNDLE_MESSAGE,
@@ -665,6 +666,8 @@ export function loadBundle(dir: string): LoadedBundle {
       file: MANIFEST_FILE,
       message: `${OLD_LAYOUT_BUNDLE_MESSAGE}: ${oldLayout.join(', ')}`,
     })
+  const formsBefore = formsBeforeIn(Object.values(manifest.carries ?? {}).flat())
+  if (formsBefore) problems.push({ file: MANIFEST_FILE, message: formsBefore })
   // An extension's types, forms and workflows are files under components/ (stories 509, 527);
   // its views are its package's.
   if (

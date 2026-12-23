@@ -68,6 +68,7 @@ import {
   specifierTo,
   targetsOf,
   withoutSubmission,
+  withoutUnread,
 } from './code.ts'
 import { componentMarkup, isScaffold } from './component.ts'
 import {
@@ -489,7 +490,6 @@ class Planner {
       type: { alias, file: this.#path(typeFile).slice(COMPONENTS.length) },
       ...(goTo ? { goTo } : {}),
       handed: this.#library,
-      handedGoTo: library.some(({ goesTo }) => goesTo),
       handedOnApproval: library.some(({ recipients }) => recipients.length > 0),
       siteFunction: (run) => this.#siteFunction(run),
     })
@@ -591,7 +591,7 @@ class Planner {
     // On a site whose code is converted, a workspace's own form is one of now.
     const workspaces = this.#held.workspaces.flatMap(({ workspace, files }) => {
       const were = files.filter(
-        (file) => before || file.endsWith(FORM_EXTENSION) || file.startsWith('handlers/'),
+        (file) => before || file.endsWith(FORM_EXTENSION) || file.startsWith('site/handlers/'),
       )
       return were.length > 0 ? [{ workspace, files: were }] : []
     })
@@ -821,7 +821,7 @@ class Planner {
       for (const { names, target } of importsIn(file, source)) {
         const one = target ? byFile.get(target) : undefined
         const name = names[0]
-        if (one && name) text = drawnDirectly(file, text, name.as, one)
+        if (one && name) text = withoutUnread(drawnDirectly(file, text, name.as, one))
       }
       if (plan.left.length === 0) text = withoutSubmission(text)
       if (text !== source) writes.set(file, text)

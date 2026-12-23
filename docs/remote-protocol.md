@@ -106,7 +106,8 @@ down notices (story 365).
   - `users` means back-office users can be changed and removed, their sign-ins
     listed and ended, and where a group starts set (see below).
   - `background-jobs` means the site's background jobs can be listed, and a
-    failed one run again (see below).
+    failed one run again (see below); `background-job-drops` that one waiting can be taken out of
+    the queue (story 751).
   - `extension-activity` means what an extension did can be read and exported
     (see below).
   - `media-library` and `media-access` mean media can be listed, found, shown
@@ -1266,6 +1267,7 @@ push's.
 | `GET <api>/environments/{id}/background-jobs[?state&owner&skip&take]` | `{ total, waitingSince, items }`, the newest first |
 | `GET <api>/environments/{id}/background-jobs/{job}` | one job, by its id or at least its first eight characters |
 | `POST <api>/environments/{id}/background-jobs/{job}/retry` | runs a failed job again from its first attempt; `{ ok, job, message }` |
+| `POST <api>/environments/{id}/background-jobs/{job}/drop` | takes one that waits out of the queue, a form's handler of before too; `{ id, owner, name }`, where a site offers `background-job-drops` |
 
 ```json
 { "id": "…", "owner": "site", "name": "imports.runBatch", "state": "failed",
@@ -1283,6 +1285,8 @@ push's.
   than eight characters, 400 `bad-request`.
 - **A retry** is for a failed job only: any other answers 409 `conflict`, with its
   state in `detail`. A node running jobs takes it up within five seconds.
+- **A drop** (story 751) is for a job that waits: one running, or that has run, answers 409 `conflict`. It is
+  audited (`Drop`, entity type `Job`), naming the job and nothing it carried.
 - **Who:** a person with the Settings section, never CI (403
   `ci-cannot-manage-jobs`); without the section, 403 `forbidden`.
 - **The level:** a retry needs `content` (403 `access-level`).

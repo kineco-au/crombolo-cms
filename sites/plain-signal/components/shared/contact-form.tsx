@@ -5,16 +5,13 @@ import { type FormEvent, useEffect, useState } from 'react'
 /** A field as the Delivery API's form answers it (docs/delivery-api.md, "Forms"). */
 interface ApiField {
   alias: string
-  type: string
-  caption?: string
-  helpText?: string
-  mandatory?: boolean
+  input: string
+  caption: string
+  help?: string
+  mandatory: boolean
   mandatoryMessage?: string
-  placeholder?: string
-  defaultValue?: string
-  rows?: number
   autocomplete?: string
-  options?: { value: string; label: string }[]
+  choices?: { value: string; label: string }[]
   condition?: {
     action: 'show' | 'hide'
     match: 'all' | 'any'
@@ -24,11 +21,16 @@ interface ApiField {
 
 interface ApiForm {
   name: string
-  submitLabel?: string
-  messageOnSubmit?: string
-  pages: { groups: { fields: ApiField[] }[] }[]
-  submit: { action: string; fields: Record<string, string>; honeypot?: string }
+  fields: ApiField[]
+  submit: { action: string; fields: Record<string, string>; honeypot: string }
 }
+
+/** The words around the fields, which are the island's own. */
+const SEND = 'Send to the desk'
+const THANKS =
+  'Thank you. A sub-editor reads every message, and we reply within three working days.'
+/** What a field starts with. */
+const FIRST: Record<string, string> = { reason: 'A question about a story' }
 
 type Errors = Record<string, string>
 
@@ -41,13 +43,13 @@ const input =
 function holds(rule: { operator: string; value?: string }, answer: string): boolean {
   const expected = rule.value ?? ''
   switch (rule.operator) {
-    case 'is':
+    case 'equals':
       return answer === expected
-    case 'isNot':
+    case 'notEquals':
       return answer !== expected
     case 'contains':
       return answer.includes(expected)
-    case 'doesNotContain':
+    case 'notContains':
       return !answer.includes(expected)
     case 'isEmpty':
       return answer === ''
@@ -86,8 +88,7 @@ export default function ContactForm({ alias }: { alias: string }) {
       .then((loaded: ApiForm) => {
         setForm(loaded)
         const start: Record<string, string> = {}
-        for (const field of loaded.pages.flatMap((p) => p.groups.flatMap((g) => g.fields)))
-          if (field.defaultValue) start[field.alias] = field.defaultValue
+        for (const { alias } of loaded.fields) if (FIRST[alias]) start[alias] = FIRST[alias]
         setAnswers(start)
       })
       .catch(() => setFailed(true))
@@ -102,7 +103,7 @@ export default function ContactForm({ alias }: { alias: string }) {
       </p>
     )
 
-  const fields = form.pages.flatMap((p) => p.groups.flatMap((g) => g.fields))
+  const { fields } = form
   const set = (alias: string, value: string) => setAnswers((now) => ({ ...now, [alias]: value }))
 
   async function send(event: FormEvent<HTMLFormElement>) {
@@ -117,7 +118,7 @@ export default function ContactForm({ alias }: { alias: string }) {
     setSending(true)
     const body = new FormData()
     for (const [name, value] of Object.entries(form.submit.fields)) body.append(name, value)
-    if (form.submit.honeypot) body.append(form.submit.honeypot, '')
+    body.append(form.submit.honeypot, '')
     for (const field of fields)
       if (shown(field, answers) && answers[field.alias] !== undefined)
         body.append(field.alias, answers[field.alias] as string)
@@ -132,7 +133,7 @@ export default function ContactForm({ alias }: { alias: string }) {
         message?: string
         errors?: { field: string; message: string }[]
       }
-      if (answer.ok) setDone(answer.message ?? form.messageOnSubmit ?? 'Sent. Thank you.')
+      if (answer.ok) setDone(answer.message ?? THANKS)
       else
         setErrors(
           Object.fromEntries((answer.errors ?? []).map((error) => [error.field, error.message])),
@@ -163,7 +164,7 @@ export default function ContactForm({ alias }: { alias: string }) {
         disabled={sending}
         className="cursor-pointer justify-self-start rounded bg-ink px-6 py-2.5 font-semibold text-paper hover:bg-accent disabled:cursor-default disabled:opacity-60"
       >
-        {sending ? 'Sending…' : (form.submitLabel ?? 'Send')}
+        {sending ? 'Sending…' : SEND}
       </button>
     </form>
   )
@@ -181,7 +182,7 @@ function Field({
   onChange(value: string): void
 }) {
   const id = `contact-${field.alias}`
-  const described = error ? `${id}-error` : field.helpText ? `${id}-help` : undefined
+  const described = error ? `${id}-error` : field.help ? `${id}-help` : undefined
   const common = {
     id,
     name: field.alias,
@@ -189,7 +190,7 @@ function Field({
     'aria-describedby': described,
   }
   let control: React.ReactNode
-  if (field.type === 'dataConsent')
+  if (field.input === 'checkbox')
     return (
       <div className="grid gap-1.5">
         <label className="flex items-baseline gap-2.5">
@@ -209,17 +210,17 @@ function Field({
         ) : null}
       </div>
     )
-  if (field.type === 'longAnswer')
+  if (field.input === 'textarea')
     control = (
       <textarea
         {...common}
         className={input}
-        rows={field.rows ?? 5}
+        rows={6}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
     )
-  else if (field.type === 'dropdown')
+  else if (field.input === 'dropdown')
     control = (
       <select
         {...common}
@@ -227,7 +228,7 @@ function Field({
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >
-        {(field.options ?? []).map((option) => (
+        {(field.choices ?? []).map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
           </option>
@@ -239,9 +240,8 @@ function Field({
       <input
         {...common}
         className={input}
-        type={field.type === 'email' ? 'email' : 'text'}
+        type={field.input === 'email' ? 'email' : 'text'}
         autoComplete={field.autocomplete}
-        placeholder={field.placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -253,9 +253,9 @@ function Field({
         {field.mandatory ? <span aria-hidden="true"> *</span> : null}
       </label>
       {control}
-      {field.helpText && !error ? (
+      {field.help && !error ? (
         <p className={note} id={`${id}-help`}>
-          {field.helpText}
+          {field.help}
         </p>
       ) : null}
       {error ? (

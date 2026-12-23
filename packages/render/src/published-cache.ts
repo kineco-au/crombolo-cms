@@ -36,6 +36,7 @@ import {
   withResolvedChoices,
 } from '@crombolo/core'
 import { currentPagePath, formsInScope, warnOnce } from './context.ts'
+import { shownBy } from './form-component.ts'
 import type { PublishedMedia } from './media.ts'
 import type { MediaCache } from './media-cache.ts'
 import { buildMenu, type Menu, type MenuItem, menuMediaKeys } from './menus.ts'
@@ -1396,7 +1397,10 @@ export class PublishedCache {
       const form = element ? libraryForm(element, forms?.() ?? []) : lookup?.(key)
       if (form) return localisedForm(form, snapshot, view, culture)
       const said = formsInScope()?.said ?? siteForms?.() ?? NO_SITE_FORMS
-      const picked = element ? undefined : pickedForm(said, key)
+      // A Library element that shows a form (story 751) is drawn whole, its words around the form.
+      const held = element && formHeldBy(element)
+      const found = element ? (held ? pickedForm(said, held) : undefined) : pickedForm(said, key)
+      const picked = found && element ? shownBy(element, found) : found
       const page = currentPagePath()
       if (!picked && page)
         warnOnce(
@@ -1671,6 +1675,15 @@ function pickedForm({ forms }: SiteForms, named: string): PickedForm | undefined
   if (!found) return undefined
   const { alias, name, key } = found
   return { alias, name, ...(key ? { key } : {}) }
+}
+
+/** The form an element's own form picker holds, by its key or its alias. */
+function formHeldBy(element: PublishedElement): string | undefined {
+  const picker = element.properties.find(
+    ({ editorAlias, value }) =>
+      editorAlias === 'Crombolo.FormPicker' && typeof value === 'string' && value.trim(),
+  )
+  return picker && String(picker.value).trim()
 }
 
 /** A Library form's form with its words laid over, or undefined when its form is gone. */

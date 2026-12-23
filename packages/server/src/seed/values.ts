@@ -27,6 +27,7 @@ import {
   isOfType,
   looksLikeKey,
   resolveNodeRef,
+  typeShowsForm,
   type WorkspaceScope,
 } from '@crombolo/data'
 import { type FormsToPick, pickOf } from '../form-picks.ts'
@@ -144,10 +145,14 @@ export function siteValueRefs(
         .selectFrom('node as n')
         .innerJoin('content as c', 'c.node_id', 'n.id')
         .innerJoin('content_type as ct', 'ct.node_id', 'c.content_type_id')
-        .select('ct.form_key')
+        .innerJoin('node as t', 't.id', 'ct.node_id')
+        .select(['ct.form_key', 't.unique_id'])
         .where('n.unique_id', '=', key)
         .execute()
-      return rows[0]?.form_key ? key : alias()
+      const [type] = rows
+      return type && (type.form_key || (await typeShowsForm(db, String(type.unique_id))))
+        ? key
+        : alias()
     },
     linkedMedia: (ref) => keyOf(ref, 'media'),
     async media(ref) {

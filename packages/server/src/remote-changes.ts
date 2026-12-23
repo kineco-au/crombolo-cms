@@ -11,7 +11,7 @@ import { createWriteStream, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
-import { normaliseUuid, RemotePermissions, type RemoteVerb } from '@crombolo/core'
+import { formsBeforeIn, normaliseUuid, RemotePermissions, type RemoteVerb } from '@crombolo/core'
 import { ChangeRepository, type Db, isWorkspaceMember, WorkspaceRepository } from '@crombolo/data'
 import {
   type ChangeBundle,
@@ -125,6 +125,11 @@ export async function unpackChange(file: string) {
   try {
     await extractTarball(file, dir)
     const read = readChangeBundle(dir)
+    // Story 751: one that takes a form of before away is a site's that has converted its own.
+    const formsBefore = formsBeforeIn(
+      read.change.files.filter(({ after }) => after !== null).map(({ path }) => path),
+    )
+    if (formsBefore) throw new ChangeBundleError(`It cannot be taken: ${formsBefore}.`)
     // Story 481: every file is one a change may carry, or the whole change is refused.
     for (const { path } of read.change.files) {
       const problem = changeFileProblem(path)

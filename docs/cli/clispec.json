@@ -12194,6 +12194,46 @@
       "errors": ["usage", "internal", "not_found", "refused"]
     },
     {
+      "name": "jobs drop",
+      "description": "take a waiting background job out of the queue, so that it never runs",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "owner",
+          "type": "string",
+          "description": "`site`, a bundle’s id, or `form` for a form’s handler"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        }
+      ],
+      "args": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "its id, or at least the first 8 characters of it"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
       "name": "jobs list",
       "description": "the site's and its bundles' background jobs, newest first: what each is, its state and how far it got",
       "effects": "read_only",
@@ -24673,6 +24713,139 @@
           "name": "actions",
           "type": "object",
           "nullable": true
+        },
+        {
+          "name": "forms",
+          "type": "object",
+          "nullable": true,
+          "description": "the forms in `.form.ts` files: those converted, those left, what stops it, and the class names the site's files still use (story 751)",
+          "fields": [
+            {
+              "name": "converts",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "form",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  },
+                  {
+                    "name": "file",
+                    "type": "string"
+                  },
+                  {
+                    "name": "becomes",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  {
+                    "name": "notes",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "name": "left",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "form",
+                    "type": "string"
+                  },
+                  {
+                    "name": "file",
+                    "type": "string"
+                  },
+                  {
+                    "name": "reason",
+                    "type": "string"
+                  },
+                  {
+                    "name": "write",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "stops",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "kind",
+                    "type": "string",
+                    "enum": ["workspace", "run", "library"]
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  },
+                  {
+                    "name": "message",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "classes",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "file",
+                    "type": "string"
+                  },
+                  {
+                    "name": "line",
+                    "type": "integer"
+                  },
+                  {
+                    "name": "was",
+                    "type": "string"
+                  },
+                  {
+                    "name": "becomes",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "library",
+              "type": "object"
+            },
+            {
+              "name": "notes",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "converted",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
         },
         {
           "name": "renamed",

@@ -399,9 +399,13 @@ export class FormMarkupWriter {
     const all = theme
       ? element('div', [`class="crombolo-form--${theme}"`], drawn)
       : ['<>', ...indented(drawn), '</>']
-    return this.parts([`if (sent) return ${thanks}`, 'return (', ...indented(all), ')'])
+    return this.parts([...onceSent(thanks), 'return (', ...indented(all), ')'])
   }
 }
+
+/** What a form draws once it is sent, before its fields. */
+export const onceSent = (thanks: string): string[] =>
+  thanks.length + 21 <= 100 ? [`if (sent) return ${thanks}`] : ['if (sent)', `  return ${thanks}`]
 
 const byName = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' })
 
@@ -423,7 +427,8 @@ export const asked = ({ id, name, message, shown, field }: FormField) => ({
   maxlength: field.maxlength,
   'aria-invalid': message ? true : undefined,
   'aria-describedby':
-    [field.help ? \`\${id}-help\` : '', message ? \`\${id}-error\` : ''].filter(Boolean).join(' ') || undefined,
+    [field.help ? \`\${id}-help\` : '', message ? \`\${id}-error\` : ''].filter(Boolean).join(' ') ||
+    undefined,
 })
 
 /** A field as a form draws it whole, around an input written in its markup, or with a class. */

@@ -19,7 +19,7 @@ import {
   recordExtension,
 } from '@crombolo/backoffice-host'
 import { sampleCommerce } from '@crombolo/commerce-sample'
-import { COMMERCE_CART_TYPE_KEY } from '@crombolo/core'
+import { allowFormsBefore, COMMERCE_CART_TYPE_KEY } from '@crombolo/core'
 import {
   ContentTypeRepository,
   DEFAULT_DATA_TYPES,
@@ -108,11 +108,12 @@ export const booked = onApproved(steppedBooking, () => {})
 `,
 )
 
-// The demo's real contact form, for the page editor's form picker regression.
+// A form as it was before 0.109.0, for the designer until story 752, and the form picker.
+allowFormsBefore(true)
 mkdirSync(join(root, 'components', 'forms'), { recursive: true })
 mkdirSync(join(root, 'schema'), { recursive: true })
 cpSync(
-  join(repo, 'sites/harbourstone/components/forms/contactEnquiry.form.ts'),
+  join(repo, 'tests/fixtures/forms-before/contactEnquiry.form.ts'),
   join(root, 'components/forms/contactEnquiry.form.ts'),
 )
 writeFileSync(

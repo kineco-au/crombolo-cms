@@ -26,6 +26,7 @@ import {
   looksLikeKey,
   NodeRepository,
   resolveNodeRef,
+  typeShowsForm,
 } from '@crombolo/data'
 import { askedFields, formTypesOf, loadSchemaDirectory, siteFormsIn } from '@crombolo/schema'
 import {
@@ -264,7 +265,9 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
         typeof seeded.data.type === 'string'
           ? await typeOf(documentTypes, seeded.data.type)
           : undefined
-      return type?.formKey ? keyOf.get(seeded) : undefined
+      return type && (type.formKey || (await typeShowsForm(db, type.key)))
+        ? keyOf.get(seeded)
+        : undefined
     }
     const form = pickOf(forms, trimPath(ref))
     if (form) return form
@@ -274,10 +277,14 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
       .selectFrom('node as n')
       .innerJoin('content as c', 'c.node_id', 'n.id')
       .innerJoin('content_type as ct', 'ct.node_id', 'c.content_type_id')
-      .select('ct.form_key')
+      .innerJoin('node as t', 't.id', 'ct.node_id')
+      .select(['ct.form_key', 't.unique_id'])
       .where('n.unique_id', '=', key)
       .execute()
-    return rows[0]?.form_key ? key : undefined
+    const [type] = rows
+    return type && (type.form_key || (await typeShowsForm(db, String(type.unique_id))))
+      ? key
+      : undefined
   }
 
   // ---------------------------------------------------------------- values

@@ -24,6 +24,19 @@ point at `docs/stories/`.
   `functions` (`docs/forms.md`, "What a bundle adds"). `crombolo extension disable` now asks where forms use the
   extension: pass `--yes` in a script.
 
+- **A site's forms are converted at the upgrade (751).** `crombolo upgrade check` lists each form in a `.form.ts` file
+  with the files it becomes, or why it is left and what to write in its place, and changes nothing; `--fix`
+  writes them after its backup: a type, a form with the markup it had, and an action for what it did once it was
+  sent or approved. A form is converted whole, or left with every file of it as it was. The site's own handlers
+  become background jobs, `jobs/forms.ts`, their code unchanged, and a Library form an element of a type in the
+  site's code. Entries, those waiting for approval and what a page's picker holds stay as they are. A site with a form
+  or a handler left does not start, and says which. A bundle, a site's export, an extension or a change from before
+  that holds one is refused by name. `docs/packaging-and-upgrades.md`, "Forms as they were before". No migration.
+- **`crombolo jobs drop <id>` (751)** takes a waiting background job, or a form's handler still waiting from before, out
+  of the queue, here or with `--profile`, audited. One that is running is refused.
+- **A page left open across the upgrade is told so (751).** Its form's post is answered 410, "This page has changed
+  since you opened it. Load it again to send your form.", with a link to the page, and nothing is run or kept.
+
 - **An app on another site draws and sends a form (748).** The Delivery API answers a form made by
   `defineForm` by its key or alias: its fields in order, with their words, choices, limits and conditions in the
   request's language. `POST forms/{key}` checks what a visitor answered and runs the form's action, as a page's post
@@ -251,6 +264,32 @@ point at `docs/stories/`.
 - **In development an e-mail is printed in full (753),** its text and any link in it, where only the address and the
   subject were. With `logEmail()` in a production site's config, the log no longer holds the text, which may have
   a reset link in it. No migration.
+
+### Upgrade notes
+
+- **Convert the site's forms (story 751).** Before upgrading, let the forms' handlers finish, and merge or discard
+  every workspace that changed a form: the upgrade is refused while either is in the way, naming it. Then run
+  `crombolo upgrade check`, and `crombolo upgrade check --fix`, where the site's code is kept, on a copy with its
+  content, write what it leaves, and deploy that. `docs/packaging-and-upgrades.md` walks through it.
+- **Clear a CDN at the upgrade.** A page it kept has a form that is no longer taken.
+- **Stylesheets that name a field by its kind have class names to change:** `crombolo-form__field--shortAnswer` is
+  `--text`, `--longAnswer` `--textarea`, `--singleChoice` `--radios`, `--multipleChoice` `--checkboxes`, `--fileUpload`
+  `--upload` and `--dataConsent` `--checkbox`; in a form in steps `crombolo-form__page` is `crombolo-form__step` and
+  `crombolo-form__page-caption` `crombolo-form__step-title`. `crombolo upgrade check` lists where each is.
+- **What a converted form does differently:**
+  - a handler of the site's own is tried five times, first after 30 seconds, and one that said not to try again is
+    tried again too. What it is handed is at most 64 KB;
+  - what runs on approval is `onApproved`: it does not run for an entry marked as spam, nor again for one approved
+    already, as an approve handler did;
+  - a page made from an entry is made at once, as the API user `content.actAs` names, which has to be allowed to; one
+    that cannot be made is not tried again;
+  - an e-mail's template that fails is not tried again;
+  - a number written into an e-mail's subject or text is the number, `4.5` for `4.50`, and an answer that was not asked
+    for is left out, where `{alias}` showed as written;
+  - a validator is given an upload's file name, as nothing is kept until it passes;
+  - a Library form's heading and introduction stay above its thanks;
+  - every form has the hidden field for spam, and an address in code may be any, a private one included.
+- **An app that draws a form from the Delivery API** has changes to make, listed above (story 748).
 
 ## v0.108.0 — 2026-12-23
 

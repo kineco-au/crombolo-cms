@@ -7,7 +7,7 @@ export const contactPage = pageType({
   properties: {
     title: { type: textstring, name: 'Title', mandatory: true },
     standfirst: { type: textarea, name: 'Standfirst' },
-    // A form's UUID from components/forms/; the page hands the definition to the
+    // One of the forms in components/forms/; the page hands its alias to the
     // contact form island.
     contactForm: { type: formPicker, name: 'Form' },
     aside: { type: richtext, name: 'Beside the form' },

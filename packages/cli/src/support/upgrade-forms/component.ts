@@ -6,7 +6,7 @@
 import type { SchemaForm, SchemaFormField } from '@crombolo/core'
 import { formComponentScaffold, type SiteFormMarkup } from '@crombolo/schema'
 import { FormLeft } from './left.ts'
-import type { FormMarkupWriter } from './markup.ts'
+import { type FormMarkupWriter, onceSent } from './markup.ts'
 import { isWords } from './type.ts'
 
 const WRITE = 'the form as `export const Name = defineForm({ … }, ({ fields, submit, sent }) => …)`'
@@ -148,6 +148,16 @@ export function componentMarkup(
       continue
     }
     if (writer.whole(field)) continue
+    // Handed to code of its own, which may draw the input the form no longer draws as it was.
+    const handed = new RegExp(`=\\{${access}(?:\\.input)?\\}`).test(body)
+    if (
+      writer.ownInput(field) &&
+      handed &&
+      (field.defaultValue !== undefined || /\.input\b/.test(bare(after)))
+    )
+      throw left(
+        `its component hands "${field.alias}" to code of its own, and its input has more than its type says`,
+      )
     if (writer.ownInput(field)) {
       const answers = new RegExp(`\\b${access}\\.(?:answer|values|field\\.\\w+)\\b`)
       if (field.defaultValue !== undefined && answers.test(bare(body)))
@@ -162,12 +172,6 @@ export function componentMarkup(
       )
     if (field.type === 'hidden' && !new RegExp(access).test(body))
       throw left(`its component does not place "${field.alias}", a hidden field`)
-    // Handed to code of its own, which may draw the input the form no longer draws as it was.
-    const handed = new RegExp(`=\\{${access}(?:\\.input)?\\}`).test(body)
-    if (handed && (field.defaultValue !== undefined || /\.input\b/.test(bare(after))))
-      throw left(
-        `its component hands "${field.alias}" to code of its own, and its input has more than its type says`,
-      )
   }
 
   // A field reached some other way is drawn as the form draws it now.
@@ -231,8 +235,8 @@ export function componentMarkup(
 
   const asWritten = /`[^`]*\n[^`]*`/.test(body)
   const lines = body.split('\n').map((line) => (asWritten ? line : line.replace(/^ {2}/, '')))
-  const thanks = `if (sent) return ${writer.thanks()}`
-  const parts = writer.parts([asWritten ? `  ${thanks}` : thanks, ...lines])
+  const thanks = onceSent(writer.thanks()).map((line) => (asWritten ? `  ${line}` : line))
+  const parts = writer.parts([...thanks, ...lines])
   return {
     ...parts,
     ...(asWritten ? { asWritten: true } : {}),

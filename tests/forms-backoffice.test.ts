@@ -261,10 +261,7 @@ describe('who may design forms and who may read entries', () => {
 describe('the designer', () => {
   test('the Harbourstone picker summary and field preview describe the same contact form', async () => {
     const { h } = await site(
-      readFileSync(
-        join(import.meta.dir, '../sites/harbourstone/components/forms/contactEnquiry.form.ts'),
-        'utf8',
-      ),
+      readFileSync(join(import.meta.dir, 'fixtures/forms-before/contactEnquiry.form.ts'), 'utf8'),
       {},
       'contactEnquiry.form.ts',
     )

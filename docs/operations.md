@@ -2166,11 +2166,16 @@ crombolo jobs list --state failed            # waiting, running, failed or done
 crombolo jobs list --owner acme-feeds        # one bundle's, or --owner site
 crombolo jobs show 1a2b3c4d                  # what it is, its progress, the whole error
 crombolo jobs retry 1a2b3c4d --profile production
+crombolo jobs drop 1a2b3c4d                  # takes one that waits out of the queue
 ```
 
 - **Naming a job.** `jobs list` prints the first eight characters of each id.
   `show` and `retry` take the whole id or a prefix of at least eight that names
   one job; a prefix naming two is refused, listing both.
+- **Dropping** (story 751) takes a job that waits out of the queue, so that it never runs; one running, or that
+  has run, is refused. A form's handler still waiting from before 0.109.0, which stops the upgrade, is named by
+  `crombolo upgrade check` and dropped the same way, before the upgrade's steps are run. It is audited as the
+  person signed in.
 - **Who.** The Settings section, as the dashboard needs. On a hosted site, a
   person: a CI token is refused. A retry there needs `CROMBOLO_REMOTE_ACCESS` of
   `content` or more.

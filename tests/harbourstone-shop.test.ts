@@ -10,6 +10,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { type SampleCart, sampleCommerce } from '@crombolo/commerce-sample'
 import { catalogueProblems, commerceConnectorConformance } from '@crombolo/core'
+import { FormEntryRepository } from '@crombolo/data'
 import { compileSeed, installBundleContent } from '@crombolo/server'
 import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
 import catalogue from '../sites/harbourstone/catalogue.ts'
@@ -64,6 +65,68 @@ const page = async (path: string, cookie?: string) => {
   )
   return { status: response.status, html: await response.text(), response }
 }
+
+describe('its contact form, converted (751)', () => {
+  test('is drawn in its words, refuses as it did and keeps what is sent under the key it had', async () => {
+    const { html } = await page('/contact')
+    const form = html
+      .split('<form ')
+      .find((part) => part.includes('data-form="contactEnquiry"'))
+      ?.split('</form>')[0] as string
+    expect(form).toContain('>Send message</button>')
+    expect(form).toContain(
+      'placeholder="Preferred dates, party size, or the bottling you are after."',
+    )
+    expect(form).toMatch(/<option[^>]*selected[^>]*>Book a distillery visit/)
+    const send = (answers: Record<string, string>, accept: string) => {
+      const body = new FormData()
+      for (const [tag] of form.matchAll(/<input[^>]*type="hidden"[^>]*>/g))
+        body.append(/name="([^"]+)"/.exec(tag)?.[1] ?? '', /value="([^"]*)"/.exec(tag)?.[1] ?? '')
+      for (const [name, value] of Object.entries(answers)) body.append(name, value)
+      return h.server.fetch(
+        new Request(new URL(/action="([^"]+)"/.exec(form)?.[1] as string, ORIGIN), {
+          method: 'POST',
+          body,
+          redirect: 'manual',
+          headers: { 'sec-fetch-site': 'same-origin', accept },
+        }),
+      )
+    }
+    const refused = await send({ topic: 'Trade and allocation' }, 'application/json')
+    expect(
+      ((await refused.json()) as { errors: { message: string }[] }).errors.map((e) => e.message),
+    ).toEqual([
+      'We need a name to reply to',
+      'We need an email address to reply to',
+      'We need the company name for a trade enquiry',
+      'Tell us what you are after',
+      'We cannot store your message without this',
+    ])
+    const sent = await send(
+      {
+        visitorName: 'Ada',
+        visitorEmail: 'ada@example.test',
+        topic: 'Press',
+        phone: '0800',
+        message: 'Hello',
+        consent: 'true',
+      },
+      'text/html',
+    )
+    expect(sent.status).toBe(303)
+    const cookie = sent.headers
+      .getSetCookie()
+      .map((one) => one.split(';')[0])
+      .join('; ')
+    expect((await page('/contact', cookie)).html).toContain(
+      'Received. We answer from the stillhouse office within two working days.',
+    )
+    const { items } = await new FormEntryRepository(h.server.db).list({ includeSpam: true })
+    expect(items).toHaveLength(1)
+    expect(items[0]?.formKey).toBe('7b1f4c20-9a63-4e18-8d25-3c6f5a1e9b04')
+    expect(items[0]?.values.find(({ fieldAlias }) => fieldAlias === 'phone')?.sensitive).toBe(true)
+  })
+})
 
 describe('Harbourstone sells its bottlings', () => {
   test('a bottling page has its price and Add to cart', async () => {

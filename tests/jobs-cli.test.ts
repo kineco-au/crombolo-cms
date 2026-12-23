@@ -1,5 +1,5 @@
 /**
- * Story 359 from the command line: `jobs list`, `jobs show` and `jobs retry`, in a
+ * Story 359 from the command line: `jobs list`, `jobs show`, `jobs retry` and `jobs drop` (751), in a
  * site folder and on a hosted site with --profile, as Settings → Background jobs
  * lists and retries them. A person without Settings is refused, CI is refused on
  * each route, and a site too old for them is told apart.
@@ -12,6 +12,7 @@ import { RemotePermissions } from '@crombolo/core'
 import {
   type Db,
   DbDate,
+  FormHandlerRepository,
   JobRepository,
   type JobState,
   RemoteTrustRepository,
@@ -104,6 +105,26 @@ async function seedJobs(db: Db) {
   const waiting = await make('acme', 'feeds.tidy', 'queued')
   return { done, failed, running, waiting }
 }
+
+/** A form's handler still waiting, as an upgrade finds one (story 751). */
+const seedHandler = async (db: Db) => {
+  const [id] = await new FormHandlerRepository(db).enqueue([
+    {
+      formKey: 'contact',
+      formAlias: 'contact',
+      handlerName: 'Tell the team',
+      handlerType: 'sendEmail',
+      runOn: 'submit',
+      entryId: null,
+      payload: [{ fieldAlias: 'name', values: ['Ada'] }],
+    },
+  ])
+  return id as string
+}
+const drops = (db: Db) =>
+  db.query<{ entity_name: string; source: string; user_key: string | null; detail: string | null }>(
+    "SELECT entity_name, source, user_key, detail FROM audit_entry WHERE action = 'Drop' AND entity_type = 'Job'",
+  )
 
 const retries = (db: Db) =>
   db.query<{ entity_name: string; source: string; user_key: string | null; user_name: string }>(
@@ -205,6 +226,39 @@ describe('in a site folder', () => {
     expect(run(['jobs', 'retry', jobs.failed]).code).toBe(ERROR_KINDS.conflict.exitCode)
   }, 60_000)
 
+  test('drop: one that waits is taken out of the queue and audited; one running, or done, is refused', async () => {
+    const [waiting, handler] = await withSiteDb(here, async (db) => [
+      (await seedJobs(db)).waiting,
+      await seedHandler(db),
+    ])
+    for (const [id, word] of [
+      [jobs.running, 'imports.run is running: wait until it is done.'],
+      [jobs.done, 'reports.nightly has run already.'],
+    ] as const) {
+      const refused = run(['jobs', 'drop', id])
+      expect(refused.code).toBe(ERROR_KINDS.conflict.exitCode)
+      expect(refused.err).toContain('Only a job that is waiting can be dropped.')
+      expect(refused.err).toContain(word)
+    }
+    expect(run(['jobs', 'drop', '99999999']).code).toBe(ERROR_KINDS.not_found.exitCode)
+    expect(ok('jobs', 'drop', waiting?.slice(0, 13) as string).out).toContain(
+      'feeds.tidy is dropped and will not run.',
+    )
+    expect(json<Job>(run(['jobs', 'drop', handler as string, '-o', 'json']))).toEqual({
+      id: handler,
+      owner: 'form',
+      name: 'contact: Tell the team',
+    } as never)
+    await withSiteDb(here, async (db) => {
+      expect(await new JobRepository(db).get(waiting as string)).toBeUndefined()
+      expect(await new FormHandlerRepository(db).byId(handler as string)).toBeUndefined()
+      expect(await drops(db)).toEqual([
+        expect.objectContaining({ entity_name: 'acme/feeds.tidy', source: 'cli', detail: null }),
+        expect.objectContaining({ entity_name: 'form/contact: Tell the team', detail: null }),
+      ])
+    })
+  }, 60_000)
+
   test('signed in: a person without Settings is refused; a retry names the person', async () => {
     const env = { CROMBOLO_CLI_ACCESS: 'sign-in' }
     const h = await serveSite(here)
@@ -218,6 +272,7 @@ describe('in a site folder', () => {
       ['jobs', 'list'],
       ['jobs', 'show', jobs.failed],
       ['jobs', 'retry', jobs.failed],
+      ['jobs', 'drop', jobs.failed],
     ]) {
       const refused = run(args, env)
       expect(refused.code, args.join(' ')).toBe(ERROR_KINDS.refused.exitCode)
@@ -345,6 +400,17 @@ describe('on a hosted site, with --profile', () => {
     expect(entries).toHaveLength(1)
     expect(entries[0]).toMatchObject({ entity_name: 'acme/feeds.pull', source: 'request' })
     expect(entries[0]?.user_key).toBeTruthy()
+
+    const stays = await run(['jobs', 'drop', jobs.running])
+    expect(stays.code).toBe(ERROR_KINDS.conflict.exitCode)
+    expect(stays.err).toContain('imports.run is running')
+    const handler = await seedHandler(site.h.server.db)
+    expect((await ok('jobs', 'drop', handler)).out).toContain('contact: Tell the team is dropped')
+    expect(await new FormHandlerRepository(site.h.server.db).byId(handler)).toBeUndefined()
+    const dropped = await drops(site.h.server.db)
+    expect(dropped).toHaveLength(1)
+    expect(dropped[0]).toMatchObject({ source: 'request' })
+    expect(dropped[0]?.user_key).toBeTruthy()
   }, 120_000)
 
   test("the list warns, as the dashboard does, when nothing is running the site's jobs", async () => {
@@ -440,6 +506,7 @@ describe('on a hosted site, with --profile', () => {
       ['GET', 'background-jobs'],
       ['GET', `background-jobs/${id}`],
       ['POST', `background-jobs/${id}/retry`],
+      ['POST', `background-jobs/${id}/drop`],
     ] as const) {
       const answer = await site.h.server.fetch(
         new Request(`${env}/${path}`, {

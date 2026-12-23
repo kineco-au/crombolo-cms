@@ -30,9 +30,9 @@ export default class CromboloFormPickerElement extends UmbLitElement {
   connectedCallback() {
     super.connectedCallback()
     Promise.all([listMadeForms(), listForms(), listLibraryForms()]).then(
-      ([made, forms, libraryForms]) => {
+      ([{ made, elements }, forms, libraryForms]) => {
         this._failed = false
-        this._items = { made, forms, libraryForms }
+        this._items = { made, elements, forms, libraryForms }
       },
       () => {
         this._failed = true
@@ -105,6 +105,8 @@ export default class CromboloFormPickerElement extends UmbLitElement {
   #describe() {
     const picked = this._items && pickedForm(this._items, this.value)
     if (!picked) return 'The selected form is no longer available.'
+    if (picked.element && !picked.element.published)
+      return 'Not published yet: the page shows no form until it is.'
     if (picked.made) return fieldCount(picked.made.fields.length)
     const { form, library } = picked
     if (library && !library.published)

@@ -647,6 +647,10 @@ the form's `key`, or its alias where it has none. Read, it is the form's `alias`
 `--set form=contact`, and a content file `form: 'contact'`, by its alias. A form picked and gone draws
 nothing, and the log says so once for each page.
 
+**A page's own picker may hold a Library element** that shows a form, as one a Library form became does (story
+751): the element is drawn, its words around the form, and an app is given the form. The back office names the
+element a page holds, and offers forms alone.
+
 **The values:**
 
 - **The form lists them,** so another name is a compile error in its markup, and `crombolo components check`
@@ -998,6 +1002,11 @@ been sent. `crombolo components intercept` lists both, an e-mail with its text
 ([actions](actions.md#trying-an-action)). A site with no e-mail refuses there as it does live; an action being tried needs none.
 
 ## The file format
+
+**A site with a form in this format no longer starts (story 751),** nor one with a file in `handlers/`: `crombolo
+upgrade check` lists each and `--fix` converts it
+([`packaging-and-upgrades.md`](packaging-and-upgrades.md#forms-as-they-were-before)). What follows, to the
+end of Library forms, is what story `752` removes.
 
 `components/forms/**/<alias>.form.ts` (stories 503, 527), read and never run as a type is, the alias
 the export's name. The fields are checked by `parse-forms.ts` and `validate-forms.ts`
@@ -1767,10 +1776,8 @@ resolves the stored key to the definition — so a view gets the form, not a UUI
 A template typed from its type's file (`PageProps<typeof contactPage>`) gets it typed
 as the form, with no cast.
 
-The demo template is the worked example:
-`sites/harbourstone/components/forms/contactEnquiry.form.ts` is pointed at by the
-Contact page's `enquiryForm` property and rendered by `components/content-types/contactPage.tsx`. It
-is also where the conditional-field rule is exercised: `company` appears only for
+The tests' `tests/fixtures/forms-before/contactEnquiry.form.ts` is a worked example, as Harbourstone had it
+until story 751. It is also where the conditional-field rule is exercised: `company` appears only for
 a trade enquiry, and the server discards its value when the condition does not
 hold.
 

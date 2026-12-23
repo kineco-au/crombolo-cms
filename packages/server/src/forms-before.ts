@@ -3,19 +3,18 @@
  * `components/forms/`, and the code they ran in `handlers/`. A site still so is refused at start,
  * and `crombolo upgrade check --fix` converts it. docs/packaging-and-upgrades.md.
  */
-import { join, sep } from 'node:path'
+import { join } from 'node:path'
+import { CONVERT_FORMS, FORM_PAGE_FIELD, mayHoldFormsBefore } from '@crombolo/core'
 import { type Db, DictionaryRepository } from '@crombolo/data'
-import { PublishedCache } from '@crombolo/render'
+import { escapeHtml, PublishedCache } from '@crombolo/render'
 import { FORM_EXTENSION, FORMS_DIR } from '@crombolo/schema'
 import { filesBelow } from './actions-before.ts'
 import { createPublishedContentSource } from './adapters/documents.ts'
 import type { CromboloConfig } from './config.ts'
+import { wantsJson } from './form-submit.ts'
 
 /** The folder a form's own code was kept in, beside `components/`. */
 export const HANDLERS_DIR = 'handlers'
-
-/** The command that converts a site's forms. */
-export const CONVERT_FORMS = 'crombolo upgrade check --fix'
 
 /** What of the forms of before a site still has: each file, by its path from the site. */
 export interface FormsBefore {
@@ -45,16 +44,6 @@ export const formsBeforeParts = ({ forms, handlers }: FormsBefore): string[] => 
   ...handlers,
 ]
 
-let allowed = false
-
-/** For the tests of the forms of before, until story 752 removes both: nothing is refused. */
-export const allowFormsBefore = (allow: boolean): void => {
-  allowed = allow
-}
-
-/** Whether a site may still have them, as those tests' sites do. */
-export const mayHoldFormsBefore = (): boolean => allowed
-
 /** A site starting with forms as they were before. */
 export class FormsBeforeError extends Error {
   constructor(readonly found: FormsBefore) {
@@ -67,23 +56,50 @@ export class FormsBeforeError extends Error {
 
 /** Refuses a site that still has forms as they were before. */
 export function refuseFormsBefore(config: Dirs): void {
-  if (allowed) return
+  if (mayHoldFormsBefore()) return
   const found = formsBefore(config)
   if (hasFormsBefore(found)) throw new FormsBeforeError(found)
 }
 
+// ------------------------------------------------------------------ a page still open
+
+const CHANGED = 'This page has changed since you opened it. Load it again to send your form.'
+
 /**
- * Why files made on a release before are not taken: the first form's file among `paths`, or
- * undefined for none. `what` is what holds it: "This bundle".
+ * What a post to where the forms of before were sent is answered: nothing is run or kept. A
+ * browser is given a link to the page; a script, the words where it shows a form's errors, but for
+ * one page's check, which goes on to be told so as the whole is sent.
  */
-export function formsBeforeIn(what: string, paths: Iterable<string>): string | undefined {
-  if (allowed) return undefined
-  const found = [...paths].filter(
-    (path) => path.endsWith(FORM_EXTENSION) && /(?:^|\/)forms\//.test(path.split(sep).join('/')),
-  )
-  return found.length === 0
-    ? undefined
-    : `${what} holds ${found.sort().join(', ')}, a form as it was written before 0.109.0. Upgrade the site it came from first, with \`${CONVERT_FORMS}\` there, and make it again.`
+export async function pageHasChanged(request: Request): Promise<Response> {
+  const headers = { 'cache-control': 'no-store' }
+  if (wantsJson(request)) {
+    const step = await request.formData().then(
+      (data) => data.has(FORM_PAGE_FIELD),
+      () => false,
+    )
+    return Response.json(
+      { ok: false, error: CHANGED, ...(step ? {} : { errors: [{ field: '', message: CHANGED }] }) },
+      { status: 410, headers },
+    )
+  }
+  const page = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>This page has changed</title></head>
+<body><main><p>${CHANGED}</p><p><a href="${escapeHtml(pageOf(request))}">Load the page again</a></p></main></body>
+</html>
+`
+  return new Response(page, {
+    status: 410,
+    headers: { ...headers, 'content-type': 'text/html; charset=utf-8' },
+  })
+}
+
+/** The page of this site a post came from, by its address here. */
+function pageOf(request: Request): string {
+  const referer = request.headers.get('referer') ?? ''
+  if (!URL.canParse(referer)) return '/'
+  const { pathname, search } = new URL(referer)
+  return `/${pathname.replace(/^\/+/, '')}${search}`
 }
 
 // ------------------------------------------------------------------ what the database holds
@@ -124,7 +140,7 @@ export async function formChangesInWorkspaces(
     .where((eb) =>
       eb.or([
         eb('f.path', 'like', `components/${FORMS_DIR}/%`),
-        eb('f.path', 'like', `${HANDLERS_DIR}/%`),
+        eb('f.path', 'like', `site/${HANDLERS_DIR}/%`),
       ]),
     )
     .orderBy('w.name')
@@ -139,13 +155,12 @@ export async function formChangesInWorkspaces(
   return [...out].map(([workspace, files]) => ({ workspace, files }))
 }
 
-/** A Library form, and which of an editor's words any version of it has. */
+/** A Library form. */
 export interface HeldLibraryForm {
   key: string
   name: string
   /** The form it is made from, by its key, or its alias. */
   formKey: string
-  goesTo: boolean
   /** The addresses it has had, as they were written. */
   recipients: string[]
 }
@@ -166,14 +181,14 @@ export async function heldLibraryForms(db: Db): Promise<HeldLibraryForm[]> {
     .innerJoin('property_type as p', 'p.id', 'v.property_type_id')
     .innerJoin('content as c', 'c.node_id', 'v.node_id')
     .innerJoin('content_type as ct', 'ct.node_id', 'c.content_type_id')
-    .select(['v.node_id', 'p.alias', 'v.varchar_value', 'v.text_value'])
+    .select(['v.node_id', 'v.varchar_value', 'v.text_value'])
     .where('ct.form_key', 'is not', null)
-    .where('p.alias', 'in', ['redirectTo', 'recipients'])
+    .where('p.alias', '=', 'recipients')
     .execute()
-  const said = (id: number, alias: string) => [
+  const said = (id: number) => [
     ...new Set(
       words
-        .filter((row) => Number(row.node_id) === id && row.alias === alias)
+        .filter((row) => Number(row.node_id) === id)
         .map((row) => String(row.varchar_value ?? row.text_value ?? '').trim())
         .filter(Boolean),
     ),
@@ -182,8 +197,7 @@ export async function heldLibraryForms(db: Db): Promise<HeldLibraryForm[]> {
     key: String(row.unique_id).toLowerCase(),
     name: row.text ?? '',
     formKey: String(row.form_key),
-    goesTo: said(Number(row.id), 'redirectTo').length > 0,
-    recipients: said(Number(row.id), 'recipients'),
+    recipients: said(Number(row.id)),
   }))
 }
 

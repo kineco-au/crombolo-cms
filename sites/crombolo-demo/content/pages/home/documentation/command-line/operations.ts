@@ -42,6 +42,10 @@ export default page(contentPage, {
 <p>Index every item again, for every node: the index is in the database. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo index rebuild [&lt;index&gt;] [--queue-only] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>index</code></td><td>One index; both when not given. One of <code>InternalIndex</code>, <code>MembersIndex</code>.</td></tr><tr><td><code>--queue-only</code></td><td>Queue everything, and let the site index it.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="jobs-drop"><code>crombolo jobs drop</code></h2>
+<p>Take a waiting background job out of the queue, so that it never runs. Each run acts again.</p>
+<pre><code>crombolo jobs drop &lt;id&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>id</code></td><td>Its id, or at least the first 8 characters of it. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="jobs-list"><code>crombolo jobs list</code></h2>
 <p>The site's and its bundles' background jobs, newest first: what each is, its state and how far it got. Changes nothing.</p>
 <pre><code>crombolo jobs list [--state &lt;state&gt;] [--owner &lt;owner&gt;] [--limit &lt;limit&gt;] [--offset &lt;offset&gt;] [--fields &lt;fields&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -157,6 +161,10 @@ export default page(contentPage, {
 <p>Index every item again, for every node: the index is in the database. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo index rebuild [&lt;index&gt;] [--queue-only] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>index</code></td><td>One index; both when not given. One of <code>InternalIndex</code>, <code>MembersIndex</code>.</td></tr><tr><td><code>--queue-only</code></td><td>Queue everything, and let the site index it.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="jobs-drop"><code>crombolo jobs drop</code></h2>
+<p>Take a waiting background job out of the queue, so that it never runs. Each run acts again.</p>
+<pre><code>crombolo jobs drop &lt;id&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>id</code></td><td>Its id, or at least the first 8 characters of it. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="jobs-list"><code>crombolo jobs list</code></h2>
 <p>The site's and its bundles' background jobs, newest first: what each is, its state and how far it got. Changes nothing.</p>
 <pre><code>crombolo jobs list [--state &lt;state&gt;] [--owner &lt;owner&gt;] [--limit &lt;limit&gt;] [--offset &lt;offset&gt;] [--fields &lt;fields&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>

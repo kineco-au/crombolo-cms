@@ -389,7 +389,12 @@ async function formValue(
   expand: ExpansionNode | undefined,
 ): Promise<unknown> {
   const named = typeof value === 'string' && value.trim() ? value.trim() : undefined
-  const form = named && (await ctx.siteForm?.(named))
+  const picked =
+    empty(converted) || 'pages' in (converted as object) ? undefined : (converted as PickedForm)
+  // A Library element that shows a form is the form, to an app: an app has words of its own.
+  const form =
+    (named && (await ctx.siteForm?.(named))) ||
+    (picked && (await ctx.siteForm?.(picked.key ?? picked.alias)))
   if (form) return expand === undefined ? form.reference : form.whole()
   if (empty(converted)) return null
   const older = converted as SchemaForm | PickedForm

@@ -36,9 +36,8 @@ export interface ActionAsked {
   type: { alias: string; file: string }
   /** The address of the page it sends the visitor to. */
   goTo?: string
-  /** Whether a page hands it an editor's words, and whether one names a page to go to. */
+  /** Whether a page hands it an editor's words, a page to go to among them. */
   handed: boolean
-  handedGoTo: boolean
   /** Whether an editor's addresses are e-mailed once an entry is approved, which has none to hand. */
   handedOnApproval: boolean
   siteFunction(run: string): SiteFunction
@@ -376,17 +375,22 @@ class ActionWriter {
         `\`${run.name}\`, with the names found from their keys`,
       )
     const { key, alias, name } = this.#form
-    return object(
+    // One typed by another form takes this one's answers as they come.
+    const typed = new RegExp(
+      `\\b${run.name}\\b[^=]*=\\s*form(?:Handler|Validator)\\s*<\\s*typeof ${alias}\\s*>`,
+    ).test(run.source)
+    const given = object(
       [
         `form: { key: ${quoted(key ?? alias)}, alias: ${quoted(alias)}, name: ${quoted(name)} }`,
         `entryId: ${id}`,
         uploads.length === 0
           ? `values: ${values}`
-          : `values: { ...${values}, ${uploads.map((field) => `${field.alias}: [${values}.${field.alias}].filter(Boolean)`).join(', ')} }`,
+          : `values: { ...${values}, ${uploads.map((field) => `${field.alias}: [${values}.${field.alias}].filter((one) => one !== undefined)`).join(', ')} }`,
         'labels: {}',
       ],
       30,
     )
+    return typed ? given : [...given.slice(0, -1), `${given.at(-1)} as never`]
   }
 }
 
@@ -407,7 +411,7 @@ export function actionOf(asked: ActionAsked): ActionMade | undefined {
   for (const handler of form.handlers) known(handler)
   const submitted = form.handlers.filter(({ on }) => on === 'submit')
   const approved = form.handlers.filter(({ on }) => on === 'approve')
-  const goesOn = asked.goTo !== undefined || asked.handedGoTo
+  const goesOn = asked.goTo !== undefined || asked.handed
   const uploads = allFormFields(form).some((field) => field.type === 'fileUpload')
   if (!form.storeEntries && uploads && submitted.length > 0)
     throw new FormLeft(
@@ -487,7 +491,7 @@ export function actionOf(asked: ActionAsked): ActionMade | undefined {
     )
     if (saves.length > 1) renumber(body)
     if (accepts) body.push('')
-    const target = asked.handedGoTo
+    const target = asked.handed
       ? asked.goTo !== undefined
         ? `String(entry.given.goTo || ${quoted(asked.goTo)})`
         : 'entry.given.goTo'
@@ -572,17 +576,13 @@ export function actionOf(asked: ActionAsked): ActionMade | undefined {
           handing = true
           given = 'site, job, signal'
           body.push(
-            ...awaited(
-              called(
-                `${run.name}(`,
-                [
-                  ...entry.slice(0, -1),
-                  `${entry.at(-1)}, handlerContext(site(), job.attempt, signal)`,
-                ],
-                ')',
-              ),
-              'const told = await ',
-            ),
+            `const told = await ${run.name}(`,
+            ...indent([
+              ...entry.slice(0, -1),
+              `${entry.at(-1)},`,
+              'handlerContext(site(), job.attempt, signal),',
+            ]),
+            ')',
             'if (told && !told.ok) throw new Error(told.error)',
           )
         } else {

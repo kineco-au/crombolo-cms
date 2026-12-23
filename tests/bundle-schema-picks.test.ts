@@ -15,8 +15,11 @@ import {
   signFormToken,
   siteSections,
 } from '@crombolo/server'
+import { withFormsBefore } from './support/forms-before.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { untar } from './support/tar.ts'
+
+withFormsBefore()
 
 const SITE = join(import.meta.dir, '..', 'sites', 'plain-signal')
 const PLUGIN = `${BACKOFFICE}/crombolo/api/bundles`
@@ -117,6 +120,12 @@ describe('a created bundle with picks', () => {
     root = mkdtempSync(join(process.cwd(), 'output', 'schema-picks-'))
     for (const part of ['schema', 'components'])
       cpSync(join(SITE, part), join(root, part), { recursive: true })
+    // The form as the site had it before 0.109.0 (story 751): what a bundle carries until story 752.
+    rmSync(join(root, 'components', 'forms'), { recursive: true })
+    cpSync(
+      join(import.meta.dir, 'fixtures/forms-before/writeToTheDesk.form.ts'),
+      join(root, 'components', 'forms', 'writeToTheDesk.form.ts'),
+    )
     h = await signedInServer({
       config: {
         schemaDir: join(root, 'schema'),

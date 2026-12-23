@@ -12,7 +12,8 @@ import {
   SERVER_DIR,
   underRoot,
 } from '@crombolo/backoffice-host/registry'
-import { OLD_LAYOUT_BUNDLE_MESSAGE, OLD_LAYOUT_FOLDERS } from '@crombolo/core'
+import { formsBeforeIn, OLD_LAYOUT_BUNDLE_MESSAGE, OLD_LAYOUT_FOLDERS } from '@crombolo/core'
+import { filesBelow } from './actions-before.ts'
 
 import { formsRetired, type RetiredForms } from './bundle-fields.ts'
 
@@ -138,7 +139,14 @@ export function extensionPackageProblems(
     ...extensionSourceProblems(directory, typeof root === 'string' ? root : undefined),
     ...retiredFormsProblems(directory),
     ...oldLayoutProblems(directory),
+    ...formsBeforeProblems(directory),
   ]
+}
+
+/** Story 751: a package made before 0.109.0 may carry a form as it was written then. */
+function formsBeforeProblems(directory: string): string[] {
+  const problem = formsBeforeIn(filesBelow(join(directory, 'components', 'forms'), directory))
+  return problem ? [problem] : []
 }
 
 /** Story 521: a package made before 0.94 keeps definitions in folders nothing reads now. */

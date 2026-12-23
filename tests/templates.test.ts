@@ -20,9 +20,13 @@ import {
   type SiteTemplate,
   scaffoldFiles,
 } from '@crombolo/cli'
-import { allFormFields, type SchemaForm } from '@crombolo/core'
 import { SYSTEM_CONTENT_TYPES } from '@crombolo/data'
-import { allProperties, loadSchemaDirectory, validateSchemaSet } from '@crombolo/schema'
+import {
+  allProperties,
+  loadSchemaDirectory,
+  siteFormsIn,
+  validateSchemaSet,
+} from '@crombolo/schema'
 import {
   type BundleBuildResult,
   buildBundleFromDirectory,
@@ -156,11 +160,14 @@ describe('the starter templates', () => {
 
 describe('the demo’s form', () => {
   const template = byId('demo/harbourstone')
-  const forms = loadSchemaDirectory(join(template.dir, 'files', 'schema')).set.forms ?? []
+  const { set } = loadSchemaDirectory(join(template.dir, 'files', 'schema'))
+  const { forms, problems } = siteFormsIn(join(template.dir, 'files', 'components'), set)
 
-  test('is a file in the schema directory, like the types beside it', () => {
+  test('is a component over a type, beside the pages that show it (story 751)', () => {
+    expect(problems).toEqual([])
     expect(forms.map((form) => form.alias)).toEqual(['contactEnquiry'])
     expect(forms[0]?.key).toBeTruthy()
+    expect(set.forms).toEqual([])
   })
 
   test('is pointed at by the page that renders it', async () => {
@@ -184,26 +191,22 @@ describe('the demo’s form', () => {
     expect(property?.type).toBe('formPicker')
   })
 
-  test('is rendered by the view, with the submission passed through', () => {
-    // Without `submission` a refused submission comes back on a bare page
-    // instead of inside the site's own layout, which is the whole point of the
-    // prop being on PageProps.
+  test('is rendered by the view, as the picker gives it', () => {
     const view = readFileSync(
       join(template.dir, 'files', 'components', 'content-types', 'contactPage.tsx'),
       'utf8',
     )
     expect(view).toContain('<Form')
-    expect(view).toContain('submission={submission}')
   })
 
   test('collects something, and asks before storing it', () => {
     const form = forms[0]
-    expect(form?.storeEntries).toBe(true)
-    const fields = allFormFields(form as SchemaForm)
-    expect(fields.some((field) => field.type === 'dataConsent' && field.mandatory)).toBe(true)
-    // The spam guards, which cost a visitor nothing and need no third party.
-    expect(form?.honeypot).toBe(true)
-    expect(form?.minimumSubmitSeconds).toBeGreaterThan(0)
+    // It names no action, so its entries are kept.
+    expect(form?.action).toBeUndefined()
+    const consent = form?.fields.find((field) => field.alias === 'consent')
+    expect(consent).toMatchObject({ input: 'checkbox', mandatory: true })
+    // The guard against spam that a type may ask for, which costs a visitor nothing.
+    expect(form?.type.minimumSubmitSeconds).toBeGreaterThan(0)
   })
 })
 

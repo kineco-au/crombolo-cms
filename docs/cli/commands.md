@@ -10284,6 +10284,28 @@ crombolo index rebuild [<index>] [--queue-only] [--profile <profile>] [--env <en
 
 **Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
 
+### `crombolo jobs drop`
+
+Take a waiting background job out of the queue, so that it never runs. Each run acts again.
+
+```
+crombolo jobs drop <id> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `id` | string | Its id, or at least the first 8 characters of it. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `id` (string)
+- `owner` (string)
+- `name` (string)
+
+**Fails with:** `usage`, `internal`, `not_found`, `conflict`, `refused`, `unavailable`.
+
 ### `crombolo jobs list`
 
 The site's and its bundles' background jobs, newest first: what each is, its state and how far it got. Changes nothing.
@@ -10708,6 +10730,30 @@ crombolo upgrade check [--fix] [--set <set>] [--backup-taken]
 - `applied` (array of string)
 - `backup` (string)
 - `actions` (object)
+- `forms` (object)
+  - `converts` (array of object)
+    - `form` (string)
+    - `name` (string)
+    - `file` (string)
+    - `becomes` (array of string)
+    - `notes` (array of string)
+  - `left` (array of object)
+    - `form` (string)
+    - `file` (string)
+    - `reason` (string)
+    - `write` (string)
+  - `stops` (array of object)
+    - `kind` (string)
+    - `name` (string)
+    - `message` (string)
+  - `classes` (array of object)
+    - `file` (string)
+    - `line` (integer)
+    - `was` (string)
+    - `becomes` (string)
+  - `library` (object)
+  - `notes` (array of string)
+  - `converted` (array of string)
 - `renamed` (object)
   - `groupFiles` (array of object)
   - `extensions` (array of object)
