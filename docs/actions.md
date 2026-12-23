@@ -231,6 +231,7 @@ An action that is not wrapped does what it does, wherever it is posted from:
 | Registers or changes a member, through `site().members` | Real | Real |
 | Stores an entry, through `site().entries` | A [temporary record](#a-whole-action-and-its-scratch-store) of the visit | The same |
 | Sends an email or posts to an address, through `site().email` and `site().http` | Listed, not sent | The same |
+| Calls an extension's function, through `site().extension()` | Listed, not run | The same |
 | Queues a job | Real, in the place it was queued from | The same |
 | Changes the cart | Real; its checkout makes a [temporary order](commerce.md#checking-out-off-the-live-site) | The same |
 | Writes the site's own tables, sends an email or calls another service with code of its own | Real | Real |
@@ -369,7 +370,9 @@ Posted on a workspace's site, `register` makes no member and sends nothing: the 
   ([below](#where-to-intercept-a-rule-of-your-own)), the action's or the site's, makes it a real one.
 - **What is sent, wrapped or not.** `site().email.send` and `site().http.post` (story 746) are listed and not
   sent, by the same rule: "Send an email", opened from the card, and "Post to crm.example" with its body, never its headers.
-  They are listed as the post ends, after what else was intercepted, and not at all where it refuses.
+  They are listed as the post ends, after what else was intercepted, and not at all where it refuses. An extension's
+  function, `site().extension('acme-crm').handoff(…)` (story 750), is listed and not run in the same way, as
+  "acme-crm.handoff" with what it was given.
 - **Checked as the real write is.** Each is run through the same document operations, member
   checks and permissions as the live write, told to commit nothing (`checkOnly` in
   `operations.ts`), so it is refused, or not, in the real write's words: a type there is none

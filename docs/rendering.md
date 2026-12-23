@@ -798,6 +798,8 @@ with `unwrap()` (the value, or the outcome thrown) or `unwrapOr(fallback)`.
 - `site().email.send({ to, subject, … })` and `site().http.post(url, body)` send an e-mail and tell another
   service something (story 746), from the same places, in the background once the work that asked has
   finished ([forms](forms.md#what-a-submission-does-story-746)).
+- `site().extension('acme-crm').handoff({ … })` calls a function an extension offers (story 750), from the same
+  places and in the background too ([forms](forms.md#a-function-of-an-extension-story-750)).
 - In preview the visitor is the previewing editor, with no member. Templates
   are trusted code; the scoping keeps one member's page from reaching another
   member's data by mistake, not a sandbox.

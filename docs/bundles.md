@@ -1674,8 +1674,8 @@ asks for, with nothing imported by the site. Until then, the import in
     the extension to what its grant says; one that cannot start it says so in its own
     health check. `crombolo extension grant`, `enable` and `disable` on the site's
     machine write the same instruction, so a site running there follows.
-  - **Still at restart:** a new version's files, its settings, the form handler types
-    it adds, and an extension the site's code imports the old way.
+  - **Still at restart:** a new version's files, its settings, and an extension the
+    site's code imports the old way.
 
 ```ts
 export default defineConfig({
@@ -2017,7 +2017,8 @@ each permission with the reason it needs it, and it is held to that.
   - `member.delegate` acts for the member calling a site route;
   - `user.delegate` acts for the person using it in the back office, across every
     area, from story 325: see "Acting for the person" below;
-  - `http.outbound` sends to the origins it names;
+  - `http.outbound` sends to the origins it names, a function an action calls (story 750)
+    included;
   - `routes.public` answers routes anyone may call, under its root (story 459);
   - `templates` renders components into pages, from story 312;
   - `data.tables` keeps its own tables in the site's database, from story 321:

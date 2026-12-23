@@ -425,8 +425,8 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   and one given or answering a function is an error saying so. One place says what may be asked:
   `packages/server/src/workspace-services.ts`. The page checks before a merge have the services too.
 - **The rest of a page, in that process (story 719).** The site's forms are sent when they change,
-  and it signs their tokens with the site's key. A field type a bundle adds is drawn by the node:
-  the process leaves a mark and puts in what comes back. A product's own address, the result of an
+  and it signs their tokens with the site's key. A form's field an extension makes (story 750) is
+  drawn and checked by the node, which the process asks. A product's own address, the result of an
   action (`actionState()`) and what a status page answers (`usePage().outcome`) are the request's,
   settled by the node and handed over. What a visitor submits goes to the node, not the process.
 - **A process that keeps failing is reported (story 396).** Each node records in the
