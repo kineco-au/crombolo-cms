@@ -5,7 +5,12 @@ export {
   type MiddlewareStage,
   ROUTES_DIR,
 } from '@crombolo/common'
-export { duplicateTemplates, isInterceptableAction, templatesIn } from '@crombolo/render'
+export {
+  duplicateTemplates,
+  isInterceptableAction,
+  loadMiddleware,
+  templatesIn,
+} from '@crombolo/render'
 export { createNodeLookup } from './access.ts'
 export {
   type ActionInterception,

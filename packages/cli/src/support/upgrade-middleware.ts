@@ -2,8 +2,7 @@
  * Story 770: every module under `components/middleware/` is run as middleware now, so a site that
  * kept other code there is told what to move before it is upgraded.
  */
-import { loadMiddleware } from '@crombolo/render'
-import type { CromboloConfig } from '@crombolo/server'
+import { type CromboloConfig, loadMiddleware } from '@crombolo/server'
 
 /** What there would stop the site starting: each names its file and what to do. */
 export const middlewareProblems = async (

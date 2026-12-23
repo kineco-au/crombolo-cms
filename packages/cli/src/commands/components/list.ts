@@ -1,5 +1,4 @@
 import { join, sep } from 'node:path'
-import { loadMiddleware } from '@crombolo/render'
 import {
   ACTIONS_DIR,
   type ActionModule,
@@ -8,6 +7,7 @@ import {
   type CromboloConfig,
   interceptedWords,
   listComponents,
+  loadMiddleware,
   MIDDLEWARE_DIR,
   middlewareModulePaths,
   middlewareOffline,
