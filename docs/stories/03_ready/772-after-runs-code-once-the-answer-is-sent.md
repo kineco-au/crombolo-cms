@@ -45,7 +45,15 @@ Taken 2026-12-23, and told to the maintainer.
    the server stops is a line in the log with the request's reference, and a count the site's status
    shows.
 5. **Limits:** ten seconds each, as a route has, and a limit on how many may wait at once, past which
-   the oldest are dropped. Both can be set.
+   the oldest are dropped. Both can be set: 10,000 ms, and 1,000 waiting on each server. One request's
+   run one after another, and different requests' side by side; only one not yet started is dropped.
+6. **A stopping server waits up to five seconds for them** (asked, 2026-12-23), half of the ten a stop has
+   in all, so that its jobs and the database keep their share. An ordinary stop closes connections at
+   once, so there is no time given to a request to match. No wait, and a setting, were offered and not
+   chosen.
+7. **An e-mail may be sent, and an extension called, from inside one** (asked, 2026-12-23): queued as a
+   job once the code finishes, as from an action, and not at all where it throws, overruns or is cut
+   off. Refusing it was offered and not chosen.
 
 ## Acceptance criteria
 
@@ -62,12 +70,14 @@ Taken 2026-12-23, and told to the maintainer.
 - [ ] One that throws is logged with the request's reference and stops nothing else. One that runs
       past its time limit is cut off, its `signal` aborted, and logged.
 - [ ] Past the limit on how many may wait, the oldest are dropped, and the log says how many.
-- [ ] A server that stops lets those waiting run for the time it gives a request, then logs what it
-      cut off.
+- [ ] A server that stops lets those waiting run for up to five seconds, before its database closes,
+      then logs and counts what it cut off. The stop still ends within its ten seconds.
+- [ ] An e-mail sent or an extension called inside it is queued when the code finishes, and is retried as
+      any other. Nothing is queued where the code throws, overruns or is cut off.
 - [ ] The site's status shows how many were lost since the server started, and
       `crombolo status -o json` has the count.
 - [ ] `CROMBOLO_AFTER_TIMEOUT_MS` and `CROMBOLO_AFTER_LIMIT` set the limits, are in
       `docs/configuration.md` and are listed by `tests/settings-list.test.ts`.
-- [ ] `docs/rendering.md` and `docs/actions.md`: what it is for, that it is not a job, and what is lost
-      when a server stops. The release notes.
+- [ ] `docs/rendering.md` and `docs/actions.md`: what it is for, that it is not a job, what is lost
+      when a server stops, and that what must be sent is sent from the action or the route itself. The release notes.
 - [ ] Tests on SQLite and Postgres.
