@@ -1,10 +1,11 @@
-# Route handlers: listed in the back office, then kept with the site's components
+# Route handlers and middleware: listed in the back office, then kept with the site's components
 
 **Status:** proposed · **Date:** 2026-12-23
 
 Show every address a site answers in the back office, and then keep a site's own route handlers
 in `components/routes/`, loaded as its actions are, so that one can be changed in the back office,
-tried in a workspace and merged with approval, with no restart.
+tried in a workspace and merged with approval, with no restart. Middleware can follow the same way: one
+entry in the config, placed by the developer, runs what is kept as files.
 
 ## The problem
 
@@ -103,15 +104,19 @@ Nothing about how a route is loaded changes.
   that takes a path a published page has, asks first, saying which.
 - **Commands:** `crombolo components new routes/<name>`, and the components commands that read,
   write, rename and delete a file, as for an action.
-- **The config's `routes` stay** (open decision 2), for a handler that needs code outside
-  `components/`. They are listed as "from the site's files".
+- **One line in the config turns it on:** `routes: [componentRoutes()]`, beside whatever else is
+  listed there. A site without it has no address but those its files give it, whoever holds the Code
+  permission. See [One entry that runs the rest](#one-entry-that-runs-the-rest).
+- **The config's own routes stay** (open decision 2), for a handler that needs code outside
+  `components/`. They are listed as "from the site's files", and win over a component's on one path.
 - **Islands refuse to import** anything under `components/routes/`, as they refuse actions.
 
 ### Stage three: in a workspace
 
 - **A workspace holds its own copy** of a route module it changed, as of an action (story `722`).
 - **Its site answers from its own routes,** and never falls back to Main's for a path it removed.
-  That needs a route table for each workspace's site: today there is one for the server.
+  The entry in the config already asks, for each request, whose routes to use: Main's, or those of the
+  workspace the request's site is.
 - **What it writes there** follows an action's: a page written through `site().content` is one of
   the workspace's changes, where today a route on a workspace's host writes to Main
   ([`workspaces.md`](../workspaces.md)). The rest is real unless wrapped in `interceptable`
@@ -123,6 +128,72 @@ Nothing about how a route is loaded changes.
 - **A workflow covering *Types and code* covers them,** and merging one needs the Code permission.
 - **A merge is refused,** with nothing written, where Main's routes would not load after it or
   would clash with a bundle's or an extension's.
+
+### One entry that runs the rest
+
+Raised by the maintainer 2026-12-23: a middleware whose job is to run other middleware, those kept
+as files or made in the back office.
+
+```ts
+// crombolo.config.ts
+import { componentMiddleware } from '@crombolo/crombolo/middleware'
+
+export default defineConfig({
+  middleware: {
+    request: [securityHeaders(), componentMiddleware(), regionRedirect()],
+  },
+})
+```
+
+```ts
+// components/middleware/oldShop.ts
+import { defineMiddleware } from '@crombolo/crombolo/middleware'
+
+export const oldShop = defineMiddleware(
+  { name: 'Old shop', stage: 'request', matcher: '/shop/:path*' },
+  (_request, _next, { url }) =>
+    Response.redirect(new URL(url.pathname.replace('/shop', '/store'), url), 308),
+)
+```
+
+`componentMiddleware()` stands for every middleware in `components/middleware/` of the stage it is
+listed in. For each request it takes those of the current snapshot, or of the workspace whose site was
+asked, and runs the ones that match, nested as if each had been listed there itself.
+
+What it settles:
+
+- **It keeps today's rule,** that nothing joins the chain without a line in the config. The line is
+  written once, by a developer. A site that has not written it runs nothing from the back office.
+- **The developer decides how far it reaches, by where it goes.** What is listed before it is
+  outside it: `securityHeaders()` above sees and changes every answer, and nothing in a file can take
+  it away. What is listed after it runs only for what the files let through.
+- **No restart.** The entry is read at the start and what it runs at each request, so a save, a merge
+  or a new snapshot changes it at once.
+- **A workspace tries its own,** as it would its routes, with no table or chain of its own to build
+  ahead.
+- **Routes work the same way:** `componentRoutes()` in `routes`. One mechanism does for both.
+
+How it runs them:
+
+- **As the runner's own entry, not as a function that calls others.** The runner puts the files'
+  middleware in its place. Each then has its own matcher and its own name in the log, and all share the
+  chain's one time limit, where a function that ran them itself would be one name with one clock.
+- **Order** is said in the file, `order: 10`, then by name, and the back office lists them in the
+  order they run (open decision 9).
+- **Checked when the snapshot is taken:** a stage or a matcher that is not one, two of one name. A
+  snapshot that fails is not swapped in.
+
+**Middleware is the riskier of the two.** A bad route breaks one address. A bad `request` middleware
+can break every page, or lead every visitor somewhere else, and no check at a save would find it:
+
+- **The back office is always reachable.** Middleware never runs for it, or for the APIs, so what broke
+  the site can be put right there.
+- **Each can be turned off** in the back office and with `crombolo components middleware disable <name>`, and
+  all of them with `CROMBOLO_COMPONENT_MIDDLEWARE=off` for whoever has the server.
+- **One that throws answers the error page,** as the config's does. Passing over it would be kinder to
+  visitors, but one that guards a page would then let everybody in.
+- **A save to Main asks first** where it has no matcher, or one that matches every page, and offers a
+  workspace to try it in. Whether Main takes one directly at all is open decision 10.
 
 ## Alternatives considered
 
@@ -139,12 +210,14 @@ Nothing about how a route is loaded changes.
 - **Reload the config's routes without a restart.** Keeps one place. But the config is one module
   with everything else the site starts from, a workspace could still not try a route, and nothing
   would show in the back office.
-- **Move everything in the config that is code:** middleware, jobs, schedules, content events and
-  named queries as well. One model for all server code, and the gap that
+- **Move everything in the config that is code:** jobs, schedules, content events and named queries
+  as well. One model for all server code, and the gap that
   [`actions-in-workspaces.md`](actions-in-workspaces.md) lists as not covered ("Code that is not
-  an action"). Much larger, and middleware is another kind of risk: it runs on every request, so a
-  bad save takes the whole site down where a bad route takes one address. Left for a proposal of
-  its own once routes have shown whether the pattern holds.
+  an action"). Much larger. Left for a proposal of its own once routes and middleware have shown
+  whether the pattern holds.
+- **Run whatever is in `components/middleware/` with no entry in the config.** Less to set up, but a
+  site would gain the ability by upgrading, and nothing would say where the files' middleware goes among the
+  config's.
 
 ## Pros and cons
 
@@ -171,16 +244,24 @@ Against:
 - **Callers are not known.** A merge can say an address is going. It cannot say who still calls it.
 - **Old code stays in memory** until the process exits, as for actions
   ([`actions-in-workers.md`](actions-in-workers.md), stories `647`–`649`).
-- **It invites the same question** of middleware, jobs and events, without answering it.
+- **Middleware from the back office can take the whole site down,** and what limits that is being able
+  to turn it off, not being unable to do it.
+- **It invites the same question** of jobs and events, without answering it.
 
 ## Recommendation
 
-Build stage one. It is small, changes nothing about how a site runs, and is useful to an
-administrator whatever is decided next.
+Build stage one, with middleware in the list: each one's name, stage, matcher and place in the order.
+It is small, changes nothing about how a site runs, and is useful to an administrator whatever is
+decided next.
 
 Hold stages two and three until a site needs to change a route without a deploy, or to try one in
 a workspace. When that comes, build them together: a route that can be saved in the back office
 but not tried in a workspace has the risk of the first without the safety of the second.
+
+Use one entry in the config for both, `componentRoutes()` and `componentMiddleware()`. It makes the later
+stages something a site opts into, and replaces the separate route tables stage three would have
+needed. Build routes first and middleware on the same mechanism after, as it is the one that can break
+every page.
 
 ## Open decisions
 
@@ -202,19 +283,29 @@ but not tried in a workspace has the risk of the first without the safety of the
    three, or left as wrapping each operation?
 8. **Jobs and content events next?** They have no address and nobody outside calls them, so they
    are closer to actions than routes are. Whether they come before routes' stages two and three.
+9. **The order of the files' middleware:** a number in each file, a list in one file
+   (`components/middleware/order.ts`), or dragged into order in the back office and kept in the
+   site's settings? A number is the proposal, as it is merged with the file it is about.
+10. **Middleware changed in Main directly:** allowed with the Code permission after a question, or only
+    ever by merging a workspace that tried it?
+11. **An answer already cached:** whether a change to middleware clears the pages the site keeps, and
+    what an operator with a CDN is told. A 308 stays in a visitor's browser whatever is done.
 
 ## Outline of the work
 
 1. **The list** (stage one): one reading of the site's, bundles' and extensions' routes for the
    back office and the command line; the Routes row, its words for what is turned off, the page a
    route hides; `components list --routes`; `docs/rendering.md`.
-2. **Loaded per snapshot:** `components/routes/` read with the snapshot, the table replaced in one
-   step, the checks at snapshot time, the islands' refusal, a snapshot's routes beside the
+2. **Loaded per snapshot:** `componentRoutes()`, `components/routes/` read with the snapshot and
+   replaced in one step, the checks at snapshot time, the islands' refusal, a snapshot's routes beside the
    config's.
 3. **In the back office and the command line:** the editor, the questions at a save,
    `components new routes/<name>`, the other components commands taught the folder.
-4. **In a workspace:** the copy, a table for each workspace's site, page writes as the
+4. **In a workspace:** the copy, the workspace's routes on its site, page writes as the
    workspace's, the merge view's words, the workflow's cover, the refusals at a merge.
-5. **Followed end to end:** a route added in a workspace, called by an island there, sent for
+5. **Middleware on the same entry:** `defineMiddleware`, `componentMiddleware()` in the runner
+   (`packages/server/src/middleware.ts`), the order, turning one or all off, in the back office, the command line
+   and a workspace.
+6. **Followed end to end:** a route added in a workspace, called by an island there, sent for
    approval and merged, as an integration test; the walkthrough; `docs/workspaces.md`,
    `docs/actions.md`, `docs/writing-components.md`.
