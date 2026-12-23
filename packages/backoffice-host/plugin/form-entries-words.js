@@ -12,6 +12,14 @@ export function entryShown(entry) {
   }
 }
 
+/**
+ * What an entry says whose decision was to do something that failed (story 745).
+ *
+ * @param {{ state: string }} entry
+ */
+export const failedSays = (entry) =>
+  `${STATE_WORDS[entry.state] ?? entry.state}, but the next step failed`
+
 const DAY = 24 * 60 * 60 * 1000
 const FAR = 183 * DAY
 

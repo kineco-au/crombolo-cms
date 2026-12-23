@@ -7,6 +7,7 @@
  * docs/writing-components.md, "Server actions in the back office".
  */
 import { posix } from 'node:path'
+import type { EntryDecision } from '@crombolo/render'
 
 /** One operation wrapped in `interceptable` that an action reaches. */
 export interface InterceptedInCode {
@@ -317,7 +318,30 @@ export function interceptionReader(files: ReadonlyMap<string, string>) {
   const crombolos = (from: From | undefined, name: string) =>
     from?.spec.startsWith('@crombolo/') && from.name === name
 
-  return (path: string, name: string): ActionInterception => {
+  /** Where what a module exports by a name is written, wherever it is from. */
+  const located = (
+    at: string | undefined,
+    exported: string,
+    through = new Set<string>(),
+  ): { at: string; local: string } | undefined => {
+    const module = at === undefined ? undefined : moduleAt(at)
+    if (!module || at === undefined || through.has(at)) return undefined
+    through.add(at)
+    const out = module.exports.get(exported)
+    if (out && 'local' in out) {
+      const from = module.declared.has(out.local) ? undefined : module.imports.get(out.local)
+      return from ? located(fileOf(at, from.spec), from.name, through) : { at, local: out.local }
+    }
+    if (out) return located(fileOf(at, out.spec), out.name, through)
+    if (exported === 'default') return undefined
+    for (const spec of module.everything) {
+      const found = located(fileOf(at, spec), exported, through)
+      if (found) return found
+    }
+    return undefined
+  }
+
+  const interceptedIn = (path: string, name: string): ActionInterception => {
     const found: ActionInterception = { whole: false, operations: [], rule: null }
     const seen = new Set<string>()
     /** Whether it is made by `formAction`, so that its `accept` is an entry's. */
@@ -397,24 +421,35 @@ export function interceptionReader(files: ReadonlyMap<string, string>) {
       walk(module.declared.get(local) ?? [], module, at)
     }
 
-    /** What a module exports by a name, wherever it is from. */
-    const follow = (at: string | undefined, exported: string, through = new Set<string>()) => {
-      const module = at === undefined ? undefined : moduleAt(at)
-      if (!module || at === undefined || through.has(at)) return
-      through.add(at)
-      const out = module.exports.get(exported)
-      if (out && 'local' in out) {
-        const from = module.declared.has(out.local) ? undefined : module.imports.get(out.local)
-        if (from) follow(fileOf(at, from.spec), from.name, through)
-        else enter(at, out.local)
-      } else if (out) follow(fileOf(at, out.spec), out.name, through)
-      else if (exported !== 'default')
-        for (const spec of module.everything) follow(fileOf(at, spec), exported, through)
+    const follow = (at: string | undefined, exported: string) => {
+      const to = located(at, exported)
+      if (to) enter(to.at, to.local)
     }
 
     follow(path, name)
     return found
   }
+
+  /** Which decision an export runs on, made by `onApproved` or `onRejected` (story 745). */
+  const decides = (path: string, name: string): EntryDecision | undefined => {
+    const to = located(path, name)
+    const module = to && moduleAt(to.at)
+    let code: readonly Token[] = module?.declared.get(to?.local ?? '') ?? []
+    while (module) {
+      const from = module.imports.get(code[0]?.text ?? '')
+      if (!from?.spec.startsWith('@crombolo/')) return undefined
+      const all = from.name === '*' && is(code[1], '.')
+      const called = all ? code[2]?.text : from.name
+      const open = all ? 3 : 1
+      if (!is(code[open], '(')) return undefined
+      if (called === 'onApproved') return 'approved'
+      if (called === 'onRejected') return 'rejected'
+      if (called !== 'interceptable') return undefined
+      code = code.slice(open + 1)
+    }
+    return undefined
+  }
+  return { interceptedIn, decides }
 }
 
 /** Whether code is a function written out: `async (form) => …`, `function …`. */

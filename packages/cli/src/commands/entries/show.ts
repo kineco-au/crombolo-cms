@@ -1,6 +1,11 @@
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { needEntryReads, onFormEntries, type ShownEntry } from '../../support/form-entries.ts'
+import {
+  needEntryReads,
+  onFormEntries,
+  type ShownEntry,
+  stateWords,
+} from '../../support/form-entries.ts'
 import { profileFlags } from '../../support/remote.ts'
 import { whereField } from '../../support/site-flags.ts'
 
@@ -29,7 +34,7 @@ export default class EntriesShow extends BaseCommand {
         name: 'entry',
         type: 'object',
         description:
-          'its id, form, state, language, the page it was sent from, and values, each with its label',
+          'its id, form, state, language, the page it was sent from, and values, each with its label; failed, with the reason for someone who may review it, where what was to happen once it was decided has failed',
       },
     ],
     errors: ['usage', 'auth', 'not_found', 'refused', 'unavailable'],
@@ -44,7 +49,7 @@ export default class EntriesShow extends BaseCommand {
         `form-entries/entry/${encodeURIComponent(args.id)}`,
       )
       this.say(
-        `  ${entry.formName}  ${entry.state}${entry.spam ? ' (spam)' : ''}  ${[
+        `  ${entry.formName}  ${stateWords(entry)}  ${[
           entry.createDate.slice(0, 16).replace('T', ' '),
           entry.culture,
           entry.sentFrom &&
@@ -53,6 +58,10 @@ export default class EntriesShow extends BaseCommand {
           .filter(Boolean)
           .join(', ')}`,
       )
+      if (entry.failed)
+        this.say(
+          `  The next step failed${entry.failed.reason ? `: ${entry.failed.reason}` : '.'}\n  \`crombolo entries retry ${entry.id}\` tries it again.`,
+        )
       for (const value of entry.values)
         this.say(
           `  ${value.label ?? value.fieldAlias}: ${

@@ -2,15 +2,28 @@
  * The Inbox's chosen item (story 632): a workspace's request, a form entry with its
  * answers, a comment with its thread, or a translation back for review with its pages (story
  * 600), and what the reader may do about it. Says
- * `crombolo-decided`, with what was done, once something is.
+ * `crombolo-decided`, with what was done, once something is, and `crombolo-tried` once what
+ * failed is being tried again (story 745).
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { ask } from './ask.js'
 import { partsOf, placeOf } from './comments-model.js'
 import { commentsApi, commentsState } from './comments-state.js'
-import { deleteEntry, entryFileUrl, entryInFull, setEntryState } from './form-entries-client.js'
-import { answerSays, entryAbout, entryShown, sentFromWords } from './form-entries-words.js'
+import {
+  deleteEntry,
+  entryFileUrl,
+  entryInFull,
+  retryEntry,
+  setEntryState,
+} from './form-entries-client.js'
+import {
+  answerSays,
+  entryAbout,
+  entryShown,
+  failedSays,
+  sentFromWords,
+} from './form-entries-words.js'
 import { markHandoverRead, markNotApprovedRead, readItem } from './inbox-client.js'
 import { inboxChanged } from './inbox-count.js'
 import {
@@ -98,6 +111,39 @@ export class CromboloInboxItemElement extends UmbLitElement {
     } finally {
       this._busy = false
     }
+  }
+
+  async #tryAgain(entry) {
+    this._busy = true
+    this._message = undefined
+    try {
+      await retryEntry(entry.id, this.side)
+      this.dispatchEvent(new Event('crombolo-tried'))
+    } catch (error) {
+      this._message = error.message
+    } finally {
+      this._busy = false
+    }
+  }
+
+  /** What a decision was to do and did not, with why for someone who may review. */
+  #failed(entry) {
+    if (!entry.failed) return nothing
+    return html`<div id="failed" role="status">
+      <div>
+        <strong>${failedSays(entry)}</strong>
+        ${entry.failed.reason ? html`<span>${entry.failed.reason}</span>` : nothing}
+      </div>
+      ${
+        this.manage
+          ? html`<uui-button
+              look="outline"
+              label="Try again"
+              ?disabled=${this._busy}
+              @click=${() => this.#tryAgain(entry)}></uui-button>`
+          : nothing
+      }
+    </div>`
   }
 
   async #remove(entry) {
@@ -245,6 +291,7 @@ export class CromboloInboxItemElement extends UmbLitElement {
           </header>`
         : html`${this.#head('entry', entry.formName, about, tag)}${spam}`
     }
+      ${this.#failed(entry)}
       <dl>
         ${entry.values.map(
           (value) => html`<div>
@@ -374,6 +421,26 @@ export class CromboloInboxItemElement extends UmbLitElement {
       small,
       dt {
         color: var(--uui-color-text-alt);
+      }
+      #failed {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 16px;
+        padding: 14px 16px;
+        background: color-mix(in srgb, var(--uui-color-danger) 8%, var(--uui-color-surface));
+        border: 1px solid color-mix(in srgb, var(--uui-color-danger) 35%, transparent);
+        border-radius: var(--uui-border-radius);
+      }
+      #failed > div {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        overflow-wrap: anywhere;
+      }
+      #failed strong {
+        color: var(--uui-color-danger-emphasis);
       }
       blockquote {
         margin: 0;

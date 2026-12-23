@@ -30,7 +30,9 @@ export const tidy = (text: string) => text.trim()
 `
 
 const reading = (files: Record<string, string>) => {
-  const read = interceptionReader(new Map(Object.entries({ 'lib/mail.ts': MAIL, ...files })))
+  const { interceptedIn: read } = interceptionReader(
+    new Map(Object.entries({ 'lib/mail.ts': MAIL, ...files })),
+  )
   return (name: string, path = 'actions/account.ts') => read(path, name)
 }
 const NONE = { whole: false, operations: [], rule: null }

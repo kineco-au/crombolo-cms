@@ -25,6 +25,8 @@ export interface ShownEntry {
   /** Where it was sent from; only in one read in full. */
   sentFrom?: { kind: 'page' | 'library'; key: string; name: string | null } | null
   spam: boolean
+  /** What was to happen once it was decided has failed; why, for someone who may review it. */
+  failed?: { reason?: string }
   createDate: string
   values: Array<{
     fieldAlias: string
@@ -89,8 +91,12 @@ export function entryLine(entry: ShownEntry): string {
   const held = entry.values
     .map((v) => `${v.fieldAlias}=${v.redacted ? '(hidden)' : (v.labels ?? v.values).join('; ')}`)
     .join('  ')
-  return `  ${entry.id}  ${entry.createDate.slice(0, 16).replace('T', ' ')}  ${entry.state}${entry.spam ? ' (spam)' : ''}  ${held}`
+  return `  ${entry.id}  ${entry.createDate.slice(0, 16).replace('T', ' ')}  ${stateWords(entry)}  ${held}`
 }
+
+/** An entry's state, and what else its list says of it. */
+export const stateWords = (entry: Pick<ShownEntry, 'state' | 'spam' | 'failed'>): string =>
+  `${entry.state}${entry.failed ? ' (failed)' : ''}${entry.spam ? ' (spam)' : ''}`
 
 /** Opens the site's entry routes as the person signed in, runs `work`, and closes it. */
 export async function onFormEntries<T extends object>(
@@ -144,4 +150,17 @@ export async function decideEntries(
     for (const id of done.missing) io.say(`  ${id}  not found`)
     return done
   })
+}
+
+/** The capability a site offers trying what failed again under (story 745). */
+const FORM_ENTRY_RETRIES = 'form-entry-retries'
+
+/** Refuses a site whose release runs nothing of an entry's type once it is decided. */
+export function needEntryRetries(site: WorkSite): void {
+  if (site.offers(FORM_ENTRY_RETRIES)) return
+  throw new CliError(
+    'refused',
+    'This site needs a newer crombolo to try an entry again from the command line.',
+    { hint: `${site.site} has to be upgraded first.` },
+  )
 }

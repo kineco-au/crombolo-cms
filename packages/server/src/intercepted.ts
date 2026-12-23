@@ -16,6 +16,7 @@ import {
 } from '@crombolo/common'
 import {
   askInterceptRule,
+  type DecisionFunction,
   type InterceptionScope,
   type InterceptPlaceFacts,
   type InterceptRule,
@@ -145,7 +146,11 @@ export interface LiveInterceptions {
  */
 export function liveInterceptions(
   siteRule: unknown,
-  actions?: { ids: readonly string[]; byId(id: string): unknown },
+  actions?: {
+    ids: readonly string[]
+    byId(id: string): unknown
+    decisions: readonly DecisionFunction[]
+  },
 ): LiveInterceptions {
   const found: LiveInterceptions = { config: false, actions: [], warnings: [] }
   const failure = (failed: string | undefined) => (failed ? ` (it ${failed})` : '')
@@ -156,8 +161,11 @@ export function liveInterceptions(
       `interceptIn ${SITE_RULE_WORDS} would intercept on the live site${failure(site.failed)}: what it covers would not be performed there.`,
     )
   }
-  for (const id of actions?.ids ?? []) {
-    const action = actions?.byId(id)
+  const all = [
+    ...(actions?.ids ?? []).map((id) => [id, actions?.byId(id)] as const),
+    ...(actions?.decisions ?? []).map(({ id, run }) => [id, run] as const),
+  ]
+  for (const [id, action] of all) {
     if (!isInterceptableAction(action)) continue
     const own = interceptRuleOf(action)
     const asked = own !== undefined ? askInterceptRule(own, LIVE_RULE_PLACE) : site

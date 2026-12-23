@@ -15,9 +15,18 @@ import {
   isOutcome,
   type ServerAction,
 } from '@crombolo/common'
-import { normaliseUuid, type SiteForm, type SiteForms } from '@crombolo/core'
+import {
+  normaliseUuid,
+  Outcome,
+  type SiteForm,
+  type SiteForms,
+  withFieldWords,
+} from '@crombolo/core'
 import { type Db, type HeldScratch, MemberRepository } from '@crombolo/data'
 import {
+  type DecidedContext,
+  decisionOf,
+  handEntry,
   interceptionScope,
   isFormAction,
   type RequestMember,
@@ -28,13 +37,14 @@ import {
   type SiteServices,
   triedScope,
 } from '@crombolo/render'
+import { decidedEntry, type EntryDecisions } from './entry-decisions.ts'
 import { entriesOfPost, type FormPostDeps, runPosted, settlingPost } from './form-posts.ts'
 import { HeldSends } from './held-sends.ts'
 import { requestCookies } from './middleware.ts'
 import type { Scratch } from './scratch.ts'
 import type { ScratchPorts } from './scratch-own.ts'
 import { withSiteWrites } from './site-content.ts'
-import type { FormEntries } from './site-entries.ts'
+import { checkSent, type FormEntries } from './site-entries.ts'
 import type { ScratchMember } from './site-members.ts'
 
 /** What a tried action wrote through `site()`, plain enough to keep as JSON for the next step. */
@@ -84,6 +94,8 @@ export interface InterceptDeps {
     entries: FormEntries
     /** Where a test imports the site's actions from. */
     componentsDir: string
+    /** Story 745: the type of an entry a decision's function is tried with. */
+    decisions: Pick<EntryDecisions, 'typeSaid'>
   }
 }
 
@@ -185,8 +197,11 @@ export function createIntercept(deps: InterceptDeps) {
       workspace: undefined,
     }
     const { given } = options
+    const decision = decisionOf(action)
+    if (decision && given)
+      throw new NotTriedError(`"${name}" runs once an entry is decided, and is handed no values.`)
     const its =
-      isFormAction(action) || options.form !== undefined || given
+      isFormAction(action) || ((options.form !== undefined || given) && !decision)
         ? await formOf(name, action, options.form)
         : undefined
     const unlisted = Object.keys(given ?? {}).find((name) => !its?.values?.includes(name))
@@ -195,8 +210,32 @@ export function createIntercept(deps: InterceptDeps) {
     const entries = entriesOfPost(deps.forms.entries)
     const sends = new HeldSends()
     const settle = settlingPost(entries, sends, async () => {})
+    /** Story 745: what runs on a decision, with an entry of the answers, as if it were stored. */
+    const decided = async (type: NonNullable<ReturnType<typeof decisionOf>>['type']) => {
+      const found = deps.forms.decisions.typeSaid(type, options.form)
+      if (!found)
+        throw new NotTriedError(
+          options.form === undefined
+            ? `"${type.name}" is no form's type of this site.`
+            : `The form "${options.form}" is not over "${type.name}".`,
+        )
+      const { word } = await deps.forms.cache.fieldTools()
+      const fields = withFieldWords(found.fields, word)
+      const { errors, values } = checkSent(fields, { answers: [...form.entries()], from: 'form' })
+      if (errors.length > 0) return Outcome.unprocessableContent(errors)
+      const key = crypto.randomUUID()
+      const its = { key, form: found.form, formName: found.formName }
+      const entry = decidedEntry({ ...its, submittedAt: new Date().toISOString() }, fields, values)
+      const given: DecidedContext = {
+        site: () => site,
+        signal: context.signal,
+        job: { id: crypto.randomUUID(), attempt: 1 },
+      }
+      return handEntry(action, entry, given)
+    }
     /** A form's is checked as its post would be, drawn long enough ago to be no robot's. */
     const posted = async () => {
+      if (decision) return decided(decision.type)
       if (!its?.action) return action(form, context)
       return runPosted(
         { said: deps.forms.said(), cache: deps.forms.cache, entries },

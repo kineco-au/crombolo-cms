@@ -13,6 +13,7 @@ import {
   MEDIA_TYPES_DIR,
   WORKFLOWS_DIR,
 } from '@crombolo/schema'
+import { decisionProblems } from './entry-decisions.ts'
 import { type LiveInterceptions, liveInterceptions } from './intercepted.ts'
 import { importsAction, isServerOnly } from './islands.ts'
 import { siteFormFindings } from './site-forms.ts'
@@ -229,9 +230,15 @@ export async function checkComponents(options: {
   const actions = await loadActions(options.componentsDir)
   for (const problem of actions.problems)
     problems.push(actionProblem(options.siteDir, options.componentsDir, problem))
-  // Story 741: the forms, one that does not load having been said above.
   const { componentsDir, siteDir } = options
   const schemaDir = options.schemaDir ?? join(componentsDir, '..', 'schema')
+  // Story 745: what runs on a decision, whose type has to ask for one.
+  if (actions.decisions.length > 0) {
+    const { set } = loadSchemaDirectory(schemaDir, { componentsDir })
+    for (const { file, message } of decisionProblems(set, actions.decisions))
+      problems.push(actionProblem(siteDir, componentsDir, `${file}: ${message}`))
+  }
+  // Story 741: the forms, one that does not load having been said above.
   const broken = new Set(problems.map((problem) => problem.file.replace(/:\d.*$/, '')))
   for (const found of await siteFormFindings({
     componentsDir,

@@ -4,8 +4,15 @@
  * failure says on the entry, and trying it again. docs/forms.md, "What runs when an entry is
  * decided".
  */
-import type { AskedField, SiteForms } from '@crombolo/core'
-import { type FormValueToStore, isOutcome, typedAnswers, withFieldWords } from '@crombolo/core'
+import {
+  type AskedField,
+  type FormValueToStore,
+  isOutcome,
+  type SiteForm,
+  type SiteForms,
+  typedAnswers,
+  withFieldWords,
+} from '@crombolo/core'
 import { type Db, type FormEntry, FormEntryRepository, JobRepository } from '@crombolo/data'
 import {
   type DecidedContext,
@@ -17,13 +24,22 @@ import {
   refusesPost,
   type SiteServices,
   sayEntry,
+  type TypeSaid,
 } from '@crombolo/render'
 import type { SchemaSet } from '@crombolo/schema'
 import { entryFormKey } from './entry-forms.ts'
 import { logger } from './logging.ts'
 import { DEFAULT_ATTEMPTS, type JobHandler, type JobInfo } from './owner-jobs.ts'
 import { withSiteWrites } from './site-content.ts'
-import { entryFields, entrySent, entryTypeKey, keyOf, typesIn, typesSaid } from './site-entries.ts'
+import {
+  entryFields,
+  entrySent,
+  entryTypeKey,
+  type FoundType,
+  keyOf,
+  typesIn,
+  typesSaid,
+} from './site-entries.ts'
 
 const log = logger('forms')
 
@@ -74,6 +90,8 @@ export const failureReason = (error: string | null): string =>
 /** The type an entry is of, with its fields in its form's words. */
 interface EntryType {
   alias: string
+  /** What an entry of it is listed under. */
+  form: string
   formName: string
   fields: readonly AskedField[]
 }
@@ -103,6 +121,8 @@ export interface EntryDecisions {
   retry(entry: FormEntry): Promise<boolean>
   /** The site's job that runs it. */
   job: JobHandler
+  /** A form's type by what its definition says, or in the words of a form over it, by alias. */
+  typeSaid(said: TypeSaid, form?: string): EntryType | undefined
 }
 
 /** An answer kept with nothing in it is one empty text. */
@@ -127,20 +147,26 @@ export function decidedEntry(
 export function createEntryDecisions(deps: EntryDecisionsDeps): EntryDecisions {
   const { db } = deps
 
+  const ofForm = ({ alias, name, type, fields }: SiteForm): EntryType | undefined =>
+    type.kind === 'form' ? { alias: type.alias, form: alias, formName: name, fields } : undefined
+
+  const ofType = (found: FoundType | undefined, named?: string): EntryType | undefined => {
+    const fields = found?.type.formType && entryFields(deps.definitions(), found, undefined)
+    if (!found || typeof fields !== 'object') return undefined
+    const { alias, name } = found.type
+    return { alias, form: named ?? alias, formName: named ?? name, fields }
+  }
+
   function typeOf(entry: Pick<FormEntry, 'formKey' | 'formAlias'>): EntryType | undefined {
     const form = deps.forms().forms.find((one) => entryFormKey(one) === entry.formKey)
-    if (form)
-      return form.type.kind === 'form'
-        ? { alias: form.type.alias, formName: form.name, fields: form.fields }
-        : undefined
+    if (form) return ofForm(form)
     const typeKey = entryTypeKey(entry.formKey)
-    if (!typeKey) return undefined
-    const set = deps.definitions()
-    const found = typesIn(set).find((one) => one.type.formType && keyOf(one) === typeKey)
-    const fields = found && entryFields(set, found, undefined)
-    if (!found || typeof fields !== 'object') return undefined
-    const own = entry.formKey === typeKey ? found.type.name : entry.formAlias
-    return { alias: found.type.alias, formName: own, fields }
+    return typeKey === undefined
+      ? undefined
+      : ofType(
+          typesIn(deps.definitions()).find((one) => keyOf(one) === typeKey),
+          entry.formKey === typeKey ? undefined : entry.formAlias,
+        )
   }
 
   /** What runs for an entry of a type, where a decision has anything to. */
@@ -167,6 +193,14 @@ export function createEntryDecisions(deps: EntryDecisionsDeps): EntryDecisions {
   }
 
   return {
+    typeSaid(said, form) {
+      const found = typesSaid(deps.definitions(), said).find((one) => one.type.formType)
+      if (form === undefined) return ofType(found)
+      const its = deps.forms().forms.find((one) => one.alias === form)
+      const type = its && ofForm(its)
+      return type?.alias === found?.type.alias ? type : undefined
+    },
+
     async queue(tx, entry, by) {
       if (!isDecided(entry.state) || entry.spam || !runs(entry, entry.state)) return false
       await new JobRepository(tx).enqueue({

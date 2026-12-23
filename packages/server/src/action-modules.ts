@@ -8,7 +8,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, posix, relative, sep } from 'node:path'
 import { ACTIONS_DIR } from '@crombolo/common'
-import { isActionName } from '@crombolo/render'
+import { type EntryDecision, isActionName } from '@crombolo/render'
 import { type ActionInterception, interceptionReader } from './action-interceptions.ts'
 import { foldersIn } from './definition-folders.ts'
 
@@ -202,6 +202,14 @@ export interface ListedAction {
   intercepted: ActionInterception
 }
 
+/** A function made by `onApproved` or `onRejected`: it has an id to be tried by, and no address. */
+export interface ListedDecision {
+  id: string
+  name: string
+  on: EntryDecision
+  intercepted: ActionInterception
+}
+
 /** One action module, as the back office and `crombolo components list` show it. */
 export interface ActionModule {
   /** Its path under `components/actions/`: `cart.ts`, `shop/cart.ts`. */
@@ -210,6 +218,8 @@ export interface ActionModule {
   folder: string
   name: string
   actions: ListedAction[]
+  /** What it gives to run once an entry is decided, which nobody can post to (story 745). */
+  decisions: ListedDecision[]
 }
 
 /**
@@ -240,7 +250,7 @@ const isModuleFile = (path: string) => MODULE.test(path) && !path.endsWith('.d.t
 export function actionModulesOf(files: ReadonlyMap<string, string>): ActionModule[] {
   const uses = new Map<string, ActionUsedBy[]>()
   const under = `${ACTIONS_DIR}/`
-  const interceptedIn = interceptionReader(files)
+  const { interceptedIn, decides } = interceptionReader(files)
   for (const [path, source] of files) {
     if (path.startsWith(under) || !isModuleFile(path)) continue
     for (const use of actionUses(source, path)) {
@@ -258,16 +268,20 @@ export function actionModulesOf(files: ReadonlyMap<string, string>): ActionModul
     .map(([path, source]) => {
       const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
       const key = actionModuleKey(path)
+      const exported = actionNames(source).map((name) => ({
+        id: `${key}.${name}`,
+        name,
+        on: decides(`${under}${path}`, name),
+        intercepted: interceptedIn(`${under}${path}`, name),
+      }))
       return {
         path,
         folder,
         name: path.split('/').pop() as string,
-        actions: actionNames(source).map((name) => ({
-          id: `${key}.${name}`,
-          name,
-          usedBy: uses.get(`${key}.${name}`) ?? [],
-          intercepted: interceptedIn(`${under}${path}`, name),
-        })),
+        actions: exported.flatMap(({ id, name, on, intercepted }) =>
+          on ? [] : [{ id, name, usedBy: uses.get(id) ?? [], intercepted }],
+        ),
+        decisions: exported.flatMap(({ on, ...one }) => (on ? [{ ...one, on }] : [])),
       }
     })
 }
@@ -301,12 +315,16 @@ export function changedActions(
     .filter((file) => isActionPath(file.path) && file.before !== file.after)
     .map((file) => {
       const key = actionModuleKey(file.path)
+      const source = (file.after ?? file.before) as string
+      const { decides } = interceptionReader(new Map([[file.path, source]]))
       const change: ChangedActions['change'] =
         file.before === null ? 'new' : file.after === null ? 'deleted' : 'changed'
       return {
         path: file.path,
         change,
-        actions: actionNames((file.after ?? file.before) as string).map((name) => `${key}.${name}`),
+        actions: actionNames(source)
+          .filter((name) => !decides(file.path, name))
+          .map((name) => `${key}.${name}`),
       }
     })
     .sort((a, b) => a.path.localeCompare(b.path))

@@ -16,6 +16,7 @@ const entryItem = (entry) => ({
   reviewed: entry.reviewed,
   culture: entry.culture,
   spam: entry.spam,
+  failed: entry.failed,
   says: entry.says ?? '',
   values: entry.values,
   at: entry.createDate,

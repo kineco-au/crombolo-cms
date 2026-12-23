@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import type { ServerAction } from '@crombolo/common'
 import { Ok, type Outcome } from '@crombolo/core'
 import {
   ACTIONS_DIR,
@@ -32,12 +33,13 @@ export default class ComponentsIntercept extends BaseCommand {
   static override summary =
     'try a server action as anywhere but the live site runs it, and see what was intercepted'
   static override description =
-    'Runs the action here with the fields given. What it wraps in `interceptable` is intercepted and listed, and what it writes through `site()` is kept in memory: nothing intercepted is stored or sent, and what it does unwrapped really happens. An action with nothing intercepted is refused, since it would run for real. With --scratch, what one step made is there for the next. An action made with `formAction` is given the fields as its form checks them.'
+    'Runs the action here with the fields given. What it wraps in `interceptable` is intercepted and listed, and what it writes through `site()` is kept in memory: nothing intercepted is stored or sent, and what it does unwrapped really happens. An action with nothing intercepted is refused, since it would run for real. With --scratch, what one step made is there for the next. An action made with `formAction` is given the fields as its form checks them, and a function made with `onApproved` or `onRejected` an entry of them, as its type or --form checks them.'
   static override examples = [
     '<%= config.bin %> components intercept account.register email=ada@example.test name=Ada',
     '<%= config.bin %> components intercept account.register email=ada@example.test --scratch visit.json',
     '<%= config.bin %> components intercept enquiries.send --form contactUs name=Ada email=ada@example.test',
     '<%= config.bin %> components intercept enquiries.send name=Ada --given recipients=team@example.test',
+    '<%= config.bin %> components intercept trade.applyApproved name=Ada email=ada@example.test',
     '<%= config.bin %> components intercept account.rename name="Ada L" --scratch visit.json --member ada@example.test',
   ]
   static override strict = false
@@ -102,7 +104,7 @@ export default class ComponentsIntercept extends BaseCommand {
     const config = await siteConfig()
     const id = args.action
     const listed = actionModules(config.componentsDir)
-      .modules.flatMap((module) => module.actions)
+      .modules.flatMap((module) => [...module.actions, ...module.decisions])
       .find((action) => action.id === id)
     if (!listed)
       this.fail(
@@ -112,7 +114,10 @@ export default class ComponentsIntercept extends BaseCommand {
       )
     const site = await siteToTry(config)
     try {
-      const action = site.actions()?.byId(id)
+      const loaded = site.actions()
+      const action =
+        loaded?.byId(id) ??
+        (loaded?.decisions.find((one) => one.id === id)?.run as ServerAction | undefined)
       if (!action)
         this.fail('refused', `${id} did not load.`, '`crombolo components check` says why.')
       if (listed.intercepted.rule === null && !isInterceptableAction(action))

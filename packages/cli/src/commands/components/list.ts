@@ -22,6 +22,7 @@ interface Item {
   kind: 'template' | 'component' | 'action'
   declaredBy: string[]
   actions: string[]
+  decisions?: Array<{ id: string; on: string }>
 }
 
 export default class ComponentsList extends BaseCommand {
@@ -47,6 +48,13 @@ export default class ComponentsList extends BaseCommand {
       { name: 'declaredBy', type: 'array', items: { type: 'string' } },
       // Story 645: an action module's actions by id, each an endpoint anyone can post to.
       { name: 'actions', type: 'array', items: { type: 'string' } },
+      {
+        name: 'decisions',
+        type: 'array',
+        items: { type: 'object' },
+        description:
+          'what an action module runs once an entry is decided, which has no address: its id, and on, approved or rejected',
+      },
       {
         name: 'usedBy',
         type: 'array',
@@ -100,13 +108,16 @@ export default class ComponentsList extends BaseCommand {
     for (const module of modules) {
       const path = join(actionsDir, ...module.path.split('/'))
       const ids = module.actions.map((a) => a.id)
-      this.say(`  ${'action'.padEnd(9)} ${here(path)}  ${ids.join(', ')}`)
+      const decisions = module.decisions.map(({ id, on }) => ({ id, on }))
+      const named = [...ids, ...decisions.map(({ id, on }) => `${id} (once ${on})`)]
+      this.say(`  ${'action'.padEnd(9)} ${here(path)}  ${named.join(', ')}`)
       items.push({
         alias: `${ACTIONS_DIR}/${module.path.replace(/\.(tsx|ts|jsx|js)$/, '')}`,
         path: here(path),
         kind: 'action',
         declaredBy: [],
         actions: ids,
+        decisions,
       })
     }
     return { items }

@@ -67,6 +67,10 @@ export const setEntryState = (id, state, side = 'here') =>
     },
   )
 
+/** Tries again what failed once an entry was decided (story 745). */
+export const retryEntry = (id, side = 'here') =>
+  call(side, `/entries/${encodeURIComponent(id)}/retry`, {}, { method: 'POST' })
+
 export const deleteEntry = (id, side = 'here') =>
   call(side, `/entries/${encodeURIComponent(id)}`, {}, { method: 'DELETE' })
 

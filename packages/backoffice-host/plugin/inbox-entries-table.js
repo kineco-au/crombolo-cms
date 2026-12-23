@@ -58,6 +58,7 @@ export class CromboloInboxEntriesTableElement extends UmbLitElement {
       ${rest.map(cell)}
       <td>
         ${tag ? html`<uui-tag color=${tag[0]} look="secondary">${tag[1]}</uui-tag>` : nothing}
+        ${item.failed ? html`<uui-tag color="danger" look="secondary">Failed</uui-tag>` : nothing}
         ${item.spam ? html`<uui-tag color="danger" look="secondary">Spam</uui-tag>` : nothing}
       </td>
       <td class="received" title=${new Date(item.at).toLocaleString()}>
@@ -137,7 +138,7 @@ export class CromboloInboxEntriesTableElement extends UmbLitElement {
       text-align: right;
     }
     .state {
-      width: 14%;
+      width: 18%;
     }
     thead .received {
       width: 17%;

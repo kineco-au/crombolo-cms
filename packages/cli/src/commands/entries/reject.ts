@@ -9,7 +9,7 @@ import { whereField } from '../../support/site-flags.ts'
 export default class EntriesReject extends BaseCommand {
   static override summary = 'reject entries, by id'
   static override description =
-    'A rejected entry runs nothing, and can be approved later. Each is in the audit log, as you.'
+    "Rejecting runs what the form's type has `onRejected` for, if anything, and never for an entry marked as spam. A rejected entry can be approved later. Each is in the audit log, as you."
   static override examples = ['<%= config.bin %> entries reject --id 2c9f…']
   static override flags = {
     ...profileFlags,

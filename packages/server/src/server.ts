@@ -9388,6 +9388,7 @@ export async function createServer(
         cache: sharedCache,
         entries: core.formEntries,
         componentsDir: config.componentsDir,
+        decisions: core.entryDecisions,
       },
     }),
     importStaging: {

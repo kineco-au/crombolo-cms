@@ -163,6 +163,13 @@ export default class CromboloInboxElement extends UmbLitElement {
     await this.#load()
   }
 
+  /** Stays open, whether alone or beside its list: nothing was decided. */
+  async #tried() {
+    this._said = 'Trying again.'
+    await this.renderRoot.querySelector('crombolo-inbox-item')?.reload()
+    await this.#load()
+  }
+
   async #openRow({ detail }) {
     this.#go({ item: detail })
     await this.updateComplete
@@ -219,6 +226,7 @@ export default class CromboloInboxElement extends UmbLitElement {
       .item=${open}
       .side=${this.#side}
       .manage=${this._manage === true}
+      @crombolo-tried=${this.#tried}
       @crombolo-decided=${whole ? this.#decidedWhole : this.#decided}
       @crombolo-back=${whole ? this.#backToTable : () => this.#go({ item: undefined })}></crombolo-inbox-item>`
   }
