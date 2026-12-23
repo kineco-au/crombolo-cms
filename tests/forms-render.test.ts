@@ -187,7 +187,7 @@ describe('validating a submission', () => {
     const subject = form([field({ alias: 'name' })])
     const result = validateSubmission(subject, { name: [''] })
     expect(result.ok).toBe(true)
-    expect(result.values).toEqual([{ fieldAlias: 'name', values: [] }])
+    expect(result.values).toEqual([{ fieldAlias: 'name', values: [], sensitive: false }])
   })
 
   test('an email must be an address, and a pattern must match', () => {
@@ -252,7 +252,7 @@ describe('validating a submission', () => {
     expect(validateSubmission(subject, {}).ok).toBe(false)
     const ticked = validateSubmission(subject, { agree: ['true'] })
     expect(ticked.ok).toBe(true)
-    expect(ticked.values).toEqual([{ fieldAlias: 'agree', values: ['true'] }])
+    expect(ticked.values).toEqual([{ fieldAlias: 'agree', values: ['true'], sensitive: false }])
     // An unticked optional checkbox stores false rather than nothing.
     const optional = form([field({ alias: 'news', type: 'checkbox' })])
     expect(validateSubmission(optional, {}).values).toEqual([
