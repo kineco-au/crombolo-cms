@@ -1,4 +1,4 @@
-export { ACTIONS_DIR } from '@crombolo/common'
+export { ACTIONS_DIR, ROUTES_DIR } from '@crombolo/common'
 export { duplicateTemplates, isInterceptableAction, templatesIn } from '@crombolo/render'
 export { createNodeLookup } from './access.ts'
 export {

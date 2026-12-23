@@ -15,8 +15,10 @@ import {
 } from '@crombolo/schema'
 import { decisionProblems } from './entry-decisions.ts'
 import { type LiveInterceptions, liveInterceptions } from './intercepted.ts'
-import { importsAction, isServerOnly } from './islands.ts'
+import { isServerOnly, serverImportRefusal } from './islands.ts'
+import type { DeclaredRoute } from './routes.ts'
 import { siteFormFindings } from './site-forms.ts'
+import { checkRoutes } from './site-routes.ts'
 
 /**
  * A `.tsx` under the site's `components/` directory.
@@ -115,13 +117,15 @@ export interface ComponentCheckReport {
   types: { checked: boolean; problems: string[]; note?: string }
   /** The gaps marked in the templates: work left, never a problem. */
   gaps: ComponentGap[]
-  /** Something a server action module starts as it loads (story 644): warned of, never refused. */
+  /** Something a server action or route module starts as it loads (story 644): warned of, never refused. */
   actionWarnings: string[]
+  /** The site's own routes, as its files have them (story 767). */
+  routes: readonly DeclaredRoute[]
   /** Story 727: what would be intercepted on the live site, by the config's rule and each action's. */
   interceptOnLive: LiveInterceptions
 }
 
-/** A problem with an action module, as `loadActions` words it: its file first. */
+/** A problem with an action or route module, as `loadActions` and `loadRoutes` word it: its file first. */
 function actionProblem(siteDir: string, componentsDir: string, text: string): ComponentProblem {
   const found = /^components\/(\S+?\.[jt]sx?)(?::| did not load| and )/.exec(text)
   const file = found
@@ -146,6 +150,9 @@ export async function checkComponents(options: {
   schemaDir?: string
   /** Story 727: `interceptIn` in the site's config. */
   siteRule?: unknown
+  /** What else answers on the site, which its own routes may not clash with (story 767). */
+  routesBeside?: readonly DeclaredRoute[]
+  backOfficePath?: string
 }): Promise<ComponentCheckReport> {
   const components = listComponents(options.componentsDir)
   const problems: ComponentProblem[] = []
@@ -207,11 +214,8 @@ export async function checkComponents(options: {
             file: where,
             message: `imports ${specifier.path}, which only runs on the server. Code that runs in the browser cannot use it.`,
           })
-        if (importsAction(options.componentsDir, component.path, specifier.path))
-          problems.push({
-            file: where,
-            message: `imports ${specifier.path}, a server action. Code that runs in the browser is given an action as a prop instead.`,
-          })
+        const refusal = serverImportRefusal(options.componentsDir, component.path, specifier.path)
+        if (refusal) problems.push({ file: where, message: refusal })
       }
       continue
     }
@@ -229,6 +233,14 @@ export async function checkComponents(options: {
   // Story 644: the server actions, as a generation of the views loads them.
   const actions = await loadActions(options.componentsDir)
   for (const problem of actions.problems)
+    problems.push(actionProblem(options.siteDir, options.componentsDir, problem))
+  // Story 767: the routes, against each other and whatever else answers.
+  const routes = await checkRoutes(
+    options.componentsDir,
+    options.routesBeside ?? [],
+    options.backOfficePath ?? '/umbraco',
+  )
+  for (const problem of routes.problems)
     problems.push(actionProblem(options.siteDir, options.componentsDir, problem))
   const { componentsDir, siteDir } = options
   const schemaDir = options.schemaDir ?? join(componentsDir, '..', 'schema')
@@ -277,7 +289,8 @@ export async function checkComponents(options: {
     problems,
     types: await checkTypes(options.siteDir),
     gaps: findGaps(options.componentsDir, options.siteDir),
-    actionWarnings: actions.warnings,
+    actionWarnings: [...actions.warnings, ...routes.warnings],
+    routes: routes.routes,
     interceptOnLive: liveInterceptions(options.siteRule, actions),
   }
 }

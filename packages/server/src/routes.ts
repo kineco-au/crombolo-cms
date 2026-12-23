@@ -24,6 +24,7 @@ import { type LetGo, sendsOfRoute } from './held-sends.ts'
 import { answerIntercepted, interceptIn, type SiteInterception } from './intercepted.ts'
 import { isSitePath, requestCookies } from './middleware.ts'
 import { RateLimiter } from './rate-limit.ts'
+import { compareRoutePaths, mostExactFirst, routePath } from './route-paths.ts'
 import { outsideVisit } from './scratch.ts'
 import { SITE_BACKOFFICE_OWNER } from './site-backoffice.ts'
 import { withSiteWrites } from './site-content.ts'
@@ -56,6 +57,8 @@ export interface RouteDeps<Member extends RouteMember> {
   /** The origins a route with `cors: true` answers. */
   cors?: CorsPolicy
   now?: () => number
+  /** The routes kept with the serving components (story 767), the same list until they change. */
+  current?(): readonly DeclaredRoute[]
   /** Story 725: where a request to one of the site's own routes was made. */
   placeOf?(request: Request): Promise<InterceptPlace>
   /** Story 725: the cookie carrying what a request intercepted to the page it redirects to. */
@@ -86,6 +89,9 @@ export interface DeclaredRoute {
   route: SiteRoute
   /** Who declared it, for errors and logs: the site, or a bundle by id. */
   owner: string
+  /** The file it is kept in and the name it is exported by, for one under `components/routes/`. */
+  file?: string
+  name?: string
   extra?: (caller: { member?: RouteMember; via: 'cookie' | 'token' }) => Record<string, unknown>
 }
 
@@ -93,31 +99,84 @@ const BEARER = /^Bearer\s+(\S+)$/i
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const MINUTE = 60_000
 
-/** Every reason a set of site routes cannot be mounted: reserved paths and two routes on one path. */
+/** Every reason a set of site routes cannot be mounted: reserved paths, and two routes that clash. */
 export function siteRouteProblems(
   routes: readonly DeclaredRoute[],
   backOfficePath: string,
 ): string[] {
   const problems: string[] = []
-  const seen = new Map<string, string>()
-  for (const { route, owner } of routes) {
+  const seen = new Map<string, DeclaredRoute>()
+  const read: Array<{ entry: DeclaredRoute; path: ReturnType<typeof routePath> }> = []
+  for (const entry of routes) {
+    const { route } = entry
+    const said = entry.file ?? entry.owner
     if (!route.path.startsWith('/') || route.path.startsWith('//'))
-      problems.push(`${owner}: the route "${route.path}" must be a path starting with /.`)
+      problems.push(`${said}: the route "${route.path}" must be a path starting with /.`)
     else if (!isSitePath(route.path.replace(/[:*(].*$/, ''), backOfficePath))
       problems.push(
-        `${owner}: the route "${route.path}" is under one of crombolo's own paths (/umbraco, /crombolo, /media or the back office).`,
+        `${said}: the route "${route.path}" is under one of crombolo's own paths (/umbraco, /crombolo, /media or the back office).`,
       )
     try {
       new URLPattern({ pathname: route.path })
     } catch {
-      problems.push(`${owner}: "${route.path}" is not a path pattern.`)
+      problems.push(`${said}: "${route.path}" is not a path pattern.`)
+      continue
     }
-    const key = route.path.toLowerCase().replace(/:[^/]+/g, ':')
+    const key = routeKey(route.path)
     const other = seen.get(key)
-    if (other) problems.push(`${owner} and ${other} both claim the route "${route.path}".`)
-    else seen.set(key, owner)
+    if (other) {
+      problems.push(
+        entry.file && entry.file === other.file
+          ? `${entry.file}: "${other.name}" and "${entry.name}" both claim the route "${route.path}".`
+          : `${said} and ${other.file ?? other.owner} both claim the route "${route.path}".`,
+      )
+      continue
+    }
+    seen.set(key, entry)
+    const path = routePath(route.path)
+    // Two that a config or extensions list keep the order they are listed in.
+    for (const one of read) {
+      if (!entry.file && !one.entry.file) continue
+      const stand = compareRoutePaths(one.path, path)
+      if (stand === 'same')
+        problems.push(
+          `${said} and ${one.entry.file ?? one.entry.owner} both claim the route "${route.path}".`,
+        )
+      else if (stand === 'neither')
+        problems.push(
+          `${said}: "${route.path}" and "${one.path.path}" (${one.entry.file ?? one.entry.owner}) can match the same address, and neither is more exact. Change one of the paths.`,
+        )
+    }
+    read.push({ entry, path })
   }
   return problems
+}
+
+/** What a path is, whatever its parameters are called. */
+const routeKey = (path: string) => path.toLowerCase().replace(/:[\p{L}_$][\p{L}\p{N}_$]*/gu, ':')
+
+/** Which of these routes answers a path, the most exact first, and its params. */
+export function routeMatcher(entries: readonly DeclaredRoute[]) {
+  const compiled = mostExactFirst(entries).map((entry) => ({
+    ...entry,
+    pattern: new URLPattern({ pathname: entry.route.path }),
+  }))
+  return (pathname: string) => {
+    for (const entry of compiled) {
+      const found = entry.pattern.exec({ pathname })
+      if (found)
+        return {
+          entry,
+          params: Object.fromEntries(
+            Object.entries(found.pathname.groups).filter(
+              (pair): pair is [string, string] =>
+                typeof pair[1] === 'string' && !/^\d+$/.test(pair[0]),
+            ),
+          ),
+        }
+    }
+    return undefined
+  }
 }
 
 /** The methods a route answers, `HEAD` and `OPTIONS` included. */
@@ -157,26 +216,41 @@ export function createRoutes<Member extends RouteMember>(
   declared: readonly DeclaredRoute[],
   deps: RouteDeps<Member>,
 ) {
-  const compile = (entry: DeclaredRoute) => ({
-    ...entry,
-    pattern: new URLPattern({ pathname: entry.route.path }),
-  })
-  const routes = [...declared]
-  const compiled = routes.map(compile)
+  let listed = [...declared]
+  const NONE: readonly DeclaredRoute[] = []
+  let table:
+    | {
+        kept: readonly DeclaredRoute[]
+        listed: readonly DeclaredRoute[]
+        all: DeclaredRoute[]
+        match: ReturnType<typeof routeMatcher>
+      }
+    | undefined
+  /** The routes now: those kept with the components, and the listed ones; replaced in one step. */
+  const now = () => {
+    const kept = deps.current?.() ?? NONE
+    if (table?.kept !== kept || table.listed !== listed) {
+      const all = [...kept, ...listed]
+      table = { kept, listed, all, match: routeMatcher(all) }
+    }
+    return table
+  }
   const defaultLimiter =
     deps.defaultPerMinute > 0
       ? new RateLimiter({ max: deps.defaultPerMinute, windowMs: MINUTE, now: deps.now })
       : undefined
-  const ownLimiters = new Map<SiteRoute, RateLimiter>()
-  const limiterFor = (route: SiteRoute): RateLimiter | undefined => {
+  // By its path, not the route itself: a caller's count carries over a change to its code.
+  const ownLimiters = new Map<string, RateLimiter>()
+  const limiterFor = ({ route, owner }: DeclaredRoute): RateLimiter | undefined => {
     const limit = route.options.rateLimit
     if (limit === false) return undefined
     if (!limit) return defaultLimiter
-    let own = ownLimiters.get(route)
+    const key = `${owner}\n${route.options.audience ?? 'site'}\n${routeKey(route.path)}`
+    let own = ownLimiters.get(key)
     if (!own) {
       own = new RateLimiter({ max: limit.perMinute, windowMs: MINUTE, now: deps.now })
-      ownLimiters.set(route, own)
-    }
+      ownLimiters.set(key, own)
+    } else own.limitTo(limit.perMinute)
     return own
   }
 
@@ -313,7 +387,7 @@ export function createRoutes<Member extends RouteMember>(
     const member = async () => (await identify()).member
 
     if (options.checks) {
-      const limiter = limiterFor(route)
+      const limiter = limiterFor(entry)
       if (limiter) {
         const signedIn = await member()
         const limit = route.options.rateLimit
@@ -483,25 +557,12 @@ export function createRoutes<Member extends RouteMember>(
   }
 
   /** The route a site path matches, with its params. */
-  function match(pathname: string) {
-    for (const entry of compiled) {
-      const found = entry.pattern.exec({ pathname })
-      if (found)
-        return {
-          entry,
-          params: Object.fromEntries(
-            Object.entries(found.pathname.groups).filter(
-              (pair): pair is [string, string] =>
-                typeof pair[1] === 'string' && !/^\d+$/.test(pair[0]),
-            ),
-          ),
-        }
-    }
-    return undefined
-  }
+  const match = (pathname: string) => now().match(pathname)
 
   return {
-    routes: routes as readonly DeclaredRoute[],
+    get routes(): readonly DeclaredRoute[] {
+      return now().all
+    },
     match,
     invoke,
     /** A refusal or failure, as problem+json, or as the status page for a browser. */
@@ -511,17 +572,14 @@ export function createRoutes<Member extends RouteMember>(
      * already there; answers why they cannot be, and adds none then.
      */
     add(entries: readonly DeclaredRoute[]): string[] {
-      const problems = siteRouteProblems([...routes, ...entries], deps.backOfficePath)
+      const problems = siteRouteProblems([...now().all, ...entries], deps.backOfficePath)
       if (problems.length > 0) return problems
-      routes.push(...entries)
-      compiled.push(...entries.map(compile))
+      listed = [...listed, ...entries]
       return []
     },
     /** Takes out every route one owner declared. */
     remove(owner: string): void {
-      for (const list of [routes, compiled])
-        for (let at = list.length - 1; at >= 0; at--)
-          if (list[at]?.owner === owner) list.splice(at, 1)
+      listed = listed.filter((entry) => entry.owner !== owner)
     },
     /** A site request a route answers, or undefined for content finding to have it. */
     async handle(request: Request, url: URL): Promise<Response | undefined> {

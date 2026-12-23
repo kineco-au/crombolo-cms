@@ -10,7 +10,7 @@ const SWEEP_AT = 10_000
 
 export class RateLimiter {
   #hits = new Map<string, number[]>()
-  readonly #max: number
+  #max: number
   readonly #windowMs: number
   readonly #now: () => number
 
@@ -18,6 +18,11 @@ export class RateLimiter {
     this.#max = options.max
     this.#windowMs = options.windowMs
     this.#now = options.now ?? Date.now
+  }
+
+  /** Another limit from now on, over what is already counted. */
+  limitTo(max: number): void {
+    this.#max = max
   }
 
   /** Counts a request: undefined when it may go ahead, or the seconds until one may. */

@@ -444,6 +444,7 @@ export { PREVIEW_COOKIE }
 /** The groups a back-office user previews as a member of (story 443). */
 export const PREVIEW_MEMBER_COOKIE = 'crombolo-preview-member'
 
+import { CONTENT_FILES_READ_ONLY } from '@crombolo/api-management/domain'
 import {
   ACTION_FORM_FIELD,
   ACTION_STEP_FIELD,
@@ -454,6 +455,7 @@ import {
   isScratchPath,
   KEEP_ENTRIES_ACTION,
   PREVIEW_EXIT_PATH,
+  ROUTES_DIR,
   SCRATCH_CHECKOUT_PATH,
   SCRATCH_ORDERS_PATH,
   type SiteRoute,
@@ -465,6 +467,7 @@ import {
   WITHOUT_APPROVAL_HEADER,
   WITHOUT_APPROVAL_REASON_HEADER,
 } from '@crombolo/content/rules'
+import type { RouteTrial } from './adapters/route-file-port.ts'
 import { backOfficeUrl } from './back-office-url.ts'
 import { backofficeAudience } from './backoffice-external.ts'
 import { createChangeTransfer } from './change-transfer.ts'
@@ -546,7 +549,8 @@ import { CORE_JOB_OWNER, type JobRunner } from './owner-jobs.ts'
 import { callerAddress, RateLimiter } from './rate-limit.ts'
 import { syncConfiguredRedirects } from './redirects.ts'
 import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
-import { createRoutes, type DeclaredRoute, SITE_ROUTE_OWNER, siteRouteProblems } from './routes.ts'
+import { createRoutes, type DeclaredRoute, siteRouteProblems } from './routes.ts'
+import { changeRouteFolder, checkRouteSave, readRoutes, routeModuleText } from './routes-api.ts'
 import { importSchema, type SchemaBoot, watchSchema } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { carriesVisit } from './scratch.ts'
@@ -605,6 +609,7 @@ import { createSiteBackOfficeBuild } from './site-backoffice-build.ts'
 import { type ScratchPage, userPrincipalByKey, withWorkspaceContent } from './site-content.ts'
 import { answerSiteForms, listSiteForms } from './site-forms-api.ts'
 import type { MemoryHooks, SiteMemory } from './site-memory.ts'
+import { configRoutes, pagesHidden, routeScaffold } from './site-routes.ts'
 import { isFiltered, siteSearchFor } from './site-search.ts'
 import {
   createSiteSearches,
@@ -1506,7 +1511,7 @@ export async function createServer(
   {
     const named = [
       ...bundleRouteGroups(config.bundles),
-      ...(config.routes ?? []).flatMap((route) =>
+      ...[...configRoutes(config), ...core.currentRoutes()].flatMap(({ route }) =>
         typeof route.options.members === 'object' ? route.options.members.groups : [],
       ),
     ]
@@ -2337,13 +2342,11 @@ export async function createServer(
   })
   const seoPath = `${paths.pluginPath}/api/seo`
 
-  // Story 211: the site's routes and its bundles' site routes, at their own
+  // Story 211: the site's routes, from components/routes/ (story 767), and its bundles' site routes, at their own
   // paths, ahead of content finding; one pipeline answers bundles' back-office
   // routes too.
   const declaredRoutes: DeclaredRoute[] = [
-    ...(config.routes ?? []).map(
-      (route): DeclaredRoute => ({ route: route as SiteRoute, owner: SITE_ROUTE_OWNER }),
-    ),
+    ...configRoutes(config),
     ...(bundles?.siteRoutes() ?? []),
   ]
   {
@@ -2353,6 +2356,7 @@ export async function createServer(
   }
   const siteRoutes = createRoutes<RequestMember>(declaredRoutes, {
     backOfficePath: config.backOfficePath,
+    current: core.currentRoutes,
     timeoutMs: config.routeTimeoutMs,
     defaultPerMinute: config.routeRateLimitPerMinute,
     siteFor: (member) => siteServicesFor(member),
@@ -2501,6 +2505,16 @@ export async function createServer(
     merge: () => core.operations.merge,
     schema: () => workspaceSchema,
   })
+  // Story 767: a change to the site's routes, tried before it is kept.
+  const routeTrial: RouteTrial = {
+    problems: async (changes) => (await core.tryRoutes(changes)).problems,
+    changed: () => onViewsChange(ROUTES_DIR),
+  }
+  /** The published pages by address, as the routes are matched with them. */
+  const publishedPages = async () => {
+    const { byRoute } = await cache.snapshot()
+    return new Map([...byRoute].map(([url, { key, name }]) => [url, { key, name }]))
+  }
   const managementDeps = createDeps({
     handover: () => (workspacesOn(config) ? workspaceHandover : undefined),
     config,
@@ -2512,20 +2526,17 @@ export async function createServer(
       return core.extensionComponents.layouts().filter((entry) => !layouts.includes(entry.layout))
     },
     hiddenByRoutes: async () => {
-      const snapshot = await cache.snapshot()
-      const hidden: Array<{ route: string; owner: string; page: string; url: string }> = []
-      for (const [url, content] of snapshot.byRoute) {
-        const found = siteRoutes.match(url)
-        if (found)
-          hidden.push({
-            route: found.entry.route.path,
-            owner: found.entry.owner,
-            page: content.name,
-            url,
-          })
-      }
-      return hidden
+      const hidden = pagesHidden(siteRoutes.routes, await publishedPages())
+      return siteRoutes.routes.flatMap(({ route, owner }) =>
+        (hidden.get(route) ?? []).map(({ name, url }) => ({
+          route: route.path,
+          owner,
+          page: name,
+          url,
+        })),
+      )
     },
+    routeTrial,
     // An extension's screens show only while it is on: granted, and not turned off (story 309).
     extensions: { ...extensions, list: onExtensions },
     readyExtensions,
@@ -6816,6 +6827,79 @@ export async function createServer(
       }),
     )
   }
+  // Story 767: the site's route modules and every address it answers, as the actions' are.
+  const apiRoutes: PluginApiHandler = async ({ request, url }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    if (!principal.isAdmin && !hasSection(principal, 'code'))
+      return new Response('Forbidden', { status: 403 })
+    const readOnlyBecause = contentFilesLocked(config)
+      ? ('locked' as const)
+      : workspaceHeaderOf(request)
+        ? ('workspace' as const)
+        : null
+    const headers = { 'cache-control': 'no-store' }
+    const module = url.searchParams.get('module')
+    if (module !== null) {
+      const content = routeModuleText(config.componentsDir, module)
+      if (content === undefined) return new Response('Not Found', { status: 404 })
+      return Response.json({ path: module, content, readOnlyBecause }, { headers })
+    }
+    if (url.searchParams.has('new'))
+      return Response.json({ content: routeScaffold(), readOnlyBecause }, { headers })
+    return Response.json(
+      readRoutes({
+        componentsDir: config.componentsDir,
+        routes: siteRoutes.routes,
+        pages: await publishedPages(),
+        nameOf: (id) =>
+          (
+            extensions.bundles().bundles.find((pkg) => pkg.id === id) ??
+            bundles?.mounted.find((bundle) => bundle.id === id)
+          )?.name,
+        readOnlyBecause,
+      }),
+      { headers },
+    )
+  }
+  /** What is said of a route changed with a workspace chosen: it has no copy of its own yet. */
+  const ROUTES_IN_MAIN = 'Routes are changed in Main.'
+  const apiRouteWrites: PluginApiHandler = async ({ request, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    if (!principal.isAdmin && !hasSection(principal, 'code'))
+      return new Response('Forbidden', { status: 403 })
+    if (workspaceHeaderOf(request))
+      return Response.json({ ok: false, message: ROUTES_IN_MAIN }, { status: 409 })
+    const body = (await request.json().catch(() => null)) ?? {}
+    if (pathname.endsWith('/check')) {
+      if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 })
+      // Checking loads the code, so it is held to what saving it is.
+      if (contentFilesLocked(config))
+        return Response.json({ ok: false, message: CONTENT_FILES_READ_ONLY }, { status: 403 })
+      const gate = await gateFiles(request, principal, [
+        { kind: 'types', key: null, does: 'change' },
+      ])
+      if (gate instanceof Response) return gate
+      const found = await checkRouteSave(body, {
+        tried: core.tryRoutes,
+        routes: siteRoutes.routes,
+        pages: publishedPages,
+      })
+      return found ? Response.json(found) : new Response('Bad Request', { status: 400 })
+    }
+    if (!['POST', 'PUT', 'DELETE'].includes(request.method))
+      return new Response('Method Not Allowed', { status: 405 })
+    return folderResponse(
+      await changeRouteFolder(request.method, body, {
+        db,
+        componentsDir: config.componentsDir,
+        writable: !contentFilesLocked(config),
+        by: principal.id,
+        trial: routeTrial,
+      }),
+    )
+  }
   const formsReadOnlyBecause = (principal: Principal, place: SchemaPlace) =>
     contentFilesLocked(config)
       ? 'locked'
@@ -7381,6 +7465,16 @@ export async function createServer(
       'actions/folders',
       'content',
       kinded((request) => ({ kind: 'types', does: doingOf(request) }), apiActionFolders),
+    ),
+    read('routes', apiRoutes),
+    any(
+      'routes/:does',
+      'content',
+      kinded(
+        (request, rest) =>
+          rest.endsWith('/check') ? undefined : { kind: 'types', does: doingOf(request) },
+        apiRouteWrites,
+      ),
     ),
     read('types/*rest', apiTypes),
     write('POST', 'types/:key/template/check', 'allowed', apiTypes),

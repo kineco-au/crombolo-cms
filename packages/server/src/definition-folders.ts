@@ -13,6 +13,8 @@ export type DefinitionKind =
   | 'workflows'
   /** Story 713: the folders of action modules. */
   | 'actions'
+  /** Story 767: the folders of route modules. */
+  | 'routes'
   | TypeKind
   /** Story 525: the folders of media types, member types and data types. */
   | 'media-types'

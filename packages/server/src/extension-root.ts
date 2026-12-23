@@ -52,6 +52,7 @@ import type { CarriedSections } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
 import { syncSchemaDirectory } from './schema.ts'
 import { publishSchema } from './schema-store.ts'
+import { configRoutes, siteRoutesNow } from './site-routes.ts'
 
 /** The root page's key: the same on every site that installs the extension. Pure. */
 export const extensionRootKey = (packageName: string): string =>
@@ -110,9 +111,15 @@ export function routeAnswers(route: string, path: string): boolean {
 }
 
 /** The site routes the server mounts, but for those of `except`'s own extension. */
-function siteRoutePaths(config: CromboloConfig, except: string): { path: string; owner: string }[] {
+async function siteRoutePaths(
+  config: CromboloConfig,
+  except: string,
+): Promise<{ path: string; owner: string }[]> {
   return [
-    ...(config.routes ?? []).map((route) => ({ path: route.path, owner: "the site's route" })),
+    ...[...configRoutes(config), ...(await siteRoutesNow(config))].map(({ route }) => ({
+      path: route.path,
+      owner: "the site's route",
+    })),
     ...config.bundles
       .filter((bundle) => bundle.id !== except)
       .flatMap((bundle) =>
@@ -174,7 +181,9 @@ export async function extensionInstallProblem(
         (underRoot(other.path, root.path) || underRoot(root.path, other.path))
       )
         return `${label} cannot be installed at ${root.path}: the extension ${other.extensionName} owns ${other.path}.`
-    const route = siteRoutePaths(config, pkg.id).find((r) => routeAnswers(r.path, root.path))
+    const route = (await siteRoutePaths(config, pkg.id)).find((r) =>
+      routeAnswers(r.path, root.path),
+    )
     if (route)
       return `${label} cannot be installed at ${root.path}: ${route.owner} ${route.path} answers there.`
     const parentPath = rootParentPath(root.path)

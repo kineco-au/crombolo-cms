@@ -46,7 +46,8 @@ const NAME = /^[A-Za-z0-9_-]+$/
 /** Whether a folder or module under `components/actions/` may have this name, without its extension. */
 export const isActionName = (name: string): boolean => NAME.test(name)
 
-function modulesIn(root: string, dir = root, out: string[] = []): string[] {
+/** The modules under a folder of server code, in a stable order. */
+export function modulesIn(root: string, dir = root, out: string[] = []): string[] {
   for (const name of readdirSync(dir).sort()) {
     const path = join(dir, name)
     if (statSync(path).isDirectory()) modulesIn(root, path, out)

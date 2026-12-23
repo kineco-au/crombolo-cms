@@ -31,6 +31,8 @@ export type FileStatus =
   | 'ReadOnly'
   /** Crombolo: a component saved in a workspace must compile (story 377). */
   | 'DoesNotCompile'
+  /** Crombolo: the site's routes would not serve after this (story 767). */
+  | 'RouteRefused'
   /** Crombolo: a workspace keeps files of up to a megabyte (story 377). */
   | 'TooLarge'
 
