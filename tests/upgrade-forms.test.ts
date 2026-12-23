@@ -7,8 +7,7 @@ import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { formsBeforeIn } from '@crombolo/core'
-import { FormHandlerRepository } from '@crombolo/data'
-import { formComponentScaffold, loadSchemaDirectory, siteFormsIn } from '@crombolo/schema'
+import { loadSchemaDirectory, siteFormsIn } from '@crombolo/schema'
 import {
   buildBundleFromDirectory,
   createServer,
@@ -18,7 +17,9 @@ import {
 } from '@crombolo/server'
 import { type ChangeBundle, loadBundle } from '@crombolo/transfer'
 import { applyForms, planForms } from '../packages/cli/src/support/upgrade-forms/plan.ts'
+import { formComponentScaffold } from '../packages/cli/src/support/upgrade-forms/scaffold.ts'
 import { packChange, unpackChange } from '../packages/server/src/remote-changes.ts'
+import { queueHandlerRun } from './support/handler-runs.ts'
 import { cli, type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
 
@@ -796,20 +797,7 @@ describe('crombolo upgrade', () => {
 
     expect(cli(local, ['upgrade', 'check', '--fix']).code).toBe(0)
     // One a server on the release before queued since.
-    const waiting = await withSiteDb(local, async (db) => {
-      const [id] = await new FormHandlerRepository(db).enqueue([
-        {
-          formKey: 'contactUs',
-          formAlias: 'contactUs',
-          handlerName: 'Tell the CRM',
-          handlerType: 'site',
-          runOn: 'submit',
-          entryId: null,
-          payload: [],
-        },
-      ])
-      return id as string
-    })
+    const waiting = await withSiteDb(local, (db) => queueHandlerRun(db))
     const held = cli(local, ['upgrade'])
     expect(held.code).not.toBe(0)
     expect(held.out + held.err).toContain(`crombolo jobs drop ${waiting}`)

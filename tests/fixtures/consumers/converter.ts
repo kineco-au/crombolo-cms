@@ -15,7 +15,6 @@ import {
   siteFiles,
 } from '@crombolo/crombolo/transfer'
 
-type Form = NonNullable<SchemaSet['forms']>[number]
 type Workflow = NonNullable<SchemaSet['workflows']>[number]
 
 export const HOME_TYPE = '7c0e5a1d-0508-4a00-9000-000000000001'
@@ -117,44 +116,6 @@ const article = type('article', 'Article', {
   ],
 })
 
-const contact: Form = {
-  alias: 'contact',
-  name: 'Contact',
-  storeEntries: true,
-  requiresApproval: false,
-  honeypot: true,
-  pages: [
-    {
-      groups: [
-        {
-          columns: 1,
-          fields: [
-            {
-              alias: 'email',
-              type: 'email',
-              caption: 'Email',
-              mandatory: true,
-              sensitive: true,
-              values: [],
-              accept: [],
-            },
-            {
-              alias: 'message',
-              type: 'longAnswer',
-              caption: 'Message',
-              mandatory: true,
-              sensitive: false,
-              values: [],
-              accept: [],
-            },
-          ],
-        },
-      ],
-    },
-  ],
-  handlers: [],
-}
-
 const approval: Workflow = {
   alias: 'articleApproval',
   name: 'Article approval',
@@ -217,7 +178,6 @@ export const convertedSet = (): SchemaSet => ({
       languages: 'all',
     },
   ],
-  forms: [contact],
   workflows: [approval],
 })
 

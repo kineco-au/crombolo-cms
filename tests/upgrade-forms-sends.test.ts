@@ -3,16 +3,18 @@
  * the same e-mails to the same people, the same post to a service, the same page, and the site's
  * own code given the same entry, from its action, from `onApproved` and from its jobs. And what a
  * site holds stays: its entries, the ones waiting, its Library forms on every page showing them,
- * and a form's words in each language.
+ * and a form's words in each language. What it is compared with is what 0.108.0 did (story 752).
  */
-import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { join } from 'node:path'
 import {
   ContentTypeRepository,
   DbDate,
-  FormHandlerRepository,
+  type FormEntry,
+  FormHandlerRunRepository,
+  heldLibraryFormNames,
   JobRepository,
-  listLibraryForms,
+  libraryFormsOfEntries,
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
@@ -22,17 +24,17 @@ import {
   convert,
   folder,
   listener,
+  recorded,
   type Served,
   serve,
+  serveBefore,
 } from './support/converted-site.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { allowFormsBefore } from './support/forms-before.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
 setDefaultTimeout(180_000)
 afterEach(closeSites)
-afterAll(() => allowFormsBefore(false))
 
 const SCHEMA = '@crombolo/crombolo/schema'
 const ENTRIES = `${BACKOFFICE}/crombolo/api/form-entries`
@@ -217,17 +219,15 @@ const decide = async (s: Served, id: string, state: string) =>
 
 describe(`what a form did (story 751, ${dialectUnderTest})`, () => {
   test('is done converted, on submit and on approval: e-mails, a service, a page and the site’s own code', async () => {
-    const run = async (before: boolean) => {
+    const run = async () => {
       const service = listener()
       const at = folder('forms-send', files(service.url))
-      if (!before) {
-        const plan = await convert(at)
-        expect(plan.left).toEqual([])
-        expect(plan.converts.find(({ form }) => form === 'contact')?.notes).toEqual([
-          expect.stringContaining('content.actAs'),
-        ])
-      }
-      const s = await serve(at, { before })
+      const plan = await convert(at)
+      expect(plan.left).toEqual([])
+      expect(plan.converts.find(({ form }) => form === 'contact')?.notes).toEqual([
+        expect.stringContaining('content.actAs'),
+      ])
+      const s = await serve(at)
       await s.publish('Home', [{ alias: 'form', value: KEY }])
       const refused: unknown[] = []
       for (const [name, guests] of [
@@ -274,8 +274,8 @@ describe(`what a form did (story 751, ${dialectUnderTest})`, () => {
         without,
       }
     }
-    const was = await run(true)
-    const is = await run(false)
+    const is = await run()
+    const was = recorded<typeof is>('sends')
     expect(was.submitted.inbox).toHaveLength(4)
     expect(was.submitted.told.map(({ path }) => path)).toEqual(['/crm', '/hook'])
     expect(was.approved.inbox).toHaveLength(1)
@@ -285,19 +285,17 @@ describe(`what a form did (story 751, ${dialectUnderTest})`, () => {
   })
 
   test('a form that keeps no entries keeps none, and sends what it did', async () => {
-    const run = async (before: boolean) => {
-      const at = folder('forms-unkept', files('http://localhost:1'))
-      if (!before) await convert(at)
-      const s = await serve(at, { before })
-      await s.publish('Home', [{ alias: 'form', value: 'unkept' }])
-      expect(await (await s.send('unkept', { name: 'Ada' })).json()).toMatchObject({ ok: true })
-      await s.settle()
-      return { inbox: s.inbox.map(mail), stored: await s.stored() }
-    }
-    const was = await run(true)
+    const at = folder('forms-unkept', files('http://localhost:1'))
+    await convert(at)
+    const s = await serve(at)
+    await s.publish('Home', [{ alias: 'form', value: 'unkept' }])
+    expect(await (await s.send('unkept', { name: 'Ada' })).json()).toMatchObject({ ok: true })
+    await s.settle()
+    const is = { inbox: s.inbox.map(mail), stored: await s.stored() }
+    const was = recorded<typeof is>('unkept')
     expect(was.stored).toEqual([])
     expect(was.inbox[0]?.html).toContain('not kept')
-    expect(await run(false)).toEqual(was)
+    expect(is).toEqual(was)
   })
 
   test('the compiler takes all that is written, the site’s own code as it was', async () => {
@@ -354,31 +352,24 @@ export const away = form({
 })
 `,
     }
-    const at = folder('forms-away', { ...files('http://localhost:1'), ...more })
-    const run = async (s: Served) => {
-      await s.clear()
-      const answer = await s.send('away', { name: 'Cee' }, { json: false })
-      const [entry] = (await s.entries.list({})).items
-      await decide(s, entry?.id as string, 'approved')
-      await s.settle()
-      return [answer.headers.get('location'), (await s.html('/cee')).includes('Cee on')]
-    }
-    const old = await serve(at, { before: true })
+    const { at, old, arrive } = await serveBefore('forms-away', {
+      ...files('http://localhost:1'),
+      ...more,
+    })
     await old.publish('Home', [{ alias: 'form', value: 'away' }])
     await old.publish('Thank you', [], 'contentPage', thanks)
-    expect(await run(old)).toEqual(['/thank-you', true])
-    // Another of the name would have an address of its own.
-    await old.db.q.deleteFrom('form_handler_run').execute()
+    arrive()
     const plan = await convert(at, old.h)
     expect(plan.left).toEqual([])
     await old.h.db.close()
+
     const s = await serve(at, { keepDatabase: true })
-    const page = (await (await s.h.call(`${V1}/tree/document/root?skip=0&take=100`)).json()) as {
-      items: Array<{ id: string; variants: Array<{ name: string }> }>
-    }
-    const cee = page.items.find(({ variants }) => variants[0]?.name === 'Cee')
-    expect((await s.h.del(`${V1}/document/${cee?.id}`)).status).toBe(200)
-    expect(await run(s)).toEqual(['/thank-you', true])
+    const answer = await s.send('away', { name: 'Cee' }, { json: false })
+    expect(answer.headers.get('location')).toBe('/thank-you')
+    const [entry] = (await s.entries.list({})).items
+    await decide(s, entry?.id as string, 'approved')
+    await s.settle()
+    expect(await s.html('/cee')).toContain('Cee on')
   })
 
   test('the site’s own code is tried again as a job, given what it was', async () => {
@@ -427,12 +418,15 @@ export const away = form({
 
   test('entries from before are there under it, and one waiting is approved by what it is now', async () => {
     const service = listener()
-    const at = folder('forms-held', files(service.url))
-    const old = await serve(at, { before: true })
+    const { at, old, arrive } = await serveBefore('forms-held', files(service.url))
     await old.publish('Home', [{ alias: 'form', value: 'apply' }])
-    expect((await old.send('apply', { ...ADA, menu: menu() })).status).toBe(200)
-    expect((await old.send('apply', { name: 'Bee' })).status).toBe(200)
+    for (const held of recorded<FormEntry[]>('held-entries').reverse()) {
+      await old.entries.create(held)
+      await Bun.sleep(5)
+    }
     const before = await old.stored()
+    expect(before).toHaveLength(2)
+    arrive()
     await convert(at, old.h)
     await old.h.db.close()
 
@@ -475,12 +469,10 @@ export const away = form({
   test('a post from a page drawn before is told the page has changed, and nothing is run or kept', async () => {
     const service = listener()
     const at = folder('forms-open', files(service.url))
-    const old = await serve(at, { before: true })
-    await old.publish('Home', [{ alias: 'form', value: KEY }])
-    const page = await old.drawn('contact')
-    await convert(at, old.h)
-    await old.h.db.close()
-    const s = await serve(at, { keepDatabase: true })
+    await convert(at)
+    const s = await serve(at)
+    await s.publish('Home', [{ alias: 'form', value: KEY }])
+    const page = recorded<string>('page-open')
     const post = (headers: Record<string, string>, more: Record<string, string> = {}) => {
       const body = new FormData()
       for (const [tag] of page.matchAll(/<input[^>]*type="hidden"[^>]*>/g))
@@ -544,7 +536,7 @@ describe(`a site's Library forms (story 751, ${dialectUnderTest})`, () => {
   test('become elements of a type in its code, with the words they had, on each page showing them', async () => {
     const service = listener()
     const { 'components/forms/contact.form.ts': contact, ...others } = files(service.url)
-    const at = folder('forms-library', {
+    const { at, old, arrive } = await serveBefore('forms-library', {
       ...others,
       // An e-mail on approval to an address on a Library form is what a form is left for.
       'components/forms/contact.form.ts': contact.replace(
@@ -552,7 +544,10 @@ describe(`a site's Library forms (story 751, ${dialectUnderTest})`, () => {
         '',
       ),
     })
-    const old = await serve(at, { before: true })
+    // The type each form had for its Library forms, as 0.108.0 made it.
+    await new ContentTypeRepository(old.db).save(
+      recorded<Parameters<ContentTypeRepository['save']>[0]>('library-type'),
+    )
     const sales = await libraryForm(old, 'Sales', {
       heading: 'Talk to sales',
       introduction: '<p>We reply <strong>today</strong>.</p>',
@@ -561,6 +556,10 @@ describe(`a site's Library forms (story 751, ${dialectUnderTest})`, () => {
       recipients: 'sales@shop.test; lead@shop.test',
     })
     await old.publish('Home', [{ alias: 'form', value: sales }])
+    await old.entries.create({
+      ...{ formKey: KEY, formAlias: 'contact', libraryKey: sales, culture: null, pageKey: null },
+      ...{ ipHash: null, userAgent: null, values: [] },
+    })
     const thanks = await old.publish('Thanks')
     const onward = await libraryForm(old, 'Onward', {
       redirectTo: thanks,
@@ -569,7 +568,7 @@ describe(`a site's Library forms (story 751, ${dialectUnderTest})`, () => {
     await old.publish('Second', [{ alias: 'form', value: sales }])
     await old.publish('Third', [{ alias: 'form', value: onward }])
     await old.publish('Fourth', [{ alias: 'form', value: draft }])
-    expect(await old.drawn('contact')).toContain('Ask sales')
+    arrive()
 
     const plan = await convert(at, old.h)
     expect(plan.left).toEqual([])
@@ -578,7 +577,9 @@ describe(`a site's Library forms (story 751, ${dialectUnderTest})`, () => {
     await old.h.db.close()
 
     const s = await serve(at, { keepDatabase: true })
-    expect(await listLibraryForms(s.db)).toEqual([])
+    expect(await heldLibraryFormNames(s.db)).toEqual([])
+    // An entry that came through one is still found by its name.
+    expect(await libraryFormsOfEntries(s.db)).toEqual([{ key: sales, name: 'Sales', formKey: KEY }])
     for (const path of ['/', '/second']) {
       const html = await s.html(path)
       expect(html).toContain('<h2 class="crombolo-form__heading">Talk to sales</h2>')
@@ -640,10 +641,9 @@ describe(`a site's Library forms (story 751, ${dialectUnderTest})`, () => {
 describe(`what stops the conversion (story 751, ${dialectUnderTest})`, () => {
   test('a workspace that changed a form, and a handler still waiting, are named; one that did not follows', async () => {
     const service = listener()
-    const at = folder('forms-stops', files(service.url))
-    const old = await serve(at, {
-      before: true,
-      config: { workspaces: true, workspacesHost: '{workspace}.preview.test' },
+    const { at, old, arrive } = await serveBefore('forms-stops', files(service.url), {
+      workspaces: true,
+      workspacesHost: '{workspace}.preview.test',
     })
     await old.publish('Home', [{ alias: 'form', value: KEY }])
     const workspace = async (name: string) => {
@@ -661,9 +661,20 @@ describe(`what stops the conversion (story 751, ${dialectUnderTest})`, () => {
       (files(service.url)[path] as string).replace("'Unkept'", "'Kept'"),
       'additive',
     )
-    await old.send('contact', ADA)
-    const runs = await new FormHandlerRepository(old.db).forForm(KEY)
+    // What the form's seven handlers had queued for one post.
+    for (const { entry_id: _, ...run } of recorded<Array<Record<string, string>>>('waiting-runs'))
+      await old.db.exec(
+        `INSERT INTO form_handler_run (${Object.keys(run).join(', ')})
+         VALUES (${Object.keys(run)
+           .map(() => '?')
+           .join(', ')})`,
+        Object.entries(run).map(([column, value]) =>
+          /_date$|_after$/.test(column) ? DbDate.toDb(new Date(value)) : value,
+        ),
+      )
+    const runs = await new FormHandlerRunRepository(old.db).unfinished()
     expect(runs).toHaveLength(7)
+    arrive()
 
     const stopped = await convert(at, old.h)
     expect(stopped.stops).toHaveLength(8)
@@ -714,7 +725,7 @@ describe(`what stops the conversion (story 751, ${dialectUnderTest})`, () => {
 
 describe(`a form in several languages (story 751, ${dialectUnderTest})`, () => {
   test('keeps its words in each: a caption, a message, its button, its thanks and its own words', async () => {
-    const at = folder('forms-words', {
+    const { at, old, arrive } = await serveBefore('forms-words', {
       ...PAGE,
       'schema/schema.ts': SCHEMA_TS,
       'schema/languages.ts': `import { language } from '${SCHEMA}'
@@ -743,7 +754,6 @@ export const words = form({
 })
 `,
     })
-    const old = await serve(at, { before: true })
     for (const [name, en, es] of [
       ['send', 'Send', 'Enviar'],
       ['thanks', 'Thanks', 'Gracias'],
@@ -796,10 +806,11 @@ export const words = form({
       }
       return out
     }
-    const was = await look(old)
+    const was = recorded<Awaited<ReturnType<typeof look>>>('languages')
     expect(JSON.stringify(was)).toContain('Gracias, {#words.missing}')
     expect(JSON.stringify(was)).toContain('x necesario')
     expect(JSON.stringify(was)).toContain('Usted')
+    arrive()
     const plan = await convert(at, old.h)
     expect(plan.left).toEqual([])
     await old.h.db.close()

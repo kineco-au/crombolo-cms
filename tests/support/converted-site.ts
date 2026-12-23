@@ -1,13 +1,13 @@
 /**
- * One site's forms as they were written before 0.109.0 and as `crombolo upgrade check --fix`
- * leaves them (story 751), each served and posted to alike, so that the two can be compared.
+ * A site's forms as they were written before 0.109.0, converted by `crombolo upgrade check --fix`
+ * (story 751), served and posted to. What each did as it was is in `tests/fixtures/forms-before/`,
+ * recorded from 0.108.0's code before it went (story 752).
  */
 import { expect } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ACTION_STEP_FIELD } from '@crombolo/common'
-import { FORM_PAGE_FIELD } from '@crombolo/core'
 import { ContentTypeRepository, FormEntryRepository } from '@crombolo/data'
 import {
   type CromboloConfig,
@@ -22,7 +22,6 @@ import {
   pagesFormsGoTo,
   planForms,
 } from '../../packages/cli/src/support/upgrade-forms/plan.ts'
-import { allowFormsBefore } from './forms-before.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './harness.ts'
 import { writeFiles } from './schema-files.ts'
 
@@ -30,6 +29,12 @@ const SECRET_KEY = 'a-test-secret-key-that-is-long-enough-to-use'
 export const CLIENT = { id: 'crombolo-back-office-site-code', secret: 'a-site-code-secret-1' }
 
 export type Answers = Record<string, string | File | Array<string | File>>
+
+/** What a site of 0.108.0 did, as it was recorded. */
+export const recorded = <T>(name: string): T =>
+  JSON.parse(
+    readFileSync(join(import.meta.dir, '..', 'fixtures', 'forms-before', `${name}.json`), 'utf8'),
+  )
 
 const made: string[] = []
 const open: Harness[] = []
@@ -96,6 +101,25 @@ export function folder(name: string, files: Readonly<Record<string, string>>) {
 }
 type Folder = ReturnType<typeof folder>
 
+const isFormBefore = (path: string) => path.endsWith('.form.ts') || path.startsWith('handlers/')
+
+/**
+ * The site before its upgrade: its database and pages, served by a server that has no form of
+ * before. `arrive` puts its forms in the folder, as they are when the upgrade is run.
+ */
+export async function serveBefore(
+  name: string,
+  files: Readonly<Record<string, string>>,
+  config?: Partial<CromboloConfig>,
+) {
+  const which = (before: boolean) =>
+    Object.fromEntries(Object.entries(files).filter(([path]) => isFormBefore(path) === before))
+  const at = folder(name, which(false))
+  const old = await serve(at, { config })
+  const arrive = () => writeFiles(at.root, which(true))
+  return { at, old, arrive }
+}
+
 const configOf = ({ root, config }: Folder) => loadConfig(config, root)
 
 /** Converts a folder's forms, with what a database holds where one is given. */
@@ -113,14 +137,13 @@ export async function convert(
   return plan
 }
 
-/** A site served from its folder, whichever kind of form it has. */
+/** A site served from its folder. */
 export async function serve(
   at: Folder,
-  options: { before?: boolean; keepDatabase?: boolean; config?: Partial<CromboloConfig> } = {},
+  options: { keepDatabase?: boolean; config?: Partial<CromboloConfig> } = {},
 ) {
   const inbox: EmailMessage[] = []
   const jobs = join(at.root, 'jobs', 'forms.ts')
-  allowFormsBefore(options.before === true)
   const h = await signedInServer({
     keepDatabase: options.keepDatabase,
     config: {
@@ -139,7 +162,7 @@ export async function serve(
       },
       ...options.config,
     },
-  }).finally(() => allowFormsBefore(false))
+  })
   open.push(h)
   h.server.jobs.stop()
   const { db } = h.server
@@ -196,7 +219,7 @@ export async function serve(
   const send = async (
     alias: string,
     answers: Answers = {},
-    how: { json?: boolean; page?: string; step?: { index: number; fields: string[] } } = {},
+    how: { json?: boolean; page?: string; step?: string[] } = {},
   ) => {
     const form = await drawn(alias, how.page)
     const body = new FormData()
@@ -206,11 +229,7 @@ export async function serve(
     }
     for (const [name, value] of Object.entries(answers))
       for (const one of [value].flat()) body.append(name, one)
-    if (how.step) {
-      const now = form.includes('name="__form"')
-      if (now) for (const field of how.step.fields) body.append(ACTION_STEP_FIELD, field)
-      else body.append(FORM_PAGE_FIELD, String(how.step.index))
-    }
+    for (const field of how.step ?? []) body.append(ACTION_STEP_FIELD, field)
     return fetch(/action="([^"]+)"/.exec(form)?.[1] as string, {
       method: 'POST',
       body,
@@ -241,9 +260,8 @@ export async function serve(
     for (const { id } of (await entries.list({ includeSpam: true })).items) await entries.remove(id)
     inbox.length = 0
   }
-  /** Runs all that a form queued, a handler's or a job's, and what those send. */
+  /** Runs all that a form queued, and what that sends. */
   const settle = async () => {
-    await h.server.jobs.runFormHandlers()
     await h.server.backgroundJobs.runDue()
     await h.server.sends.runDue()
   }

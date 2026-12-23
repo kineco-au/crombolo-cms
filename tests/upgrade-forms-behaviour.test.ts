@@ -1,7 +1,7 @@
 /**
  * Story 751: a converted form is the form it was. Each kind of field, each condition, a form in
- * steps, one with a component of its own and one in two languages is drawn and posted as it was
- * written before 0.109.0 and as it is converted, and what is drawn, kept and refused compared.
+ * steps, one with a component of its own and one in two languages is drawn and posted as it is
+ * converted, and what is drawn, kept and refused compared with what 0.108.0 did (story 752).
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
@@ -9,6 +9,7 @@ import {
   closeSites,
   convert,
   folder,
+  recorded,
   type Served,
   serve,
 } from './support/converted-site.ts'
@@ -299,7 +300,7 @@ interface Ran {
   redrawn: string
 }
 
-/** Everything asked of one site, in the same order of each. */
+/** Everything asked of the site, in the order it was asked of the one recorded. */
 async function ask(site: Served): Promise<Ran> {
   await site.publish(
     'Home',
@@ -348,7 +349,7 @@ async function ask(site: Served): Promise<Ran> {
   outcomes.step = []
   for (const answers of [{}, { kind: 'Business' }, { kind: 'Private' }] as Answers[]) {
     const answer = await site.send('stepped', answers, {
-      step: { index: 0, fields: ['kind', 'agree', 'company', 'vat'] },
+      step: ['kind', 'agree', 'company', 'vat'],
     })
     outcomes.step.push([answer.status, ((await answer.json()) as { errors?: unknown }).errors])
   }
@@ -369,18 +370,15 @@ async function ask(site: Served): Promise<Ran> {
 }
 
 describe(`a converted form beside the one it was (story 751, ${dialectUnderTest})`, () => {
-  let was: Ran
+  const was = recorded<Ran>('behaviour')
   let is: Ran
   beforeAll(async () => {
-    const before = folder('forms-were', FILES)
-    const old = await serve(before, { before: true })
-    was = await ask(old)
-    await old.h.db.close()
     const after = folder('forms-are', FILES)
     const plan = await convert(after)
     expect(plan.left).toEqual([])
     expect(plan.converts).toHaveLength(ALIASES.length)
-    is = await ask(await serve(after))
+    // Read back as what was recorded is.
+    is = JSON.parse(JSON.stringify(await ask(await serve(after)))) as Ran
   }, 180_000)
   afterAll(closeSites)
 

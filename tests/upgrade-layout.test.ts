@@ -168,8 +168,8 @@ describe('a site moved', () => {
 
     const loaded = loadSchemaDirectory(dirs.schemaDir, { componentsDir: dirs.componentsDir })
     expect(loaded.problems).toEqual([])
+    expect(existsSync(at('components/forms/contact.form.ts'))).toBe(true)
     expect(loaded.set.dataTypes.find((d) => d.alias === 'stars')?.folder).toBe('Ratings')
-    expect(loaded.set.forms?.map((f) => f.alias)).toEqual(['contact'])
     expect(loaded.set.workflows?.map((w) => w.alias)).toEqual(['signOff'])
     for (const old of [
       'components/pages',

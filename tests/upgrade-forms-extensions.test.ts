@@ -6,7 +6,6 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { loadSchemaDirectory } from '@crombolo/schema'
 import type { ExtensionOffer } from '@crombolo/server'
 import {
   type FormsPlan,
@@ -234,14 +233,6 @@ describe('what is offered', () => {
     expect(asked).toEqual([
       { id: FORMS_EXTENSION, fields: [], functions: [], unknown: 'it is not granted' },
     ])
-  })
-
-  test('and the site goes on refusing such a form’s file, but for the conversion', () => {
-    const { config } = site(WHOLE)
-    const { problems } = loadSchemaDirectory(config.schemaDir)
-    expect(problems.map(({ message }) => message).join('\n')).toContain(
-      '"postcode" is not built in',
-    )
   })
 })
 
