@@ -4,20 +4,30 @@
  * middleware into the chain as one link.
  */
 import {
+  type DefinedMiddleware as CommonDefinedMiddleware,
   type Middleware as CommonMiddleware,
   type MiddlewareContext as CommonMiddlewareContext,
   type MiddlewareHandler as CommonMiddlewareHandler,
   type CookieOptions,
+  defineMiddleware as commonDefineMiddleware,
+  definePageMiddleware as commonDefinePageMiddleware,
+  defineRequestMiddleware as commonDefineRequestMiddleware,
   type Matcher,
+  type MiddlewareOptions,
+  type MiddlewareStage,
   refuseAfterAnswer,
   rewrite,
+  type StageHandler,
 } from '@crombolo/common'
 import type { PublishedContent, RequestMember, SiteServices } from '@crombolo/render'
 
 export {
+  type ComponentMiddleware,
   type CookieOptions,
+  componentMiddleware,
   type Matcher,
   type MatcherCondition,
+  type MiddlewareOptions,
   type MiddlewareStage,
   type ReadonlyRequestCookies,
   type RequestCookie,
@@ -37,6 +47,35 @@ export type MiddlewareContext = CommonMiddlewareContext<
   PublishedContent,
   RequestMember
 >
+
+/** A middleware kept under `components/middleware/` (story 770). */
+export type DefinedMiddleware = CommonDefinedMiddleware<
+  SiteServices,
+  PublishedContent,
+  RequestMember
+>
+
+/**
+ * A middleware in a file of `components/middleware/`, run where the config lists
+ * `componentMiddleware()` in its stage. The context is its stage's: `route` has the page found.
+ */
+export const defineMiddleware = <Stage extends MiddlewareStage>(
+  options: MiddlewareOptions & { stage: Stage },
+  handler: StageHandler<Stage, SiteServices, PublishedContent, RequestMember>,
+): DefinedMiddleware => commonDefineMiddleware(options, handler)
+
+/** `defineMiddleware` for the `request` stage: before a page is found or a member known. */
+export const defineRequestMiddleware = (
+  options: MiddlewareOptions & { stage?: never },
+  handler: StageHandler<'request', SiteServices>,
+): DefinedMiddleware =>
+  commonDefineRequestMiddleware<SiteServices>(options, handler) as DefinedMiddleware
+
+/** `defineMiddleware` for the `page` stage: `page` and `member` are the page shown and who asks. */
+export const definePageMiddleware = (
+  options: MiddlewareOptions & { stage?: never },
+  handler: StageHandler<'page', SiteServices, PublishedContent, RequestMember>,
+): DefinedMiddleware => commonDefinePageMiddleware(options, handler)
 
 /** What a Next.js-style middleware is handed: the request, with `nextUrl` and `cookies`. */
 export type NextRequest = Request & {

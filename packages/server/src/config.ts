@@ -152,6 +152,14 @@ function codeSetting(): CodeSetting {
   return value
 }
 
+/** `CROMBOLO_COMPONENT_MIDDLEWARE`: whether what is in `components/middleware/` may run (story 770). */
+function componentMiddlewareSetting(): boolean {
+  const value = (setting('CROMBOLO_COMPONENT_MIDDLEWARE') ?? 'on').trim().toLowerCase()
+  if (value !== 'on' && value !== 'off')
+    throw new Error(`CROMBOLO_COMPONENT_MIDDLEWARE is "${value}": it is on or off.`)
+  return value === 'on'
+}
+
 /**
  * Whether the Delivery API is public, from `CROMBOLO_DELIVERY_API_PRIVATE` (story 348):
  * unset, it serves what the site publishes. The switch it replaced is refused, since
@@ -531,9 +539,12 @@ export interface CromboloConfig {
   renderTimeoutMs: number
   /**
    * The site's middleware, by stage (story 210): code it imports and lists,
-   * each run in the order given. docs/rendering.md, "Middleware".
+   * each run in the order given, and `componentMiddleware()` where those kept in
+   * `components/middleware/` run. docs/rendering.md, "Middleware".
    */
   middleware?: MiddlewareChain<SiteServices, PublishedContent, RequestMember>
+  /** Whether the middleware kept in `components/middleware/` runs at all (story 770). */
+  componentMiddleware: boolean
   /** How long the whole middleware chain may take, crombolo's own work aside; 0 for no limit. */
   middlewareTimeoutMs: number
   /**
@@ -1161,6 +1172,7 @@ export const DEFAULTS = {
   componentsDir: 'components',
   componentsCacheDir: join('.crombolo', 'components'),
   renderTimeoutMs: DEFAULT_RENDER_TIMEOUT_MS,
+  componentMiddleware: true,
   middlewareTimeoutMs: 2_000,
   routeTimeoutMs: 10_000,
   afterTimeoutMs: 10_000,
@@ -1381,6 +1393,7 @@ export function loadConfig(
         : {}),
     },
     renderTimeoutMs: Number(setting('CROMBOLO_RENDER_TIMEOUT_MS') ?? DEFAULTS.renderTimeoutMs),
+    componentMiddleware: componentMiddlewareSetting(),
     middlewareTimeoutMs: Number(
       setting('CROMBOLO_MIDDLEWARE_TIMEOUT_MS') ?? DEFAULTS.middlewareTimeoutMs,
     ),
