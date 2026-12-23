@@ -379,7 +379,7 @@ test('a node that serves the site alone draws it and checks it', async () => {
   const s = await formsSite(FILES)
   const web = await bootServer({
     keepDatabase: true,
-    config: { ...s.config, role: 'web', nodeId: 'web-node' },
+    config: { ...s.config, runJobs: undefined, role: 'web', nodeId: 'web-node' },
   })
   try {
     const b = visitor({ ...s, h: { ...s.h, server: web } as never })

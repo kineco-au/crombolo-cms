@@ -4,7 +4,7 @@
  * listed and not run off the live site.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { DbDate } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
@@ -78,6 +78,7 @@ async function site(options: Parameters<typeof formsSite>[1] = {}) {
   open.push(crm.stop)
   const calls = join(process.cwd(), 'output', `extension-calls-${crypto.randomUUID()}.jsonl`)
   appendFileSync(calls, '')
+  open.push(() => rmSync(calls, { force: true }))
   const s = await formsSite(FILES(calls), { crm: crm.url, ...options })
   open.push(s.close)
   const said = () =>
