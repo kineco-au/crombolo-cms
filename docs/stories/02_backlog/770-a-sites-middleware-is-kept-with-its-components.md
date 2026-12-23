@@ -58,7 +58,8 @@ Taken 2026-12-23. Those asked on their own are marked.
    other code. It is saved into Main where code may be, and goes by a merge where Main takes changes
    only by a merge. A save asks nothing that an action's does not.
 4. **Turning one off is not a change to code.** It is kept with the site's settings, takes effect at
-   once on every node, in Main and in every workspace, and is allowed where Main takes changes only
+   once on every node, in Main and in every workspace that has not turned it on for itself (story
+   `771`), and is allowed where Main takes changes only
    by a merge. `CROMBOLO_COMPONENT_MIDDLEWARE=off` turns all of them off, for whoever has the server.
 5. **One that throws, or overruns, answers the error page,** as the config's does. It is never passed
    over: one that guards a page would let everybody in.
