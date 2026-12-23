@@ -9,6 +9,19 @@ const FORMS_HREF = 'section/content/structure/forms'
 /** Where a form's file opens, by its path under `components/`. */
 export const siteFormHref = (path) => `${FORMS_HREF}?file=${encodeURIComponent(path)}`
 
+/**
+ * What the address of the list of forms asks for: the file to open, or the folder a new form goes
+ * in. Undefined for any other page's address, whatever it asks.
+ *
+ * @param {{ pathname: string, search: string }} at
+ * @returns {{ file?: string, folder?: string } | undefined}
+ */
+export function askedOfForms({ pathname, search }) {
+  if (!pathname.replace(/\/$/, '').endsWith(`/${FORMS_HREF}`)) return undefined
+  const asked = new URLSearchParams(search)
+  return { file: asked.get('file') ?? undefined, folder: asked.get('new') ?? undefined }
+}
+
 /** How the workspace's marks name a form's file. */
 export const markedAs = (path) => `/${path}`
 

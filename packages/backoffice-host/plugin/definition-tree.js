@@ -9,7 +9,7 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { ask } from './ask.js'
 import { definitionTree, readOnlyWords } from './definition-tree-model.js'
 import { actionButtons } from './dialog-actions.js'
-import { formsTree, moveForm, sendFormFolder } from './forms-client.js'
+import { formsTree, sendFormFolder } from './forms-client.js'
 import { askNewForm } from './new-form.js'
 import { deleteSiteForm, readSiteForm } from './site-forms-client.js'
 import { deletingWords, markedAs, namesOf, siteFormHref } from './site-forms-model.js'
@@ -31,16 +31,13 @@ const KINDS = {
     rootLabel: 'Forms',
     itemNoun: 'form',
     icon: 'icon-notepad',
-    // Story 747: a form that is a component opens in the code editor, by its file.
-    open: (item) =>
-      item.path ? siteFormHref(item.path) : `${formsAt()}?form=${encodeURIComponent(item.key)}`,
+    open: (item) => siteFormHref(item.path),
     create: askNewForm,
     async load() {
-      const { items, components = [], ...rest } = await formsTree()
-      return { ...rest, items: [...items, ...components.map((c) => ({ ...c, name: c.file }))] }
+      const { items = [], ...rest } = await formsTree()
+      return { ...rest, items: items.map((item) => ({ ...item, name: item.file })) }
     },
     folder: sendFormFolder,
-    move: moveForm,
   },
 }
 
@@ -60,7 +57,7 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
     _problem: { state: true },
   }
 
-  /** The items that are components, by file. */
+  /** Its items, by file. */
   #files = []
 
   #follow = () => {
@@ -107,7 +104,7 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
     // A menu item names its tree after it is made: a load for the tree it had is dropped.
     if (kind !== this._kind) return
     this._tree = definitionTree(items, folders)
-    this.#files = items.filter((item) => item.path)
+    this.#files = items
     this._folders = folders
     this._because = readOnlyBecause
   }
@@ -262,7 +259,7 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
 
   /** How the workspace's marks name an item. */
   #marked(item) {
-    return item.path ? markedAs(item.path) : (item.key ?? `${this.#config.itemNoun}:${item.alias}`)
+    return markedAs(item.path)
   }
 
   /** What draws the forms in a folder, by name: their imports of them are not rewritten. */
@@ -277,22 +274,11 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
     if (await ask(this, deletingWords(item, usedBy))) this.#send(() => deleteSiteForm(item.path))
   }
 
-  /** What an item offers: moving it to another folder; a component, which others import, deleting. */
+  /** What an item offers: deleting it, and taking back what a workspace changed. */
   #itemChoices(item) {
     const undo = undoChoices(this, this.#marked(item), (c) => this.#send(c))
-    if (this.#editable && item.path)
-      return [{ label: 'Delete', icon: 'icon-trash', run: () => this.#deleteFile(item) }, ...undo]
-    if (!this.#editable || (this._folders ?? []).length === 0) return undo
-    return [
-      ...['', ...this._folders]
-        .filter((folder) => folder !== (item.folder ?? ''))
-        .map((folder) => ({
-          label: folder ? `Move to ${folder}` : 'Move to the top',
-          icon: 'icon-enter',
-          run: () => this.#send(() => this.#config.move(item.alias, folder)),
-        })),
-      ...undo,
-    ]
+    if (!this.#editable) return undo
+    return [{ label: 'Delete', icon: 'icon-trash', run: () => this.#deleteFile(item) }, ...undo]
   }
 
   #idFor(kind, key) {

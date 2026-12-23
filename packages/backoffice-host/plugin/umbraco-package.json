@@ -980,19 +980,6 @@
       ]
     },
     {
-      "type": "workspaceFooterApp",
-      "alias": "Crombolo.WorkspaceFooterApp.FormTypeNote",
-      "name": "Crombolo Form Type Note",
-      "element": "/crombolo-plugin/form-type-note.js",
-      "weight": 910,
-      "conditions": [
-        {
-          "alias": "Umb.Condition.WorkspaceAlias",
-          "match": "Umb.Workspace.DocumentType"
-        }
-      ]
-    },
-    {
       "type": "backofficeEntryPoint",
       "alias": "Crombolo.EntryPoint.HelpMenu",
       "name": "Crombolo Help Menu",

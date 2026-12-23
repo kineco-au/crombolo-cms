@@ -2,12 +2,12 @@
  * The Form Picker property editor.
  *
  * It picks one of the site's forms (story 749) and stores its key, or its alias where it has
- * none. Until story 752 it offers Library forms too (story 239).
+ * none.
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { formPickerOptions, NO_FORM_VALUE, pickedForm } from './form-picker-options.js'
-import { listForms, listLibraryForms, listMadeForms, readForm } from './forms-client.js'
+import { listMadeForms } from './forms-client.js'
 
 const fieldCount = (count) => `${count} field${count === 1 ? '' : 's'}`
 
@@ -16,7 +16,6 @@ export default class CromboloFormPickerElement extends UmbLitElement {
     value: { type: String },
     _items: { state: true },
     _failed: { state: true },
-    _detail: { state: true },
   }
 
   constructor() {
@@ -24,38 +23,19 @@ export default class CromboloFormPickerElement extends UmbLitElement {
     this.value = ''
     this._items = undefined
     this._failed = false
-    this._detail = undefined
   }
 
   connectedCallback() {
     super.connectedCallback()
-    Promise.all([listMadeForms(), listForms(), listLibraryForms()]).then(
-      ([{ made, elements }, forms, libraryForms]) => {
+    listMadeForms().then(
+      (items) => {
         this._failed = false
-        this._items = { made, elements, forms, libraryForms }
+        this._items = items
       },
       () => {
         this._failed = true
       },
     )
-  }
-
-  updated(changed) {
-    if (changed.has('value') || changed.has('_items')) this.#loadFields()
-  }
-
-  async #loadFields() {
-    const value = this.value
-    this._detail = undefined
-    const picked = this._items && pickedForm(this._items, value)
-    if (!picked?.form) return
-    const key = picked.form.key
-    try {
-      const detail = await readForm(key)
-      if (this.value === value) this._detail = { key: value, definition: detail.definition }
-    } catch {
-      if (this.value === value) this._detail = { key: value, failed: true }
-    }
   }
 
   /**
@@ -76,14 +56,9 @@ export default class CromboloFormPickerElement extends UmbLitElement {
     if (this._items === undefined) return html`<uui-loader></uui-loader>`
     if (formPickerOptions(this._items, undefined).length === 1 && !this.value)
       return html`
-        <p class="empty">
-          ${
-            this._items.forms.length === 0
-              ? 'This site has no forms yet. A developer adds them in the Forms section.'
-              : 'No Library forms yet. Create one in the Library, then pick it here.'
-          }
-        </p>
+        <p class="empty">This site has no forms yet. A developer adds them in the Forms section.</p>
       `
+    const picked = pickedForm(this._items, this.value)
     return html`
       <uui-select
         .options=${formPickerOptions(this._items, this.value)}
@@ -92,10 +67,10 @@ export default class CromboloFormPickerElement extends UmbLitElement {
       ></uui-select>
       ${this.value ? html`<p class="detail">${this.#describe()}</p>` : nothing}
       ${
-        pickedForm(this._items, this.value)
+        picked
           ? html`<details>
               <summary>View form fields</summary>
-              ${this.#fields()}
+              ${this.#list(picked.made.fields)}
             </details>`
           : nothing
       }
@@ -107,34 +82,7 @@ export default class CromboloFormPickerElement extends UmbLitElement {
     if (!picked) return 'The selected form is no longer available.'
     if (picked.element && !picked.element.published)
       return 'Not published yet: the page shows no form until it is.'
-    if (picked.made) return fieldCount(picked.made.fields.length)
-    const { form, library } = picked
-    if (library && !library.published)
-      return 'Not published yet: the page shows no form until it is.'
-    const fields = fieldCount(form.fieldCount)
-    const pages = `${form.pageCount} page${form.pageCount === 1 ? '' : 's'}`
-    return `${fields} over ${pages}${form.storeEntries ? '' : '; entries are not stored'}`
-  }
-
-  #fields() {
-    const { made } = pickedForm(this._items, this.value) ?? {}
-    if (made) return this.#list(made.fields)
-    const detail = this._detail?.key === this.value ? this._detail : undefined
-    if (!detail) return html`<p role="status">Loading form fields…</p>`
-    if (detail.failed)
-      return html`<p role="alert">The form fields could not be loaded.</p>
-        <uui-button label="Try again" look="secondary" @click=${() => this.#loadFields()}></uui-button>`
-    return detail.definition.pages.map(
-      (page, index) => html`<section aria-label=${page.caption || `Page ${index + 1}`}>
-        <h4>${page.caption || `Page ${index + 1}`}</h4>
-        ${page.groups.map(
-          (group) => html`<div>
-            ${group.caption ? html`<h5>${group.caption}</h5>` : nothing}
-            ${this.#list(group.fields)}
-          </div>`,
-        )}
-      </section>`,
-    )
+    return fieldCount(picked.made.fields.length)
   }
 
   #list(fields) {
