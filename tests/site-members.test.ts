@@ -12,6 +12,7 @@ import type { Result } from '@crombolo/core'
 import { AuditLog, keepScratchRecord, MemberRepository } from '@crombolo/data'
 import type { SiteMembers, SiteServices } from '@crombolo/render'
 import { createSiteMembers, shapeProblem, withSiteWrites } from '@crombolo/server'
+import { componentRoutes } from './support/component-routes.ts'
 import { bootServer, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -115,9 +116,8 @@ async function site(members?: Record<string, unknown>, recorder = TYPE) {
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
-      componentsDir: join(root, 'components'),
       apiClient: CLIENT,
-      routes: routes as never,
+      ...componentRoutes(routes as never, join(root, 'components')),
       jobs: { work } as never,
       ...(members ? { members } : {}),
     },

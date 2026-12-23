@@ -27,6 +27,7 @@ import {
   signInLocation,
   withoutBackOfficeCookies,
 } from '../packages/server/src/site-access.ts'
+import { componentRoutes } from './support/component-routes.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   ADMIN,
@@ -142,23 +143,25 @@ describe(`a site open only to its back-office users (${dialectUnderTest})`, () =
     siteDir: root,
     sqliteFile: join(root, 'site.sqlite'),
     schemaDir: join(root, 'schema'),
-    componentsDir: join(root, 'components'),
     componentsCacheDir: join(root, '.cache', 'components'),
     siteAccess: 'users',
     deliveryApi: { enabled: true, apiKey: 'the-front-end-key' },
     workspaces: true,
     workspacesHost: '{workspace}.preview.test',
     links: { maxDays: 30 },
-    routes: [
-      route(
-        '/api/hello',
-        {
-          GET: (request) => ok({ cookie: request.headers.get('cookie') }),
-          POST: () => ok({ posted: true }),
-        },
-        { csrf: false },
-      ),
-    ],
+    ...componentRoutes(
+      [
+        route(
+          '/api/hello',
+          {
+            GET: (request) => ok({ cookie: request.headers.get('cookie') }),
+            POST: () => ok({ posted: true }),
+          },
+          { csrf: false },
+        ),
+      ],
+      join(root, 'components'),
+    ),
     middleware: {
       request: [
         {
@@ -485,9 +488,9 @@ describe(`a public site (${dialectUnderTest})`, () => {
   beforeAll(async () => {
     h = await signedInServer({
       config: {
-        routes: [
+        ...componentRoutes([
           route('/api/hello', { GET: (request) => ok({ cookie: request.headers.get('cookie') }) }),
-        ],
+        ]),
       },
     })
   }, 60_000)

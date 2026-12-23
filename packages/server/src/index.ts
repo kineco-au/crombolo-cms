@@ -284,8 +284,10 @@ export { actorOf, type ExchangeActor } from './remote-people.ts'
 export { PUBLISHED_ITEMS } from './remote-published.ts'
 export { RECEIVED_FILES } from './remote-received.ts'
 export * from './restart-pending.ts'
+export * from './route-paths.ts'
 export * from './routes.ts'
-export { routesBesideOffline, routesOffline } from './routes-offline.ts'
+export * from './routes-before.ts'
+export { routesBesideOffline, routesOffline, tryRoutesOffline } from './routes-offline.ts'
 export * from './schema.ts'
 export * from './schema-picks.ts'
 export * from './schema-store.ts'
@@ -321,7 +323,13 @@ export { createRemoteSiteMembers } from './site-members-remote.ts'
 export * from './site-public.ts'
 export * from './site-queries.ts'
 export * from './site-replace.ts'
-export { type ListedRoute, routeModulePaths, routeScaffold, siteRoutesNow } from './site-routes.ts'
+export {
+  type CheckedRoutes,
+  type ListedRoute,
+  routeModulePaths,
+  routeScaffold,
+  siteRoutesNow,
+} from './site-routes.ts'
 export * from './site-sections.ts'
 export { siteToTry } from './site-to-try.ts'
 export * from './site-trust.ts'

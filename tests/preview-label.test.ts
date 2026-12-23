@@ -26,6 +26,7 @@ import {
 } from '../packages/server/src/preview-links.ts'
 import { previewSigningSecret } from '../packages/server/src/preview-tokens.ts'
 import { SCRATCH_COOKIE } from '../packages/server/src/scratch.ts'
+import { componentRoutes } from './support/component-routes.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -120,7 +121,6 @@ async function site(config: Record<string, unknown> = {}) {
       siteDir: root,
       publicDir: join(root, 'public'),
       schemaDir: join(root, 'schema'),
-      componentsDir: join(root, 'components'),
       stylesheetsDir: join(root, 'css'),
       componentsCacheDir: join(root, '.cache', 'components'),
       schemaWritable: true,
@@ -131,16 +131,19 @@ async function site(config: Record<string, unknown> = {}) {
       commerce: sampleCommerce(),
       cache: { maxAge: 60 },
       deliveryApi: { enabled: true, publicAccess: true, apiKey: 'a-delivery-key-1' },
-      routes: [
-        route('/tools/finder', { GET: () => html('<html><body>Finder</body></html>') }),
-        route('/tools/part', { GET: () => html('<li>One</li>') }),
-        route('/tools/feed', {
-          GET: () =>
-            new Response('<rss></body></rss>', {
-              headers: { 'content-type': 'application/rss+xml' },
-            }),
-        }),
-      ],
+      ...componentRoutes(
+        [
+          route('/tools/finder', { GET: () => html('<html><body>Finder</body></html>') }),
+          route('/tools/part', { GET: () => html('<li>One</li>') }),
+          route('/tools/feed', {
+            GET: () =>
+              new Response('<rss></body></rss>', {
+                headers: { 'content-type': 'application/rss+xml' },
+              }),
+          }),
+        ],
+        join(root, 'components'),
+      ),
       ...config,
     } as never,
   })

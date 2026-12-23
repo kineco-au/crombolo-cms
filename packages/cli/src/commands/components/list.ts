@@ -207,7 +207,7 @@ export default class ComponentsList extends BaseCommand {
         methods: route.methods,
         callers: route.callers,
         off: route.off,
-        from: own ?? (route.from.kind === 'extension' ? route.from.name : 'crombolo.config.ts'),
+        from: own ?? route.from.name,
         hides: route.hides,
       }
     })

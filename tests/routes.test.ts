@@ -25,6 +25,7 @@ import {
   siteRouteProblems,
 } from '@crombolo/server'
 import { siteDeclaring } from './support/bundles.ts'
+import { componentRoutes } from './support/component-routes.ts'
 import {
   BACKOFFICE,
   bootServer,
@@ -656,7 +657,10 @@ afterAll(async () => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
 })
 
-async function realSite(extra: Record<string, unknown> = {}) {
+async function realSite({
+  routes = [route('/api/hello', { GET: () => ok({ hello: 'site' }) })] as SiteRoute[],
+  ...extra
+}: Record<string, unknown> & { routes?: SiteRoute[] } = {}) {
   // The previous site must finish its background work before this one resets the database.
   while (servers.length > 0) await servers.pop()?.close()
   while (open.length > 0) await open.pop()?.db.close()
@@ -670,9 +674,8 @@ async function realSite(extra: Record<string, unknown> = {}) {
   const config = {
     siteDir: root,
     schemaDir: join(root, 'schema'),
-    componentsDir: join(root, 'components'),
+    ...componentRoutes(routes as never, join(root, 'components')),
     bundles: [visits()],
-    routes: [route('/api/hello', { GET: () => ok({ hello: 'site' }) })],
     deliveryApi,
     ...extra,
   }

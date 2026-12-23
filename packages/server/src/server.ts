@@ -556,6 +556,7 @@ import { syncConfiguredRedirects } from './redirects.ts'
 import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
 import { createRoutes, type DeclaredRoute, siteRouteProblems } from './routes.ts'
 import { changeRouteFolder, checkRouteSave, readRoutes, routeModuleText } from './routes-api.ts'
+import { refuseRoutesBefore } from './routes-before.ts'
 import { importSchema, type SchemaBoot, watchSchema } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { carriesVisit } from './scratch.ts'
@@ -619,7 +620,7 @@ import {
 } from './site-content.ts'
 import { answerSiteForms, listSiteForms } from './site-forms-api.ts'
 import type { MemoryHooks, SiteMemory } from './site-memory.ts'
-import { configRoutes, pagesHidden, routeScaffold } from './site-routes.ts'
+import { pagesHidden, routeScaffold } from './site-routes.ts'
 import { isFiltered, siteSearchFor } from './site-search.ts'
 import {
   createSiteSearches,
@@ -852,6 +853,8 @@ export async function createServer(
   refuseActionsBefore(config)
   // Story 751: so are forms as they were before 0.109.0.
   refuseFormsBefore(config)
+  // Story 768: and routes the config still lists.
+  refuseRoutesBefore(config)
   configureLogging({
     logsDir: config.logsDir,
     level: config.logLevel,
@@ -1522,9 +1525,11 @@ export async function createServer(
   {
     const named = [
       ...bundleRouteGroups(config.bundles),
-      ...[...configRoutes(config), ...core.currentRoutes()].flatMap(({ route }) =>
-        typeof route.options.members === 'object' ? route.options.members.groups : [],
-      ),
+      ...core
+        .currentRoutes()
+        .flatMap(({ route }) =>
+          typeof route.options.members === 'object' ? route.options.members.groups : [],
+        ),
     ]
     if (named.length > 0) {
       const existing = new Set(
@@ -2356,10 +2361,7 @@ export async function createServer(
   // Story 211: the site's routes, from components/routes/ (story 767), and its bundles' site routes, at their own
   // paths, ahead of content finding; one pipeline answers bundles' back-office
   // routes too.
-  const declaredRoutes: DeclaredRoute[] = [
-    ...configRoutes(config),
-    ...(bundles?.siteRoutes() ?? []),
-  ]
+  const declaredRoutes: DeclaredRoute[] = bundles?.siteRoutes() ?? []
   {
     const problems = siteRouteProblems(declaredRoutes, config.backOfficePath)
     if (problems.length > 0)

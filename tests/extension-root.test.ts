@@ -53,6 +53,7 @@ import {
 } from '@crombolo/transfer'
 import { ownerLine, ownerOf } from '../packages/backoffice-host/plugin/extension-owner.js'
 import { packDirectory } from './support/bundles.ts'
+import { componentRoutes } from './support/component-routes.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { PRODUCT_TYPE_FILE, productType, shopTypes } from './support/extension-types.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
@@ -291,7 +292,7 @@ async function site(
       componentsDir: join(root, 'components'),
       // An install's content run backs Postgres up first: here a dump that does nothing.
       ...(dialectUnderTest === 'postgres' ? { pgDump: 'true' } : {}),
-      ...(options.routes ? { routes: options.routes as never } : {}),
+      ...(options.routes ? componentRoutes(options.routes as never, join(root, 'components')) : {}),
       ...(options.locked ? { contentEditing: 'locked' as const } : {}),
       ...(options.workspaces ? { workspaces: true } : {}),
     },

@@ -30,6 +30,7 @@ import { type EmailResult, REMOTE_API_PATH, retryJob } from '@crombolo/server'
 import { HeldSends } from '../packages/server/src/held-sends.ts'
 import { withSiteWrites } from '../packages/server/src/site-content.ts'
 import { createSendsPort } from '../packages/server/src/site-sends.ts'
+import { routesModule } from './support/component-routes.ts'
 import { dialectUnderTest, migratedDb, undoHandlerRunsEmptied } from './support/db.ts'
 import { tablesHolding } from './support/every-table.ts'
 import { crmService, type FormsSite, formsSite, visitor } from './support/forms-extension.ts'
@@ -134,7 +135,28 @@ async function site() {
     ran: [],
   }
   const at = { root: '' }
-  const s = await formsSite(FILES(crm.url), {
+  const importing = [
+    route('/import', {
+      async POST(request, { site: services }) {
+        const its = (services as () => SiteServices)()
+        const emails = (await request.json()) as string[]
+        const { news } = await import(join(at.root, 'components/content-types/news.type.ts'))
+        await its.jobs.enqueue('work.run', { email: emails[0] })
+        for (const email of emails) {
+          const kept = await its.entries.store(news, { email })
+          if (!kept.isOk()) return kept
+          await its.http.post(`${crm.url}/one`, { entryId: kept.value.key, email })
+        }
+        await its.email.send({ to: 'team@shop.test', subject: 'Added', body: emails.join() })
+        return new Ok({ added: emails.length })
+      },
+    }),
+  ]
+  const files = {
+    ...FILES(crm.url),
+    'components/routes/import.ts': routesModule(importing as never),
+  }
+  const s = await formsSite(files, {
     crm: crm.url,
     config: {
       remote: {
@@ -160,23 +182,6 @@ async function site() {
           },
         },
       },
-      routes: [
-        route('/import', {
-          async POST(request, { site: services }) {
-            const its = (services as () => SiteServices)()
-            const emails = (await request.json()) as string[]
-            const { news } = await import(join(at.root, 'components/content-types/news.type.ts'))
-            await its.jobs.enqueue('work.run', { email: emails[0] })
-            for (const email of emails) {
-              const kept = await its.entries.store(news, { email })
-              if (!kept.isOk()) return kept
-              await its.http.post(`${crm.url}/one`, { entryId: kept.value.key, email })
-            }
-            await its.email.send({ to: 'team@shop.test', subject: 'Added', body: emails.join() })
-            return new Ok({ added: emails.length })
-          },
-        }),
-      ] as never,
     },
   })
   at.root = s.root

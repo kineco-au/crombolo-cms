@@ -39,6 +39,7 @@ import {
   VERSION,
 } from '@crombolo/server'
 import { siteDeclaring, stubBundlePackage } from './support/bundles.ts'
+import { componentRoutes } from './support/component-routes.ts'
 import { dialectUnderTest, freshDb } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer } from './support/harness.ts'
 
@@ -477,11 +478,10 @@ describe(`jobs on a running site (${dialectUnderTest})`, () => {
     const h = await signedInServer({
       config: {
         siteDir: dir,
-        componentsDir: join(dir, 'components'),
         bundles: [bundle],
         database: { tables },
         jobs: { imports },
-        routes: [enqueue],
+        ...componentRoutes([enqueue], join(dir, 'components')),
       },
     })
     open.push(h)

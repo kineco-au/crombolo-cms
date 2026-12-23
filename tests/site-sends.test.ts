@@ -7,7 +7,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { ACTION_FORM_FIELD, Ok, Outcome, route } from '@crombolo/common'
+import { ACTION_FORM_FIELD, Ok, Outcome, route, type SiteRoute } from '@crombolo/common'
 import {
   ContentTypeRepository,
   type Db,
@@ -17,11 +17,12 @@ import {
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
-import type { EmailToSend, InterceptRule, SiteServices } from '@crombolo/render'
+import type { EmailToSend, InterceptRule, RequestMember, SiteServices } from '@crombolo/render'
 import type { CromboloConfig, EmailMessage, EmailResult } from '@crombolo/server'
 import { listJobs, retryJob } from '@crombolo/server'
 import { HeldSends, SENDS_OWNER } from '../packages/server/src/held-sends.ts'
 import { createSendsPort, sendsOwner } from '../packages/server/src/site-sends.ts'
+import { componentRoutes } from './support/component-routes.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -205,7 +206,12 @@ async function closeAll() {
 }
 
 async function site(
-  options: { config?: Partial<CromboloConfig>; memory?: boolean; rule?: InterceptRule } = {},
+  options: {
+    config?: Partial<CromboloConfig>
+    routes?: SiteRoute<SiteServices, RequestMember>[]
+    memory?: boolean
+    rule?: InterceptRule
+  } = {},
 ) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'site-sends-'))
@@ -224,7 +230,6 @@ async function site(
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
-      componentsDir: join(root, 'components'),
       componentsCacheDir: join(root, '.cache', 'components'),
       logsDir: join(root, 'logs'),
       mediaDir: join(root, 'media'),
@@ -247,22 +252,26 @@ async function site(
           return provider.answer
         },
       },
-      routes: [
-        route('/ask/:how', {
-          async POST(request, { params, site: services }) {
-            const its = (services as () => SiteServices)()
-            const { how = '' } = params
-            await ask(its, how)
-            if (how === 'refuses') return Outcome.unprocessableContent([], 'No.')
-            if (how === 'answers') return new Response('No.', { status: 409 })
-            if (how === 'throws') throw new Error('It broke.')
-            if (how === 'redirects') throw Outcome.seeOther('/')
-            if (how === 'waits') await Bun.sleep(3000)
-            if (how === 'queues') await its.jobs.enqueue('work.run', await request.json())
-            return new Ok({ how })
-          },
-        }),
-      ] as never,
+      ...componentRoutes(
+        [
+          route('/ask/:how', {
+            async POST(request, { params, site: services }) {
+              const its = (services as () => SiteServices)()
+              const { how = '' } = params
+              await ask(its, how)
+              if (how === 'refuses') return Outcome.unprocessableContent([], 'No.')
+              if (how === 'answers') return new Response('No.', { status: 409 })
+              if (how === 'throws') throw new Error('It broke.')
+              if (how === 'redirects') throw Outcome.seeOther('/')
+              if (how === 'waits') await Bun.sleep(3000)
+              if (how === 'queues') await its.jobs.enqueue('work.run', await request.json())
+              return new Ok({ how })
+            },
+          }),
+          ...(options.routes ?? []),
+        ] as never,
+        join(root, 'components'),
+      ),
       jobs: {
         work: {
           async run(
@@ -728,24 +737,24 @@ describe(`what is asked for wrongly (story 746, ${dialectUnderTest})`, () => {
     const s = await site({
       config: {
         email: null as never,
-        routes: [
-          route('/try', {
-            async POST(request, { site: services }) {
-              const { email, http } = (services as () => SiteServices)()
-              const { mail, to, body, headers } = (await request.json()) as {
-                mail?: EmailToSend
-                to: string
-                body: unknown
-                headers?: Record<string, string>
-              }
-              const answer = mail
-                ? await email.send(mail)
-                : await http.post(to, body, headers ? { headers } : undefined)
-              return Response.json(answer.isOk() ? 'ok' : [answer.status, answer.message])
-            },
-          }),
-        ] as never,
       },
+      routes: [
+        route('/try', {
+          async POST(request, { site: services }) {
+            const { email, http } = (services as () => SiteServices)()
+            const { mail, to, body, headers } = (await request.json()) as {
+              mail?: EmailToSend
+              to: string
+              body: unknown
+              headers?: Record<string, string>
+            }
+            const answer = mail
+              ? await email.send(mail)
+              : await http.post(to, body, headers ? { headers } : undefined)
+            return Response.json(answer.isOk() ? 'ok' : [answer.status, answer.message])
+          },
+        }),
+      ] as never,
     })
     const ask = async (body: unknown) => {
       const posted = await s.h.server.fetch(

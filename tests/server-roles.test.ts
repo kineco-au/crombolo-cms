@@ -23,6 +23,7 @@ import {
   loadConfig,
   type ServerHandle,
 } from '@crombolo/server'
+import { componentRoutes } from './support/component-routes.ts'
 import { dialectUnderTest, resetPostgresSchema } from './support/db.ts'
 import { BACKOFFICE, ORIGIN, V1 } from './support/harness.ts'
 
@@ -36,7 +37,7 @@ describe(`server roles (${dialectUnderTest})`, () => {
   const configFor = (overrides: Partial<CromboloConfig> = {}) =>
     loadConfig({
       sqliteFile: shared,
-      routes: [route('/api/hello', { GET: () => ok({ hello: 'site' }) })],
+      ...componentRoutes([route('/api/hello', { GET: () => ok({ hello: 'site' }) })]),
       ...overrides,
     })
 

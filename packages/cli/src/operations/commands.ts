@@ -13,6 +13,7 @@ import { createMediaOperations, systemActor } from '@crombolo/content'
 import {
   CONVERT_FORMS,
   DEPRECATED_PERMISSIONS,
+  MOVE_ROUTES,
   permissionName,
   RemotePermissions,
 } from '@crombolo/core'
@@ -102,6 +103,7 @@ import {
   replaceSummary,
   revertMembers,
   revertUsers,
+  routesBefore,
   type ServerHandle,
   type SiteExportOptions,
   type SiteExportResult,
@@ -786,6 +788,11 @@ async function formsInTheWay(db: Db, config: CromboloConfig): Promise<string[]> 
     ...plan.stops.map(({ message }) => message),
     ...(files.length > 0
       ? [`${files.join(', ')} would stop the site from starting: run \`${CONVERT_FORMS}\` first`]
+      : []),
+    ...((routesBefore(config)?.length ?? 0) > 0
+      ? [
+          `The routes in crombolo.config.ts would stop the site from starting: run \`${MOVE_ROUTES}\` first`,
+        ]
       : []),
   ]
 }

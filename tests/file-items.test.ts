@@ -47,6 +47,7 @@ import {
 } from '../packages/backoffice-host/plugin/view-parts.js'
 import { carriedFilesIn } from '../packages/server/src/change-transfer.ts'
 import { fileLinksIn } from '../packages/server/src/file-items.ts'
+import { componentRoutes } from './support/component-routes.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
@@ -87,12 +88,11 @@ async function site(
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
-      componentsDir: join(root, 'components'),
       componentsCacheDir: join(root, '.crombolo'),
       publicDir: join(root, 'public'),
       mediaDir: join(root, 'media'),
       deliveryApi: { enabled: true, apiKey: 'key', publicAccess: false },
-      routes: options.routes ?? [],
+      ...componentRoutes(options.routes ?? [], join(root, 'components')),
       ...options.config,
     },
   })
