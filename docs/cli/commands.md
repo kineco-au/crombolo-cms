@@ -605,14 +605,14 @@ crombolo types new <kind> <alias> [--kind <kind>] [--name <name>] [--description
 Add a property to a type. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types property add <type> <alias> --type <type> [--name <name>] [--description <description>] [--mandatory] [--sensitive] [--tab <tab>] [--choice <choice>] [--choices-from-page <choices-from-page>] [--choices-from-dictionary <choices-from-dictionary>] [--min <min>] [--max <max>] [--step <step>] [--maxlength <maxlength>] [--accept <accept>] [--max-size-kb <max-size-kb>] [--multiple] [--autocomplete <autocomplete>] [--show-when <show-when>] [--hide-when <hide-when>] [--when-any] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
+crombolo types property add <type> <alias> --type <type> [--name <name>] [--description <description>] [--mandatory] [--sensitive] [--tab <tab>] [--choice <choice>] [--choices-from-page <choices-from-page>] [--choices-from-dictionary <choices-from-dictionary>] [--min <min>] [--max <max>] [--step <step>] [--maxlength <maxlength>] [--accept <accept>] [--max-size-kb <max-size-kb>] [--multiple] [--autocomplete <autocomplete>] [--show-when <show-when>] [--hide-when <hide-when>] [--set <set>] [--when-any] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `type` | string | The type's alias. Required. |
 | `alias` | string | The property's alias. Required. |
-| `--type` | string | Its data type. Required. |
+| `--type` | string | Its data type, or for a form's type an extension's field: acme-forms/postcode. Required. |
 | `--name` | string | Its name. |
 | `--description` | string | Its description. |
 | `--mandatory` | boolean | It must be filled in. |
@@ -631,6 +631,7 @@ crombolo types property add <type> <alias> --type <type> [--name <name>] [--desc
 | `--autocomplete` | string | Forms: what the answer is, as a browser fills it in, such as email. |
 | `--show-when` | string[] | Forms: ask it only when this holds of a field before it: <field>=<value>, or with !=, > or <, or '<field> <operator> <value>'; give several for all of them. |
 | `--hide-when` | string[] | Forms: ask it unless this holds, written as --show-when is. |
+| `--set` | string[] | Forms: a setting of an extension's field; give each. |
 | `--when-any` | boolean | Forms: with several --show-when or --hide-when, when any of them holds. |
 | `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `form`, `media`, `member`. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
@@ -771,7 +772,7 @@ crombolo types property rename <type> <property> <to> [--kind <kind>] [--dry-run
 Change a property's name, description, validation, variance or data type, or a form's field's settings. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types property update <type> <property> [--name <name>] [--description <description>] [--mandatory] [--mandatory-message <mandatory-message>] [--regex <regex>] [--regex-message <regex-message>] [--vary-by-culture] [--vary-by-segment] [--type <type>] [--member-can-view] [--member-can-edit] [--sensitive] [--site-search <site-search>] [--choice <choice>] [--choices-from-page <choices-from-page>] [--choices-from-dictionary <choices-from-dictionary>] [--min <min>] [--max <max>] [--step <step>] [--maxlength <maxlength>] [--accept <accept>] [--max-size-kb <max-size-kb>] [--multiple] [--autocomplete <autocomplete>] [--show-when <show-when>] [--hide-when <hide-when>] [--when-any] [--show-always] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
+crombolo types property update <type> <property> [--name <name>] [--description <description>] [--mandatory] [--mandatory-message <mandatory-message>] [--regex <regex>] [--regex-message <regex-message>] [--vary-by-culture] [--vary-by-segment] [--type <type>] [--member-can-view] [--member-can-edit] [--sensitive] [--site-search <site-search>] [--choice <choice>] [--choices-from-page <choices-from-page>] [--choices-from-dictionary <choices-from-dictionary>] [--min <min>] [--max <max>] [--step <step>] [--maxlength <maxlength>] [--accept <accept>] [--max-size-kb <max-size-kb>] [--multiple] [--autocomplete <autocomplete>] [--show-when <show-when>] [--hide-when <hide-when>] [--set <set>] [--when-any] [--show-always] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -786,7 +787,7 @@ crombolo types property update <type> <property> [--name <name>] [--description 
 | `--regex-message` | string | What an editor is told when it does not. |
 | `--vary-by-culture` | boolean | Its value differs by language; --no-vary-by-culture for the opposite. |
 | `--vary-by-segment` | boolean | Its value differs by segment; --no-vary-by-segment for the opposite. |
-| `--type` | string | Its data type. |
+| `--type` | string | Its data type, or for a form's type an extension's field: acme-forms/postcode. |
 | `--member-can-view` | boolean | Member types: the member sees it on their profile; --no-member-can-view for the opposite. |
 | `--member-can-edit` | boolean | Member types: the member may change it on their profile; --no-member-can-edit for the opposite. |
 | `--sensitive` | boolean | Forms and member types: hidden from users who may not see sensitive data; --no-sensitive for the opposite. |
@@ -804,6 +805,7 @@ crombolo types property update <type> <property> [--name <name>] [--description 
 | `--autocomplete` | string | Forms: what the answer is, as a browser fills it in, such as email; "" for none. |
 | `--show-when` | string[] | Forms: ask it only when this holds of a field before it: <field>=<value>, or with !=, > or <, or '<field> <operator> <value>'; give several for all of them. |
 | `--hide-when` | string[] | Forms: ask it unless this holds, written as --show-when is. |
+| `--set` | string[] | Forms: a setting of an extension's field; give each, and nothing after = to take one away. |
 | `--when-any` | boolean | Forms: with several --show-when or --hide-when, when any of them holds. |
 | `--show-always` | boolean | Forms: take its condition away. |
 | `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `form`, `media`, `member`. |
@@ -7314,7 +7316,7 @@ crombolo extension check <bundle>
 Turn a bundle's server features off, here or on another site. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo extension disable <name> [--profile <profile>] [--env <env>]
+crombolo extension disable <name> [--profile <profile>] [--env <env>] [--yes]
 ```
 
 | Argument | Type | What it is |
@@ -7322,14 +7324,16 @@ crombolo extension disable <name> [--profile <profile>] [--env <env>]
 | `name` | string | The bundle id or its package name. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--yes` | boolean | Go ahead without being asked, where the site's forms use it. |
 
 **Output** (single, with `-o json`):
 
 - `name` (string)
 - `on` (boolean)
 - `remote` (string)
+- `forms` (array of object)
 
-**Fails with:** `usage`, `internal`, `not_found`, `auth`, `refused`, `unavailable`.
+**Fails with:** `usage`, `internal`, `not_found`, `auth`, `refused`, `unavailable`, `confirmation_required`.
 
 ### `crombolo extension enable`
 
@@ -7519,12 +7523,41 @@ crombolo extension settings <name> [--profile <profile>] [--env <env>] [--worksp
 
 **Fails with:** `usage`, `internal`, `refused`, `not_found`, `auth`, `unavailable`.
 
+### `crombolo extension show`
+
+One extension, with the fields and functions it offers the site's forms, here or on another site. Changes nothing.
+
+```
+crombolo extension show <name> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `name` | string | The bundle id or its package name. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `id` (string)
+- `name` (string)
+- `package` (string)
+- `version` (string)
+- `on` (boolean)
+- `fields` (array of object)
+- `functions` (array of string)
+- `unknown` (string)
+- `forms` (array of object)
+- `remote` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `unavailable`.
+
 ### `crombolo extension uninstall`
 
 Remove an installed extension, here or on another site. Each run acts again.
 
 ```
-crombolo extension uninstall <name> [--profile <profile>] [--env <env>] [--drop-data] [--drop-content] [--no-verify]
+crombolo extension uninstall <name> [--profile <profile>] [--env <env>] [--drop-data] [--drop-content] [--yes] [--no-verify]
 ```
 
 | Argument | Type | What it is |
@@ -7534,13 +7567,15 @@ crombolo extension uninstall <name> [--profile <profile>] [--env <env>] [--drop-
 | `--env` | string | A hosted site's environment. |
 | `--drop-data` | boolean | Delete its tables and its data folder too, with no backup; kept otherwise. |
 | `--drop-content` | boolean | First take out the content its install applied; nothing is removed if that is refused. |
-| `--no-verify` | boolean | Go ahead without being asked. |
+| `--yes` | boolean | Go ahead without being asked. |
+| `--no-verify` | boolean | --yes, as it was called before 0.109. |
 
 **Output** (single, with `-o json`):
 
 - `name` (string)
 - `restartPending` (boolean)
 - `dataKept` (boolean)
+- `forms` (array of object)
 - `remote` (string)
 
 **Fails with:** `usage`, `internal`, `refused`, `auth`, `not_found`, `unavailable`, `confirmation_required`.
@@ -10703,6 +10738,12 @@ crombolo upgrade check [--fix] [--set <set>] [--backup-taken]
   - `workflow` (string)
   - `file` (string)
 - `retiredSettings` (array of string)
+- `bundleForms` (array of object)
+  - `bundle` (string)
+  - `blocks` (boolean)
+  - `fields` (array of string)
+  - `handlers` (array of string)
+  - `message` (string)
 - `deprecated` (array of object)
   - `group` (string)
   - `permission` (string)

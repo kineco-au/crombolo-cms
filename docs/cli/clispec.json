@@ -8692,8 +8692,17 @@
           "name": "remote",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "forms",
+          "type": "array",
+          "description": "the forms that use its fields, and take no more entries without it",
+          "items": {
+            "type": "object"
+          }
         }
       ],
+      "confirmation_bypass_arg": "--yes",
       "args": [
         {
           "name": "name",
@@ -8710,9 +8719,22 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "go ahead without being asked, where the site's forms use it"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "auth",
+        "refused",
+        "unavailable",
+        "confirmation_required"
+      ]
     },
     {
       "name": "extension enable",
@@ -9108,6 +9130,86 @@
       "errors": ["usage", "internal", "refused", "not_found", "auth", "unavailable"]
     },
     {
+      "name": "extension show",
+      "description": "one extension, with the fields and functions it offers the site's forms, here or on another site",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "package",
+          "type": "string"
+        },
+        {
+          "name": "version",
+          "type": "string"
+        },
+        {
+          "name": "on",
+          "type": "boolean"
+        },
+        {
+          "name": "fields",
+          "type": "array",
+          "description": "each by its name, with its label, what it stores and its settings",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "functions",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "unknown",
+          "type": "string",
+          "nullable": true,
+          "description": "why what it offers is not known"
+        },
+        {
+          "name": "forms",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "remote",
+          "type": "string",
+          "nullable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "the bundle id or its package name"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "unavailable"]
+    },
+    {
       "name": "extension uninstall",
       "description": "remove an installed extension, here or on another site",
       "effects": "non_idempotent",
@@ -9126,12 +9228,20 @@
           "type": "boolean"
         },
         {
+          "name": "forms",
+          "type": "array",
+          "description": "the forms that used its fields, and take no more entries",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "remote",
           "type": "string",
           "nullable": true
         }
       ],
-      "confirmation_bypass_arg": "--no-verify",
+      "confirmation_bypass_arg": "--yes",
       "args": [
         {
           "name": "name",
@@ -9160,9 +9270,14 @@
           "description": "first take out the content its install applied; nothing is removed if that is refused"
         },
         {
-          "name": "--no-verify",
+          "name": "--yes",
           "type": "boolean",
           "description": "go ahead without being asked"
+        },
+        {
+          "name": "--no-verify",
+          "type": "boolean",
+          "description": "--yes, as it was called before 0.109"
         }
       ],
       "errors": [
@@ -22413,7 +22528,7 @@
           "name": "--type",
           "type": "string",
           "required": true,
-          "description": "its data type"
+          "description": "its data type, or for a form's type an extension's field: acme-forms/postcode"
         },
         {
           "name": "--name",
@@ -22504,6 +22619,11 @@
           "name": "--hide-when",
           "type": "string[]",
           "description": "forms: ask it unless this holds, written as --show-when is"
+        },
+        {
+          "name": "--set",
+          "type": "string[]",
+          "description": "forms: a setting of an extension's field; give each"
         },
         {
           "name": "--when-any",
@@ -23044,7 +23164,7 @@
         {
           "name": "--type",
           "type": "string",
-          "description": "its data type"
+          "description": "its data type, or for a form's type an extension's field: acme-forms/postcode"
         },
         {
           "name": "--member-can-view",
@@ -23131,6 +23251,11 @@
           "name": "--hide-when",
           "type": "string[]",
           "description": "forms: ask it unless this holds, written as --show-when is"
+        },
+        {
+          "name": "--set",
+          "type": "string[]",
+          "description": "forms: a setting of an extension's field; give each, and nothing after = to take one away"
         },
         {
           "name": "--when-any",
@@ -24733,6 +24858,41 @@
           "description": "each setting this release no longer reads that the site still sets (story 670)",
           "items": {
             "type": "string"
+          }
+        },
+        {
+          "name": "bundleForms",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "bundle",
+                "type": "string"
+              },
+              {
+                "name": "blocks",
+                "type": "boolean"
+              },
+              {
+                "name": "fields",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "handlers",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "message",
+                "type": "string"
+              }
+            ]
           }
         },
         {

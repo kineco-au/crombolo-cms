@@ -76,6 +76,11 @@ const FILES = {
 
 export const plain = formType({ name: 'Plain', properties: { name: { type: textstring, name: 'Name' } } })
 `,
+  'components/actions/keep.ts': `import { site } from '@crombolo/crombolo/server'
+import { delivery } from '../content-types/delivery.type.ts'
+
+export const keep = (form) => site().entries.store(delivery, form)
+`,
   'components/forms/delivery.tsx': FORM('delivery', STEPS),
   'components/forms/plain.tsx': FORM('plain'),
   ...Object.fromEntries(
@@ -187,6 +192,26 @@ describe(`a field from an installed extension (${dialectUnderTest})`, () => {
     expect(await wrongWith(await b.send('delivery', { ...RIGHT, stars: '2' }))).toEqual([
       { field: 'why', message: 'Why is required' },
     ])
+  })
+
+  test('is checked where code stores an entry with no form', async () => {
+    const keep = (postcode: string) => {
+      const body = new FormData()
+      for (const [name, value] of Object.entries({ ...RIGHT, tags: 'red', postcode }))
+        body.append(name, value)
+      return b.fetch('/crombolo/actions/keep.keep', {
+        method: 'POST',
+        body,
+        headers: { 'sec-fetch-site': 'same-origin', accept: 'application/json' },
+      })
+    }
+    const before = (await s.entries()).length
+    expect(await wrongWith(await keep('nowhere'))).toEqual([
+      { field: 'postcode', message: 'That is not a postcode of AU' },
+    ])
+    expect(await s.entries()).toHaveLength(before)
+    expect((await keep('2000')).status).toBe(200)
+    expect(await s.entries()).toHaveLength(before + 1)
   })
 
   for (const [name, message] of [
