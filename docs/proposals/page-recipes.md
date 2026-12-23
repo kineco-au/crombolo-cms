@@ -150,6 +150,11 @@ Do it after 0.109.0, as the contact page needs its forms, in three cuts:
 2. **The back office:** Home and *New* in Components, on a design board approved first.
 3. **The other recipes,** then recipes from elsewhere, if decision 5 says so.
 
+## Decided
+
+- **They are called recipes** (maintainer, 2026-12-23), in the back office, the command and the docs. "Page kit",
+  "example", "pattern" and "page design" were offered and not chosen.
+
 ## Open decisions
 
 1. **Layouts apart from types.** Recommended: as above, shared components any type may use. The
@@ -164,11 +169,9 @@ Do it after 0.109.0, as the contact page needs its forms, in three cuts:
 5. **Recipes from elsewhere,** an agency's own or an extension's:
    `crombolo recipes add ./our-recipes/hero`. Recommended: built-in ones only at first, with the directory's shape settled so that others can
    follow. Code copied from elsewhere runs in the site, so it would need showing before it is written.
-6. **What they are called.** "Recipe", "starter" or "page template". "Template" already means a type's
-   component and a site to start from.
-7. **The sample page.** Recommended: made as a draft, so nothing with placeholder words is public.
+6. **The sample page.** Recommended: made as a draft, so nothing with placeholder words is public.
    `--publish` publishes it.
-8. **Several languages.** Whether a recipe's type varies by language on a site with more than one.
+7. **Several languages.** Whether a recipe's type varies by language on a site with more than one.
    Recommended: yes, as the site's other page types do, with placeholder words in the default language.
 
 ## Outline of the work
