@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { MIDDLEWARE_STAGES, type MiddlewareStage } from '@crombolo/common'
 import { TEMPORARY_ORDER_TEMPLATE_ALIAS } from '@crombolo/core'
 import {
   blockScaffold,
@@ -18,6 +19,9 @@ import {
   EMAIL_FOLDER,
   emailScaffold,
   isSafeAlias,
+  listsComponents,
+  MIDDLEWARE_DIR,
+  middlewareScaffold,
   ROUTES_DIR,
   routeScaffold,
   templatesIn,
@@ -39,6 +43,7 @@ export default class ComponentsNew extends BaseCommand {
     '<%= config.bin %> components new --folder shared/my-records',
     '<%= config.bin %> components new actions/newsletter',
     '<%= config.bin %> components new routes/records',
+    '<%= config.bin %> components new middleware/oldShop --stage request',
     '<%= config.bin %> components new commerceCart/temporaryOrder',
   ]
   static override args = {
@@ -51,6 +56,11 @@ export default class ComponentsNew extends BaseCommand {
     }),
     folder: Flags.boolean({
       summary: "components/<alias>/page.tsx, so the page's own parts can sit beside it",
+    }),
+    stage: Flags.string({
+      summary: 'a middleware’s stage: before the page is found, once it is, or once it may be seen',
+      options: [...MIDDLEWARE_STAGES],
+      helpValue: '<stage>',
     }),
     ...kindFlags,
   }
@@ -66,6 +76,7 @@ export default class ComponentsNew extends BaseCommand {
       { name: 'form', type: 'boolean' },
       { name: 'action', type: 'boolean' },
       { name: 'route', type: 'boolean' },
+      { name: 'middleware', type: 'boolean' },
     ],
     errors: ['usage', 'conflict', 'refused'],
   } as const
@@ -73,6 +84,8 @@ export default class ComponentsNew extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(ComponentsNew)
     const config = await siteConfig()
+    if (flags.stage !== undefined && !args.alias?.startsWith(`${MIDDLEWARE_DIR}/`))
+      this.fail('usage', `--stage is for a middleware: ${MIDDLEWARE_DIR}/<name>.`)
     if (flags.block !== undefined) return this.#block(flags.block, args.alias, config, flags)
     if (!args.alias) this.fail('usage', 'Name the component, or pass --block <element alias>.')
     // Story 738: the temporary order's template, a shop's alone, goes beside the Cart's.
@@ -86,6 +99,7 @@ export default class ComponentsNew extends BaseCommand {
       this.fail('usage', `"${args.alias}" is not a path inside ${here(config.componentsDir)}.`)
     if (alias.startsWith(`${ACTIONS_DIR}/`)) return this.#action(alias, config, flags)
     if (alias.startsWith(`${ROUTES_DIR}/`)) return this.#route(alias, config, flags)
+    if (alias.startsWith(`${MIDDLEWARE_DIR}/`)) return this.#middleware(alias, config, flags)
     const existing = componentFileFor(config.componentsDir, alias)
     if (existsSync(existing)) this.fail('conflict', `${here(existing)} already exists.`)
     if (order && alias.startsWith(`${CONTENT_TYPES_DIR}/`)) return this.#order(alias, config, flags)
@@ -135,6 +149,7 @@ export default class ComponentsNew extends BaseCommand {
       form: false,
       action: false,
       route: false,
+      middleware: false,
     }
   }
 
@@ -160,6 +175,7 @@ export default class ComponentsNew extends BaseCommand {
       form: false,
       action: false,
       route: false,
+      middleware: false,
     }
   }
 
@@ -187,6 +203,7 @@ export default class ComponentsNew extends BaseCommand {
       form: false,
       action: true,
       route: false,
+      middleware: false,
     }
   }
 
@@ -212,6 +229,38 @@ export default class ComponentsNew extends BaseCommand {
       form: false,
       action: false,
       route: true,
+      middleware: false,
+    }
+  }
+
+  /** A middleware's module (story 770): `components/middleware/<name>.ts`, in the stage given. */
+  async #middleware(
+    alias: string,
+    config: Awaited<ReturnType<typeof siteConfig>>,
+    flags: KindFlags & { folder?: boolean; stage?: string },
+  ) {
+    if (flags.folder) this.fail('usage', 'A middleware module is one file, not a folder.')
+    const name = alias.slice(MIDDLEWARE_DIR.length + 1)
+    const problem = actionPathProblem(config.componentsDir, `${name}.ts`, undefined, MIDDLEWARE_DIR)
+    if (problem)
+      this.fail(problem.status === 'AlreadyExists' ? 'conflict' : 'usage', problem.detail)
+    const file = join(config.componentsDir, `${alias}.ts`)
+    const stage = (flags.stage ?? 'request') as MiddlewareStage
+    await writeFileWhere(this, config, file, middlewareScaffold(name, stage), flags)
+    this.say(`  created  ${here(file)}`)
+    if (!listsComponents(config.middleware, stage))
+      this.say(
+        `  note     it is not run until crombolo.config.ts lists componentMiddleware() in middleware.${stage}`,
+      )
+    return {
+      created: here(file),
+      template: false,
+      email: false,
+      block: false,
+      form: false,
+      action: false,
+      route: false,
+      middleware: true,
     }
   }
 
@@ -248,6 +297,7 @@ export default class ComponentsNew extends BaseCommand {
       form: false,
       action: false,
       route: false,
+      middleware: false,
     }
   }
 
@@ -273,6 +323,7 @@ export default class ComponentsNew extends BaseCommand {
       form: true,
       action: false,
       route: false,
+      middleware: false,
     }
   }
 }

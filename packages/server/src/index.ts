@@ -249,6 +249,8 @@ export {
 } from './memory-watch.ts'
 export * from './merge-choices.ts'
 export * from './middleware.ts'
+export { COMPONENT_MIDDLEWARE } from './middleware-api.ts'
+export { middlewareOffline } from './middleware-offline.ts'
 export * from './models-builder.ts'
 export {
   type FormsPlace,
@@ -322,6 +324,7 @@ export {
   chainProblems,
   type ListedMiddleware,
   listedMiddleware,
+  listsComponents,
   middlewareModulePaths,
   middlewareScaffold,
   notRunWords,

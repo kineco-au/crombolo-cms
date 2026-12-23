@@ -14,6 +14,7 @@ import {
 } from '../../support/upgrade-actions.ts'
 import { bundleFormsLines, planBundleForms } from '../../support/upgrade-bundle-forms.ts'
 import { applyForms, type FormsPlan, formsReport } from '../../support/upgrade-forms/plan.ts'
+import { middlewareLines, middlewareProblems } from '../../support/upgrade-middleware.ts'
 import {
   applyRenamedNames,
   planRenamedNames,
@@ -31,6 +32,7 @@ export default class UpgradeCheck extends BaseCommand {
     "A form in a `.form.ts` file is listed with the files it becomes, or with why it is left and what to write in its place; --fix writes the files, every one of a form's or none. A workspace that changed a form, a Library form of before 0.109 and a handler still waiting to run are named and stop it: --fix then changes nothing, the database included.",
     'A group file or an extension naming an area or permission as it was before 0.105 is named with what each is now; --fix rewrites the group files.',
     "A bundle that still declares `forms`, as before 0.109, is named with what is in it and what to declare in its place. One the site's config imports blocks the upgrade, as the site would not start.",
+    'What is in components/middleware/ and is no middleware is named with where to move it: every module there is run as one now, and a site with any other does not start.',
     'Pages beside another of the same name are listed with where they are, and changed by nothing here: rename one of them, as a change holding both cannot be passed on to another copy of the site.',
   ].join('\n\n')
   static override examples = [
@@ -236,6 +238,13 @@ export default class UpgradeCheck extends BaseCommand {
         },
       },
       {
+        name: 'middleware',
+        type: 'array',
+        description:
+          'each thing in components/middleware/ that would stop the site starting (story 770)',
+        items: { type: 'string' },
+      },
+      {
         name: 'deprecated',
         type: 'array',
         items: {
@@ -258,8 +267,10 @@ export default class UpgradeCheck extends BaseCommand {
     const actions = planActionsMove(config)
     const names = () => planRenamedNames(config, loadTypes(config))
     const bundleForms = planBundleForms(config)
-    const formsBlock = bundleForms.some(({ blocks }) => blocks)
+    const middleware = await middlewareProblems(config)
+    const codeBlocks = bundleForms.some(({ blocks }) => blocks) || middleware.length > 0
     for (const line of bundleFormsLines(bundleForms)) this.say(line)
+    for (const line of middlewareLines(middleware)) this.say(line)
     // What stops a form's conversion is settled on the release before, so the database is left as that has it.
     const found = await ops.formsPlan(config)
     const stopped = flags.fix && found.stops.length > 0
@@ -282,7 +293,7 @@ export default class UpgradeCheck extends BaseCommand {
         actions.blocks.length > 0 ||
         forms.left.length > 0 ||
         forms.stops.length > 0 ||
-        formsBlock
+        codeBlocks
       if (blocking) this.outcome = 'blocked'
       return {
         classification: report.classification,
@@ -294,6 +305,7 @@ export default class UpgradeCheck extends BaseCommand {
         forms: formsReport(forms),
         renamed: renamedNamesReport(renamed),
         bundleForms,
+        middleware,
         deprecated: report.deprecated,
         ciWithoutGroup: report.ciWithoutGroup,
         perPageRequests: report.perPageRequests,
@@ -326,7 +338,7 @@ export default class UpgradeCheck extends BaseCommand {
     const written = applyRenamedNames(config, renamed)
     for (const line of renamedNamesLines(renamed, written)) this.say(line)
     const waits =
-      actions.blocks.length > 0 || forms.left.length > 0 || forms.stops.length > 0 || formsBlock
+      actions.blocks.length > 0 || forms.left.length > 0 || forms.stops.length > 0 || codeBlocks
     const blocking = fix.findings.some((f) => f.kind === 'blocking') || waits
     if (waits) this.outcome = 'blocked'
     return {
@@ -339,6 +351,7 @@ export default class UpgradeCheck extends BaseCommand {
       forms: formsReport(forms, converted),
       renamed: renamedNamesReport(renamed, written),
       bundleForms,
+      middleware,
       deprecated: [],
     }
   }

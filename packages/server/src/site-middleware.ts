@@ -132,6 +132,10 @@ const readOff = (raw: string | undefined): TurnedOff[] => {
   }))
 }
 
+/** What is turned off, as the site's settings keep it. */
+export const readTurnedOff = async (db: Db): Promise<TurnedOff[]> =>
+  readOff(await readKeyValue(db, MIDDLEWARE_OFF_KEY))
+
 /**
  * Which one each record turns off: the one of its name, else the one at its place, else the only
  * one of its file, where both its name and its export were changed at once.
@@ -205,7 +209,7 @@ export function createSiteMiddleware(options: {
   const load = () =>
     inTurn(async () => {
       try {
-        off = readOff(await readKeyValue(db, MIDDLEWARE_OFF_KEY))
+        off = await readTurnedOff(db)
       } catch (error) {
         options.error(
           `Which middleware is turned off could not be read: ${(error as Error).message}`,
@@ -216,7 +220,7 @@ export function createSiteMiddleware(options: {
   const change = (next: (records: TurnedOff[]) => TurnedOff[]) =>
     inTurn(() =>
       db.locks.withLock(Locks.KeyValues, async () => {
-        const before = readOff(await readKeyValue(db, MIDDLEWARE_OFF_KEY))
+        const before = await readTurnedOff(db)
         const after = next(before)
         if (!same(before, after)) await writeKeyValue(db, MIDDLEWARE_OFF_KEY, JSON.stringify(after))
         off = after
