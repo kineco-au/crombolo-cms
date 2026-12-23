@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join, relative } from 'node:path'
 import { formsBeforeIn } from '@crombolo/core'
 import { FormHandlerRepository } from '@crombolo/data'
-import { loadSchemaDirectory, siteFormsIn } from '@crombolo/schema'
+import { formComponentScaffold, loadSchemaDirectory, siteFormsIn } from '@crombolo/schema'
 import {
   buildBundleFromDirectory,
   createServer,
@@ -174,7 +174,7 @@ describe('losing nothing', () => {
     const after = codeOf(local)
     expect(
       Object.keys(after)
-        .filter((path) => /form|handler|jobs/i.test(path))
+        .filter((path) => /form|handler|jobs|contactUs/i.test(path))
         .sort(),
     ).toEqual([
       'components/actions/forms/contactUs.ts',
@@ -601,6 +601,58 @@ export const mail = formHandler(async (_entry, context) => {
     const planned = plan(local)
     expect(planned.left.map(({ form: one }) => one)).toEqual(['odd', 'told'])
     expect(planned.converts.map((one) => one.form)).toEqual(['contactUs'])
+  })
+})
+
+describe('a component as the command first wrote it', () => {
+  const scaffold = formComponentScaffold('contactUs', './contactUs.form.ts')
+
+  test('draws the form as it is drawn without one, on its own or inside the site’s markup', () => {
+    const without = plan(site()).writes.get('components/forms/contactUs.tsx') as string
+    const same = plan(site({ 'components/forms/contactUs.tsx': scaffold }))
+    expect(same.left).toEqual([])
+    expect(same.writes.get('components/forms/contactUs.tsx')).toBe(without)
+    // For any form, as default.tsx.
+    const shared = plan(site({ 'components/forms/default.tsx': formComponentScaffold(undefined) }))
+    expect(shared.writes.get('components/forms/contactUs.tsx')).toBe(without)
+    expect(shared.notes).toEqual([expect.stringContaining('components/forms/default.tsx')])
+
+    const inside = plan(
+      site({
+        'components/forms/contactUs.tsx': scaffold
+          .replace('<>', '<div class="mine">')
+          .replace('</>', '</div>'),
+      }),
+    )
+    expect(inside.left).toEqual([])
+    const written = inside.writes.get('components/forms/contactUs.tsx') as string
+    expect(written).toContain('<div class="mine">')
+    expect(written).toContain('<fieldset class="crombolo-form__page">')
+    expect(written).toContain("{submit('Send it')}")
+    expect(written).not.toMatch(/library|pages|FormGroup|FormLayoutProps/)
+  })
+
+  test('a default.tsx of the site’s own draws each form without one by its own markup', () => {
+    const local = site({
+      'components/forms/default.tsx': `import type { FormLayoutProps } from '@crombolo/crombolo'
+
+export default function AnyForm({ fields, submit }: FormLayoutProps) {
+  return (
+    <div class="any">
+      {Object.values(fields)}
+      {submit}
+    </div>
+  )
+}
+`,
+    })
+    const planned = plan(local)
+    expect(planned.left).toEqual([])
+    const written = planned.writes.get('components/forms/contactUs.tsx') as string
+    expect(written).toContain('<div class="any">')
+    expect(written).toContain('{Object.values(fields)}')
+    // The file stays, for what the site makes of it.
+    expect(planned.removes).not.toContain('components/forms/default.tsx')
   })
 })
 

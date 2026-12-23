@@ -29,8 +29,11 @@ import {
   substitute,
 } from '@crombolo/server'
 import { leftOutFields } from '../packages/server/src/form-handlers.ts'
+import { withFormsBefore } from './support/forms-before.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+withFormsBefore()
 
 const BACKOFFICE_FORMS = `${BACKOFFICE}/crombolo/api/forms`
 const BACKOFFICE_ENTRIES = `${BACKOFFICE}/crombolo/api/form-entries`

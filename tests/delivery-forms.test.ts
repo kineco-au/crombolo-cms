@@ -9,8 +9,11 @@ import { join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { siteDeclaring } from './support/bundles.ts'
+import { withFormsBefore } from './support/forms-before.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+withFormsBefore()
 
 const open: Harness[] = []
 const dirs: string[] = []

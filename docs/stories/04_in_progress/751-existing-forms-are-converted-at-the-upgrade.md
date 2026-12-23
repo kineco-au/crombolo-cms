@@ -110,3 +110,58 @@ Settled, told to the maintainer:
 - [ ] The release notes say what an operator must do, and `docs/packaging-and-upgrades.md` walks through
       it.
 - [ ] Tests on SQLite and Postgres.
+
+## Implementation
+
+Described in [`packaging-and-upgrades.md`](../../packaging-and-upgrades.md#forms-as-they-were-before), "Forms as they
+were before". Where it is:
+
+- **`packages/cli/src/support/upgrade-forms/`**: the conversion. `plan.ts` reads the site and plans every file, and
+  `applyForms` writes all of them or none; `type.ts` and `conditions.ts` make the type, `markup.ts` the markup of a form
+  without a component, `component.ts` that of one with its own, `action.ts` the action, `handlers.ts` the
+  site's own code and its jobs, `library.ts` the type of the Library forms, `code.ts` what the site's pages say. A
+  form that cannot be converted throws `FormLeft`, its reason and what to write.
+- **`siteFormText`** (`new-site-form.ts`) takes a `key`, `values` and markup of its own; the type is `printDefinition`'s.
+- **`packages/server/src/forms-before.ts`**: what a site still has, `refuseFormsBefore`, what the database holds of
+  them (`readFormsBefore`), and the answer to a page open since before (`pageHasChanged`).
+- **`packages/core/src/forms-before.ts`**: `formsBeforeIn`, for a bundle (`loadBundle`), a change (`unpackChange`) and an
+  extension's package, and `mayHoldFormsBefore`, the switch the tests of the forms of before turn.
+- **`adoptLibraryForms`** (`@crombolo/data`), run by `bootSchema` and `crombolo upgrade`.
+- **`crombolo jobs drop`**, `dropJob` (`background-jobs.ts`), the remote protocol's `background-job-drops`.
+- **`tests/upgrade-forms.test.ts`** (nothing lost, each reason), **`upgrade-forms-behaviour.test.ts`** (each field beside
+  what it was) and **`upgrade-forms-sends.test.ts`** (handlers, entries, Library forms, languages, stops). No migration.
+
+What a reader would not expect:
+
+- **More reasons to leave a form than the decision lists,** each something that could not be said exactly:
+  conditions that cannot be one, a sender with a name, `PUT`, `includeStandardFields: false`, the name of a choice from a
+  source, an upload of a form that keeps nothing, a page to go to that is not published, a validator that
+  reaches outside `components/`, a config whose `jobs` is not a plain list.
+- **A number is asked by an input written out,** over a data type for decimals: the server took `4.5` for any number,
+  and a browser took what `step` said, which the form's own field would join into one rule.
+- **A page's frame and a group's are written out,** `<fieldset>` and `<div>` with their classes, as a site's stylesheet names
+  them (Harbourstone's does).
+- **Every form is given `values` and an action where the site has any Library form,** since an editor may pick any form
+  in the new element and set its button, thanks, addresses and page to go to, as they could.
+- **Library elements are changed as the site starts, not by `--fix`,** since a deployed site's database is not where its
+  code is converted. Their type is known by a key of its own (`LIBRARY_FORM_BLOCK_KEY`), whatever its alias.
+- **A page's picker goes on holding a Library element's key.** `#formsIn` finds the form the element picks and
+  `<Form>` draws the element whole (`shownBy`), so no template or stored value changes.
+- **A handler's module goes under `components/`** where all it reaches is there: a validator and `onApproved` run
+  from the views. `formHandler` and `formValidator` are the site's own then (`form-handler.ts`), so its code is unchanged.
+- **Where more than one thing happens on approval** each stands alone: the site's own code is a job, as one that failed
+  would hold back the e-mails.
+- **Post by post, two answers differ** from before and are in the release notes: a number in a subject, and an answer not
+  asked for.
+
+For the stories after it:
+
+- **`750`**: `extensionsField` and `extensionsHandler` (`upgrade-forms/type.ts`) are the one place an extension's new
+  declaration is asked for; they leave every form with one now.
+- **`752`**: grep `withFormsBefore`, `allowFormsBefore` and `CROMBOLO_FORMS_BEFORE`: the tests that go or change, and
+  `mayHoldFormsBefore` with them. Kept: `parse-forms.ts` and what reads a `.form.ts`, for the conversion alone;
+  `formComponentScaffold`, whose text it knows one by; `form-library.ts`'s keys and `adoptLibraryForms`; the element half of
+  `#formsIn` and `listFormElements`. `crombolo forms new` without `--type` and the designer still write a
+  form that no site starts with.
+- **`753`**: `crombolo forms new contact` in `building-a-site-from-the-cli.md` and both contact form walkthroughs make
+  a form of before, so a site made by them does not start; their tests turn the refusal off.

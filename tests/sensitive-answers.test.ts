@@ -11,6 +11,7 @@ import { AuditLog, type FormEntry, FormEntryRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { MediaFileStore } from '../packages/server/src/media-files.ts'
 import { dialectUnderTest } from './support/db.ts'
+import { withFormsBefore } from './support/forms-before.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -20,6 +21,8 @@ import {
   V1,
 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+withFormsBefore()
 
 const ENTRIES = `${BACKOFFICE}/crombolo/api/form-entries`
 const INBOX = `${BACKOFFICE}/crombolo/api/inbox`

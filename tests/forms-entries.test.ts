@@ -10,6 +10,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { FormEntryRepository } from '@crombolo/data'
+import { withFormsBefore } from './support/forms-before.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -19,6 +20,8 @@ import {
   V1,
 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+withFormsBefore()
 
 const open: Harness[] = []
 const dirs: string[] = []

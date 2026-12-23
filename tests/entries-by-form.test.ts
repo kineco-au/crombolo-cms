@@ -14,6 +14,7 @@ import type { EntryColumn, ShownAnswer } from '../packages/server/src/entry-form
 import { MediaFileStore } from '../packages/server/src/media-files.ts'
 import { entryFormOf } from '../packages/server/src/site-entries.ts'
 import { dialectUnderTest } from './support/db.ts'
+import { withFormsBefore } from './support/forms-before.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -23,6 +24,8 @@ import {
   V1,
 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+withFormsBefore()
 
 setDefaultTimeout(60_000)
 

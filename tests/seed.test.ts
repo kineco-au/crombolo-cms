@@ -36,8 +36,11 @@ import {
 import type { BundleNode } from '@crombolo/transfer'
 import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
 import { dialectUnderTest } from './support/db.ts'
+import { withFormsBefore } from './support/forms-before.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
+
+withFormsBefore()
 
 const open: Harness[] = []
 const dirs: string[] = []

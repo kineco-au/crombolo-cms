@@ -32,6 +32,7 @@ import {
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { formEntriesSourceFor } from '../packages/server/src/form-entries-remote.ts'
 import { dialectUnderTest } from './support/db.ts'
+import { withFormsBefore } from './support/forms-before.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -41,6 +42,8 @@ import {
   V1,
 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+withFormsBefore()
 
 const ENTRIES = `${BACKOFFICE}/crombolo/api/form-entries`
 const CONTACT_KEY = '9c4a7d1e-0542-4b2a-9f31-6d8e2c5a7b40'

@@ -10,8 +10,11 @@ import { SECTION_ALIASES } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { loadSchemaDirectory } from '@crombolo/schema'
 import type { CromboloConfig } from '@crombolo/server'
+import { withFormsBefore } from './support/forms-before.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
+
+withFormsBefore()
 
 const roots: string[] = []
 const open: Harness[] = []

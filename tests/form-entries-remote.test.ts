@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { AuditLog, FormEntryRepository } from '@crombolo/data'
 import { REMOTE_API_PATH, REMOTE_DISCOVERY_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
+import { withFormsBefore } from './support/forms-before.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -18,6 +19,8 @@ import {
   signInAsGroup,
 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+withFormsBefore()
 
 const CONTACT_KEY = '9c4a7d1e-0243-4b2a-9f31-6d8e2c5a7b40'
 const NEWSLETTER_KEY = '9c4a7d1e-1243-4b2a-9f31-6d8e2c5a7b40'

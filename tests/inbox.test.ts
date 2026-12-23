@@ -24,6 +24,7 @@ import {
 } from '../packages/backoffice-host/plugin/inbox-count.js'
 import { saysOf, writtenEntryForm } from '../packages/server/src/entry-forms.ts'
 import { dialectUnderTest } from './support/db.ts'
+import { withFormsBefore } from './support/forms-before.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -33,6 +34,8 @@ import {
   V1,
 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+withFormsBefore()
 
 const INBOX = `${BACKOFFICE}/crombolo/api/inbox`
 const APPROVALS = `${BACKOFFICE}/crombolo/api/approvals`

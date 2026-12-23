@@ -13,6 +13,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { withFormsBefore } from './support/forms-before.ts'
 import { ADMIN, signInAsGroup, V1 } from './support/harness.ts'
 import {
   cli,
@@ -24,6 +25,8 @@ import {
   withSiteDb,
 } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
+
+withFormsBefore()
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const KEY = '9c4a7d1e-2243-4b2a-9f31-6d8e2c5a7b40'

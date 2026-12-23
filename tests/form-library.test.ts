@@ -25,8 +25,11 @@ import {
 } from '@crombolo/data'
 import { loadSchemaDirectory, syncSchema } from '@crombolo/schema'
 import { createHandlerRunner, type EmailMessage, type EmailPort } from '@crombolo/server'
+import { withFormsBefore } from './support/forms-before.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, schemaTs, writeFiles } from './support/schema-files.ts'
+
+withFormsBefore()
 
 const open: Harness[] = []
 const dirs: string[] = []

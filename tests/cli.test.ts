@@ -26,7 +26,10 @@ import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { drained } from '../packages/cli/src/main.ts'
 import { buildManifest } from '../packages/cli/src/manifest.ts'
 import { ROOT, sharedVersion } from '../scripts/packages.ts'
+import { withFormsBefore } from './support/forms-before.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+withFormsBefore()
 
 // Each test starts the command line afresh, which a busy machine can hold up past 5 s.
 setDefaultTimeout(30_000)
@@ -769,7 +772,8 @@ describe('generate --delivery (story 052)', () => {
     const written = readFileSync(join(dir, 'app/cms-types.ts'), 'utf8')
     expect(written).toContain('export interface DeliveryTypes {')
     expect(written).toContain("from '@crombolo/delivery-client'")
-    expect(written).not.toContain('forms: {')
+    // Its contact form is a component since story 751.
+    expect(written).toContain('contactEnquiry: ContactEnquiryForm')
   })
 
   test('and what each form asks, as the single-page Harbourstone keeps them (story 748)', () => {

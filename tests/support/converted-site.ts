@@ -148,9 +148,11 @@ export async function serve(
     name: string,
     values: Array<{ alias: string; value: unknown; culture?: string | null }> = [],
     type = 'contentPage',
+    id?: string,
   ) => {
     const typeKey = (await new ContentTypeRepository(db).byAlias(type))?.key as string
     const created = await h.post(`${V1}/document`, {
+      ...(id ? { id } : {}),
       documentType: { id: typeKey },
       parent: null,
       values: values.map((value) => ({ culture: null, segment: null, ...value })),
@@ -249,10 +251,15 @@ export async function serve(
   const outcome = async (alias: string, answers: Answers) => {
     await clear()
     const answer = await send(alias, answers)
-    const said = (await answer.json()) as { ok: boolean; errors?: unknown[] }
+    const said = (await answer.json()) as { ok: boolean; message?: string; errors?: unknown[] }
+    const errors = (said.errors ?? []) as Array<{ field: string; message: string }>
     return {
       ok: said.ok,
-      errors: (said.errors ?? []) as Array<{ field: string; message: string }>,
+      // Words for the whole form are a message of their own now.
+      errors:
+        !said.ok && errors.length === 0 && said.message
+          ? [{ field: '', message: said.message }]
+          : errors,
       stored: (await stored()).map(({ values }) => values),
     }
   }

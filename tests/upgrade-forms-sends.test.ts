@@ -9,6 +9,7 @@ import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from '
 import { join } from 'node:path'
 import {
   ContentTypeRepository,
+  DbDate,
   FormHandlerRepository,
   JobRepository,
   listLibraryForms,
@@ -173,7 +174,8 @@ const mail = (message: EmailMessage) => ({
   bcc: (message.bcc ?? []).map(({ email }) => email),
   replyTo: message.replyTo?.email,
   from: message.from?.email,
-  subject: message.subject,
+  // One space for several, as a mail program shows them.
+  subject: message.subject.replace(/\s+/g, ' ').trim(),
   text: message.text?.replace(/\/media\/[^/]+\//g, '/media/x/'),
   html: message.html?.replace(/\/media\/[^/]+\//g, '/media/x/'),
   attachments: (message.attachments ?? []).map(({ filename, bytes }) => [
@@ -296,6 +298,50 @@ describe(`what a form did (story 751, ${dialectUnderTest})`, () => {
     expect(await run(false)).toEqual(was)
   })
 
+  test('a visitor is sent on to the page it named, and an entry approved is saved as a page', async () => {
+    const thanks = '0b6f3d6e-0751-4b2a-9f31-6d8e2c5a7b41'
+    const more = {
+      'components/forms/away.form.ts': `import { form } from '${SCHEMA}'
+import { lead } from '../content-types/lead.type.ts'
+
+export const away = form({
+  name: 'Away',
+  redirectTo: '${thanks}',
+  requiresApproval: true,
+  pages: [{ groups: [{ fields: [{ alias: 'name', type: 'shortAnswer', caption: 'Name' }] }] }],
+  get handlers() {
+    return [{ type: 'saveAsContent', name: 'A page', on: 'approve', settings: { contentType: lead, parent: 'root', nameField: 'name', map: { name: 'who' }, publish: true } }]
+  },
+})
+`,
+    }
+    const at = folder('forms-away', { ...files('http://localhost:1'), ...more })
+    const run = async (s: Served) => {
+      await s.clear()
+      const answer = await s.send('away', { name: 'Cee' }, { json: false })
+      const [entry] = (await s.entries.list({})).items
+      await decide(s, entry?.id as string, 'approved')
+      await s.settle()
+      return [answer.headers.get('location'), (await s.html('/cee')).includes('Cee on')]
+    }
+    const old = await serve(at, { before: true })
+    await old.publish('Home', [{ alias: 'form', value: 'away' }])
+    await old.publish('Thank you', [], 'contentPage', thanks)
+    expect(await run(old)).toEqual(['/thank-you', true])
+    // Another of the name would have an address of its own.
+    await old.db.q.deleteFrom('form_handler_run').execute()
+    const plan = await convert(at, old.h)
+    expect(plan.left).toEqual([])
+    await old.h.db.close()
+    const s = await serve(at, { keepDatabase: true })
+    const page = (await (await s.h.call(`${V1}/tree/document/root?skip=0&take=100`)).json()) as {
+      items: Array<{ id: string; variants: Array<{ name: string }> }>
+    }
+    const cee = page.items.find(({ variants }) => variants[0]?.name === 'Cee')
+    expect((await s.h.del(`${V1}/document/${cee?.id}`)).status).toBe(200)
+    expect(await run(s)).toEqual(['/thank-you', true])
+  })
+
   test('the site’s own code is tried again as a job, given what it was', async () => {
     const service = listener()
     const at = folder('forms-job', files(service.url))
@@ -318,7 +364,7 @@ describe(`what a form did (story 751, ${dialectUnderTest})`, () => {
     service.told.length = 0
     await s.db.q
       .updateTable('job')
-      .set({ next_attempt_at: new Date(0) as never })
+      .set({ next_attempt_at: DbDate.toDb(new Date(0)) })
       .execute()
     await s.h.server.backgroundJobs.runDue()
     expect(toldTo(service)[0]?.body).toEqual({
@@ -357,7 +403,7 @@ describe(`what a form did (story 751, ${dialectUnderTest})`, () => {
       total: number
       items: Array<{ id: string }>
       columns: unknown[]
-    }>(`${ENTRIES}/entries?show=all&form=apply&q=Ada`)
+    }>(`${ENTRIES}/entries?show=everything&form=apply&search=Ada`)
     expect(listed.columns).toHaveLength(4)
     const csv = await (await s.h.call(`${ENTRIES}/forms/apply/csv`)).text()
     expect(csv).toContain('Ada')
@@ -460,7 +506,6 @@ describe(`a site's Library forms (story 751, ${dialectUnderTest})`, () => {
     const service = listener()
     const at = folder('forms-library', files(service.url))
     const old = await serve(at, { before: true })
-    const thanks = await old.publish('Thanks')
     const sales = await libraryForm(old, 'Sales', {
       heading: 'Talk to sales',
       introduction: '<p>We reply <strong>today</strong>.</p>',
@@ -468,11 +513,12 @@ describe(`a site's Library forms (story 751, ${dialectUnderTest})`, () => {
       messageOnSubmit: 'Sales will write.',
       recipients: 'sales@shop.test; lead@shop.test',
     })
+    await old.publish('Home', [{ alias: 'form', value: sales }])
+    const thanks = await old.publish('Thanks')
     const onward = await libraryForm(old, 'Onward', {
       redirectTo: { type: 'document', unique: thanks },
     })
     const draft = await libraryForm(old, 'Draft', { heading: 'Not yet' }, false)
-    await old.publish('Home', [{ alias: 'form', value: sales }])
     await old.publish('Second', [{ alias: 'form', value: sales }])
     await old.publish('Third', [{ alias: 'form', value: onward }])
     await old.publish('Fourth', [{ alias: 'form', value: draft }])

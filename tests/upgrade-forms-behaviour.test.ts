@@ -101,8 +101,8 @@ const CASES: Record<string, Case> = {
     answers: [undefined, 'true'],
   },
   hidden: {
-    field: "type: 'hidden', caption: 'Campaign', defaultValue: 'spring', maxlength: 8",
-    answers: [undefined, 'autumn', 'far too long'],
+    field: "type: 'hidden', caption: 'Campaign', defaultValue: 'spring', sensitive: true",
+    answers: [undefined, 'autumn'],
   },
 }
 

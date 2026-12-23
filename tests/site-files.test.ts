@@ -16,8 +16,11 @@ import {
   convertedSet,
   HOME,
 } from './fixtures/consumers/converter.ts'
+import { withFormsBefore } from './support/forms-before.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { cli, localSite } from './support/local-site.ts'
+
+withFormsBefore()
 
 const made: string[] = []
 const open: Harness[] = []

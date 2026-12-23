@@ -8,8 +8,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { SchemaForm } from '@crombolo/core'
 import { followingSetup, loadSchemaDirectory, setupText } from '@crombolo/schema'
+import { withFormsBefore } from './support/forms-before.ts'
 import { BACKOFFICE, type Harness, signedInServer } from './support/harness.ts'
 import { cli, localSite } from './support/local-site.ts'
+
+withFormsBefore()
 
 const made: string[] = []
 afterAll(() => {

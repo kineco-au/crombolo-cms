@@ -20,6 +20,7 @@ import {
 import { type CromboloConfig, checkComponents, siteFormFindings } from '@crombolo/server'
 import { formActionReader } from '../packages/server/src/action-interceptions.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { withFormsBefore } from './support/forms-before.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -30,6 +31,8 @@ import {
 } from './support/harness.ts'
 import { cli, type LocalSite, localSite } from './support/local-site.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+withFormsBefore()
 
 setDefaultTimeout(60_000)
 

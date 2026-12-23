@@ -21,6 +21,7 @@ import {
 } from '@crombolo/core'
 import { FormEntryRepository } from '@crombolo/data'
 import { FORM_SCRIPT, FORM_SCRIPT_PATH } from '@crombolo/render'
+import { withFormsBefore } from './support/forms-before.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -30,6 +31,8 @@ import {
   V1,
 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
+
+withFormsBefore()
 
 const open: Harness[] = []
 const dirs: string[] = []

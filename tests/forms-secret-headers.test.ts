@@ -9,8 +9,11 @@ import { join } from 'node:path'
 import type { SchemaForm } from '@crombolo/core'
 import { AuditLog, FormHandlerSecretRepository } from '@crombolo/data'
 import { runHandler, sealSecret } from '@crombolo/server'
+import { withFormsBefore } from './support/forms-before.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
+
+withFormsBefore()
 
 const FORMS = `${BACKOFFICE}/crombolo/api/forms`
 const FORM_KEY = '9c4a7d1e-0304-4b2a-9f31-6d8e2c5a7b40'

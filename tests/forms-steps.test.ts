@@ -10,8 +10,11 @@ import { FORM_PAGE_FIELD, FORM_RENDERED_FIELD, FORM_TOKEN_FIELD } from '@crombol
 import { ContentTypeRepository, FormEntryRepository } from '@crombolo/data'
 import { FORM_SCRIPT } from '@crombolo/render'
 import { loadSchemaDirectory } from '@crombolo/schema'
+import { withFormsBefore } from './support/forms-before.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+withFormsBefore()
 
 interface Stepper {
   layout(form: unknown): void
