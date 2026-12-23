@@ -92,14 +92,16 @@ export interface OfferedExtensionField {
 }
 
 /** The input a built-in field of each kind has, which is how one is read and shown again. */
-const INPUTS: Readonly<Record<ExtensionFieldStores, FormInput>> = {
+export const EXTENSION_FIELD_INPUTS: Readonly<Record<ExtensionFieldStores, FormInput>> = {
   string: 'text',
   strings: 'checkboxes',
   number: 'number',
   boolean: 'checkbox',
 }
 
-export const EXTENSION_FIELD_STORES = Object.keys(INPUTS) as readonly ExtensionFieldStores[]
+export const EXTENSION_FIELD_STORES = Object.keys(
+  EXTENSION_FIELD_INPUTS,
+) as readonly ExtensionFieldStores[]
 
 export const isExtensionFieldStores = (value: unknown): value is ExtensionFieldStores =>
   EXTENSION_FIELD_STORES.includes(value as ExtensionFieldStores)
@@ -122,7 +124,7 @@ export const withExtensionStores = (
 ): AskedField[] =>
   fields.map((field) => {
     const stores = field.extension && storesOf(field.extension.name)
-    return stores ? { ...field, kind: stores, input: INPUTS[stores] } : field
+    return stores ? { ...field, kind: stores, input: EXTENSION_FIELD_INPUTS[stores] } : field
   })
 
 /** What was posted for a field, as the kind it stores; undefined for none. */

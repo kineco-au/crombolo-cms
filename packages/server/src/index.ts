@@ -121,10 +121,24 @@ export {
   installExtension,
   removeExtension,
 } from './extension-install.ts'
+export {
+  type ExtensionOffer,
+  extensionFieldFindings,
+  extensionFieldProblem,
+  extensionOffers,
+  type FormUsingExtension,
+  formsInFiles,
+  formsStop,
+  formsUsing,
+} from './extension-offers.ts'
 export { denoArguments, netHosts, processReads } from './extension-process.ts'
 export * from './extension-root.ts'
 export { normaliseScreenResult, safeScreenHref, screenValues } from './extension-screens.ts'
-export { extensionPackageProblems, extensionSourceProblems } from './extension-shape.ts'
+export {
+  extensionPackageProblems,
+  extensionSourceProblems,
+  retiredFormsIn,
+} from './extension-shape.ts'
 export { extensionSqlProblem } from './extension-sql.ts'
 export * from './extensions-notice.ts'
 export * from './external-sign-in.ts'

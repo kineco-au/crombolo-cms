@@ -1,8 +1,13 @@
 import type { FormFieldSettings } from '@crombolo/core'
-import { addProperty } from '@crombolo/schema'
+import { addProperty, EXTENSION_FIELD_TYPE } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
-import { fieldChangesOf, fieldFlags } from '../../../support/field-flags.ts'
+import {
+  extensionFieldOf,
+  fieldChangesOf,
+  fieldFlags,
+  settingsSaid,
+} from '../../../support/field-flags.ts'
 import {
   commitTypeEdit,
   editFlags,
@@ -20,6 +25,7 @@ export default class TypesPropertyAdd extends BaseCommand {
   static override examples = [
     '<%= config.bin %> types property add article summary --type textarea --mandatory',
     '<%= config.bin %> types property add article heroImage --type imageMediaPicker --tab Media',
+    '<%= config.bin %> types property add delivery postcode --type acme-forms/postcode --set country=AU',
     '<%= config.bin %> types property add tableBooking seat --type dropdown --choice Window --choice Bar --show-when "guests>1"',
   ]
   static override args = {
@@ -27,7 +33,11 @@ export default class TypesPropertyAdd extends BaseCommand {
     alias: Args.string({ required: true, description: "the property's alias" }),
   }
   static override flags = {
-    type: Flags.string({ summary: 'its data type', helpValue: '<data type>', required: true }),
+    type: Flags.string({
+      summary: "its data type, or for a form's type an extension's field: acme-forms/postcode",
+      helpValue: '<data type>',
+      required: true,
+    }),
     name: Flags.string({ summary: 'its name', helpValue: '<name>' }),
     description: Flags.string({ summary: 'its description', helpValue: '<text>' }),
     mandatory: Flags.boolean({ summary: 'it must be filled in' }),
@@ -46,16 +56,18 @@ export default class TypesPropertyAdd extends BaseCommand {
     const { args, flags } = await this.parse(TypesPropertyAdd)
     const found = await findType(args.type, flags.kind)
     const { set } = loadTypes(found.config)
-    const { changes, said } = await fieldChangesOf(this, found, set, flags.type, flags)
+    const extension = await extensionFieldOf(found.config, flags.type, flags.set)
+    const type = extension ? EXTENSION_FIELD_TYPE : flags.type
+    const { changes, said } = await fieldChangesOf(this, found, set, type, flags)
     const result = addProperty(found.type, {
       alias: args.alias,
-      type: flags.type,
+      type,
       name: flags.name,
       description: flags.description,
       mandatory: flags.mandatory,
       sensitive: flags.sensitive,
       tab: flags.tab,
-      field: changes as FormFieldSettings,
+      field: { ...changes, ...(extension ? { extension } : {}) } as FormFieldSettings,
     })
     const where = result.ok && result.tab ? ` in the tab "${result.tab}"` : ''
     return commitTypeEdit(
@@ -64,6 +76,7 @@ export default class TypesPropertyAdd extends BaseCommand {
       result,
       [
         `The ${KIND_NOUNS[found.described]} "${found.type.name}" gains "${args.alias}" (${flags.type}${flags.mandatory ? ', mandatory' : ''}${flags.sensitive ? ', sensitive' : ''})${where}.`,
+        ...(extension ? settingsSaid(extension) : []),
         ...said,
       ],
       flags,

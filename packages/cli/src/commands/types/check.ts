@@ -2,6 +2,7 @@ import { loadValueMigrations, validateSchemaSet } from '@crombolo/schema'
 import {
   checkTypes,
   componentAliasesIn,
+  extensionFieldFindings,
   formComponentFindings,
   formTypesFor,
   schemaFilesIn,
@@ -17,7 +18,7 @@ export default class TypesCheck extends BaseCommand {
   static override summary =
     "check the site's definitions, and what applying them would do to this database"
   static override description = [
-    '--static checks the files alone, with no database: the check for a pull request. Exits 20 when it finds problems, 21 when a finding needs a person.',
+    '--static checks the files alone, with no database: the check for a pull request. A field a form takes from an extension is checked against the extension where it is installed and granted. Exits 20 when it finds problems, 21 when a finding needs a person.',
     '--against lists each definition only in the files, only on that hosted site, or different between them, and a version that differs. Exits 20 when they differ; changes neither.',
   ].join('\n\n')
   static override examples = [
@@ -92,9 +93,16 @@ export default class TypesCheck extends BaseCommand {
       against: null as Against | null,
       types: [] as string[],
     }
+    // Its grants are the database's to say, which the files alone are checked without.
+    const extensions = await extensionFieldFindings(
+      config,
+      loaded.set,
+      flags.static ? { recorded: { grants: new Map(), settings: new Map() } } : {},
+    )
     result.problems = problemsOf(
       [
         ...loaded.problems,
+        ...extensions.problems,
         ...validateSchemaSet(loaded.set, {
           componentAliases: componentAliasesIn(config.componentsDir),
           types: formTypesFor(config),
@@ -108,6 +116,7 @@ export default class TypesCheck extends BaseCommand {
       this.outcome = 'problems_found'
       return result
     }
+    for (const why of extensions.unknown) this.say(`  not checked: ${why}`)
     this.say(
       `schema ${loaded.set.version}: ${counts.contentTypes} content type(s), ${counts.mediaTypes} media type(s), ${counts.dataTypes} data type(s), ${counts.languages} language(s) — valid`,
     )

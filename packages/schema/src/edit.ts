@@ -230,19 +230,29 @@ export function changedField(
   return Object.keys(left).length > 0 ? left : undefined
 }
 
-/** What a field loses with another data type: the settings its input has no use for. */
-function forInput(set: Pick<SchemaSet, 'dataTypes'>, dataType: string): FieldSettingChanges {
+/**
+ * What a field loses with another data type, or as an extension's: the settings its input has no
+ * use for, and the extension it was of.
+ */
+function forInput(
+  set: Pick<SchemaSet, 'dataTypes'>,
+  dataType: string,
+  extension: boolean,
+): FieldSettingChanges {
   const input = inputOf(set, { type: dataType })
-  if (!input) return {}
+  if (!input) return { extension: null }
   const takes: readonly string[] = [
-    ...INPUT_SETTINGS[input],
+    ...(extension ? [] : INPUT_SETTINGS[input]),
     'autocomplete',
     'showWhen',
     'hideWhen',
   ]
-  return Object.fromEntries(
-    FORM_FIELD_SETTINGS.filter((setting) => !takes.includes(setting)).map((s) => [s, null]),
-  )
+  return {
+    extension: null,
+    ...Object.fromEntries(
+      FORM_FIELD_SETTINGS.filter((setting) => !takes.includes(setting)).map((s) => [s, null]),
+    ),
+  }
 }
 
 /** Every property of the type changed by `change` where `alias` matches; the rest as they are. */
@@ -285,7 +295,9 @@ export function updateProperty(
   const formField =
     type.formType && (says || changes.dataType !== undefined)
       ? changedField(property.formField, {
-          ...(set && changes.dataType !== undefined ? forInput(set, changes.dataType) : {}),
+          ...(set && changes.dataType !== undefined
+            ? forInput(set, changes.dataType, Boolean(changes.field?.extension))
+            : {}),
           ...definedIn(changes.field ?? {}),
         })
       : property.formField

@@ -1,5 +1,14 @@
 /** What `types property add` and `update` set on a form's type's field (stories 740, 747). */
-import { type AskedField, operatorOf, type WrittenCondition, writtenRules } from '@crombolo/core'
+import {
+  type AskedField,
+  extensionFieldName,
+  type FormSettingKind,
+  type FormSettingValue,
+  type NamedExtensionField,
+  operatorOf,
+  type WrittenCondition,
+  writtenRules,
+} from '@crombolo/core'
 import {
   askedFields,
   conditionTyped,
@@ -7,6 +16,7 @@ import {
   inputOf,
   type SchemaSet,
 } from '@crombolo/schema'
+import { type CromboloConfig, extensionFieldProblem, extensionOffers } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import type { Io } from './site.ts'
@@ -55,6 +65,12 @@ export function fieldFlags(changing: boolean) {
       multiple: true,
       exclusive: ['show-when'],
     }),
+    set: many(
+      changing
+        ? "forms: a setting of an extension's field; give each, and nothing after = to take one away"
+        : "forms: a setting of an extension's field; give each",
+      '<setting>=<value>',
+    ),
     'when-any': Flags.boolean({
       summary: 'forms: with several --show-when or --hide-when, when any of them holds',
     }),
@@ -68,6 +84,77 @@ export function fieldFlags(changing: boolean) {
       : {}),
   }
 }
+
+/** What a setting typed on the command line is, by its kind. */
+const typedSetting = (kind: FormSettingKind | undefined, value: string): FormSettingValue =>
+  kind === 'number' && value.trim() !== '' && Number.isFinite(Number(value))
+    ? Number(value)
+    : kind === 'boolean' && ['true', 'yes', 'false', 'no'].includes(value)
+      ? value === 'true' || value === 'yes'
+      : kind === 'list'
+        ? value.split(',').map((one) => one.trim())
+        : value
+
+/**
+ * The field an extension makes that `--type acme-forms/postcode` names, with what `--set` gives
+ * it over what it has; undefined for a data type. Refused where no extension here offers it so.
+ */
+export async function extensionFieldOf(
+  config: CromboloConfig,
+  type: string | undefined,
+  pairs: readonly string[] = [],
+  was?: NamedExtensionField,
+): Promise<NamedExtensionField | undefined> {
+  const name = type?.includes('/') ? type : type === undefined ? was?.name : undefined
+  if (name === undefined || (type === undefined && pairs.length === 0)) {
+    if (pairs.length > 0)
+      throw new CliError('usage', "--set gives an extension's field its settings.", {
+        hint: 'Name the field as its type: --type acme-forms/postcode.',
+      })
+    return undefined
+  }
+  const named = extensionFieldName(name)
+  if (!named)
+    throw new CliError(
+      'usage',
+      `"${name}" names neither a data type nor an extension's field, such as acme-forms/postcode.`,
+    )
+  const offers = await extensionOffers(config, [named.extension])
+  const offered = offers.flatMap(({ fields }) => fields).find((field) => field.name === name)
+  const settings: Record<string, FormSettingValue> = {
+    ...(was?.name === name ? was.settings : {}),
+  }
+  for (const pair of pairs) {
+    const at = pair.indexOf('=')
+    if (at < 1) throw new CliError('usage', `--set wants <setting>=<value>, not "${pair}".`)
+    const key = pair.slice(0, at)
+    const value = pair.slice(at + 1)
+    if (value === '') delete settings[key]
+    else
+      settings[key] = typedSetting(
+        offered?.settings.find((setting) => setting.key === key)?.kind,
+        value,
+      )
+  }
+  const field = { name, ...(Object.keys(settings).length > 0 ? { settings } : {}) }
+  const { problem, unknown } = extensionFieldProblem(offers, field)
+  if (problem) throw new CliError('refused', `Nothing was changed: ${problem}.`)
+  if (unknown)
+    throw new CliError('refused', `Nothing was changed: ${unknown}.`, {
+      hint: `\`crombolo extension grant ${named.extension}\` lets it run.`,
+    })
+  return field
+}
+
+/** An extension's settings as they are said back: `country AU, lookup true`. */
+export const settingsSaid = ({ settings = {} }: NamedExtensionField): string[] =>
+  Object.keys(settings).length === 0
+    ? []
+    : [
+        `  ${Object.entries(settings)
+          .map(([key, value]) => `${key} ${[value].flat().join(', ')}`)
+          .join(', ')}`,
+      ]
 
 interface FieldFlagValues {
   choice?: string[]

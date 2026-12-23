@@ -5,9 +5,11 @@
  * components' file API, as any component's is. `docs/forms.md`, "New form".
  */
 import { posix } from 'node:path'
+import { EXTENSION_FIELD_INPUTS, type OfferedExtensionField } from '@crombolo/core'
 import {
   BUILTIN_DATA_TYPES,
   dataTypeKeyFor,
+  EXTENSION_FIELD_TYPE,
   FORMS_DIR,
   fieldsLeftOut,
   formFilesAmong,
@@ -43,6 +45,8 @@ export interface SiteFormsCall {
   place: FormsPlace
   /** Why forms cannot be changed here by this person; null where they can. */
   readOnlyBecause: string | null
+  /** The extensions whose fields may be asked for here (story 750). */
+  extensions?: readonly OfferingExtension[]
   /** How many entries a form has, for someone who may read them. */
   entries?: (key: string) => Promise<number>
   /** Writes a new file, by its path under `components/`; answers why not, where it cannot. */
@@ -66,8 +70,35 @@ export function listSiteForms(files: ReadonlyMap<string, string>, set: SchemaSet
   })
 }
 
-/** The data types a visitor can fill in, each with its input, for a field of a form's type. */
-export function listFormInputs(set: SchemaSet) {
+/** An extension whose fields a form's type may name, as a person calls it. */
+export interface OfferingExtension {
+  name: string
+  fields: readonly OfferedExtensionField[]
+}
+
+/**
+ * The data types a visitor can fill in, each with its input, for a field of a form's type; then
+ * the fields the site's extensions offer, by name in place of a data type's key, each with the
+ * settings it takes and the data type it is kept as (story 750).
+ */
+export function listFormInputs(set: SchemaSet, extensions: readonly OfferingExtension[] = []) {
+  return [
+    ...dataTypeInputs(set),
+    ...extensions.flatMap(({ name: extension, fields }) =>
+      fields.map(({ name, label, stores, settings }) => ({
+        key: name,
+        alias: name,
+        name: label,
+        input: EXTENSION_FIELD_INPUTS[stores],
+        extension,
+        settings,
+        dataType: dataTypeKeyFor(EXTENSION_FIELD_TYPE),
+      })),
+    ),
+  ]
+}
+
+function dataTypeInputs(set: SchemaSet) {
   const own = new Set(set.dataTypes.map((dataType) => dataType.alias))
   return [...set.dataTypes, ...BUILTIN_DATA_TYPES.filter(({ alias }) => !own.has(alias))]
     .flatMap((dataType) => {
@@ -151,7 +182,7 @@ export async function answerSiteForms(
       : Response.json({ message: refused }, { status: 400, headers })
   }
   if (rest === 'inputs' && request.method === 'GET')
-    return Response.json({ items: listFormInputs(place.loaded.set) }, { headers })
+    return Response.json({ items: listFormInputs(place.loaded.set, call.extensions) }, { headers })
   if (rest !== 'file') return undefined
   if (request.method === 'GET') {
     const path = url.searchParams.get('path')

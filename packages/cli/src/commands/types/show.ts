@@ -54,14 +54,17 @@ const condition = (written: WrittenCondition) => {
 
 /** What a form's type says of a field, a note each. */
 function fieldNotes(field: NonNullable<PropertyDetail['field']>): string[] {
-  const { choices, source, accept, showWhen, hideWhen, sensitive, multiple, ...limits } = field
+  const { choices, source, accept, showWhen, hideWhen, sensitive, multiple, extension, ...limits } =
+    field
   return [
     sensitive ? 'sensitive' : '',
     choices ? `choices ${choices.join(' | ')}` : '',
     source ? `choices from the ${source.kind} ${source.parent}` : '',
     accept ? `takes ${accept.join(' ')}` : '',
     multiple ? 'several' : '',
-    ...Object.entries(limits).map(([setting, value]) => `${setting} ${value}`),
+    ...Object.entries({ ...limits, ...extension?.settings }).map(
+      ([setting, value]) => `${setting} ${value}`,
+    ),
     showWhen ? `shown when ${condition(showWhen)}` : '',
     hideWhen ? `hidden when ${condition(hideWhen)}` : '',
   ]

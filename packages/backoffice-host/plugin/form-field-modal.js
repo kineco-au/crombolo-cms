@@ -18,6 +18,7 @@ import {
   maySubmit,
   operatorsFor,
   propertyOf,
+  settingsDraft,
   takesChoices,
   valuesFor,
 } from './form-field-model.js'
@@ -51,20 +52,25 @@ export default class CromboloFormFieldModalElement extends UmbModalBaseElement {
 
   connectedCallback() {
     super.connectedCallback()
-    this._draft ??= draftOf(this.data.property)
+    this._draft ??= draftOf(this.data.property, this.data.inputs)
   }
 
   #set(patch) {
     this._draft = { ...this._draft, ...patch }
   }
 
-  get #input() {
-    return this.data.inputs.find((one) => one.key === this._draft.dataType)?.input
+  /** What is picked as its data type: one there is, or an extension's field. */
+  get #picked() {
+    return this.data.inputs.find((one) => one.key === this._draft.dataType)
   }
 
   #submit() {
     const { property, fields } = this.data
-    this.updateValue({ property: propertyOf(property, this._draft, this.#input, fields) })
+    const picked = this.#picked
+    const offered = picked?.extension ? picked : undefined
+    this.updateValue({
+      property: propertyOf(property, this._draft, picked?.input, fields, offered),
+    })
     this._submitModal()
   }
 
@@ -134,6 +140,54 @@ export default class CromboloFormFieldModalElement extends UmbModalBaseElement {
             />${label}</label
           >`,
         )}`
+  }
+
+  /** The data types, then each extension's fields under its name; one no longer offered is still shown. */
+  #types() {
+    const { inputs } = this.data
+    const { dataType } = this._draft
+    const named = (list) => list.map((one) => ({ value: one.key, label: one.name }))
+    const extensions = [...new Set(inputs.flatMap((one) => one.extension ?? []))]
+    return html`${options(
+      [
+        ...(dataType && this.#picked ? [] : [{ value: dataType, label: dataType }]),
+        ...named(inputs.filter((one) => !one.extension)),
+      ],
+      dataType,
+    )}${extensions.map(
+      (name) => html`<optgroup label=${name}>
+        ${options(named(inputs.filter((one) => one.extension === name)), dataType)}
+      </optgroup>`,
+    )}`
+  }
+
+  #pick(dataType) {
+    const { settings } = this.data.inputs.find((one) => one.key === dataType) ?? {}
+    this.#set({ dataType, settings: settingsDraft(settings) })
+  }
+
+  /** What an extension's field takes, as the extension says it. */
+  #settings(settings) {
+    const { settings: typed } = this._draft
+    const set = (key, value) => this.#set({ settings: { ...typed, [key]: value } })
+    return settings.map(({ key, label, kind }) =>
+      kind === 'boolean'
+        ? html`<label class="tick"
+            ><input
+              type="checkbox"
+              .checked=${typed[key]}
+              @change=${(event) => set(key, event.target.checked)}
+            />${label}</label
+          >`
+        : html`<label
+            ><span>${label}</span
+            ><input
+              type=${kind === 'number' ? 'number' : 'text'}
+              step="any"
+              .value=${typed[key]}
+              @input=${(event) => set(key, event.target.value)}
+          /></label>`,
+    )
   }
 
   #tick(label, key) {
@@ -266,8 +320,8 @@ export default class CromboloFormFieldModalElement extends UmbModalBaseElement {
   render() {
     const draft = this._draft
     if (!draft) return nothing
-    const { inputs, others } = this.data
-    const input = this.#input
+    const { others } = this.data
+    const { input, extension, settings = [] } = this.#picked ?? {}
     const texts = ['text', 'textarea', 'email', 'number', 'date'].includes(input)
     return html`<umb-body-layout headline="Field settings">
       <div id="settings">
@@ -286,18 +340,13 @@ export default class CromboloFormFieldModalElement extends UmbModalBaseElement {
         ${this.#text('Description', 'description')}
         <label
           ><span>Data type</span
-          ><select @change=${(event) => this.#set({ dataType: event.target.value })}>
-            ${options(
-              [
-                ...(draft.dataType ? [] : [{ value: '', label: '' }]),
-                ...inputs.map((one) => ({ value: one.key, label: one.name })),
-              ],
-              draft.dataType,
-            )}
+          ><select @change=${(event) => this.#pick(event.target.value)}>
+            ${this.#types()}
           </select></label
         >
-        ${takesChoices(input) ? this.#choices() : nothing}
-        ${LIMITS[input] ? this.#limits(LIMITS[input]) : nothing}
+        ${this.#settings(settings)}
+        ${!extension && takesChoices(input) ? this.#choices() : nothing}
+        ${!extension && LIMITS[input] ? this.#limits(LIMITS[input]) : nothing}
         <div class="ticks">
           ${this.#tick('Mandatory', 'mandatory')}${this.#tick('Sensitive', 'sensitive')}
         </div>
@@ -328,7 +377,7 @@ export default class CromboloFormFieldModalElement extends UmbModalBaseElement {
         {
           kind: 'primary',
           label: 'Submit',
-          disabled: !maySubmit(draft, others),
+          disabled: !maySubmit(draft, others, settings),
           onClick: () => this.#submit(),
         },
       )}

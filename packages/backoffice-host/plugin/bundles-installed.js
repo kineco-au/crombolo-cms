@@ -16,6 +16,7 @@
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { umbConfirmModal } from '@umbraco-cms/backoffice/modal'
+import { ask } from './ask.js'
 import { carriesTags } from './bundles-carries.js'
 import {
   disableBundle,
@@ -242,6 +243,11 @@ export default class CromboloBundlesInstalledElement extends UmbLitElement {
 
   /** Turns its server features off, or back on (story 225). */
   async #setEnabled(item, enabled) {
+    if (!enabled && item.formsWarning) {
+      const headline = `Disable ${item.name}?`
+      const content = item.formsWarning
+      if (!(await ask(this, { headline, content, confirmLabel: 'Disable' }))) return
+    }
     this._busy = item.packageName
     try {
       const outcome = enabled ? await enableBundle(item.id) : await disableBundle(item.id)
@@ -428,6 +434,7 @@ export default class CromboloBundlesInstalledElement extends UmbLitElement {
         data and any content it added stay unless you tick them here.
       </p>
       ${item.root?.warning ? html`<p class="root" data-mark="remove-root">${item.root.warning}</p>` : nothing}
+      ${item.formsWarning ? html`<p class="root" data-mark="remove-forms">${item.formsWarning}</p>` : nothing}
       <uui-checkbox
         label="Also delete its data. Nothing is backed up first."
         .checked=${this._dropData}

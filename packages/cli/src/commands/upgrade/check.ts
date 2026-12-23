@@ -12,6 +12,7 @@ import {
   applyActionsMove,
   planActionsMove,
 } from '../../support/upgrade-actions.ts'
+import { bundleFormsLines, planBundleForms } from '../../support/upgrade-bundle-forms.ts'
 import {
   applyRenamedNames,
   planRenamedNames,
@@ -27,6 +28,7 @@ export default class UpgradeCheck extends BaseCommand {
     '--fix backs up, then applies the additive part and every conversion early, so the cut-over is short.',
     'A site keeping server actions in actions/ is named with each module and what imports it; --fix moves them into components/actions/, unless one is already there.',
     'A group file or an extension naming an area or permission as it was before 0.105 is named with what each is now; --fix rewrites the group files.',
+    "A bundle that still declares `forms`, as before 0.109, is named with what is in it and what to declare in its place. One the site's config imports blocks the upgrade, as the site would not start.",
     'Pages beside another of the same name are listed with where they are, and changed by nothing here: rename one of them, as a change holding both cannot be passed on to another copy of the site.',
   ].join('\n\n')
   static override flags = {
@@ -149,6 +151,20 @@ export default class UpgradeCheck extends BaseCommand {
         items: { type: 'string' },
       },
       {
+        name: 'bundleForms',
+        type: 'array',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'bundle', type: 'string' },
+            { name: 'blocks', type: 'boolean' },
+            { name: 'fields', type: 'array', items: { type: 'string' } },
+            { name: 'handlers', type: 'array', items: { type: 'string' } },
+            { name: 'message', type: 'string' },
+          ],
+        },
+      },
+      {
         name: 'deprecated',
         type: 'array',
         items: {
@@ -170,6 +186,9 @@ export default class UpgradeCheck extends BaseCommand {
     const set = parseSet(flags.set)
     const actions = planActionsMove(config)
     const names = () => planRenamedNames(config, loadTypes(config))
+    const bundleForms = planBundleForms(config)
+    const formsBlock = bundleForms.some(({ blocks }) => blocks)
+    for (const line of bundleFormsLines(bundleForms)) this.say(line)
     if (!flags.fix) {
       this.changedNothing = true
       printActions(this, actions)
@@ -182,7 +201,7 @@ export default class UpgradeCheck extends BaseCommand {
       const retired = retiredSettings(config)
       for (const name of retired)
         this.say(`  setting  ${name} is no longer read: ${retiredSettingAdvice(name)}`)
-      const blocking = report.blocking || actions.blocks.length > 0
+      const blocking = report.blocking || actions.blocks.length > 0 || formsBlock
       if (blocking) this.outcome = 'blocked'
       return {
         classification: report.classification,
@@ -192,6 +211,7 @@ export default class UpgradeCheck extends BaseCommand {
         backup: null,
         actions: actionsReport(actions),
         renamed: renamedNamesReport(renamed),
+        bundleForms,
         deprecated: report.deprecated,
         ciWithoutGroup: report.ciWithoutGroup,
         perPageRequests: report.perPageRequests,
@@ -218,8 +238,9 @@ export default class UpgradeCheck extends BaseCommand {
     const renamed = names()
     const written = applyRenamedNames(config, renamed)
     for (const line of renamedNamesLines(renamed, written)) this.say(line)
-    const blocking = fix.findings.some((f) => f.kind === 'blocking') || actions.blocks.length > 0
-    if (actions.blocks.length > 0) this.outcome = 'blocked'
+    const blocking =
+      fix.findings.some((f) => f.kind === 'blocking') || actions.blocks.length > 0 || formsBlock
+    if (actions.blocks.length > 0 || formsBlock) this.outcome = 'blocked'
     return {
       classification: fix.classification,
       findings: findingsOf(fix.findings),
@@ -228,6 +249,7 @@ export default class UpgradeCheck extends BaseCommand {
       backup: fix.backup.path ?? null,
       actions: actionsReport(actions, moved),
       renamed: renamedNamesReport(renamed, written),
+      bundleForms,
       deprecated: [],
     }
   }

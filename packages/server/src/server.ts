@@ -311,6 +311,7 @@ import { noticeAboutEmail } from './email-notice.ts'
 import { createEmailSettings, type EmailSettingsInput } from './email-settings.ts'
 import { entryForms } from './entry-forms.ts'
 import { activityPath, answerActivity } from './extension-activity.ts'
+import { offerOf } from './extension-offers.ts'
 import {
   answerOwner,
   extensionInstallProblem,
@@ -1609,6 +1610,10 @@ export async function createServer(
     failed: () => core.failedExtensions,
     stopExtension: (id) => core.stopExtension(id),
     changed: (id) => core.extensionChanged(id),
+    offers: (id) => {
+      const bundle = config.bundles.find((one) => one.id === id)
+      return bundle && bundleGrants.isOn(id) ? offerOf(bundle) : undefined
+    },
     settingsScope: (request, principal) => settingsScope(request, principal),
   })
   const actorOf = (principal: Principal, request: Request): BundleActor => ({
@@ -6896,6 +6901,12 @@ export async function createServer(
           files: await componentFilesOf(place),
         },
         readOnlyBecause: formsReadOnlyBecause(principal, place),
+        extensions: config.bundles
+          .filter(({ id }) => bundleGrants.isOn(id))
+          .map((bundle) => ({
+            name: bundlePackages.find(({ id }) => id === bundle.id)?.name ?? bundle.id,
+            fields: offerOf(bundle).fields,
+          })),
         ...(entryAccess(principal).read
           ? { entries: (key: string) => new FormEntryRepository(db).count(key) }
           : {}),

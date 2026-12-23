@@ -252,7 +252,7 @@ function propertyDetails(set: SchemaSet, type: SchemaContentType): PropertyDetai
     name: property.name,
     tab,
     group,
-    dataType: property.type,
+    dataType: property.formField?.extension?.name ?? property.type,
     mandatory: property.mandatory,
     variesByCulture: property.variesByCulture,
     variesBySegment: property.variesBySegment,

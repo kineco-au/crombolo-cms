@@ -18,6 +18,7 @@ import {
   settingValueProblem,
   USER_DELEGATE,
 } from '@crombolo/backoffice-host/registry'
+import type { SiteForms } from '@crombolo/core'
 import {
   appendCacheInstruction,
   ContentTypeRepository,
@@ -43,6 +44,13 @@ import { componentsWritten } from './bundle-sections.ts'
 import { siteLayouts } from './components.ts'
 import { type CromboloConfig, contentLocked } from './config.ts'
 import { type ExtensionLock, extensionLockFor } from './extension-lock.ts'
+import {
+  type ExtensionOffer,
+  type FormUsingExtension,
+  formsInFiles,
+  formsStop,
+  formsUsing,
+} from './extension-offers.ts'
 import {
   extensionInstallProblem,
   placeRootAlone,
@@ -108,6 +116,12 @@ export interface InstalledBundles {
     copiedComponents?: string[]
     /** Its root page, with the pages under it, and what removing it does with them (story 459). */
     root?: RootSummary
+    /** The fields and functions it offers the site's forms (story 750), where it runs. */
+    offers?: Pick<ExtensionOffer, 'fields' | 'functions'>
+    /** The forms that ask for its fields, which take no entries without it. */
+    forms?: FormUsingExtension[]
+    /** The same, as a person is told before it is turned off or removed. */
+    formsWarning?: string
   })[]
 }
 
@@ -259,6 +273,8 @@ export function createBundleAdmin(options: {
    * where no server runs here, as on the CLI.
    */
   changed?: (id: string) => Promise<{ running: boolean; reason?: string } | undefined>
+  /** What an extension that runs here offers the site's forms (story 750). */
+  offers?: (id: string) => ExtensionOffer | undefined
   /** Story 543: the locked site's check; built from the config unless given, null for none. */
   extensionLock?: ExtensionLock | null
   /** Story 544: where a settings request works, the workspace it names or Main. */
@@ -324,6 +340,24 @@ export function createBundleAdmin(options: {
     const place = await recordedOwner(db, config, id)
     if (!place) return { tables: [] }
     return purgeOwnerTables(db, place, { by: config.nodeId, stateKey: tablesStateKey(id) })
+  }
+  /** The site's forms as its files say; none where they cannot be read, which the check says. */
+  const drawnForms = (): SiteForms => {
+    try {
+      return formsInFiles(config)
+    } catch {
+      return { forms: [], problems: [] }
+    }
+  }
+  const offered = (id: string, drawn: SiteForms) => {
+    const offer = options.offers?.(id)
+    const forms = formsUsing(drawn, id)
+    return {
+      ...(offer && offer.fields.length + offer.functions.length > 0
+        ? { offers: { fields: offer.fields, functions: offer.functions } }
+        : {}),
+      ...(forms.length > 0 ? { forms, formsWarning: formsStop(forms) } : {}),
+    }
   }
   const audit = (actor: BundleActor, action: string, entityName: string, detail: string | null) =>
     recordAudit(db, {
@@ -409,6 +443,7 @@ export function createBundleAdmin(options: {
       const place = await placeOf(from)
       // A read the workspace refuses lists Main's settings.
       if (place && !(place instanceof Response)) return place.run(() => this.installed())
+      const drawn = drawnForms()
       return {
         installs: config.runtimeInstalls,
         installsElsewhere: config.runtimeInstalls ? null : (config.installsElsewhere ?? null),
@@ -439,6 +474,7 @@ export function createBundleAdmin(options: {
               ...item,
               ...(root ? { root } : {}),
               settings: await settingsView(pkg),
+              ...offered(pkg.id, drawn),
               ...(failed ? { couldNotStart: failed.reason } : {}),
               ...(copied.length > 0 ? { copiedComponents: copied } : {}),
             }

@@ -176,15 +176,51 @@ export const newProperty = (unique, sortOrder) => ({
   appearance: { labelOnTop: false },
 })
 
+/** Whether a data type picked is an extension's field, by its name in place of a key (story 750). */
+export const isExtensions = (dataType) => dataType.includes('/')
+
+/** What a property is picked as: its data type, or the extension's field it is. */
+const pickedAs = (property) =>
+  property.validation.form?.extension?.name ?? property.dataType?.unique ?? ''
+
+/** The kind of input a property has, among those there are. */
+export const inputOf = (property, inputs) => inputs.find((one) => one.key === pickedAs(property))
+
+/** A setting's value as it is typed. */
+const typedOf = (value, { kind }) =>
+  kind === 'boolean'
+    ? value === true
+    : kind === 'list'
+      ? (value ?? []).join(', ')
+      : String(value ?? '')
+
+/** A setting as an extension takes it; undefined where nothing is said. */
+const settingOf = (typed, { kind }) => {
+  if (kind === 'boolean') return typed || undefined
+  if (typed.trim() === '') return undefined
+  if (kind === 'number') return Number(typed)
+  return kind === 'list'
+    ? typed
+        .split(',')
+        .map((one) => one.trim())
+        .filter(Boolean)
+    : typed.trim()
+}
+
+/** An extension's settings as typed, from what its field has: `settings` is what it takes. */
+export const settingsDraft = (settings = [], has = {}) =>
+  Object.fromEntries(settings.map((setting) => [setting.key, typedOf(has[setting.key], setting)]))
+
 /** A property as its settings are typed. */
-export function draftOf(property) {
+export function draftOf(property, inputs = []) {
   const { validation } = property
   const form = validation.form ?? {}
   return {
     name: property.name,
     alias: property.alias,
     description: property.description ?? '',
-    dataType: property.dataType?.unique ?? '',
+    dataType: pickedAs(property),
+    settings: settingsDraft(inputOf(property, inputs)?.settings, form.extension?.settings),
     mandatory: validation.mandatory === true,
     mandatoryMessage: validation.mandatoryMessage ?? '',
     regEx: validation.regEx ?? '',
@@ -220,20 +256,27 @@ const limitOf = ({ kind }, typed) => {
 
 /**
  * The property a draft makes of `property`: only what its input takes, and only what is said.
- * `fields` are those before it.
+ * `fields` are those before it, and `offered` the extension's field it is, which keeps what it
+ * has where the extension is not here to say what it takes.
  */
-export function propertyOf(property, draft, input, fields) {
+export function propertyOf(property, draft, input, fields, offered) {
   const condition = conditionOf(draft, fields)
+  const extensions = isExtensions(draft.dataType)
+  const own = extensions ? extensionOf(property, draft, offered) : undefined
   const form = {
     sensitive: draft.sensitive || undefined,
     autocomplete: draft.autocomplete || undefined,
-    ...(takesChoices(input)
+    ...(own ? { extension: own } : {}),
+    ...(takesChoices(input) && !extensions
       ? draft.from
         ? { source: draft.parent ? { kind: draft.from, parent: draft.parent } : undefined }
         : { choices: lines(draft.choices).length > 0 ? lines(draft.choices) : undefined }
       : {}),
     ...Object.fromEntries(
-      (LIMITS[input] ?? []).map((limit) => [limit.key, limitOf(limit, draft.limits[limit.key])]),
+      (extensions ? [] : (LIMITS[input] ?? [])).map((limit) => [
+        limit.key,
+        limitOf(limit, draft.limits[limit.key]),
+      ]),
     ),
     [draft.hides ? 'hideWhen' : 'showWhen']: condition,
   }
@@ -242,7 +285,9 @@ export function propertyOf(property, draft, input, fields) {
     name: draft.name.trim(),
     alias: draft.alias,
     description: draft.description.trim() || null,
-    dataType: { unique: draft.dataType },
+    dataType: {
+      unique: extensions ? (offered?.dataType ?? property.dataType.unique) : draft.dataType,
+    },
     validation: {
       mandatory: draft.mandatory,
       mandatoryMessage: draft.mandatoryMessage.trim() || null,
@@ -253,9 +298,32 @@ export function propertyOf(property, draft, input, fields) {
   }
 }
 
-/** Whether a draft can be submitted: named, of a data type, and unlike the other fields. */
-export const maySubmit = (draft, others) =>
+/** The extension's field a draft is, with the settings said of it. */
+function extensionOf(property, draft, offered) {
+  if (!offered) return property.validation.form?.extension ?? { name: draft.dataType }
+  const was = property.validation.form?.extension
+  const has = (was?.name === draft.dataType && was.settings) || {}
+  const settings = Object.fromEntries(
+    offered.settings
+      .map((setting) => {
+        const { key } = setting
+        const typed = draft.settings[key]
+        return [key, typed === typedOf(has[key], setting) ? has[key] : settingOf(typed, setting)]
+      })
+      .filter(([, value]) => value !== undefined),
+  )
+  return { name: draft.dataType, ...(Object.keys(settings).length > 0 ? { settings } : {}) }
+}
+
+/**
+ * Whether a draft can be submitted: named, of a data type, unlike the other fields, and with
+ * every setting its extension must have.
+ */
+export const maySubmit = (draft, others, settings = []) =>
   Boolean(draft.name.trim() && draft.alias && draft.dataType) &&
+  settings.every(
+    (setting) => !setting.required || settingOf(draft.settings[setting.key], setting) !== undefined,
+  ) &&
   !others.some((alias) => alias.toLowerCase() === draft.alias.toLowerCase())
 
 /** A condition whose rules follow a field to its new alias. */
@@ -298,7 +366,7 @@ export function moved(properties, unique, by) {
 export const ruleField = (property, inputs) => ({
   alias: property.alias,
   name: property.name,
-  input: inputs.find((one) => one.key === property.dataType?.unique)?.input,
+  input: inputOf(property, inputs)?.input,
   choices: property.validation.form?.choices ?? [],
 })
 

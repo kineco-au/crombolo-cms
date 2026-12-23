@@ -14,6 +14,8 @@ import {
 } from '@crombolo/backoffice-host/registry'
 import { OLD_LAYOUT_BUNDLE_MESSAGE, OLD_LAYOUT_FOLDERS } from '@crombolo/core'
 
+import { formsRetired, type RetiredForms } from './bundle-fields.ts'
+
 const CODE = /\.(m?[jt]sx?|cjs)$/
 
 function files(dir: string, out: string[] = []): string[] {
@@ -38,6 +40,52 @@ const HEADLESS: readonly [RegExp, string][] = [
   [/\bevents\s*:\s*\{/, 'content event handlers'],
 ]
 
+const LISTED = /\b(fields|handlers|workflows)\s*:\s*\[([^\]]*)\]/g
+const FORMS = /\bforms\s*:\s*(?=\{\s*(?:\}|(?:fields|handlers|workflows)\b))/g
+
+/** Where the braces opened at `at` close. */
+function closing(text: string, at: number): number {
+  let depth = 0
+  for (let i = at; i < text.length; i++) {
+    if (text[i] === '{') depth++
+    else if (text[i] === '}' && --depth === 0) return i + 1
+  }
+  return text.length
+}
+
+/**
+ * What a server half's source still puts in `forms` (story 750), by each type's name where it is
+ * written, else by the name of the definition listed; undefined where it declares none.
+ */
+export function retiredFormsIn(directory: string): RetiredForms | undefined {
+  const sources = files(join(directory, SERVER_DIR)).map((file) => readFileSync(file, 'utf8'))
+  const typeOf = (name: string): string => {
+    const said = new RegExp(`\\b${name}\\b[^=;]*=\\s*\\{[^}]*?\\btype\\s*:\\s*['"\`](\\w+)`)
+    for (const text of sources) {
+      const type = said.exec(text)?.[1]
+      if (type) return type
+    }
+    return name
+  }
+  const out: RetiredForms = { fields: [], handlers: [] }
+  let declares = false
+  for (const text of sources)
+    for (const found of text.matchAll(FORMS)) {
+      declares = true
+      const open = found.index + found[0].length
+      for (const [, list, items = ''] of text.slice(open, closing(text, open)).matchAll(LISTED)) {
+        const written = [...items.matchAll(/\btype\s*:\s*['"`](\w+)/g)].map(
+          ([, type]) => type ?? '',
+        )
+        const named = [...items.matchAll(/(?:^|,)\s*([A-Za-z_$][\w$]*)\s*(?=,|$)/g)].map(
+          ([, name]) => typeOf(name ?? ''),
+        )
+        out[list === 'fields' ? 'fields' : 'handlers'].push(...written, ...named)
+      }
+    }
+  return declares ? out : undefined
+}
+
 /** A site route's path as written: `route('/shop/cart', …)`, a string with nothing computed in it. */
 const SITE_ROUTE = /\broute\s*(?:<[^>]*>)?\s*\(\s*(['"`])(\/[^'"`$]*)\1/g
 
@@ -61,6 +109,12 @@ export function extensionSourceProblems(directory: string, root: string | undefi
   return problems
 }
 
+/** Story 750: a package that adds to forms as bundles did before 0.109. */
+function retiredFormsProblems(directory: string): string[] {
+  const forms = retiredFormsIn(directory)
+  return forms ? [formsRetired(forms)] : []
+}
+
 /** Everything story 459 refuses in a package on this machine: its manifest's, then its source's. */
 export function extensionPackageProblems(
   directory: string,
@@ -71,6 +125,7 @@ export function extensionPackageProblems(
   return [
     ...extensionShapeProblems(field, directory),
     ...extensionSourceProblems(directory, typeof root === 'string' ? root : undefined),
+    ...retiredFormsProblems(directory),
     ...oldLayoutProblems(directory),
   ]
 }

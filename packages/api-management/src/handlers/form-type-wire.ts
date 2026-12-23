@@ -8,6 +8,8 @@ import {
   ANSWER_OPERATORS,
   CHOICE_SOURCE_KINDS,
   type ChoiceSourceKind,
+  extensionFieldName,
+  type FormSettingValue,
   type FormTypeSettings,
   type StoredFormField,
   type WrittenCondition,
@@ -57,6 +59,27 @@ function source(value: unknown): StoredFormField['source'] {
   return parent && CHOICE_SOURCE_KINDS.includes(kind) ? { kind, parent } : undefined
 }
 
+/** The field an extension makes, by its name, with the settings of a kind one may have (story 750). */
+function extension(value: unknown): StoredFormField['extension'] {
+  const said = object(value)
+  const name = text(said?.name)
+  if (!name || !extensionFieldName(name)) return undefined
+  const settings = Object.fromEntries(
+    Object.entries(object(said?.settings) ?? {}).filter(
+      (entry): entry is [string, FormSettingValue] => {
+        const [, one] = entry
+        return (
+          (typeof one === 'string' && one !== '') ||
+          typeof one === 'boolean' ||
+          number(one) !== undefined ||
+          (Array.isArray(one) && one.every((item) => typeof item === 'string'))
+        )
+      },
+    ),
+  )
+  return { name, ...(Object.keys(settings).length > 0 ? { settings } : {}) }
+}
+
 const kept = <T extends object>(record: T): T =>
   Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined)) as T
 
@@ -91,6 +114,7 @@ export function sentFormField(validation: unknown): StoredFormField | null | und
     multiple: said.multiple === true || undefined,
     showWhen: condition(said.showWhen),
     hideWhen: condition(said.hideWhen),
+    extension: extension(said.extension),
   })
   return Object.keys(field).length > 0 ? field : null
 }

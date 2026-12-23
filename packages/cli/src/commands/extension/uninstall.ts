@@ -1,3 +1,4 @@
+import { formsStop } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
@@ -9,11 +10,11 @@ import { profileFlags } from '../../support/remote.ts'
 export default class ExtensionUninstall extends BaseCommand {
   static override summary = 'remove an installed extension, here or on another site'
   static override description =
-    'Stops it, forgets its grant and settings, and removes its root, extensions/<id>/, its build and its line in crombolo.extensions.json; one installed as a dependency before 0.61 is removed with `bun remove`. Its data, its tables and its data folder, and the content its install applied are kept unless --drop-data and --drop-content say otherwise, and nothing is backed up first. It asks before going on, unless --no-verify. A bundle with a server half changes the code the site loads, which takes effect at `crombolo restart`; a bundle still wired in crombolo.config.ts has to come out of `bundles` too. On a hosted site it needs CROMBOLO_REMOTE_ACCESS=all, "Change a site\'s structure and code" and "Install code on this site".'
+    'Stops it, forgets its grant and settings, and removes its root, extensions/<id>/, its build and its line in crombolo.extensions.json; one installed as a dependency before 0.61 is removed with `bun remove`. Its data, its tables and its data folder, and the content its install applied are kept unless --drop-data and --drop-content say otherwise, and nothing is backed up first. The forms that use its fields, which take no more entries without it, are named first. It asks before going on, unless --yes. A bundle with a server half changes the code the site loads, which takes effect at `crombolo restart`; a bundle still wired in crombolo.config.ts has to come out of `bundles` too. On a hosted site it needs CROMBOLO_REMOTE_ACCESS=all, "Change a site\'s structure and code" and "Install code on this site".'
   static override examples = [
     '<%= config.bin %> extension uninstall @acme/crm',
     '<%= config.bin %> extension uninstall @acme/crm --profile production',
-    '<%= config.bin %> extension uninstall @acme/crm --drop-data --drop-content --no-verify',
+    '<%= config.bin %> extension uninstall @acme/crm --drop-data --drop-content --yes',
   ]
   static override args = {
     name: Args.string({ required: true, description: 'the package name' }),
@@ -31,7 +32,8 @@ export default class ExtensionUninstall extends BaseCommand {
       summary: '--drop-content, as it was called before 0.61',
       hidden: true,
     }),
-    'no-verify': Flags.boolean({ summary: 'go ahead without being asked' }),
+    yes: Flags.boolean({ summary: 'go ahead without being asked' }),
+    'no-verify': Flags.boolean({ summary: '--yes, as it was called before 0.109' }),
   }
   static override access = 'site' as const
   static override section = 'settings' as const
@@ -39,11 +41,17 @@ export default class ExtensionUninstall extends BaseCommand {
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
-    confirmationBypassArg: '--no-verify',
+    confirmationBypassArg: '--yes',
     outputFields: [
       { name: 'name', type: 'string' },
       { name: 'restartPending', type: 'boolean' },
       { name: 'dataKept', type: 'boolean' },
+      {
+        name: 'forms',
+        type: 'array',
+        items: { type: 'object' },
+        description: 'the forms that used its fields, and take no more entries',
+      },
       { name: 'remote', type: 'string', nullable: true },
     ],
     errors: ['usage', 'refused', 'auth', 'not_found', 'unavailable', 'confirmation_required'],
@@ -73,13 +81,13 @@ export default class ExtensionUninstall extends BaseCommand {
     )
       .then((installed) => installed.items)
       .catch(() => [])
-    const root = listed.find(
-      (item) => item.packageName === args.name || item.id === args.name,
-    )?.root
+    const { root, forms = [] } =
+      listed.find((item) => item.packageName === args.name || item.id === args.name) ?? {}
     if (root) this.say(`  bins     ${root.warning}`)
-    if (!flags['no-verify'])
+    if (forms.length > 0) this.say(`  forms    ${formsStop(forms)}`)
+    if (!flags.yes && !flags['no-verify'])
       await confirm(`Remove ${args.name}? (y/N)`, {
-        bypass: '--no-verify',
+        bypass: '--yes',
         declined: `Nothing was removed.`,
       })
     const outcome = site
@@ -98,6 +106,7 @@ export default class ExtensionUninstall extends BaseCommand {
       name: args.name,
       restartPending: outcome.restartPending === true,
       dataKept: !dropData,
+      forms,
       remote: site?.name ?? null,
     }
   }

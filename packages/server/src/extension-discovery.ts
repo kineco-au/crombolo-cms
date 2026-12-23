@@ -147,7 +147,12 @@ export type ExtensionStart =
 export async function startExtension(
   config: CromboloConfig,
   pkg: BundlePackage,
-  recorded: { grant?: BundleGrant; settings?: Record<string, unknown> },
+  recorded: {
+    grant?: BundleGrant
+    settings?: Record<string, unknown>
+    /** Where it is built, in place of the site's own, which a server beside this may be running. */
+    home?: string
+  },
   log: BundleLog,
   activity?: ActivityRecorder,
 ): Promise<ExtensionStart> {
@@ -176,7 +181,7 @@ export async function startExtension(
   const process = new ExtensionProcess({
     pkg,
     siteDir: config.siteDir,
-    home: join(config.siteDir, '.crombolo', 'extensions', pkg.id),
+    home: recorded.home ?? join(config.siteDir, '.crombolo', 'extensions', pkg.id),
     settings: settingsOf(pkg, recorded.settings, entry, config.secretKey),
     dialect: config.dialect,
     origins: [

@@ -18,6 +18,7 @@ import {
   fieldNotes,
   INPUT_NAMES,
   inOrder,
+  inputOf,
   moved,
   newProperty,
   renamedIn,
@@ -168,8 +169,8 @@ export class CromboloFormTypeFieldsElement extends UmbLitElement {
   }
 
   #kind(property) {
-    const input = this._inputs.find((one) => one.key === property.dataType?.unique)?.input
-    return INPUT_NAMES[input] ?? ''
+    const input = inputOf(property, this._inputs)
+    return (input?.extension ? input.name : INPUT_NAMES[input?.input]) ?? ''
   }
 
   #row(property, from, at, count) {

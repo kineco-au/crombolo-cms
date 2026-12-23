@@ -45,6 +45,7 @@ import {
   withDefinitionTree,
   withMainOnly,
 } from '../definition-tree.ts'
+import { type ExtensionOffer, extensionFieldProblems, offerOf } from '../extension-offers.ts'
 import { formTypesFor } from '../form-types.ts'
 import { logger } from '../logging.ts'
 import { componentAliasesIn } from '../schema.ts'
@@ -59,6 +60,8 @@ export interface SchemaFiles {
   componentAliases(): ReadonlySet<string>
   /** The form types the site's wired bundles add. */
   formTypes?: FormTypes
+  /** What the extensions running here offer the site's forms (story 750). */
+  offers?(): ExtensionOffer[]
   /** Whether the site's code is locked: a type kept in `components/` is code (story 505). */
   codeLocked?: boolean
   /**
@@ -132,10 +135,13 @@ export async function schemaProblems(db: Db, files: SchemaFiles): Promise<string
   if (!existsSync(files.schemaDir) || !files.writable) return []
   const set = await exportSchemaSet(db, loadSite(files).set.version)
   return [
-    ...validateSchemaSet(set, {
-      componentAliases: files.componentAliases(),
-      types: files.formTypes,
-    }).map((p) => `${p.file}${p.path ? ` (${p.path})` : ''}: ${p.message}`),
+    ...[
+      ...validateSchemaSet(set, {
+        componentAliases: files.componentAliases(),
+        types: files.formTypes,
+      }),
+      ...extensionFieldProblems(set, files.offers?.() ?? []).problems,
+    ].map((p) => `${p.file}${p.path ? ` (${p.path})` : ''}: ${p.message}`),
     ...definitionWriteProblems(files, set),
   ]
 }
@@ -536,6 +542,7 @@ export function schemaFiles(config: CromboloConfig): SchemaFiles {
     writable: config.schemaWritable,
     componentAliases: () => componentAliasesIn(config.componentsDir),
     formTypes: formTypesFor(config),
+    offers: () => config.bundles.map(offerOf),
     codeLocked: contentFilesLocked(config),
     // Only when a store is configured: a schema directory in a repository is
     // already where the files durably live.
