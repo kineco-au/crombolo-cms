@@ -31,6 +31,9 @@ Approved by the maintainer, 2026-12-23, with the design:
    picked (story `704`): a default such as "Wait for the next release" could make a page miss its time
    with nobody told. Taking the default unasked was offered and not chosen.
 4. ***Publish with descendants* and *Unpublish* take the default,** as the main click does.
+5. **The question goes in Umbraco's dialog through a small opening in the fork** (asked, 2026-12-23),
+   which the plugin fills. A dialog of our own, and a second dialog after it, were offered and not
+   chosen.
 
 Taken as defaults, not asked:
 
@@ -75,7 +78,8 @@ Approved 2026-12-23: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboa
 - It opens the workspace before it runs them, so before the dialog; one that wrote nothing is discarded,
   which covers a dialog that is cancelled.
 - The schedule dialog is the vendored client's
-  (`publishing/schedule-publish/modal/document-schedule-modal.element.ts`): the question in it needs a
-  place in the fork, or the plugin's own dialog in its stead. To be settled as the build starts.
+  (`publishing/schedule-publish/modal/document-schedule-modal.element.ts`). The opening holds nothing
+  by itself, so the dialog is unchanged on a site that asks no question. The fork's branch is pushed
+  before `main`.
 - `GET /publish-to-main/{page}` asks for `update` and `publish` only: it has to say whether the person
   may unpublish.
