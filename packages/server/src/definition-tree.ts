@@ -16,7 +16,6 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
-import type { FormTypes } from '@crombolo/core'
 import { type Db, isPlainKey, WorkspaceFileRepository } from '@crombolo/data'
 import {
   builtInDefinitions,
@@ -138,12 +137,11 @@ export interface DefinitionTree {
 
 /**
  * Lays `files` (by key; others are ignored) out as the site has its folders, and
- * loads them. `formTypes` are the form field types the site's bundles add.
+ * loads them.
  */
 export function openDefinitionTree(
   files: ReadonlyMap<string, string>,
   layout: DefinitionLayout,
-  options: { formTypes?: FormTypes } = {},
 ): DefinitionTree {
   const root = mkdtempSync(join(tmpdir(), 'crombolo-definitions-'))
   const schemaDir = join(root, within(layout, layout.schemaDir, 'schema'))
@@ -173,7 +171,7 @@ export function openDefinitionTree(
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(file, text)
     }
-    const loaded = loadSchemaDirectory(schemaDir, { formTypes: options.formTypes, componentsDir })
+    const loaded = loadSchemaDirectory(schemaDir, { componentsDir })
     const written = () => {
       const out = new Map<string, string>()
       const walk = (at: string) => {
@@ -209,10 +207,9 @@ export function openDefinitionTree(
 export function withDefinitionTree<T>(
   files: ReadonlyMap<string, string>,
   layout: DefinitionLayout,
-  options: { formTypes?: FormTypes },
   use: (tree: DefinitionTree) => T,
 ): T {
-  const tree = openDefinitionTree(files, layout, options)
+  const tree = openDefinitionTree(files, layout)
   try {
     return use(tree)
   } finally {
@@ -295,14 +292,12 @@ export async function workspaceDefinitions(
   db: Db,
   workspace: { id: number },
   layout: DefinitionLayout,
-  formTypes?: FormTypes,
 ): Promise<SchemaSet> {
   const held = [...(await new WorkspaceFileRepository(db).files(workspace.id))]
   const own = new Map(held.filter(([key]) => isDefinitionKey(key)))
   return withDefinitionTree(
     withMainOnly(own, layout.schemaDir, layout.componentsDir),
     layout,
-    { formTypes },
     (tree) => tree.loaded.set,
   )
 }
@@ -342,10 +337,6 @@ export function saidOf(tree: DefinitionTree, key: string): DefinitionSaid | unde
   if (what === 'data-type') {
     const value = set.dataTypes.find((x) => x.alias === alias)
     return value && { what: 'data-type', value }
-  }
-  if (what === 'form') {
-    const value = set.forms?.find((x) => x.alias === alias)
-    return value && { what: 'form', value }
   }
   if (what === 'workflow') {
     const value = set.workflows?.find((x) => x.alias === alias)

@@ -8,8 +8,6 @@
 import { createHash } from 'node:crypto'
 import { extname, relative, sep } from 'node:path'
 import {
-  bareFormWords,
-  bracedFormWordNames,
   type ContentTypeAggregate,
   fieldWordNames,
   IMAGE_CROPPER_EDITOR_ALIAS,
@@ -129,26 +127,6 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
               code: 'unknown-dictionary-item',
               message: `the form "${form.alias}" names {#${name}}, which is not in ${dictionaryFile}`,
             })
-    for (const form of definitions.set.forms ?? []) {
-      const file = `components/forms/${form.alias}.form.ts`
-      for (const name of bracedFormWordNames(form))
-        if (!names.has(name.toLowerCase()))
-          findings.push({
-            file,
-            line: 1,
-            code: 'unknown-dictionary-item',
-            message: `the form "${form.alias}" names {#${name}}, which is not in ${dictionaryFile}`,
-          })
-      // Forms wrote `#key` before story 297.
-      for (const name of bareFormWords(form))
-        if (names.has(name.toLowerCase()))
-          findings.push({
-            file,
-            line: 1,
-            code: 'bare-dictionary-word',
-            message: `the form "${form.alias}" writes #${name}; write it as {#${name}}`,
-          })
-    }
   }
 
   const state = await currentSchemaState(db)
@@ -256,7 +234,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
     return siteNode(ref, ObjectTypes.Element, why)
   }
   const forms = await formsToPick(db, config)
-  /** A Library form by its path, else a form by its alias: what a form picker stores. */
+  /** A Library element that shows a form, by its path, else a form by its alias. */
   const formKey = async (ref: string, why: string) => {
     if (looksLikeKey(ref)) return normaliseUuid(ref)
     const seeded = libraryByPath.get(trimPath(ref))
@@ -265,9 +243,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
         typeof seeded.data.type === 'string'
           ? await typeOf(documentTypes, seeded.data.type)
           : undefined
-      return type && (type.formKey || (await typeShowsForm(db, type.key)))
-        ? keyOf.get(seeded)
-        : undefined
+      return type && (await typeShowsForm(db, type.key)) ? keyOf.get(seeded) : undefined
     }
     const form = pickOf(forms, trimPath(ref))
     if (form) return form
@@ -278,13 +254,11 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
       .innerJoin('content as c', 'c.node_id', 'n.id')
       .innerJoin('content_type as ct', 'ct.node_id', 'c.content_type_id')
       .innerJoin('node as t', 't.id', 'ct.node_id')
-      .select(['ct.form_key', 't.unique_id'])
+      .select('t.unique_id')
       .where('n.unique_id', '=', key)
       .execute()
     const [type] = rows
-    return type && (type.form_key || (await typeShowsForm(db, String(type.unique_id))))
-      ? key
-      : undefined
+    return type && (await typeShowsForm(db, String(type.unique_id))) ? key : undefined
   }
 
   // ---------------------------------------------------------------- values

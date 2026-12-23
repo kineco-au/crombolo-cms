@@ -125,7 +125,7 @@ function tsTypeFor(set: SchemaSet, dataTypeAlias: string): string {
     case 'Umbraco.MemberPicker':
       return 'string'
     case 'Crombolo.FormPicker':
-      return 'SchemaForm | PickedForm | null'
+      return 'PickedForm | null'
     // Story 567: what the references name, read as the page is drawn; `references()` has them.
     case 'Crombolo.Commerce.Products':
       return 'Promise<Product[]>'
@@ -238,7 +238,6 @@ export function generateTypes(set: SchemaSet, options: GenerateTypesOptions = {}
     'PublishedMedia',
     'Product',
     'PickedForm',
-    'SchemaForm',
     'TypedElement',
   ].filter((name) => new RegExp(`\\b${name}\\b`).test(body.split('\n').slice(2).join('\n')))
   if (used.length > 0)

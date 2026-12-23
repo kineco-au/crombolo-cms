@@ -16,7 +16,6 @@ import {
 } from '@crombolo/core'
 import { CONTENT_KINDS, type DefinedKind, definitionModel, readDefinition } from './definition.ts'
 import { DEFINITION_EXTENSION } from './definition-parse.ts'
-import type { SchemaForm } from './forms.ts'
 import { builtInDefinitions } from './load.ts'
 import {
   allProperties,
@@ -26,13 +25,10 @@ import {
   type SchemaProperty,
 } from './model.ts'
 import { languagesFromTable } from './parse.ts'
-import { formFromTable } from './parse-forms.ts'
 import { readSetupDefinition, setupModel } from './setup-definitions.ts'
 import {
   CONTENT_TYPES_DIR,
   DATA_TYPES_DIR,
-  FORM_EXTENSION,
-  FORMS_DIR,
   MEDIA_TYPES_DIR,
   MEMBER_TYPES_DIR,
   WORKFLOWS_DIR,
@@ -74,7 +70,6 @@ export type DefinitionSaid =
   | { what: 'type'; value: SchemaContentType }
   | { what: 'data-type'; value: SchemaDataType }
   | { what: 'languages'; value: readonly SchemaLanguage[] }
-  | { what: 'form'; value: SchemaForm }
   | { what: 'workflow'; value: SchemaWorkflow }
   | { what: 'settings'; value: unknown }
 
@@ -115,12 +110,6 @@ export function saidOfText(path: string, text: string): DefinitionSaid | undefin
       languagesFromTable,
     ).value
     return value && { what: 'languages', value }
-  }
-  if (path.startsWith(`components/${FORMS_DIR}/`) && path.endsWith(FORM_EXTENSION)) {
-    const value = setupModel(readSetupDefinition(path, path, text, 'form'), path, (r, root) =>
-      formFromTable(r, root),
-    ).value
-    return value && { what: 'form', value }
   }
   if (path.startsWith(`components/${WORKFLOWS_DIR}/`)) {
     const value = setupModel(
@@ -319,11 +308,6 @@ export function describeDefinitionChange(
         value<readonly SchemaLanguage[]>(before) ?? [],
         value<readonly SchemaLanguage[]>(after) ?? [],
       )
-    case 'form': {
-      const was = value<SchemaForm>(before)
-      const now = value<SchemaForm>(after)
-      return was && now ? formItems(path, was, now) : fileItems(path, before, after)
-    }
     case 'workflow': {
       const was = value<SchemaWorkflow>(before)
       if (was && !after)
@@ -379,24 +363,6 @@ function languageItems(
     if (!now.has(iso))
       out.push(item('language-removed', l.iso, `The language "${l.name}" is removed.`))
   return out
-}
-
-/** Story 392: each field a form loses, beside the file's own change. */
-function formItems(path: string, was: SchemaForm, now: SchemaForm): ChangeItem[] {
-  const fields = (form: SchemaForm) =>
-    new Set(form.pages.flatMap((p) => p.groups.flatMap((g) => g.fields.map((f) => f.alias))))
-  const kept = fields(now)
-  const removed = [...fields(was)].filter((alias) => !kept.has(alias))
-  return [
-    item('file-changed', path, `${path} changes.`),
-    ...removed.map((alias) =>
-      item(
-        'form-field-removed',
-        `${was.alias}.${alias}`,
-        `The field "${alias}" is removed from "${was.name}".`,
-      ),
-    ),
-  ]
 }
 
 /** Whether every item needing acceptance is accepted, by its id or by its kind. */

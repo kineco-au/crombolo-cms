@@ -16,7 +16,6 @@ import { readdir, readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { FormTypes } from '@crombolo/core'
 import { intendedTypes } from './models-builder.ts'
 
 /** A file in the editor's virtual file system. `path` is a URL, not a disk path. */
@@ -147,13 +146,12 @@ async function viewLibs(componentsDir: string): Promise<EditorTypeLib[]> {
 export async function editorTypeLibs(options: {
   schemaDir: string
   componentsDir?: string
-  formTypes?: FormTypes
 }): Promise<EditorTypeLib[]> {
   const libs = [
     ...(await moduleLibs()),
     ...(options.componentsDir ? await viewLibs(options.componentsDir) : []),
   ]
-  const intended = intendedTypes(options.schemaDir, options.formTypes, options.componentsDir)
+  const intended = intendedTypes(options.schemaDir, options.componentsDir)
   // Left out rather than stubbed when the schema does not generate: a view that
   // imports it then says the file is missing, which is true, instead of being
   // checked against types that silently have nothing in them.

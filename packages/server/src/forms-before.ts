@@ -4,14 +4,19 @@
  * and `crombolo upgrade check --fix` converts it. docs/packaging-and-upgrades.md.
  */
 import { join } from 'node:path'
-import { CONVERT_FORMS, FORM_PAGE_FIELD, mayHoldFormsBefore } from '@crombolo/core'
-import { type Db, DictionaryRepository } from '@crombolo/data'
+import { CONVERT_FORMS } from '@crombolo/core'
+import {
+  type Db,
+  DictionaryRepository,
+  type FormHandlerRun,
+  FormHandlerRunRepository,
+} from '@crombolo/data'
 import { escapeHtml, PublishedCache } from '@crombolo/render'
 import { FORM_EXTENSION, FORMS_DIR } from '@crombolo/schema'
 import { filesBelow } from './actions-before.ts'
 import { createPublishedContentSource } from './adapters/documents.ts'
 import type { CromboloConfig } from './config.ts'
-import { wantsJson } from './form-submit.ts'
+import { wantsJson } from './signing.ts'
 
 /** The folder a form's own code was kept in, beside `components/`. */
 export const HANDLERS_DIR = 'handlers'
@@ -56,12 +61,16 @@ export class FormsBeforeError extends Error {
 
 /** Refuses a site that still has forms as they were before. */
 export function refuseFormsBefore(config: Dirs): void {
-  if (mayHoldFormsBefore()) return
   const found = formsBefore(config)
   if (hasFormsBefore(found)) throw new FormsBeforeError(found)
 }
 
 // ------------------------------------------------------------------ a page still open
+
+/** Where the forms of before were posted, each by its key. */
+export const FORMS_BEFORE_PATH = '/crombolo/forms/'
+/** What such a form checked one of its pages with. */
+const PAGE_FIELD = '_crombolo_page'
 
 const CHANGED = 'This page has changed since you opened it. Load it again to send your form.'
 
@@ -74,7 +83,7 @@ export async function pageHasChanged(request: Request): Promise<Response> {
   const headers = { 'cache-control': 'no-store' }
   if (wantsJson(request)) {
     const step = await request.formData().then(
-      (data) => data.has(FORM_PAGE_FIELD),
+      (data) => data.has(PAGE_FIELD),
       () => false,
     )
     return Response.json(
@@ -103,30 +112,6 @@ function pageOf(request: Request): string {
 }
 
 // ------------------------------------------------------------------ what the database holds
-
-/** A run of a form's handler that has not finished. */
-export interface WaitingHandlerRun {
-  id: string
-  form: string
-  handler: string
-  running: boolean
-}
-
-/** The runs of forms' handlers still waiting, oldest first: their code goes with the conversion. */
-export async function waitingHandlerRuns(db: Db): Promise<WaitingHandlerRun[]> {
-  const rows = await db.q
-    .selectFrom('form_handler_run')
-    .select(['id', 'form_alias', 'handler_name', 'state'])
-    .where('state', 'in', ['pending', 'running'])
-    .orderBy('create_date')
-    .execute()
-  return rows.map((row) => ({
-    id: String(row.id).toLowerCase(),
-    form: String(row.form_alias),
-    handler: String(row.handler_name),
-    running: row.state === 'running',
-  }))
-}
 
 /** Each open workspace that changed a form, its component or a handler, with the files. */
 export async function formChangesInWorkspaces(
@@ -204,7 +189,8 @@ export async function heldLibraryForms(db: Db): Promise<HeldLibraryForm[]> {
 /** What converting a site's forms reads of its database. */
 export interface FormsBeforeHeld {
   workspaces: Array<{ workspace: string; files: string[] }>
-  runs: WaitingHandlerRun[]
+  /** The runs of forms' handlers still to finish: their code goes with the conversion. */
+  runs: FormHandlerRun[]
   library: HeldLibraryForm[]
   /** Whether a word is a dictionary item's name; undefined where that cannot be read. */
   items?: ReadonlySet<string>
@@ -234,7 +220,7 @@ export async function readFormsBefore(db: Db, pages: readonly string[]): Promise
   }
   return {
     workspaces: has('workspace_file') ? await formChangesInWorkspaces(db) : [],
-    runs: has('form_handler_run') ? await waitingHandlerRuns(db) : [],
+    runs: has('form_handler_run') ? await new FormHandlerRunRepository(db).unfinished() : [],
     library: has('content_type', 'property_value') ? await heldLibraryForms(db) : [],
     ...(items ? { items } : {}),
     addresses,

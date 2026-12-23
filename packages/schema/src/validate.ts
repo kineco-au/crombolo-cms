@@ -28,11 +28,12 @@ import {
   TYPE_KIND_FILES,
 } from './model.ts'
 import { seoMappingProblems } from './seo-mapping.ts'
-import { type ValidateFormsOptions, validateForms } from './validate-forms.ts'
 import { validateWorkflows } from './workflows.ts'
 
-/** `componentAliases` lives with the form options: a Send email workflow's template uses it too. */
-export type ValidateOptions = ValidateFormsOptions
+export interface ValidateOptions {
+  /** Content type aliases an approval workflow may name; the set's own where not given. */
+  contentTypeAliases?: ReadonlySet<string>
+}
 
 const VERSION = /^\d+(\.\d+)*$/
 
@@ -289,15 +290,6 @@ export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {})
     if (l.fallback && !isos.has(l.fallback.toLowerCase()))
       add('schema/languages.ts', `language "${l.iso}".fallback`, `unknown language "${l.fallback}"`)
   }
-  // Forms are validated against the types they reach into, so this happens
-  // after the type aliases are known.
-  problems.push(
-    ...validateForms(set.forms ?? [], {
-      ...options,
-      contentTypeAliases:
-        options.contentTypeAliases ?? new Set(set.contentTypes.map((t) => t.alias)),
-    }),
-  )
   problems.push(
     ...validateWorkflows(
       set.workflows ?? [],

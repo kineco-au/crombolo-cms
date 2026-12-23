@@ -37,7 +37,6 @@ import { BundleConfigurationError, pendingTablesSteps, tablesChainsFor } from '.
 import { frameworkStanding } from './database.ts'
 import { type EmailAvailability, emailAvailability, resolveEmailPort } from './email.ts'
 import { siteEmail } from './email-settings.ts'
-import { formTypesFor } from './form-types.ts'
 import { liveInterceptions } from './intercepted.ts'
 import { choiceGroupProblems, declaredChoices, SITE_CHOICES } from './merge-choices.ts'
 import { type SettingsAttention, settingsAttention } from './settings-attention.ts'
@@ -171,7 +170,6 @@ export function backofficeVersion(): string | undefined {
 export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
   const loaded = existsSync(config.schemaDir)
     ? loadSchemaDirectory(config.schemaDir, {
-        formTypes: formTypesFor(config),
         componentsDir: config.componentsDir,
       })
     : undefined

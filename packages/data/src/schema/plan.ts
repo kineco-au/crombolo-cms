@@ -76,6 +76,7 @@ import { groupLibraryStartMigration } from './group-library-start.ts'
 import { groupPermissionsMigration } from './group-permissions.ts'
 import { groupSharedFieldsMigration } from './group-shared-fields.ts'
 import { groupStartKeysMigration } from './group-start-keys.ts'
+import { handlerRunsEmptiedMigration } from './handler-runs-emptied.ts'
 import { identityMigration } from './identity.ts'
 import { imageAltTextMigration } from './image-alt-text.ts'
 import { jobPlacesMigration } from './job-places.ts'
@@ -333,4 +334,5 @@ export const cromboloPlan = new MigrationPlan([
   linkedWorkspacesMigration,
   formTypesMigration,
   entryAnswersMarkedMigration,
+  handlerRunsEmptiedMigration,
 ])

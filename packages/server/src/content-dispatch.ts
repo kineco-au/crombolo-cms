@@ -9,8 +9,8 @@ import type { CommerceRef } from '@crombolo/core'
 import { appendCacheInstruction, ContentEventRepository, type Db } from '@crombolo/data'
 import { commerceItemsOf } from './commerce-cache.ts'
 import type { ContentNotifier, NotificationFacts } from './content-notifications.ts'
-import { type RunReport, retryAfter } from './form-handlers.ts'
 import { logger } from './logging.ts'
+import { type RunReport, retryAfter } from './queue-retry.ts'
 import type { WebhookFacts, WebhookService } from './webhooks.ts'
 
 const log = logger('Events')

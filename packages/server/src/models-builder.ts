@@ -16,7 +16,6 @@ import type {
   ModelsBuilderPort,
   OutOfDateStatus,
 } from '@crombolo/api-management/domain'
-import type { FormTypes } from '@crombolo/core'
 import {
   definedInTypeScript,
   generateTypes,
@@ -25,7 +24,6 @@ import {
 } from '@crombolo/schema'
 import type { CromboloConfig } from './config.ts'
 import { VERSION } from './config.ts'
-import { formTypesFor } from './form-types.ts'
 import { logger } from './logging.ts'
 
 /** The file `crombolo generate` writes, inside the schema directory. */
@@ -34,14 +32,10 @@ export const GENERATED_FILE = 'content-types.d.ts'
 export type Intended = { types: string } | { problems: string[] }
 
 /** What `crombolo generate` would write now, or the problems stopping it. */
-export function intendedTypes(
-  schemaDir: string,
-  formTypes?: FormTypes,
-  componentsDir?: string,
-): Intended {
+export function intendedTypes(schemaDir: string, componentsDir?: string): Intended {
   if (!existsSync(schemaDir)) return { problems: [`No schema directory at ${schemaDir}`] }
-  const loaded = loadSchemaDirectory(schemaDir, { formTypes, componentsDir })
-  const problems = [...loaded.problems, ...validateSchemaSet(loaded.set, { types: formTypes })]
+  const loaded = loadSchemaDirectory(schemaDir, { componentsDir })
+  const problems = [...loaded.problems, ...validateSchemaSet(loaded.set)]
   if (problems.length > 0)
     return {
       problems: problems.map((p) => `${p.file}${p.path ? ` (${p.path})` : ''}: ${p.message}`),
@@ -52,10 +46,9 @@ export function intendedTypes(
 /** Undefined when the schema does not generate, so staleness is unknowable. */
 export async function compareModels(
   schemaDir: string,
-  formTypes?: FormTypes,
   componentsDir?: string,
 ): Promise<{ outOfDate: boolean } | undefined> {
-  const intended = intendedTypes(schemaDir, formTypes, componentsDir)
+  const intended = intendedTypes(schemaDir, componentsDir)
   if ('problems' in intended) return undefined
   const target = join(schemaDir, GENERATED_FILE)
   // Nothing to generate (story 499): a file left from before is the only thing out of date.
@@ -75,11 +68,7 @@ export function createModelsBuilderPort(
   const log = logger('models-builder')
 
   const describe = async (): Promise<ModelsBuilderInfo> => {
-    const compared = await compareModels(
-      config.schemaDir,
-      formTypesFor(config),
-      config.componentsDir,
-    )
+    const compared = await compareModels(config.schemaDir, config.componentsDir)
     return {
       // The models are TypeScript source, written on request: Umbraco's mode for
       // exactly that. The client only explains its own four mode strings.
@@ -99,17 +88,13 @@ export function createModelsBuilderPort(
     info: describe,
 
     async status(): Promise<OutOfDateStatus> {
-      const compared = await compareModels(
-        config.schemaDir,
-        formTypesFor(config),
-        config.componentsDir,
-      )
+      const compared = await compareModels(config.schemaDir, config.componentsDir)
       if (!compared) return 'Unknown'
       return compared.outOfDate ? 'OutOfDate' : 'Current'
     },
 
     async build() {
-      const intended = intendedTypes(config.schemaDir, formTypesFor(config), config.componentsDir)
+      const intended = intendedTypes(config.schemaDir, config.componentsDir)
       if ('problems' in intended) {
         lastError = intended.problems.join('\n')
         log.warn('Models were not generated: {problems}', { problems: intended.problems.length })

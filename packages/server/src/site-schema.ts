@@ -23,7 +23,6 @@ import {
 } from '@crombolo/schema'
 import { BUNDLE_SECTIONS, type BundleFile } from '@crombolo/transfer'
 import type { CromboloConfig } from './config.ts'
-import { formTypesFor } from './form-types.ts'
 import { publishSchema } from './schema-store.ts'
 
 export interface SchemaGiven {
@@ -100,8 +99,7 @@ export async function giveSchemaFiles(
   config: Pick<
     CromboloConfig,
     'schemaDir' | 'schemaStore' | 'schemaCacheDir' | 'schemaWritable' | 'componentsDir' | 'siteDir'
-  > &
-    Parameters<typeof formTypesFor>[0],
+  >,
   files: ReadonlyMap<string, string>,
 ): Promise<SchemaGiven> {
   if (!config.schemaWritable) return { given: false, why: 'its schema cannot be written from here' }
@@ -125,7 +123,6 @@ export async function giveSchemaFiles(
           writeFileSync(file, text)
         }
         const loaded = loadSchemaDirectory(dir, {
-          formTypes: formTypesFor(config),
           componentsDir: config.componentsDir,
         })
         if (loaded.problems.length > 0)

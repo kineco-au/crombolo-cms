@@ -7,8 +7,8 @@ import type { Principal } from '@crombolo/api-management/domain'
 import { FormPermissions, hasAccessToSensitiveData } from '@crombolo/core'
 import { type Db, type FormEntry, type FormEntryQuery, FormEntryRepository } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
+import { type EntriesCsvResult, entriesCsv } from './entries-csv.ts'
 import { type EntryForm, heldBack, keptFields } from './entry-forms.ts'
-import { type EntriesCsvResult, entriesCsv } from './forms.ts'
 
 /** What a person may do with entries: read them, manage them, see the sensitive values. */
 export function entryAccess(principal: Principal) {

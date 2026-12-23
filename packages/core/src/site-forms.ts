@@ -5,6 +5,9 @@
  */
 import type { AskedField, FormTypeSettings } from './form-answers.ts'
 
+/** A field real visitors never see, let alone fill. */
+export const FORM_HONEYPOT_FIELD = '_crombolo_hp'
+
 /** The kinds of type a form may be over. */
 export type FormOverKind = 'form' | 'page' | 'block' | 'member'
 

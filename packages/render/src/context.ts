@@ -41,7 +41,7 @@ interface RenderScope {
   /** An extension's component, `<id>/<name>`, for `<Extension use>` (story 312). */
   extensionComponent?: ExtensionComponentLoader
   /** A form's component by its alias, else the site's default one (story 096). */
-  formComponent?: FormComponentLoader
+  formMarkup?: SharedFormMarkup
   /** The forms made by `defineForm`, as the server read them (story 741). */
   forms?: FormsInScope
   /** A draft is being previewed in the back office. */
@@ -166,17 +166,14 @@ export type ExtensionComponentLoader = (
   alias: string,
 ) => ((props: object) => Child | Promise<Child>) | undefined
 
-/**
- * `components/forms/<alias>.tsx`'s default export, else `components/forms/default.tsx`'s,
- * loaded before the page renders so `<Form>` can draw at once.
- */
-export type FormComponentLoader = (alias: string) => ((props: never) => Child) | undefined
+/** What `components/forms/default.tsx` exports: the markup of each form without its own. */
+export type SharedFormMarkup = (props: never) => Child
 
 export interface RenderScopeOptions {
   search?: SiteSearchPort
   blockComponent?: BlockComponentLoader
   extensionComponent?: ExtensionComponentLoader
-  formComponent?: FormComponentLoader
+  formMarkup?: SharedFormMarkup
   forms?: FormsInScope
   preview?: boolean
   antiforgery?: string
@@ -425,9 +422,9 @@ export function blockComponentLoader(): BlockComponentLoader | undefined {
   return store.getStore()?.blockComponent
 }
 
-/** The page's form-component loader (story 096), for `<Form>`; undefined outside a page render. */
-export function formComponentLoader(): FormComponentLoader | undefined {
-  return store.getStore()?.formComponent
+/** The markup the site gives every form without its own; undefined for none, and outside a page. */
+export function sharedFormMarkup(): SharedFormMarkup | undefined {
+  return store.getStore()?.formMarkup
 }
 
 /** The forms the page may draw (story 741); undefined outside a page render. */

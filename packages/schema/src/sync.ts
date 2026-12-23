@@ -3,7 +3,6 @@
  * retirement, and a type with content refuses to disappear. The algorithm and
  * the multi-node rules are in docs/schema-as-code.md, "Synchronisation".
  */
-import type { FormTypes } from '@crombolo/core'
 import {
   type ContentTypeAggregate,
   derivedKey,
@@ -66,8 +65,6 @@ export interface SyncNode extends NodeSchemaState {
 
 export interface SyncOptions {
   mode: 'development' | 'production'
-  /** Template aliases that exist as view files. */
-  componentAliases?: ReadonlySet<string>
   /** Retire a type even though documents of it exist. */
   forceRetireTypes?: boolean
   /** Story 604: pages the same change deletes, by key: they do not keep their type. */
@@ -84,8 +81,6 @@ export interface SyncOptions {
    * is pending everywhere until `upgrade` makes the state current. Default current.
    */
   status?: 'prepared' | 'current'
-  /** The form field and workflow types the site's wired bundles add. */
-  formTypes?: FormTypes
   /** Story 552: groups are defined outside the site, so its group files are not read. */
   groupsManaged?: boolean
   /**
@@ -178,13 +173,7 @@ export async function syncSchema(
   node: SyncNode,
   options: SyncOptions,
 ): Promise<SyncReport> {
-  const problems = [
-    ...loaded.problems,
-    ...validateSchemaSet(loaded.set, {
-      componentAliases: options.componentAliases,
-      types: options.formTypes,
-    }),
-  ]
+  const problems = [...loaded.problems, ...validateSchemaSet(loaded.set)]
   if (problems.length > 0)
     return emptySyncReport('refused', { reason: 'the schema has problems', problems })
 

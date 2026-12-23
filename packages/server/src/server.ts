@@ -18,11 +18,9 @@ import {
   isPreflight,
   isPreview,
   memberAuthorizationEnabled,
-  preflightResponse,
   previewProblems,
   previewsInApp,
   previewUrlFor,
-  requestedCulture,
   resolveDeliveryApiSettings,
   withCors,
 } from '@crombolo/api-delivery'
@@ -74,8 +72,6 @@ import {
   type AreaName,
   CACHE_KEEP_FOR_ALIAS,
   type Cart,
-  CHOICE_SOURCE_KINDS,
-  type ChoiceSourceKind,
   COMMERCE_CART_TYPE_ALIAS,
   type CommerceConnector,
   contractPathFor,
@@ -86,8 +82,6 @@ import {
   fileKindOf,
   hasAccessToSensitiveData,
   isFileTreeAlias,
-  libraryFormId,
-  libraryFormTypeKey,
   localReturnUrl,
   MANAGEMENT_API_PREFIX,
   managementApiPrefix,
@@ -96,7 +90,6 @@ import {
   PREVIEW_HUB_PATH,
   PRODUCT_CATALOGUE_TYPE_ALIAS,
   RemotePermissions,
-  type SchemaForm,
   SERVER_EVENT_HUB_PATH,
 } from '@crombolo/core'
 import {
@@ -110,11 +103,9 @@ import {
   DomainRepository,
   dropUnlistedScratch,
   ExternalLoginRepository,
-  ensureFormLibraryTypes,
   ensureKeyValue,
   externalLoginProvider,
   FormEntryRepository,
-  FormHandlerSecretRepository,
   fixWorkflowsSwitch,
   type HoldingAnnouncement,
   inRequest,
@@ -123,7 +114,6 @@ import {
   keepScratchRecord,
   latestContentVersionId,
   listFormElements,
-  listLibraryForms,
   MAIN_WORKSPACE_KEY,
   MediaAccessRepository,
   memoryStandings,
@@ -171,7 +161,6 @@ import {
   DEFERRED_PATH,
   FORM_SCRIPT,
   FORM_SCRIPT_PATH,
-  FORM_SUBMIT_PATH,
   hashedAddress,
   ISLAND_LOADER_PATH,
   ISLAND_LOADER_SCRIPT,
@@ -209,12 +198,7 @@ import {
   validatorFor,
   withLiveReload,
 } from '@crombolo/render'
-import {
-  formComponentFiles,
-  loadSchemaDirectory,
-  type SyncReport,
-  validateForms,
-} from '@crombolo/schema'
+import { formComponentFiles, loadSchemaDirectory, type SyncReport } from '@crombolo/schema'
 import { choicesFor } from '@crombolo/transfer'
 import type { Server } from 'bun'
 import { createNodeLookup, workspaceDocumentChain } from './access.ts'
@@ -280,7 +264,8 @@ import { setsAllowed } from '@crombolo/mcp'
 import { refuseActionsBefore } from './actions-before.ts'
 import { cartToCheckOut, deliveryCommerce } from './commerce-site.ts'
 import { COMMERCE_WEBHOOK_PATH, handleCommerceWebhook } from './commerce-webhooks.ts'
-import { checkComponents, checkTypes, listEmailTemplates, siteLayouts } from './components.ts'
+import { createWithFolders } from './component-folders.ts'
+import { checkComponents, checkTypes, siteLayouts } from './components.ts'
 import {
   type CromboloConfig,
   contentFilesLocked,
@@ -300,8 +285,7 @@ import { answerContentQuery, contentQueryScope } from './content-query.ts'
 import { createCore } from './core.ts'
 import { closeTables, tablesReport } from './custom-tables.ts'
 import { createDataApi } from './data-api.ts'
-import { folderAction, folderOf, folderResponse, foldersIn } from './definition-folders.ts'
-import { definitionSource, saveDefinitionSource } from './definition-source.ts'
+import { folderAction, folderResponse, foldersIn } from './definition-folders.ts'
 import { createDeliveryMediaPort } from './delivery-media.ts'
 import { createDeliveryMemberSecurity } from './delivery-members.ts'
 import { handleDictionaryWords } from './dictionary-words-api.ts'
@@ -335,23 +319,9 @@ import {
   pathOf,
   unansweredFiles,
 } from './file-items.ts'
-import {
-  createWithFolders,
-  type FormComponentFilesOptions,
-  newFormComponent,
-  readFormComponent,
-  saveFormComponent,
-} from './form-component-files.ts'
-import { formComponentPlacements } from './form-components.ts'
 import { entryAccess } from './form-entries-api.ts'
-import { coerceForm, deleteForm, saveForm } from './form-files.ts'
-import { isSecretHeader, refusedSendAddresses } from './form-handlers.ts'
 import { formsToPick, listedPick } from './form-picks.ts'
-import { siteHandlersIn } from './form-site-code.ts'
-import { FORM_FLASH_COOKIE, readFlash, submitForm, wantsJson, writeFlash } from './form-submit.ts'
-import { describeFormTypes, formTypesFor } from './form-types.ts'
-import { formDetail, formSummary, formsByKey } from './forms.ts'
-import { pageHasChanged, refuseFormsBefore } from './forms-before.ts'
+import { FORMS_BEFORE_PATH, pageHasChanged, refuseFormsBefore } from './forms-before.ts'
 import { mayGrant } from './grant-policy.ts'
 import { HOST_TOKEN_SECONDS, issueHostToken, reusedHostTokens } from './host-token.ts'
 import { canEncodeAvif, ImageProcessor, parseImagingQuery } from './imaging.ts'
@@ -577,7 +547,7 @@ import { callerAddress, RateLimiter } from './rate-limit.ts'
 import { syncConfiguredRedirects } from './redirects.ts'
 import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
 import { createRoutes, type DeclaredRoute, SITE_ROUTE_OWNER, siteRouteProblems } from './routes.ts'
-import { componentAliasesIn, importSchema, type SchemaBoot, watchSchema } from './schema.ts'
+import { importSchema, type SchemaBoot, watchSchema } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { carriesVisit } from './scratch.ts'
 import {
@@ -593,7 +563,6 @@ import {
 import { scratchPorts } from './scratch-own.ts'
 import { madeUrl, markScratchContent, sameAddress, scratchNode } from './scratch-pages.ts'
 import { serveScratch } from './scratch-served.ts'
-import { SECRET_KEY_VARIABLE, sealSecret, usableSecretKey } from './secrets.ts'
 import { createSeoHost, originOf, publicOrigin } from './seo.ts'
 import {
   combineHubs,
@@ -954,14 +923,13 @@ export async function createServer(
     paths,
     owns,
     bundlePackages,
-    formTypes,
     chains,
     db,
     seededAdminPassword,
     bundleGrants,
     jobRunner,
     schema,
-    forms,
+    definitions,
     formSecret,
     cacheOptions,
     mediaCache,
@@ -1727,19 +1695,14 @@ export async function createServer(
       (await cache.snapshot()).languages.find(
         (language) => language.isoCode.toLowerCase() === culture.toLowerCase(),
       )?.isoCode,
-    forms: () => forms.all(),
-    // Story 744: every form an entry may be of, a component as well as a file.
+    // Story 744: every form an entry may be of.
     entryForms: () =>
       entryForms({
-        written: () => forms.all(),
-        types: () => formTypes,
         components: () => core.currentForms().forms,
-        definitions: () => forms.definitions(),
+        definitions: () => definitions.current(),
         storesOf: core.extensionFields.storesOf,
         word: async () => (await cache.fieldTools()).word,
       }),
-    libraryRecipients: async (libraryKey: string) =>
-      (await cache.libraryForm(libraryKey))?.library?.recipients,
     // The entry's own upload, read from the store: a form upload has no media owner, so
     // serveMedia would refuse it, and the route has already checked the entry sent it.
     mediaFile: async (_request: Request, src: string) => {
@@ -2048,7 +2011,6 @@ export async function createServer(
     memberCookieName({ siteName: config.siteName, securePrefix: config.secureCookies }),
     PREVIEW_COOKIE,
     PREVIEW_LINK_COOKIE,
-    FORM_FLASH_COOKIE,
     ACTION_FLASH_COOKIE,
   ]
   const deliveryPrefix = DELIVERY_API_PREFIX
@@ -2231,8 +2193,6 @@ export async function createServer(
           seo: async (content, request) => ({ ...(await seo.details(content, request)) }),
           forms: createAppForms({
             extensionFields: core.extensionFields,
-            older: forms,
-            types: () => formTypes,
             main: core.currentForms,
             here: async () => {
               const workspace = servingWorkspace()
@@ -2984,7 +2944,6 @@ export async function createServer(
             : {}),
         },
         shop: core.commerceCache,
-        forms: () => core.forms.all(),
         extensionFields: core.extensionFields,
         reports: processReports,
       })
@@ -3798,16 +3757,9 @@ export async function createServer(
     // works without it, so nothing emits it automatically.
     if (pathname === FORM_SCRIPT_PATH) return siteScript(FORM_SCRIPT)
 
-    // A visitor posting a form. Before the renderer, which would otherwise try
-    // to resolve `/crombolo/forms/...` as a page.
-    // An app on another origin posts here too (story 056), on the Delivery API's origins.
-    if (pathname.startsWith(`${FORM_SUBMIT_PATH}/`)) {
-      if (isPreflight(request) && formCors.origins.size + (formCors.any ? 1 : 0) > 0)
-        return preflightResponse(formCors, request, 'POST')
-      return request.method === 'POST'
-        ? withCors(formCors, request, await submitFormRoute(request, pathname))
-        : new Response('Method Not Allowed', { status: 405, headers: { allow: 'POST' } })
-    }
+    // Story 751: a page open since before 0.109.0 posts its form here, and is told so.
+    if (pathname.startsWith(FORMS_BEFORE_PATH) && request.method === 'POST')
+      return withCors(formCors, request, await pageHasChanged(request))
 
     // Story 568: the shop saying something changed; a locked site takes it too.
     if (pathname === COMMERCE_WEBHOOK_PATH) return commerceNotice(request)
@@ -5739,7 +5691,6 @@ export async function createServer(
         libs: await editorTypeLibs({
           schemaDir: config.schemaDir,
           componentsDir: config.componentsDir,
-          formTypes: formTypesFor(config),
         }),
         jsxImportSource: siteJsxImportSource(config.siteDir),
       })
@@ -6900,7 +6851,6 @@ export async function createServer(
         place: {
           loaded: loadSchemaDirectory(place.schemaDir, {
             componentsDir: place.componentsDir,
-            formTypes,
           }),
           componentsDir: place.componentsDir,
           files: await componentFilesOf(place),
@@ -6938,396 +6888,57 @@ export async function createServer(
       return answered ?? new Response('Not Found', { status: 404 })
     })
   }
-  const apiForms: PluginApiHandler = async ({ request, url, pathname }) => {
-    if (pathname.startsWith(`${paths.pluginPath}/api/forms`)) {
-      const principal = await authenticate(request)
-      if (!principal) return new Response('Unauthorized', { status: 401 })
-      const action = pathname.slice(`${paths.pluginPath}/api/forms`.length).replace(/^\//, '')
-      // Story 392: in a workspace, its copy of the forms; looking up choices is a read.
-      // Story 392: a site that takes its content by change shows its forms read-only.
-      const shared = {
-        schemaDir: config.schemaDir,
-        writable: config.schemaWritable && !contentFilesLocked(config),
+  /** The list of forms and their folders, and what a page's form picker offers. */
+  const apiForms: PluginApiHandler = async ({ request, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    const action = pathname.slice(`${paths.pluginPath}/api/forms`.length).replace(/^\//, '')
+    // Story 392: a site that takes its content by change shows its forms read-only.
+    const shared = {
+      schemaDir: config.schemaDir,
+      writable: config.schemaWritable && !contentFilesLocked(config),
+    }
+    return inDesignerPlace(request, principal, 'CromboloFormDesigner', shared, async (place) => {
+      if (action === '' && request.method === 'GET') {
+        const { set } = loadSchemaDirectory(place.schemaDir, {
+          componentsDir: place.componentsDir,
+        })
+        return Response.json({
+          items: listSiteForms(await formFilesOf(place), set),
+          folders: foldersIn(place.componentsDir, 'forms'),
+          readOnlyBecause: formsReadOnlyBecause(principal, place),
+        })
       }
-      // Story 542: designing a form is Components' (Structure); story 527: a form is code, so
-      // it needs Code as well.
-      const mayDesign = () => principal.isAdmin || hasSection(principal, 'types')
-      const mayDesignForms = () =>
-        mayDesign() && hasSection(principal, 'code') && !contentFilesLocked(config)
-      const formsIn = async (place: SchemaPlace): Promise<Response> => {
-        // Through the registry the renderer uses, so the designer and a render
-        // cannot disagree; a save invalidates it rather than waiting out the memo.
-        const definitions = place.inWorkspace
-          ? (loadSchemaDirectory(place.schemaDir, {
-              componentsDir: place.componentsDir,
-              formTypes,
-            }).set.forms ?? [])
-          : forms.all()
-
-        // A definition is structure, like a content type: anyone who may open the
-        // section may read it, and the picker needs it in the Content section too.
-        if (action === '' && request.method === 'GET') {
-          const { files, set } = loadSchemaDirectory(place.schemaDir, {
-            componentsDir: place.componentsDir,
-            formTypes,
-          })
-          const file = (alias: string) => files.get(`form:${alias}`)
-          return Response.json({
-            items: definitions.map((form) => ({
-              ...formSummary(form, formTypes),
-              folder: file(form.alias)
-                ? folderOf(place.componentsDir, 'forms', file(form.alias) as string)
-                : '',
-            })),
-            folders: foldersIn(place.componentsDir, 'forms'),
-            // Story 747: those that are components, listed by their files.
-            components: listSiteForms(await formFilesOf(place), set),
-            readOnlyBecause: formsReadOnlyBecause(principal, place),
-          })
-        }
-        // Hyphenated, so no form alias (letters and digits) can be mistaken for it.
-        if (action === 'available-types' && request.method === 'GET')
-          return Response.json({
-            ...describeFormTypes(formTypes),
-            // The site's own handlers, which a form in TypeScript may name (story 503).
-            siteHandlers: siteHandlersIn(join(config.siteDir, 'handlers')),
-          })
-        // The Library forms (story 239), for a page's form picker and the entries filter.
-        if (action === 'library-forms' && request.method === 'GET') {
-          const known = new Map(definitions.map((form) => [form.key ?? form.alias, form]))
-          return Response.json({
-            items: (await listLibraryForms(db)).map((item) => ({
-              ...item,
-              formAlias: known.get(item.formKey)?.alias ?? null,
-              formName: known.get(item.formKey)?.name ?? null,
-            })),
-          })
-        }
-        // The forms that are components (story 749), for a page's form picker.
-        if (action === 'made-forms' && request.method === 'GET') {
-          const made = place.inWorkspace
-            ? (await formsToPick(db, config, currentWorkspace(), formTypes)).made
-            : core.currentForms().forms
-          const { word } = await cache.fieldTools()
-          return Response.json({
-            items: made.map((form) => listedPick(form, word)),
-            // An element of the Library a page names already (story 751).
-            elements: await listFormElements(db),
-          })
-        }
-        // Which content types are made from a form, for the note in their editor.
-        if (action === 'library-types' && request.method === 'GET')
-          return Response.json({
-            items: definitions.map((form) => ({
-              typeKey: libraryFormTypeKey(libraryFormId(form)),
-              formName: form.name,
-            })),
-          })
-        // The designer's "E-mail design" picker.
-        if (action === 'email-templates' && request.method === 'GET')
-          return Response.json({
-            items: listEmailTemplates(
-              config.componentsDir,
-              definitions.flatMap((form) =>
-                form.handlers.flatMap((handler) =>
-                  typeof handler.settings.template === 'string' ? [handler.settings.template] : [],
-                ),
-              ),
-            ),
-          })
-
-        const byKey = formsByKey(definitions)
-        const formFiles = {
-          schemaDir: place.schemaDir,
+      if (action === 'made-forms' && request.method === 'GET') {
+        const made = place.inWorkspace
+          ? await formsToPick(db, config, currentWorkspace())
+          : core.currentForms().forms
+        const { word } = await cache.fieldTools()
+        return Response.json({
+          items: made.map((form) => listedPick(form, word)),
+          // An element of the Library a page names already (story 751).
+          elements: await listFormElements(db),
+        })
+      }
+      if (action === 'tree-folders') {
+        // Story 542: forms are Components' (Structure); story 527: and code.
+        if (formsReadOnlyBecause(principal, place))
+          return new Response('Forbidden', { status: 403 })
+        const response = await folderAction('forms', action, request, {
           componentsDir: place.componentsDir,
           writable: place.writable,
-          formTypes,
-          componentAliases: () => componentAliasesIn(config.componentsDir, config.siteDir),
-          componentPlaces: async (form: SchemaForm) =>
-            (
-              await formComponentPlacements({ componentsDir: config.componentsDir, forms: [form] })
-            ).get(form.alias),
+          file: () => undefined,
           onChanged:
             !place.inWorkspace && config.schemaStore
               ? async () => {
                   await publishSchema(config.schemaStore as SchemaStore, place.schemaDir)
                 }
               : undefined,
-        }
-        const loadForms = () =>
-          loadSchemaDirectory(place.schemaDir, {
-            componentsDir: place.componentsDir,
-            formTypes,
-          })
-        // The form's Template tab: its component (story 096), as a type's template is.
-        const templateOf = /^([^/]+)\/(template|template\/new|template\/check)$/.exec(action)
-        if (templateOf) {
-          if (!mayDesign()) return new Response('Forbidden', { status: 403 })
-          const form = byKey.get(decodeURIComponent(templateOf[1] as string))
-          if (!form) return new Response('Not Found', { status: 404 })
-          const scope = await workspaceScope(request, principal, {
-            operationId: 'CromboloFormTemplate',
-          })
-          if (scope instanceof Response) return scope
-          const files: FormComponentFilesOptions = {
-            schemaDir: place.schemaDir,
-            componentsDir: config.componentsDir,
-            components: managementDeps.components as FileSystemPort,
-            may: hasSection(principal, 'code') && !contentFilesLocked(config),
-            onChange: onViewsChange,
-            by: principal.id,
-          }
-          const part = templateOf[2]
-          const content = async () =>
-            ((await request.json().catch(() => ({}))) as { content?: unknown }).content
-          const answer = async (): Promise<Response> => {
-            const result =
-              part === 'template' && request.method === 'GET'
-                ? await readFormComponent(files, form)
-                : part === 'template' && request.method === 'PUT'
-                  ? await saveFormComponent(files, form, await content())
-                  : part === 'template/new' && request.method === 'POST'
-                    ? await newFormComponent(files, form)
-                    : part === 'template/check' && request.method === 'POST'
-                      ? await saveFormComponent(files, form, await content(), true)
-                      : undefined
-            if (!result) return new Response('Method Not Allowed', { status: 405 })
-            if (!result.ok)
-              return Response.json(
-                { message: result.message, ...(result.line ? { line: result.line } : {}) },
-                { status: result.status },
-              )
-            return Response.json(result, { headers: { 'cache-control': 'no-store' } })
-          }
-          return scope ? scope.run(answer) : answer()
-        }
-        // The form's Source tab saves its file (story 503).
-        const sourceOf = /^([^/]+)\/source$/.exec(action)
-        if (sourceOf && request.method === 'PUT') {
-          if (!mayDesignForms()) return new Response('Forbidden', { status: 403 })
-          const form = byKey.get(decodeURIComponent(sourceOf[1] as string))
-          if (!form) return new Response('Not Found', { status: 404 })
-          if (!place.writable || place.inWorkspace)
-            return Response.json(
-              { ok: false, message: 'This form cannot be changed here.' },
-              { status: 403 },
-            )
-          const body = (await request.json().catch(() => ({}))) as { content?: unknown }
-          const saved = await saveDefinitionSource({
-            schemaDir: place.schemaDir,
-            key: `form:${form.alias}`,
-            content: body.content,
-            load: loadForms,
-            check: (loaded) =>
-              validateForms(loaded.set.forms ?? [], {
-                contentTypeAliases: new Set(loaded.set.contentTypes.map((type) => type.alias)),
-                types: formTypes,
-                componentAliases: formFiles.componentAliases(),
-              })[0]?.message,
-            apply: async () => {
-              await formFiles.onChanged?.()
-              forms.invalidate()
-              await ensureFormLibraryTypes(db, forms.all())
-              cache.invalidate()
-            },
-            db,
-            by: principal.id,
-          })
-          return saved.ok
-            ? Response.json({ ok: true })
-            : Response.json(
-                { ok: false, message: saved.message, ...(saved.line ? { line: saved.line } : {}) },
-                { status: saved.status },
-              )
-        }
-        // Every dictionary item in the default language, for the designer to suggest.
-        if (action === 'words' && request.method === 'GET') {
-          if (!mayDesign()) return new Response('Forbidden', { status: 403 })
-          const entries = await cache.dictionaryEntries(null)
-          return Response.json({
-            words: Object.entries(entries).map(([name, text]) => ({ name, text })),
-          })
-        }
-
-        // A send-to-URL handler's secret header (story 304): sealed here, never
-        // in the form's file, and never shown back. Set on any site, schema
-        // writable or not, since it is the site's own and not the form's.
-        const secretMatch = /^([^/]+)\/handlers\/([^/]+)\/secrets\/([^/]+)$/.exec(action)
-        if (secretMatch && (request.method === 'PUT' || request.method === 'DELETE')) {
-          if (!mayDesign()) return new Response('Forbidden', { status: 403 })
-          const [, formKey, handlerKey, header] = secretMatch.map((part) =>
-            decodeURIComponent(part),
-          ) as [string, string, string, string]
-          const form = byKey.get(formKey)
-          const handler = form?.handlers.find((candidate) => candidate.key === handlerKey)
-          const headers = handler?.settings.headers as Record<string, unknown> | undefined
-          if (!form?.key || !handler || !isSecretHeader(headers?.[header]))
-            return Response.json(
-              { message: 'The form names no such secret header; save the form first.' },
-              { status: 404 },
-            )
-          const secrets = new FormHandlerSecretRepository(db)
-          let set: { sealed: string; url: string } | undefined
-          if (request.method === 'PUT') {
-            const body = (await request.json().catch(() => ({}))) as { value?: unknown }
-            if (typeof body.value !== 'string' || body.value === '')
-              return Response.json({ message: 'Give the header a value.' }, { status: 400 })
-            const key = usableSecretKey(config.secretKey)
-            if (!key)
-              return Response.json(
-                {
-                  message: `Keeping a secret header needs ${SECRET_KEY_VARIABLE} set on the server.`,
-                },
-                { status: 409 },
-              )
-            set = { sealed: sealSecret(body.value, key), url: String(handler.settings.url ?? '') }
-          }
-          await secrets.set(form.key, handlerKey, header, set, principal.name ?? null)
-          await recordAudit(db, {
-            category: 'settings',
-            action: set ? 'secret header set' : 'secret header removed',
-            source: 'request',
-            userKey: principal.id,
-            userName: principal.name,
-            entityType: 'form',
-            entityKey: form.key,
-            entityName: form.name,
-            detail: `${handler.name}: ${header}`,
-            ...clientAddress(request),
-          })
-          return Response.json({ ok: true })
-        }
-
-        if (action && request.method === 'GET') {
-          const form = byKey.get(decodeURIComponent(action))
-          if (!form) return new Response('Not Found', { status: 404 })
-          // Which secret headers are set for the address each handler sends to, never their values.
-          const secrets: { handler: string; header: string; set: boolean }[] = []
-          for (const handler of form.handlers) {
-            const headers = handler.settings.headers as Record<string, unknown> | undefined
-            const named = Object.keys(headers ?? {}).filter((name) =>
-              isSecretHeader(headers?.[name]),
-            )
-            if (named.length === 0 || !handler.key || !form.key) continue
-            const kept = await new FormHandlerSecretRepository(db).of(form.key, handler.key)
-            for (const header of named)
-              secrets.push({
-                handler: handler.key,
-                header,
-                set: kept.get(header)?.url === handler.settings.url,
-              })
-          }
-          // The whole definition, which is what the designer edits.
-          return Response.json({
-            ...formDetail(form),
-            definition: form,
-            secrets,
-            source: definitionSource(place.schemaDir, loadForms(), `form:${form.alias}`),
-            sourceEditable: place.writable && !place.inWorkspace,
-          })
-        }
-
-        // What a choice source offers now, in the default language, for the
-        // designer to show beside the source it is editing.
-        if (action === 'choices' && request.method === 'POST') {
-          if (!mayDesign()) return new Response('Forbidden', { status: 403 })
-          const body = (await request.json().catch(() => ({}))) as { source?: unknown }
-          const source = body.source as { kind?: unknown; parent?: unknown } | undefined
-          if (
-            !source ||
-            !CHOICE_SOURCE_KINDS.includes(source.kind as ChoiceSourceKind) ||
-            typeof source.parent !== 'string'
-          )
-            return new Response('Bad Request', { status: 400 })
-          const options = await cache.choiceOptions({
-            kind: source.kind as ChoiceSourceKind,
-            parent: source.parent,
-          })
-          return Response.json({ options })
-        }
-
-        // Designing a form is a developer's job, so it is its own verb rather
-        // than something an entry reader can do.
-        if (action === 'tree-folders' || action === 'tree-move') {
-          if (!mayDesignForms()) return new Response('Forbidden', { status: 403 })
-          const response = await folderAction('forms', action, request, {
-            ...formFiles,
-            file: (alias) =>
-              loadSchemaDirectory(place.schemaDir, {
-                componentsDir: place.componentsDir,
-                formTypes,
-              }).files.get(`form:${alias}`),
-          })
-          if (response) return response
-        }
-        if (request.method === 'POST' || request.method === 'PUT') {
-          if (!mayDesignForms()) return new Response('Forbidden', { status: 403 })
-          const body = await request.json().catch(() => ({}))
-          const folder = url.searchParams.get('folder') ?? undefined
-          const refused = await refusedSendAddresses(coerceForm(body), config.allowPrivateAddresses)
-          if (refused.length > 0)
-            return Response.json({ status: 'invalid', problems: refused }, { status: 400 })
-          const written = await saveForm(coerceForm(body), { ...formFiles, folder })
-          if (!written.ok) {
-            log.warning('{user} could not save a form: {detail}', {
-              user: principal.email,
-              detail: written.problems.map((problem) => problem.message).join('; '),
-            })
-            return Response.json(
-              { status: written.status, problems: written.problems },
-              { status: written.status === 'readOnly' ? 409 : 400 },
-            )
-          }
-          // The memo would otherwise hold the old definition for a second, which
-          // is exactly long enough for the designer to reload and see it.
-          if (!place.inWorkspace) {
-            forms.invalidate()
-            await ensureFormLibraryTypes(db, forms.all())
-            cache.invalidate()
-          }
-          const saved = coerceForm(body)
-          if (saved.key && !place.inWorkspace)
-            await new FormHandlerSecretRepository(db).forget(
-              saved.key,
-              saved.handlers.flatMap((workflow) => (workflow.key ? [workflow.key] : [])),
-            )
-          log.info('{user} saved the form {form}', {
-            user: principal.email,
-            form: coerceForm(body).alias,
-          })
-          return Response.json({ ok: true })
-        }
-
-        if (action && request.method === 'DELETE') {
-          if (!mayDesignForms()) return new Response('Forbidden', { status: 403 })
-          const form = byKey.get(decodeURIComponent(action))
-          if (!form) return new Response('Not Found', { status: 404 })
-          const removed = await deleteForm(form.alias, formFiles)
-          if (!removed.ok)
-            return Response.json(
-              { status: removed.status, problems: removed.problems },
-              { status: removed.status === 'readOnly' ? 409 : 404 },
-            )
-          if (!place.inWorkspace) {
-            forms.invalidate()
-            await ensureFormLibraryTypes(db, forms.all())
-            cache.invalidate()
-          }
-          if (form.key && !place.inWorkspace)
-            await new FormHandlerSecretRepository(db).forget(form.key)
-          log.info('{user} deleted the form {form}; its entries are kept', {
-            user: principal.email,
-            form: form.alias,
-          })
-          return Response.json({ ok: true })
-        }
-        return new Response('Not Found', { status: 404 })
+        })
+        if (response) return response
       }
-      if (action === 'choices')
-        return formsIn({ ...shared, componentsDir: config.componentsDir, inWorkspace: false })
-      return inDesignerPlace(request, principal, 'CromboloFormDesigner', shared, formsIn)
-    }
-    return undefined
+      return new Response('Not Found', { status: 404 })
+    })
   }
   const apiAudit: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract: what the Changes dashboard and the read-only banner read.
@@ -7739,21 +7350,13 @@ export async function createServer(
       inWorkspace: !action.endsWith('/kind'),
     }
   }
-  /** Forms are types and code (story 527): choices and checks are reads, a secret the site's. */
-  const formsWrite = (request: Request, rest: string) => {
-    const action = rest.replace(/^forms\/?/, '')
-    if (action === 'choices' || /template\/check$/.test(action) || /\/secrets\//.test(action))
-      return undefined
-    const name = decodeURIComponent(action.split('/')[0] ?? '')
-    return {
-      kind: 'types' as const,
-      key: name ? `form:${name}` : null,
-      ...(name ? { name } : {}),
-      does: doingOf(request),
-      // Story 503: a form's source is saved in Main alone.
-      inWorkspace: !action.endsWith('/source'),
-    }
-  }
+  /** A form's folder is code (story 527). */
+  const formsWrite = (request: Request) => ({
+    kind: 'types' as const,
+    key: null,
+    does: doingOf(request),
+    inWorkspace: true,
+  })
   const pluginApiRoutes = routeTable<PluginApiCall>([
     // classified inside seo
     any(
@@ -7884,12 +7487,6 @@ export async function createServer(
       kinded(() => ({ kind: 'types', does: 'make', inWorkspace: true }), apiSiteForms),
     ),
     read('forms/*rest', apiForms),
-    write('POST', 'forms/choices', 'allowed', apiForms),
-    write('POST', 'forms/:key/template/check', 'allowed', apiForms),
-    // 544
-    write('PUT', 'forms/:key/handlers/:handler/secrets/:header', 'allowed', apiForms),
-    // 544
-    write('DELETE', 'forms/:key/handlers/:handler/secrets/:header', 'allowed', apiForms),
     any('forms/*rest', 'content', kinded(formsWrite, apiForms)),
     any('audit/*rest', 'allowed', apiAudit),
     read('media-jobs/:key', apiMediaJob),
@@ -8421,120 +8018,6 @@ export async function createServer(
    * keeps the URL they asked for. Preview is exempt — only a signed-in editor
    * reaches it.
    */
-  /**
-   * A form submission from a visitor. Not the Management API: the caller is the
-   * public, and there is no operation in the vendored contract for it.
-   *
-   * Answers JSON to a `fetch` caller and a 303 to a browser, so a form works
-   * with no JavaScript — `form-submit.ts` says why the state goes in a cookie
-   * rather than a body.
-   */
-  async function submitFormRoute(request: Request, pathname: string): Promise<Response> {
-    const key = decodeURIComponent(pathname.slice(`${FORM_SUBMIT_PATH}/`.length))
-    // Story 751: a page drawn before its form was converted, or the form is gone.
-    if (!forms.byKey(key)) return pageHasChanged(request)
-    // Where to send a browser back to. The form was rendered on a page, and the
-    // referer is the only thing that names it without the view passing it down.
-    const back = (() => {
-      const referer = request.headers.get('referer')
-      if (!referer) return '/'
-      try {
-        const url = new URL(referer)
-        return `${url.pathname}${url.search}`
-      } catch {
-        return '/'
-      }
-    })()
-
-    // An app says which language it drew the form in; a page's address says it otherwise.
-    const culture = await (async () => {
-      const asked = requestedCulture(request.headers.get('accept-language'))
-      if (asked && (await cache.hasCulture(asked))) return asked
-      try {
-        const referer = request.headers.get('referer')
-        if (!referer) return null
-        const url = new URL(referer)
-        return await cache.cultureFor(url.host, url.pathname)
-      } catch {
-        return null
-      }
-    })()
-
-    const outcome = await submitForm(
-      {
-        db,
-        forms,
-        mediaFiles,
-        uploads: DEFAULT_UPLOAD_SETTINGS,
-        urlOf: async (contentKey) => (await cache.byKey(contentKey))?.url,
-        // A Library form's type is invariant, so any culture's view has its words.
-        libraryForm: (libraryKey) => cache.libraryForm(libraryKey),
-        // The page it was sent from names the culture; the keys a source offers
-        // are the same in every culture, so only the stored labels depend on it.
-        resolveForm: (form) => cache.resolveForm(form, culture),
-        culture,
-        handlersDir: join(config.siteDir, 'handlers'),
-      },
-      request,
-      key,
-      { ip: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() },
-    )
-
-    const json = wantsJson(request)
-    const flash = (state: Parameters<typeof writeFlash>[1]) =>
-      serializeCookie({
-        name: FORM_FLASH_COOKIE,
-        value: writeFlash(formSecret, state),
-        secure: config.secureCookies,
-        maxAgeSeconds: 60,
-      })
-    const plain = (body: string, status: number) =>
-      new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } })
-
-    switch (outcome.status) {
-      case 'notFound':
-        return json
-          ? Response.json({ ok: false, error: 'No such form.' }, { status: 404 })
-          : plain('Not Found', 404)
-      case 'badToken': {
-        // Stale or forged. Somebody who left the page open overnight lands here,
-        // so it says what to do rather than only refusing.
-        const message = 'This form has expired. Reload the page and try again.'
-        return json
-          ? Response.json({ ok: false, error: message }, { status: 400 })
-          : plain(message, 400)
-      }
-      case 'full': {
-        const message = 'This form is no longer accepting entries.'
-        return json
-          ? Response.json({ ok: false, error: message }, { status: 409 })
-          : plain(message, 409)
-      }
-      // Only the script checks a page, so this always answers in JSON.
-      case 'checked':
-        return outcome.errors.length > 0
-          ? Response.json({ ok: false, errors: outcome.errors }, { status: 422 })
-          : Response.json({ ok: true })
-      case 'invalid':
-        return json
-          ? Response.json({ ok: false, errors: outcome.state.errors }, { status: 422 })
-          : new Response(null, {
-              status: 303,
-              headers: { location: back, 'set-cookie': flash(outcome.state) },
-            })
-      case 'ok':
-        return json
-          ? Response.json({ ok: true, message: outcome.state.message, entryId: outcome.entryId })
-          : new Response(null, {
-              status: 303,
-              headers: {
-                location: outcome.redirectTo ?? back,
-                'set-cookie': flash(outcome.state),
-              },
-            })
-    }
-  }
-
   /**
    * A page, through the route and page stages of the chain when it has them:
    * the route stage once the page is found (a redirect the tables answer comes
@@ -9096,11 +8579,7 @@ export async function createServer(
       })
     const session = preview ? undefined : await members.session(request)
     const member = session?.member
-    // What a submission redirected back with, if anything. Read once and
-    // cleared, so a reload shows the page rather than the thank-you again.
-    const cookie = readCookie(request, FORM_FLASH_COOKIE)
-    const submission = cookie ? readFlash(formSecret, cookie) : undefined
-    // What a server action answered the visitor with (story 219), read once as well.
+    // What an action answered the visitor with (story 219), read once.
     const actionCookie = readCookie(request, ACTION_FLASH_COOKIE)
     const actionFlash = siteActions.readFlash(actionCookie)
     // A page that is not the same for everyone is never kept: a member's, a
@@ -9110,9 +8589,7 @@ export async function createServer(
     // says in its result (story 206).
     // Nor is one read in Main's preview beside its drafts: its forms say so (story 738).
     const previewing = !scratched && !preview && (await previewsMain(request))
-    let personal = Boolean(
-      scratched || preview || previewing || submission || cookie || actionCookie,
-    )
+    let personal = Boolean(scratched || preview || previewing || actionCookie)
     const rendering = performance.now()
     const requestSpan = activeSpan()
     const result =
@@ -9122,7 +8599,6 @@ export async function createServer(
         const rendered = await renderer.render(pathname, host, {
           member,
           antiforgery: session?.antiforgery,
-          submission,
           actions: { flash: actionFlash, place: actionPlaceField(previewing) },
           access: async (content) => {
             if ((await members.decide(content, undefined)).status !== 'allowed') personal = true
@@ -9149,13 +8625,10 @@ export async function createServer(
         }
         return rendered
       }))
-    const cleared: Record<string, string> = cookie
-      ? { 'set-cookie': expireCookie(FORM_FLASH_COOKIE, config.secureCookies) }
-      : {}
     switch (result.status) {
       case 'ok': {
         const response = new Response(result.html, {
-          headers: { 'content-type': 'text/html; charset=utf-8', ...cleared },
+          headers: { 'content-type': 'text/html; charset=utf-8' },
         })
         // Story 263: shared with every visitor unless a file it rendered shows the member.
         if (result.memberFiles) {
@@ -9210,7 +8683,7 @@ export async function createServer(
         // Umbraco's `umbracoRedirect` answers 302: the page may stop redirecting.
         return new Response(null, {
           status: 302,
-          headers: { location: withQuery(result.location, request.url), ...cleared },
+          headers: { location: withQuery(result.location, request.url) },
         })
       case 'noTemplate': {
         // A type with no template has no page of its own (story 498): not found, as any other.
@@ -9231,7 +8704,6 @@ export async function createServer(
         const { outcome } = result
         const shared = !(personal || result.personal || interceptedSoFar().length > 0)
         const headers: Record<string, string> = {
-          ...cleared,
           ...(shared ? {} : { 'cache-control': PRIVATE_NO_STORE }),
         }
         if (outcome.isRedirect) {
@@ -9260,7 +8732,7 @@ export async function createServer(
       case 'error': {
         // The visitor left and the render was stopped for it: nobody reads this
         // response, and it says nothing about the template.
-        if (request.signal.aborted) return new Response(null, { status: 499, headers: cleared })
+        if (request.signal.aborted) return new Response(null, { status: 499 })
         if (result.error instanceof PreviewsPausedError)
           return new Response(previewsPausedPage(), {
             status: 503,
@@ -9268,7 +8740,6 @@ export async function createServer(
               'content-type': 'text/html; charset=utf-8',
               'cache-control': PRIVATE_NO_STORE,
               'retry-after': '60',
-              ...cleared,
             },
           })
         // Through `inSource`, so the file named is the one somebody can open
@@ -9297,7 +8768,7 @@ export async function createServer(
             reference,
             ...(config.errors.showDetails ? { details: described } : {}),
           },
-          { ...cleared, 'cache-control': PRIVATE_NO_STORE },
+          { 'cache-control': PRIVATE_NO_STORE },
         )
       }
       default: {

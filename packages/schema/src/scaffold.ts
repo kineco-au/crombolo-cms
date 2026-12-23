@@ -8,8 +8,6 @@
  */
 import {
   type FormFieldSettings,
-  type SchemaForm,
-  type SchemaFormField,
   type SchemaWorkflow,
   WORKFLOW_KINDS,
   type WorkflowKind,
@@ -198,47 +196,6 @@ export function newFormType(
   }
 }
 
-const field = (
-  alias: string,
-  type: string,
-  caption: string,
-  autocomplete: string,
-): SchemaFormField => ({
-  alias,
-  type,
-  caption,
-  mandatory: true,
-  sensitive: false,
-  autocomplete,
-  values: [],
-  accept: [],
-})
-
-/** A form to start from (story 161): one page asking for a name and an email address, kept as entries. */
-export function newForm(alias: string, name?: string): SchemaForm {
-  return {
-    alias,
-    name: name ?? nameFor(alias),
-    storeEntries: true,
-    requiresApproval: false,
-    honeypot: true,
-    pages: [
-      {
-        groups: [
-          {
-            columns: 1,
-            fields: [
-              field('name', 'shortAnswer', 'Name', 'name'),
-              field('email', 'email', 'Email', 'email'),
-            ],
-          },
-        ],
-      },
-    ],
-    handlers: [],
-  }
-}
-
 export interface NewWorkflowOptions {
   alias: string
   name?: string
@@ -333,37 +290,6 @@ export default function ${nameFor(type.alias).replace(/\s+/g, '')}({ model, cult
 ${body || `        <h1>{model.name}</h1>`}
       </body>
     </html>
-  )
-}
-`
-}
-
-/**
- * A form's component (story 096): draws the form as `<Form>` does by itself, every page,
- * group and field placed, ready to lay out. Typed from the form's file where `from`, its
- * import path from the component, is given; `default.tsx`, for any form, where it is not.
- */
-export function formComponentScaffold(alias: string | undefined, from?: string): string {
-  const typed = alias && from
-  const name = alias ? `${alias.charAt(0).toUpperCase()}${alias.slice(1)}` : 'AnyForm'
-  return `import { FormGroup, type FormLayoutProps, FormPage } from '@crombolo/crombolo'
-${typed ? `import type { ${alias} } from '${from}'\n` : ''}
-export default function ${name}({ pages, submit, library }: ${typed ? `FormLayoutProps<typeof ${alias}>` : 'FormLayoutProps'}) {
-  return (
-    <>
-      {library?.heading ? <h2 class="crombolo-form__heading">{library.heading}</h2> : null}
-      {library?.introduction ? (
-        <div class="crombolo-form__introduction">{library.introduction}</div>
-      ) : null}
-      {pages.map((page) => (
-        <FormPage page={page}>
-          {page.groups.map((group) => (
-            <FormGroup group={group}>{group.fields}</FormGroup>
-          ))}
-        </FormPage>
-      ))}
-      {submit}
-    </>
   )
 }
 `

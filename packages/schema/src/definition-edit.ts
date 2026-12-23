@@ -76,10 +76,6 @@ export function definitionPlaces(
       const file = moved.get(key) ?? loaded.files.get(key)
       return isDefinitionFile(file) ? file : undefined
     },
-    formFileOf(alias) {
-      const file = loaded.files.get(`form:${alias}`)
-      return file?.endsWith('.ts') ? file : undefined
-    },
   }
 }
 

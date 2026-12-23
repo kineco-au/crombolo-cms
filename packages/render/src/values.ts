@@ -28,7 +28,6 @@ import {
   readProductReferences,
   resolveDictionaryWords,
   resolveDictionaryWordsInMarkup,
-  type SchemaForm,
   SINGLE_BLOCK_EDITOR_ALIAS,
   SINGLE_MEDIA_PICKER_EDITOR_ALIAS,
 } from '@crombolo/core'
@@ -49,7 +48,7 @@ export interface ValueContext<Content = unknown, Media = unknown> {
    * The form a `formPicker` holds the key or alias of. Absent until the renderer is
    * given one, which is what makes one resolve.
    */
-  form?(key: string): SchemaForm | PickedForm | undefined
+  form?(key: string): PickedForm | undefined
   /**
    * A media item by key, looked up in the media cache (story 197); absent where
    * nothing resolves media. Lookups made together go to the database as one.

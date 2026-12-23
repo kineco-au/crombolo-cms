@@ -31,7 +31,6 @@ import {
   type ContentTypeRepositoryOptions,
   DataTypeRepository,
   type Db,
-  FORM_LIBRARY_FOLDER,
   FolderRepository,
   holdingItems,
   Locks,
@@ -294,7 +293,10 @@ function keepingFormSettings(
   }
 }
 
-/** Whether a tree item is the folder holding the types made from forms, and nothing else. */
+/** Where the types made from forms were kept, until 0.109.0. */
+const FORM_LIBRARY_FOLDER = 'Forms'
+
+/** Whether a tree item is the folder that held those types, and nothing else. */
 async function madeFromForms(db: Db, item: TreeItem): Promise<boolean> {
   if (!item.isFolder || item.name !== FORM_LIBRARY_FOLDER) return false
   const rows = await db.q

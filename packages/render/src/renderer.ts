@@ -10,7 +10,6 @@ import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
-  type FormSubmissionState,
   isOutcome,
   type Outcome,
   PRODUCT_CATALOGUE_TYPE_ALIAS,
@@ -25,10 +24,10 @@ import { componentStackOf, trackComponent } from './component-stack.ts'
 import {
   type CommerceReads,
   emailScope,
-  type FormComponentLoader,
   markPersonal,
   type PageActions,
   renderScope,
+  type SharedFormMarkup,
   siteInScope,
 } from './context.ts'
 import {
@@ -182,14 +181,6 @@ export interface RenderRequest {
   /** Story 738: the temporary order its template draws, on the Cart page or the home page. */
   order?: TemporaryOrder
   access?: (content: PublishedContent) => Promise<AccessDecision>
-  /**
-   * A form submission the server has just handled, for this request's page.
-   *
-   * The endpoint redirects back here rather than answering with markup of its
-   * own, so the form reappears with its errors — or its thank-you — inside the
-   * layout it was rendered in.
-   */
-  submission?: FormSubmissionState
   /** Scheme and host the visitor used, for absolute addresses; `http://localhost` when absent. */
   origin?: string
   /** The address requested, as the visitor sent it. */
@@ -638,7 +629,7 @@ export class Renderer {
     if (!page) return undefined
     const said = this.#siteForms?.(this.#importDir())
     const drawnBy = new Map<string, { path: string; component: unknown }>()
-    const formComponent = await this.formComponents(used, said, drawnBy)
+    const formMarkup = await this.formComponents(used, said, drawnBy)
     const dynamic = page.dynamic ?? 'auto'
     const shared = dynamic === 'force-static'
     if (typeof page.revalidate === 'number' || page.revalidate === false)
@@ -664,7 +655,6 @@ export class Renderer {
       menu,
       settings,
       member,
-      submission: request.submission,
       request: { origin, url: request.url ?? `${origin}/` },
       searchParams: shared
         ? Promise.resolve({})
@@ -731,7 +721,7 @@ export class Renderer {
           preview: request.preview,
           antiforgery: request.antiforgery,
           blockComponent: (blockAlias) => this.blockComponent(blockAlias, used),
-          formComponent,
+          formMarkup,
           ...(forms ? { forms } : {}),
           extensionComponent: (use) =>
             this.#extensionComponents?.module(use)?.default as
@@ -860,21 +850,16 @@ export class Renderer {
   }
 
   /**
-   * Every form's component under `components/forms/` (story 096), loaded before a page
-   * renders so `<Form>` draws at once: a form's by its alias, else `default.tsx`. One
-   * that fails to load is left out, so the page still draws the form as `<Form>` does.
-   *
-   * A form made by `defineForm` (story 741) is one of `said`: it is told its file, by which
-   * what it says is found, and a page is counted as using it only where it imports it, or
-   * draws the one an editor picked.
+   * Loads the forms a page may draw (story 741) before it renders: each is told its file, by
+   * which what it says is found, and a page is counted as using one only where it imports it, or
+   * draws the one an editor picked. Answers the markup of `components/forms/default.tsx`.
    */
   async formComponents(
     used?: Set<string>,
     said?: SiteForms,
     /** Filled with each of `said`, by its file. */
     drawnBy?: Map<string, { path: string; component: unknown }>,
-  ): Promise<FormComponentLoader> {
-    const loaded = new Map<string, (props: never) => Child>()
+  ): Promise<SharedFormMarkup | undefined> {
     // One that cannot be read says so where it is drawn, whatever its file exports it as.
     const defined = new Map<string, string | undefined>([
       ...(said?.problems ?? []).map((one) => [one.file, undefined] as const),
@@ -892,16 +877,14 @@ export class Renderer {
         console.warn(`The form '${file}' did not load: ${(error as Error).message}`)
       }
     }
-    for (const [name, alias] of this.#templates('form')) {
-      if (defined.has(`${alias}.tsx`)) continue
-      try {
-        const module = await this.#load(alias, used)
-        if (module) loaded.set(name, module.default as (props: never) => Child)
-      } catch (error) {
-        console.warn(`The form component '${alias}' did not load: ${(error as Error).message}`)
-      }
+    const shared = this.#templates('form').get('default')
+    if (!shared || defined.has(`${shared}.tsx`)) return undefined
+    try {
+      return (await this.#load(shared, used))?.default as SharedFormMarkup | undefined
+    } catch (error) {
+      console.warn(`The form component '${shared}' did not load: ${(error as Error).message}`)
+      return undefined
     }
-    return (alias) => loaded.get(alias) ?? loaded.get('default')
   }
 
   async #load(alias: string, used?: Set<string>): Promise<ComponentModule | undefined> {

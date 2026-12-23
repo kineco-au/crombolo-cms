@@ -28,7 +28,7 @@ import {
   type NodeRow,
   resolveNodeRef,
 } from '@crombolo/data'
-import { loadSchemaDirectory, type SchemaSet } from '@crombolo/schema'
+import { loadSchemaDirectory, siteFormsIn } from '@crombolo/schema'
 import {
   type BundleBlob,
   type BundleDependency,
@@ -295,7 +295,13 @@ export function createPackagePort(db: Db, options: PackagePortOptions): PackageP
       const declared = options.schemaDir
         ? loadSchemaDirectory(options.schemaDir, { componentsDir: options.componentsDir })
         : { set: undefined, files: new Map<string, string>() }
-      const carried = declared.set ? carriedPicks(declared.set, await bundles.schemaPicks(id)) : []
+      const forms =
+        declared.set && options.componentsDir
+          ? siteFormsIn(options.componentsDir, declared.set).forms
+          : []
+      const carried = declared.set
+        ? carriedPicks(declared.set, forms, await bundles.schemaPicks(id))
+        : []
       const broughtTypes = carried
         .filter((pick) => pick.kind === 'documentType' && !pick.excluded)
         .map((pick) => pick.alias)
@@ -328,6 +334,7 @@ export function createPackagePort(db: Db, options: PackagePortOptions): PackageP
         sections.push(
           ...schemaPickFiles(
             declared,
+            forms,
             { schemaDir: options.schemaDir, componentsDir: options.componentsDir },
             carried.filter((pick) => pick.kind !== 'documentType'),
           ),
@@ -456,15 +463,17 @@ export interface SchemaPickChoices {
   userGroups: { alias: string; name: string }[]
 }
 
-const declaredSet = (schemaDir: string, componentsDir?: string): SchemaSet =>
-  loadSchemaDirectory(schemaDir, { componentsDir }).set
+function declaredBy(schemaDir: string, componentsDir?: string) {
+  const { set, dirs } = loadSchemaDirectory(schemaDir, { componentsDir })
+  return { set, forms: siteFormsIn(dirs.componentsDir, set).forms }
+}
 
 export function schemaPickChoices(schemaDir: string, componentsDir?: string): SchemaPickChoices {
-  const set = declaredSet(schemaDir, componentsDir)
+  const { set, forms } = declaredBy(schemaDir, componentsDir)
   const named = (list: readonly { alias: string; name: string }[] | undefined) =>
     (list ?? []).map(({ alias, name }) => ({ alias, name }))
   return {
-    forms: named(set.forms),
+    forms: named(forms),
     workflows: named(set.workflows),
     userGroups: named(set.userGroups),
   }
@@ -491,7 +500,8 @@ export function carriedSchemaPicks(
   picks: BundleSchemaPicks,
   componentsDir?: string,
 ) {
-  return carriedPicks(declaredSet(schemaDir, componentsDir), picks)
+  const { set, forms } = declaredBy(schemaDir, componentsDir)
+  return carriedPicks(set, forms, picks)
 }
 
 /** A created bundle's forms, workflows and user groups, or undefined when it is gone. */

@@ -13,27 +13,18 @@
  */
 
 import {
-  applyLibraryForm,
-  bareDictionaryWord,
   type ChoiceOption,
   type ChoiceSource,
   COMMERCE_PRODUCTS_EDITOR,
   FILE_CONTENT_TYPE_ALIAS,
   fileSegment,
   isFileTreeAlias,
-  keyFromReference,
-  LIBRARY_FORM_PROPERTY,
-  libraryFormId,
-  libraryFormTypeKey,
   MENU_ALIAS_PROPERTY,
   type PickedForm,
   PRODUCT_CATALOGUE_TYPE_ALIAS,
   readProductReferences,
   resolveDictionaryWords,
-  type SchemaForm,
   type SiteForms,
-  withFormWords,
-  withResolvedChoices,
 } from '@crombolo/core'
 import { currentPagePath, formsInScope, warnOnce } from './context.ts'
 import { shownBy } from './form-component.ts'
@@ -390,16 +381,6 @@ export function fallbackChain(
 export interface PublishedCacheOptions {
   /** Each read of the snapshot: answered from the one built, or after building one (story 262). */
   onRead?: (hit: boolean) => void
-  /**
-   * A form definition by key, for a `formPicker` property.
-   *
-   * A function rather than a map: form definitions are files, so they can change
-   * without a publish invalidating this cache, and the lookup has to be able to
-   * see that.
-   */
-  form?: (key: string) => SchemaForm | undefined
-  /** Every form, for finding the one a Library form is made from (story 239). */
-  forms?: () => readonly SchemaForm[]
   /** The forms made by `defineForm` (story 749), for a picker read by no page: a page's are its views'. */
   siteForms?: () => SiteForms
   /** Told on every invalidation, for whatever else is built from the same content. */
@@ -856,7 +837,7 @@ export class PublishedCache {
       content: (key) => view?.byKey.get(key.toLowerCase()),
       media: this.#mediaLookup(),
       commerce: SCOPE_COMMERCE,
-      form: this.#formsIn(snapshot, view, culture ?? null),
+      form: this.#formsIn(view),
       word: dictionaryWordIn(snapshot, culture ?? null),
       contentTypeAlias: (key) => snapshot.contentTypeAliases.get(key.toLowerCase()),
       urlOf: (content) => content.url,
@@ -1295,11 +1276,7 @@ export class PublishedCache {
         // Read lazily: the map is filled just below, with this very context, so an
         // element picking another element resolves too.
         element: (key) => view.elements.get(key.toLowerCase()),
-        form: this.#formsIn(
-          { dictionary, dictionaryOutline, languages, defaultCulture },
-          view,
-          culture,
-        ),
+        form: this.#formsIn(view),
         word: dictionaryWordIn(
           { dictionary, dictionaryOutline, languages, defaultCulture },
           culture,
@@ -1384,20 +1361,13 @@ export class PublishedCache {
     return media ? (key) => media.byKey(key) : NO_MEDIA
   }
 
-  /** What a form picker holds, a form's file's choices resolved against this view and culture. */
-  #formsIn(
-    snapshot: ChoiceSnapshot,
-    view: CultureView | undefined,
-    culture: string | null,
-  ): (key: string) => SchemaForm | PickedForm | undefined {
-    const { form: lookup, forms, siteForms } = this.#options
+  /** What a form picker holds: one of the site's forms, or a Library element that shows one. */
+  #formsIn(view: CultureView | undefined): (key: string) => PickedForm | undefined {
+    const { siteForms } = this.#options
     return (key) => {
-      // A published Library form (story 239), else a form file picked directly.
-      const element = view?.elements.get(key.toLowerCase())
-      const form = element ? libraryForm(element, forms?.() ?? []) : lookup?.(key)
-      if (form) return localisedForm(form, snapshot, view, culture)
       const said = formsInScope()?.said ?? siteForms?.() ?? NO_SITE_FORMS
-      // A Library element that shows a form (story 751) is drawn whole, its words around the form.
+      // An element (story 751) is drawn whole, its words around the form.
+      const element = view?.elements.get(key.toLowerCase())
       const held = element && formHeldBy(element)
       const found = element ? (held ? pickedForm(said, held) : undefined) : pickedForm(said, key)
       const picked = found && element ? shownBy(element, found) : found
@@ -1413,39 +1383,10 @@ export class PublishedCache {
     }
   }
 
-  /**
-   * A published Library form's form, with its words laid over (story 239), as
-   * a page in `culture` shows it; undefined when it is unpublished or its form is gone.
-   */
-  async libraryForm(key: string, culture?: string | null): Promise<SchemaForm | undefined> {
-    const element = this.#view(await this.snapshot(), culture)?.elements.get(key.toLowerCase())
-    return element ? libraryForm(element, this.#options.forms?.() ?? []) : undefined
-  }
-
-  /** What a choice source offers now, in `culture`: for the designer, and for a submission. */
+  /** What a choice source offers now, in `culture`, for a submission. */
   async choiceOptions(source: ChoiceSource, culture?: string | null): Promise<ChoiceOption[]> {
     const snapshot = await this.snapshot()
     return resolveChoices(snapshot, this.#view(snapshot, culture), culture ?? null, source)
-  }
-
-  /** The form with its source-backed choices resolved, as a page in `culture` would render it. */
-  /**
-   * What drawing forms from data needs, synchronously once the snapshot is in
-   * hand: a form with its choice sources filled in, and a page's address.
-   */
-  async formTools(culture?: string | null): Promise<{
-    resolve(form: SchemaForm): SchemaForm
-    urlOf(key: string): string | undefined
-  }> {
-    const snapshot = await this.snapshot()
-    const view = this.#view(snapshot, culture)
-    return {
-      resolve: (form) => localisedForm(form, snapshot, view, culture ?? null),
-      urlOf: (key) => {
-        const url = view?.byKey.get(key.toLowerCase())?.url
-        return url && url !== '#' ? url : undefined
-      },
-    }
   }
 
   /** What the fields of a form's type need in `culture`: their words, and what a source offers. */
@@ -1460,12 +1401,6 @@ export class PublishedCache {
       word: (text) => resolveDictionaryWords(text, word),
       choices: (source) => resolveChoices(snapshot, view, culture ?? null, source),
     }
-  }
-
-  async resolveForm(form: SchemaForm, culture?: string | null): Promise<SchemaForm> {
-    const snapshot = await this.snapshot()
-    const view = this.#view(snapshot, culture)
-    return localisedForm(form, snapshot, view, culture ?? null)
   }
 }
 
@@ -1586,32 +1521,6 @@ export function dictionaryWordIn(
   }
 }
 
-/**
- * A form's text in `culture`: each `{#name}` in it as `dictionaryWordIn` reads
- * it, and a whole text of `#name`, as forms wrote it before, the same way.
- */
-function formWord(snapshot: WordSnapshot, culture: string | null): (text: string) => string {
-  const word = dictionaryWordIn(snapshot, culture)
-  return (text) => {
-    const bare = bareDictionaryWord(text)
-    const old = bare === undefined ? undefined : word(bare)
-    return old ?? resolveDictionaryWords(text, word)
-  }
-}
-
-/** A form as a page in `culture` shows it: its choices filled in, and its words. */
-function localisedForm(
-  form: SchemaForm,
-  snapshot: ChoiceSnapshot,
-  view: CultureView | undefined,
-  culture: string | null,
-): SchemaForm {
-  const resolved = withResolvedChoices(form, (source) =>
-    resolveChoices(snapshot, view, culture, source),
-  )
-  return withFormWords(resolved, formWord(snapshot, culture))
-}
-
 export function translate(
   snapshot: Pick<CacheSnapshot, 'dictionary' | 'languages' | 'defaultCulture'>,
   key: string,
@@ -1684,27 +1593,4 @@ function formHeldBy(element: PublishedElement): string | undefined {
       editorAlias === 'Crombolo.FormPicker' && typeof value === 'string' && value.trim(),
   )
   return picker && String(picker.value).trim()
-}
-
-/** A Library form's form with its words laid over, or undefined when its form is gone. */
-function libraryForm(
-  element: PublishedElement,
-  forms: readonly SchemaForm[],
-): SchemaForm | undefined {
-  const typeKey = element.contentType.key.toLowerCase()
-  const form = forms.find((f) => libraryFormTypeKey(libraryFormId(f)) === typeKey)
-  if (!form) return undefined
-  const raw = (alias: string) => element.properties.find((p) => p.alias === alias)?.value
-  const text = (alias: string) => {
-    const value = element.text(alias)
-    return value === '' ? undefined : value
-  }
-  return applyLibraryForm(form, element.key, {
-    heading: text(LIBRARY_FORM_PROPERTY.heading),
-    introduction: text(LIBRARY_FORM_PROPERTY.introduction),
-    submitLabel: text(LIBRARY_FORM_PROPERTY.submitLabel),
-    messageOnSubmit: text(LIBRARY_FORM_PROPERTY.messageOnSubmit),
-    redirectTo: keyFromReference(raw(LIBRARY_FORM_PROPERTY.redirectTo)),
-    recipients: text(LIBRARY_FORM_PROPERTY.recipients),
-  })
 }

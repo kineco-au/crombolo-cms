@@ -10,7 +10,6 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import {
   currentDataType,
-  type FormTypes,
   MEMBER_TYPES_BEFORE,
   MEMBER_TYPES_MESSAGE,
   OLD_LAYOUT_FOLDERS,
@@ -27,7 +26,6 @@ import {
   canonicalMemberType,
   type Templates092,
 } from './canonical.ts'
-import { canonicalForm } from './canonical-form.ts'
 import {
   CONTENT_KINDS,
   type DefinedKind,
@@ -36,7 +34,6 @@ import {
   readDefinition,
 } from './definition.ts'
 import { DEFINITION_EXTENSION } from './definition-parse.ts'
-import type { SchemaForm } from './forms.ts'
 import type {
   SchemaContentType,
   SchemaDataType,
@@ -48,7 +45,6 @@ import type {
 } from './model.ts'
 import { typeFileKey } from './model.ts'
 import { languagesFromTable, schemaSettingsFromTable } from './parse.ts'
-import { formFromTable } from './parse-forms.ts'
 import {
   isSetupFile,
   type ModuleCache,
@@ -59,8 +55,6 @@ import {
 import {
   CONTENT_TYPES_DIR,
   DATA_TYPES_DIR,
-  FORM_EXTENSION,
-  FORMS_DIR,
   MEDIA_TYPES_DIR,
   MEMBER_TYPES_DIR,
   WORKFLOWS_DIR,
@@ -97,6 +91,8 @@ export interface LoadedSchema {
    * does not say `publishersMaySkip`, which was `true` then.
    */
   hashBySkipBefore?: string
+  /** The hash 0.108 and earlier took of these definitions, their forms' files among them (story 752). */
+  hashWithForms?: string
 }
 
 /** A set-up folder's TypeScript files (story 502). */
@@ -147,8 +143,6 @@ export const OLD_FORMAT_MESSAGE =
   'is in the format earlier releases read, which is no longer read: run `crombolo upgrade definitions` to convert the site'
 
 export interface LoadSchemaOptions {
-  /** The field and workflow types forms may use: the built-ins, and the wired bundles'. */
-  formTypes?: FormTypes
   /** Where the site's components are; `components` beside the schema folder when not said. */
   componentsDir?: string
 }
@@ -159,9 +153,6 @@ export const COMPONENT_DEFINITION_DIRS: Record<string, readonly DefinedKind[]> =
   [DATA_TYPES_DIR]: ['data'],
   [MEDIA_TYPES_DIR]: ['media'],
 }
-
-/** A form's file: `<alias>.form.ts`. */
-const isFormFile = (name: string): boolean => name.endsWith(FORM_EXTENSION)
 
 /** True for a type's file written in TypeScript, which nothing writes yet (story 497). */
 export const isDefinitionFile = (file: string | undefined): boolean =>
@@ -264,7 +255,6 @@ export function loadSchemaDirectory(
       readSetupDefinition(file, shown, readFileSync(file, 'utf8'), kind, {
         cache,
         builtInTypes,
-        handlersDir: join(schemaDir, '..', 'handlers'),
       }),
       shown,
       build,
@@ -344,7 +334,6 @@ export function loadSchemaDirectory(
     else if (def.kind === 'member') memberTypes.push(built.value as SchemaContentType)
     else contentTypes.push(built.value as SchemaContentType)
   }
-  const forms: SchemaForm[] = []
   /** Two files in different folders can claim one alias, which only their paths can show. */
   const claim = (key: string, alias: string, file: string) => {
     const other = files.get(key)
@@ -355,14 +344,6 @@ export function loadSchemaDirectory(
         message: `"${alias}" is also the alias in ${rel(other)}`,
       })
     else files.set(key, file)
-  }
-  for (const file of filesDeep(join(componentsDir, FORMS_DIR), isFormFile)) {
-    const parsed = setup(file, 'form', (r, root) => formFromTable(r, root, options.formTypes))
-    problems.push(...parsed.problems)
-    if (parsed.value) {
-      forms.push(parsed.value)
-      claim(`form:${parsed.value.alias}`, parsed.value.alias, file)
-    }
   }
   const workflows: SchemaWorkflow[] = []
   /** Story 671: each workflow as an earlier release read it, `publishersMaySkip` true unless said. */
@@ -403,7 +384,6 @@ export function loadSchemaDirectory(
     memberTypes,
     dataTypes,
     languages,
-    forms,
     ...(workflows.length > 0 ? { workflows } : {}),
     ...(userGroups.length > 0 ? { userGroups } : {}),
     ...(urls ? { urls } : {}),
@@ -441,29 +421,25 @@ export function loadSchemaDirectory(
   }
 }
 
-/** Order-independent content hash of a schema set. */
-export function hashSchemaSet(set: SchemaSet): string {
-  return hashOf(
-    set,
-    (t) => canonicalContentType(t),
-    (f) => canonicalForm(f),
-  )
+/**
+ * Order-independent content hash of a schema set, with its forms' files as 0.108 and earlier
+ * hashed them where they are given.
+ */
+export function hashSchemaSet(set: SchemaSet, forms: readonly string[] = []): string {
+  return hashOf(set, (t) => canonicalContentType(t), forms)
 }
 
 /**
- * The hash 0.92 took of the same set: each type's template lines, by alias, and a
- * form's handlers as `[[workflow]]`. Only `upgrade definitions` takes it, from the
+ * The hash 0.92 took of the same set: each type's template lines, by alias, and its
+ * forms, with their handlers as `[[workflow]]`. Only `upgrade definitions` takes it, from the
  * old files it converts (story 539).
  */
 export function hashSchemaSet092(
   set: SchemaSet,
   templates: ReadonlyMap<string, Templates092>,
+  forms: readonly string[],
 ): string {
-  return hashOf(
-    set,
-    (t) => canonicalContentType(t, 'document', templates.get(t.alias)),
-    (f) => canonicalForm(f, 'workflow'),
-  )
+  return hashOf(set, (t) => canonicalContentType(t, 'document', templates.get(t.alias)), forms)
 }
 
 /**
@@ -477,8 +453,8 @@ export function storedByEarlier(
   hash = hashSchemaSet(loaded.set),
 ): boolean {
   if (!stored) return false
-  const { hashAsWritten, hashByNamesBefore, hashBySkipBefore } = loaded
-  if (stored === hashAsWritten || stored === hashByNamesBefore || stored === hashBySkipBefore)
+  const { hashAsWritten, hashByNamesBefore, hashBySkipBefore, hashWithForms } = loaded
+  if ([hashAsWritten, hashByNamesBefore, hashBySkipBefore, hashWithForms].includes(stored))
     return true
   const from = loaded.set.upgradedFrom
   return (
@@ -491,7 +467,7 @@ export function storedByEarlier(
 function hashOf(
   set: SchemaSet,
   contentType: (t: SchemaContentType) => string,
-  form: (f: SchemaForm) => string,
+  forms: readonly string[],
 ): string {
   const parts = [
     `version:${set.version}`,
@@ -502,7 +478,7 @@ function hashOf(
     ...(set.memberTypes ?? []).map((t) => canonicalMemberType(t)).sort(),
     ...set.dataTypes.map((d) => canonicalDataType(d)).sort(),
     canonicalLanguages([...set.languages].sort((a, b) => a.iso.localeCompare(b.iso))),
-    ...(set.forms ?? []).map(form).sort(),
+    ...[...forms].sort(),
     // Absent from a set with none, so every hash taken before workflows stands.
     ...(set.workflows ?? []).map((w) => canonicalWorkflow(w)).sort(),
     // Likewise for user groups (story 228).

@@ -54,7 +54,6 @@ import {
   Renderer,
   recordIntercepted,
   setActionFormSigner,
-  setFormTokenSigner,
   ViewSnapshots,
 } from '@crombolo/render'
 import type { SyncReport } from '@crombolo/schema'
@@ -110,6 +109,7 @@ import {
 } from './custom-tables.ts'
 import { attachDatabase, bootstrapDatabase, UpgradePendingError } from './database.ts'
 import { workspaceDefinitions } from './definition-tree.ts'
+import { createDefinitionsNow } from './definitions-now.ts'
 import { createDiagnostics } from './diagnostics.ts'
 import { emailReady } from './email.ts'
 import { siteEmail } from './email-settings.ts'
@@ -130,9 +130,6 @@ import {
   rememberStores,
 } from './extension-fields.ts'
 import type { ExtensionProcess } from './extension-process.ts'
-import { createHandlerRunner } from './form-handlers.ts'
-import { createFormRegistry, formSigningSecret, signFormToken } from './form-submit.ts'
-import { formTypesFor } from './form-types.ts'
 import { switchOffUntrusted } from './grant-trust.ts'
 import { type LetGo, queueSends } from './held-sends.ts'
 import {
@@ -176,6 +173,7 @@ import { scratchPorts } from './scratch-own.ts'
 import { temporaryIn, temporaryRefusal } from './scratch-refusals.ts'
 import { usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
+import { formSigningSecret } from './signing.ts'
 import { siteBackOfficeProblems } from './site-backoffice.ts'
 import {
   apiUserPrincipal,
@@ -348,7 +346,6 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   const failedExtensions = extensionsStarted.failed
   // In place: the caller's config is the server's, and later steps set it too.
   config.bundles = [...config.bundles, ...extensionsStarted.bundles]
-  const formTypes = formTypesFor(config)
   {
     const problems = [
       ...validateServerBundles(config.bundles, bundlePackages, VERSION),
@@ -562,16 +559,12 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // property definitions — but writes none of it.
   const schema = await bootSchema(db, owns ? config : { ...config, syncSchemaAtBoot: false })
 
-  // Form definitions are files, so they are re-read rather than cached with the
-  // content: nothing about a publish tells this node that a form changed.
-  const forms = createFormRegistry(config.schemaDir, {
+  // Definitions are files, so they are re-read rather than cached with the content:
+  // nothing about a publish tells this node that one changed.
+  const definitions = createDefinitionsNow(config.schemaDir, {
     componentsDir: config.componentsDir,
-    formTypes,
   })
-  // Every form this node renders carries a token signed with the site's key, so
-  // the timing guard cannot be bypassed by posting a made-up render time.
   const formSecret = await formSigningSecret(db)
-  setFormTokenSigner((formKey, renderedAt) => signFormToken(formSecret, formKey, renderedAt))
   setActionFormSigner((form, place) => signActionForm(formSecret, form, place))
   const publishedSource = createPublishedContentSource(db, {
     nodeState: schema.nodeState,
@@ -585,8 +578,6 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     { budgetBytes: (config.mediaCacheMegabytes ?? DEFAULT_MEDIA_CACHE_MEGABYTES) * 1024 * 1024 },
   )
   const cacheOptions = {
-    form: (key: string) => forms.byKey(key),
-    forms: () => forms.all(),
     siteForms: () => currentForms(),
     media: mediaCache,
   }
@@ -1431,13 +1422,13 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   let cacheHere = (): PublishedCache => cache
   const definitionsHere = async () => {
     const workspace = workspaceInScope()
-    return workspace ? workspaceDefinitions(db, workspace, config, formTypes) : forms.definitions()
+    return workspace ? workspaceDefinitions(db, workspace, config) : definitions.current()
   }
   const storeEntry = createSiteEntries({
     db,
     definitions: definitionsHere,
     refreshed: async () => {
-      forms.invalidate()
+      definitions.invalidate()
       return definitionsHere()
     },
     cache: () => cacheHere(),
@@ -1534,7 +1525,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   const entryDecisions = createEntryDecisions({
     db,
     forms: currentForms,
-    definitions: () => forms.definitions(),
+    definitions: () => definitions.current(),
     functions: () => currentActions()?.decisions ?? [],
     cache,
     storesOf: extensionFields.storesOf,
@@ -1597,22 +1588,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     removeOldSearches: (now) => removeOldSearches(db, config, now),
     extensionActivityDays: config.extensionActivityDays,
     mediaFiles,
-    // The workflow queue drains here rather than in the request: a submission is
-    // stored first, and an e-mail that cannot be sent yet must not cost it.
     webhooks,
-    formHandlers: createHandlerRunner({
-      db,
-      forms,
-      email,
-      mediaFiles,
-      resolveForm: (form) => cache.resolveForm(form),
-      operations: operations.documents,
-      handlersDir: join(config.siteDir, 'handlers'),
-      outbound: { allowPrivateAddresses: config.allowPrivateAddresses },
-      secretKey: config.secretKey,
-      renderEmail: (alias, props) => renderer.renderEmail(alias, props),
-      site: sendsDeps.site,
-    }),
     contentNotifications: email
       ? createContentNotificationRunner({
           db,
@@ -1715,7 +1691,6 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     paths,
     owns,
     bundlePackages,
-    formTypes,
     chains,
     siteChains,
     db,
@@ -1728,7 +1703,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     /** Story 727: the site's rule for where to intercept, and its workspaces' facts. */
     interception,
     schema,
-    forms,
+    definitions,
     formSecret,
     scratch,
     publishedSource,

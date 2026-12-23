@@ -9,7 +9,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { fileURLToPath } from 'node:url'
-import { Outcome, type OutcomeStatus, type SchemaForm, type SiteForms } from '@crombolo/core'
+import { Outcome, type OutcomeStatus, type SiteForms } from '@crombolo/core'
 import {
   type Db,
   type DialectName,
@@ -87,8 +87,6 @@ interface Running {
   serving: Map<number, Serve>
   usedAt: number
   rss: number
-  /** The forms it was last sent, so they cross only when they change. */
-  forms?: string
   /** Whether it said it was ready. */
   started: boolean
   /** Aborted as it stops, and any build of its islands with it (story 755). */
@@ -117,8 +115,6 @@ export interface WorkspaceProcessOptions {
   /** What its pages may ask of the site (story 717), and the shop's reads. */
   services?: ServicesInit
   shop?: CommerceCache | null
-  /** The site's forms as they are now. */
-  forms?: () => readonly SchemaForm[]
   /** What draws and checks the fields its forms have from extensions (story 750). */
   extensionFields?: ExtensionFieldsPort
   /** Story 396: told of each process started and stopped, and of each that failed. */
@@ -302,7 +298,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
    */
   async function render(
     workspace: WorkspaceScope & { name: string },
-    page: Omit<ChildRender, 'type' | 'id' | 'forms'> | undefined,
+    page: Omit<ChildRender, 'type' | 'id'> | undefined,
     serving: Serve,
   ): Promise<ProcessRender> {
     if (paused) return pausedAnswer()
@@ -337,14 +333,11 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
         one.proc.send({ type: 'views', id } satisfies ChildViews)
       return Promise.race([answered, limit])
     }
-    const forms = JSON.stringify(options.forms?.() ?? [])
     const message: ChildRender = {
       type: 'render',
       id,
-      ...(forms === one.forms ? {} : { forms }),
       ...page,
     }
-    one.forms = forms
     if (running.get(workspace.key) === one) one.proc.send(message)
     return Promise.race([answered, limit])
   }
@@ -576,7 +569,6 @@ function plainOf(request: RenderRequest): PlainRequest {
     'seo',
     'preview',
     'antiforgery',
-    'submission',
     'part',
     'product',
     'order',

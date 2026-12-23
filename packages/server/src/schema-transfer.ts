@@ -46,7 +46,6 @@ import {
   shownProblems,
   withDefinitionTree,
 } from './definition-tree.ts'
-import { formTypesFor } from './form-types.ts'
 import { checkSchemaDirectory, importSchema } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { readZip, writeZip, ZipError } from './zip.ts'
@@ -237,7 +236,6 @@ export function createSchemaTransfer(
         upgradedFrom: undefined as SchemaUpgradedFrom | undefined,
       }
     const { set } = loadSchemaDirectory(config.schemaDir, {
-      formTypes: formTypesFor(config),
       componentsDir: config.componentsDir,
     })
     return {
@@ -336,19 +334,18 @@ export function createSchemaTransfer(
     findings: Finding[]
     settings?: { path: string; text: string }
   }> {
-    const formTypes = formTypesFor(config)
     const definitions = definitionsWith(files)
     const current = currentSettings()
-    const problems = withDefinitionTree(definitions, layout, { formTypes }, (tree) =>
+    const problems = withDefinitionTree(definitions, layout, (tree) =>
       shownProblems(
         tree,
-        [...tree.loaded.problems, ...validateSchemaSet(tree.loaded.set, { types: formTypes })].map(
+        [...tree.loaded.problems, ...validateSchemaSet(tree.loaded.set)].map(
           (p) => `${p.file}${p.path ? ` (${p.path})` : ''}: ${p.message}`,
         ),
       ),
     )
     if (problems.length > 0) return { problems, findings: [] }
-    const set = withDefinitionTree(definitions, layout, { formTypes }, (tree) => tree.loaded.set)
+    const set = withDefinitionTree(definitions, layout, (tree) => tree.loaded.set)
     const settingsAt = (version: string) => ({
       path: current.path,
       text: settingsText(current, version, set.urls, set.environments),
@@ -360,7 +357,6 @@ export function createSchemaTransfer(
       const tree = openDefinitionTree(
         new Map([...definitions, [`schema/${settings.path}`, settings.text]]),
         layout,
-        { formTypes },
       )
       return checkSchemaDirectory(
         db,

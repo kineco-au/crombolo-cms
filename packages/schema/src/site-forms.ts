@@ -420,15 +420,12 @@ export function siteFormsAmong(
   for (const form of read) {
     const shown = (path: string) => `components/${path}`
     const twin = read.find((one) => one !== form && one.alias === form.alias)
-    const before = types.forms?.find((one) => one.alias === form.alias)
     const keyed = form.key && read.find((one) => one !== form && one.key === form.key)
     const message = twin
       ? `"${form.alias}" is two forms: ${shown(twin.file)} has the same name.`
-      : before
-        ? `"${form.alias}" is two forms: ${form.alias}.form.ts makes one of the same name.`
-        : keyed
-          ? `The form "${form.alias}" has the key of ${shown(keyed.file)}.`
-          : undefined
+      : keyed
+        ? `The form "${form.alias}" has the key of ${shown(keyed.file)}.`
+        : undefined
     if (message) problems.push({ file: form.file, line: form.line, message })
     else forms.push(form)
   }

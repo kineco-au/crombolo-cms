@@ -34,9 +34,8 @@ export interface SiteFilesOptions {
   templates?: Readonly<Record<string, string>>
   /** False writes no template a caller does not give, as for a type with no page of its own. */
   scaffold?: boolean
-  /** The folder a form or workflow is kept in, under its kind's, by alias. */
+  /** The folder a workflow is kept in, under its kind's, by alias. */
   folders?: {
-    forms?: Readonly<Record<string, string>>
     workflows?: Readonly<Record<string, string>>
   }
   /** Document types written as compositions; otherwise one another composes and with no template given is. */
@@ -82,7 +81,7 @@ const KEYED: Record<DefinedKind, string> = {
 /**
  * Every file of `set`: page types, block types and compositions under `components/`,
  * each page and block type with its template; data, media and member types, the
- * settings, languages, user groups, webhooks, forms and workflows under `schema/`;
+ * settings, languages, user groups, webhooks and workflows under `schema/`;
  * the domains beside it. Refused, with nothing written, where `validateSchemaSet`
  * finds a problem or a file would not read back.
  */
@@ -184,11 +183,6 @@ export function siteFiles(set: SchemaSet, options: SiteFilesOptions = {}): SiteF
         workflow,
       },
     )
-  for (const form of set.forms ?? [])
-    write(setupPaths('form', dirs, form.alias, options.folders?.forms?.[form.alias]).ts, {
-      kind: 'form',
-      form,
-    })
   if (options.domains && options.domains.length > 0)
     write(setupPaths('domains', dirs).ts, { kind: 'domains', domains: options.domains })
 

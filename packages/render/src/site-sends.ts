@@ -6,16 +6,8 @@
  * an e-mail's template and settles whether to intercept, wherever the code runs; a port sends.
  * docs/forms.md, "What a submission does".
  */
-import {
-  type FormInput,
-  isValidEmail,
-  Outcome,
-  ok,
-  type Result,
-  type SchemaForm,
-  type SchemaFormField,
-} from '@crombolo/core'
-import type { EmailField, EmailProps, EmailRenderResult } from './email.ts'
+import { type FormInput, isValidEmail, Outcome, ok, type Result } from '@crombolo/core'
+import type { EmailField, EmailForm, EmailProps, EmailRenderResult } from './email.ts'
 import type { PostedEntry } from './form-action.ts'
 import { interceptsHere } from './interceptable.ts'
 import type { StoredEntry } from './site-entries.ts'
@@ -252,28 +244,24 @@ const FIELD_TYPE: Record<FormInput, string> = {
 }
 
 /** The form an e-mail's template is given for an entry: its fields, on one page. Pure. */
-function formOf(entry: EntrySent): SchemaForm {
-  const fields = entry.fields.map(
-    ({ alias, caption, input, sensitive }): SchemaFormField => ({
-      alias,
-      type: FIELD_TYPE[input],
-      caption,
-      mandatory: false,
-      sensitive,
-      values: [],
-      accept: [],
-    }),
-  )
-  return {
-    alias: entry.form,
-    name: entry.formName,
-    storeEntries: true,
-    requiresApproval: false,
-    honeypot: true,
-    pages: [{ groups: [{ columns: 1, fields }] }],
-    handlers: [],
-  }
-}
+const formOf = (entry: EntrySent): EmailForm => ({
+  alias: entry.form,
+  name: entry.formName,
+  pages: [
+    {
+      groups: [
+        {
+          fields: entry.fields.map(({ alias, caption, input, sensitive }) => ({
+            alias,
+            type: FIELD_TYPE[input],
+            caption,
+            sensitive,
+          })),
+        },
+      ],
+    },
+  ],
+})
 
 /** What an e-mail's template is given of an entry. Pure. */
 function entryProps(entry: EntrySent): Pick<EmailProps, 'form' | 'fields' | 'value' | 'entry'> {

@@ -5,7 +5,6 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { libraryFormAliasOf } from '@crombolo/core'
 import { CONTENT_MODULE, type ContentFileKind } from './content-definitions.ts'
 import { DEFINITIONS_MODULE, type DefinedKind } from './definition.ts'
 import {
@@ -104,12 +103,11 @@ export function printContentFile(
   let subject: string | undefined
   const takes = TYPE_KIND[kind]
   if (takes && typeof type === 'string') {
-    const form = kind === 'element' ? libraryFormAliasOf(type) : undefined
-    const formFile = form === undefined ? undefined : places.formFileOf?.(form)
+    const formFile = kind === 'element' ? places.formFileOf?.(type) : undefined
     if (typeName(type, takes)) subject = type
-    else if (form !== undefined && formFile) {
-      imports.set(form, formFile)
-      subject = form
+    else if (formFile) {
+      imports.set(type, formFile)
+      subject = type
     } else
       throw new Error(`"${type}" is not kept as a TypeScript file, so ${file} cannot import it`)
   }

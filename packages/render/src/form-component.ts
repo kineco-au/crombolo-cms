@@ -38,10 +38,10 @@ import {
   currentCulture,
   currentPagePath,
   type FormsInScope,
-  formComponentLoader,
   formsInScope,
   markPersonal,
   OutsidePageError,
+  sharedFormMarkup,
   warnOnce,
 } from './context.ts'
 import { NO_EXTENSION_FIELDS } from './extension-fields.ts'
@@ -135,8 +135,19 @@ export function shownBy(element: PublishedElement, form: PickedForm): PickedForm
   return picked
 }
 
+export interface FormProps {
+  /** What a `formPicker` property holds: one of the site's forms. */
+  form: PickedForm | null | undefined
+  /** What the page hands it, by name (story 749): `{ button: 'Send' }`. */
+  values?: FormValuesGiven
+}
+
+/** The form an editor picked, as its component draws it; nothing where none is. */
+export const Form = ({ form, values }: FormProps): Html =>
+  form ? drawPicked(form, values) : new RawHtml('')
+
 /** Draws a form an editor picked, as the views of the page have it. */
-export function drawPicked(picked: PickedForm, values: FormValuesGiven | undefined): Html {
+function drawPicked(picked: PickedForm, values: FormValuesGiven | undefined): Html {
   const element = around.get(picked)
   if (element)
     return Blocks({
@@ -625,9 +636,7 @@ function drawInPage(
   }
   const draw = (drawn: Drawn): Html => {
     const props = propsOf(drawn)
-    const shared = markup
-      ? undefined
-      : (formComponentLoader()?.('default') as FormMarkup | undefined)
+    const shared = markup ? undefined : (sharedFormMarkup() as FormMarkup | undefined)
     const asked = drawn.fields.map((field) => field.alias)
     const frame = (html: string): RawHtml => {
       const again = SENDS.test(html) || asked.some((alias) => holds(html, alias))

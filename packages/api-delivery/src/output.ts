@@ -12,7 +12,6 @@ import {
   fileTextOf,
   fileUploadOf,
   type PickedForm,
-  type SchemaForm,
 } from '@crombolo/core'
 import {
   type BlockGridItem,
@@ -53,9 +52,7 @@ export interface OutputContext {
   access(content: PublishedContent): Access
   /** Whether the caller may read a media item; a reference to one they may not is its key and name. */
   mediaAccess?(media: PublishedMedia): Access
-  /** An expanded form picker's form, as `v2/forms/{key}` answers it (story 056). */
-  form?(form: SchemaForm): Promise<Record<string, unknown>>
-  /** The form a picker names by key or alias, one made by `defineForm` (story 748). */
+  /** The form a picker names by key or alias (story 748). */
   siteForm?(keyOrAlias: string): Promise<NamedForm | undefined>
   /** Media by key, for the links and images rich text names (story 216). */
   media?(keys: readonly string[]): Promise<PublishedMedia[]>
@@ -378,10 +375,7 @@ async function commerceValue(
   return Array.isArray(refs) ? ctx.commerce.products(refs) : ctx.commerce.collection(refs)
 }
 
-/**
- * A form picker's: the form it names by key or alias, else one from before in its Library
- * form's words. Never the stored definition, whose workflows hold the site's addresses and settings.
- */
+/** A form picker's: the form it names by key or alias, or that a Library element it names shows. */
 async function formValue(
   { value }: PublishedProperty,
   converted: unknown,
@@ -389,18 +383,12 @@ async function formValue(
   expand: ExpansionNode | undefined,
 ): Promise<unknown> {
   const named = typeof value === 'string' && value.trim() ? value.trim() : undefined
-  const picked =
-    empty(converted) || 'pages' in (converted as object) ? undefined : (converted as PickedForm)
-  // A Library element that shows a form is the form, to an app: an app has words of its own.
+  const picked = empty(converted) ? undefined : (converted as PickedForm)
   const form =
     (named && (await ctx.siteForm?.(named))) ||
     (picked && (await ctx.siteForm?.(picked.key ?? picked.alias)))
   if (form) return expand === undefined ? form.reference : form.whole()
-  if (empty(converted)) return null
-  const older = converted as SchemaForm | PickedForm
-  return expand !== undefined && ctx.form && 'pages' in older
-    ? ctx.form(older)
-    : apiFormReference(older)
+  return picked ? apiFormReference(picked) : null
 }
 
 /** One property's Delivery API value. Empty is `null`, as in Umbraco. */

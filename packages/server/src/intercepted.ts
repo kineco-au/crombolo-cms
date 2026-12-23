@@ -26,9 +26,9 @@ import {
   isInterceptableAction,
   LIVE_RULE_PLACE,
 } from '@crombolo/render'
-import { readSignedFlash, writeSignedFlash } from './form-submit.ts'
 import { logger } from './logging.ts'
 import type { ScratchPorts } from './scratch-own.ts'
+import { readSignedFlash, writeSignedFlash } from './signing.ts'
 
 /** The cookie the list returns to the page in. */
 export const INTERCEPTED_COOKIE = 'crombolo-intercepted'

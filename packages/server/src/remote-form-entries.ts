@@ -5,9 +5,10 @@
  * runs these routes on a hosted site and, in process, on a local one.
  */
 import type { Principal } from '@crombolo/api-management/domain'
-import { type Db, FormEntryRepository, listLibraryForms } from '@crombolo/data'
+import { type Db, FormEntryRepository, libraryFormsOfEntries } from '@crombolo/data'
 import type { EntryAsked } from '@crombolo/render'
 import { recordAudit } from './adapters/audit.ts'
+import { parseEntryState } from './entries-csv.ts'
 import type { EntryDecisions } from './entry-decisions.ts'
 import { type EntryForm, type EntryForms, formsWithEntries, searchFor } from './entry-forms.ts'
 import { entryPageNamed, entryPlace } from './entry-pages.ts'
@@ -25,7 +26,6 @@ import {
   openedEntry,
   type Retried,
 } from './form-entries-routes.ts'
-import { parseEntryState } from './forms.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, read, routeTable } from './route-table.ts'
 import { withSiteWrites } from './site-content.ts'
@@ -133,7 +133,7 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
   async function libraryNamed(named: string | null): Promise<string | null | undefined | 'bad'> {
     if (named === null || named === '') return undefined
     if (named === 'none') return null
-    const found = (await listLibraryForms(db)).find(
+    const found = (await libraryFormsOfEntries(db)).find(
       (item) => item.key === named || item.name.toLowerCase() === named.toLowerCase(),
     )
     return found ? found.key : 'bad'
@@ -141,7 +141,7 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
 
   async function listForms(): Promise<Response> {
     const entries = repo()
-    const library = await listLibraryForms(db)
+    const library = await libraryFormsOfEntries(db)
     const items = []
     for (const form of await formsWithEntries(await options.entryForms(), entries))
       items.push({

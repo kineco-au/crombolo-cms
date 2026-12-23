@@ -6,21 +6,14 @@
  * deletion and the files sent with it. docs/forms.md, "Entries".
  */
 import type { Principal } from '@crombolo/api-management/domain'
-import type { SchemaForm } from '@crombolo/core'
-import {
-  type Db,
-  type FormEntry,
-  FormEntryRepository,
-  type FormEntryState,
-  FormHandlerRepository,
-} from '@crombolo/data'
+import { type Db, type FormEntry, FormEntryRepository, type FormEntryState } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
+import { parseEntryState } from './entries-csv.ts'
 import type { EntryDecisions } from './entry-decisions.ts'
 import {
   type EntryForm,
   type EntryForms,
   entryColumns,
-  entryFormKey,
   heldBack,
   reviewedForms,
   type ShownAnswer,
@@ -30,7 +23,6 @@ import {
 } from './entry-forms.ts'
 import { entryPages, entryPlace, NO_PAGE } from './entry-pages.ts'
 import { deleteFormEntries, formEntriesCsv } from './form-entries-api.ts'
-import { parseEntryState } from './forms.ts'
 import { type EntryFilters, entryFiltersOf } from './inbox-query.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 
@@ -45,10 +37,6 @@ export interface FormEntryRoutesOptions {
   db: Db
   /** The forms its entries may be of, in their own words (story 744). */
   entryForms(): Promise<EntryForms>
-  /** The site's forms of the forms designer's, whose approve handlers an approval runs. */
-  forms(): readonly SchemaForm[]
-  /** A Library form's recipients as they are now (story 239), for an approve handler. */
-  libraryRecipients(libraryKey: string): Promise<readonly string[] | undefined>
   /** A file the media store holds, by the address an entry keeps; undefined when it has none. */
   mediaFile(request: Request, src: string): Promise<Response | undefined>
   /** What a decision runs for an entry of a type (story 745). */
@@ -338,32 +326,6 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
     })
   }
 
-  /** Approving runs the form's approve handlers, from the values the entry holds now. */
-  async function approved(entry: FormEntry) {
-    const form = options.forms().find((one) => entryFormKey(one) === entry.formKey)
-    const onApprove = form?.handlers.filter((handler) => handler.on === 'approve') ?? []
-    if (onApprove.length === 0) return
-    const recipients = entry.libraryKey
-      ? await options.libraryRecipients(entry.libraryKey)
-      : undefined
-    await new FormHandlerRepository(db).enqueue(
-      onApprove.map((handler) => ({
-        formKey: entry.formKey,
-        formAlias: entry.formAlias,
-        handlerName: handler.name,
-        handlerType: handler.type,
-        runOn: handler.on,
-        entryId: entry.id,
-        payload: entry.values.map((value) => ({
-          fieldAlias: value.fieldAlias,
-          values: value.values,
-          ...(value.sensitive === undefined ? {} : { sensitive: value.sensitive }),
-        })),
-        ...(recipients ? { recipients: [...recipients] } : {}),
-      })),
-    )
-  }
-
   async function setState(request: Request, principal: Principal, id: string): Promise<Response> {
     const body = (await request.json().catch(() => ({}))) as { state?: unknown }
     const next = parseEntryState(typeof body.state === 'string' ? body.state : null)
@@ -390,7 +352,6 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
     })
     if (!updated) return undefined
     if (queued) decisions?.wake()
-    if (next === 'approved') await approved(updated)
     const action = {
       approved: 'Approved form entry',
       rejected: 'Rejected form entry',

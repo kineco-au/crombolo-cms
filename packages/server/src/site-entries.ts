@@ -9,7 +9,7 @@ import {
   type AskedField,
   checkAnswers,
   DEFAULT_UPLOAD_SETTINGS,
-  FORM_RESERVED_FIELDS,
+  FORM_HONEYPOT_FIELD,
   type FormFieldError,
   type FormValueToStore,
   isUploadAllowed,
@@ -55,11 +55,11 @@ import {
   typeKeyFor,
 } from '@crombolo/schema'
 import { askable, extensionErrors, NOT_OFFERED } from './extension-fields.ts'
-import { hashIp } from './form-submit.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { keepFile } from './scratch-own.ts'
 import { temporaryIn, temporaryRefusal } from './scratch-refusals.ts'
+import { hashIp } from './signing.ts'
 import { type SentFrom, siteWriteScope } from './site-content.ts'
 
 const log = logger('forms')
@@ -91,8 +91,7 @@ const MOST_NAME = 255
 /** What a password's field is called, `confirmPassword` as well: never kept, whatever asks. */
 export const PASSWORD = /password$/i
 /** The fields Crombolo's own markup adds to a form. */
-const isCrombolos = (field: string) =>
-  field.startsWith('__') || FORM_RESERVED_FIELDS.includes(field)
+const isCrombolos = (field: string) => field.startsWith('__') || field === FORM_HONEYPOT_FIELD
 
 const account = (alias: string, caption: string, rest: Partial<AskedField> = {}): AskedField => ({
   alias,

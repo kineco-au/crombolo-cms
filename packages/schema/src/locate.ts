@@ -10,8 +10,6 @@ import type { SchemaProblem } from './model.ts'
 import {
   CONTENT_TYPES_DIR,
   DATA_TYPES_DIR,
-  FORM_EXTENSION,
-  FORMS_DIR,
   MEDIA_TYPES_DIR,
   MEMBER_TYPES_DIR,
   WORKFLOWS_DIR,
@@ -58,7 +56,6 @@ const DIRS: ReadonlyArray<{ dir: string; kind: DefinitionKind; takes: (file: str
     { dir: `components/${MEDIA_TYPES_DIR}`, kind: 'media type', takes: isTypeFile },
     { dir: `schema/${MEMBER_TYPES_DIR}`, kind: 'member type', takes: isTypeFile },
     { dir: `components/${DATA_TYPES_DIR}`, kind: 'data type', takes: isTypeFile },
-    { dir: `components/${FORMS_DIR}`, kind: 'form', takes: (f) => f.endsWith(FORM_EXTENSION) },
     { dir: `components/${WORKFLOWS_DIR}`, kind: 'workflow', takes: (f) => !isTypeFile(f) },
     { dir: 'schema/user-groups', kind: 'user group', takes: () => true },
   ]

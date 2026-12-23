@@ -7,8 +7,8 @@
 import {
   type AuditSource,
   type Db,
-  FormHandlerRepository,
   type FormHandlerRun,
+  FormHandlerRunRepository,
   type JobProgress,
   JobRepository,
   type JobRow,
@@ -188,7 +188,7 @@ export interface DroppedJob {
 /** A form's handler still in the queue of before (story 751), named as a job is; undefined for none. */
 async function handlerRun(db: Db, named: string): Promise<FormHandlerRun | undefined> {
   const wanted = idOf(named)
-  const found = await new FormHandlerRepository(db).byPrefix(wanted)
+  const found = await new FormHandlerRunRepository(db).byPrefix(wanted)
   if (found.length > 1 && !found.some(({ id }) => id === wanted))
     throw new BackgroundJobError(
       'conflict',
@@ -209,11 +209,11 @@ export async function dropJob(db: Db, named: string, by: JobRetrier): Promise<Dr
     ? { id: run.id, owner: 'form', name: `${run.formAlias}: ${run.handlerName}` }
     : { id: (job as JobRow).id, owner: (job as JobRow).owner, name: (job as JobRow).name }
   const gone = run
-    ? await new FormHandlerRepository(db).drop(run.id)
+    ? await new FormHandlerRunRepository(db).drop(run.id)
     : await new JobRepository(db).drop(dropped.id)
   if (!gone) {
     const state = run
-      ? (await new FormHandlerRepository(db).byId(run.id))?.state
+      ? (await new FormHandlerRunRepository(db).byPrefix(run.id))[0]?.state
       : (await new JobRepository(db).get(dropped.id))?.state
     throw new BackgroundJobError(
       'conflict',

@@ -40,11 +40,11 @@ import {
   runPosted,
   settlingPost,
 } from './form-posts.ts'
-import { readSignedFlash, writeSignedFlash } from './form-submit.ts'
 import { HeldSends, type LetGo } from './held-sends.ts'
 import { liveInterceptions } from './intercepted.ts'
 import { hmac, sameSignature } from './preview-tokens.ts'
 import type { DeclaredRoute } from './routes.ts'
+import { readSignedFlash, writeSignedFlash } from './signing.ts'
 import { withSiteWrites } from './site-content.ts'
 import type { FormEntries } from './site-entries.ts'
 import { readActionForm, typedIn } from './site-forms.ts'

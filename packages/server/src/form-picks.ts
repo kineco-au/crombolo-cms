@@ -3,7 +3,7 @@
  * back office lists, and what an alias written for one is stored as. docs/forms.md, "A form an
  * editor picks".
  */
-import type { FormTypes, SchemaForm, SiteForm } from '@crombolo/core'
+import type { SiteForm } from '@crombolo/core'
 import { type Db, WorkspaceFileRepository } from '@crombolo/data'
 import { FORMS_DIR, loadSchemaDirectory, siteFormsIn } from '@crombolo/schema'
 import {
@@ -14,30 +14,15 @@ import {
   withMainOnly,
 } from './definition-tree.ts'
 
-export interface FormsToPick {
-  /** Those `defineForm` makes. */
-  made: readonly SiteForm[]
-  /** Those in a form's file. */
-  written: readonly SchemaForm[]
-}
-
 /** The site's forms as Main's files, or a workspace's copy of them, have them now. */
 export async function formsToPick(
   db: Db,
   layout: DefinitionLayout,
   workspace?: { id: number },
-  formTypes?: FormTypes,
-): Promise<FormsToPick> {
-  const read = (
-    set: ReturnType<typeof loadSchemaDirectory>['set'],
-    componentsDir: string,
-  ): FormsToPick => ({
-    made: siteFormsIn(componentsDir, set).forms,
-    written: set.forms ?? [],
-  })
+): Promise<readonly SiteForm[]> {
   if (!workspace) {
     const { componentsDir, schemaDir } = layout
-    return read(loadSchemaDirectory(schemaDir, { componentsDir, formTypes }).set, componentsDir)
+    return siteFormsIn(componentsDir, loadSchemaDirectory(schemaDir, { componentsDir }).set).forms
   }
   const isForm = (key: string) =>
     key.startsWith(`${COMPONENTS_PREFIX}${FORMS_DIR}/`) && key.endsWith('.tsx')
@@ -47,16 +32,13 @@ export async function formsToPick(
   return withDefinitionTree(
     withMainOnly(new Map(own), layout.schemaDir, layout.componentsDir),
     layout,
-    { formTypes },
-    (tree) => read(tree.loaded.set, tree.dirs.componentsDir),
+    (tree) => siteFormsIn(tree.dirs.componentsDir, tree.loaded.set).forms,
   )
 }
 
 /** What a picker stores for a form named by its alias: its key, or its alias where it has none. */
-export function pickOf({ made, written }: FormsToPick, named: string): string | undefined {
-  const form = [...made, ...written].find(
-    ({ alias }) => alias.toLowerCase() === named.trim().toLowerCase(),
-  )
+export function pickOf(forms: readonly SiteForm[], named: string): string | undefined {
+  const form = forms.find(({ alias }) => alias.toLowerCase() === named.trim().toLowerCase())
   return form && (form.key ?? form.alias)
 }
 

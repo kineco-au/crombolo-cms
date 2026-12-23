@@ -25,7 +25,6 @@ import { createTemplateFileStore } from './adapters/template-files.ts'
 import { loadConfig, VERSION } from './config.ts'
 import { bootstrapDatabase } from './database.ts'
 import { applyDictionaryEntries } from './dictionary-transfer.ts'
-import { formComponentFindings } from './form-components.ts'
 import { syncSchemaDirectory } from './schema.ts'
 import { compileSeed, type SeedBuild } from './seed/compile.ts'
 import { siteFormFindings } from './site-forms.ts'
@@ -134,17 +133,7 @@ export async function buildBundleFromDirectory(
           name,
         }
       const seed = await compileSeed(db, config)
-      // A form's component against its form (story 096), reported as a content file is.
-      seed.findings.push(
-        ...(await formComponentFindings({
-          componentsDir: config.componentsDir,
-          siteDir: dir,
-          forms:
-            loadSchemaDirectory(config.schemaDir, { componentsDir: config.componentsDir }).set
-              .forms ?? [],
-        })),
-      )
-      // Story 741: the forms `defineForm` makes, likewise.
+      // Story 741: its forms, reported as a content file is.
       seed.findings.push(
         ...(
           await siteFormFindings({

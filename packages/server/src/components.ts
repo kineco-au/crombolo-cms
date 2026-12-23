@@ -633,48 +633,6 @@ export default function ${name}({ form, fields, site }: EmailProps) {
 `
 }
 
-/** The folder e-mail templates live in, as an alias prefix. */
-export const EMAIL_FOLDER = 'emails/'
-
-/**
- * The components the forms designer offers as e-mail designs: those in
- * `components/emails/`, and any a form already names, so a picker never loses
- * the one that is set. A layout there takes `EmailLayoutProps`, so it is not offered.
- */
-export function listEmailTemplates(
-  root: string,
-  named: Iterable<string> = [],
-): { alias: string; name: string }[] {
-  const components = listComponents(root)
-  const found = new Set<string>()
-  for (const component of components)
-    if (
-      component.alias.startsWith(EMAIL_FOLDER) &&
-      !/\bEmailLayoutProps\b/.test(readFileSync(component.path, 'utf8'))
-    )
-      found.add(component.alias)
-  const present = new Set(components.map((component) => component.alias))
-  for (const alias of named) if (present.has(alias)) found.add(alias)
-  const items = [...found].sort().map((alias) => ({ alias, name: readableName(alias) }))
-  // Two folders with the same file name would read alike, so those keep their path.
-  const counts = new Map<string, number>()
-  for (const item of items) counts.set(item.name, (counts.get(item.name) ?? 0) + 1)
-  return items.map((item) =>
-    (counts.get(item.name) ?? 0) > 1 ? { ...item, name: `${item.name} (${item.alias})` } : item,
-  )
-}
-
-/** `emails/contactReceipt` → "Contact receipt". */
-function readableName(alias: string): string {
-  const base = alias.split('/').pop() ?? alias
-  const words = base
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/[-_]+/g, ' ')
-    .trim()
-    .toLowerCase()
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
-
 /** What a component looks like: a function, taking whatever imports it hands it. */
 export function componentScaffold(alias: string): string {
   const name = componentName(alias)

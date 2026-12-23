@@ -2,7 +2,7 @@
  * Background jobs, as Umbraco runs them: scheduled publishing every minute and
  * version cleanup every hour when it is enabled, plus the search indexer
  * draining its queue, the audit log ageing out old entries hourly, and the
- * form, webhook and content notification queues. Each run can also be called
+ * webhook and content notification queues. Each run can also be called
  * directly, which is how tests drive them. Every node that owns writes (`all`
  * and `api`) runs them; each schedule and queued item is claimed atomically, so
  * it runs once.
@@ -16,6 +16,7 @@ import {
   type Db,
   DocumentRepository,
   ExtensionActivityLog,
+  FormHandlerRunRepository,
   pruneCacheInstructions,
   removeKeptFigures,
   SearchIndex,
@@ -32,9 +33,9 @@ import type {
   ContentNotificationRunReport,
 } from './content-notifications.ts'
 import { removeUnnamedFileObjects } from './file-items.ts'
-import type { HandlerRunner, RunReport } from './form-handlers.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
+import type { RunReport } from './queue-retry.ts'
 import { tracedJob } from './telemetry.ts'
 import type { WebhookService } from './webhooks.ts'
 
@@ -60,12 +61,6 @@ export interface JobsOptions {
   }
   /** Temporary uploads past their lifetime are dropped hourly. */
   mediaFiles?: MediaFileStore
-  /**
-   * Drains the form handler queue. Absent on a node that should not run them,
-   * which is the same rule the other jobs follow.
-   */
-  formHandlers?: HandlerRunner
-  formHandlersMs?: number
   /** How often each clean-up runs: hourly unless a test says otherwise. */
   cleanupMs?: number
   /** Drains the delivery queue. */
@@ -107,8 +102,11 @@ export interface ScheduledRun {
 
 export interface BackgroundJobs {
   runScheduledPublishing(now?: Date): Promise<ScheduledRun>
-  /** Runs the form handlers that are due; a no-op when none are configured. */
-  runFormHandlers(now?: Date): Promise<RunReport>
+  /**
+   * Deletes the runs of forms' handlers a server on the release before has finished with, which
+   * hold copies of entries' answers, and returns how many. Until 0.110.0 (story 765).
+   */
+  runHandlerRunsUpkeep(): Promise<number>
   /** Delivers the webhook and bundle events that are due. */
   runWebhooks(now?: Date): Promise<RunReport>
   /** Dispatches the content events waiting in the outbox (story 171). */
@@ -293,17 +291,6 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
     )
   }
 
-  async function runFormHandlersUntraced(now = new Date()): Promise<RunReport> {
-    return (
-      (await options.formHandlers?.runDue(now)) ?? {
-        claimed: 0,
-        done: 0,
-        retrying: 0,
-        failed: 0,
-      }
-    )
-  }
-
   let preparedAt = 0
   /** At most once a minute while it answers; one that does not says so as it is written to. */
   async function prepareSiteSearch(): Promise<void> {
@@ -410,7 +397,9 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
   )
   const runVersionCleanup = tracedJob('version cleanup', runVersionCleanupUntraced)
   const runWebhooks = tracedJob('webhooks', runWebhooksUntraced)
-  const runFormHandlers = tracedJob('form handlers', runFormHandlersUntraced)
+  const runHandlerRunsUpkeep = tracedJob('form handler runs', () =>
+    new FormHandlerRunRepository(options.db).removeFinished(),
+  )
 
   return {
     runScheduledPublishing,
@@ -418,7 +407,7 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
     runAuditRetention,
     runSearchesRetention,
     runActivityRetention,
-    runFormHandlers,
+    runHandlerRunsUpkeep,
     runWebhooks,
     runEvents,
     runQueueUpkeep,
@@ -438,10 +427,7 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
       const searchTimer = setInterval(indexQuietly, options.searchIndexingMs ?? 5_000)
       searchTimer.unref()
       timers.push(searchTimer)
-      // More often than the other jobs: somebody waiting on a form notification
-      // notices a minute, and a queue row is cheap to look for.
-      if (options.formHandlers) every(options.formHandlersMs ?? 15_000, runFormHandlers)
-      // As often, for the same reason: a receiver that is waiting notices a minute.
+      // More often than the other jobs: a receiver that is waiting notices a minute.
       if (options.webhooks) every(options.webhooksMs ?? 15_000, runWebhooks)
       // A commit nudges the dispatcher at once; this picks up what another node,
       // the command line or a crash left behind.
@@ -457,6 +443,7 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
       if (options.auditRetentionDays) hourly(runAuditRetention)
       if (options.removeOldSearches) hourly(runSearchesRetention)
       hourly(runActivityRetention)
+      hourly(runHandlerRunsUpkeep)
       // Story 602: an analytics tool's answers are kept a month, for when it is down.
       hourly(() => removeKeptFigures(options.db, new Date(Date.now() - 30 * 86_400_000)))
       // Story 726: a visit's scratch store goes an hour after its last request; a read already

@@ -228,7 +228,7 @@ export interface RemoteOptions {
   }
   /** Story 243: the site's forms, for form entries; absent, those routes are not offered. */
   formEntries?: Pick<FormEntryRouteOptions, 'entryForms' | 'store' | 'knownLanguage'> &
-    Pick<FormEntryRoutesOptions, 'forms' | 'libraryRecipients' | 'mediaFile' | 'decisions'>
+    Pick<FormEntryRoutesOptions, 'mediaFile' | 'decisions'>
   /** The server's own schema state, so a node behind the database writes no members. */
   nodeState?: MemberPortOptions['nodeState']
   /** Story 282: the site's e-mail, for a member's reset link. */

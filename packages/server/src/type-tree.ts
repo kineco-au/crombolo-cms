@@ -70,7 +70,6 @@ const componentsDirOf = (files: SchemaFiles) =>
 
 const load = (files: SchemaFiles) =>
   loadSchemaDirectory(files.schemaDir, {
-    formTypes: files.formTypes,
     componentsDir: files.componentsDir,
   })
 
@@ -450,11 +449,11 @@ export async function inWorkspaceTypes<T>(
     files.schemaDir,
     componentsDirOf(files),
   )
-  const tree = openDefinitionTree(
-    own,
-    { siteDir, schemaDir: files.schemaDir, componentsDir: componentsDirOf(files) },
-    { formTypes: files.formTypes },
-  )
+  const tree = openDefinitionTree(own, {
+    siteDir,
+    schemaDir: files.schemaDir,
+    componentsDir: componentsDirOf(files),
+  })
   try {
     const result = await use({
       ...files,

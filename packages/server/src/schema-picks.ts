@@ -2,13 +2,14 @@
  * What a created bundle carries of the site's forms, approval workflows and
  * user groups (story 226): what its author picked, and what those bring. A
  * workflow brings the document types it covers and the groups its stages
- * name; a form brings the document type its "save as content" step creates.
+ * name; a form brings the type it is over, and its file the modules it imports, its action among them.
  * What its author unticked stays out. docs/bundles.md, "The Bundle Editor".
  */
-import { readFileSync } from 'node:fs'
-import { relative, resolve, sep } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, relative, resolve, sep } from 'node:path'
+import type { SiteForm } from '@crombolo/core'
 import type { BundleSchemaPicks } from '@crombolo/data'
-import type { LoadedSchema, SchemaSet } from '@crombolo/schema'
+import { DEFINITION_EXTENSION, type LoadedSchema, type SchemaSet } from '@crombolo/schema'
 import type { BundleFile } from '@crombolo/transfer'
 
 export type SchemaPickKind = 'form' | 'workflow' | 'userGroup' | 'documentType'
@@ -26,7 +27,11 @@ export interface CarriedPick {
 const id = (kind: SchemaPickKind, alias: string) => `${kind}:${alias}`.toLowerCase()
 
 /** Everything the picks carry, and what they would have brought and were unticked. Pure. */
-export function carriedPicks(set: SchemaSet, picks: BundleSchemaPicks): CarriedPick[] {
+export function carriedPicks(
+  set: SchemaSet,
+  forms: readonly SiteForm[],
+  picks: BundleSchemaPicks,
+): CarriedPick[] {
   const out: CarriedPick[] = []
   const seen = new Set<string>()
   const excluded = new Set(picks.excluded.map((entry) => entry.toLowerCase()))
@@ -51,21 +56,34 @@ export function carriedPicks(set: SchemaSet, picks: BundleSchemaPicks): CarriedP
       for (const group of stage.approvers) add({ kind: 'userGroup', alias: group, for: by })
   }
   for (const alias of picks.forms) {
-    const form = (set.forms ?? []).find((f) => f.alias.toLowerCase() === alias.toLowerCase())
-    if (!form) continue
+    const form = forms.find((f) => f.alias.toLowerCase() === alias.toLowerCase())
+    if (!form || !['form', 'page', 'block'].includes(form.type.kind)) continue
     const by = { kind: 'form' as const, alias: form.alias, name: form.name }
-    for (const step of form.handlers)
-      if (step.type === 'saveAsContent' && typeof step.settings['content-type'] === 'string')
-        add({ kind: 'documentType', alias: step.settings['content-type'], for: by })
+    add({ kind: 'documentType', alias: form.type.alias, for: by })
   }
   return out
 }
 
-const FILE_KEY: Record<SchemaPickKind, (alias: string) => string> = {
-  form: (alias) => `form:${alias}`,
+const FILE_KEY: Record<Exclude<SchemaPickKind, 'form'>, (alias: string) => string> = {
   workflow: (alias) => `workflow:${alias}`,
   userGroup: (alias) => `user-group:${alias}`,
   documentType: (alias) => alias,
+}
+
+const IMPORTED = /\bfrom\s*['"](\.[^'"\n]+)['"]/g
+
+/** A form's file and every module of `components/` it reaches, but for the types they name. */
+function formModules(componentsDir: string, file: string): string[] {
+  const found = new Set<string>()
+  const follow = (at: string) => {
+    if (found.has(at) || at.endsWith(DEFINITION_EXTENSION)) return
+    if (!at.startsWith(resolve(componentsDir) + sep) || !existsSync(at)) return
+    found.add(at)
+    for (const [, from] of readFileSync(at, 'utf8').matchAll(IMPORTED))
+      follow(resolve(dirname(at), from as string))
+  }
+  follow(resolve(componentsDir, file))
+  return [...found]
 }
 
 /**
@@ -74,24 +92,32 @@ const FILE_KEY: Record<SchemaPickKind, (alias: string) => string> = {
  */
 export function schemaPickFiles(
   loaded: Pick<LoadedSchema, 'files'>,
+  forms: readonly SiteForm[],
   dirs: { schemaDir: string; componentsDir?: string },
   carried: readonly CarriedPick[],
   read: (file: string) => string = (file) => readFileSync(file, 'utf8'),
 ): BundleFile[] {
-  const files: BundleFile[] = []
+  const files = new Map<string, string>()
   const within = (dir: string | undefined, file: string) =>
     dir !== undefined && resolve(file).startsWith(resolve(dir) + sep)
       ? relative(resolve(dir), resolve(file)).split(sep).join('/')
       : undefined
-  for (const pick of carried) {
-    if (pick.excluded) continue
-    const file = loaded.files.get(FILE_KEY[pick.kind](pick.alias))
-    if (!file) continue
+  const add = (file: string) => {
     const inSchema = within(dirs.schemaDir, file)
     const inComponents = within(dirs.componentsDir, file)
-    if (inSchema !== undefined) files.push({ path: `schema/${inSchema}`, text: read(file) })
-    else if (inComponents !== undefined)
-      files.push({ path: `components/${inComponents}`, text: read(file) })
+    if (inSchema !== undefined) files.set(`schema/${inSchema}`, read(file))
+    else if (inComponents !== undefined) files.set(`components/${inComponents}`, read(file))
   }
-  return files
+  for (const pick of carried) {
+    if (pick.excluded) continue
+    const form = pick.kind === 'form' && forms.find(({ alias }) => alias === pick.alias)
+    const its =
+      pick.kind !== 'form'
+        ? [loaded.files.get(FILE_KEY[pick.kind](pick.alias))]
+        : form && dirs.componentsDir
+          ? formModules(dirs.componentsDir, form.file)
+          : []
+    for (const file of its) if (file) add(file)
+  }
+  return [...files].map(([path, text]) => ({ path, text }))
 }

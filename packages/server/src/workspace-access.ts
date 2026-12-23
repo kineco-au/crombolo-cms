@@ -20,11 +20,11 @@ import {
   DEFERRED_LOADER_PATH,
   DEFERRED_PATH,
   FORM_SCRIPT_PATH,
-  FORM_SUBMIT_PATH,
   ISLAND_LOADER_PATH,
   ISLANDS_PATH,
   splitHashedAddress,
 } from '@crombolo/render'
+import { FORMS_BEFORE_PATH } from './forms-before.ts'
 import { MEMBER_ROUTE_PREFIX } from './member-auth.ts'
 
 export const WORKSPACE_HANDOFF_PARAM = 'crombolo-workspace'
@@ -164,7 +164,7 @@ export function besideWorkspaceSites(path: string, backOfficePath: string): bool
   if (path.startsWith(`${ACTIONS_PATH}/`)) return false
   if (path.startsWith(`${MEMBER_ROUTE_PREFIX}/`) || isScratchPath(path)) return false
   if (path.startsWith(`${ISLANDS_PATH}/`) || isPageScript(path)) return false
-  if (path.startsWith(`${FORM_SUBMIT_PATH}/`) || path === DEFERRED_PATH) return false
+  if (path.startsWith(FORMS_BEFORE_PATH) || path === DEFERRED_PATH) return false
   return under(path, backOfficePath) || path.startsWith('/umbraco/')
 }
 

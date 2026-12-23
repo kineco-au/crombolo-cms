@@ -1,20 +1,13 @@
 /**
- * The form an entry is of (story 744), whichever way it was made: a component over a type, a
- * form's file, a type whose entry no form sent, or one since deleted; what may be seen of the
+ * The form an entry is of (story 744): a component over a type, a type whose entry no form sent,
+ * or one since deleted; what may be seen of the
  * answers, and what a list shows of them. docs/forms.md, "Entries".
  */
 import {
   ACCOUNT_FIELDS,
   type AskedField,
-  bareDictionaryWord,
-  dictionaryWord,
-  type FormTypes,
-  formFieldType,
-  type SchemaForm,
-  type SchemaFormField,
   type SiteForm,
   type StoresOf,
-  storingFormFields,
   withExtensionStores,
 } from '@crombolo/core'
 import type { FormEntry, FormEntryQuery, FormEntryRepository, FormEntryValue } from '@crombolo/data'
@@ -96,45 +89,6 @@ const ofAsked = (field: AskedField, word: (text: string) => string): EntryField 
   short: field.input !== 'textarea' && field.input !== 'upload',
 })
 
-const LONG = ['longAnswer', 'fileUpload', 'hidden']
-
-function ofWritten(
-  field: SchemaFormField,
-  types: FormTypes,
-  word: (text: string) => string,
-): EntryField {
-  const stores = formFieldType(field.type, types)?.stores
-  return {
-    alias: field.alias,
-    label: word(field.caption ?? '') || field.alias,
-    sensitive: field.sensitive === true,
-    shows:
-      field.type === 'date'
-        ? 'date'
-        : stores === 'files'
-          ? 'file'
-          : stores === 'number'
-            ? 'number'
-            : stores === 'boolean'
-              ? 'yesNo'
-              : 'text',
-    short: !LONG.includes(field.type),
-  }
-}
-
-/** A form's file, as its entries know it. Pure. */
-export const writtenEntryForm = (
-  form: SchemaForm,
-  types: FormTypes,
-  word = (text: string) => text,
-): EntryForm => ({
-  key: entryFormKey(form),
-  alias: form.alias,
-  name: form.name,
-  fields: storingFormFields(form, types).map((field) => ofWritten(field, types, word)),
-  reviewed: form.requiresApproval === true,
-})
-
 /** A form that is a component, as its entries know it; a password is in none. Pure. */
 export const componentEntryForm = (form: SiteForm, word = (text: string) => text): EntryForm => ({
   key: entryFormKey(form),
@@ -197,10 +151,6 @@ export interface EntryForms {
 }
 
 export interface EntryFormsSource {
-  /** The forms in files of the forms designer's. */
-  written(): readonly SchemaForm[]
-  types(): FormTypes
-  /** The forms that are components. */
   components(): readonly SiteForm[]
   definitions(): SchemaSet
   /** What an extension's field stores, its extension here or gone (story 750). */
@@ -212,26 +162,15 @@ export interface EntryFormsSource {
 /** The site's forms as they are now. */
 export async function entryForms(source: EntryFormsSource): Promise<EntryForms> {
   const word = await source.word()
-  const types = source.types()
-  // A form's file may still name an item as `#key` alone.
-  const written = (text: string) => {
-    const bare = bareDictionaryWord(text)
-    const braced = bare === undefined ? text : dictionaryWord(bare)
-    const said = word(braced)
-    return bare !== undefined && said === braced ? text : said
-  }
   return entryFormsOf(
-    [
-      ...source.written().map((form) => writtenEntryForm(form, types, written)),
-      ...source
-        .components()
-        .map((form) =>
-          componentEntryForm(
-            { ...form, fields: withExtensionStores(form.fields, source.storesOf) },
-            word,
-          ),
+    source
+      .components()
+      .map((form) =>
+        componentEntryForm(
+          { ...form, fields: withExtensionStores(form.fields, source.storesOf) },
+          word,
         ),
-    ],
+      ),
     (entry) => typeEntryForm(source.definitions(), entry, word, source.storesOf),
     source.definitions().contentTypes.some((type) => type.formType?.requiresApproval),
   )

@@ -26,7 +26,7 @@ import {
   Ok,
   type RefusalStatus,
 } from '@crombolo/common'
-import type { SchemaForm, SiteForms } from '@crombolo/core'
+import type { SiteForms } from '@crombolo/core'
 import {
   connect,
   type Db,
@@ -46,7 +46,6 @@ import {
   type RequestMember,
   requestScope,
   setActionFormSigner,
-  setFormTokenSigner,
 } from '@crombolo/render'
 import {
   createMediaSource,
@@ -54,9 +53,9 @@ import {
   loadDraftNode,
 } from './adapters/documents.ts'
 import { type ActionPost, runPosted } from './form-posts.ts'
-import { formSigningSecret, signFormToken } from './form-submit.ts'
 import { requestCookies } from './middleware.ts'
 import { revivedNode } from './scratch-pages.ts'
+import { formSigningSecret } from './signing.ts'
 import { signActionForm } from './site-forms.ts'
 import { siteSearchFor } from './site-search.ts'
 import { FormPostRefused } from './workspace-posts.ts'
@@ -106,7 +105,6 @@ export type PlainRequest = Pick<
   | 'seo'
   | 'preview'
   | 'antiforgery'
-  | 'submission'
   | 'part'
   | 'product'
   | 'order'
@@ -167,8 +165,6 @@ export interface ChildRender {
   revision: string
   /** Whether the page has the site's services: whoever asked for it gave them. */
   site: boolean
-  /** The site's forms as JSON, when they are not those last sent. */
-  forms?: string
   /** Story 725: where the page is, for what its templates wrap with `interceptable`. */
   place?: InterceptPlace
   /** Story 726: the page as the visit's scratch store has it, and its address. */
@@ -228,7 +224,6 @@ let revision = ''
 let schema: { nodeState: NodeSchemaState; nodeId: string } | undefined
 
 let services: ReturnType<typeof createProcessServices> | undefined
-let forms: readonly SchemaForm[] = []
 let siteRule = false
 const asked = new Map<number, (answer: ServiceAnswer) => void>()
 let nextCall = 1
@@ -278,13 +273,10 @@ async function init(message: ChildInit) {
         createMediaSource(db, { nodeState: message.nodeState, nodeId: message.nodeId }),
         { budgetBytes: MEDIA_CACHE_BYTES },
       ),
-      form: (key) => forms.find((form) => (form.key ?? form.alias) === key),
-      forms: () => forms,
       readersWait: true,
     },
   )
   const secret = await formSigningSecret(db)
-  setFormTokenSigner((formKey, renderedAt) => signFormToken(secret, formKey, renderedAt))
   setActionFormSigner((form, place) => signActionForm(secret, form, place))
   services = createProcessServices({ db, cache, init: message.services })
   views = createWorkspaceViews({
@@ -339,7 +331,6 @@ async function contentOf(message: ChildRender) {
 
 async function render(message: ChildRender) {
   if (!cache || !views || !workspace || !db) return
-  if (message.forms !== undefined) forms = JSON.parse(message.forms) as SchemaForm[]
   if (message.revision !== revision) {
     cache.invalidate()
     revision = message.revision

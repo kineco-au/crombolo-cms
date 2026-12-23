@@ -195,23 +195,12 @@ export function renameType(
       return named ? { ...d, config, ...(blocks ? { blocks } : {}) } : d
     }),
   }
-  // Approval workflows and forms' save-as-content workflows.
   next = {
     ...next,
     workflows: next.workflows?.map((w) => {
       if (!w.appliesTo.contentTypes.includes(from)) return w
       references.push({ in: `approval workflow "${w.alias}"`, how: 'applies to' })
       return { ...w, appliesTo: { ...w.appliesTo, contentTypes: swap(w.appliesTo.contentTypes) } }
-    }),
-    forms: next.forms?.map((f) => {
-      let named = false
-      const workflows = f.handlers.map((w) => {
-        if (w.type !== 'saveAsContent' || w.settings['content-type'] !== from) return w
-        named = true
-        references.push({ in: `form "${f.alias}"`, how: 'save as content' })
-        return { ...w, settings: { ...w.settings, 'content-type': to } }
-      })
-      return named ? { ...f, workflows } : f
     }),
   }
   return { ok: true, set: next, references }
@@ -281,27 +270,6 @@ export function renameProperty(
         return { ...b, label: b.label.replace(label, `{$1${to}`) }
       })
       return named ? { ...d, ...(blocks ? { blocks } : {}) } : d
-    }),
-    // A save-as-content workflow maps form fields to the type's properties.
-    forms: next.forms?.map((f) => {
-      let named = false
-      const workflows = f.handlers.map((w) => {
-        if (w.type !== 'saveAsContent' || w.settings['content-type'] !== typeAlias) return w
-        const map = w.settings.map as Record<string, string> | undefined
-        if (!map || !Object.values(map).includes(from)) return w
-        named = true
-        references.push({ in: `form "${f.alias}"`, how: 'save as content' })
-        return {
-          ...w,
-          settings: {
-            ...w.settings,
-            map: Object.fromEntries(
-              Object.entries(map).map(([field, p]) => [field, p === from ? to : p]),
-            ),
-          },
-        }
-      })
-      return named ? { ...f, workflows } : f
     }),
   }
   return { ok: true, set: next, references }

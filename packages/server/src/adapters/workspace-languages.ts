@@ -17,7 +17,7 @@ const PLACE = { siteDir: '/site', schemaDir: '/site/schema', componentsDir: '/si
 
 /** A languages file's languages; undefined where it does not read. */
 function languagesIn(key: string, text: string): SchemaLanguage[] | undefined {
-  return withDefinitionTree(new Map([[key, text]]), PLACE, {}, (tree) =>
+  return withDefinitionTree(new Map([[key, text]]), PLACE, (tree) =>
     tree.loaded.problems.length > 0 ? undefined : tree.loaded.set.languages,
   )
 }

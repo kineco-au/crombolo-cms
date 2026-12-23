@@ -7,13 +7,7 @@
  * ambient, so `model.value('title')` returns the current request's culture.
  */
 
-import {
-  type FieldError,
-  type FormSubmissionState,
-  isFileTreeAlias,
-  type Product,
-  type TemporaryOrder,
-} from '@crombolo/core'
+import { type FieldError, isFileTreeAlias, type Product, type TemporaryOrder } from '@crombolo/core'
 import type { PropertiesFor } from './definitions.ts'
 import type { RawHtml } from './html.ts'
 import type { MediaWithCrops } from './media.ts'
@@ -349,12 +343,6 @@ export interface PagePropsOf<Properties = any> {
   settings: PublishedContent<any> | null
   /** The signed-in member, or undefined for an anonymous visitor. */
   member: RequestMember | undefined
-  /**
-   * What just happened to a form submission on this page, when one did. Passed
-   * to `<Form submission={…} />` so a refused submission comes back inside the
-   * page's own layout rather than on a bare error page.
-   */
-  submission: FormSubmissionState | undefined
   /** The address requested, and the scheme and host it came in on. */
   request: { origin: string; url: string }
   /**

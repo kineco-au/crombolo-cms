@@ -6,7 +6,6 @@
 
 import { existsSync, watch } from 'node:fs'
 import { discoverBundles } from '@crombolo/backoffice-host/registry'
-import { libraryFormId, type SchemaForm } from '@crombolo/core'
 import {
   acknowledgeHolding,
   adoptLibraryForms,
@@ -17,24 +16,24 @@ import {
   contractsLedgeredAfter,
   currentSchemaState,
   type Db,
-  ensureFormLibraryTypes,
   ensureSystemContentTypes,
   ensureSystemMemberTypes,
   type Finding,
   type HoldingAck,
   type HoldingAnnouncement,
+  heldLibraryFormNames,
   instructionEffects,
   instructionsBetween,
   Locks,
   latestCacheInstructionId,
   latestCheckpoint,
   latestLedgerId,
-  listLibraryForms,
   type NodeSchemaState,
   oldestCacheInstructionId,
   pauseEnded,
   readHoldingAnnouncement,
   readWritesPaused,
+  retireLibraryFormTypes,
   stepsAsideFor,
   touchServer,
   updateSchemaStateHash,
@@ -57,7 +56,6 @@ import {
 } from '@crombolo/schema'
 import { listComponents } from './components.ts'
 import { type CromboloConfig, groupsManaged, VERSION } from './config.ts'
-import { formTypesFor } from './form-types.ts'
 import { logger } from './logging.ts'
 import { useSchemaStore } from './schema-store.ts'
 
@@ -99,7 +97,6 @@ export async function checkSchemaDirectory(
   const loaded =
     options.loaded ??
     loadSchemaDirectory(config.schemaDir, {
-      formTypes: formTypesFor(config),
       componentsDir: config.componentsDir,
     })
   return runCheck(
@@ -162,8 +159,6 @@ class ComponentAliases extends Set<string> {
 export function syncOptionsFor(config: CromboloConfig): SyncOptions {
   return {
     mode: config.development ? 'development' : 'production',
-    componentAliases: componentAliasesIn(config.componentsDir, config.siteDir),
-    formTypes: formTypesFor(config),
     groupsManaged: groupsManaged(config),
   }
 }
@@ -179,14 +174,8 @@ export async function syncSchemaDirectory(
   // sync never applies a snapshot that a later backoffice change has overtaken.
   return db.locks.withLock(Locks.Schema, async () => {
     const loaded = loadSchemaDirectory(config.schemaDir, {
-      formTypes: formTypesFor(config),
       componentsDir: config.componentsDir,
     })
-    // The types made from forms follow the forms whether or not the files changed.
-    // Before the sync, not after: nothing may come between the sync recording a
-    // new schema state and its caller moving the node to it, or the poller can
-    // see the database ahead of the node and take it out of service.
-    await ensureFormLibraryTypes(db, loaded.set.forms ?? [])
     const report = await syncSchema(
       db,
       loaded,
@@ -207,18 +196,17 @@ export async function syncSchemaDirectory(
 }
 
 /**
- * The Library forms of forms that are components now, made elements of the site's own type
- * (story 751), and the types they were made from retired.
+ * The Library forms of before made elements of the site's own type (story 751), and the types
+ * they were made from retired.
  */
-export async function convertLibraryForms(db: Db, forms: readonly SchemaForm[]): Promise<string[]> {
-  const converted = await adoptLibraryForms(db, forms)
-  if (converted.length > 0) await ensureFormLibraryTypes(db, forms)
-  const written = new Set(forms.map(libraryFormId))
-  const left = (await listLibraryForms(db)).filter(({ formKey }) => !written.has(formKey))
+export async function convertLibraryForms(db: Db): Promise<string[]> {
+  const converted = await adoptLibraryForms(db)
+  await retireLibraryFormTypes(db)
+  const left = await heldLibraryFormNames(db)
   if (left.length > 0)
     logger('schema').warning(
       "The Library forms {names} are shown on no page: the site's code has no type for them. Run `crombolo upgrade check`.",
-      { names: left.map(({ name }) => `"${name}"`).join(', ') },
+      { names: left.map((name) => `"${name}"`).join(', ') },
     )
   return converted
 }
@@ -230,11 +218,9 @@ export async function bootSchema(db: Db, config: CromboloConfig): Promise<Schema
     await touchServer(db, { nodeId, ...nodeState, role: config.role, cromboloVersion: VERSION })
     await ensureSystemMemberTypes(db)
     await ensureSystemContentTypes(db, { commerce: Boolean(config.commerce) })
-    await ensureFormLibraryTypes(db, [])
     return { nodeState, nodeId, report: undefined, compatibilityMode: false }
   }
   const loaded = loadSchemaDirectory(config.schemaDir, {
-    formTypes: formTypesFor(config),
     componentsDir: config.componentsDir,
   })
   const nodeState = { version: loaded.set.version, revision: config.schemaRevision }
@@ -251,7 +237,7 @@ export async function bootSchema(db: Db, config: CromboloConfig): Promise<Schema
   }
   const report = await syncSchemaDirectory(db, config, node)
   if (report.action === 'refused') throw new SchemaBootError(report)
-  await convertLibraryForms(db, loaded.set.forms ?? [])
+  await convertLibraryForms(db)
   await ensureSystemMemberTypes(db)
   await ensureSystemContentTypes(db, { commerce: Boolean(config.commerce) })
   const boot: SchemaBoot = {
@@ -730,7 +716,6 @@ export async function importSchema(
   if (report.action === 'applied') {
     boot.nodeState.version = loadSchemaDirectory(config.schemaDir, {
       componentsDir: config.componentsDir,
-      formTypes: formTypesFor(config),
     }).set.version
     boot.nodeState.revision = config.schemaRevision
   }

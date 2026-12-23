@@ -29,7 +29,6 @@ import {
 } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
 import { isWorkflowKey } from './definition-tree.ts'
-import { formTypesFor } from './form-types.ts'
 import { syncOptionsFor } from './schema.ts'
 
 export type ReplaceMode = 'replace' | 'replace-all'
@@ -173,7 +172,6 @@ export async function replaceSchema(
     )
     const loaded = loadSchemaDirectory(staged.schemaDir, {
       componentsDir: staged.componentsDir,
-      formTypes: formTypesFor(staged),
     })
     const report = await syncSchema(
       db,

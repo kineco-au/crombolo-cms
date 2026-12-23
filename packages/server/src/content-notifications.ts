@@ -24,10 +24,10 @@ import {
 } from '@crombolo/data'
 import { createNodeLookup, loadAccess } from './access.ts'
 import type { EmailPort } from './email.ts'
-import { retryAfter } from './form-handlers.ts'
 import { logger } from './logging.ts'
 import { COMMENT_MENTION, COMMENT_REPLY, isCommentAction } from './page-comment-actions.ts'
 import type { PageComments } from './page-comments.ts'
+import { retryAfter } from './queue-retry.ts'
 
 const log = logger('notifications')
 

@@ -12,7 +12,6 @@ import type {
   PickedForm,
   Product,
   RuleValue,
-  SchemaForm,
 } from '@crombolo/core'
 import type {
   BlockGridItem,
@@ -533,7 +532,7 @@ export interface EditorValues {
   'Umbraco.TextArea': string
   'Umbraco.Integer': number
   'Umbraco.DateTime': string
-  'Crombolo.FormPicker': SchemaForm | PickedForm | null
+  'Crombolo.FormPicker': PickedForm | null
   'Crombolo.Commerce.Products': Promise<Product[]>
   'Crombolo.Commerce.Collection': Promise<CollectionWithProducts | null>
 }
@@ -746,7 +745,7 @@ export const menuItems = builtIn<MenuItems>()
 export const menuLink = builtIn<Promise<Link[]>, 'Umbraco.UrlPicker.Single'>()
 export const keepCopiesFor = builtIn<string[], 'Umbraco.DropDown.Single'>()
 /** The form an editor picked, for `<Form>`: the value converter resolves the stored key. */
-export const formPicker = builtIn<SchemaForm | PickedForm | null, 'Crombolo.FormPicker'>()
+export const formPicker = builtIn<PickedForm | null, 'Crombolo.FormPicker'>()
 export const fileBody = builtIn()
 
 const shipped = <T>(kind: string) => ({ kind }) as T
@@ -903,110 +902,6 @@ export function webhook<const D extends WebhookDefinition>(
   definition: Only<D, WebhookDefinition>,
 ): WebhookDefinition {
   return made(definition)
-}
-
-/** When a field, group or page of a form's file is shown: its rules, on other fields by alias. */
-export interface FormConditionDefinition {
-  action?: 'show' | 'hide'
-  match?: 'all' | 'any'
-  rules: readonly { field: string; operator: string; value?: string }[]
-}
-
-/** A field of a form: a built-in type, or a bundle's by its name. See docs/forms.md. */
-export interface FormFieldDefinition {
-  key?: string
-  alias: string
-  type: string
-  caption: string
-  helpText?: string
-  mandatory?: boolean
-  mandatoryMessage?: string
-  pattern?: string
-  patternMessage?: string
-  sensitive?: boolean
-  cssClass?: string
-  autocomplete?: string
-  values?: readonly string[]
-  source?: { kind: string; parent: string }
-  placeholder?: string
-  defaultValue?: string
-  content?: string
-  maxlength?: number
-  rows?: number
-  min?: number
-  max?: number
-  step?: number
-  accept?: readonly string[]
-  maxSizeKb?: number
-  multiple?: boolean
-  /** A bundle's field type's settings, as it declares them. */
-  settings?: Readonly<Record<string, string | number | boolean | readonly string[]>>
-  condition?: FormConditionDefinition
-}
-
-export interface FormGroupDefinition {
-  caption?: string
-  columns?: number
-  fields: readonly FormFieldDefinition[]
-  condition?: FormConditionDefinition
-}
-
-export interface FormPageDefinition {
-  caption?: string
-  groups: readonly FormGroupDefinition[]
-  condition?: FormConditionDefinition
-}
-
-/**
- * A built-in handler, or a bundle's by its type. A built-in's settings are camelCase
- * (`replyTo`), and `saveAsContent`'s `contentType` is imported; a bundle's are as it
- * declares them.
- */
-export interface FormHandlerDefinition {
-  key?: string
-  type: string
-  name: string
-  on?: 'submit' | 'approve'
-  // biome-ignore lint/suspicious/noExplicitAny: a bundle declares its own settings
-  settings?: Readonly<Record<string, any>>
-}
-
-/** `components/forms/<alias>.form.ts`: a form (story 503). See docs/forms.md. */
-export interface FormDefinition {
-  key?: string
-  name: string
-  notes?: string
-  storeEntries?: boolean
-  requiresApproval?: boolean
-  stepPages?: boolean
-  submitLabel?: string
-  nextLabel?: string
-  previousLabel?: string
-  messageOnSubmit?: string
-  redirectTo?: string
-  theme?: string
-  honeypot?: boolean
-  minimumSubmitSeconds?: number
-  maxEntries?: number
-  since?: string
-  pages: readonly FormPageDefinition[]
-  /**
-   * The handlers, as a getter: `get handlers() { return [ … ] }`. A built-in's or a
-   * bundle's is a `FormHandlerDefinition`; the site's own is `{ run: tellCrm, name, on }`,
-   * imported from `handlers/`. A getter, and untyped here, because a site handler is
-   * typed by the form and the compiler would otherwise go round in a circle; the check
-   * holds each to its shape.
-   */
-  // biome-ignore lint/suspicious/noExplicitAny: a typed list here makes a form and its handlers circular
-  readonly handlers?: any
-  /** The site's own check, as a getter: `get validator() { return checkContact }`. */
-  // biome-ignore lint/suspicious/noExplicitAny: as `handlers`
-  readonly validator?: any
-}
-
-/** The form as written, its fields' aliases and types kept for `FormEntry<typeof form>`. */
-export function form<const D extends FormDefinition>(definition: Only<D, FormDefinition>): D {
-  return made<D>(definition)
 }
 
 /** One stage of an approval workflow: who approves, how many, and where it goes next. */

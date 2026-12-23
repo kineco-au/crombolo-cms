@@ -32,7 +32,6 @@ import {
   compareStates,
   currentSchemaState,
   type Db,
-  ensureFormLibraryTypes,
   extensionOfSettingsFile,
   fileHash,
   isDatabaseFile,
@@ -52,7 +51,6 @@ import {
   describeDefinitionChange,
   describeFileChange,
   exportSchemaSet,
-  FORMS_DIR,
   nextSchemaVersion,
   type SyncReport,
   setupText,
@@ -66,7 +64,7 @@ import { isActionPath, removedActionsInUse } from './action-modules.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { applyDictionaryLines, WORKSPACE_DICTIONARY } from './adapters/workspace-dictionary.ts'
 import { WORKSPACE_FILE_LIMIT } from './adapters/workspace-file-port.ts'
-import { aliasOf, checkComponents } from './components.ts'
+import { checkComponents } from './components.ts'
 import { type CromboloConfig, contentFilesLocked, contentLocked } from './config.ts'
 import {
   afterDatabaseFile,
@@ -93,10 +91,9 @@ import {
   unreadable,
   withMainOnly,
 } from './definition-tree.ts'
-import { formTypesFor } from './form-types.ts'
 import { logger } from './logging.ts'
 import { markRestartPending } from './restart-pending.ts'
-import { componentAliasesIn, syncOptionsFor } from './schema.ts'
+import { syncOptionsFor } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { schemaFilesIn, schemaPathOf } from './schema-transfer.ts'
 import { mergeSynonyms, settingsLabel } from './settings-files.ts'
@@ -280,7 +277,6 @@ export function createWorkspaceSchema(
     takeViews?: () => Promise<string | undefined>
   },
 ) {
-  const formTypes = formTypesFor(config)
   const areas = fileAreasOf(config)
   const areaOf = (key: string) => areas.find((a) => key.startsWith(a.prefix))
   /** A path as people read it: a definition by its place in the schema folder. */
@@ -316,8 +312,7 @@ export function createWorkspaceSchema(
     componentsDir: config.componentsDir,
   }
   /** Definitions by key, laid out and loaded; the caller closes it. */
-  const treeOf = (files: ReadonlyMap<string, string>) =>
-    openDefinitionTree(files, layout, { formTypes })
+  const treeOf = (files: ReadonlyMap<string, string>) => openDefinitionTree(files, layout)
   /** Runs `use` on a tree of `files`, removing it after. */
   const inTree = async <T>(
     files: ReadonlyMap<string, string>,
@@ -569,21 +564,6 @@ export function createWorkspaceSchema(
   }
 
   /**
-   * The templates a definition may name: the site's, with those the given files add and
-   * without those they remove, so a type and its template can arrive together (story 492).
-   */
-  function aliasesWith(files: Iterable<readonly [string, string | null]>): ReadonlySet<string> {
-    const aliases = new Set(componentAliasesIn(config.componentsDir))
-    for (const [key, text] of files) {
-      if (!key.startsWith('components/') || isDefinitionKey(key)) continue
-      const alias = aliasOf('', key.slice('components/'.length))
-      if (text === null) aliases.delete(alias)
-      else aliases.add(alias)
-    }
-    return aliases
-  }
-
-  /**
    * Writes the workspace's rows from its files, as a sync of its own. `deleting`: pages about
    * to be deleted in it, besides those it deletes already.
    */
@@ -611,7 +591,6 @@ export function createWorkspaceSchema(
         },
         {
           ...syncOptionsFor(config),
-          componentAliases: aliasesWith([...all].filter(([key]) => key.startsWith('components/'))),
           workspace,
           leaving,
         },
@@ -1050,13 +1029,7 @@ export function createWorkspaceSchema(
             shownProblems(
               tree,
               refusalWords({
-                problems: [
-                  ...tree.loaded.problems,
-                  ...validateSchemaSet(tree.loaded.set, {
-                    componentAliases: aliasesWith(Object.entries(writes)),
-                    types: formTypes,
-                  }),
-                ],
+                problems: [...tree.loaded.problems, ...validateSchemaSet(tree.loaded.set)],
               }),
             ),
           )),
@@ -1116,16 +1089,12 @@ export function createWorkspaceSchema(
       if (definitions.length > 0) {
         const { files, next, settings } = await mergedDefinitions(tx, definitions, plan.change)
         const report = await inTree(files, async (tree) => {
-          // Story 392: the Library's types made from forms follow them, as a sync's do.
-          if (definitions.some(([key]) => key.startsWith(`components/${FORMS_DIR}/`)))
-            await ensureFormLibraryTypes(tx, tree.loaded.set.forms ?? [])
           return syncSchema(
             tx,
             tree.loaded,
             { nodeId: boot.nodeId, version: next, revision: config.schemaRevision },
             {
               ...syncOptionsFor(config),
-              componentAliases: aliasesWith(Object.entries(plan.writes)),
               leaving,
             },
           )

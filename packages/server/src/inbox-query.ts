@@ -1,6 +1,6 @@
 /** How the Inbox and its form entries are narrowed (story 632), read from an address. Pure. */
 import type { FormEntryState } from '@crombolo/data'
-import { parseEntryState } from './forms.ts'
+import { parseEntryState } from './entries-csv.ts'
 
 /** What waits on the reader, everything they may read, or what is decided or read. */
 export const INBOX_SHOWS = ['you', 'everything', 'done'] as const

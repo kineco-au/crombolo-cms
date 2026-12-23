@@ -16,20 +16,7 @@ import {
 } from '@crombolo/server'
 
 export { type ActionState, type ClientAction, clientAction, type FormValue } from '@crombolo/common'
-// A view reads a form definition and a submission's state; both are domain
-// types, so they come from core rather than from the renderer.
-export type {
-  FormCondition,
-  FormFieldError,
-  FormFieldType,
-  FormSubmissionState,
-  PickedForm,
-  SchemaForm,
-  SchemaFormField,
-  SchemaFormGroup,
-  SchemaFormPage,
-  SubmittedValues,
-} from '@crombolo/core'
+export type { FormFieldError, PickedForm } from '@crombolo/core'
 // Story 273: what a site's own search provider implements, and the checks it is held to.
 // Story 565: what a commerce platform's connector implements, and the checks it is held to.
 // Story 600: what a translation service's connector implements, and the checks it is held to.
@@ -52,7 +39,6 @@ export {
   type AnalyticsShare,
   type AnalyticsTopAddress,
   type AnalyticsTopQuery,
-  allFormFields,
   analyticsConformance,
   analyticsProviderProblems,
   type BackofficeIndexName,
@@ -99,7 +85,6 @@ export {
   commerceConnectorProblems,
   defineCatalogue,
   foldTag,
-  formFieldType,
   type Money,
   marketOf,
   offeredTag,
@@ -130,7 +115,6 @@ export {
   searchProviderConformance,
   searchTerms,
   searchWords,
-  storingFormFields,
   type TemporaryOrder,
   type TemporaryOrderLine,
   TRANSLATION_TIMEOUT_MS,
@@ -167,21 +151,14 @@ export type {
   BlocksProps,
   CSSProperties,
   EmailField,
+  EmailForm,
   EmailLayoutProps,
   EmailProps,
   ExcerptSegment,
   ExtraAttributes,
   FormComponent,
-  FormFieldAlias,
-  FormFieldComponents,
-  FormFieldRenderer,
-  FormFieldRenderProps,
-  FormGroupPart,
-  FormLayoutComponent,
-  FormLayoutProps,
   FormMarkup,
   FormMarkupProps,
-  FormPagePart,
   FormProps,
   FormSent,
   FormStepProps,
@@ -230,12 +207,8 @@ export {
   ForgotPasswordForm,
   Form,
   FormField,
-  FormFieldPart,
-  FormGroup,
-  FormPage,
   FormStep,
   file,
-  formAction,
   Gap,
   Island,
   type IslandLoad,

@@ -15,7 +15,6 @@ import {
   type Product,
   type ProductReference,
   publishedRange,
-  type SchemaForm,
   type SiteSearchCount,
   SiteSearchRefused,
   SiteSearchUnavailable,
@@ -125,22 +124,12 @@ export interface DeliveryApiPorts {
    * Forms as data, as one request in one culture is given them.
    */
   forms?: {
-    /**
-     * One by key or alias, as `v2/forms/{key}` answers it: a component's (story 748), else
-     * one from before (story 056).
-     */
+    /** One by key or alias, as `v2/forms/{key}` answers it (story 748). */
     named(
       keyOrAlias: string,
       culture: string | null,
       request: Request,
-      only?: 'component',
     ): Promise<NamedForm | undefined>
-    /** One from before as a picker holds it, in its Library form's words. */
-    older(
-      form: SchemaForm,
-      culture: string | null,
-      request: Request,
-    ): Promise<Record<string, unknown>>
     /**
      * An app's post of a form, checked and run by the site (story 748). The cookies that came
      * with it are the port's to leave out.
@@ -696,14 +685,8 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
     const { forms } = ports
 
     const ctx: OutputContext = {
-      form: forms
-        ? (form) => {
-            formDrawn = true
-            return forms.older(form, culture, request)
-          }
-        : undefined,
       siteForm: async (keyOrAlias) => {
-        const form = await forms?.named(keyOrAlias, culture, request, 'component')
+        const form = await forms?.named(keyOrAlias, culture, request)
         return (
           form && {
             reference: form.reference,

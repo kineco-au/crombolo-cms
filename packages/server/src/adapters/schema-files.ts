@@ -8,7 +8,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import type { NewTypePlace, PortFailure } from '@crombolo/api-management/domain'
-import type { ContentTypeAggregate, DataTypeModel, FormTypes } from '@crombolo/core'
+import type { ContentTypeAggregate, DataTypeModel } from '@crombolo/core'
 import {
   currentSchemaState,
   type Db,
@@ -46,9 +46,7 @@ import {
   withMainOnly,
 } from '../definition-tree.ts'
 import { type ExtensionOffer, extensionFieldProblems, offerOf } from '../extension-offers.ts'
-import { formTypesFor } from '../form-types.ts'
 import { logger } from '../logging.ts'
-import { componentAliasesIn } from '../schema.ts'
 import { publishSchema } from '../schema-store.ts'
 import { templateRenameEdits } from '../type-template-rename.ts'
 
@@ -57,9 +55,6 @@ export interface SchemaFiles {
   /** Where the definitions kept beside their templates are; `components` beside `schemaDir` when not said. */
   componentsDir?: string
   writable: boolean
-  componentAliases(): ReadonlySet<string>
-  /** The form types the site's wired bundles add. */
-  formTypes?: FormTypes
   /** What the extensions running here offer the site's forms (story 750). */
   offers?(): ExtensionOffer[]
   /** Whether the site's code is locked: a type kept in `components/` is code (story 505). */
@@ -138,18 +133,13 @@ export async function schemaProblems(db: Db, files: SchemaFiles): Promise<string
 }
 
 const definitionProblems = (set: SchemaSet, files: SchemaFiles): string[] =>
-  [
-    ...validateSchemaSet(set, {
-      componentAliases: files.componentAliases(),
-      types: files.formTypes,
-    }),
-    ...extensionFieldProblems(set, files.offers?.() ?? []).problems,
-  ].map((p) => `${p.file}${p.path ? ` (${p.path})` : ''}: ${p.message}`)
+  [...validateSchemaSet(set), ...extensionFieldProblems(set, files.offers?.() ?? []).problems].map(
+    (p) => `${p.file}${p.path ? ` (${p.path})` : ''}: ${p.message}`,
+  )
 
 /** The site's definitions as its files give them, from both folders. */
 const loadSite = (files: SchemaFiles) =>
   loadSchemaDirectory(files.schemaDir, {
-    formTypes: files.formTypes,
     componentsDir: files.componentsDir,
   })
 
@@ -359,10 +349,7 @@ export function createSchemaFileWriter(
       if (!managed() || !files.writable) return
       const loaded = loadSite(files)
       const set = await exportSchemaSet(db, loaded.set.version)
-      const problems = validateSchemaSet(set, {
-        componentAliases: files.componentAliases(),
-        types: files.formTypes,
-      })
+      const problems = validateSchemaSet(set)
       if (problems.length > 0) {
         const detail = problems.map((p) => `${p.file}: ${p.message}`).join('; ')
         logger('schema').error('Not rewriting the schema files: {detail}', { detail })
@@ -441,7 +428,6 @@ export function createWorkspaceSchemaFileWriter(
         componentsDirOf(files),
       ),
       layout,
-      { formTypes: files.formTypes },
       (tree) =>
         use(tree)?.flatMap((edit) => {
           const key = tree.keyOf(edit.file)
@@ -536,8 +522,6 @@ export function schemaFiles(config: CromboloConfig): SchemaFiles {
     schemaDir: config.schemaDir,
     componentsDir: config.componentsDir,
     writable: config.schemaWritable,
-    componentAliases: () => componentAliasesIn(config.componentsDir),
-    formTypes: formTypesFor(config),
     offers: () => config.bundles.map(offerOf),
     codeLocked: contentFilesLocked(config),
     // Only when a store is configured: a schema directory in a repository is

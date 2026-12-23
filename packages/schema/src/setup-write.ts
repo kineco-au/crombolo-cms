@@ -6,16 +6,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import {
-  type FormCondition,
-  type SchemaForm,
-  type SchemaFormField,
-  type SchemaFormGroup,
-  type SchemaFormHandler,
-  type SchemaFormPage,
-  type SchemaWorkflow,
-  SEND_BACK_TO_EDITOR,
-} from '@crombolo/core'
+import { type SchemaWorkflow, SEND_BACK_TO_EDITOR } from '@crombolo/core'
 import { DEFINITIONS_MODULE } from './definition.ts'
 import {
   DEFINITION_EXTENSION,
@@ -43,9 +34,8 @@ import {
   type SetupKind,
   type SetupRead,
 } from './setup-definitions.ts'
-import { FORM_EXTENSION, FORMS_DIR, WORKFLOWS_DIR } from './type-kind.ts'
+import { WORKFLOWS_DIR } from './type-kind.ts'
 import type { SchemaUserGroup } from './user-groups.ts'
-import { BUILT_IN_HANDLER_SETTINGS } from './validate-forms.ts'
 
 /** A webhook as its file says it: its types by alias, its key only where it is not derived. */
 export interface SetupWebhook {
@@ -84,7 +74,6 @@ export type SetupValue =
   | { kind: 'webhook'; webhook: SetupWebhook }
   | { kind: 'domains'; domains: readonly SetupDomain[] }
   | { kind: 'workflow'; workflow: SchemaWorkflow }
-  | { kind: 'form'; form: SchemaForm }
 
 export interface SetupPlaces {
   schemaDir: string
@@ -99,11 +88,11 @@ export function setupPaths(
   kind: SetupKind,
   dirs: { schemaDir: string; siteDir: string; componentsDir?: string },
   alias = '',
-  /** The folder a workflow or form is kept in, under its kind's. */
+  /** The folder a workflow is kept in, under its kind's. */
   folder = '',
 ): { ts: string } {
   const at = (dir: string, name: string) => ({ ts: join(dir, `${name}.ts`) })
-  // Workflows and forms are kept in `components/` (story 527), the rest in `schema/`.
+  // Workflows are kept in `components/` (story 527), the rest in `schema/`.
   const components = dirs.componentsDir ?? join(dirs.schemaDir, '..', 'components')
   switch (kind) {
     case 'site':
@@ -118,8 +107,6 @@ export function setupPaths(
       return at(dirs.siteDir, 'domains')
     case 'workflow':
       return at(join(components, WORKFLOWS_DIR, folder), alias)
-    case 'form':
-      return { ts: join(components, FORMS_DIR, folder, `${alias}${FORM_EXTENSION}`) }
   }
 }
 
@@ -173,7 +160,8 @@ function languageNames(places: SetupPlaces): { file: string; byIso: Map<string, 
   return { file, byIso }
 }
 
-class Imports {
+/** What a file written imports, by name. */
+export class Imports {
   readonly wanted = new Map<string, string>()
 
   constructor(helper: string) {
@@ -210,7 +198,7 @@ function groupName(alias: string, by: string, as: string, places: SetupPlaces, i
 }
 
 /** A page type, block type or composition named by importing it. */
-function typeName(alias: string, by: string, places: SetupPlaces, imports: Imports) {
+export function typeName(alias: string, by: string, places: SetupPlaces, imports: Imports) {
   const file = places.typeFile?.(alias)
   if (file) return imports.add(alias, file)
   const kind = builtInDefinitions().get(alias)
@@ -305,152 +293,6 @@ function desiredWorkflow(w: SchemaWorkflow, places: SetupPlaces, imports: Import
     .object()
 }
 
-const camelCase = (key: string) => key.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())
-
-function desiredCondition(c: FormCondition | undefined): Desired | undefined {
-  if (!c) return undefined
-  return new Entries()
-    .flag('action', c.action, 'show')
-    .flag('match', c.match, 'all')
-    .add('rules', {
-      kind: 'list',
-      items: c.rules.map((rule) =>
-        new Entries()
-          .set('field', rule.field)
-          .set('operator', rule.operator)
-          .set('value', rule.value)
-          .object(),
-      ),
-    })
-    .object()
-}
-
-const someValues = (list: readonly string[] | undefined) =>
-  values(list ?? []) as Desired & { kind: 'list' }
-
-function desiredField(f: SchemaFormField): Desired {
-  // Consent is mandatory unless it says otherwise.
-  const mandatoryByDefault = f.type === 'dataConsent'
-  return new Entries()
-    .set('key', f.key)
-    .set('alias', f.alias)
-    .set('type', f.type)
-    .set('caption', f.caption)
-    .set('helpText', f.helpText)
-    .flag('mandatory', f.mandatory, mandatoryByDefault)
-    .set('mandatoryMessage', f.mandatoryMessage)
-    .set('pattern', f.pattern)
-    .set('patternMessage', f.patternMessage)
-    .flag('sensitive', f.sensitive, false)
-    .set('cssClass', f.cssClass)
-    .set('autocomplete', f.autocomplete)
-    .some('values', someValues(f.values))
-    .add('source', f.source ? W.plain({ kind: f.source.kind, parent: f.source.parent }) : undefined)
-    .set('placeholder', f.placeholder)
-    .set('defaultValue', f.defaultValue)
-    .set('content', f.content)
-    .set('maxlength', f.maxlength)
-    .set('rows', f.rows)
-    .set('min', f.min)
-    .set('max', f.max)
-    .set('step', f.step)
-    .some('accept', someValues(f.accept))
-    .set('maxSizeKb', f.maxSizeKb)
-    .set('multiple', f.multiple)
-    .add('settings', f.settings ? W.plain(f.settings) : undefined)
-    .add('condition', desiredCondition(f.condition))
-    .object()
-}
-
-const desiredGroupOf = (g: SchemaFormGroup): Desired =>
-  new Entries()
-    .set('caption', g.caption)
-    .set('columns', g.columns === 1 ? undefined : g.columns)
-    .add('fields', { kind: 'list', items: g.fields.map(desiredField), match: W.held })
-    .add('condition', desiredCondition(g.condition))
-    .object()
-
-const desiredPage = (p: SchemaFormPage): Desired =>
-  new Entries()
-    .set('caption', p.caption)
-    .add('groups', { kind: 'list', items: p.groups.map(desiredGroupOf), match: W.held })
-    .add('condition', desiredCondition(p.condition))
-    .object()
-
-function desiredForm(form: SchemaForm, places: SetupPlaces, imports: Imports): Desired {
-  const handlersDir = join(places.schemaDir, '..', 'handlers')
-  /** A handler or validator named `crm.ts#tellCrm`, imported from its file. */
-  const code = (ref: string) => {
-    const [file = '', name = ''] = ref.split('#')
-    return setupName(imports.add(name, join(handlersDir, file)))
-  }
-  const handler = (h: SchemaFormHandler): Desired => {
-    if (h.run !== undefined)
-      return new Entries()
-        .set('key', h.key)
-        .add('run', code(h.run))
-        .set('name', h.name)
-        .flag('on', h.on, 'submit')
-        .object()
-    // A built-in's settings are camelCase, and the type it saves as is imported.
-    const builtIn = Object.hasOwn(BUILT_IN_HANDLER_SETTINGS, h.type)
-    const settings = Object.entries(h.settings)
-    const shaped = builtIn
-      ? settings.reduce(
-          (entries, [key, v]) =>
-            key === 'content-type' && typeof v === 'string'
-              ? entries.add('contentType', setupName(typeName(v, form.alias, places, imports)))
-              : entries.set(camelCase(key), v),
-          new Entries(),
-        )
-      : undefined
-    return new Entries()
-      .set('key', h.key)
-      .set('type', h.type)
-      .set('name', h.name)
-      .flag('on', h.on, 'submit')
-      .add(
-        'settings',
-        settings.length === 0
-          ? undefined
-          : shaped
-            ? shaped.object()
-            : W.plain(Object.fromEntries(settings)),
-      )
-      .object()
-  }
-  return (
-    new Entries()
-      .set('key', form.key)
-      .set('name', form.name)
-      .set('notes', form.notes)
-      .flag('storeEntries', form.storeEntries, true)
-      .flag('requiresApproval', form.requiresApproval, false)
-      .set('stepPages', form.stepPages)
-      .set('submitLabel', form.submitLabel)
-      .set('nextLabel', form.nextLabel)
-      .set('previousLabel', form.previousLabel)
-      .set('messageOnSubmit', form.messageOnSubmit)
-      .set('redirectTo', form.redirectTo)
-      .set('theme', form.theme)
-      .flag('honeypot', form.honeypot, true)
-      .set('minimumSubmitSeconds', form.minimumSubmitSeconds)
-      .set('maxEntries', form.maxEntries)
-      .set('since', form.since)
-      .add('validator', form.validator ? code(form.validator) : undefined, { getter: true })
-      .add('pages', { kind: 'list', items: form.pages.map(desiredPage), match: W.held })
-      // A getter, so the form's type does not follow its handlers' (story 503).
-      .some(
-        'handlers',
-        { kind: 'list', items: form.handlers.map(handler), match: W.held } as Desired & {
-          kind: 'list'
-        },
-        { getter: true },
-      )
-      .object()
-  )
-}
-
 const domainTokens = (item: Desired): string[] =>
   item.kind === 'object'
     ? item.entries.flatMap((e) =>
@@ -520,8 +362,6 @@ const exportNameOf = (value: SetupValue, previous: DefinitionStatement | undefin
       return value.webhook.alias
     case 'workflow':
       return value.workflow.alias
-    case 'form':
-      return value.form.alias
     case 'site':
       return previous?.name ?? 'settings'
     case 'domains':
@@ -615,9 +455,7 @@ export function setupText(
             ? desiredWebhook(value.webhook, places, imports)
             : value.kind === 'workflow'
               ? desiredWorkflow(value.workflow, places, imports)
-              : value.kind === 'form'
-                ? desiredForm(value.form, places, imports)
-                : desiredDomains(value.domains, places, imports)
+              : desiredDomains(value.domains, places, imports)
     const module = previous ? parseDefinitionModule(previous) : undefined
     const statement = module?.definitions[0]
     const name = exportNameOf(value, statement)
@@ -655,7 +493,6 @@ export function readSetupText(
   )
   return readSetupDefinition(file, shown, text, kind, {
     builtInTypes,
-    handlersDir: join(places.schemaDir, '..', 'handlers'),
     fileText: places.fileText,
   })
 }
@@ -718,7 +555,7 @@ function setupFilesDeep(dir: string): string[] {
 }
 
 /**
- * The webhooks, approval workflows and forms in TypeScript that import a type which
+ * The webhooks and approval workflows in TypeScript that import a type which
  * moved or was renamed, following it: each import's path and the name where it is used.
  */
 export function followingSetup(
@@ -730,7 +567,6 @@ export function followingSetup(
   const files = [
     ...setupFilesDeep(join(dirs.schemaDir, 'webhooks')),
     ...setupFilesDeep(join(dirs.componentsDir, WORKFLOWS_DIR)),
-    ...setupFilesDeep(join(dirs.componentsDir, FORMS_DIR)),
   ]
   for (const file of files) {
     const source = readFileSync(file, 'utf8')

@@ -19,6 +19,7 @@ import {
   readCollectionReference,
   readProductReferences,
   SINGLE_BLOCK_EDITOR_ALIAS,
+  type SiteForm,
 } from '@crombolo/core'
 import {
   ContentTypeRepository,
@@ -30,7 +31,7 @@ import {
   typeShowsForm,
   type WorkspaceScope,
 } from '@crombolo/data'
-import { type FormsToPick, pickOf } from '../form-picks.ts'
+import { pickOf } from '../form-picks.ts'
 import { blockKey, pickKey } from './keys.ts'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -124,7 +125,7 @@ export function siteValueRefs(
   db: Db,
   workspace?: number,
   /** The forms there are, where a form picker may be written. */
-  forms?: () => Promise<FormsToPick>,
+  forms?: () => Promise<readonly SiteForm[]>,
 ): ValueRefs {
   const keyOf = async (ref: string, kind: keyof typeof OBJECT_TYPES) => {
     const resolved = await resolveNodeRef(db, [OBJECT_TYPES[kind]], ref, workspace)
@@ -135,7 +136,7 @@ export function siteValueRefs(
   return {
     content: (ref) => keyOf(ref, 'content'),
     library: (ref) => keyOf(ref, 'library'),
-    // A Library form by its path or key, or a form by its alias.
+    // A Library element that shows a form, by its path or key, or a form by its alias.
     async form(ref) {
       if (looksLikeKey(ref)) return normaliseUuid(ref)
       const alias = async () => (forms ? pickOf(await forms(), ref) : ref)
@@ -146,13 +147,11 @@ export function siteValueRefs(
         .innerJoin('content as c', 'c.node_id', 'n.id')
         .innerJoin('content_type as ct', 'ct.node_id', 'c.content_type_id')
         .innerJoin('node as t', 't.id', 'ct.node_id')
-        .select(['ct.form_key', 't.unique_id'])
+        .select('t.unique_id')
         .where('n.unique_id', '=', key)
         .execute()
       const [type] = rows
-      return type && (type.form_key || (await typeShowsForm(db, String(type.unique_id))))
-        ? key
-        : alias()
+      return type && (await typeShowsForm(db, String(type.unique_id))) ? key : alias()
     },
     linkedMedia: (ref) => keyOf(ref, 'media'),
     async media(ref) {

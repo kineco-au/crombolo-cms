@@ -1,7 +1,6 @@
 import type {
   FormFieldSettings,
   FormTypeSettings,
-  SchemaForm,
   SchemaWorkflow,
   SeoMapping,
   SiteSearchLevel,
@@ -173,8 +172,6 @@ export interface SchemaSet {
   memberTypes?: SchemaContentType[]
   dataTypes: SchemaDataType[]
   languages: SchemaLanguage[]
-  /** `components/forms/`, `<alias>.form.ts` — form definitions; see `docs/forms.md`. */
-  forms?: SchemaForm[]
   /** `urls` in `schema/schema.ts`; Umbraco's defaults when absent. */
   urls?: SchemaUrls
   /** `environments` in `schema.ts`: the copies of the site a value may vary for (story 387). */
