@@ -47,9 +47,10 @@ export const contentPage = pageType({
   properties: { form: { type: formPicker, name: 'Form' } },
 })
 `,
-  'components/content-types/contentPage.tsx': `import { Form } from '@crombolo/crombolo'
+  'components/content-types/contentPage.tsx': `import { Form, type PageProps } from '@crombolo/crombolo'
+import type { contentPage } from './contentPage.type.ts'
 
-export default function Page({ model, submission }) {
+export default function Page({ model, submission }: PageProps<typeof contentPage>) {
   return <main><Form form={model.value('form')} submission={submission} /></main>
 }
 `,
@@ -107,7 +108,8 @@ export const checkContact = formValidator<typeof contact>((entry) => {
   if (entry.values.name === 'Throw') throw new Error('It broke')
   if (entry.values.name === 'Nobody') return 'Not from nobody'
   if ((entry.values.guests ?? 0) > 4) return { guests: 'So many?' }
-  return entry.values.name === 'Empty' ? {} : undefined
+  const none: Record<string, string> = {}
+  return entry.values.name === 'Empty' ? none : undefined
 })
 `,
   'components/forms/contact.form.ts': `import { form } from '${SCHEMA}'
@@ -327,7 +329,7 @@ export const words = form({
     expect(plan.library.type).toBe('formBlock')
     const tsc = join(process.cwd(), 'node_modules', 'typescript', 'bin', 'tsc')
     const run = Bun.spawnSync(['bun', tsc, '--noEmit', '-p', at.root])
-    // The fixture's own pages say no types: what is written is what is asked about.
+    // Of what the conversion wrote alone, the CMS's own sources being read with it.
     const said = run.stdout.toString().split('\n')
     expect(
       said.filter((line) => [...plan.writes.keys()].some((file) => line.includes(file))),
