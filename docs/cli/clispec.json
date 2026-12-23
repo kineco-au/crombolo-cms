@@ -16398,14 +16398,20 @@
           "name": "kind",
           "type": "string",
           "required": true,
-          "enum": ["content-type", "media-type", "member-type", "data-type"],
-          "description": "what kind of type"
+          "enum": ["content-type", "media-type", "member-type", "form", "data-type"],
+          "description": "what kind of type; left out with --kind"
         },
         {
           "name": "alias",
           "type": "string",
           "required": true,
           "description": "the type's alias"
+        },
+        {
+          "name": "--kind",
+          "type": "string",
+          "enum": ["content-type", "media-type", "member-type", "form", "data-type"],
+          "description": "what kind of type, in place of naming it before the alias"
         },
         {
           "name": "--name",
@@ -21434,7 +21440,7 @@
     },
     {
       "name": "types list",
-      "description": "the site's content, element, media, member and data types",
+      "description": "the site's content, element, forms', media, member and data types",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
@@ -21498,7 +21504,7 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "media", "member", "data"],
+          "enum": ["content", "element", "form", "media", "member", "data"],
           "description": "only this kind"
         },
         {
@@ -21543,14 +21549,20 @@
           "name": "kind",
           "type": "string",
           "required": true,
-          "enum": ["content-type", "media-type", "member-type", "data-type"],
-          "description": "what kind of type"
+          "enum": ["content-type", "media-type", "member-type", "form", "data-type"],
+          "description": "what kind of type; left out with --kind"
         },
         {
           "name": "alias",
           "type": "string",
           "required": true,
           "description": "the type's alias"
+        },
+        {
+          "name": "--kind",
+          "type": "string",
+          "enum": ["content-type", "media-type", "member-type", "form", "data-type"],
+          "description": "what kind of type, in place of naming it before the alias"
         },
         {
           "name": "--name",
@@ -21889,7 +21901,7 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "media", "member"],
+          "enum": ["content", "element", "form", "media", "member"],
           "description": "the kind, when two types share the alias"
         },
         {
@@ -22021,7 +22033,7 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "media", "member"],
+          "enum": ["content", "element", "form", "media", "member"],
           "description": "the kind, when two types share the alias"
         },
         {
@@ -22138,7 +22150,7 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "media", "member"],
+          "enum": ["content", "element", "form", "media", "member"],
           "description": "the kind, when two types share the alias"
         },
         {
@@ -22266,7 +22278,7 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "media", "member"],
+          "enum": ["content", "element", "form", "media", "member"],
           "description": "the kind, when two types share the alias"
         },
         {
@@ -22441,7 +22453,7 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "media", "member"],
+          "enum": ["content", "element", "form", "media", "member"],
           "description": "the kind, when two types share the alias"
         },
         {
@@ -22595,7 +22607,7 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "media", "member", "data"],
+          "enum": ["content", "element", "form", "media", "member", "data"],
           "description": "the kind, when two share the alias"
         },
         {
@@ -22717,7 +22729,7 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "media", "member", "data"],
+          "enum": ["content", "element", "form", "media", "member", "data"],
           "description": "the kind, when two share the alias"
         },
         {
@@ -22780,7 +22792,7 @@
     },
     {
       "name": "types show",
-      "description": "one content, element, media, member or data type, and what uses it",
+      "description": "one content, element, form's, media, member or data type, and what uses it",
       "effects": "read_only",
       "cardinality": "single",
       "stdout_schema": {},
@@ -22794,7 +22806,7 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "media", "member", "data"],
+          "enum": ["content", "element", "form", "media", "member", "data"],
           "description": "the kind, when two share the alias"
         },
         {
@@ -22904,7 +22916,7 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "media", "member"],
+          "enum": ["content", "element", "form", "media", "member"],
           "description": "the kind, when two types share the alias"
         },
         {
@@ -23031,7 +23043,7 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "media", "member"],
+          "enum": ["content", "element", "form", "media", "member"],
           "description": "the kind, when two types share the alias"
         },
         {
@@ -23153,7 +23165,7 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "media", "member"],
+          "enum": ["content", "element", "form", "media", "member"],
           "description": "the kind, when two types share the alias"
         },
         {
@@ -23276,7 +23288,7 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "media", "member"],
+          "enum": ["content", "element", "form", "media", "member"],
           "description": "the kind, when two types share the alias"
         },
         {
@@ -23609,7 +23621,7 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "media", "member", "data"],
+          "enum": ["content", "element", "form", "media", "member", "data"],
           "description": "the kind, when two share the alias"
         },
         {

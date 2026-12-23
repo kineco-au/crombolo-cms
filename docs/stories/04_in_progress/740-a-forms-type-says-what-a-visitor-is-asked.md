@@ -73,22 +73,69 @@ Settled from the code, told to the maintainer:
 
 ## Acceptance criteria
 
-- [ ] `formType` is exported from `@crombolo/crombolo/schema`, read as a type is and never run, with
+- [x] `formType` is exported from `@crombolo/crombolo/schema`, read as a type is and never run, with
       a key of its own.
-- [ ] A form's type's properties take `showWhen`, `hideWhen`, `autocomplete`, `choices`, `source`
+- [x] A form's type's properties take `showWhen`, `hideWhen`, `autocomplete`, `choices`, `source`
       and the limits of decision 1; any other kind of type refuses them, naming the property.
       `sensitive` is taken on a form's and a member type's.
-- [ ] A form's type takes `minimumSubmitSeconds` and `maxEntries`; no other kind of type does.
-- [ ] The compiler refuses a choice or a limit on a kind of input that has none.
-- [ ] A condition with each of the ten operators, `all`, `any` and `hideWhen` answers as today's
+- [x] A form's type takes `minimumSubmitSeconds` and `maxEntries`; no other kind of type does.
+- [x] The compiler refuses a choice or a limit on a kind of input that has none.
+- [x] A condition with each of the ten operators, `all`, `any` and `hideWhen` answers as today's
       does; a test of each, and of a condition on a hidden field.
-- [ ] A built-in e-mail data type, checked as an address, with no migration of a site's own.
-- [ ] `crombolo types check` refuses a form's type using an editor a visitor cannot fill, a
+- [x] A built-in e-mail data type, checked as an address, with no migration of a site's own.
+- [x] `crombolo types check` refuses a form's type using an editor a visitor cannot fill, a
       condition naming a property the type lacks or one after it, tabs or groups, choices missing
       where the input needs them, and two forms' types of one alias.
-- [ ] `crombolo types new <alias> --kind form` writes one asking for a name and an email address,
+- [x] `crombolo types new <alias> --kind form` writes one asking for a name and an email address,
       and `crombolo types list --kind form` and `crombolo types show` list and show them; each in
       the CLI reference and run by a test.
-- [ ] A workspace holds its own copy, and a change carries it, as for any type in `components/`.
-- [ ] `docs/forms.md`, `docs/schema-as-code.md` and the release notes.
-- [ ] Tests on SQLite and Postgres.
+- [x] A workspace holds its own copy, and a change carries it, as for any type in `components/`.
+- [x] `docs/forms.md`, `docs/schema-as-code.md` and the release notes.
+- [ ] Tests on SQLite and Postgres. (SQLite run; Postgres is CI's, on the push to `main`.)
+
+## Implementation
+
+Described in [`forms.md`](../../forms.md), "A form's type". Where it is:
+
+- **`packages/core/src/form-conditions.ts`, `form-choices.ts`, `form-answers.ts`**: the conditions, where
+  choices come from, and the check of posted answers, over `AskedField`s alone. The form's file's own
+  check (`form-submissions.ts`, `forms.ts`) now runs on them, so story `752` deletes the old modules
+  and keeps these.
+- **`packages/schema/src/form-types.ts`**: `askedFields(set, type)`, `askedField`, `formTypesOf` and
+  what is refused. `parse-form-types.ts` reads the settings.
+- **`packages/crombolo/src/schema.ts`**: `formType`, `FormType`, `email`. A `DataType` now carries its
+  editor (a third type parameter), which is how the compiler knows a field's input.
+- **Migration 158** (`AddFormTypes`): `content_type.form_type` and `property_type.form_field`, JSON. The
+  release's first migration, so the packages are at 0.109.0 from here.
+- **`tests/form-types.test.ts`, `form-answers.test.ts`, `form-types.types.tsx`**.
+
+What a reader would not expect:
+
+- **In the model a form's type is a content type with `formType` set,** neither an element nor a page:
+  `SchemaContentType.formType` and `SchemaProperty.formField`. Code that lists page types by
+  `!isElement` finds it, as it finds a composition; nothing can be made of one.
+- **A composition's fields come before the type's own,** so that a condition may name one.
+- **The email data type's key is the one a site's keyless `email.type.ts` derives,** so such a site
+  keeps its row and its file. A site's `email` with a key of its own takes the place of the built-in
+  one, in a new database, while nothing uses that.
+- **`step`, whole numbers and an upload's size** are checked here and not in a form's file's check,
+  which answers as it did. An upload's size needs `sizes` handed to `checkAnswers`.
+- **A mandatory field with a condition may be missing** from the typed answers.
+
+For the stories after it:
+
+- **`741`**: a form's `fields` over another type is `askedFields` of that type, filtered and given the
+  form's words before `checkAnswers`, so labels and errors agree. A member's name, e-mail address,
+  sign-in name and password are not properties and are not in it. The browser's script
+  (`form-script.ts`) knows the old names of three operators: an `AskedField`'s `condition` has the new.
+  A step's *Next* is `checkAnswers(…, { only })`.
+- **`742`, `743`**: `withFieldChoices` first, or a `source` accepts nothing; then `checkAnswers` and
+  `typedAnswers`. `PropertiesOfType` of a form's type matches `typedAnswers`; of a member type it does
+  not: a single dropdown there is a list, as an editor holds it, where `typedAnswers` gives text.
+- **`744`**: `AskedField` has `sensitive`, `caption` and `input`, in order, for columns and labels.
+- **`747`**: the type designer does not send a form's settings, so a save keeps them by the
+  property's key (`keepingFormSettings`, `adapters/content.ts`); the Management API needs to carry them.
+  A field put in a tab or group is refused. Umbraco's client reserves property aliases such as `name`
+  (`RESERVED_FIELD_NAMES`), which a form's type uses. *New content type* does not offer a form's type
+  yet, though the tree knows the preset `form`. `types property add|update` take none of a field's
+  settings, and `types update` neither `minimumSubmitSeconds` nor `maxEntries`.

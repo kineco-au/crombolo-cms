@@ -55,6 +55,140 @@ and shows in a diff, and it goes in bundles, `push` and `pull` like any other fi
 A form's entries are in the Inbox, not beside its design: the designer's Entries tab opens
 that form's entries there (story 542, "Entries in the Inbox" below).
 
+## A form's type (story 740)
+
+What a visitor is asked, said as a type: `formType`, beside `pageType` and `blockType`, each of
+its properties a field. It is the first part of the forms of stories 740 to 753, where a form is a
+component over a type and an action ([proposal](proposals/forms-through-actions.md)). Nothing draws
+or posts one yet (stories 741, 742): until then the form's file, below, is how a site has a form.
+
+```ts
+// components/content-types/tableBooking.type.ts
+import { dropdown, email, formType, numeric, textstring, trueFalse } from '@crombolo/crombolo/schema'
+import { contactDetails } from './contactDetails.type.ts'
+
+export const tableBooking = formType({
+  name: 'Table booking',
+  minimumSubmitSeconds: 3,
+  maxEntries: 500,
+  compositions: [contactDetails],
+  properties: {
+    name: { type: textstring, name: 'Your name', mandatory: true, autocomplete: 'name' },
+    email: { type: email, name: 'Your email', mandatory: true, autocomplete: 'email' },
+    guests: { type: numeric, name: 'Guests', description: 'Children too', min: 1, max: 12 },
+    occasion: { type: dropdown, name: 'Occasion', choices: ['Birthday', 'Business'] },
+    company: {
+      type: textstring,
+      name: 'Company',
+      mandatory: true,
+      showWhen: { field: 'occasion', equals: 'Business' },
+    },
+    news: { type: trueFalse, name: 'Send me news' },
+  },
+})
+```
+
+The caption is the property's `name` and the help its `description`; `mandatory`,
+`mandatoryMessage`, `regex` and `regexMessage` are what they are on any type. These, and the
+messages, may name dictionary items as `{#key}`; one that is not in the site's dictionary file is
+found by the check of its content files, as for a form.
+
+**What a visitor can fill in,** by the property's data type, and what each field may say:
+
+| Input | Editor | Settings |
+| --- | --- | --- |
+| Text | `Umbraco.TextBox` | `maxlength` |
+| Long text | `Umbraco.TextArea` | `maxlength` |
+| Email address | `Umbraco.EmailAddress` | `maxlength` |
+| Number | `Umbraco.Integer` (whole), `Umbraco.Decimal` | `min`, `max`, `step` |
+| Date | `Umbraco.DateTime`, `DateOnly`, `DateTimeUnspecified` | `min`, `max`, as `'2026-12-31'` |
+| True or false | `Umbraco.TrueFalse` | none |
+| Dropdown | `Umbraco.DropDown.Single`, `.Flexible` for several | `choices` or `source` |
+| Radio buttons | `Umbraco.RadioButtonList` | `choices` or `source` |
+| Checkbox list | `Umbraco.CheckBoxList` | `choices` or `source` |
+| Upload | `Umbraco.UploadField` | `accept`, `maxSizeKb`, `multiple` |
+
+- **Any field** takes `autocomplete`, `sensitive`, and `showWhen` or `hideWhen`.
+- **`source`** is a page's children or a dictionary item's, as in "Choices from a source".
+- **A list several forms share is a data type,** named as the field's `type`. Its choices, limits
+  and file types are the field's, and what the field says itself stands over them.
+- **`email`** is built in from 0.109.0, on every site at its next start. A site with a data type of
+  that alias keeps its own. A form's answer to it is checked as an address; what an editor types into
+  a page's is not, as before.
+- **On the type:** `minimumSubmitSeconds` and `maxEntries`, which mean what they do in a form's file.
+- **Compositions** share fields between forms, and come first in the order. A page type is not one
+  here, and a composition's own properties take none of a form's settings: a shared dropdown has its
+  choices in a data type.
+- **No tabs, groups, language variance or `default`.** Layout, placeholders, rows, hidden inputs and
+  steps are the form's markup.
+
+### Conditions on a form's type
+
+```ts
+showWhen: { field: 'accountType', equals: 'Business' }
+showWhen: { all: [{ field: 'accountType', equals: 'Business' }, { field: 'country', notEquals: 'New Zealand' }] }
+hideWhen: { any: [{ field: 'topic', equals: 'Sales' }, { field: 'topic', isEmpty: true }] }
+```
+
+The operators are a form's file's ten, three of them renamed: `equals` (`is`), `notEquals`
+(`isNot`), `contains`, `notContains` (`doesNotContain`), `startsWith`, `endsWith`, `greaterThan`,
+`lessThan`, and `isEmpty` and `isNotEmpty`, which take `true`. A rule names one of them, and a field
+that comes before.
+
+- **True or false** is compared by `equals` or `notEquals` with `true` or `false`. An unticked box
+  posts nothing, so `equals: false` is worked out as "not `true`".
+- **A condition on a field that is itself hidden** reads whatever was posted for that field, as it
+  does in a form's file: the answer is not kept, but it is compared.
+
+### Checking what was posted
+
+`packages/core/src/form-answers.ts` holds the check, over the fields alone, with no form:
+
+| Function | What it is for |
+| --- | --- |
+| `askedFields(set, type)` (`@crombolo/schema`) | A type's fields, in order, each an `AskedField`: its alias, kind of input, caption, help, messages, choices, limits and condition. For a type that is not a form's, the properties a visitor could fill in |
+| `withFieldChoices(fields, resolve)` | The same with each `source`'s options filled in |
+| `withFieldWords(fields, word)`, `fieldWordNames(fields)` | The same with the dictionary's words; the items they name |
+| `checkAnswers(fields, posted, { only, sizes })` | Which fields apply, what is wrong with each, and what to keep. `only` names the fields of a step; `sizes` is each file's, in bytes |
+| `typedAnswers(fields, values)` | What was kept, each by its kind |
+
+An answer to a field that does not apply, and anything posted that is not a field, is never kept.
+`PropertiesOfType<typeof tableBooking>` is what `typedAnswers` gives: a choice is one of its
+choices, several are a list, and a mandatory field with a condition may be missing.
+
+The form's file's own check (`form-submissions.ts`) is over the same parts: `checkAnswer` for one
+answer, `ruleHolds` for one rule, and `form-choices.ts`.
+
+### What the check refuses of a form's type
+
+`crombolo types check`, every save and the start of a site refuse, naming the property:
+
+- an editor a visitor cannot fill in: rich text, a block list, a picker;
+- a condition naming a property the type lacks or one after it, comparing no way or two ways, or
+  comparing a list with something that is not one of its choices; and both `showWhen` and `hideWhen`;
+- a list with no choices, the same choice twice, or both `choices` and a `source`;
+- a setting its input does not take, a `min` above its `max`, a `regex` that does not compile;
+- tabs, groups, and what only a page says;
+- any of a form's settings on another kind of type, and `sensitive` anywhere but here and on a
+  member type;
+- two types of one alias.
+
+The compiler refuses the same choices, limits, editors and operators where the file is written.
+
+### Where it is kept
+
+Its file is in `components/content-types/`, told apart by its call, so a workspace holds its own
+copy and a change carries it, naming each field that is asked differently. The database holds what
+it says as JSON beside the type (`content_type.form_type`, `property_type.form_field`, migration
+158), null for every other type, so an export and a copy hold it too. Components lists it with the
+content types, of the kind Form, with no template, and it becomes no other kind of type. The type designer
+changes its words, and keeps the settings it does not show yet (story 747).
+
+`crombolo types new tableBooking --kind form` writes one asking for a name and an email address;
+`crombolo types list --kind form` and `crombolo types show tableBooking` list and show them, and
+`types property` adds, moves, renames and removes a field. A field renamed is followed by the
+conditions that name it.
+
 ## The file format
 
 `components/forms/**/<alias>.form.ts` (stories 503, 527), read and never run as a type is, the alias

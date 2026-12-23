@@ -307,13 +307,14 @@ crombolo schema export [--from <from>] [--env <env>] [--yes] [--dry-run]
 Write a type or data type file, and the view it points at, then apply it. Each run acts again.
 
 ```
-crombolo schema new <kind> <alias> [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--tab <tab>] [--title] [--no-view] [--workspace <workspace>] [--without-approval] [--reason <reason>] [--compose <compose>] [--allow-child <allow-child>] [--vary-by-culture] [--vary-by-segment] [--library] [--list-view] [--list-view-type <list-view-type>] [--editor <editor>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--block <block>] [--set <set>] [--to <to>] [--env <env>] [--force] [--all] [--yes]
+crombolo schema new <kind> <alias> [--kind <kind>] [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--tab <tab>] [--title] [--no-view] [--workspace <workspace>] [--without-approval] [--reason <reason>] [--compose <compose>] [--allow-child <allow-child>] [--vary-by-culture] [--vary-by-segment] [--library] [--list-view] [--list-view-type <list-view-type>] [--editor <editor>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--block <block>] [--set <set>] [--to <to>] [--env <env>] [--force] [--all] [--yes]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `kind` | string | What kind of type. One of `content-type`, `media-type`, `member-type`, `data-type`. Required. |
+| `kind` | string | What kind of type; left out with --kind. One of `content-type`, `media-type`, `member-type`, `form`, `data-type`. Required. |
 | `alias` | string | The type's alias. Required. |
+| `--kind` | string | What kind of type, in place of naming it before the alias. One of `content-type`, `media-type`, `member-type`, `form`, `data-type`. |
 | `--name` | string | The type's name. |
 | `--description` | string | The type's description. |
 | `--icon` | string | The type's icon. |
@@ -500,7 +501,7 @@ crombolo types export [--from <from>] [--env <env>] [--yes] [--dry-run]
 
 ### `crombolo types list`
 
-The site's content, element, media, member and data types. Changes nothing.
+The site's content, element, forms', media, member and data types. Changes nothing.
 
 ```
 crombolo types list [--kind <kind>] [--own] [--from-database]
@@ -508,7 +509,7 @@ crombolo types list [--kind <kind>] [--own] [--from-database]
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `--kind` | string | Only this kind. One of `content`, `element`, `media`, `member`, `data`. |
+| `--kind` | string | Only this kind. One of `content`, `element`, `form`, `media`, `member`, `data`. |
 | `--own` | boolean | Leave out the data types every site has built in. |
 | `--from-database` | boolean | What the database has applied, not what the site defines. |
 
@@ -533,13 +534,14 @@ crombolo types list [--kind <kind>] [--own] [--from-database]
 Write a type or data type file, and the view it points at, then apply it. Each run acts again.
 
 ```
-crombolo types new <kind> <alias> [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--tab <tab>] [--title] [--no-view] [--workspace <workspace>] [--without-approval] [--reason <reason>] [--compose <compose>] [--allow-child <allow-child>] [--vary-by-culture] [--vary-by-segment] [--library] [--list-view] [--list-view-type <list-view-type>] [--editor <editor>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--block <block>] [--set <set>] [--to <to>] [--env <env>] [--force] [--all] [--yes]
+crombolo types new <kind> <alias> [--kind <kind>] [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--tab <tab>] [--title] [--no-view] [--workspace <workspace>] [--without-approval] [--reason <reason>] [--compose <compose>] [--allow-child <allow-child>] [--vary-by-culture] [--vary-by-segment] [--library] [--list-view] [--list-view-type <list-view-type>] [--editor <editor>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--block <block>] [--set <set>] [--to <to>] [--env <env>] [--force] [--all] [--yes]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `kind` | string | What kind of type. One of `content-type`, `media-type`, `member-type`, `data-type`. Required. |
+| `kind` | string | What kind of type; left out with --kind. One of `content-type`, `media-type`, `member-type`, `form`, `data-type`. Required. |
 | `alias` | string | The type's alias. Required. |
+| `--kind` | string | What kind of type, in place of naming it before the alias. One of `content-type`, `media-type`, `member-type`, `form`, `data-type`. |
 | `--name` | string | The type's name. |
 | `--description` | string | The type's description. |
 | `--icon` | string | The type's icon. |
@@ -615,7 +617,7 @@ crombolo types property add <type> <alias> --type <type> [--name <name>] [--desc
 | `--description` | string | Its description. |
 | `--mandatory` | boolean | An editor must fill it in. |
 | `--tab` | string | The tab it goes in. |
-| `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `media`, `member`. |
+| `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `form`, `media`, `member`. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
 | `--to` | string | Change this hosted site too, by its profile, after the files. |
@@ -653,7 +655,7 @@ crombolo types property move <type> <property> [--tab <tab>] [--before <before>]
 | `--tab` | string | The tab it goes in. |
 | `--before` | string | The property it goes before. |
 | `--after` | string | The property it goes after. |
-| `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `media`, `member`. |
+| `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `form`, `media`, `member`. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
 | `--to` | string | Change this hosted site too, by its profile, after the files. |
@@ -688,7 +690,7 @@ crombolo types property remove <type> <property> [--kind <kind>] [--dry-run] [--
 | --- | --- | --- |
 | `type` | string | The type's alias. Required. |
 | `property` | string | The property's alias. Required. |
-| `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `media`, `member`. |
+| `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `form`, `media`, `member`. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
 | `--to` | string | Change this hosted site too, by its profile, after the files. |
@@ -724,7 +726,7 @@ crombolo types property rename <type> <property> <to> [--kind <kind>] [--dry-run
 | `type` | string | The type's alias. Required. |
 | `property` | string | The property's alias now. Required. |
 | `to` | string | Its new alias. Required. |
-| `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `media`, `member`. |
+| `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `form`, `media`, `member`. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
 | `--to` | string | Change this hosted site too, by its profile, after the files. |
@@ -773,7 +775,7 @@ crombolo types property update <type> <property> [--name <name>] [--description 
 | `--member-can-edit` | boolean | Member types: the member may change it on their profile; --no-member-can-edit for the opposite. |
 | `--sensitive` | boolean | Member types: hidden from users who may not see sensitive data; --no-sensitive for the opposite. |
 | `--site-search` | string | How much it counts when visitors search the site; off leaves it out. One of `high`, `normal`, `low`, `off`. |
-| `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `media`, `member`. |
+| `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `form`, `media`, `member`. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
 | `--to` | string | Change this hosted site too, by its profile, after the files. |
@@ -829,7 +831,7 @@ crombolo types remove <alias> [--retire] [--kind <kind>] [--dry-run] [--no-apply
 | --- | --- | --- |
 | `alias` | string | The type's or data type's alias. Required. |
 | `--retire` | boolean | Types: retire it though items use it; they stay, with their values. |
-| `--kind` | string | The kind, when two share the alias. One of `content`, `element`, `media`, `member`, `data`. |
+| `--kind` | string | The kind, when two share the alias. One of `content`, `element`, `form`, `media`, `member`, `data`. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
 | `--to` | string | Change this hosted site too, by its profile, after the files. |
@@ -864,7 +866,7 @@ crombolo types rename <alias> <to> [--kind <kind>] [--dry-run] [--no-apply] [--t
 | --- | --- | --- |
 | `alias` | string | Its alias now. Required. |
 | `to` | string | Its new alias. Required. |
-| `--kind` | string | The kind, when two share the alias. One of `content`, `element`, `media`, `member`, `data`. |
+| `--kind` | string | The kind, when two share the alias. One of `content`, `element`, `form`, `media`, `member`, `data`. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
 | `--to` | string | Change this hosted site too, by its profile, after the files. |
@@ -891,7 +893,7 @@ crombolo types rename <alias> <to> [--kind <kind>] [--dry-run] [--no-apply] [--t
 
 ### `crombolo types show`
 
-One content, element, media, member or data type, and what uses it. Changes nothing.
+One content, element, form's, media, member or data type, and what uses it. Changes nothing.
 
 ```
 crombolo types show <alias> [--kind <kind>] [--from-database]
@@ -900,7 +902,7 @@ crombolo types show <alias> [--kind <kind>] [--from-database]
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `alias` | string | The type's or data type's alias. Required. |
-| `--kind` | string | The kind, when two share the alias. One of `content`, `element`, `media`, `member`, `data`. |
+| `--kind` | string | The kind, when two share the alias. One of `content`, `element`, `form`, `media`, `member`, `data`. |
 | `--from-database` | boolean | What the database has applied, not what the site defines. |
 
 **Output** (single, with `-o json`): a JSON document.
@@ -942,7 +944,7 @@ crombolo types tab add <type> <name> [--before <before>] [--after <after>] [--ki
 | `name` | string | The tab's name. Required. |
 | `--before` | string | The tab it goes before. |
 | `--after` | string | The tab it goes after. |
-| `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `media`, `member`. |
+| `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `form`, `media`, `member`. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
 | `--to` | string | Change this hosted site too, by its profile, after the files. |
@@ -979,7 +981,7 @@ crombolo types tab move <type> <name> [--before <before>] [--after <after>] [--k
 | `name` | string | The tab's name. Required. |
 | `--before` | string | The tab it goes before. |
 | `--after` | string | The tab it goes after. |
-| `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `media`, `member`. |
+| `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `form`, `media`, `member`. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
 | `--to` | string | Change this hosted site too, by its profile, after the files. |
@@ -1015,7 +1017,7 @@ crombolo types tab remove <type> <name> [--move-to <move-to>] [--kind <kind>] [-
 | `type` | string | The type's alias. Required. |
 | `name` | string | The tab's name. Required. |
 | `--move-to` | string | The tab its properties go to. |
-| `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `media`, `member`. |
+| `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `form`, `media`, `member`. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
 | `--to` | string | Change this hosted site too, by its profile, after the files. |
@@ -1051,7 +1053,7 @@ crombolo types tab rename <type> <name> <to> [--kind <kind>] [--dry-run] [--no-a
 | `type` | string | The type's alias. Required. |
 | `name` | string | The tab's name. Required. |
 | `to` | string | Its new name. Required. |
-| `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `media`, `member`. |
+| `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `form`, `media`, `member`. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
 | `--to` | string | Change this hosted site too, by its profile, after the files. |
@@ -1129,7 +1131,7 @@ crombolo types update <alias> [--name <name>] [--description <description>] [--i
 | `--block-settings` | string | Data types: the settings element type of the block --add-block adds. |
 | `--remove-block` | string | Data types: stop offering this block. |
 | `--start-at` | string | Data types: a picker's start node, by the page's path; none for none. |
-| `--kind` | string | The kind, when two share the alias. One of `content`, `element`, `media`, `member`, `data`. |
+| `--kind` | string | The kind, when two share the alias. One of `content`, `element`, `form`, `media`, `member`, `data`. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
 | `--to` | string | Change this hosted site too, by its profile, after the files. |

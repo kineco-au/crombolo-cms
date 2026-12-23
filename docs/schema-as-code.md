@@ -180,6 +180,7 @@ components/content-types/blog/blogPost.type.ts   a page type, in the folder "blo
 components/content-types/blog/blogPost.tsx       its template
 components/content-types/heroBlock.type.ts       a block type (an element type)
 components/content-types/pageMeta.type.ts        a composition
+components/content-types/tableBooking.type.ts    a form's type, what a visitor is asked
 components/data-types/pageBlocks.type.ts       a data type
 components/media-types/diagram.type.ts         a media type
 schema/member-types/subscriber.type.ts         a member type, the site's setting
@@ -192,8 +193,8 @@ schema/user-groups/editors.ts                  a user group
   workflows. `schema/` keeps the site's own settings: `schema.ts`, `languages.ts` and
   `user-groups/`. A webhook is the environment's own, in its database (story 708).
 
-- **The call says the kind** (story 520): `pageType`, `blockType` or `composition`. Page
-  types, block types and compositions share `components/content-types/`, and a folder there
+- **The call says the kind** (stories 520, 740): `pageType`, `blockType`, `composition` or
+  `formType`. The four share `components/content-types/`, and a folder there
   may hold any of them. A file whose call makes none of them is refused, naming the file.
 - **The file is named for its alias,** and the exported name is the alias. There is no
   `alias` line.
@@ -211,13 +212,13 @@ schema/user-groups/editors.ts                  a user group
 
 ### One tree, in the folders on disk (stories 500, 522)
 
-Components (the tab once called Structure) lists page types, block types and
-compositions as one row, Content types, in a tree of the plugin's own (`type-tree.js`,
+Components (the tab once called Structure) lists page types, block types,
+compositions and forms' types as one row, Content types, in a tree of the plugin's own (`type-tree.js`,
 fed by `<backoffice>/crombolo/api/types`, `packages/server/src/type-tree.ts`). Umbraco's
 tree of document types is taken out. The row is closed until opened, or until the
 address names something in it, and says how many types it holds. The kinds are listed
 together by name, folders last, each with its kind's icon (`TYPE_KINDS` in
-`type-tree-model.js`: a page, a box, the merge icon); a type's own icon is left to the
+`type-tree-model.js`: a page, a box, the merge icon, a notepad); a type's own icon is left to the
 content tree and its header, where the kind is written beside its name
 (`type-kind.js`, which the back office's type header places).
 
@@ -285,6 +286,8 @@ content tree and its header, where the kind is written beside its name
   - **A template becoming a composition's** is kept as shared code, moved to
     `components/shared/<alias>.tsx` with its imports following, or deleted, as chosen. A
     page or block type keeps its template; a composition becoming either gets none.
+  - **A form's type stays one** (story 740), and nothing becomes one: its fields say what no
+    other property does.
 
 ### The form
 
@@ -315,7 +318,8 @@ export const contentPage = pageType({
 ```
 
 - **Imports, and one exported call.** The call is to `pageType`, `blockType`,
-  `composition`, `dataType`, `mediaType` or `memberType`, and must agree with the folder.
+  `composition`, `formType`, `dataType`, `mediaType` or `memberType`, and must agree with
+  the folder.
 - **Its argument is values written out:** strings, numbers, `true`, `false`, `null`,
   lists, objects and imported names. No functions, calls, operators, spreads, computed
   keys or `${}`.
@@ -330,7 +334,9 @@ export const contentPage = pageType({
   names itself. The getter may only return a list. The compiler checks that each name
   exists; that each is a page type is checked by `types check` and at boot.
 - **Each kind takes only its own keys.** `allowAtRoot` on a block type does not compile
-  and is refused by the check.
+  and is refused by the check. A form's type's properties take settings of their own
+  ([`forms.md`](forms.md), "A form's type"), which no other kind's do; `sensitive` is a
+  form's type's and a member type's.
 - **A data type may say what it holds:** `dataType<Stars>({ … })`, for the compiler
   alone, where its editor is one the CMS cannot work the value out from (story 499,
   [`rendering.md`](rendering.md), "Typed pages"). No other call takes a type.
@@ -628,6 +634,7 @@ documentation (story 161):
 crombolo types new content-type feature --element
 crombolo types new data-type pageBlocks --editor block-list --block feature
 crombolo types new content-type blog --at-root --allow-child article --list-view --vary-by-culture
+crombolo types new tableBooking --kind form
 crombolo types property add blog blocks --type pageBlocks
 crombolo languages add fr-FR --fallback en-US
 crombolo forms new contact
@@ -639,7 +646,8 @@ crombolo workflows new mediaReview --kind media --approver editor
 type's in its folder of `schema/`) and, for a page type, the
 template `<alias>.tsx` beside it, with no keys: sync derives them (see "Four rules",
 below). `--element` writes a
-Library element type, which has no URL and so no template. Media and member
+Library element type, which has no URL and so no template. The kind may come before the alias or
+as `--kind`; `form` writes a form's type asking for a name and an email address, with no template. Media and member
 types are written with nothing assumed about what belongs on one. A content
 type also takes `--compose <alias>…`, `--allow-child <alias>…`,
 `--vary-by-culture`, `--vary-by-segment`, `--library`, and `--list-view` (the

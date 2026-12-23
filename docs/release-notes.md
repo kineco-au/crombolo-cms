@@ -29,6 +29,21 @@ point at `docs/stories/`.
   and send nothing away from the live site. Each is in Spanish too. `docs/actions.md` has a new
   opening. No migration.
 
+- **What a form asks is said as a type (740).** `formType`, beside `pageType` in
+  `components/content-types/`: every property is a field, with its choices, its limits, when it is asked
+  (`showWhen`, `hideWhen`), `sensitive` and `autocomplete`, and on the type `minimumSubmitSeconds` and
+  `maxEntries`. It is read and never run, checked by the compiler and `crombolo types check`, listed
+  with the content types as a *Form*, held by a workspace and carried by a change.
+  `crombolo types new <alias> --kind form` writes one, and `types list --kind form` and `types show`
+  list and show them. Nothing draws or posts one yet: forms go on as they are. `docs/forms.md`, "A
+  form's type". Migration 158 (`AddFormTypes`) adds two columns, null for every type there is.
+
+- **An email address data type is built in (740).** `email` is on every site at its next start; a site
+  with a data type of that alias keeps its own. A form's answer to it is checked as an address.
+
+- **`sensitive` on a page's or block's property no longer compiles (740).** `crombolo types check`
+  refused it already.
+
 ## v0.108.0 — 2026-12-23
 
 Tried beside 0.107.0.
