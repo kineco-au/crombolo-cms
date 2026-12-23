@@ -164,7 +164,7 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `092` | Form entries are deleted on a schedule | should | S | ready | — |
-| `740` | A form's type says what a visitor is asked | must | M | ready | — |
+| `740` | A form's type says what a visitor is asked | must | M | in progress | — |
 | `741` | A form is a component over a type and an action | must | L | backlog | 740 |
 | `742` | A form's post is an action's post | must | L | backlog | 740, 741, 726 |
 | `743` | An action stores an entry in one call | must | M | backlog | 740 |
@@ -346,7 +346,7 @@ locked where the code is locked. The stories record decisions to settle before e
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `759` | Every component's code editor fills its column, with a panel that opens and closes | should | M | ready | — |
+| `759` | Every component's code editor fills its column, with a panel that opens and closes | should | M | in progress | — |
 | `760` | The code editor knows the types a shop or a form is written with | should | S | ready | — |
 | `761` | A component saved in Main is taken at once, on every server | should | S | ready | — |
 
