@@ -52,6 +52,10 @@ export class UmbDocumentScheduleModalElement extends UmbModalBaseElement<
 
 	#validation = new UmbValidationContext(this);
 
+	// Crombolo: a place below the times for the element the back office's plugin defines, which keeps
+	// what is answered in it; where it defines none, or has nothing to ask, nothing shows.
+	#question = document.createElement('crombolo-schedule-question');
+
 	#pickableFilter = (option: UmbDocumentVariantOptionModel) => {
 		if (isNotPublishedMandatory(option)) {
 			return true;
@@ -211,7 +215,7 @@ export class UmbDocumentScheduleModalElement extends UmbModalBaseElement<
 
 	override render() {
 		return html`<uui-dialog-layout headline=${this.localize.term('content_saveAndScheduleModalTitle')}>
-			${this.#renderOptions()}
+			${this.#renderOptions()} ${this.#question}
 			${when(
 				this._referencesConfig,
 				() =>
