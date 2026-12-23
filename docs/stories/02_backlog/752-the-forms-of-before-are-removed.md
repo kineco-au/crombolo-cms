@@ -37,37 +37,58 @@ Kept: the entries store and its routes, the Inbox's entries on both sides, the e
 permissions, files received with entries, the e-mail port and e-mail templates, the form picker,
 and story `092`'s schedule for deleting entries.
 
-To be checked in the code before planning: the full list, by reading every file under `packages`
-with `form` in its name and every migration of the forms' own.
+What the code holds of them, read 2026-12-23. **Goes whole:** `forms.ts` and `form-library.ts` in
+`core`; `parse-forms.ts`, `validate-forms.ts`, `form-edit.ts` and `forms.ts` in `schema`; `form-handlers.ts`,
+`form-handler-secrets.ts` and `form-library-types.ts` in `data`; `form-submit.ts`, `form-handlers.ts`,
+`form-types.ts`, `form-site-code.ts`, `form-components.ts` and `form-component-files.ts` in `server`;
+`forms.ts` in `render`; `form-template-view.js`, `form-type-note.js`, `forms-handlers.js`,
+`forms-layout.js` and `forms-overview.js` in the back office; `forms field|group|page|handler` and
+`form-edit.ts` in the CLI. What stories `740`–`749` build on is moved out first: conditions and choices
+from `core`, the visitor's script from `form-script.ts`, words from the dictionary. **Stays:** the entries
+(`form-entries*.ts`, `form-files.ts`, `remote-form-entries.ts`), `form-picker.js`, and every migration,
+as history.
 
 ## Decisions
 
-Open, each to be asked on its own when this story is planned:
+Taken 2026-12-23:
 
-1. **Tables and columns no longer read** (handler names, handler secrets, the forms' place):
-   dropped by a migration naming the release (proposed); or left, and dropped a release later.
-2. **A site that still has a `.form.ts`:** taken with story `751`, 2026-12-23. Refused at start, naming
-   the files and `crombolo upgrade check --fix`, as story `646` did for actions.
-3. **The deprecated command names** (`crombolo forms entries …`, if story `744` renamed them):
-   removed here or a release later.
+1. **The old tables are emptied now and dropped in 0.110.0** (story `765`). Asked on its own: dropping
+   them now was offered and not chosen, as a server still on 0.108.0 reads them, and the release would
+   have been a breaking one.
+   - `form_handler_run` holds a copy of the answers each handler was given. The upgrade deletes its rows,
+     none being left to run (story `751`), and until 0.110.0 a daily pass deletes any that a server on
+     the release before adds and has finished with.
+   - `form_handler_secret` keeps its sealed values until it is dropped, as a server on the release
+     before sends with them.
+   - `content_type.form_key` goes with them. `form_entry.library_key` stays: entries from before are
+     filtered by it (story `749`).
 
-Taken 2026-12-22: **the release.** Stories `740`–`753` all ship together in 0.109.0,
-so there is no release in which both kinds of form work. Decision 1's second half and decision 3
-are asked with that in mind.
+Settled, told to the maintainer:
+
+2. **A site that still has a `.form.ts`** is refused at start, naming the files and `crombolo upgrade
+   check --fix` (story `751`).
+3. **`crombolo forms entries …`** works in this release, deprecated, for `crombolo entries …` (story
+   `744`), and goes in 0.110.0 with story `765`.
+4. **`formAction`,** exported today as a form's address, is story `742`'s function. The old one's users
+   get a type error, and the release notes say so.
+5. **All of `740`–`753` ship in 0.109.0,** so no release has both kinds of form.
 
 ## Acceptance criteria
 
 - [ ] Nothing in `packages` reads a `.form.ts` but `crombolo upgrade check`, takes a post at
-      `/crombolo/forms/`, signs a form's token or
-      runs a handler; `tests/api-surface.test.ts` shows the exports gone.
-- [ ] A site with a `.form.ts`, a `handlers/` folder or a bundle declaring the old types is refused
-      at start as decided, and `crombolo upgrade check` says what to do.
-- [ ] Every migration that drops something names the release it ships in and is undone in every
-      test rewind.
-- [ ] The removed commands are gone from the CLI reference; one that was renamed says its new name
-      for as long as decision 3 keeps it.
-- [ ] Entries, the Inbox, the picker and e-mail templates work as before; the full suite and the
-      browser suite pass.
+      `/crombolo/forms/`, signs a form's token or runs a handler; `tests/api-surface.test.ts` shows the
+      exports gone.
+- [ ] A site with a `.form.ts`, a `handlers/` folder or a bundle declaring the old types is refused at
+      start, and `crombolo upgrade check` says what to do.
+- [ ] After the upgrade no table holds a copy of an entry's answers but the entries' own; a test that
+      looks for an answer in every table. A row added since by a server on 0.108.0 is run by that server
+      and then deleted.
+- [ ] The migration is an expand, names the release it ships in and is undone in every test rewind; the
+      release's `migrations` stays `compatible`, and the `beside` jobs pass.
+- [ ] The removed commands are gone from the CLI reference, and one that is asked for says what to use.
+      `crombolo forms entries` works and says its new name.
+- [ ] Entries, the Inbox, the picker, received files and e-mail templates work as before; the full suite
+      and the browser suite pass.
 - [ ] No doc at the root of `docs/` describes the old forms; `docs/forms.md` describes what exists.
 - [ ] The release notes list everything removed and what an operator must have done first.
 - [ ] Tests on SQLite and Postgres.
