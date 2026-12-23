@@ -4,7 +4,7 @@
  * Main's own in their place. docs/workspaces.md, "Its routes".
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
-import type { InterceptPlace, RouteContext, SiteRoute } from '@crombolo/common'
+import type { RouteContext, SiteRoute } from '@crombolo/common'
 import { Outcome, type OutcomeStatus } from '@crombolo/core'
 import type { WorkspaceScope } from '@crombolo/data'
 import { type RequestMember, recordIntercepted, type SiteServices } from '@crombolo/render'
@@ -138,6 +138,8 @@ export function createWorkspaceRoutes(options: {
   processes?: WorkspaceProcesses
   /** What the live site answers now, its extensions' routes among them. */
   live(): readonly DeclaredRoute[]
+  /** Brings the modules a workspace has not changed to Main's now. */
+  follow(workspace: WorkspaceScope): Promise<unknown>
   backOfficePath: string
 }) {
   interface Kept {
@@ -147,11 +149,23 @@ export function createWorkspaceRoutes(options: {
   }
   const kept = new Map<string, Kept>()
   const countsBy = new Map<string, Map<string, RateLimiter>>()
+  /** Main's routes as each workspace last followed them. */
+  const followed = new Map<string, readonly DeclaredRoute[]>()
   const beside = () => options.live().filter(({ file }) => !file)
 
   return {
     /** The routes a workspace's site answers with now. */
     async tableOf(workspace: Named): Promise<WorkspaceTable> {
+      const live = options.live()
+      if (followed.get(workspace.key) !== live) {
+        await options.follow({ id: workspace.id, key: workspace.key }).catch((error) => {
+          log.warning('The workspace {workspace} could not follow the routes of Main: {error}', {
+            workspace: workspace.name,
+            error,
+          })
+        })
+        followed.set(workspace.key, live)
+      }
       const own = await options.sites.routesOf(workspace)
       if (own === undefined) return { kind: 'main' }
       if ('unloaded' in own) {
@@ -161,7 +175,6 @@ export function createWorkspaceRoutes(options: {
         })
         return { kind: 'unloaded', why: own.unloaded }
       }
-      const live = options.live()
       const before = kept.get(workspace.key)
       if (before && before.of === own.routes && before.live === live) return before.table
       const { processes } = options
@@ -200,6 +213,7 @@ export function createWorkspaceRoutes(options: {
     /** Forgets a workspace: it was merged or discarded. */
     forget(key: string): void {
       kept.delete(key)
+      followed.delete(key)
       countsBy.delete(key)
     },
 
@@ -243,11 +257,4 @@ export const listedOnly = ({ file, name, path, options, methods }: PlainRoute): 
   owner: SITE_ROUTE_OWNER,
   file,
   name,
-})
-
-/** Where a workspace's request is asked from, as what its code wraps is told it. */
-export const placeIn = (workspace: Named, preview: boolean): InterceptPlace => ({
-  preview,
-  workspace: workspace.name,
-  workspaceKey: workspace.key,
 })

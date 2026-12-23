@@ -3317,6 +3317,7 @@ export async function createServer(
     sites: workspaceSites,
     processes: workspaceProcesses,
     live: () => siteRoutes.routes,
+    follow: (workspace) => workspaceSchema.follow(workspace),
     backOfficePath: config.backOfficePath,
   })
   core.memory?.addPreviews(workspaceProcesses, () => {

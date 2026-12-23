@@ -28,6 +28,9 @@ export interface RouteChange {
 /** The item a merge is stopped by until an address nothing will answer is accepted. */
 export const lostItem = (address: string) => `route-removed:${address}`
 
+/** Said of a route members alone could call. */
+const ANYONE = 'may be called by anyone'
+
 const NOWHERE: ReadonlyMap<string, { key: string; name: string }> = new Map()
 
 /** A path whatever its parameters are called. */
@@ -96,7 +99,9 @@ export function routeChanges(
   const kept = [...now].flatMap(([key, one]): RouteChange[] => {
     const old = was.get(key)
     const { address, methods, callers } = one
+    const says = asks.filter((ask) => ask.address === address).map((ask) => ask.says)
     const off = one.off.filter((words) => !old?.off.includes(words))
+    if (says.includes(ANYONE)) off.push('May be called by anyone')
     const differs =
       old !== undefined && (old.methods.join() !== methods.join() || old.callers !== callers)
     if (old && !differs && off.length === 0) return []
@@ -108,7 +113,7 @@ export function routeChanges(
         callers,
         ...(differs ? { was: { methods: old.methods, callers: old.callers } } : {}),
         off,
-        says: asks.filter((ask) => ask.address === address).map(({ says }) => says),
+        says,
         files: [],
       },
     ]

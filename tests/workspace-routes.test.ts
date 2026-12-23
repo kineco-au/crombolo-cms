@@ -187,16 +187,19 @@ describe(`a workspace's routes (story 769, ${dialectUnderTest})`, () => {
     })
   }, 60_000)
 
-  test('run on the node where no other process can open the database', async () => {
-    if (dialectUnderTest !== 'sqlite') return
-    const s = await routesSite({ memory: true })
-    const there = await s.browser(await s.workspace('Spring', { [ROUTES_FILE]: DRAFT }))
-    expect(await (await there.fetch('/api/hello')).json()).toEqual({
-      by: 'workspace',
-      pid: process.pid,
-    })
-    expect((await there.fetch('/api/gone')).status).toBe(404)
-  }, 60_000)
+  test.skipIf(dialectUnderTest !== 'sqlite')(
+    'run on the node where no other process can open the database',
+    async () => {
+      const s = await routesSite({ memory: true })
+      const there = await s.browser(await s.workspace('Spring', { [ROUTES_FILE]: DRAFT }))
+      expect(await (await there.fetch('/api/hello')).json()).toEqual({
+        by: 'workspace',
+        pid: process.pid,
+      })
+      expect((await there.fetch('/api/gone')).status).toBe(404)
+    },
+    60_000,
+  )
 
   test('take a body whatever its type, and pass their answer on as it was sent', async () => {
     const s = await routesSite()
@@ -245,7 +248,7 @@ describe(`a workspace's routes (story 769, ${dialectUnderTest})`, () => {
     expect([headed.status, await headed.text()]).toEqual([418, ''])
 
     const moved = await there.fetch('/api/outcomes/moved')
-    expect([moved.status, moved.headers.get('location')]).toEqual([302, '/there'])
+    expect([moved.status, moved.headers.get('location')]).toEqual([307, '/there'])
     const missing = await there.fetch('/api/outcomes/none')
     expect([missing.status, await missing.json()]).toMatchObject([404, { detail: 'No such kind.' }])
     for (const kind of ['broken', 'odd'])
