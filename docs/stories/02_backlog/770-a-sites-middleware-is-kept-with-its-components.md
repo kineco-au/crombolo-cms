@@ -66,7 +66,8 @@ Taken 2026-12-23. Those asked on their own are marked.
    its own name in the log, and all share the chain's one time limit.
 7. **A change clears the pages the site has kept,** as a template's does. A CDN's are its operator's
    to clear, and a permanent redirect stays in a visitor's browser whatever is done: the docs say so.
-8. **`defineRequestMiddleware` and `definePageMiddleware`,** asked for by the maintainer: each is
+8. **`defineRequestMiddleware` and `definePageMiddleware`,** asked for by the maintainer and approved
+   as written here: each is
    `defineMiddleware` with its stage fixed, and takes no `stage`. The context is typed for the stage:
    a `request` middleware's has no `page` or `member`, and a `page` middleware's has both. The `route`
    stage has no function of its own, as `defineRouteMiddleware` would read as being about route
