@@ -1,0 +1,148 @@
+/**
+ * Story 747: `<plugin>/api/site-forms`, what the back office asks of the forms that are
+ * components: what *New form* offers and would write, and a form's file with what its panel
+ * says of it, as it is kept or as it is being changed. It writes nothing: a file is made and
+ * saved through the components' file API, as any component's is. `docs/forms.md`, "New form".
+ */
+import { posix } from 'node:path'
+import {
+  FORMS_DIR,
+  fieldsLeftOut,
+  formFilesAmong,
+  siteFormsAmong,
+  typeKeyFor,
+} from '@crombolo/schema'
+import {
+  type FormsPlace,
+  formUsers,
+  moduleOfAction,
+  newFormChoices,
+  newSiteForm,
+} from './new-forms.ts'
+
+/** What a form's panel says of its file; `problem` where it cannot be read. */
+export interface FormPanel {
+  form?: {
+    alias: string
+    name: string
+    type: { alias: string; name: string; kind: string; key: string }
+    /** The action it is sent to, with its module by its path under `actions/`. */
+    action: { id: string; module: string | null } | null
+    fields: Array<{ alias: string; placed: boolean }>
+    /** What its entries are kept under, and how many; null for someone who may not read them. */
+    entries: { key: string; count: number } | null
+  }
+  problem?: { line: number; message: string }
+}
+
+export interface SiteFormsCall {
+  place: FormsPlace
+  /** Why forms cannot be changed here by this person; null where they can. */
+  readOnlyBecause: string | null
+  /** How many entries a form has, for someone who may read them. */
+  entries?: (key: string) => Promise<number>
+}
+
+/** The forms that are components, as Components' tree lists them. */
+export function listSiteForms(files: ReadonlyMap<string, string>) {
+  return [...formFilesAmong(files).keys()].map((path) => ({
+    alias: posix.basename(path, '.tsx'),
+    file: posix.basename(path),
+    path,
+    folder: posix.dirname(path).slice(FORMS_DIR.length + 1),
+  }))
+}
+
+/** What a form says, read from its text and never run. */
+export async function formPanel(
+  call: SiteFormsCall,
+  path: string,
+  content: string,
+): Promise<FormPanel> {
+  const files = formFilesAmong(new Map([...call.place.files, [path, content]]))
+  if (!files.has(path))
+    return { problem: { line: 1, message: 'This file makes no form: it calls no `defineForm`.' } }
+  const { forms, problems } = siteFormsAmong(files, call.place.loaded.set)
+  const problem = problems.find((one) => one.file === path)
+  if (problem) return { problem: { line: problem.line, message: problem.message } }
+  const form = forms.find((one) => one.file === path)
+  if (!form) return {}
+  const left = new Set(fieldsLeftOut(content, form))
+  const { alias, name, kind, said } = form.type
+  const key = form.key ?? form.alias
+  return {
+    form: {
+      alias: form.alias,
+      name: form.name,
+      type: {
+        alias,
+        name,
+        kind,
+        key: said.key ?? typeKeyFor(kind === 'member' ? 'member' : 'document', alias),
+      },
+      action: form.action
+        ? { id: form.action, module: moduleOfAction(call.place.files, form.action) ?? null }
+        : null,
+      fields: form.fields.map((field) => ({ alias: field.alias, placed: !left.has(field.alias) })),
+      entries: call.entries ? { key, count: await call.entries(key) } : null,
+    },
+  }
+}
+
+const STATUS = { invalid: 400, notFound: 404, conflict: 409 } as const
+const isFormPath = (path: unknown): path is string =>
+  typeof path === 'string' && path.startsWith(`${FORMS_DIR}/`) && path.endsWith('.tsx')
+
+const text = (value: unknown) => (typeof value === 'string' ? value : '')
+
+/** Answers a call under `api/site-forms/`; undefined for one there is not. */
+export async function answerSiteForms(
+  request: Request,
+  url: URL,
+  rest: string,
+  call: SiteFormsCall,
+): Promise<Response | undefined> {
+  const headers = { 'cache-control': 'no-store' }
+  const { place, readOnlyBecause } = call
+  if (rest === 'new' && request.method === 'GET')
+    return Response.json({ ...newFormChoices(place), readOnlyBecause }, { headers })
+  if (rest === 'new' && request.method === 'POST') {
+    if (readOnlyBecause) return new Response('Forbidden', { status: 403 })
+    const asked = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
+    const made = newSiteForm(place, {
+      alias: text(asked.alias),
+      name: text(asked.name),
+      type: text(asked.type),
+      folder: text(asked.folder),
+      ...(Array.isArray(asked.fields) ? { fields: asked.fields.map(String) } : {}),
+      ...(text(asked.action) ? { action: text(asked.action) } : {}),
+    })
+    return made.ok
+      ? Response.json({ path: made.path, content: made.content }, { headers })
+      : Response.json({ message: made.message }, { status: STATUS[made.status], headers })
+  }
+  if (rest !== 'file') return undefined
+  if (request.method === 'GET') {
+    const path = url.searchParams.get('path')
+    const content = isFormPath(path) ? place.files.get(path) : undefined
+    if (!isFormPath(path) || content === undefined)
+      return new Response('Not Found', { status: 404 })
+    return Response.json(
+      {
+        path,
+        content,
+        readOnlyBecause,
+        usedBy: formUsers(place.files, path),
+        ...(await formPanel(call, path, content)),
+      },
+      { headers },
+    )
+  }
+  if (request.method === 'POST') {
+    const asked = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
+    if (!isFormPath(asked.path) || typeof asked.content !== 'string')
+      return new Response('Bad Request', { status: 400 })
+    return Response.json(await formPanel(call, asked.path, asked.content), { headers })
+  }
+  return new Response('Method Not Allowed', { status: 405 })
+}

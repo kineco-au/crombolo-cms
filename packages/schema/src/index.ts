@@ -18,6 +18,7 @@ export {
   type DataTypeChanges,
   type DataTypeEditResult,
   type EditResult,
+  type FieldSettingChanges,
   moveProperty,
   moveTab,
   type Placement,
@@ -43,6 +44,7 @@ export * from './kind-change.ts'
 export * from './load.ts'
 export * from './locate.ts'
 export * from './model.ts'
+export * from './new-site-form.ts'
 export * from './parse.ts'
 export * from './parse-form-types.ts'
 export * from './parse-forms.ts'

@@ -272,14 +272,18 @@ export interface ContentTypePortOptions extends ContentTypeRepositoryOptions {
 }
 
 /**
- * What a form's type says of itself and its fields, which the editor does not send
- * (story 740): kept as it was, a property by its key.
+ * What a form's type says of itself and its fields, kept as it was where a save does not
+ * say (story 740), a property by its key. No other type is made one by a save.
  */
 function keepingFormSettings(
   aggregate: ContentTypeAggregate,
   before: ContentTypeAggregate | undefined,
 ): ContentTypeAggregate {
-  if (!before?.formType) return aggregate
+  if (before && !before.formType) {
+    const { formType: _, ...rest } = aggregate
+    return rest
+  }
+  if (!before) return aggregate
   const was = new Map(before.properties.map((p) => [p.key.toLowerCase(), p.formField]))
   return {
     ...aggregate,

@@ -293,11 +293,12 @@ const givesRule = (options: readonly Token[] | undefined, module: ModuleCode): b
   options !== undefined &&
   namedHere(options, module).some((token) => token.kind === 'name' && token.text === 'interceptIn')
 
-/**
- * Reads what actions have intercepted from `files`, by path under `components/` with their
- * text. Each module is read once, when an action first reaches it.
- */
-export function interceptionReader(files: ReadonlyMap<string, string>) {
+/** Whether a name in a module is Crombolo's `name`; `*` for all of its package. */
+const crombolos = (from: From | undefined, name: string) =>
+  from?.spec.startsWith('@crombolo/') && from.name === name
+
+/** `files`, by path under `components/`, as the modules they are, each read once, when first asked. */
+function modulesAmong(files: ReadonlyMap<string, string>) {
   const modules = new Map<string, ModuleCode>()
   const moduleAt = (path: string): ModuleCode | undefined => {
     const source = files.get(path)
@@ -314,9 +315,15 @@ export function interceptionReader(files: ReadonlyMap<string, string>) {
       (path) => files.has(path),
     )
   }
-  /** Whether a name in a module is Crombolo's `interceptable`; `*` for all of its package. */
-  const crombolos = (from: From | undefined, name: string) =>
-    from?.spec.startsWith('@crombolo/') && from.name === name
+  return { moduleAt, fileOf }
+}
+
+/**
+ * Reads what actions have intercepted from `files`, by path under `components/` with their
+ * text. Each module is read once, when an action first reaches it.
+ */
+export function interceptionReader(files: ReadonlyMap<string, string>) {
+  const { moduleAt, fileOf } = modulesAmong(files)
 
   /** Where what a module exports by a name is written, wherever it is from. */
   const located = (
@@ -450,6 +457,73 @@ export function interceptionReader(files: ReadonlyMap<string, string>) {
     return undefined
   }
   return { interceptedIn, decides }
+}
+
+/** What an action made by `formAction` is written for: a type by its alias, or null for any form's. */
+export interface FormActionInCode {
+  type: string | null
+}
+
+/**
+ * Story 747: whether an export of a module is an action made by `formAction`, wrapped in
+ * `interceptable` or not, and the type it is written for. Nothing is run.
+ */
+export function formActionReader(files: ReadonlyMap<string, string>) {
+  const { moduleAt, fileOf } = modulesAmong(files)
+
+  /** What a name of a module is, wherever it is from. */
+  const named = (at: string, name: string, through: Set<string>): FormActionInCode | undefined => {
+    const module = moduleAt(at)
+    if (!module || through.has(`${at}\n${name}`)) return undefined
+    through.add(`${at}\n${name}`)
+    const code = module.declared.get(name)
+    if (code) return made(code, module, at, through)
+    const from = module.imports.get(name)
+    return from && exported(fileOf(at, from.spec), from.name, through)
+  }
+  const exported = (
+    at: string | undefined,
+    name: string,
+    through: Set<string>,
+  ): FormActionInCode | undefined => {
+    const module = at === undefined ? undefined : moduleAt(at)
+    if (!module || at === undefined) return undefined
+    const out = module.exports.get(name)
+    if (out)
+      return 'local' in out
+        ? named(at, out.local, through)
+        : exported(fileOf(at, out.spec), out.name, through)
+    for (const spec of module.everything) {
+      const found = exported(fileOf(at, spec), name, through)
+      if (found) return found
+    }
+    return undefined
+  }
+  const made = (
+    written: readonly Token[],
+    module: ModuleCode,
+    at: string,
+    through: Set<string>,
+  ): FormActionInCode | undefined => {
+    const code = written.filter((token, n) => !(is(token, ';') && n === written.length - 1))
+    const [first, second, third] = code
+    if (first?.kind !== 'name') return undefined
+    if (code.length === 1) return named(at, first.text, through)
+    const from = module.imports.get(first.text)
+    const whole = crombolos(from, '*') && is(second, '.')
+    const called = whole ? third?.text : from?.spec.startsWith('@crombolo/') ? from.name : undefined
+    const opens = whole ? 3 : 1
+    if (!is(code[opens], '(')) return undefined
+    const args = split(code.slice(opens + 1, closing(code, opens)))
+    if (called === 'interceptable') return args[0] && made(args[0], module, at, through)
+    if (called !== 'formAction') return undefined
+    if (args.length < 2) return { type: null }
+    const type = args[0]?.length === 1 ? module.imports.get(args[0][0]?.text ?? '') : undefined
+    return { type: type?.name ?? '' }
+  }
+
+  return (path: string, name: string): FormActionInCode | undefined =>
+    exported(path, name, new Set())
 }
 
 /** Whether code is a function written out: `async (form) => …`, `function …`. */

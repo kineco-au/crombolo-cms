@@ -12,6 +12,7 @@ export {
   actionModules,
   actionPathProblem,
   actionScaffold,
+  componentSources,
 } from './action-modules.ts'
 export * from './actions.ts'
 export { actionUseNamer } from './actions-api.ts'
@@ -250,6 +251,7 @@ export {
 export * from './merge-choices.ts'
 export * from './middleware.ts'
 export * from './models-builder.ts'
+export { formUsers, newFormChoices, newSiteForm } from './new-forms.ts'
 export * from './no-nodes.ts'
 export { OPEN_COMMENTS } from './node-operations.ts'
 export * from './oembed.ts'

@@ -32,6 +32,7 @@ import {
   type SkipTake,
 } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
+import { sentFormField, sentFormType } from './form-type-wire.ts'
 
 type DocumentTypeResponse = ResponseOf<'GetDocumentTypeById'>
 
@@ -96,6 +97,7 @@ export function toContentTypeResponse(
       preventCleanup: aggregate.cleanup.preventCleanup,
       keepAllVersionsNewerThanDays: aggregate.cleanup.keepAllVersionsNewerThanDays,
       keepLatestVersionPerDayForDays: aggregate.cleanup.keepLatestVersionPerDayForDays,
+      ...(aggregate.formType ? { form: aggregate.formType } : {}),
     },
     properties: aggregate.properties.map((property) => ({
       id: property.key,
@@ -116,6 +118,7 @@ export function toContentTypeResponse(
         mandatoryMessage: property.mandatoryMessage,
         regEx: property.regEx,
         regExMessage: property.regExMessage,
+        ...(aggregate.formType ? { form: property.formField ?? {} } : {}),
       },
       appearance: { labelOnTop: property.labelOnTop },
       // Left out where `searchable` is off, which leaves it out of every search.
@@ -226,6 +229,7 @@ export function fromContentTypeRequest(
    * validation that says an element type has no template.
    */
   const isElement = body.isElement === true
+  const formType = kind === 'document' ? sentFormType(body.cleanup) : undefined
 
   return {
     key,
@@ -241,6 +245,7 @@ export function fromContentTypeRequest(
     ...(kind === 'document' && !isElement && typeof body.siteSearch === 'boolean'
       ? { siteSearch: body.siteSearch }
       : {}),
+    ...(formType ? { formType } : {}),
     collectionKey: ref(body.collection),
     cleanup: {
       preventCleanup:
@@ -267,7 +272,9 @@ export function fromContentTypeRequest(
       const property = raw as Record<string, unknown>
       const validation = (property.validation ?? {}) as Record<string, unknown>
       const appearance = (property.appearance ?? {}) as Record<string, unknown>
+      const formField = formType ? sentFormField(validation) : undefined
       return {
+        ...(formField === undefined ? {} : { formField }),
         key: String(property.id ?? crypto.randomUUID()),
         alias: String(property.alias ?? ''),
         name: String(property.name ?? ''),

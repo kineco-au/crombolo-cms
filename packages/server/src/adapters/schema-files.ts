@@ -81,10 +81,12 @@ function placed(
 ): DefinitionChange {
   if (!place) return change
   const folder = place.folder === undefined ? undefined : folderPath(place.folder)
+  // The client calls whatever is no block or composition a page (story 747).
+  const asForm = 'formType' in change.model && change.model.formType !== undefined
   return {
     ...change,
     model: folder === undefined ? change.model : { ...change.model, folder: folder || undefined },
-    ...(change.kind === 'document' && place.kind ? { as: place.kind } : {}),
+    ...(change.kind === 'document' && place.kind && !asForm ? { as: place.kind } : {}),
   }
 }
 

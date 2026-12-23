@@ -113,6 +113,7 @@ import {
   ensureFormLibraryTypes,
   ensureKeyValue,
   externalLoginProvider,
+  FormEntryRepository,
   FormHandlerSecretRepository,
   fixWorkflowsSwitch,
   type HoldingAnnouncement,
@@ -207,11 +208,16 @@ import {
   validatorFor,
   withLiveReload,
 } from '@crombolo/render'
-import { loadSchemaDirectory, type SyncReport, validateForms } from '@crombolo/schema'
+import {
+  formComponentFiles,
+  loadSchemaDirectory,
+  type SyncReport,
+  validateForms,
+} from '@crombolo/schema'
 import { choicesFor } from '@crombolo/transfer'
 import type { Server } from 'bun'
 import { createNodeLookup, workspaceDocumentChain } from './access.ts'
-import { actionScaffold } from './action-modules.ts'
+import { actionScaffold, componentSources } from './action-modules.ts'
 import {
   ACTION_FLASH_COOKIE,
   type ActionPlace,
@@ -624,6 +630,7 @@ import {
 } from './site-backoffice.ts'
 import { createSiteBackOfficeBuild } from './site-backoffice-build.ts'
 import { type ScratchPage, userPrincipalByKey, withWorkspaceContent } from './site-content.ts'
+import { answerSiteForms, listSiteForms } from './site-forms-api.ts'
 import type { MemoryHooks, SiteMemory } from './site-memory.ts'
 import { isFiltered, siteSearchFor } from './site-search.ts'
 import {
@@ -5553,6 +5560,13 @@ export async function createServer(
             type: code && (!existsSync(config.schemaDir) || config.schemaWritable),
             source: code && existsSync(config.schemaDir) && config.schemaWritable,
           },
+          readOnlyBecause: contentFilesLocked(config)
+            ? 'locked'
+            : existsSync(config.schemaDir) && !config.schemaWritable
+              ? 'site'
+              : hasSection(principal, 'code')
+                ? null
+                : 'code',
           inWorkspace: Boolean(named),
           apply: async () => {
             const result = await importSchema(db, config, schema, { materialise: false })
@@ -6836,6 +6850,54 @@ export async function createServer(
       }),
     )
   }
+  const formsReadOnlyBecause = (principal: Principal, place: SchemaPlace) =>
+    contentFilesLocked(config)
+      ? 'locked'
+      : !place.writable
+        ? 'site'
+        : !principal.isAdmin && !hasSection(principal, 'types')
+          ? 'permission'
+          : !hasSection(principal, 'code')
+            ? 'code'
+            : null
+  /** The components of a place, by path under `components/`; a workspace's are in its file list. */
+  const componentFilesOf = async (place: SchemaPlace): Promise<Map<string, string>> => {
+    const workspace = place.inWorkspace ? currentWorkspace() : undefined
+    if (!workspace) return componentSources(config.componentsDir)
+    const held = await new WorkspaceFileRepository(db).files(workspace.id, 'components/')
+    return new Map([...held].map(([key, text]) => [key.slice('components/'.length), text]))
+  }
+  const formFilesOf = async (place: SchemaPlace) =>
+    place.inWorkspace ? componentFilesOf(place) : formComponentFiles(config.componentsDir)
+  // Story 747: the forms that are components. Nothing is written here.
+  const apiSiteForms: PluginApiHandler = async ({ request, url, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    if (!principal.isAdmin && !hasSection(principal, 'types') && !hasSection(principal, 'code'))
+      return new Response('Forbidden', { status: 403 })
+    const rest = pathname.slice(`${pluginApiPrefix}site-forms/`.length)
+    const shared = {
+      schemaDir: config.schemaDir,
+      writable: config.schemaWritable && !contentFilesLocked(config),
+    }
+    return inDesignerPlace(request, principal, 'GetPartialViewByPath', shared, async (place) => {
+      const answered = await answerSiteForms(request, url, rest, {
+        place: {
+          loaded: loadSchemaDirectory(place.schemaDir, {
+            componentsDir: place.componentsDir,
+            formTypes: formTypes.types,
+          }),
+          componentsDir: place.componentsDir,
+          files: await componentFilesOf(place),
+        },
+        readOnlyBecause: formsReadOnlyBecause(principal, place),
+        ...(entryAccess(principal).read
+          ? { entries: (key: string) => new FormEntryRepository(db).count(key) }
+          : {}),
+      })
+      return answered ?? new Response('Not Found', { status: 404 })
+    })
+  }
   const apiForms: PluginApiHandler = async ({ request, url, pathname }) => {
     if (pathname.startsWith(`${paths.pluginPath}/api/forms`)) {
       const principal = await authenticate(request)
@@ -6852,16 +6914,6 @@ export async function createServer(
       const mayDesign = () => principal.isAdmin || hasSection(principal, 'types')
       const mayDesignForms = () =>
         mayDesign() && hasSection(principal, 'code') && !contentFilesLocked(config)
-      const formsReadOnlyBecause = (place: SchemaPlace) =>
-        contentFilesLocked(config)
-          ? 'locked'
-          : !place.writable
-            ? 'site'
-            : !mayDesign()
-              ? 'permission'
-              : !hasSection(principal, 'code')
-                ? 'code'
-                : null
       const formsIn = async (place: SchemaPlace): Promise<Response> => {
         // Through the registry the renderer uses, so the designer and a render
         // cannot disagree; a save invalidates it rather than waiting out the memo.
@@ -6888,7 +6940,9 @@ export async function createServer(
                 : '',
             })),
             folders: foldersIn(place.componentsDir, 'forms'),
-            readOnlyBecause: formsReadOnlyBecause(place),
+            // Story 747: those that are components, listed by their files.
+            components: listSiteForms(await formFilesOf(place)),
+            readOnlyBecause: formsReadOnlyBecause(principal, place),
           })
         }
         // Hyphenated, so no form alias (letters and digits) can be mistaken for it.
@@ -7777,6 +7831,8 @@ export async function createServer(
     any('remote-trust/*rest', 'allowed', apiRemoteTrust),
     // classified inside form-entries-routes
     any('form-entries/*rest', 'allowed', apiFormEntries),
+    // Story 747: writes nothing, whatever the method.
+    any('site-forms/*rest', 'allowed', apiSiteForms),
     read('forms/*rest', apiForms),
     write('POST', 'forms/choices', 'allowed', apiForms),
     write('POST', 'forms/:key/template/check', 'allowed', apiForms),

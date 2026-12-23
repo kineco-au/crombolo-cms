@@ -99,7 +99,7 @@ const fail = (message: string, at: { start: number }): never => {
 }
 
 /** What a file's form is exported as, where nothing says: its name, as a tag is written. */
-const tagOf = (alias: string) =>
+export const tagOf = (alias: string) =>
   alias
     .split(/[^A-Za-z0-9]+/)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
@@ -361,7 +361,31 @@ export function formComponentFiles(componentsDir: string): Map<string, string> {
  * asked only where there is one: the site's types, or a function that reads them.
  */
 export function siteFormsIn(componentsDir: string, set: SchemaSet | (() => SchemaSet)): SiteForms {
-  const files = formComponentFiles(componentsDir)
+  return siteFormsAmong(formComponentFiles(componentsDir), set)
+}
+
+/** The files among `files`, by path under `components/`, that make a form. */
+export const formFilesAmong = (files: ReadonlyMap<string, string>): Map<string, string> =>
+  new Map(
+    [...files]
+      .filter(
+        ([path, source]) =>
+          path.startsWith(`${FORMS_DIR}/`) &&
+          path.endsWith('.tsx') &&
+          path
+            .slice(0, -4)
+            .split('/')
+            .every((part) => NAME.test(part)) &&
+          definesForm(source),
+      )
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  )
+
+/** `siteFormsIn` for forms already read, by path under `components/`: a workspace's, or one as it is typed. */
+export function siteFormsAmong(
+  files: ReadonlyMap<string, string>,
+  set: SchemaSet | (() => SchemaSet),
+): SiteForms {
   const forms: SiteForm[] = []
   const problems: SiteFormProblem[] = []
   if (files.size === 0) return { forms, problems }
@@ -410,3 +434,122 @@ export function siteFormsIn(componentsDir: string, set: SchemaSet | (() => Schem
   }
   return { forms, problems }
 }
+
+// ------------------------------------------------------------------ what is not placed
+
+const COMMENTS = /\/\*[\s\S]*?\*\/|(?<![:\w])\/\/[^\n]*/g
+const STRINGS = /(?<!\w)(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")/g
+const BY_NAME = /(?:\?\.)?\[\s*(['"])([\w$-]+)\1\s*\]/g
+/** Words a name may stand beside in code; beside any other it is prose. */
+const BESIDE = /^(?:return|typeof|await|case|in|of|as|satisfies|instanceof|void|new|yield|else|do)$/
+
+/** A destructured parameter's entries, split at each comma outside any bracket. */
+function entriesIn(pattern: string): string[] {
+  const out = ['']
+  let depth = 0
+  for (const char of pattern) {
+    if (char === ',' && depth === 0) {
+      out.push('')
+      continue
+    }
+    if ('{[('.includes(char)) depth++
+    if ('}])'.includes(char)) depth--
+    out[out.length - 1] += char
+  }
+  return out.map((entry) => entry.trim()).filter(Boolean)
+}
+
+/** The pattern a `{` at `at` opens, without its braces, and where it ends. */
+function braced(code: string, at: number): { inside: string; end: number } {
+  let depth = 0
+  for (let n = at; n < code.length; n++) {
+    if (code[n] === '{') depth++
+    else if (code[n] === '}' && --depth === 0) return { inside: code.slice(at + 1, n), end: n + 1 }
+  }
+  return { inside: code.slice(at + 1), end: code.length }
+}
+
+/** The fields a pattern names, `{ name, email: address }`; undefined where it takes the rest too. */
+function namesIn(pattern: string): string[] | undefined {
+  const entries = entriesIn(pattern)
+  return entries.some((entry) => entry.startsWith('...'))
+    ? undefined
+    : entries.map(
+        (entry) =>
+          entry
+            .split(/[:=]/)[0]
+            ?.trim()
+            .replace(/^['"]|['"]$/g, '') ?? '',
+      )
+}
+
+/**
+ * The fields a form's markup leaves out, read from its file and never run. Where the markup
+ * hands its fields on whole, or is not written in the call, none is said to be.
+ */
+export function fieldsLeftOut(source: string, form: Pick<SiteForm, 'alias' | 'fields'>): string[] {
+  let after: number
+  try {
+    const { argument, more } = parseCallObject(source, callIn(source, form.alias).opens)
+    if (!more) return []
+    after = argument.end
+  } catch {
+    return []
+  }
+  const code = source
+    .slice(after)
+    .replace(COMMENTS, (text) => text.replace(/[^\n]/g, ' '))
+    .replace(BY_NAME, '.$2')
+    .replace(STRINGS, "''")
+  const given = /^\s*,\s*(?:async\s*)?(?:function\s*[\w$]*\s*)?(?:\(\s*)?(\{|[\w$]+)/.exec(code)
+  if (!given) return []
+  const opens = given[0].length - (given[1] as string).length
+  let body: string
+  /** How the markup says its fields: a name of its own, or a property of what it is given. */
+  let said: string | undefined
+  if (given[1] === '{') {
+    const { inside, end } = braced(code, opens)
+    body = code.slice(end)
+    const entries = entriesIn(inside)
+    const own = entries.find((entry) => /^fields\s*(?:[:=]|$)/.test(entry))
+    const rest = entries
+      .find((entry) => entry.startsWith('...'))
+      ?.slice(3)
+      .trim()
+    if (own) {
+      const as = /^fields\s*:\s*([\s\S]+)$/.exec(own)?.[1]
+      if (as?.startsWith('{')) {
+        const names = namesIn(braced(as, 0).inside)
+        return names ? missing(form, new Set(names)) : []
+      }
+      said = as?.split('=')[0]?.trim() ?? 'fields'
+    } else said = rest && `${rest}.fields`
+  } else {
+    body = code.slice(given[0].length)
+    // Markup named here and written elsewhere is not followed.
+    if (!/^\s*(?::[^=)]*)?\)?\s*(?::[^=]*)?(?:=>|\{)/.test(body)) return []
+    said = `${given[1]}.fields`
+  }
+  if (!said) return missing(form, new Set())
+  const placed = new Set<string>()
+  const uses = new RegExp(
+    `(?<![\\w$-])(?<!(?<!\\.\\.)\\.)${said.replaceAll('$', '\\$').replace('.', '\\s*\\??\\.\\s*')}(?![\\w$-])`,
+    'g',
+  )
+  for (const use of body.matchAll(uses)) {
+    const before = /([\w$]+)\s*$/.exec(body.slice(0, use.index))?.[1]
+    const next = body.slice(use.index + use[0].length)
+    const following = /^\s*([A-Za-z_$][\w$]*)/.exec(next)?.[1]
+    if (!said.includes('.')) {
+      if (before && !BESIDE.test(before)) continue
+      if (following && !BESIDE.test(following)) continue
+    }
+    const named = /^\s*\??\.\s*([\w$-]+)/.exec(next)?.[1]
+    if (!named) return []
+    placed.add(named)
+  }
+  return missing(form, placed)
+}
+
+const missing = (form: Pick<SiteForm, 'fields'>, placed: ReadonlySet<string>) =>
+  form.fields.map((field) => field.alias).filter((alias) => !placed.has(alias))

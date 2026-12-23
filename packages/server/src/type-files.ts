@@ -34,6 +34,8 @@ export interface TypeFilesOptions {
   templates: TypeTemplateFiles
   /** Who may change what, worked out by the route from the site and the person. */
   may: { template: boolean; type: boolean; source: boolean }
+  /** Why its type cannot be changed here (story 747); null where it can. */
+  readOnlyBecause?: 'locked' | 'site' | 'code' | null
   /** In a workspace a file's source is read-only; its type is changed in Design (story 505). */
   inWorkspace: boolean
   /** Applies the files to the database; a refusal is answered with what stopped it. */
@@ -174,6 +176,7 @@ export interface TypeFilesRead {
   /** A page type's pages, the most recently edited first; absent for any other kind. */
   pages?: Array<{ key: string; name: string }>
   editable: { template: boolean; type: boolean; source: boolean }
+  readOnlyBecause: 'locked' | 'site' | 'code' | null
 }
 
 export interface TypeProperty {
@@ -262,6 +265,7 @@ export async function readTypeFiles(
       type: options.may.type,
       source: options.may.source && !options.inWorkspace && Boolean(file),
     },
+    readOnlyBecause: options.readOnlyBecause ?? null,
   }
 }
 

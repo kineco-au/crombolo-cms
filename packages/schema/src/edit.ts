@@ -8,18 +8,23 @@ import {
   BLOCK_EDITORS,
   currentDataType,
   dataTypeFor18,
+  FORM_FIELD_SETTINGS,
+  type FormFieldSettings,
+  INPUT_SETTINGS,
   SETTINGS_18,
   type SiteSearchLevel,
 } from '@crombolo/core'
+import { inputOf } from './form-types.ts'
 import {
   allProperties,
   type SchemaContentType,
   type SchemaDataType,
   type SchemaProperty,
+  type SchemaSet,
   type SchemaTab,
 } from './model.ts'
 import { optionFlag, type PresetOptions, presetConfig, presetOf } from './presets.ts'
-import { addProperty } from './scaffold.ts'
+import { addProperty, notAForm } from './scaffold.ts'
 
 export { addProperty }
 
@@ -44,6 +49,9 @@ export interface TypeChanges {
   disallowChild?: readonly string[]
   compose?: readonly string[]
   decompose?: readonly string[]
+  /** A form's type (story 740): null takes the limit away. */
+  minimumSubmitSeconds?: number | null
+  maxEntries?: number | null
 }
 
 const added = (list: readonly string[], more: readonly string[] = []) => [
@@ -52,6 +60,16 @@ const added = (list: readonly string[], more: readonly string[] = []) => [
 ]
 const without = (list: readonly string[], less: readonly string[] = []) =>
   list.filter((item) => !less.includes(item))
+
+const definedIn = <T extends object>(record: T): Partial<T> =>
+  Object.fromEntries(
+    Object.entries(record).filter(([, value]) => value !== undefined),
+  ) as Partial<T>
+/** What is left once each setting taken away, a null, is gone. */
+const settled = <T extends object>(record: T) =>
+  Object.fromEntries(Object.entries(record).filter(([, value]) => value !== null)) as {
+    [K in keyof T]?: Exclude<T[K], null>
+  }
 
 /** A type's own settings, its allowed children, compositions and views. */
 export function updateType(type: SchemaContentType, changes: TypeChanges): EditResult {
@@ -63,8 +81,15 @@ export function updateType(type: SchemaContentType, changes: TypeChanges): EditR
   for (const alias of changes.disallowChild ?? [])
     if (!type.allowChildren.includes(alias))
       return refuse(`"${type.alias}" does not allow "${alias}" beneath it`)
+  const limits = {
+    minimumSubmitSeconds: changes.minimumSubmitSeconds,
+    maxEntries: changes.maxEntries,
+  }
+  const limited = Object.values(limits).some((limit) => limit !== undefined)
+  if (limited && !type.formType) return refuse(`"${type.alias}" is not a form's type`)
   const next: SchemaContentType = {
     ...type,
+    ...(limited ? { formType: settled({ ...type.formType, ...definedIn(limits) }) } : {}),
     ...(changes.name !== undefined ? { name: changes.name } : {}),
     ...(changes.description !== undefined ? { description: changes.description || undefined } : {}),
     ...(changes.icon !== undefined ? { icon: changes.icon } : {}),
@@ -176,6 +201,46 @@ export interface PropertyChanges {
   sensitive?: boolean
   /** How much it counts in site search, or false to leave it out. */
   siteSearch?: SiteSearchLevel | false
+  mandatoryMessage?: string | null
+  /** A form's type: what it says of the field besides, each null taken away (story 740). */
+  field?: FieldSettingChanges
+}
+
+export type FieldSettingChanges = { [K in keyof FormFieldSettings]?: FormFieldSettings[K] | null }
+
+/** The settings of which a field takes one, so that saying either takes the other away. */
+const EITHER = [
+  ['choices', 'source'],
+  ['showWhen', 'hideWhen'],
+] as const
+
+/** A field's settings changed; undefined where none are left. */
+export function changedField(
+  own: FormFieldSettings | undefined,
+  changes: FieldSettingChanges,
+): FormFieldSettings | undefined {
+  const next: FieldSettingChanges = { ...own, ...definedIn(changes) }
+  for (const [one, other] of EITHER) {
+    if (changes[one] && !changes[other]) delete next[other]
+    if (changes[other] && !changes[one]) delete next[one]
+  }
+  const left = settled(next) as FormFieldSettings
+  return Object.keys(left).length > 0 ? left : undefined
+}
+
+/** What a field loses with another data type: the settings its input has no use for. */
+function forInput(set: Pick<SchemaSet, 'dataTypes'>, dataType: string): FieldSettingChanges {
+  const input = inputOf(set, { type: dataType })
+  if (!input) return {}
+  const takes: readonly string[] = [
+    ...INPUT_SETTINGS[input],
+    'autocomplete',
+    'showWhen',
+    'hideWhen',
+  ]
+  return Object.fromEntries(
+    FORM_FIELD_SETTINGS.filter((setting) => !takes.includes(setting)).map((s) => [s, null]),
+  )
 }
 
 /** Every property of the type changed by `change` where `alias` matches; the rest as they are. */
@@ -208,9 +273,20 @@ export function updateProperty(
   type: SchemaContentType,
   alias: string,
   changes: PropertyChanges,
+  /** The site's data types, for what another one's input has no use for. */
+  set?: Pick<SchemaSet, 'dataTypes'>,
 ): EditResult {
   const property = own(type, alias)
   if (!property) return refuse(`"${type.alias}" has no property "${alias}"`)
+  const says = changes.field && Object.keys(definedIn(changes.field)).length > 0
+  if (says && !type.formType) return refuse(notAForm(type.alias))
+  const formField =
+    type.formType && (says || changes.dataType !== undefined)
+      ? changedField(property.formField, {
+          ...(set && changes.dataType !== undefined ? forInput(set, changes.dataType) : {}),
+          ...definedIn(changes.field ?? {}),
+        })
+      : property.formField
   const next: SchemaProperty = {
     ...property,
     ...(changes.name !== undefined ? { name: changes.name } : {}),
@@ -227,7 +303,12 @@ export function updateProperty(
     ...(changes.memberCanEdit !== undefined ? { memberCanEdit: changes.memberCanEdit } : {}),
     ...(changes.sensitive !== undefined ? { sensitive: changes.sensitive } : {}),
     ...(changes.siteSearch !== undefined ? { siteSearch: changes.siteSearch } : {}),
+    ...(changes.mandatoryMessage !== undefined
+      ? { mandatoryMessage: changes.mandatoryMessage ?? undefined }
+      : {}),
+    formField,
   }
+  if (!formField) delete next.formField
   return { ok: true, type: mapProperties(type, (p) => (p === property ? next : p)) }
 }
 

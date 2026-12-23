@@ -7,6 +7,7 @@
  * the definition writer turns into the file.
  */
 import {
+  type FormFieldSettings,
   type SchemaForm,
   type SchemaFormField,
   type SchemaWorkflow,
@@ -118,11 +119,19 @@ export interface AddPropertyOptions {
   mandatory?: boolean
   /** Which tab to put it in; the first existing one, else `Content`. */
   tab?: string
+  /** A form's or a member type's: only people allowed to see sensitive answers see it. */
+  sensitive?: boolean
+  /** A form's type: what it says of the field besides (story 740). */
+  field?: FormFieldSettings
 }
 
 export type AddPropertyResult =
   | { ok: true; type: SchemaContentType; tab: string | null; property: SchemaProperty }
   | { ok: false; reason: string }
+
+/** Why a form's field's settings are not taken. */
+export const notAForm = (alias: string) =>
+  `"${alias}" is not a form's type, so its properties take no choices, limits, autocomplete or condition`
 
 /**
  * Appends a property, at the end of a tab or of a form's type, which has none, because order in the file is order
@@ -147,7 +156,10 @@ export function addProperty(
     variesByCulture: false,
     variesBySegment: false,
     labelOnTop: false,
+    ...(options.sensitive ? { sensitive: true } : {}),
+    ...(options.field && Object.keys(options.field).length > 0 ? { formField: options.field } : {}),
   }
+  if (property.formField && !type.formType) return { ok: false, reason: notAForm(type.alias) }
 
   if (type.formType) {
     if (options.tab)

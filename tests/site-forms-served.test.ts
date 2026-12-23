@@ -553,7 +553,7 @@ describe('from the command line', () => {
     const refused = cli(at, ['forms', 'show', 'suggestions'])
     expect(refused.code).not.toBe(0)
     expect(refused.err).toContain(`${path}:4: A form has a \`name\`.`)
-    const edit = cli(at, ['forms', 'remove', 'tableBookings'])
+    const edit = cli(at, ['forms', 'update', 'tableBookings', '--name', 'Tables'])
     expect(edit.code).not.toBe(0)
     expect(edit.err).toContain('"tableBookings" is a component')
   })

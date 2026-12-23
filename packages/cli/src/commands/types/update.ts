@@ -41,6 +41,8 @@ const TYPE_FLAGS = [
   'disallow-child',
   'compose',
   'decompose',
+  'minimum-submit-seconds',
+  'max-entries',
 ] as const
 const DATA_FLAGS = [
   'set',
@@ -59,10 +61,11 @@ export default class TypesUpdate extends BaseCommand {
   static override description = [
     "A type: its settings, allowed children and compositions. A data type: any setting, stored as given with --set (it takes effect when the editor uses that name), the named settings `types new data-type` takes, a block list's blocks, and a picker's allowed types and start node.",
     'Checked against the site first: a change its content cannot take is refused with the reason, and nothing is written. Then applied, unless --no-apply. Built-in data types are not changed: make the site its own with `types new data-type`.',
-    'Each --no- form turns a setting off: --no-at-root, --no-library. `--list-view none` and `--start-at none` take one away.',
+    'Each --no- form turns a setting off: --no-at-root, --no-library. `--list-view none`, `--start-at none` and `--max-entries 0` take one away.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> types update article --name "News story" --allow-child quote',
+    '<%= config.bin %> types update tableBooking --minimum-submit-seconds 3 --max-entries 500',
     '<%= config.bin %> types update shortText --max-chars 80',
     '<%= config.bin %> types update gallery --set multiple=true --set \'validationLimit={"max":12}\'',
     '<%= config.bin %> types update pageBlocks --add-block quote --block-label Quote',
@@ -89,6 +92,14 @@ export default class TypesUpdate extends BaseCommand {
     'disallow-child': many('types: stop allowing this type beneath it', '<type>'),
     compose: many('types: compose it of this type too', '<type>'),
     decompose: many('types: stop composing it of this type', '<type>'),
+    'minimum-submit-seconds': Flags.integer({
+      summary: 'forms: a form sent sooner than this is kept as spam; 0 for no limit',
+      min: 0,
+    }),
+    'max-entries': Flags.integer({
+      summary: 'forms: refuse entries once a form has this many; 0 for no limit',
+      min: 0,
+    }),
     set: many('data types: store a setting as given; JSON when it parses', '<setting>=<value>'),
     unset: many('data types: take a setting away', '<setting>'),
     ...dataTypeFlags(true),
@@ -148,6 +159,9 @@ export default class TypesUpdate extends BaseCommand {
           : flags['list-view']
     if (flags['site-search'] !== undefined && found.described !== 'content')
       throw new CliError('usage', '--site-search is for a page type: only pages are searched.')
+    const limit = (value: number | undefined) => (value === 0 ? null : value)
+    const seconds = flags['minimum-submit-seconds']
+    const most = flags['max-entries']
     const result = updateType(found.type, {
       name: flags.name,
       description: flags.description,
@@ -163,6 +177,8 @@ export default class TypesUpdate extends BaseCommand {
       disallowChild: flags['disallow-child'],
       compose: flags.compose,
       decompose: flags.decompose,
+      minimumSubmitSeconds: limit(seconds),
+      maxEntries: limit(most),
     })
     const noun = KIND_NOUNS[found.described]
     const said = (flag: boolean | undefined, yes: string, no: string) =>
@@ -187,6 +203,10 @@ export default class TypesUpdate extends BaseCommand {
       ...(flags['disallow-child'] ?? []).map((t) => `  no longer allows ${t} beneath it`),
       ...(flags.compose ?? []).map((t) => `  composed of ${t}`),
       ...(flags.decompose ?? []).map((t) => `  no longer composed of ${t}`),
+      ...(seconds === undefined
+        ? []
+        : [seconds ? `  spam when sent within ${seconds} second(s)` : '  no least time to send']),
+      ...(most === undefined ? [] : [most ? `  at most ${most} entries` : '  no limit on entries']),
     ]
     return commitTypeEdit(this, found, result, change, flags)
   }

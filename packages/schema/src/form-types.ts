@@ -5,6 +5,7 @@
 import {
   ANSWER_OPERATORS,
   type AnswerKind,
+  type AnswerOperator,
   type AskedField,
   answerCondition,
   CHOICE_SOURCE_KINDS,
@@ -16,6 +17,7 @@ import {
   INPUT_SETTINGS,
   INPUT_WORDS,
   operatorOf,
+  type RuleValue,
   type WrittenCondition,
   type WrittenRule,
   writtenRules,
@@ -184,6 +186,61 @@ export const askedFields = (set: SchemaSet, type: SchemaContentType): AskedField
 /** The site's form's types. */
 export const formTypesOf = (set: SchemaSet): SchemaContentType[] =>
   set.contentTypes.filter((type) => type.formType !== undefined)
+
+// ------------------------------------------------------------------ rules as they are typed
+
+const SHORT = { '=': 'equals', '!=': 'notEquals', '>': 'greaterThan', '<': 'lessThan' } as const
+
+/** A rule as a person types it: `guests>1`, `topic=Sales` or `email endsWith .nz`; undefined for none. */
+function ruleTyped(
+  text: string,
+): { field: string; operator: AnswerOperator; value?: string } | undefined {
+  const short = /^\s*([\w-]+)\s*(!=|=|>|<)\s*([\s\S]*?)\s*$/.exec(text)
+  if (short)
+    return {
+      field: short[1] as string,
+      operator: SHORT[short[2] as keyof typeof SHORT],
+      value: short[3] as string,
+    }
+  const [field, named, ...rest] = text.trim().split(/\s+/)
+  const operator = ANSWER_OPERATORS.find((one) => one.toLowerCase() === named?.toLowerCase())
+  if (!field || !operator) return undefined
+  if (EMPTINESS_OPERATORS.includes(operator))
+    return rest.length > 0 ? undefined : { field, operator }
+  return rest.length > 0 ? { field, operator, value: rest.join(' ') } : undefined
+}
+
+/**
+ * A condition from rules as they are typed, each compared as its field is answered; else why
+ * not, in words. One rule is written alone.
+ */
+export function conditionTyped(
+  texts: readonly string[],
+  match: 'all' | 'any',
+  fields: readonly AskedField[],
+): WrittenCondition | string {
+  const rules: WrittenRule[] = []
+  for (const text of texts) {
+    const typed = ruleTyped(text)
+    if (!typed)
+      return `"${text}" is not a rule: write <field>=<value>, or with !=, > or <, or <field> <operator> <value> with one of ${ANSWER_OPERATORS.join(', ')}`
+    const kind = fields.find((field) => field.alias === typed.field)?.kind
+    rules.push({ field: typed.field, [typed.operator]: ruleValue(typed.value, kind) })
+  }
+  return rules.length === 1
+    ? (rules[0] as WrittenRule)
+    : match === 'any'
+      ? { any: rules }
+      : { all: rules }
+}
+
+/** What a rule compares with, as its field's kind of answer is written; `true` for emptiness. */
+function ruleValue(typed: string | undefined, kind: AnswerKind | undefined): RuleValue {
+  if (typed === undefined) return true
+  if (kind === 'boolean' && (typed === 'true' || typed === 'false')) return typed === 'true'
+  if (kind === 'number' && typed !== '' && Number.isFinite(Number(typed))) return Number(typed)
+  return typed
+}
 
 // ------------------------------------------------------------------ what is wrong
 

@@ -231,13 +231,21 @@ export function actionModules(componentsDir: string): {
   /** Every folder there, empty ones included. */
   folders: string[]
 } {
+  return {
+    modules: actionModulesOf(componentSources(componentsDir)),
+    folders: foldersIn(componentsDir, 'actions'),
+  }
+}
+
+/** The text of every module under `components/`, by its path there. */
+export function componentSources(componentsDir: string): Map<string, string> {
   const files = new Map<string, string>()
   for (const file of filesIn(componentsDir)) {
     try {
       files.set(relative(componentsDir, file).split(sep).join('/'), readFileSync(file, 'utf8'))
     } catch {}
   }
-  return { modules: actionModulesOf(files), folders: foldersIn(componentsDir, 'actions') }
+  return files
 }
 
 /** Whether a path under `components/` is a module the listing reads. */
