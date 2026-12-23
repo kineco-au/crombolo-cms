@@ -28,14 +28,17 @@ export default defineConfig({
 
 ```ts
 // components/middleware/oldShop.ts
-import { defineMiddleware } from '@crombolo/crombolo/middleware'
+import { defineRequestMiddleware } from '@crombolo/crombolo/middleware'
 
-export const oldShop = defineMiddleware(
-  { name: 'Old shop', stage: 'request', matcher: '/shop/:path*', order: 20 },
+export const oldShop = defineRequestMiddleware(
+  { name: 'Old shop', matcher: '/shop/:path*', order: 20 },
   (_request, _next, { url }) =>
     Response.redirect(new URL(url.pathname.replace('/shop', '/store'), url), 308),
 )
 ```
+
+`defineRequestMiddleware` and `definePageMiddleware` are `defineMiddleware` with the stage said by the
+name. `defineMiddleware({ stage: 'route', … }, …)` is the only way to write one for the `route` stage.
 
 `componentMiddleware()` stands for every middleware in `components/middleware/` of the stage it is
 listed in. What is listed before it wraps it, and what is listed after it runs only for what the
@@ -63,7 +66,12 @@ Taken 2026-12-23. Those asked on their own are marked.
    its own name in the log, and all share the chain's one time limit.
 7. **A change clears the pages the site has kept,** as a template's does. A CDN's are its operator's
    to clear, and a permanent redirect stays in a visitor's browser whatever is done: the docs say so.
-8. **Page routing stays fixed at the end of the chain.** Listing it as an entry was considered and
+8. **`defineRequestMiddleware` and `definePageMiddleware`,** asked for by the maintainer: each is
+   `defineMiddleware` with its stage fixed, and takes no `stage`. The context is typed for the stage:
+   a `request` middleware's has no `page` or `member`, and a `page` middleware's has both. The `route`
+   stage has no function of its own, as `defineRouteMiddleware` would read as being about route
+   handlers.
+9. **Page routing stays fixed at the end of the chain.** Listing it as an entry was considered and
    declined; the list in the back office shows it in its place.
 
 ## Design
@@ -73,15 +81,19 @@ Middleware row, its list in the order it runs, and the order a request goes thro
 
 ## Acceptance criteria
 
-- [ ] Every named export of a module under `components/middleware/` that `defineMiddleware` made runs
+- [ ] `defineRequestMiddleware(options, handler)` and `definePageMiddleware(options, handler)` make
+      what `defineMiddleware` does with `stage: 'request'` and `stage: 'page'`. Given a `stage` they
+      are a type error, and refused at the save. In a `request` middleware reading `page` or `member`
+      is a type error; in a `page` middleware both are typed.
+- [ ] Every named export of a module under `components/middleware/` that one of the three made runs
       where the config lists `componentMiddleware()` in its stage, for the requests its matcher
       selects, with the contract a listed middleware has (`docs/rendering.md`, "Middleware").
 - [ ] They run nested in the entry's place, in order: lowest `order` first, then by name. What the
       config lists before the entry wraps them, and what it lists after runs inside them.
 - [ ] They are read with each components snapshot: a save changes what runs on every node with no
       restart. A snapshot is not taken, and the save is refused naming the file, for a stage or a
-      matcher that is not one, two of one name, an export `defineMiddleware` did not make, or a
-      default export.
+      matcher that is not one, two of one name, an export none of the three made, or a default
+      export.
 - [ ] A file of a stage with no `componentMiddleware()` in the config's list is not run, is listed as
       "Not run", and `crombolo components check` says why.
 - [ ] Each has its own name in the log and in a failure, and they share the chain's time limit. One
@@ -99,7 +111,8 @@ Middleware row, its list in the order it runs, and the order a request goes thro
       `crombolo components middleware disable <name>` and `enable <name>`, here and with `--profile`,
       audited, at once on every node. `CROMBOLO_COMPONENT_MIDDLEWARE=off` turns all off, and the list
       says so.
-- [ ] `crombolo components new middleware/<name> --stage <stage>` writes one that passes the checks.
+- [ ] `crombolo components new middleware/<name> --stage <stage>` writes one that passes the checks,
+      with `defineRequestMiddleware` or `definePageMiddleware` for those stages.
       `crombolo components list --middleware` lists what the row does, and `-o json`. Each command is
       in the CLI reference and run by a test, its refusals included.
 - [ ] An island refuses to import a module under `components/middleware/`.
