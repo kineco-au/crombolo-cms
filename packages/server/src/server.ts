@@ -334,6 +334,7 @@ import {
   unansweredFiles,
 } from './file-items.ts'
 import {
+  createWithFolders,
   type FormComponentFilesOptions,
   newFormComponent,
   readFormComponent,
@@ -6869,7 +6870,7 @@ export async function createServer(
   }
   const formFilesOf = async (place: SchemaPlace) =>
     place.inWorkspace ? componentFilesOf(place) : formComponentFiles(config.componentsDir)
-  // Story 747: the forms that are components. Nothing is written here.
+  // Story 747: the forms that are components.
   const apiSiteForms: PluginApiHandler = async ({ request, url, pathname }) => {
     const principal = await authenticate(request)
     if (!principal) return new Response('Unauthorized', { status: 401 })
@@ -6880,7 +6881,8 @@ export async function createServer(
       schemaDir: config.schemaDir,
       writable: config.schemaWritable && !contentFilesLocked(config),
     }
-    return inDesignerPlace(request, principal, 'GetPartialViewByPath', shared, async (place) => {
+    const operation = request.method === 'GET' ? 'GetPartialViewByPath' : 'PostPartialView'
+    return inDesignerPlace(request, principal, operation, shared, async (place) => {
       const answered = await answerSiteForms(request, url, rest, {
         place: {
           loaded: loadSchemaDirectory(place.schemaDir, {
@@ -6894,6 +6896,24 @@ export async function createServer(
         ...(entryAccess(principal).read
           ? { entries: (key: string) => new FormEntryRepository(db).count(key) }
           : {}),
+        async write(path, content) {
+          const components = managementDeps.components as FileSystemPort
+          const made = await createWithFolders(components, path, content, principal.id)
+          if (!made.ok) return made.detail ?? 'The form could not be written.'
+          await onViewsChange(path.replace(/\.tsx$/, ''))
+          await recordAudit(db, {
+            category: 'schema',
+            action: 'Create',
+            source: 'request',
+            userKey: principal.id,
+            userName: principal.name,
+            entityType: 'PartialView',
+            entityKey: `/${path}`,
+            entityName: path.split('/').at(-1) as string,
+            ...clientAddress(request),
+          })
+          return undefined
+        },
       })
       return answered ?? new Response('Not Found', { status: 404 })
     })
@@ -6927,10 +6947,10 @@ export async function createServer(
         // A definition is structure, like a content type: anyone who may open the
         // section may read it, and the picker needs it in the Content section too.
         if (action === '' && request.method === 'GET') {
-          const files = loadSchemaDirectory(place.schemaDir, {
+          const { files, set } = loadSchemaDirectory(place.schemaDir, {
             componentsDir: place.componentsDir,
             formTypes: formTypes.types,
-          }).files
+          })
           const file = (alias: string) => files.get(`form:${alias}`)
           return Response.json({
             items: definitions.map((form) => ({
@@ -6941,7 +6961,7 @@ export async function createServer(
             })),
             folders: foldersIn(place.componentsDir, 'forms'),
             // Story 747: those that are components, listed by their files.
-            components: listSiteForms(await formFilesOf(place)),
+            components: listSiteForms(await formFilesOf(place), set),
             readOnlyBecause: formsReadOnlyBecause(principal, place),
           })
         }
@@ -7831,8 +7851,14 @@ export async function createServer(
     any('remote-trust/*rest', 'allowed', apiRemoteTrust),
     // classified inside form-entries-routes
     any('form-entries/*rest', 'allowed', apiFormEntries),
-    // Story 747: writes nothing, whatever the method.
-    any('site-forms/*rest', 'allowed', apiSiteForms),
+    read('site-forms/*rest', apiSiteForms),
+    // Story 747: what a form says as it is typed, which is a read.
+    write('POST', 'site-forms/file', 'allowed', apiSiteForms),
+    any(
+      'site-forms/*rest',
+      'content',
+      kinded(() => ({ kind: 'types', does: 'make', inWorkspace: true }), apiSiteForms),
+    ),
     read('forms/*rest', apiForms),
     write('POST', 'forms/choices', 'allowed', apiForms),
     write('POST', 'forms/:key/template/check', 'allowed', apiForms),

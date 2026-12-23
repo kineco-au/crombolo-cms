@@ -6,9 +6,13 @@
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import './item-marks.js'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import { ask } from './ask.js'
 import { definitionTree, readOnlyWords } from './definition-tree-model.js'
 import { actionButtons } from './dialog-actions.js'
 import { formsTree, moveForm, sendFormFolder } from './forms-client.js'
+import { askNewForm } from './new-form.js'
+import { deleteSiteForm, readSiteForm } from './site-forms-client.js'
+import { deletingWords, markedAs, siteFormHref } from './site-forms-model.js'
 import { countIn } from './type-tree-model.js'
 import { undoChoices, watchUndo } from './workspace-undo.js'
 
@@ -27,9 +31,14 @@ const KINDS = {
     rootLabel: 'Forms',
     itemNoun: 'form',
     icon: 'icon-notepad',
-    open: (item) => `${formsAt()}?form=${encodeURIComponent(item.key)}`,
-    create: (folder) => `${formsAt()}?new=${encodeURIComponent(folder)}`,
-    load: formsTree,
+    // Story 747: a form that is a component opens in the code editor, by its file.
+    open: (item) =>
+      item.path ? siteFormHref(item.path) : `${formsAt()}?form=${encodeURIComponent(item.key)}`,
+    create: askNewForm,
+    async load() {
+      const { items, components = [], ...rest } = await formsTree()
+      return { ...rest, items: [...items, ...components.map((c) => ({ ...c, name: c.file }))] }
+    },
     folder: sendFormFolder,
     move: moveForm,
   },
@@ -202,13 +211,12 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
   /** What a folder offers: a new item or folder in it, and, below the root, renaming or deleting it. */
   #folderChoices(path) {
     if (!this.#editable) return []
-    const go = (to) => () => window.history.pushState(null, '', url(to))
     return [
       {
         label: `New ${this.#config.itemNoun}`,
         icon: 'icon-add',
         quick: true,
-        run: go(this.#config.create(path)),
+        run: () => this.#config.create(path),
       },
       {
         label: 'New folder…',
@@ -236,11 +244,21 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
     ]
   }
 
-  /** What an item offers: moving it to another folder. */
+  /** How the workspace's marks name an item. */
+  #marked(item) {
+    return item.path ? markedAs(item.path) : (item.key ?? `${this.#config.itemNoun}:${item.alias}`)
+  }
+
+  async #deleteFile(item) {
+    const { usedBy = [] } = await readSiteForm(item.path)
+    if (await ask(this, deletingWords(item, usedBy))) this.#send(() => deleteSiteForm(item.path))
+  }
+
+  /** What an item offers: moving it to another folder; a component, which others import, deleting. */
   #itemChoices(item) {
-    const undo = undoChoices(this, item.key ?? `${this.#config.itemNoun}:${item.alias}`, (c) =>
-      this.#send(c),
-    )
+    const undo = undoChoices(this, this.#marked(item), (c) => this.#send(c))
+    if (this.#editable && item.path)
+      return [{ label: 'Delete', icon: 'icon-trash', run: () => this.#deleteFile(item) }, ...undo]
     if (!this.#editable || (this._folders ?? []).length === 0) return undo
     return [
       ...['', ...this._folders]
@@ -294,7 +312,7 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
             <span slot="label">${item.name}</span>
             <crombolo-item-marks
               slot="label"
-              .unique=${item.key ?? `${this.#config.itemNoun}:${item.alias}`}
+              .unique=${this.#marked(item)}
             ></crombolo-item-marks>
             ${this.#menu(this.#idFor('item', item.alias), item.name, this.#itemChoices(item))}
           </uui-menu-item>`

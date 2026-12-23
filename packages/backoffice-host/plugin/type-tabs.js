@@ -116,6 +116,13 @@ export const TYPE_HAS_PAGES_CONDITION = {
   api: () => import('./type-tab-conditions.js').then((m) => ({ api: m.CromboloTypeHasPages })),
 }
 
+export const TYPE_IS_FORM_CONDITION = {
+  type: 'condition',
+  alias: 'Crombolo.Condition.Type.IsForm',
+  name: "Crombolo Type Is A Form's",
+  api: () => import('./type-tab-conditions.js').then((m) => ({ api: m.CromboloTypeIsForm })),
+}
+
 export const TEMPLATE_VIEW = {
   type: 'workspaceView',
   alias: 'Crombolo.WorkspaceView.DocumentType.Template',
@@ -166,6 +173,27 @@ export const SOURCE_VIEW = {
   weight: 300,
   meta: { label: 'Source', pathname: 'source', icon: 'icon-document' },
   conditions: [ON_TYPES, { alias: TYPE_HAS_SOURCE_CONDITION.alias }],
+}
+
+/** *Field settings*, over the type designer. */
+export const FORM_FIELD_MODAL = {
+  type: 'modal',
+  alias: 'Crombolo.Modal.FormField',
+  name: 'Crombolo Form Field Settings',
+  element: () => import('./form-field-modal.js'),
+}
+
+/** Umbraco's Settings of a page, block or composition; a form's type has its own (story 747). */
+const TYPE_SETTINGS_VIEW = 'Umb.WorkspaceView.DocumentType.Settings'
+
+export const FORM_SETTINGS_VIEW = {
+  type: 'workspaceView',
+  alias: 'Crombolo.WorkspaceView.DocumentType.FormSettings',
+  name: "Crombolo Form's Type Settings",
+  element: () => import('./form-type-settings.js'),
+  weight: 600,
+  meta: { label: '#general_settings', pathname: 'settings', icon: 'icon-settings' },
+  conditions: [ON_TYPES, { alias: TYPE_IS_FORM_CONDITION.alias }],
 }
 
 /** Umbraco's Save, which shows again wherever ours is hidden, unless it is hidden too. */
@@ -274,6 +302,9 @@ export function applyTypeTabs(extensionRegistry) {
     TYPE_HAS_TEMPLATE_CONDITION,
     TYPE_HAS_SOURCE_CONDITION,
     TYPE_HAS_PAGES_CONDITION,
+    TYPE_IS_FORM_CONDITION,
+    FORM_FIELD_MODAL,
+    FORM_SETTINGS_VIEW,
     TEMPLATE_VIEW,
     CONTENT_VIEW,
     TYPE_SAVE,
@@ -285,6 +316,10 @@ export function applyTypeTabs(extensionRegistry) {
   extensionRegistry.exclude(TEMPLATES_VIEW)
   for (const alias of DESIGN_VIEWS) extensionRegistry.exclude(alias)
   extensionRegistry.appendCondition(UMBRACO_TYPE_SAVE, { alias: TYPE_CAN_SAVE_CONDITION.alias })
+  extensionRegistry.appendCondition(TYPE_SETTINGS_VIEW, {
+    alias: TYPE_IS_FORM_CONDITION.alias,
+    match: false,
+  })
 }
 
 /** Where a page's "Edit template" opens its type's template. */

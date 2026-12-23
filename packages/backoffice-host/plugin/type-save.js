@@ -4,6 +4,7 @@
  * nor the type is saved. Registered by `type-tabs.js`.
  */
 import { UmbSubmitWorkspaceAction } from '@umbraco-cms/backoffice/workspace'
+import { asFormType, isFormType } from './form-field-model.js'
 import { CROMBOLO_TYPE_FILES_CONTEXT } from './type-files-context.js'
 
 export const DESIGN_UNSAVED = 'Design has changes of its own. Save them or undo them first.'
@@ -11,6 +12,10 @@ export const DESIGN_UNSAVED = 'Design has changes of its own. Save them or undo 
 /** Saves what the type's editor holds; a refusal is shown on its tab and rejects. */
 export async function saveType(workspace, files) {
   const known = files?.getFiles()
+  // Story 747: a new form's type says that it is one.
+  const type = workspace.structure?.getOwnerContentType?.()
+  if (!known && type && isFormType(type, globalThis.location?.pathname))
+    workspace.structure.updateOwnerContentType(asFormType(type))
   if (!known) return workspace.requestSubmit()
   if (!(await files.templateCompiles())) throw new Error('The template does not compile.')
   if (files.sourceChanged()) {

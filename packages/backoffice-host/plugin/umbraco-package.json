@@ -1643,6 +1643,20 @@
         "description": "Properties other types share",
         "preset": "composition"
       }
+    },
+    {
+      "type": "entityCreateOptionAction",
+      "alias": "Crombolo.EntityCreateOptionAction.ContentType.Form",
+      "name": "New form's type",
+      "weight": 50,
+      "api": "/crombolo-plugin/type-create.js",
+      "forEntityTypes": ["crombolo-new-content-type"],
+      "meta": {
+        "icon": "icon-notepad",
+        "label": "Form",
+        "description": "What a form asks",
+        "preset": "form"
+      }
     }
   ]
 }

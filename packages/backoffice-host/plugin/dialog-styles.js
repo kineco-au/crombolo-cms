@@ -64,6 +64,21 @@ dialog.crombolo-workspace-dialog label > [role='group'] { justify-self: start; }
 dialog.crombolo-workspace-dialog .field { display: grid; grid-template-columns: 12rem minmax(0, 1fr); align-items: start; column-gap: var(--uui-size-space-4, 16px); }
 dialog.crombolo-workspace-dialog .field > span:first-child { padding-top: 0; }
 dialog.crombolo-workspace-dialog .field .audience > [role='group'] { justify-self: start; }
+dialog.crombolo-new-form-dialog { width: min(480px, calc(100vw - 2rem)); }
+dialog.crombolo-new-form-dialog form { display: grid; gap: var(--uui-size-space-5, 16px); }
+dialog.crombolo-new-form-dialog form > label { flex-direction: column; align-items: stretch; gap: var(--uui-size-space-1, 3px); margin: 0; }
+dialog.crombolo-new-form-dialog form > label > span, dialog.crombolo-new-form-dialog legend { font-weight: 700; }
+dialog.crombolo-new-form-dialog input:not([type='checkbox']), dialog.crombolo-new-form-dialog select {
+  font: inherit; width: 100%; min-width: 0; min-height: 40px; box-sizing: border-box; padding: 0 12px;
+  border: 1px solid var(--uui-color-border-standalone, #c2c2c2); border-radius: var(--uui-border-radius, 3px);
+  background: var(--uui-color-surface, #fff); color: inherit;
+}
+dialog.crombolo-new-form-dialog fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+dialog.crombolo-new-form-dialog legend { padding: 0 0 var(--uui-size-space-2, 6px); }
+dialog.crombolo-new-form-dialog fieldset > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; max-height: 16rem; overflow: auto; padding: 10px 14px; border: 1px solid var(--uui-color-border-standalone, #c2c2c2); border-radius: var(--uui-border-radius, 3px); }
+dialog.crombolo-new-form-dialog fieldset label { min-height: 32px; margin: 0; }
+dialog.crombolo-new-form-dialog input[type='checkbox'] { width: 18px; height: 18px; margin: 0; }
+dialog.crombolo-new-form-dialog .problem { margin: 0; color: var(--uui-color-danger-standalone, #d42054); }
 dialog.crombolo-covered-dialog crombolo-callout { margin-bottom: var(--uui-size-space-4, 16px); }
 dialog.crombolo-without-approval-dialog { width: min(36rem, calc(100vw - 2rem)); }
 dialog.crombolo-without-approval-dialog h3 { margin: 0 0 var(--uui-size-space-2, 6px); font-size: 15px; font-weight: 700; }

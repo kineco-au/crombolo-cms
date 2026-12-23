@@ -340,7 +340,7 @@ async function site(config: Partial<CromboloConfig> = {}, files: Record<string, 
   const send = sendAs(h)
   const make = async (asked: object, workspace?: string) => {
     const answer = await send('POST', `${FORMS}/new`, asked, workspace)
-    const said = (await answer.json()) as { path?: string; content?: string; message?: string }
+    const said = (await answer.json()) as { path?: string; message?: string }
     return { status: answer.status, ...said }
   }
   const read = (path: string) => readFileSync(join(root, path), 'utf8')
@@ -395,19 +395,24 @@ describe('New form', () => {
     ])
   })
 
-  test('writes the file, and nothing until it is saved', async () => {
-    const { root, make } = await site()
+  test('writes the file, its folder made, audited as its maker’s', async () => {
+    const { db, make, read } = await site()
     expect(await make({ ...ASKED, action: 'bookings.book' })).toEqual({
-      status: 200,
+      status: 201,
       path: 'forms/tableBookings.tsx',
-      content: TABLE_BOOKINGS,
     })
-    expect(existsSync(join(root, BOOKINGS))).toBe(false)
+    expect(read(BOOKINGS)).toBe(TABLE_BOOKINGS)
+    const audit = await db.q
+      .selectFrom('audit_entry')
+      .select(['entity_key', 'action'])
+      .where('entity_type', '=', 'PartialView')
+      .execute()
+    expect(audit).toEqual([{ entity_key: '/forms/tableBookings.tsx', action: 'Create' }])
   })
 
   test('asks over the member type what was ticked and no more, in the type’s order', async () => {
-    const { make } = await site()
-    const { path, content } = await make({
+    const { make, read } = await site()
+    const { path } = await make({
       alias: 'signUp',
       name: 'Sign-up',
       type: 'trader',
@@ -415,6 +420,7 @@ describe('New form', () => {
       folder: 'members',
     })
     expect(path).toBe('forms/members/signUp.tsx')
+    const content = read(`components/${path}`)
     expect(content).toContain(
       "import { trader } from '../../../schema/member-types/trader.type.ts'",
     )
@@ -482,14 +488,7 @@ export default function HomePage() {
 `,
       },
     )
-    const { content } = await make({ ...ASKED, action: 'bookings.book' })
-    mkdirSync(join(root, 'components/forms'), { recursive: true })
-    const saved = await send('POST', `${V1}/partial-view`, {
-      name: 'tableBookings.tsx',
-      parent: { path: '/forms' },
-      content,
-    })
-    expect(saved.status, await saved.clone().text()).toBe(201)
+    expect((await make({ ...ASKED, action: 'bookings.book' })).status).toBe(201)
     const checked = await checkComponents({
       componentsDir: join(root, 'components'),
       siteDir: root,
@@ -553,6 +552,8 @@ describe('a form’s editor', () => {
         file: 'tableBookings.tsx',
         path: 'forms/tableBookings.tsx',
         folder: '',
+        name: 'Table bookings',
+        fieldCount: 3,
       },
     ])
     const read = await json<Read>(await send('GET', fileOf('forms/tableBookings.tsx')))
@@ -644,17 +645,10 @@ export default () => <TableBookings />
     expect(changed.status, await changed.clone().text()).toBe(200)
     const asked = { ...ASKED, action: 'bookings.hold' }
     expect((await make(asked)).status).toBe(404)
-    const { path, content, status } = await make(asked, opened.key)
-    expect(status).toBe(200)
-    expect(content).toContain("import { hold } from '../actions/bookings.ts'")
-    const saved = await send(
-      'POST',
-      `${V1}/partial-view`,
-      { name: 'tableBookings.tsx', parent: { path: '/forms' }, content },
-      opened.key,
-    )
-    expect(saved.status, await saved.clone().text()).toBe(201)
+    const { path, status } = await make(asked, opened.key)
+    expect(status).toBe(201)
     const there = await json<Read>(await send('GET', fileOf(path as string), undefined, opened.key))
+    expect(there.content).toContain("import { hold } from '../actions/bookings.ts'")
     expect(there.form?.action).toEqual({ id: 'bookings.hold', module: 'bookings.ts' })
     expect((await send('GET', fileOf(path as string))).status).toBe(404)
     expect(existsSync(join(root, BOOKINGS))).toBe(false)
@@ -785,6 +779,20 @@ describe('a form’s type in the type designer', () => {
       expect(after).not.toContain(gone)
     expect(after).toContain("choices: ['Window']")
     expect(after).toContain('maxSizeKb: 500')
+  })
+
+  test('is offered the data types a visitor can fill in alone', async () => {
+    const { h, send } = await site()
+    const { items } = await json<{ items: Array<{ key: string; alias: string; input: string }> }>(
+      await send('GET', `${FORMS}/inputs`),
+    )
+    const of = (alias: string) => items.find((item) => item.alias === alias)
+    expect(of('email')?.input).toBe('email')
+    expect(of('dropdown')).toMatchObject({
+      input: 'dropdown',
+      key: (await dataType(h, 'dropdown')).id,
+    })
+    expect(of('richtext')).toBeUndefined()
   })
 
   test('what the check refuses is refused, and a page is made no form by a save', async () => {

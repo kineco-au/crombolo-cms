@@ -105,18 +105,28 @@ async function write(
   const there = await options.components.read(path)
   let result = there ? await options.components.update(path, content, options.by) : undefined
   if (!result) {
-    const segments = alias.split('/')
-    const name = `${segments.pop() as string}.tsx`
-    for (let depth = 1; depth <= segments.length; depth++) {
-      const folder = `/${segments.slice(0, depth).join('/')}`
-      if (await options.components.entry(folder)) continue
-      const parent = depth === 1 ? null : `/${segments.slice(0, depth - 1).join('/')}`
-      const made = await options.components.createFolder(parent, segments[depth - 1] as string)
-      if (!made.ok && made.status !== 'AlreadyExists') break
-    }
-    result = await options.components.create(`/${segments.join('/')}`, name, content, options.by)
+    result = await createWithFolders(options.components, path, content, options.by)
   }
   if (!result.ok) return refused(400, result.detail ?? 'The template could not be written.')
   await options.onChange?.(alias)
   return { ok: true }
+}
+
+/** A new file in the components, at a path whose folders are made where there are none. */
+export async function createWithFolders(
+  components: FileSystemPort,
+  path: string,
+  content: string,
+  by?: string,
+) {
+  const segments = path.split('/').filter(Boolean)
+  const name = segments.pop() as string
+  for (let depth = 1; depth <= segments.length; depth++) {
+    const folder = `/${segments.slice(0, depth).join('/')}`
+    if (await components.entry(folder)) continue
+    const parent = depth === 1 ? null : `/${segments.slice(0, depth - 1).join('/')}`
+    const made = await components.createFolder(parent, segments[depth - 1] as string)
+    if (!made.ok && made.status !== 'AlreadyExists') break
+  }
+  return components.create(`/${segments.join('/')}`, name, content, by)
 }

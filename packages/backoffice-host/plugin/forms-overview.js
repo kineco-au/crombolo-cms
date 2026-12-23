@@ -1,5 +1,6 @@
 /**
- * The Forms section's list, and the editor for one form.
+ * Components' list of forms, and the designer of a form kept in a `.form.ts` file. A form that
+ * is a component opens in the code editor (`form-editor.js`), and every new one is that (story 747).
  *
  * Umbraco Forms' designer is drag-and-drop over a canvas. This is a table: a
  * form is a file, and what somebody edits here is written straight back to
@@ -15,6 +16,7 @@ import './alias-input.js'
 import { camelAlias } from './alias-model.js'
 import { ask } from './ask.js'
 import '@umbraco-cms/backoffice/document'
+import './form-editor.js'
 import './form-word-input.js'
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
@@ -35,6 +37,9 @@ import {
   saveFormSource,
   setSecretHeader,
 } from './forms-client.js'
+import { askNewForm } from './new-form.js'
+import { deleteSiteForm, readSiteForm } from './site-forms-client.js'
+import { deletingWords, siteFormHref } from './site-forms-model.js'
 import { sourceLanguage } from './type-tabs.js'
 import './form-template-view.js'
 import './type-file-editor.js'
@@ -102,6 +107,10 @@ const CHOICE_FROM = [
 export default class CromboloFormsOverviewElement extends UmbLitElement {
   static properties = {
     _forms: { state: true },
+    /** The forms that are components. */
+    _components: { state: true },
+    /** The one open, by its file's path under `components/`. */
+    _file: { state: true },
     _editing: { state: true },
     _problems: { state: true },
     _notice: { state: true },
@@ -123,17 +132,19 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
   }
 
   #notifications
-  /** The folder a new form goes in, from the tree's link. */
-  #folder
   #query
 
   #follow = () => {
     if (location.search === this.#query) return
     this.#query = location.search
     const asked = new URLSearchParams(location.search)
+    this._file = asked.get('file') ?? undefined
     if (asked.has('form')) this.#edit(asked.get('form'))
-    else if (asked.has('new')) this.#new(asked.get('new'))
     else this._editing = undefined
+    if (asked.has('new')) {
+      clearQuery()
+      askNewForm(asked.get('new'))
+    }
   }
 
   constructor() {
@@ -156,22 +167,25 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
     this._designs = []
   }
 
+  #reload = () => this.#load()
+
   connectedCallback() {
     super.connectedCallback()
     this.#load()
     this.#follow()
+    window.addEventListener('crombolo:definitions-changed', this.#reload)
     window.addEventListener('changestate', this.#follow)
     window.addEventListener('popstate', this.#follow)
   }
 
   disconnectedCallback() {
     super.disconnectedCallback()
+    window.removeEventListener('crombolo:definitions-changed', this.#reload)
     window.removeEventListener('changestate', this.#follow)
     window.removeEventListener('popstate', this.#follow)
   }
 
   #changed() {
-    this.#folder = undefined
     definitionsChanged()
     clearQuery()
   }
@@ -186,6 +200,7 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
       ])
       this._words = await listWords().catch(() => [])
       this._forms = tree.items ?? []
+      this._components = tree.components ?? []
       this._because = tree.readOnlyBecause
       this._types = new Map(types.fields.map((info) => [info.type, info]))
       this._handlerTypes = new Map(types.handlers.map((info) => [info.type, info]))
@@ -421,42 +436,15 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
     `
   }
 
-  #new(folder) {
-    this._problems = []
-    this._notice = ''
-    this._tab = 'design'
-    this.#folder = folder || undefined
-    this._editing = {
-      key: crypto.randomUUID(),
-      alias: '',
-      name: '',
-      storeEntries: true,
-      requiresApproval: false,
-      honeypot: true,
-      pages: [{ groups: [{ columns: 1, fields: [] }] }],
-      handlers: [],
-    }
-    this.#freshForm = this._editing.key
-    this.#ownFormAlias = false
-  }
-
   /**
-   * What is new in this editor and not saved yet, whose alias follows its name
-   * until it is written by hand. Fields by the object, which an edit keeps; the
-   * form by its key, since every edit copies it. A saved one is reloaded afresh.
+   * The fields that are new in this editor and not saved yet, by the object, which an edit
+   * keeps: a field's alias follows its caption until it is written by hand.
    */
   #fresh = new WeakSet()
   #own = new WeakSet()
-  #freshForm
-  #ownFormAlias = false
 
-  #isFresh(item) {
-    return item === this._editing ? item.key === this.#freshForm : this.#fresh.has(item)
-  }
-
-  #follows(item) {
-    if (item === this._editing) return this.#isFresh(item) && !this.#ownFormAlias
-    return this.#fresh.has(item) && !this.#own.has(item)
+  #follows(field) {
+    return this.#fresh.has(field) && !this.#own.has(field)
   }
 
   /** Every field, in order: for the previews, which a layout change does not touch. */
@@ -1000,12 +988,10 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
     this._notice = ''
     const saved = this._editing.alias
     try {
-      const result = await saveForm(this._editing, this.#folder)
+      const result = await saveForm(this._editing)
       if (result.ok) {
         // The green toast every workspace shows on a save.
         this.#notifications?.peek('positive', { data: { message: 'Form saved' } })
-        // Saved, its alias is what things will name it by: no longer following its name.
-        this.#freshForm = undefined
         this._editing = undefined
         this.#changed()
         await this.#load()
@@ -1082,6 +1068,7 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
   }
 
   render() {
+    if (this._file) return html`<crombolo-form-editor .path=${this._file}></crombolo-form-editor>`
     if (this._forms === undefined) return html`<div class="list"><uui-loader></uui-loader></div>`
     if (this._editing) return this.#editor()
     return html`<div class="list">
@@ -1098,13 +1085,42 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
       : nothing
   }
 
+  async #removeComponent(form) {
+    const { usedBy = [] } = await readSiteForm(form.path)
+    if (!(await ask(this, deletingWords(form, usedBy)))) return
+    const result = await deleteSiteForm(form.path)
+    if (!result.ok) this._notice = result.message
+  }
+
+  /** Every form: those that are components, and those of the designer. */
+  #rows() {
+    const at = (path) => {
+      const to = new URL(path, document.baseURI)
+      return () => window.history.pushState(null, '', to.pathname + to.search)
+    }
+    return [
+      ...this._components.map((form) => ({
+        ...form,
+        name: form.name ?? form.file,
+        edit: at(siteFormHref(form.path)),
+        remove: () => this.#removeComponent(form),
+      })),
+      ...this._forms.map((form) => ({
+        ...form,
+        edit: () => this.#edit(form.key),
+        remove: () => this.#remove(form),
+      })),
+    ].sort((a, b) => a.name.localeCompare(b.name))
+  }
+
   #list() {
+    const rows = this.#rows()
     // The create button above the list, as the handlers list has it.
     return html`
-      ${this._because ? nothing : html`<uui-button class="create" color="default" look="outline" label="Create" @click=${() => this.#new()}></uui-button>`}
+      ${this._because ? nothing : html`<uui-button class="create" color="default" look="outline" label="New form" @click=${() => askNewForm()}></uui-button>`}
       <uui-box headline="Forms">
         ${
-          this._forms.length === 0
+          rows.length === 0
             ? html`<p>There are no forms yet.</p>`
             : html`
                 <uui-table>
@@ -1116,17 +1132,17 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
                     <uui-table-head-cell></uui-table-head-cell>
                   </uui-table-head>
                   ${repeat(
-                    this._forms,
-                    (form) => form.key,
+                    rows,
+                    (form) => form.alias,
                     (form) => html`
                       <uui-table-row data-alias=${form.alias}>
                         <uui-table-cell>${form.name}</uui-table-cell>
                         <uui-table-cell><code>${form.alias}</code></uui-table-cell>
-                        <uui-table-cell>${form.fieldCount}</uui-table-cell>
-                        <uui-table-cell>${form.storeEntries ? 'stored' : 'not stored'}</uui-table-cell>
+                        <uui-table-cell>${form.fieldCount ?? ''}</uui-table-cell>
+                        <uui-table-cell>${form.storeEntries === undefined ? '' : form.storeEntries ? 'stored' : 'not stored'}</uui-table-cell>
                         <uui-table-cell>
-                          <uui-button look="secondary" label="Edit" @click=${() => this.#edit(form.key)}></uui-button>
-                          ${this._because ? nothing : html`<uui-button look="secondary" color="danger" label="Delete" @click=${() => this.#remove(form)}></uui-button>`}
+                          <uui-button look="secondary" label="Edit" @click=${form.edit}></uui-button>
+                          ${this._because ? nothing : html`<uui-button look="secondary" color="danger" label="Delete" @click=${form.remove}></uui-button>`}
                         </uui-table-cell>
                       </uui-table-row>
                     `,
@@ -1149,7 +1165,6 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
             ?readonly=${Boolean(this._because)}
             @input=${(event) => {
               form.name = event.target.value
-              if (this.#follows(form)) form.alias = camelAlias(form.name)
               this.#touch()
             }}
           ></uui-input>
@@ -1158,11 +1173,10 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
           <uui-label slot="label">Alias</uui-label>
           <crombolo-alias-input
             .value=${form.alias ?? ''}
-            ?saved=${!this.#isFresh(form)}
+            saved
             ?readonly=${Boolean(this._because)}
             @change=${(event) => {
               form.alias = event.target.value
-              this.#ownFormAlias = true
               this.#touch()
             }}
           ></crombolo-alias-input>

@@ -1,14 +1,18 @@
 /**
  * Story 747: `<plugin>/api/site-forms`, what the back office asks of the forms that are
- * components: what *New form* offers and would write, and a form's file with what its panel
- * says of it, as it is kept or as it is being changed. It writes nothing: a file is made and
- * saved through the components' file API, as any component's is. `docs/forms.md`, "New form".
+ * components: what *New form* offers, and its making; and a form's file with what its panel says
+ * of it, as it is kept or as it is being changed. The file is saved, and deleted, through the
+ * components' file API, as any component's is. `docs/forms.md`, "New form".
  */
 import { posix } from 'node:path'
 import {
+  BUILTIN_DATA_TYPES,
+  dataTypeKeyFor,
   FORMS_DIR,
   fieldsLeftOut,
   formFilesAmong,
+  inputOf,
+  type SchemaSet,
   siteFormsAmong,
   typeKeyFor,
 } from '@crombolo/schema'
@@ -41,16 +45,38 @@ export interface SiteFormsCall {
   readOnlyBecause: string | null
   /** How many entries a form has, for someone who may read them. */
   entries?: (key: string) => Promise<number>
+  /** Writes a new file, by its path under `components/`; answers why not, where it cannot. */
+  write: (path: string, content: string) => Promise<string | undefined>
 }
 
-/** The forms that are components, as Components' tree lists them. */
-export function listSiteForms(files: ReadonlyMap<string, string>) {
-  return [...formFilesAmong(files).keys()].map((path) => ({
-    alias: posix.basename(path, '.tsx'),
-    file: posix.basename(path),
-    path,
-    folder: posix.dirname(path).slice(FORMS_DIR.length + 1),
-  }))
+/** The forms that are components, as Components' tree and the list of forms show them. */
+export function listSiteForms(files: ReadonlyMap<string, string>, set: SchemaSet) {
+  const { forms } = siteFormsAmong(formFilesAmong(files), set)
+  return [...formFilesAmong(files).keys()].map((path) => {
+    const said = forms.find((form) => form.file === path)
+    return {
+      alias: posix.basename(path, '.tsx'),
+      file: posix.basename(path),
+      path,
+      folder: posix.dirname(path).slice(FORMS_DIR.length + 1),
+      // Null for one that cannot be read, which its editor says why.
+      name: said?.name ?? null,
+      fieldCount: said?.fields.length ?? null,
+    }
+  })
+}
+
+/** The data types a visitor can fill in, each with its input, for a field of a form's type. */
+export function listFormInputs(set: SchemaSet) {
+  const own = new Set(set.dataTypes.map((dataType) => dataType.alias))
+  return [...set.dataTypes, ...BUILTIN_DATA_TYPES.filter(({ alias }) => !own.has(alias))]
+    .flatMap((dataType) => {
+      const input = inputOf(set, { type: dataType.alias })
+      if (!input) return []
+      const { alias, name } = dataType
+      return [{ key: dataType.key ?? dataTypeKeyFor(alias), alias, name, input }]
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
 }
 
 /** What a form says, read from its text and never run. */
@@ -117,10 +143,15 @@ export async function answerSiteForms(
       ...(Array.isArray(asked.fields) ? { fields: asked.fields.map(String) } : {}),
       ...(text(asked.action) ? { action: text(asked.action) } : {}),
     })
-    return made.ok
-      ? Response.json({ path: made.path, content: made.content }, { headers })
-      : Response.json({ message: made.message }, { status: STATUS[made.status], headers })
+    if (!made.ok)
+      return Response.json({ message: made.message }, { status: STATUS[made.status], headers })
+    const refused = await call.write(made.path, made.content)
+    return refused === undefined
+      ? Response.json({ path: made.path }, { status: 201, headers })
+      : Response.json({ message: refused }, { status: 400, headers })
   }
+  if (rest === 'inputs' && request.method === 'GET')
+    return Response.json({ items: listFormInputs(place.loaded.set) }, { headers })
   if (rest !== 'file') return undefined
   if (request.method === 'GET') {
     const path = url.searchParams.get('path')
