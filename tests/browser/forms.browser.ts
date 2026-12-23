@@ -69,10 +69,27 @@ test('a page picks a Library form, keeps a form it named itself, and reveals the
   const picker = page.locator('crombolo-form-picker')
   const select = picker.getByRole('combobox', { name: 'Form', exact: true })
   await expect(select).toHaveValue(CONTACT)
-  // Grouped choices come first in the select, and No form after them.
-  for (const choice of ['No form', TRADE, "Write to the cove (the form's own words)"])
+  // Story 749: the site's forms that are components, beside the Library forms.
+  for (const choice of [
+    'No form',
+    'Stepped bookings',
+    TRADE,
+    "Write to the cove (the form's own words)",
+  ])
     await expect(select).toContainText(choice)
   await expect(picker).toContainText('7 fields over 1 page')
+
+  await select.selectOption({ label: 'Stepped bookings' })
+  await expect(select).toHaveValue('steppedBookings')
+  await expect(picker).toContainText('4 fields')
+  await picker.getByText('View form fields', { exact: true }).click()
+  await expect(picker.locator('.fields > li > span')).toHaveText([
+    'Guest',
+    'Occasion',
+    'Company',
+    'Notes',
+  ])
+  await picker.getByText('View form fields', { exact: true }).click()
 
   await select.selectOption({ label: TRADE })
   await picker.getByText('View form fields', { exact: true }).click()
@@ -128,7 +145,8 @@ test('a page picks a Library form, keeps a form it named itself, and reveals the
 
   // A choice removed after the page was saved remains visible until deliberately cleared.
   await page.route(FORMS_API, (route) => route.fulfill({ json: { items: [] } }))
-  await page.route(`${FORMS_API}/library-forms`, (route) => route.fulfill({ json: { items: [] } }))
+  for (const list of ['library-forms', 'made-forms'])
+    await page.route(`${FORMS_API}/${list}`, (route) => route.fulfill({ json: { items: [] } }))
   await page.goto(url)
   await expect(select).toHaveValue(trade)
   await expect(picker).toContainText('The selected form is no longer available.')

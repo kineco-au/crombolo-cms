@@ -1390,13 +1390,15 @@ export class PublishedCache {
       const element = view?.elements.get(key.toLowerCase())
       const form = element ? libraryForm(element, forms?.() ?? []) : lookup?.(key)
       if (form) return localisedForm(form, snapshot, view, culture)
-      const picked = element
-        ? undefined
-        : pickedForm(formsInScope()?.said ?? siteForms?.() ?? NO_SITE_FORMS, key)
+      const said = formsInScope()?.said ?? siteForms?.() ?? NO_SITE_FORMS
+      const picked = element ? undefined : pickedForm(said, key)
       const page = currentPagePath()
       if (!picked && page)
         warnOnce(
-          `The page ${page} shows the form "${key}", which is not one of the site's forms, so nothing is drawn for it.`,
+          [
+            `The page ${page} shows the form "${key}", which is not one of the site's forms, so nothing is drawn for it.`,
+            ...said.problems.map((one) => `components/${one.file}:${one.line}: ${one.message}`),
+          ].join(' '),
         )
       return picked
     }

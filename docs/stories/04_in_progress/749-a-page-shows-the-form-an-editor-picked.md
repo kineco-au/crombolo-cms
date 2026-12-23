@@ -78,26 +78,77 @@ Settled, told to the maintainer:
 
 ## Acceptance criteria
 
-- [ ] A `formPicker` property lists the site's forms, stores the form's key or alias, and hands the
+- [x] A `formPicker` property lists the site's forms, stores the form's key or alias, and hands the
       view the form; `<Form form={model.value('contactForm')} />` draws it with its markup, on a page,
       in a block and in a Library element. A picked form that is gone draws nothing and is logged.
-- [ ] A value stored before the upgrade still resolves, as a converted form keeps its key.
-- [ ] `values` reach the form's markup and its action, apart from the visitor's answers and never
+- [x] A value stored before the upgrade still resolves, as a converted form keeps its key.
+- [x] `values` reach the form's markup and its action, apart from the visitor's answers and never
       among them, and survive a refused post and a check of one step; a test of each.
-- [ ] They cannot be read in the page's source or changed: a test that looks for one in the answer,
+- [x] They cannot be read in the page's source or changed: a test that looks for one in the answer,
       one that changes the field, and one that sends another form's.
-- [ ] A value the form does not list is a type error in its markup, and handed over by a page is left
+- [x] A value the form does not list is a type error in its markup, and handed over by a page is left
       out and logged once, naming the form, the page and the value; a test of each.
-- [ ] `dictionary` in a form's markup answers in the page's language, with its fallbacks, on the first
+- [x] `dictionary` in a form's markup answers in the page's language, with its fallbacks, on the first
       draw, after a refused post and in the thank-you; a `{#key}` in a value reads as its words in
       the markup and in the action.
-- [ ] The same from a workspace's site, run by the workspace.
-- [ ] An app that draws a form (story `748`) hands none over, and the docs say so.
-- [ ] An entry records the page it was sent from, and the Inbox and `crombolo entries list --page`
+- [x] The same from a workspace's site, run by the workspace.
+- [x] An app that draws a form (story `748`) hands none over, and the docs say so.
+- [x] An entry records the page it was sent from, and the Inbox and `crombolo entries list --page`
       filter by it.
-- [ ] `crombolo content` commands set a picker's value by the form's alias; run by a test.
-- [ ] The demo site's contact page has an element with a form, a heading, a button's word and an
+- [x] `crombolo content` commands set a picker's value by the form's alias; run by a test.
+- [x] The demo site's contact page has an element with a form, a heading, a button's word and an
       address, as the worked example. Its words where an editor leaves one empty are the
       dictionary's, tested in English and Spanish.
-- [ ] `docs/forms.md`, `docs/writing-components.md` and the release notes.
-- [ ] Tests on SQLite and Postgres.
+- [x] `docs/forms.md`, `docs/writing-components.md` and the release notes.
+- [ ] Tests on SQLite and Postgres. (SQLite run; Postgres and the browser tests are CI's.)
+
+## Implementation
+
+Described in [`forms.md`](../../forms.md), "A form an editor picks". Where it is:
+
+- **`packages/render/src/form-component.ts`**: `values` and `dictionary` in a form's markup, `givenTo`, which
+  holds what a page hands over to the form's list, and `drawPicked`, which `<Form>` (`forms.ts`) draws a
+  picked form with. `packages/crombolo/src/forms.ts` types the names.
+- **`packages/server/src/site-forms.ts`**: the values sealed in the signed `__form` field, `v` in its payload.
+  `ActionForm.values`, `ActionPost.form.values` and `entry.given` are the same object on the way in.
+- **`packages/render/src/published-cache.ts`**, `#formsIn`: what a picker's value reads as, a Library form, a
+  form's file or a `PickedForm`.
+- **`packages/server/src/form-picks.ts`**: the forms there are to pick, in Main or a workspace; the back
+  office reads them at `api/forms/made-forms`, and `siteValueRefs` and `compileSeed` store an alias by it.
+- **`packages/server/src/entry-pages.ts`**: the pages a form's entries were sent from, by name.
+- **`tests/picked-forms.test.ts`, `picked-forms-cli.test.ts`**, and cases in `site-forms.test.tsx`,
+  `site-forms.types.tsx`, `form-actions-tried.test.ts`, `form-picker.test.ts`, `inbox-model.test.ts` and
+  `crombolo-demo.test.ts`. A step in `tests/browser/forms.browser.ts`. No migration.
+
+What a reader would not expect:
+
+- **The key the values are sealed with is made from the site's form signing key,** which every site has. A
+  `CROMBOLO_SECRET_KEY` may be missing, and nothing falls back to sending them readable.
+- **A picker's value is read by the forms of the views drawing the page,** so a workspace's form is its own.
+  Read outside a page it is by Main's.
+- **`<Form values>` was the answers to show again** for a form's file's definition, each a list, and is that
+  still for one: what is not a list is left out there, so one component serves both kinds.
+- **What is said once is said once for each process,** by its message, on the console as the renderer's other
+  problems are.
+- **A form drawn directly takes `values` too,** typed by its list. The story said it of a picked one alone.
+- **An entry's page was recorded by story `742` already;** the old forms' endpoint records none.
+- **`sentFrom`** is the filter's name in an address, as `page` is the list's own page there.
+- **The filter by Library form** is no longer in the Inbox. The routes and `crombolo entries --library` still
+  take it, for entries from before.
+- **`crombolo content` refuses an alias that is no form's.** It stored any text before, and the alias of a form
+  with a key, which then drew nothing.
+
+For the stories after it:
+
+- **`748`**: the Delivery API answers a picked form as `{ id, alias, name }`, expanded or not (`output.ts`). The
+  test "reaches an app in the language it asks for" of `crombolo-demo.test.ts` waits for it as a `todo`.
+- **`746`**: the demo's `Contact` form takes `recipients` and has no action to use it yet.
+- **`751`**: a Library form becomes an element of a type like the demo's `formBlock`, its picker holding the
+  form's key; `submitLabel`, `messageOnSubmit` and `recipients` go in the form's `values`, the heading and
+  introduction are drawn by the element's component, and `redirectTo` is its action's.
+- **`752`**: takes `ensureFormLibraryTypes` and its folder, `libraryForm` and the first two branches of
+  `#formsIn`, `written` in `form-picks.ts`, the `library-forms` route, `libraryForms` and `forms` in
+  `form-picker-options.js`, `SchemaForm` from a picker's type, and `<Form>`'s old half. `entryPlace` reads a
+  Library form's name by its element's key, whatever its type is by then.
+- **`crombolo forms show` counts the pages whose own property picks a form,** and not one picked in a block, as
+  before. It matters more now that a form is picked in one.
