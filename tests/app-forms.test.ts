@@ -772,7 +772,9 @@ describe(`an app's form on the live site (story 748, ${dialectUnderTest})`, () =
         body: JSON.stringify(ADA),
       })
       expect(json.status).toBe(400)
-      expect((await s.send(form, ADA, { to: `${API}/forms/nope` })).status).toBe(404)
+      const nowhere = await s.send(form, ADA, { to: `${API}/forms/nope` })
+      expect(nowhere.status).toBe(404)
+      expect(await nowhere.json()).toMatchObject({ detail: 'This form is no longer here.' })
     })
     expect(left).toEqual(NOTHING)
   })

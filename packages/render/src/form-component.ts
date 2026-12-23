@@ -466,9 +466,9 @@ const holds = (html: string, alias: string) =>
 
 /** The markup of a form that has none: a field to a row, in order. */
 const plain: FormMarkup = ({ fields, submit, sent }) =>
-  sent ? thanks(sent) : [...Object.values(fields), submit]
+  sent ? thanks() : [...Object.values(fields), submit]
 
-const thanks = ({ message }: FormSent) => element('p', { children: message ?? 'Thank you' })
+const thanks = () => element('p', { children: 'Thank you' })
 
 /** What a form is drawn with, wherever it is: a page, or the check. */
 interface Drawn {
@@ -579,7 +579,7 @@ function drawInPage(
         class: 'crombolo-form crombolo-form--submitted',
         role: 'status',
         // One markup for every form need not say its thanks.
-        children: again ? thanks(drawn.sent) : new RawHtml(html),
+        children: again ? thanks() : new RawHtml(html),
       })
     return formElement(drawn, props, html, {
       id,

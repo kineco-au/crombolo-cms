@@ -143,9 +143,9 @@ export interface DeliveryApiPorts {
     ): Promise<Record<string, unknown>>
     /**
      * An app's post of a form, checked and run by the site (story 748). The cookies that came
-     * with it are the port's to leave out. Undefined for no such form.
+     * with it are the port's to leave out.
      */
-    post(keyOrAlias: string, request: Request): Promise<Response | undefined>
+    post(keyOrAlias: string, request: Request): Promise<Response>
   }
   /**
    * The shop, for a product or collection property named in `expand` (story 567):

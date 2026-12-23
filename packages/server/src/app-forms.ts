@@ -59,6 +59,13 @@ type Forms = NonNullable<DeliveryApiPorts['forms']>
 
 export function createAppForms(deps: AppFormsDeps): Forms {
   const { cache, older, secret } = deps
+  /** Read once a request, however many pickers its answer holds: a workspace's may be its process's to say. */
+  const said = new WeakMap<Request, Promise<SiteForms>>()
+  const here = (request: Request) => {
+    const asked = said.get(request) ?? deps.here()
+    said.set(request, asked)
+    return asked
+  }
 
   const olderNamed = (keyOrAlias: string) =>
     older.byKey(keyOrAlias) ?? older.all().find((form) => form.alias === keyOrAlias)
@@ -81,7 +88,7 @@ export function createAppForms(deps: AppFormsDeps): Forms {
 
   return {
     async named(keyOrAlias, culture, request, only) {
-      const form = siteFormNamed(await deps.here(), keyOrAlias)
+      const form = siteFormNamed(await here(request), keyOrAlias)
       if (form)
         return {
           reference: apiFormReference(form),
@@ -121,12 +128,12 @@ export function createAppForms(deps: AppFormsDeps): Forms {
     older: drawOlder,
 
     async post(keyOrAlias, request) {
-      const here = await deps.here()
-      if (!siteFormNamed(here, keyOrAlias) && !siteFormNamed(deps.main(), keyOrAlias))
+      const shown = await here(request)
+      if (!siteFormNamed(shown, keyOrAlias) && !siteFormNamed(deps.main(), keyOrAlias))
         // One from before is posted to the address its own `submit` names.
         return olderNamed(keyOrAlias)
           ? new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } })
-          : undefined
+          : deps.refuse(request, 404, FORM_GONE)
       const data = await request.formData().catch(() => undefined)
       if (!data) return deps.refuse(request, 400, 'A form is posted as form data.')
       const post = postOf(secret, data)
@@ -134,7 +141,7 @@ export function createAppForms(deps: AppFormsDeps): Forms {
       // Verified with the form it is signed beside; none for the live site's.
       const field = data.get(ACTION_PLACE_FIELD)
       const at = typeof field === 'string' ? readActionPlace(secret, field) : undefined
-      const form = siteFormNamed(at?.workspace ? here : deps.main(), keyOrAlias)
+      const form = siteFormNamed(at?.workspace ? shown : deps.main(), keyOrAlias)
       if (!form) return deps.refuse(request, 404, FORM_GONE)
       if (post.form.form !== form.alias) return deps.refuse(request, 403, ACTION_FORGED)
       // An app's own pages are none of this site's.
@@ -149,7 +156,7 @@ export function createAppForms(deps: AppFormsDeps): Forms {
       headers.set('accept', 'application/json')
       const preview = at?.preview === true || deps.previews(request)
       const answer = await deps.run(request, {
-        request: new Request(url, { method: 'POST', headers, body: data }),
+        request: new Request(url, { method: 'POST', headers, body: data, signal: request.signal }),
         url,
         id,
         at: at || preview ? { ...at, preview } : 'none',

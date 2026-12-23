@@ -101,6 +101,7 @@ What a reader would not expect:
   answer with `entryId` and `redirectTo`.
 - **Every cookie is left out,** a tester's visit too, so each entry an app sends off the live site begins a visit
   of its own, and a cap counts none of the visit's.
+- **A form with no markup of its own says "Thank you"** whatever message its action gives, as story `741` has it.
 - **One judged spam always has an `entryId`,** as it is kept. An action that accepts nothing answers an app
   without one, and one with a `message` or `redirectTo` says that it ran, as `redirectTo` did already.
 - **The client posts to the address it reads from,** not to `submit.action`: a form may have come back through a

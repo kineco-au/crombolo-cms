@@ -376,7 +376,7 @@ export const book = interceptable(
 | `given` | What the page handed the form, by name: [below](#a-form-an-editor-picks-story-749) |
 | `form` | The form's alias, for an action that several share |
 | `password` | Over a member type, where the form asks for one |
-| `accept()` | Stores the entry and answers with the thank-you, the form's own markup. `accept({ message: '…' })` gives the markup words of the action's, as `sent.message`; `accept({ redirectTo: '/thanks' })` sends the visitor on |
+| `accept()` | Stores the entry and answers with the thank-you, the form's own markup. `accept({ message: '…' })` gives the form's own markup words of the action's, as `sent.message`; `accept({ redirectTo: '/thanks' })` sends the visitor on |
 | `refuse(errors)` | Answers with what is wrong: `{ email: '…' }`, a list of `{ field, message }`, or words for the whole form. The page shows it with what was typed |
 
 `accept()` answers a `Result`, the entry's key and values or a refusal, so an action may go on after it.
