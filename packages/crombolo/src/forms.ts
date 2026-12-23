@@ -1,6 +1,6 @@
 /**
  * `defineForm`, typed by the type a form is over (story 741): its markup's fields are the
- * type's, or the ones it names. `docs/forms.md`, "A form's component".
+ * type's, or the ones it names. `docs/forms.md`, "A form as a component".
  */
 import {
   defineForm as define,

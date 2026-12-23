@@ -1,7 +1,7 @@
 /**
  * A form as its component says it (story 741): its name, its type, what it asks and the
  * action it is sent to, read from `components/forms/` and never run. `docs/forms.md`,
- * "A form's component".
+ * "A form as a component".
  */
 import type { AskedField, FormTypeSettings } from './form-answers.ts'
 

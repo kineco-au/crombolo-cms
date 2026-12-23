@@ -461,7 +461,8 @@ exactly as it did before. Text from an async component is escaped like any other
   template error.
 - **The built-in components stay synchronous.** `<Form>` and `<SeoHead>` return
   markup, not a promise, so a custom form-field component must be synchronous too;
-  an async one is refused with an error saying so.
+  an async one is refused with an error saying so. A form made by `defineForm`, below, is as
+  asynchronous as its markup.
 
 Pinned by `tests/async-rendering.test.ts`. [`adding-a-page.md`](adding-a-page.md)
 walks through a whole page built this way.
@@ -2334,6 +2335,25 @@ const sent = actionState(profile.save)
 [`actions.md`](actions.md) is the guide and the reference: writing one, the post and its answer,
 changing one in a workspace, `interceptable`, which keeps what an action, a route, middleware, a
 template or a job does from being performed off the live site, and trying one.
+
+## Forms
+
+A form is a component of the site's own, a file in `components/forms/` that names a type and an action
+and draws the type's fields (story 741). A page draws it as any other:
+
+```tsx
+import TableBookings from '../forms/tableBookings.tsx'
+
+<TableBookings />
+```
+
+`defineForm` keeps what is not markup: the `<form>` element, its signed field, the honeypot, the
+summary of what was wrong, and a mandatory field the markup leaves out. `<FormStep>` draws one in steps.
+[`forms.md`](forms.md), "A form as a component", is the reference.
+
+What a form says is read from its file by the server and handed to the render by that file
+(`siteForms` of `Renderer`), so a form is drawn only by a page. Its file is held in a generation without
+the types it imports, its source in `.forms/` beside the views (`formTransform`).
 
 ## Islands
 

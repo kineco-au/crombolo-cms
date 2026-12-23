@@ -59,8 +59,9 @@ that form's entries there (story 542, "Entries in the Inbox" below).
 
 What a visitor is asked, said as a type: `formType`, beside `pageType` and `blockType`, each of
 its properties a field. It is the first part of the forms of stories 740 to 753, where a form is a
-component over a type and an action ([proposal](proposals/forms-through-actions.md)). Nothing draws
-or posts one yet (stories 741, 742): until then the form's file, below, is how a site has a form.
+component over a type and an action ([proposal](proposals/forms-through-actions.md)): the next section
+draws one. Nothing takes its post yet (story 742): until then the form's file, further down, is how a
+site has a form that keeps what it is sent.
 
 ```ts
 // components/content-types/tableBooking.type.ts
@@ -188,6 +189,152 @@ changes its words, and keeps the settings it does not show yet (story 747).
 `crombolo types list --kind form` and `crombolo types show tableBooking` list and show them, and
 `types property` adds, moves, renames and removes a field. A field renamed is followed by the
 conditions that name it.
+
+## A form as a component (story 741)
+
+A form is one component that names its type and its action and draws its fields. It is a file in
+`components/forms/`, in any folder of it:
+
+```tsx
+// components/forms/tableBookings.tsx
+import { defineForm } from '@crombolo/crombolo'
+import { book } from '../actions/bookings.ts'
+import { tableBooking } from '../content-types/tableBooking.type.ts'
+
+export default defineForm(
+  { name: 'Table bookings', type: tableBooking, action: book },
+  ({ fields, submit, sent }) =>
+    sent ? (
+      <p>Your table is booked.</p>
+    ) : (
+      <>
+        <div class="row">
+          {fields.name}
+          {fields.email}
+        </div>
+        {fields.guests}
+        {submit('Book')}
+      </>
+    ),
+)
+```
+
+A page or a block draws it as any component, `<TableBookings />`, as often as it likes: each on a page
+has ids of its own, and is told only what was sent from it.
+
+What a form says:
+
+| | |
+| --- | --- |
+| `name` | What people call it |
+| `type` | The type it is over, imported from the type's file |
+| `fields` | Over a type editors also use, the properties a visitor may fill |
+| `action` | One of the site's [actions](actions.md), as `<form action={…}>` takes one. Without one, its entries are kept |
+| `key` | A UUID, for a form that has always had one |
+
+Its alias is its file's name. Two forms of one alias, or of one key, are refused, and so is one of the
+alias of a `.form.ts`.
+
+The posting itself comes with story `742`: until then a form is sent to its action as any
+`<form action>` is, unchecked, and one with no action cannot be sent.
+
+### What its markup is given
+
+- **`fields`**, by name, typed from the type with nothing written by hand. `{fields.email}` is the whole
+  field. Its parts are `label`, `help`, `input` and `error`, with `id`, `name`, `answer`, `values`,
+  `choices`, `message` (what was wrong), `shown` and `field` (what the type says) for an input you write
+  yourself.
+- **`submit`**, the button: `{submit}`, or `{submit('Send')}` for its words. A `<button>` of your own does.
+- **`sent`**, set on the page a sent form returns to, for the thank-you, with `message` where the action
+  gave one. Markup that draws its fields again beneath its thanks is a form again.
+
+Whatever the markup, `defineForm` draws the `<form>`, its signed field, the honeypot, the summary of what
+was wrong, and, after the markup, **a mandatory field it leaves out** and a button where it has none.
+`crombolo components check` reports the field.
+
+**Markup may be left out.** The form is then drawn by `components/forms/default.tsx`, which is given the
+same three, where the site has one, else a field to a row in order. Once sent it says "Thank you".
+`Object.values(fields)` is every field, for a `default.tsx`.
+
+A field a condition hides is in the markup, `hidden`, with its condition for the browser's script
+([Conditions in the browser](#conditions-in-the-browser)). Drawn from its parts, each part carries it. An
+input you write yourself does not.
+
+### Over a type editors also use
+
+```tsx
+export default defineForm({
+  name: 'Trade sign-up',
+  type: member,
+  fields: ['name', 'email', 'password', { property: 'tradingName', caption: 'Your company' }],
+  action: signUp,
+})
+```
+
+- **`fields` is required** over a page, block or member type, so that nothing is asked, or taken, that the
+  form does not name. A form's own type says what is asked, and takes no `fields`.
+- **The longer form** takes `caption`, `help`, `mandatoryMessage` and `regexMessage`. The server's messages
+  use them, and `{#key}` names a dictionary item, as in a form's type.
+- **A member's `name`, `email`, `username` and `password`** are the account's and not properties of the
+  type: a form over a member type may ask for them by those names. All but the sign-in name must be
+  answered.
+- **A password** is asked over a member type alone. It is held to the site's rules, its input is never
+  drawn with a value, and it is not among the answers `checkAnswers` says to keep.
+
+### Steps
+
+```tsx
+({ fields, submit }) => (
+  <>
+    <FormStep title="You" next="Continue">{fields.name}{fields.email}</FormStep>
+    <FormStep title="Your visit">{fields.guests}</FormStep>
+    {submit('Book')}
+  </>
+)
+```
+
+`<FormStep>`, from `@crombolo/crombolo`, wraps a step's fields, with `title`, and `next` and `back` for
+its buttons' words. With the script of [Conditions in the browser](#conditions-in-the-browser) on the page:
+
+- **One step shows at a time.** The button, and any field the markup left out, come with the last.
+- ***Next* has the server check the fields in the step,** read from the page, against every answer so far:
+  the check the whole post has, uploads by their name and size, a password by the site's rules. Nothing is
+  stored or run. What is wrong is shown at each field.
+- **A step whose fields are all hidden is skipped,** both ways. One that asks nothing is not.
+- **Enter goes on** to the next step until the last.
+- **Without JavaScript every step shows,** with one button.
+
+### Read, never run
+
+What a form says is read from its file, as a type's is, so that the back office, the command line, the
+picker and the Delivery API know a form without drawing it (`site-forms.ts` in `@crombolo/schema`). So it
+is written `export default defineForm({ … })`, its values written out: a name worked out by code is refused.
+The rest of the file is ordinary code.
+
+`crombolo components check` names each problem at its file and line. A page that draws a form that cannot
+be read fails, saying the same; other pages are untouched.
+
+- **The type's import is never followed as a page is drawn.** A generation of the views holds the form
+  without it, its source kept beside in `.forms/`, as a member type's file is in `schema/` and not among
+  the views.
+- **The form is read from the views that draw it,** a workspace's own included, so its fields are those of
+  the workspace's type. Member types are the site's.
+
+`crombolo forms list` and `crombolo forms show <alias>` say each form's type, fields and action.
+
+### What it posts
+
+`POST /crombolo/actions/<id>`, or `/crombolo/actions/keep-entries` for a form with no action, with an
+action form's own fields ([`actions.md`](actions.md), "The post, and its answer") and:
+
+| Field | |
+| --- | --- |
+| `__form` | Signed: the form's alias, which of it on the page, when it was drawn and in which language |
+| `_crombolo_hp` | The honeypot |
+| `__step` | For a check alone: the name of each field to check. Answered in JSON, `{ ok: true }` or `422 { errors }` |
+
+One that does not verify is refused, 403, and a step of a form that is gone or names another action, 404.
+A check on a workspace's site is not audited, as nothing is done.
 
 ## The file format
 

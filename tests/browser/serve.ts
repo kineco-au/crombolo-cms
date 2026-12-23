@@ -117,6 +117,46 @@ export const contactFormTest = pageType({
 `,
 )
 
+// Story 741: a form as a component, in three steps, the second only for a business.
+writeFileSync(
+  join(pages, 'steppedBooking.type.ts'),
+  `import { dropdown, formType, textarea, textstring } from '${SCHEMA}'
+
+export const steppedBooking = formType({
+  name: 'Stepped booking',
+  properties: {
+    guest: { type: textstring, name: 'Guest', mandatory: true },
+    occasion: { type: dropdown, name: 'Occasion', choices: ['Birthday', 'Business'] },
+    company: {
+      type: textstring,
+      name: 'Company',
+      mandatory: true,
+      showWhen: { field: 'occasion', equals: 'Business' },
+    },
+    notes: { type: textarea, name: 'Notes' },
+  },
+})
+`,
+)
+writeFileSync(
+  join(root, 'components', 'forms', 'steppedBookings.tsx'),
+  `import { defineForm, FormStep } from '@crombolo/crombolo'
+import { steppedBooking } from '../content-types/steppedBooking.type.ts'
+
+export default defineForm(
+  { name: 'Stepped bookings', type: steppedBooking },
+  ({ fields, submit }) => (
+    <>
+      <FormStep title="Who is coming">{fields.guest}{fields.occasion}</FormStep>
+      <FormStep title="Your business">{fields.company}</FormStep>
+      <FormStep title="Anything else">{fields.notes}</FormStep>
+      {submit('Book')}
+    </>
+  ),
+)
+`,
+)
+
 // A content type with a property for every built-in data type, for the
 // editor-coverage tests, and a view that renders a crop of its image picker.
 const editors = DEFAULT_DATA_TYPES.filter((d) => d.editorAlias !== 'Umbraco.ListView')

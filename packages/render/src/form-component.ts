@@ -1,6 +1,6 @@
 /**
  * A form as a component over a type and an action (story 741): `defineForm`, and
- * `<FormStep>` for one drawn in steps. `docs/forms.md`, "A form's component".
+ * `<FormStep>` for one drawn in steps. `docs/forms.md`, "A form as a component".
  *
  * What a form says is not taken from the call: the server read it from the form's file,
  * and hands it over by that file. Only the markup and the action's function are the call's.

@@ -1,6 +1,6 @@
 /**
  * What each form's component says (story 741), read from `components/forms/` and never run:
- * its name, its type, what it asks and its action. `docs/forms.md`, "A form's component".
+ * its name, its type, what it asks and its action. `docs/forms.md`, "A form as a component".
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'

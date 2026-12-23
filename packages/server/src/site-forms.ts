@@ -1,9 +1,8 @@
 /**
  * The forms `defineForm` makes (story 741), as each generation of the views says them, and
- * the check of one step of one. `docs/forms.md`, "A form's component".
+ * the check of one step of one. `docs/forms.md`, "A form as a component".
  */
-import { join, relative } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { join, relative, resolve } from 'node:path'
 import { type ActionForm, KEEP_ENTRIES_ACTION, type Ok, Outcome, ok } from '@crombolo/common'
 import {
   checkAnswers,
@@ -90,10 +89,9 @@ export async function siteFormFindings(options: {
       add(`There is no action "${form.action}".`)
     let component: unknown
     try {
-      const path = join(options.componentsDir, form.file)
-      component = (
-        (await import(`${pathToFileURL(path).href}?check=${Date.now()}`)) as { default?: unknown }
-      ).default
+      // By its path, not its file: URL, which answers with the module from before an edit.
+      const path = resolve(options.componentsDir, form.file)
+      component = ((await import(`${path}?check=${Date.now()}`)) as { default?: unknown }).default
     } catch (error) {
       add(`It does not load: ${(error as Error).message.trim()}`)
       continue

@@ -134,7 +134,8 @@ before a visitor finds out, naming the file.
 - **The form.** `<form action={fn}>` renders `method="post"
   action="/crombolo/actions/{id}"` and two hidden fields: `__return`, the page's
   own path, and `__antiforgery`, the member's token while one is signed in; a page a
-  workspace or a preview draws adds a third, `__place` (story 724). All are
+  workspace or a preview draws adds a third, `__place` (story 724), and a
+  [form as a component](forms.md#a-form-as-a-component-story-741) its own, `__form`. All are
   taken out before the action sees the form. `<button formAction={fn}>`
   posts the same form to another action.
 - **The post** runs through route handlers' pipeline: CSRF, the rate limit, the

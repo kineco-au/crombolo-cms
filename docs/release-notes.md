@@ -6,6 +6,18 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A form is a component over a type and an action (741).** `defineForm`, in a file of
+  `components/forms/`: a form names its type and the action it is sent to, and draws its fields with
+  markup of its own, `{fields.email}`, whole or in parts, typed from the type. A page shows it as any
+  component, `<TableBookings />`. Without markup it is drawn a field to a row, or by
+  `components/forms/default.tsx`. `<FormStep>` draws one in steps, each checked by the server before the
+  next, one whose fields are all hidden skipped. Over a page, block or member type it names the
+  properties a visitor may fill, with a visitor's words beside them, and over a member type it may ask
+  for a password. What a form says is read and never run; `crombolo components check` names what is wrong
+  with one at its line, and `crombolo forms list` and `crombolo forms show` say each form's type, fields
+  and action. What a visitor sends is not checked in full or kept until story 742, so forms in
+  `.form.ts` files go on as they are. `docs/forms.md`, "A form as a component". No migration.
+
 - **A command prints only its answer (763).** `crombolo workspace …`, and every other command that
   works through the site itself, such as `changes`, `inbox`, `search` and `webhooks`, began standard
   output with the site's log, `… INF crombolo·server Crombolo 0.108.0 started on node …`, so what read

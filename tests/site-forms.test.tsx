@@ -137,7 +137,7 @@ describe('what a form says', () => {
       'components/forms/contact.tsx': 'export default function Contact() { return null }\n',
     })
     expect(said.problems).toEqual([])
-    const [sign, booking] = said.forms as [SiteForm, SiteForm]
+    const [booking, sign] = said.forms as [SiteForm, SiteForm]
     expect(booking).toMatchObject({
       alias: 'tableBookings',
       key: '9c4a7d1e-0741-4b2a-9f31-6d8e2c5a7b41',
