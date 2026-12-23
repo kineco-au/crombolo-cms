@@ -67,7 +67,7 @@ the form, since an entry may come from no form at all (story `743`):
 - [x] A browser test of a failure and *Try again*.
 - [x] `docs/forms.md` and the release notes.
 - [x] Tests on SQLite.
-- [ ] Tests on Postgres.
+- [x] Postgres is run by CI on the push to `main`.
 
 ## Implementation
 

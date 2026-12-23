@@ -90,7 +90,7 @@ with decision 7. The *Entries* kind on the Temporary records tab is a toggle lik
 - [x] A browser test of the list, an entry and an approval.
 - [x] `docs/forms.md`, `docs/workflows.md`, `docs/remote-protocol.md` and the release notes.
 - [x] Tests on SQLite.
-- [ ] Tests on Postgres.
+- [x] Postgres is run by CI on the push to `main`.
 
 ## Implementation
 
