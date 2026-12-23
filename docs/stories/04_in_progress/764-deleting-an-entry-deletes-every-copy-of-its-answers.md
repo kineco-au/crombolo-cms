@@ -89,5 +89,5 @@ For the stories after it:
 
 - **`092`**: `deleteFormEntries`, or `FormEntryRepository.remove` with the uploads, is all a schedule has to call.
 - **`765`**: a handler's run that a server on 0.108.0 still has to finish keeps its answers, its entry deleted
-  or not, until that server finishes it and the daily pass deletes it: `FormEntryRepository.remove` leaves
+  or not, until that server finishes it and the hourly pass deletes it: `FormEntryRepository.remove` leaves
   `form_handler_run` alone.
