@@ -298,6 +298,43 @@ describe(`what a form did (story 751, ${dialectUnderTest})`, () => {
     expect(await run(false)).toEqual(was)
   })
 
+  test('the compiler takes all that is written, the site’s own code as it was', async () => {
+    const at = folder('forms-typed', {
+      ...files('https://crm.example'),
+      'components/forms/words.form.ts': `import { form } from '${SCHEMA}'
+
+export const words = form({
+  name: 'Words',
+  stepPages: true,
+  redirectTo: '${KEY}',
+  pages: [
+    { caption: 'Zero', groups: [{ fields: [{ alias: 'on', type: 'checkbox', caption: 'On' }] }] },
+    { caption: 'One', groups: [{ columns: 2, condition: { action: 'hide', rules: [{ field: 'on', operator: 'isEmpty' }] }, fields: [{ alias: 'size', type: 'singleChoice', caption: 'Size', values: ['S', 'L'], defaultValue: 'S', cssClass: 'wide' }] }] },
+    { caption: 'Two', groups: [{ fields: [{ alias: 'when', type: 'date', caption: 'When', defaultValue: '2026-12-31' }, { alias: 'from', type: 'hidden', caption: 'From', defaultValue: 'web' }] }] },
+  ],
+})
+`,
+      'tsconfig.json': JSON.stringify({
+        extends: '../../tsconfig.json',
+        include: ['components', 'jobs', 'crombolo.config.ts'],
+      }),
+    })
+    const plan = await convert(at, {
+      addresses: new Map([[KEY, '/thanks']]),
+      library: [{ key: 'k', name: 'Sales', formKey: 'words', recipients: ['a@shop.test'] }],
+    })
+    expect(plan.left).toEqual([])
+    expect(plan.library.type).toBe('formBlock')
+    const tsc = join(process.cwd(), 'node_modules', 'typescript', 'bin', 'tsc')
+    const run = Bun.spawnSync(['bun', tsc, '--noEmit', '-p', at.root])
+    // The fixture's own pages say no types: what is written is what is asked about.
+    const said = run.stdout.toString().split('\n')
+    expect(
+      said.filter((line) => [...plan.writes.keys()].some((file) => line.includes(file))),
+    ).toEqual([])
+    expect(run.stderr.toString()).toBe('')
+  })
+
   test('a visitor is sent on to the page it named, and an entry approved is saved as a page', async () => {
     const thanks = '0b6f3d6e-0751-4b2a-9f31-6d8e2c5a7b41'
     const more = {
@@ -524,7 +561,7 @@ describe(`a site's Library forms (story 751, ${dialectUnderTest})`, () => {
     await old.publish('Home', [{ alias: 'form', value: sales }])
     const thanks = await old.publish('Thanks')
     const onward = await libraryForm(old, 'Onward', {
-      redirectTo: { type: 'document', unique: thanks },
+      redirectTo: thanks,
     })
     const draft = await libraryForm(old, 'Draft', { heading: 'Not yet' }, false)
     await old.publish('Second', [{ alias: 'form', value: sales }])

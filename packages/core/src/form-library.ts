@@ -141,7 +141,7 @@ export function applyLibraryForm(
 // ------------------------------------------------------------------ as the upgrade writes them
 
 /** The key of the element type a site's Library forms become (story 751), whatever its alias. */
-export const LIBRARY_FORM_BLOCK_KEY = derivedKey('form-type', '#block')
+export const LIBRARY_FORM_BLOCK_KEY = 'ae97bb6a-4f5b-50e6-a44e-f98e2f0d1fa0'
 
 /** Its properties: the form an editor picks, and what each of a Library form's words is now. */
 export const LIBRARY_FORM_BLOCK_PROPERTIES: readonly (LibraryFormPropertyDefinition & {
