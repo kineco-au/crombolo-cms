@@ -393,8 +393,9 @@ describe(`a form on a page (story 741, ${dialectUnderTest})`, () => {
       expect(answer.status).toBe(303)
       return /crombolo-action=[^;]+/.exec(answer.headers.get('set-cookie') ?? '')?.[0]
     }
-    const { html: sent } = await visit(await flash({ name: 'Ada' }))
-    expect(calls().at(-1)).toEqual(['name'])
+    const ada = { name: 'Ada', email: 'ada@example.test' }
+    const { html: sent } = await visit(await flash(ada))
+    expect(calls().at(-1)).toEqual(['name', 'email'])
     expect(section(sent, 'two')).toContain('role="status"><p>Your table is booked.</p></div>')
     expect(section(sent, 'one')).toContain('<form ')
 
