@@ -143,16 +143,11 @@ export async function publishPages(
       throw new CliError('not_found', describeRefFailure(ref, resolved), await libraryHint(db, ref))
     const { operations } = await siteDocumentOperations(db, config, { workspace })
     // Parents before children, which is the order publishing has to happen in.
-    const targets = [
-      resolved.node,
-      ...(flags.descendants
-        ? await operations.repository.nodes.descendants(
-            resolved.node,
-            [ObjectTypes.Document],
-            workspace?.id,
-          )
-        : []),
-    ]
+    const { nodes } = operations.repository
+    const below = flags.descendants
+      ? await nodes.descendants(resolved.node, [ObjectTypes.Document], workspace?.id)
+      : []
+    const targets = [resolved.node, ...(await nodes.namedIn(below, workspace?.id))]
     const nameOf = (key: string) => targets.find((node) => node.key === key)?.text ?? key
     const refused = (result: Refusal & { blocked?: Array<{ key: string; reasons: string[] }> }) =>
       new CliError(
@@ -255,16 +250,11 @@ export async function unschedulePages(
     if (!resolved.ok)
       throw new CliError('not_found', describeRefFailure(ref, resolved), await libraryHint(db, ref))
     const { operations } = await siteDocumentOperations(db, config, { workspace })
-    const targets = [
-      resolved.node,
-      ...(flags.descendants
-        ? await operations.repository.nodes.descendants(
-            resolved.node,
-            [ObjectTypes.Document],
-            workspace?.id,
-          )
-        : []),
-    ]
+    const { nodes } = operations.repository
+    const below = flags.descendants
+      ? await nodes.descendants(resolved.node, [ObjectTypes.Document], workspace?.id)
+      : []
+    const targets = [resolved.node, ...(await nodes.namedIn(below, workspace?.id))]
     const named = new Set(flags.culture.map((c) => c.toLowerCase()))
     const clearPublish = flags.only !== 'unpublish'
     const clearUnpublish = flags.only !== 'publish'

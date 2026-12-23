@@ -251,6 +251,55 @@ describe('content commands in a named workspace', () => {
     })
   })
 
+  test('a page renamed there is found by its new name there, and by its own in Main (story 766)', () => {
+    const page = ['--type', 'contentPage', '--publish']
+    for (const path of ['/Names', '/Names/One', '/Names/One/Below', '/Names/Last'])
+      ok('content', 'new', path, ...page)
+    ok('workspace', 'open', 'Renames')
+    const there = ['--workspace', 'Renames']
+    const { key } = show('/Names/One')
+    const update = (path: string, name: string) =>
+      json<{ key: string; path: string; name: string }>(
+        ...['content', 'update', path, '--name', name, ...there],
+      )
+
+    expect(update('/Names/One', 'Two')).toMatchObject({ key, path: '/Names/Two', name: 'Two' })
+    expect(show('/Names/Two', ...there)).toMatchObject({ key, path: '/Names/Two' })
+    expect(show(key, ...there).path).toBe('/Names/Two')
+    expect(show('/Names/One').path).toBe('/Names/One')
+    refused(['content', 'show', '/Names/Two'], 'not_found', 'there is "One", "Last"')
+    refused(['content', 'show', '/Names/Nine', ...there], 'not_found', 'there is "Two", "Last"')
+
+    // Through a renamed parent, and one renamed again.
+    expect(show('/Names/Two/Below', ...there).path).toBe('/Names/Two/Below')
+    expect(update('/Names/Two', 'Three').path).toBe('/Names/Three')
+    expect(update('/Names/Three/Below', 'Under').path).toBe('/Names/Three/Under')
+
+    // Another page there may take the name it had, and is the one that name then finds.
+    const made = json<{ key: string }>('content', 'new', '/Names/One', ...page, ...there)
+    expect(show('/Names/One', ...there).key).toBe(made.key)
+    expect(made.key).not.toBe(key)
+
+    const published = json<{ pages: Array<{ key: string; name: string }> }>(
+      ...['content', 'publish', '/Names/Three', '--descendants', ...there],
+    )
+    expect(published.pages.map(({ name }) => name)).toEqual(['Three', 'Under'])
+    expect(ok('content', 'unpublish', '/Names/Three/Under', ...there)).toContain('Under')
+    expect(ok('content', 'sort', '/Names', 'Last', 'Three', '--dry-run', ...there)).toContain(
+      'Three',
+    )
+    const moved = json<{ items: Array<{ key: string; name: string }>; target: { name: string } }>(
+      ...['content', 'move', '/Names/One', '--to', '/Names/Three', ...there],
+    )
+    expect(moved).toMatchObject({
+      items: [{ key: made.key, name: 'One' }],
+      target: { name: 'Three' },
+    })
+    expect(ok('content', 'delete', '/Names/Three', ...there)).toContain('Three')
+    expect(show('/Names/One').key).toBe(key)
+    ok('workspace', 'discard', 'Renames', '--yes')
+  }, 180_000)
+
   test('its merge takes live what was published there', () => {
     ok('workspace', 'merge', 'Spring', '--yes')
     const home = show('/Home')

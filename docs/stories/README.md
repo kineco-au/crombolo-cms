@@ -307,6 +307,7 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | ready | 368, 592, 714 |
 | `762` | The workspaces list shows the workspace that is open | could | S | ready | — |
+| `766` | A page renamed in a workspace is found by its new name | should | S | in progress | 627 |
 
 ### Epic T — Types and templates
 

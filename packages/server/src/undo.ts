@@ -11,6 +11,7 @@ import {
   DocumentRepository,
   isOfType,
   NodeRepository,
+  type NodeRow,
   type WorkspaceScope,
 } from '@crombolo/data'
 import { type PathKind, schemaLookup, shorthandReader } from './seed/index.ts'
@@ -31,16 +32,16 @@ export async function namedPath(
   const nodes = new NodeRepository(db, { workspace })
   const node = await nodes.byKey(normaliseUuid(key))
   if (!node || !isOfType(node, OBJECT_TYPES[kind], workspace)) return undefined
-  const names: string[] = []
+  const rows: NodeRow[] = []
   for (const id of node.path
     .split(',')
     .map(Number)
     .filter((id) => id > 0)) {
     const row = await nodes.byId(id)
     if (!row) return undefined
-    names.push(row.text ?? row.key)
+    rows.push(row)
   }
-  return names.join('/')
+  return (await nodes.namedIn(rows, workspace)).map((row) => row.text ?? row.key).join('/')
 }
 
 /** Values as `content show` gives them: in the shorthand content files use, segments left out. */

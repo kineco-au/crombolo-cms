@@ -111,6 +111,10 @@ export interface FoundPage {
   path: string
 }
 
+/** A page's place by name, `/Home/Visit us`, as the workspace has it. */
+export const pagePath = async (site: PageSite, key: string): Promise<string> =>
+  `/${(await namedPath(site.db, key, 'content', site.workspace?.id)) ?? ''}`
+
 /** The page a path or key names, with its type and its properties' editors. */
 export async function findPage(site: PageSite, ref: string): Promise<FoundPage> {
   notALibraryPath(ref)
@@ -131,7 +135,7 @@ export async function findPage(site: PageSite, ref: string): Promise<FoundPage> 
     doc,
     type,
     editors: await site.lookup.editorsOf('document', type),
-    path: `/${(await namedPath(site.db, doc.key, 'content', site.workspace?.id)) ?? ''}`,
+    path: await pagePath(site, doc.key),
   }
 }
 

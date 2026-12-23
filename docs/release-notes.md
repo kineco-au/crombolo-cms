@@ -36,6 +36,12 @@ point at `docs/stories/`.
   { tradingName } }`, those the type lets a member edit, so a sign-up form registers a member in one call.
   No migration.
 
+- **A page renamed in a workspace is found by its new name (766).** With `--workspace`, a path was read by
+  the names pages have in Main, so `crombolo content update /Two` said nothing was named "Two" just after
+  the page was renamed that. Every `content` command now reads the workspace's names, those above a page
+  too, and says them. A page's name in Main still finds it there while no other page has taken it. The
+  `path` that `content update --name` answers is the new one, in Main as well. No migration.
+
 - **A command prints only its answer (763).** `crombolo workspace …`, and every other command that
   works through the site itself, such as `changes`, `inbox`, `search` and `webhooks`, began standard
   output with the site's log, `… INF crombolo·server Crombolo 0.108.0 started on node …`, so what read

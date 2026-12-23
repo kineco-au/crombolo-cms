@@ -220,6 +220,23 @@ describe('a linked workspace from the command line (story 730)', () => {
     expect(ok('a', 'workspace', 'pull', 'Spring', '--yes').out).toContain('Nothing to bring')
     expect(ok('a', 'workspace', 'status', 'Spring').out).toContain('b.example, up to date')
 
+    // A page renamed there is found here by its new name, once it is brought in (story 766).
+    const rename = (from: string, to: string) => {
+      ok('b', 'content', 'update', from, '--name', to, '--workspace', 'Spring there')
+      ok('a', 'workspace', 'pull', 'Spring', '--yes')
+      const shown = json<{ path: string }>(
+        'a',
+        'content',
+        'show',
+        `/${to}`,
+        '--workspace',
+        'Spring',
+      )
+      expect(shown.path).toBe(`/${to}`)
+    }
+    rename('/Home', 'Welcome')
+    rename('/Welcome', 'Home')
+
     // Pulled only from where it is linked.
     const elsewhere = cli('a', ['workspace', 'pull', 'Spring', '--from', 'c'])
     expect(elsewhere.code, elsewhere.all).toBe(8)

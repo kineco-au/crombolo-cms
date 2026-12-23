@@ -345,7 +345,7 @@ export async function sortChildren(
       [],
       workspace?.id,
     )
-    const current = page.items
+    const current = await new NodeRepository(db).namedIn(page.items, workspace?.id)
     const chosen: NodeRow[] = []
     for (const ref of childRefs) {
       const child = await childOf(db, parent, ref, current, workspace?.id)

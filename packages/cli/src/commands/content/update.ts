@@ -13,6 +13,7 @@ import {
 import {
   findPage,
   pageFlags,
+  pagePath,
   savePage,
   setsOf,
   withPages,
@@ -150,7 +151,7 @@ export default class ContentUpdate extends BaseCommand {
           )
           return {
             key: doc.key,
-            path: page.path,
+            path: flags.name === undefined ? page.path : await pagePath(site, doc.key),
             ...(flags.name === undefined
               ? {}
               : { name: named.find((n) => n.culture === culture)?.name ?? flags.name }),

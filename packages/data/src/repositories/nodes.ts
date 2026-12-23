@@ -734,7 +734,34 @@ export class NodeRepository {
       .where('held.available', '=', yes)
       .where('hl.is_default', '=', yes)
       .limit(1)
-    return eb.fn.coalesce(held, main, 'node.text')
+    // A page the same in every language is named by its version alone (story 766).
+    const version = eb
+      .selectFrom('content_version as hv')
+      .select('hv.text')
+      .whereRef('hv.node_id', '=', 'node.id')
+      .where('hv.workspace_id', '=', workspaceId)
+      .where('hv.current', '=', yes)
+      .limit(1)
+    return eb.fn.coalesce(held, main, version, 'node.text')
+  }
+
+  /** Nodes with `text` the name each has in a workspace; as they are without one. */
+  async namedIn<Row extends NodeRow>(
+    rows: readonly Row[],
+    workspaceId: number | undefined,
+  ): Promise<Row[]> {
+    if (workspaceId === undefined || rows.length === 0) return [...rows]
+    const names = new Map<number, string>()
+    for (let at = 0; at < rows.length; at += 500) {
+      const ids = rows.slice(at, at + 500).map((row) => row.id)
+      const found = await this.#db.q
+        .selectFrom('node')
+        .select((eb) => ['id', this.#mainName(eb, workspaceId).as('name')])
+        .where('id', 'in', ids)
+        .execute()
+      for (const row of found) if (row.name) names.set(Number(row.id), String(row.name))
+    }
+    return rows.map((row) => ({ ...row, text: names.get(row.id) ?? row.text }))
   }
 
   /** The names under a node, so a failed path resolution can say what was there. */
