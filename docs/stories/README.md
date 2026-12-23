@@ -167,7 +167,7 @@ requests, only server-side and build-time front ends can call it.
 | `744` | Entries are kept by their form and shown in the Inbox in its own words | must | L | in progress | 740, 741, 743 |
 | `745` | What runs when an entry is approved | should | M | in progress | 742, 744 |
 | `746` | What a submission does is code: an e-mail, an address, a page, a job | must | M | in progress | 742 |
-| `747` | New form joins a type and an action, and writes the markup | must | M | ready | 740, 741, 742, 760 |
+| `747` | New form joins a type and an action, and writes the markup | must | M | in progress | 740, 741, 742, 760 |
 | `748` | A separate app draws and posts a form | should | M | in progress | 742 |
 | `749` | A page shows the form an editor picked, with their words around it | must | M | in progress | 741, 742 |
 | `750` | A bundle's fields and steps under the new forms | should | L | backlog | 740, 741, 746 |
@@ -341,7 +341,6 @@ locked where the code is locked. The stories record decisions to settle before e
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `760` | The code editor knows the types a shop or a form is written with | should | S | in progress | — |
 | `761` | A component saved in Main is taken at once, on every server | should | S | ready | — |
 
 ### Epic V — Commerce

@@ -707,6 +707,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `645` | Server actions in the back office | should | M | done | 644 |
 | `713` | An action is made from the Components tree | must | M | done | 645 |
 | `759` | Every component's code editor fills its column, with a panel that opens and closes | should | M | done | — |
+| `760` | The code editor knows the types a shop or a form is written with | should | S | done | — |
 
 ### Epic V — Commerce
 
