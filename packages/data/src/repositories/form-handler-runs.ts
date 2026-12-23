@@ -58,6 +58,15 @@ export class FormHandlerRunRepository {
     return rows.length > 0
   }
 
+  /** Deletes an entry's, with the answers they held; one that is running goes once it is finished. */
+  async removeOf(entry: string): Promise<void> {
+    await this.#db.q
+      .deleteFrom('form_handler_run')
+      .where('entry_id', '=', entry)
+      .where('state', '<>', 'running')
+      .execute()
+  }
+
   /** Deletes those that are finished, done or given up on, and the answers they held; how many. */
   async removeFinished(): Promise<number> {
     const done = await this.#db.q

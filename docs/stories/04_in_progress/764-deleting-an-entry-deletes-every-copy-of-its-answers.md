@@ -88,6 +88,6 @@ What a reader would not expect:
 For the stories after it:
 
 - **`092`**: `deleteFormEntries`, or `FormEntryRepository.remove` with the uploads, is all a schedule has to call.
-- **`765`**: a handler's run that a server on 0.108.0 still has to finish keeps its answers, its entry deleted
-  or not, until that server finishes it and the hourly pass deletes it: `FormEntryRepository.remove` leaves
-  `form_handler_run` alone.
+- **`765`**: `FormEntryRepository.remove` deletes an entry's handler runs of 0.108.0 too, one that waits among them
+  (`FormHandlerRunRepository.removeOf`), and goes on without it once the table is dropped. One a server on 0.108.0 is
+  running is left to it, and goes with the hourly pass.

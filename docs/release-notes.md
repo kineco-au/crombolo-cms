@@ -308,7 +308,7 @@ point at `docs/stories/`.
   - **an entry's uploads** stayed in the media store, at an address the site does not answer.
 
   The upgrade deletes the first, every run of a handler that has finished (migration 160, story 752); one still to run
-  goes once the server on 0.108.0 that queued it has finished it.
+  goes with its entry, or once the server on 0.108.0 that queued it has finished it.
 
   Now what was queued with an entry, an e-mail, a post, an extension's function, a job of the site's or what its
   approval runs, is deleted with it, and nothing still waiting is sent. So are its uploads, but for one that a page, a

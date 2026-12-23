@@ -3,7 +3,13 @@ import { type Db, DbDate, type FormHandlerState } from '@crombolo/data'
 
 export async function queueHandlerRun(
   db: Db,
-  run: { state?: FormHandlerState; handler?: string; form?: string; payload?: string } = {},
+  run: {
+    state?: FormHandlerState
+    handler?: string
+    form?: string
+    payload?: string
+    entry?: string
+  } = {},
 ): Promise<string> {
   const id = crypto.randomUUID()
   const at = DbDate.toDb(new Date())
@@ -11,12 +17,13 @@ export async function queueHandlerRun(
   await db.exec(
     `INSERT INTO form_handler_run (id, form_key, form_alias, handler_name, handler_type, run_on,
        entry_id, payload, state, attempts, run_after, create_date, update_date)
-     VALUES (?, ?, ?, ?, 'sendEmail', 'submit', NULL, ?, ?, 0, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, 'sendEmail', 'submit', ?, ?, ?, 0, ?, ?, ?)`,
     [
       id,
       form,
       form,
       run.handler ?? 'Tell the team',
+      run.entry ?? null,
       run.payload ?? '[]',
       run.state ?? 'pending',
       at,
