@@ -30,7 +30,7 @@ The back office is at <http://localhost:8080/crombolo>, and the start prints how
 │   ├── client/         the shop's parts that run in the browser
 │   ├── content-types/  each type of page and block, beside its view
 │   ├── data-types/     the editors fields use
-│   ├── forms/          forms and their fields, beside their views
+│   ├── forms/          forms, each over a type in content-types/
 │   ├── media-types/    types of media
 │   ├── shared/         the parts pages share
 │   └── workflows/      approvals

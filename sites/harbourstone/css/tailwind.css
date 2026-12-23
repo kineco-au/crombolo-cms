@@ -61,7 +61,7 @@
   @apply btn border-brass text-foam hover:bg-brass hover:text-ink;
 }
 
-/* A text box: the search fields and the reminder. */
+/* A text box: the search fields, the discount code and the reminder. */
 @utility field {
   @apply w-full border border-line bg-card px-3 py-3 text-base text-ink outline-none focus-visible:border-brass motion-safe:transition-colors;
 }
@@ -97,6 +97,29 @@
   }
 }
 
+/* The reminder on a bottling's page: one question in a row with its button. */
+@utility form-reminder {
+  & > div {
+    @apply font-display text-xl;
+  }
+  & label {
+    @apply mb-3 block text-sm text-ink;
+  }
+  & input:read-write {
+    @apply field;
+  }
+  & button {
+    @apply min-h-12 cursor-pointer bg-ink px-6 text-xs font-medium tracking-caps text-foam uppercase hover:bg-brass-deep motion-safe:transition-colors;
+  }
+  & [role="alert"] {
+    @apply basis-full text-sm text-wine;
+  }
+  /* the summary says no more than the one question does */
+  & form:has(input[aria-invalid]) > [role="alert"] {
+    @apply hidden;
+  }
+}
+
 /*
  * <Form> writes its own markup, so it is styled from a wrapper: each rule reaches a
  * part by element and position rather than by the form's own class names. The text
@@ -106,14 +129,6 @@
   /* the thanks, once it is sent */
   & > div {
     @apply font-display text-2xl leading-snug;
-  }
-
-  /* a page's fields, and a group's caption */
-  & fieldset > div {
-    @apply grid gap-5;
-  }
-  & legend {
-    @apply mb-4 text-xs font-medium tracking-caps text-brass-deep uppercase;
   }
 
   /* a field's label, the mark of a required one, and its help */
@@ -132,7 +147,7 @@
     @apply mt-2 w-full border border-line bg-card p-3 text-base text-ink outline-none focus-visible:border-brass aria-invalid:border-wine;
   }
   & textarea {
-    @apply resize-y;
+    @apply min-h-36 resize-y;
   }
 
   /* what went wrong: under a field, and the summary at the top */

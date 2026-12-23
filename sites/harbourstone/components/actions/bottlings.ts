@@ -1,15 +1,9 @@
-import { type ActionContext, Outcome, ok } from '@crombolo/crombolo/routes'
+import { formAction } from '@crombolo/crombolo/server'
+import { bottlingReminder } from '../content-types/bottlingReminder.type.ts'
 
-/**
- * "Tell me when the next batch is out" on a bottling (story 219's demo). Nothing
- * is kept: this is a demonstration site, so the answer is all it does.
- */
-export async function remindMe(formData: FormData, _context: ActionContext) {
-  const email = String(formData.get('email') ?? '').trim()
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
-    return Outcome.unprocessableContent(
-      [{ field: 'email', message: 'Enter an e-mail address, such as you@example.com.' }],
-      'We could not take that address.',
-    )
-  return ok({ email })
-}
+/** Keeps who to tell when a bottling is back: its entry says which page, so which bottling. */
+export const remindMe = formAction(bottlingReminder, (entry) =>
+  entry.accept({
+    message: `We will tell ${entry.values.email} when ${entry.given.bottling} is back.`,
+  }),
+)

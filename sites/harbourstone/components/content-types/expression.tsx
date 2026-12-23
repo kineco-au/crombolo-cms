@@ -1,10 +1,10 @@
 import type { PageProps, PublishedElement } from '@crombolo/crombolo'
+import { BottlingReminders } from '../forms/bottlingReminders.tsx'
 import AddToCart from '../shared/AddToCart.tsx'
 import { specOf, TastingNotes } from '../shared/bottling.tsx'
 import { Layout } from '../shared/layout.tsx'
 import Price from '../shared/Price.tsx'
 import ProductJsonLd from '../shared/ProductJsonLd.tsx'
-import { RemindMe } from '../shared/remind-me.tsx'
 import { Eyebrow, Standfirst } from '../shared/section-intro.tsx'
 import type { expression } from './expression.type.ts'
 
@@ -43,7 +43,9 @@ export default async function Expression({ model, nav }: PageProps<typeof expres
             </div>
           ) : null}
           <TastingNotes notes={notes} />
-          <RemindMe name={model.text('title')} />
+          <div class="form-reminder mt-10 border-t border-line pt-8">
+            <BottlingReminders values={{ bottling: model.text('title') }} />
+          </div>
           {range ? (
             <p class="mt-10 text-xs font-medium tracking-caps text-brass-deep uppercase">
               <a class="hover:text-ink motion-safe:transition-colors" href={range.url}>

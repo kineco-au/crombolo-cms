@@ -11,8 +11,8 @@ import {
 //
 // Entries land in the Inbox. `phone` is marked sensitive, so it is withheld from anyone without
 // the sensitive-data permission, in the CSV export as on the screen.
-export const contactEnquiry = formType({
-  name: 'Write to the cove',
+export const enquiry = formType({
+  name: 'Enquiry',
   minimumSubmitSeconds: 3,
   properties: {
     visitorName: {
@@ -53,6 +53,7 @@ export const contactEnquiry = formType({
     message: {
       type: textarea,
       name: 'Message',
+      description: 'Preferred dates, party size, or the bottling you are after.',
       mandatory: true,
       mandatoryMessage: 'Tell us what you are after',
     },
