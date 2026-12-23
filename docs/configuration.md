@@ -930,7 +930,7 @@ that configures no provider sends no e-mail — which is a supported state, not 
 broken one.
 
 What needs it: inviting backoffice users, resetting a forgotten password,
-Forms' Send email workflow, and notifications about page changes. Without a
+Forms' Send email workflow, `site().email.send` from the site's own code, and notifications about page changes. Without a
 provider those are **unavailable rather than failing**: the backoffice hides
 Invite and offers Create (which shows a generated first password), the sign-in
 screen drops "Forgotten password?", the Notifications dialog says the site
@@ -939,6 +939,10 @@ can't send e-mail and disables its choices, and `GET
 before stay, and start delivering once a provider is set; development sends to
 the console, so notifications work there as invitations do. `crombolo status`
 has an `email` line, and the boot log says it once.
+
+`site().email.send` ([forms](forms.md#an-e-mail)) answers a refusal, 422, saying to set `CROMBOLO_EMAIL_PROVIDER` or
+`email`, and queues nothing. An adapter of your own that knows what its provider answered says so as `status`
+beside `error`, so that a 4xx is not tried again; without one every failure is.
 
 Set it from the environment, or pass a port as `email` in `crombolo.config.ts`:
 

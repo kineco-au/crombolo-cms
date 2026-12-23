@@ -633,7 +633,8 @@ post to ([`changes.md`](changes.md)). `crombolo components list` names each modu
 
 ## An e-mail
 
-A form's Send email workflow can name a component as its e-mail design, with
+`site().email.send` ([forms](forms.md#an-e-mail)) draws one named as its `template`, given its `props` and an
+entry's answers. A form's Send email workflow can name a component as its e-mail design too, with
 `template: 'emails/receipt'` in its settings or the "E-mail design" picker in
 the forms designer ([`forms.md`](forms.md#an-e-mail-template)). The component
 takes `EmailProps` rather than a page's props: the form, its fields in order,

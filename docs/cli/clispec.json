@@ -3219,7 +3219,7 @@
         {
           "name": "intercepted",
           "type": "array",
-          "description": "each operation intercepted, in order: does, and shows where it gives one",
+          "description": "each operation intercepted, in order: does, and shows where it gives one; an e-mail has its id, from, to, subject and text",
           "items": {
             "type": "object"
           }

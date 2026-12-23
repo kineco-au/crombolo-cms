@@ -228,9 +228,10 @@ An action that is not wrapped does what it does, wherever it is posted from:
 | Makes, changes, publishes or deletes a page, through `site().content` | One of the workspace's changes: nothing of Main's moves | Real |
 | Registers or changes a member, through `site().members` | Real | Real |
 | Stores an entry, through `site().entries` | A [temporary record](#a-whole-action-and-its-scratch-store) of the visit | The same |
+| Sends an email or posts to an address, through `site().email` and `site().http` | Listed, not sent | The same |
 | Queues a job | Real, in the place it was queued from | The same |
 | Changes the cart | Real; its checkout makes a [temporary order](commerce.md#checking-out-off-the-live-site) | The same |
-| Writes the site's own tables, sends an email, calls another service | Real | Real |
+| Writes the site's own tables, sends an email or calls another service with code of its own | Real | Real |
 
 A workspace waiting for approval, or holding a staged change, refuses the page writes. A
 member or a page a tester's visit made is changed in the visit's store, wrapped or not
@@ -364,6 +365,9 @@ Posted on a workspace's site, `register` makes no member and sends nothing: the 
   (story 742), keep it in the store in either case, as an operation the site's own code had wrapped: listed as "Store an entry in Trade sign-up",
   with none of its answers, its uploads kept with the visit. Only a rule that performs there
   ([below](#where-to-intercept-a-rule-of-your-own)), the action's or the site's, makes it a real one.
+- **What is sent, wrapped or not.** `site().email.send` and `site().http.post` (story 746) are listed and not
+  sent, by the same rule: "Send an email", opened from the card, and "Post to crm.example" with its body, never its headers.
+  They are listed as the post ends, after what else was intercepted, and not at all where it refuses.
 - **Checked as the real write is.** Each is run through the same document operations, member
   checks and permissions as the live write, told to commit nothing (`checkOnly` in
   `operations.ts`), so it is refused, or not, in the real write's words: a type there is none
@@ -650,7 +654,7 @@ profile.save       Profile page   Nothing
 ```
 
 - **Intercepted** is "Site and cart" for an action wrapped whole, each operation it reaches by what it
-  `does`, "Store an entry" for one that keeps an entry, which needs no wrapping, or "Nothing". **Rule** is "Default", or "Its own" where the action or an operation it
+  `does`, "Store an entry", "Send an email" and "Post to an address" for one that does so through `site()`, which needs no wrapping, or "Nothing". **Rule** is "Default", or "Its own" where the action or an operation it
   reaches gives `interceptIn`; the config's rule is the site's, and reads "Default".
 - **In the back office** the Actions list of Components has the same four columns, a module's panel
   says the same of its actions, each operation linked to the file it is wrapped in, and the tree marks
@@ -726,6 +730,8 @@ Nothing intercepted is stored or sent.
 - **Nothing written through `site()` is stored,** wrapped or not: it goes to a scratch store held
   in memory (`HeldScratch` in `@crombolo/data`), after the real write's checks. A write the
   action does not wrap is in the store and not in the list, since a preview would make it.
+- **What it would send** through `site()` is listed: an email's address and subject, then its text, and a post's
+  host and body. `-o json` has the text as `email.text`. No email provider is needed.
 - **What it cannot hold is refused:** a change to the shop's cart, and to a member another site
   holds. The site's own tables and an operation that is not wrapped are real, as in a preview;
   the command refuses an action that has nothing intercepted: "profile.save has nothing
@@ -743,7 +749,7 @@ tried in a workspace or a preview:
 - **A developer's own SQL.** A named query that writes the site's tables writes them, in a wrapped
   action too, unless the call is itself in `interceptable(does, run)`.
 - **A `fetch`, or any library that makes one:** an email, a payment, another site's API. Wrapping the
-  whole action does not cover it; wrap the call.
+  whole action does not cover it; wrap the call, or send with `site().email` or `site().http`.
 - **The cart,** which is the browser's own. Its checkout alone is a temporary order.
 - **An entry of a form's file,** posted from [`<Form>`](forms.md) on a workspace's site or in a
   preview. One an action stores is always intercepted.

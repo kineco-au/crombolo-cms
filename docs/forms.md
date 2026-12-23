@@ -521,6 +521,156 @@ action may import a member type from `schema/member-types/`, which is outside `c
 
 `crombolo entries add` stores one the same way ([below](#from-the-command-line-story-243)).
 
+## What a submission does (story 746)
+
+A form's action sends an e-mail, tells another service and makes a page with one call each. So does any
+other action, and a route, a job or an event handler:
+
+```ts
+// components/actions/enquiries.ts
+import { formAction } from '@crombolo/crombolo/server'
+import { enquiry } from '../content-types/enquiry.type.ts'
+
+export const send = formAction(enquiry, async (entry, { site }) => {
+  const { email } = entry.values
+  await site().email.send({ to: 'sales@shop.example', subject: 'An enquiry', replyTo: email, entry })
+  await site().email.send({ to: email, subject: 'Thank you', template: 'emails/receipt', entry })
+  await site().http.post('https://crm.example/leads', entry, {
+    headers: { authorization: `Bearer ${process.env.CRM_KEY}` },
+  })
+  return entry.accept()
+})
+```
+
+Both answer a `Result`: `ok` once what was given can be sent, else a refusal saying why, 400 for a call
+written wrongly, 422 for an address that is none or a site with no e-mail, 403 from a page's render.
+Neither throws, so an action that ignores the answer keeps its entry whatever became of the e-mail.
+
+### When it leaves
+
+**Nothing leaves until the work that asked for it stands:** an action or a route has answered
+without refusing (a status of 400 or more), throwing or running out of time; a job or an event handler has finished. So a
+refused form sends nothing, and a job that fails after the call and is tried again sends once. A
+redirect is an answer. `await` each call: one made after the work was answered is refused and logged.
+
+It is then queued in the database, before the visitor is answered, and sent in the background: a restart
+loses none of it, and a form is not kept waiting by a mail server.
+
+| What happened | Tried again? |
+| --- | --- |
+| The service, or the e-mail provider, answered a 5xx or could not be reached | yes, after 1, 5, 15 and 60 minutes: five tries in all |
+| It answered a 4xx, or a redirect, which is never followed | no |
+| The e-mail provider answered 429, asking for fewer at once | yes |
+| The site's e-mail was taken away since | no |
+
+**Settings → Background jobs** lists each as `email.send` or `http.post`, from `crombolo:sends`, by the action,
+route, job or event that asked. One that failed for good waits there to be run again, or for `crombolo jobs
+retry`. Neither there, nor in the log, is anything of what was sent: the error is the status answered and the
+service's host, never what it said, since that may quote an answer or an address.
+
+What is to be sent is emptied from the queue once it has gone, and stays with one that has failed. The address and the headers of a post,
+which may hold a token, are sealed with `CROMBOLO_SECRET_KEY` where the site has one. A service whose answer was
+lost may be told twice, as with any retry: `entryId` says which entry it was.
+
+### An e-mail
+
+`site().email.send` goes through the site's own provider ([configuration](configuration.md#e-mail)).
+
+| | |
+| --- | --- |
+| `to`, `cc`, `bcc` | An address, or a list of them |
+| `replyTo`, `from` | An address. `from` replaces the site's sender |
+| `subject` | Text |
+| `entry` | The form's entry. Alone, the e-mail is a plain list of its captions and answers |
+| `body` | The text, in place of the list |
+| `template`, `props` | A component that draws it ([below](#an-e-mail-template)), and what it is given |
+| `attachUploads` | Attaches the entry's uploads |
+| `includeSensitive` | Sends the answers marked sensitive too |
+
+- **An entry** is the action's own `entry`, or the value `accept()` or `site().entries.store` answered: hand it over whole, as a
+  copy, or one read back from JSON, does not say what its fields are.
+- **A template** is given an entry's `form`, `fields`, `value()` and `entry` as a form's e-mail always was, with `props` beside them, or
+  `props` alone. `site` and `subject` it always has. It is drawn as the call is made, in the views of the code that asks (a
+  workspace's own, in its action), so its `props` may hold anything, a `Date` or a function included. One that is
+  missing or throws is a refusal, 422, with its line in the log, and is not tried again.
+- **`{alias}` is not substituted.** The subject and the body are code's: `` `From ${entry.values.name}` ``.
+
+### An address
+
+`site().http.post(url, body, { headers, includeSensitive })` posts JSON. It tells a service something; to ask
+one something, use `fetch`. The body is values, or an entry, which is sent as:
+
+```json
+{
+  "form": "enquiries",
+  "formName": "Enquiries",
+  "entryId": "6f1c…",
+  "submittedAt": "2026-12-23T09:30:00.000Z",
+  "fields": { "name": "Ada", "guests": "4", "days": ["Monday", "Tuesday"], "menu": "/media/x/menu.pdf" }
+}
+```
+
+Each answer is text as it is stored. Any address may be reached, a private one included, as an address in code always could.
+
+### What is left out
+
+- **A sensitive answer,** and a sensitive upload, are in no e-mail, template or post without `includeSensitive: true`. The plain
+  list says "(sensitive, not included)". Which are sensitive is what the form's type says as it is sent.
+- **A password never goes,** nor does any property whose name ends in `password`, whatever is asked for.
+- **`entry.values` is your own choice.** Given as a plain body, `http.post(url, entry.values)`, or to a template in `props`, it is sent as
+  it is: every answer in it, the sensitive ones and a property whose name ends in `password` included.
+
+### Before `accept()`, or after it
+
+Either order sends the same list and the same post: an entry its action accepts has its id and its uploads'
+addresses in both. One it does not accept has no id (`null`), and an upload is its file's name.
+
+- **Attachments are the files themselves,** asked for before `accept()`, after it or with no `accept()` at all. For an entry that is kept they
+  are read from the media store as the e-mail goes; for one that is not, the queue holds them until then.
+- **A template is the exception,** drawn as it is asked for: before `accept()` its `entry.id` is `null` and an upload its
+  file's name. Accept first where the design shows either:
+
+  ```ts
+  const kept = await entry.accept()
+  if (kept.isOk())
+    await site().email.send({ to, subject: 'Thank you', template: 'emails/receipt', entry })
+  return kept
+  ```
+
+### A page
+
+`site().content.create` makes one ([rendering](rendering.md#writing-content)). Where the page's properties have the form's aliases there
+is nothing to map:
+
+```ts
+// components/actions/leads.ts
+import { formAction } from '@crombolo/crombolo/server'
+import { enquiry } from '../content-types/enquiry.type.ts'
+
+export const keepAsPage = formAction(enquiry, async (entry, { site }) => {
+  const made = await site().content.create({
+    parent: null,
+    contentType: 'lead',
+    name: entry.values.name,
+    values: entry.values,
+  })
+  if (!made.isOk()) return made
+  const published = await site().content.publish(made.value.key)
+  return published.isOk() ? entry.accept() : published
+})
+```
+
+Leave out `publish` for a draft. It is written at once, not in the background, as the API user `content.actAs` names; one
+made before a later refusal stays.
+
+### Off the live site
+
+From a workspace's site or a preview each is listed on the card and not sent, whether or not the action is wrapped,
+unless an `interceptIn` performs there, the action's or the site's. The e-mail opens as it would look, and a
+post shows its host and body, never its headers. One the action goes on to refuse is not listed, as nothing would have
+been sent. `crombolo components intercept` lists both, an e-mail with its text
+([actions](actions.md#trying-an-action)). A site with no e-mail refuses there as it does live; an action being tried needs none.
+
 ## The file format
 
 `components/forms/**/<alias>.form.ts` (stories 503, 527), read and never run as a type is, the alias
@@ -1060,6 +1210,9 @@ file and the key.
 
 ## Handlers
 
+A form over a type does these from its action ([above](#what-a-submission-does-story-746)). What follows is a
+form file's, `.form.ts`.
+
 What a form does once it is sent, or once an entry is approved, is its **handlers**
 (story 511). They were called workflows before, which the approval workflows of
 [`workflows.md`](workflows.md) are. A form file names them as `handlers`; one
@@ -1289,7 +1442,7 @@ nothing.
 
 ## The email port
 
-One port sends every e-mail the CMS sends: the Send email handler, a bundle
+One port sends every e-mail the CMS sends: `site().email.send`, the Send email handler, a bundle
 handler's `sendEmail`, and invitation and password-reset links. Four of
 Umbraco's nine handlers are email, so it was a prerequisite for Forms rather
 than a detail.

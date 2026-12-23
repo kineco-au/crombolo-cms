@@ -32,6 +32,17 @@ point at `docs/stories/`.
   action that keeps one, so one that only stores can be tried too. `docs/forms.md`, "Sending a form to its
   action". No migration.
 
+- **An action sends an e-mail and tells a service something in one call (746).** `site().email.send({ to,
+  subject, entry })` sends through the site's own provider: a plain list of the entry, text, or a template
+  with `props` of its own, uploads attached when asked. `site().http.post(url, entry)` posts JSON, with headers. Both
+  work from an action, a route, a job and an event handler, and nothing leaves until that has finished without
+  refusing or failing, so a refused form sends nothing and a job tried again sends once. They are sent in the
+  background, five tries over 81 minutes, a 4xx not tried again; one that fails for good is in Background jobs, under
+  `crombolo:sends`, to be run again, showing nothing of what was sent. Sensitive answers are left out unless asked for,
+  a password always. From a workspace or a preview they are listed and not sent, with nothing to wrap, and
+  `crombolo components intercept` shows what each would be. A page's render that calls either is refused.
+  `docs/forms.md`, "What a submission does". No migration.
+
 - **`site().members.register` takes the type's properties (742),** `{ email, name, password, properties:
   { tradingName } }`, those the type lets a member edit, so a sign-up form registers a member in one call.
   No migration.

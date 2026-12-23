@@ -795,6 +795,9 @@ with `unwrap()` (the value, or the outcome thrown) or `unwrapOr(fallback)`.
 - `site().entries.store(type, form)` keeps what was sent as an entry (story 743), from an action, a
   route, a job or an event handler, never from a page's render
   ([forms](forms.md#storing-an-entry-from-an-action-story-743)).
+- `site().email.send({ to, subject, … })` and `site().http.post(url, body)` send an e-mail and tell another
+  service something (story 746), from the same places, in the background once the work that asked has
+  finished ([forms](forms.md#what-a-submission-does-story-746)).
 - In preview the visitor is the previewing editor, with no member. Templates
   are trusted code; the scoping keeps one member's page from reaching another
   member's data by mistake, not a sandbox.
@@ -872,6 +875,9 @@ export default defineConfig({
 - **Refused at boot:** an export that is not a function, one function listed
   under two names, a schedule naming no job, and an expression or zone that
   does not parse.
+- **What a job sends** with `site.email.send` and `site.http.post` leaves once the job has finished,
+  so one that throws and is tried again sends once. Each is a job of its own, owned by `crombolo:sends`
+  and run beside the site's, so a long import holds back no e-mail (story 746).
 - **Settings → Background jobs** lists every owner's jobs, the site's and its
   bundles', newest first, with their progress and errors; a failed one can be
   run again by hand, which is audited. Done jobs are kept a week.
