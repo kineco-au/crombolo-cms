@@ -162,14 +162,14 @@ describe('the check', () => {
       ok: true,
       errors: [],
       applies: ['topic'],
-      values: [{ fieldAlias: 'topic', values: ['Other'] }],
+      values: [{ fieldAlias: 'topic', values: ['Other'], sensitive: false }],
     })
     expect(messages(fields, { topic: ['Trade'] })).toEqual(['Company is required'])
   })
 
   test('anything posted that the type does not ask is left out', () => {
     const { values } = checkAnswers([asked('name')], { name: ['Ada'], role: ['admin'] })
-    expect(values).toEqual([{ fieldAlias: 'name', values: ['Ada'] }])
+    expect(values).toEqual([{ fieldAlias: 'name', values: ['Ada'], sensitive: false }])
   })
 
   test('mandatory, with the message of the type where it has one', () => {
@@ -220,7 +220,7 @@ describe('the check', () => {
     expect(messages([topic], { topic: ['Forged'] })).toEqual(['Topic is not one of the choices'])
     const days = asked('days', { input: 'checkboxes', kind: 'strings', ...listed(['Mon', 'Tue']) })
     const both = checkAnswers([days], { days: ['Mon', 'Tue'] })
-    expect(both.values).toEqual([{ fieldAlias: 'days', values: ['Mon', 'Tue'] }])
+    expect(both.values).toEqual([{ fieldAlias: 'days', values: ['Mon', 'Tue'], sensitive: false }])
     expect(messages([days], { days: ['Mon', 'Forged'] })).toEqual([
       'Days is not one of the choices',
     ])

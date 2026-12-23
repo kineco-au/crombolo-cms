@@ -27,6 +27,8 @@ export interface FormValueToStore {
    * value is a key, and the label keeps the entry readable once that key is gone.
    */
   labels?: string[]
+  /** Whether the field was sensitive as it was answered: an entry outlives its form (story 744). */
+  sensitive?: boolean
 }
 
 /** How an answer is held, which decides how an entry reads it back. */
@@ -432,6 +434,7 @@ export function checkAnswers(
       fieldAlias: field.alias,
       values: kept,
       ...(field.source && kept.length > 0 ? { labels: labelsOf(kept, field.choices ?? []) } : {}),
+      sensitive: field.sensitive,
     })
   }
   return {

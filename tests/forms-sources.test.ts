@@ -176,7 +176,7 @@ describe('resolved options', () => {
     const ok = validateSubmission(resolved, { department: ['k-support'] })
     expect(ok.errors).toEqual([])
     expect(ok.values).toEqual([
-      { fieldAlias: 'department', values: ['k-support'], labels: ['Support'] },
+      { fieldAlias: 'department', values: ['k-support'], labels: ['Support'], sensitive: false },
     ])
     const outside = validateSubmission(resolved, { department: ['Support'] })
     expect(outside.errors.map((error) => error.message)).toEqual([
@@ -308,8 +308,13 @@ describe('a form whose choices come from the site', () => {
     const entries = new FormEntryRepository(h.server.db)
     const [entry] = (await entries.list({ formKey: FORM_KEY })).items
     expect(entry?.values).toEqual([
-      { fieldAlias: 'department', values: [support], labels: ['Support'] },
-      { fieldAlias: 'region', values: [north, south], labels: ['The North', 'Regions.South'] },
+      { fieldAlias: 'department', values: [support], labels: ['Support'], sensitive: false },
+      {
+        fieldAlias: 'region',
+        values: [north, south],
+        labels: ['The North', 'Regions.South'],
+        sensitive: false,
+      },
     ])
 
     // Renamed: the next visitor sees the new name; the entry keeps what was chosen.

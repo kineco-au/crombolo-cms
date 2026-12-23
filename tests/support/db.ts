@@ -350,8 +350,20 @@ export const FORM_TYPES_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddFormTypes'",
 ]
 
+/** The statements that undo 159 (story 744): no stored answer is marked. */
+export const ENTRY_ANSWERS_MARKED_REWIND: readonly string[] = [
+  'ALTER TABLE form_entry_value DROP COLUMN sensitive',
+  "DELETE FROM migration_history WHERE name = 'MarkSensitiveAnswers'",
+]
+
+/** Undoes 159 (story 744): which answers were sensitive. */
+export async function undoEntryAnswersMarked(db: Db): Promise<void> {
+  for (const statement of ENTRY_ANSWERS_MARKED_REWIND) await db.exec(statement)
+}
+
 /** Undoes 158 (story 740): what a form's type says. */
 export async function undoFormTypes(db: Db): Promise<void> {
+  await undoEntryAnswersMarked(db)
   for (const statement of FORM_TYPES_REWIND) await db.exec(statement)
 }
 

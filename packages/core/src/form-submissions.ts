@@ -172,7 +172,7 @@ export function validateSubmission(
     const onThisPage = options.page === undefined || options.page === page
     const label = field.caption || field.alias
     if (!onThisPage && info.stores !== 'boolean') {
-      values.push({ fieldAlias: field.alias, values: present })
+      values.push({ fieldAlias: field.alias, values: present, sensitive: field.sensitive })
       continue
     }
 
@@ -206,6 +206,7 @@ export function validateSubmission(
       fieldAlias: field.alias,
       values: accepted,
       ...(field.source && accepted.length > 0 ? { labels: labelsOf(accepted, choices) } : {}),
+      sensitive: field.sensitive,
     })
   }
 

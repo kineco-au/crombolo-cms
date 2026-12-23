@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { FormPermissions, type SchemaForm } from '@crombolo/core'
+import { BUILT_IN_FORM_TYPES, FormPermissions, type SchemaForm } from '@crombolo/core'
 import {
   ContentTypeRepository,
   type Db,
@@ -22,7 +22,7 @@ import {
   INBOX_SECTION,
   sectionCount,
 } from '../packages/backoffice-host/plugin/inbox-count.js'
-import { saysOf } from '../packages/server/src/form-entries-routes.ts'
+import { saysOf, writtenEntryForm } from '../packages/server/src/entry-forms.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -419,8 +419,8 @@ describe(`the Inbox narrowed (${dialectUnderTest}, story 632)`, () => {
           groups: [
             {
               fields: [
-                { alias: 'name', type: 'text', caption: 'Name' },
-                { alias: 'health', type: 'text', caption: 'Health', sensitive: true },
+                { alias: 'name', type: 'shortAnswer', caption: 'Name' },
+                { alias: 'health', type: 'shortAnswer', caption: 'Health', sensitive: true },
               ],
             },
           ],
@@ -433,8 +433,13 @@ describe(`the Inbox narrowed (${dialectUnderTest}, story 632)`, () => {
         { fieldAlias: 'health', values: ['secret'] },
       ],
     } as unknown as FormEntry
-    expect(saysOf(entry, form, false)).toBe('Jo')
-    expect(saysOf(entry, undefined, false)).toBe('')
+    const known = writtenEntryForm(
+      { ...form, alias: 'clinic', name: 'Clinic' },
+      BUILT_IN_FORM_TYPES,
+    )
+    expect(saysOf(entry, known)).toBe('Jo')
+    const { fields: _gone, ...deleted } = known
+    expect(saysOf(entry, deleted)).toBe('')
   })
 })
 

@@ -629,7 +629,7 @@ describe(`two sites, the working copy's live site holding its entries (${dialect
         const answer = await holding.h.server.fetch(request)
         if (front.mode !== 'older' || path !== REMOTE_DISCOVERY_PATH) return answer
         const found = (await answer.json()) as { capabilities: string[] }
-        found.capabilities = found.capabilities.filter((name) => name !== 'form-entries-held')
+        found.capabilities = found.capabilities.filter((name) => name !== 'form-entries-worded')
         return Response.json(found)
       },
     })

@@ -7,13 +7,7 @@
  * docs/remote-protocol.md, "What the live site received".
  */
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
-import {
-  allFormFields,
-  hasPathAccess,
-  normaliseUuid,
-  ObjectTypes,
-  type SchemaForm,
-} from '@crombolo/core'
+import { hasPathAccess, normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
   currentAuditContext,
   type Db,
@@ -23,6 +17,7 @@ import {
   NodeRepository,
 } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
+import { type EntryForm, type EntryForms, formsWithEntries, heldBack } from './entry-forms.ts'
 import { entryAccess } from './form-entries-api.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { contentTypeFor } from './media-store.ts'
@@ -40,8 +35,8 @@ interface Problem {
 
 export interface ReceivedRouteOptions {
   db: Db
-  /** The site's forms; absent where this site keeps no entries. */
-  forms?(): readonly SchemaForm[]
+  /** The forms its entries may be of; absent where this site keeps no entries. */
+  forms?(): Promise<EntryForms>
   files(): Promise<MediaFileStore>
   problem(status: number, body: Problem): Response
 }
@@ -106,17 +101,17 @@ interface EntryFile {
   id: string
   at: Date
   src: string
-  form: SchemaForm
+  form: EntryForm
   entry: FormEntry
   sensitive: boolean
 }
 
 /** Each file the entry holds, in its form's field order, numbered within the entry. Pure. */
-export function entryFiles(form: SchemaForm, entry: FormEntry): EntryFile[] {
+export function entryFiles(form: EntryForm, entry: FormEntry): EntryFile[] {
   const out: EntryFile[] = []
   let n = 0
-  for (const field of allFormFields(form)) {
-    if (field.type !== 'fileUpload') continue
+  for (const field of form.fields ?? []) {
+    if (field.shows !== 'file') continue
     const value = entry.values.find((v) => v.fieldAlias.toLowerCase() === field.alias.toLowerCase())
     for (const src of value?.values ?? []) {
       if (!src.startsWith('/')) continue
@@ -126,7 +121,7 @@ export function entryFiles(form: SchemaForm, entry: FormEntry): EntryFile[] {
         src,
         form,
         entry,
-        sensitive: field.sensitive === true,
+        sensitive: value !== undefined && heldBack(form, value),
       })
     }
   }
@@ -177,10 +172,11 @@ export function createReceivedRoutes(options: ReceivedRouteOptions) {
   async function allEntryFiles(formKey: string | null, sensitive: boolean): Promise<EntryFile[]> {
     const repo = new FormEntryRepository(db)
     const out: EntryFile[] = []
-    for (const form of options.forms?.() ?? []) {
-      const key = form.key ?? form.alias
+    const known = await options.forms?.()
+    for (const form of known ? await formsWithEntries(known, repo) : []) {
+      const { key } = form
       if (formKey && key.toLowerCase() !== formKey.toLowerCase()) continue
-      if (!allFormFields(form).some((field) => field.type === 'fileUpload')) continue
+      if (!form.fields?.some((field) => field.shows === 'file')) continue
       for (let skip = 0; ; skip += PAGE) {
         const page = await repo.list({ formKey: key, skip, take: PAGE })
         for (const entry of page.items)
@@ -334,7 +330,7 @@ export function createReceivedRoutes(options: ReceivedRouteOptions) {
           at: file.at.toISOString(),
           from: {
             kind: 'form' as const,
-            form: { key: file.form.key ?? file.form.alias, name: file.form.name },
+            form: { key: file.form.key, name: file.form.name },
             entry: { id: file.entry.id },
           },
           sensitive: file.sensitive,
@@ -404,10 +400,8 @@ export function createReceivedRoutes(options: ReceivedRouteOptions) {
     if (!may.forms) return undefined
     const entry = await new FormEntryRepository(db).byId(named.entryId)
     if (!entry || entry.spam) return undefined
-    const form = (options.forms?.() ?? []).find(
-      (f) => (f.key ?? f.alias).toLowerCase() === entry.formKey.toLowerCase(),
-    )
-    const file = form ? entryFiles(form, entry).find((f) => f.id === id) : undefined
+    const form = (await options.forms?.())?.of(entry)
+    const file = form && entryFiles(form, entry).find((f) => f.id === id)
     if (!file || (file.sensitive && !may.sensitive)) return undefined
     return { kind: 'entry', file }
   }

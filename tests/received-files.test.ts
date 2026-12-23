@@ -12,7 +12,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management'
-import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
+import { BUILT_IN_FORM_TYPES, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   AuditLog,
   type FormEntry,
@@ -27,6 +27,7 @@ import {
   REMOTE_API_PATH,
   REMOTE_DISCOVERY_PATH,
 } from '@crombolo/server'
+import { writtenEntryForm } from '../packages/server/src/entry-forms.ts'
 import {
   ADDED_TO_LIBRARY,
   addedDetail,
@@ -302,7 +303,11 @@ describe('received files: the pure parts (story 548)', () => {
       ],
     } as never
     expect(
-      entryFiles(form, entry).map((file) => [file.id.slice(-1), file.src, file.sensitive]),
+      entryFiles(writtenEntryForm(form, BUILT_IN_FORM_TYPES), entry).map((file) => [
+        file.id.slice(-1),
+        file.src,
+        file.sensitive,
+      ]),
     ).toEqual([
       ['0', '/media/a/one.pdf', false],
       ['1', '/media/a/two.pdf', false],

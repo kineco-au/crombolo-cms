@@ -56,6 +56,7 @@ import { deliveryMemberTokensMigration } from './delivery-member-tokens.ts'
 import { diagnosticsMigration } from './diagnostics.ts'
 import { dropAssistantMigration } from './drop-assistant.ts'
 import { elementsMigration } from './elements.ts'
+import { entryAnswersMarkedMigration } from './entry-answers-marked.ts'
 import { environmentValuesMigration } from './environment-values.ts'
 import { exchangeActorMigration } from './exchange-actor.ts'
 import { extensionActivityMigration } from './extension-activity.ts'
@@ -331,4 +332,5 @@ export const cromboloPlan = new MigrationPlan([
   scratchRecordPeopleMigration,
   linkedWorkspacesMigration,
   formTypesMigration,
+  entryAnswersMarkedMigration,
 ])

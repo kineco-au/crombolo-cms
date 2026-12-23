@@ -87,8 +87,9 @@ import {
 } from './config.ts'
 import { answerContentQuery, contentQueryScope } from './content-query.ts'
 import type { EmailPort } from './email.ts'
+import { entryFormsOf } from './entry-forms.ts'
 import { entryAccess } from './form-entries-api.ts'
-import { FORM_ENTRIES_HELD } from './form-entries-remote.ts'
+import { FORM_ENTRIES_HELD, FORM_ENTRIES_WORDED } from './form-entries-remote.ts'
 import {
   createFormEntryRoutes as createEntryRoutes,
   type FormEntryRoutesOptions,
@@ -226,8 +227,8 @@ export interface RemoteOptions {
     translations?: Translations
   }
   /** Story 243: the site's forms, for form entries; absent, those routes are not offered. */
-  formEntries?: Pick<FormEntryRouteOptions, 'forms' | 'resolve' | 'types'> &
-    Pick<FormEntryRoutesOptions, 'libraryRecipients' | 'mediaFile'>
+  formEntries?: Pick<FormEntryRouteOptions, 'entryForms' | 'store' | 'knownLanguage'> &
+    Pick<FormEntryRoutesOptions, 'forms' | 'libraryRecipients' | 'mediaFile'>
   /** The server's own schema state, so a node behind the database writes no members. */
   nodeState?: MemberPortOptions['nodeState']
   /** Story 282: the site's e-mail, for a member's reset link. */
@@ -415,7 +416,7 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(options.operations ? ['content-history', 'recycle-bin'] : []),
       ...(approvalRoutes?.capabilities ?? []),
       ...(formEntryRoutes?.capabilities ?? []),
-      ...(entriesHeldRoutes ? [FORM_ENTRIES_HELD] : []),
+      ...(entriesHeldRoutes ? [FORM_ENTRIES_HELD, FORM_ENTRIES_WORDED] : []),
       INBOX,
       INBOX_FILTERS,
       INBOX_TRANSLATIONS,
@@ -551,7 +552,7 @@ export function createRemote(options: RemoteOptions): Remote {
     comments: options.operations?.comments,
     translations: options.operations?.translations,
     handovers: () => workspacesOn(config),
-    forms: () => options.formEntries?.forms() ?? [],
+    forms: async () => (await options.formEntries?.entryForms()) ?? entryFormsOf([]),
   })
 
   // Story 542: this site's entries, for a site that shows them in its Approvals; not where
@@ -709,7 +710,7 @@ export function createRemote(options: RemoteOptions): Remote {
   // Story 548: the files this site received, for that working copy to add to its Library.
   const receivedRoutes = createReceivedRoutes({
     db,
-    ...(entriesHeldRoutes && options.formEntries ? { forms: options.formEntries.forms } : {}),
+    ...(entriesHeldRoutes && options.formEntries ? { forms: options.formEntries.entryForms } : {}),
     files: async () => new MediaFileStore(await store()),
     problem,
   })

@@ -304,6 +304,7 @@ import { editorTypeLibs, siteJsxImportSource } from './editor-types.ts'
 import { emailAvailability, emailReady } from './email.ts'
 import { noticeAboutEmail } from './email-notice.ts'
 import { createEmailSettings, type EmailSettingsInput } from './email-settings.ts'
+import { entryForms } from './entry-forms.ts'
 import { activityPath, answerActivity } from './extension-activity.ts'
 import {
   answerOwner,
@@ -1713,8 +1714,15 @@ export async function createServer(
         (language) => language.isoCode.toLowerCase() === culture.toLowerCase(),
       )?.isoCode,
     forms: () => forms.all(),
-    resolve: (form: SchemaForm) => cache.resolveForm(form),
-    types: () => formTypes.types,
+    // Story 744: every form an entry may be of, a component as well as a file.
+    entryForms: () =>
+      entryForms({
+        written: () => forms.all(),
+        types: () => formTypes.types,
+        components: () => core.currentForms().forms,
+        definitions: () => forms.definitions(),
+        word: async () => (await cache.fieldTools()).word,
+      }),
     libraryRecipients: async (libraryKey: string) =>
       (await cache.libraryForm(libraryKey))?.library?.recipients,
     // The entry's own upload, read from the store: a form upload has no media owner, so
@@ -7333,7 +7341,7 @@ export async function createServer(
     comments: core.operations.comments,
     translations: core.operations.translations,
     handovers: () => workspacesOn(config),
-    forms: entryDeps.forms,
+    forms: entryDeps.entryForms,
   })
   // Story 682: a workspace handed to the person reading it, marked read.
   const apiHandoverRead: PluginApiHandler = async ({ request, pathname }) => {

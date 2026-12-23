@@ -6,7 +6,6 @@
  * docs/workflows.md, "The Inbox".
  */
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
-import type { SchemaForm } from '@crombolo/core'
 import {
   ApprovalNoticeRepository,
   type Db,
@@ -18,9 +17,17 @@ import {
   workflowsAreOn,
 } from '@crombolo/data'
 import type { Approvals } from './approvals.ts'
+import {
+  type EntryColumn,
+  type EntryForm,
+  type EntryForms,
+  entryColumns,
+  type ShownAnswer,
+  saysOf,
+  shownAnswers,
+} from './entry-forms.ts'
 import { entryAccess } from './form-entries-api.ts'
-import { entriesShown, reviewed, saysOf } from './form-entries-routes.ts'
-import { formsByKey } from './forms.ts'
+import { entriesShown } from './form-entries-routes.ts'
 import { ENTRY_FILTERS, type EntryFilters, entryFiltersOf } from './inbox-query.ts'
 import type { PageComments, UnreadView } from './page-comments.ts'
 import type { InboxTranslation, Translations } from './translation.ts'
@@ -109,6 +116,8 @@ export interface InboxEntryListed extends InboxEntry {
   spam: boolean
   culture: string | null
   says: string
+  /** Its answers, where one form's entries are asked for; a sensitive one withheld from everyone. */
+  values?: ShownAnswer[]
 }
 
 export type InboxListed =
@@ -134,6 +143,8 @@ export interface InboxList {
   counts: Partial<Record<InboxKind, number>>
   /** The languages the form chosen was filled in. */
   languages: string[]
+  /** The answers one form's entries are listed by, where one is asked for (story 744). */
+  columns?: EntryColumn[]
   items: InboxListed[]
 }
 
@@ -164,7 +175,7 @@ export interface InboxOptions {
   translations?: Pick<Translations, 'inbox'>
   /** Story 682: workspaces handed to someone, where workspaces are on. */
   handovers?: () => boolean
-  forms(): readonly SchemaForm[]
+  forms(): Promise<EntryForms>
 }
 
 export interface Inbox {
@@ -255,13 +266,13 @@ export function createInbox({
 
   /** The newest `limit` entries of each reviewed form, and how many wait in all. */
   async function entriesFor(principal: Principal, limit: number) {
-    const found: Array<{ entry: FormEntry; form: SchemaForm }> = []
+    const found: Array<{ entry: FormEntry; form: EntryForm }> = []
     let total = 0
     if (!entryAccess(principal).read) return { total, found }
     const entries = new FormEntryRepository(db)
-    for (const form of forms().filter(reviewed)) {
+    for (const form of (await forms()).all.filter((one) => one.reviewed)) {
       const page = await entries.list({
-        formKey: form.key ?? form.alias,
+        formKey: form.key,
         state: 'submitted',
         take: Math.max(1, limit),
       })
@@ -292,27 +303,41 @@ export function createInbox({
     }
   }
 
-  async function entriesListed(principal: Principal, query: InboxQuery, limit: number) {
+  async function entriesListed(
+    principal: Principal,
+    query: InboxQuery,
+    limit: number,
+  ): Promise<{ total: number; found: Found[]; columns?: EntryColumn[] }> {
     const { sensitive } = entryAccess(principal)
-    const page = await entriesShown(db, forms(), query, sensitive, 0, limit)
-    const byKey = formsByKey(forms())
+    const known = await forms()
+    const page = await entriesShown(db, known, query, sensitive, 0, limit)
     return {
       total: page.total,
+      ...(query.form && limit > 0
+        ? {
+            columns: await entryColumns(
+              known.of(page.items[0] ?? { formKey: query.form, formAlias: query.form }),
+              new FormEntryRepository(db),
+              page.items.slice(query.skip),
+            ),
+          }
+        : {}),
       found: page.items.map((entry): Found => {
-        const form = byKey.get(entry.formKey)
+        const form = known.of(entry)
         return {
           key: entry.id,
           at: entry.createDate.getTime(),
           item: async () => ({
             kind: 'entry',
             key: entry.id,
-            form: { key: entry.formKey, name: form?.name ?? entry.formAlias },
+            form: { key: entry.formKey, name: form.name },
             at: entry.createDate.toISOString(),
             state: entry.state,
-            reviewed: reviewed(form),
+            reviewed: form.reviewed,
             spam: entry.spam,
             culture: entry.culture,
-            says: saysOf(entry, form, sensitive),
+            says: saysOf(entry, form),
+            ...(query.form ? { values: shownAnswers(form, entry, false) } : {}),
           }),
         }
       }),
@@ -396,6 +421,7 @@ export function createInbox({
       const plain: InboxQuery = { show: query.show, skip: 0, take: 0 }
       const counts: InboxList['counts'] = {}
       const found: Found[] = []
+      let columns: EntryColumn[] | undefined
       let total = 0
       for (const kind of INBOX_KINDS) {
         if (!may[kind]) continue
@@ -407,6 +433,7 @@ export function createInbox({
             ? (await read(kind, 0, plain)).total
             : page.total
         if (!wanted) continue
+        if ('columns' in page) columns = page.columns as EntryColumn[]
         total += page.total
         found.push(...page.found)
       }
@@ -417,7 +444,7 @@ export function createInbox({
         may.entry && query.kind === 'entry' && query.form
           ? await new FormEntryRepository(db).languages(query.form)
           : []
-      return { total, counts, languages, items }
+      return { total, counts, languages, ...(columns ? { columns } : {}), items }
     },
 
     async waitingFor(principal, skip = 0, take = 25) {
@@ -448,7 +475,7 @@ export function createInbox({
           ({ entry, form }): InboxEntry => ({
             kind: 'entry',
             key: entry.id,
-            form: { key: form.key ?? form.alias, name: form.name },
+            form: { key: form.key, name: form.name },
             at: entry.createDate.toISOString(),
           }),
         ),

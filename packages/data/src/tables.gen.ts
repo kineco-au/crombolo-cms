@@ -594,6 +594,7 @@ export interface CoreTables {
     entry_id: string
     field_alias: string
     label: string | null
+    sensitive: Bool | null
     sort_order: number
     value: string | null
   }

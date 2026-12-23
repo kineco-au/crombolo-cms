@@ -11,8 +11,9 @@
  */
 
 import type { FormTypes } from '@crombolo/core'
-import type { FormEntryQuery, FormEntryState } from '@crombolo/data'
+import type { FormEntry, FormEntryState } from '@crombolo/data'
 import { allFormFields, type SchemaForm, storingFormFields } from '@crombolo/schema'
+import { type EntryField, type EntryForm, heldBack } from './entry-forms.ts'
 
 /** A form as the picker and the tree list it. */
 export interface FormSummary {
@@ -87,42 +88,6 @@ export function openFields(form: SchemaForm | undefined): Set<string> {
   return new Set(fields.map((f) => f.alias.toLowerCase()).filter((alias) => !sensitive.has(alias)))
 }
 
-/** An entries search as its reader may run it: over every answer, or over the open fields alone. */
-export function searchFor(
-  forms: readonly SchemaForm[],
-  search: string,
-  maySeeSensitive: boolean,
-): Pick<FormEntryQuery, 'search' | 'searchable'> {
-  if (maySeeSensitive) return { search }
-  return {
-    search,
-    searchable: new Map(forms.map((form) => [form.key ?? form.alias, openFields(form)])),
-  }
-}
-
-/**
- * Redacts what is not an open field's unless the reader may see sensitive answers.
- *
- * Done here rather than in the UI: the values must not reach a browser that is
- * not allowed them, so the redaction is on the way out of the server.
- */
-export function redactSensitive(
-  entry: { values: { fieldAlias: string; values: string[]; labels?: string[] }[] },
-  form: SchemaForm | undefined,
-  maySeeSensitive: boolean,
-): { fieldAlias: string; values: string[]; labels?: string[]; redacted: boolean }[] {
-  const shown = openFields(form)
-  return entry.values.map((value) => {
-    const hide = !maySeeSensitive && !shown.has(value.fieldAlias.toLowerCase())
-    return {
-      fieldAlias: value.fieldAlias,
-      values: hide ? [] : value.values,
-      ...(value.labels && !hide ? { labels: value.labels } : {}),
-      redacted: hide,
-    }
-  })
-}
-
 /** The states the entries view may filter by, validated off the query string. */
 export function parseEntryState(value: string | null): FormEntryState | undefined {
   return value === 'submitted' || value === 'approved' || value === 'rejected' ? value : undefined
@@ -138,60 +103,57 @@ function csvCell(value: string): string {
   return /[",\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
 }
 
-export interface EntriesCsvOptions {
-  /** The field types in play, so a bundle's type that collects nothing gets no column. */
-  types?: FormTypes
-  /** Without it, a sensitive column is refused rather than silently blank. */
-  includeSensitive: boolean
-}
-
 export type EntriesCsvResult =
   | { ok: true; csv: string; fileName: string }
   | { ok: false; reason: string }
 
 /**
- * A form's entries as CSV, one row per entry.
+ * A form's entries as CSV, one row per entry and a column per field.
  *
- * A sensitive field makes the whole export refuse rather than exporting blanks:
- * a file that looks complete and quietly is not is worse than an error, because
+ * An answer its reader may not see makes the whole export refuse rather than exporting
+ * blanks: a file that looks complete and quietly is not is worse than an error, because
  * somebody will act on it. The permission, not the column, is the thing to fix.
  */
 export function entriesCsv(
-  form: SchemaForm,
-  entries: readonly {
-    createDate: Date
-    state: string
-    spam: boolean
-    values: { fieldAlias: string; values: string[]; labels?: string[] }[]
-  }[],
-  options: EntriesCsvOptions,
+  form: EntryForm,
+  fields: readonly EntryField[],
+  entries: readonly Pick<FormEntry, 'createDate' | 'state' | 'spam' | 'values'>[],
+  options: { includeSensitive: boolean },
 ): EntriesCsvResult {
-  const fields = storingFormFields(form, options.types)
-  const sensitive = fields.filter((field) => field.sensitive)
-  if (sensitive.length > 0 && !options.includeSensitive)
+  const answer = (entry: Pick<FormEntry, 'values'>, field: EntryField) =>
+    entry.values.find((value) => value.fieldAlias === field.alias)
+  const sensitive = options.includeSensitive
+    ? []
+    : fields.filter(
+        (field) =>
+          field.sensitive ||
+          entries.some((entry) => {
+            const value = answer(entry, field)
+            return value !== undefined && heldBack(form, value)
+          }),
+      )
+  if (sensitive.length > 0)
     return {
       ok: false,
       reason: `This form has sensitive fields (${sensitive
-        .map((field) => field.caption || field.alias)
+        .map((field) => field.label)
         .join(', ')}), so exporting it needs sensitive-data access.`,
     }
 
-  const header = ['Submitted', 'State', 'Spam', ...fields.map((f) => f.caption || f.alias)]
+  const header = ['Submitted', 'State', 'Spam', ...fields.map((field) => field.label)]
   const rows = entries.map((entry) => [
     entry.createDate.toISOString(),
     entry.state,
     String(entry.spam),
-    ...fields.map((field) =>
-      (() => {
-        const value = entry.values.find((candidate) => candidate.fieldAlias === field.alias)
-        return (value?.labels ?? value?.values ?? []).join('; ')
-      })(),
-    ),
+    ...fields.map((field) => {
+      const value = answer(entry, field)
+      return (value?.labels ?? value?.values ?? []).join('; ')
+    }),
   ])
   return {
     ok: true,
     // CRLF, which is what the format says and what Excel wants.
     csv: [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n'),
-    fileName: `${form.alias}-entries.csv`,
+    fileName: `${form.alias.replace(/[^\w-]+/g, '-')}-entries.csv`,
   }
 }

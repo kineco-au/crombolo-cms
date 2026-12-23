@@ -264,16 +264,20 @@ describe(`an answer whose form or field is gone (${dialectUnderTest}, story 758)
       ['held, every entry', (by) => s.remote(by, `form-entries-held/entries?${everything}`)],
     ]
     const secrets = ['Bluebell', 'Foxglove', 'sam@example.com', '0400', 'k-17', 'Asthma']
+    // What each answer is, is read in an entry opened alone: a list says it to nobody (story 744).
+    const opened = ['the clinic entry', 'the survey entry', 'held, the clinic entry']
+    opened.push('held, the survey entry')
     for (const [name, read] of reads) {
       const text = await (await read(s.reviewer)).text()
       for (const secret of [...secrets, 'passport-jo'])
         expect(text, `${name} to a reviewer`).not.toContain(secret)
       const shown = await (await read(s.trusted)).text()
+      const whole = opened.includes(name)
       expect(
         secrets.some((secret) => shown.includes(secret)),
         `${name} to someone who may see them`,
-      ).toBe(true)
-      expect(shown, name).not.toContain('"redacted":true')
+      ).toBe(whole)
+      expect(shown.includes('"redacted":true'), name).toBe(!whole)
     }
     const entry = await s.reviewer.json<Shown>(`${ENTRIES}/entries/${s.jo.id}`)
     expect(entry.values.map((v) => [v.fieldAlias, v.redacted]).sort()).toEqual([
@@ -394,18 +398,27 @@ describe(`the search in SQL (${dialectUnderTest}, story 758)`, () => {
         crypto.randomUUID(),
         Array.from({ length: 15 }, (_, field) => `field${field}`),
       )
-    expect((await s.entries.list({ search: 'jo@', searchable })).total).toBe(0)
+    expect((await s.entries.list({ search: 'jo@', searchable: { open: searchable } })).total).toBe(
+      0,
+    )
     searchable.set(CLINIC, ['email'])
-    expect((await s.entries.list({ search: 'jo@', searchable })).total).toBe(1)
-    expect((await s.entries.list({ search: '0400', searchable })).total).toBe(0)
+    expect((await s.entries.list({ search: 'jo@', searchable: { open: searchable } })).total).toBe(
+      1,
+    )
+    expect((await s.entries.list({ search: '0400', searchable: { open: searchable } })).total).toBe(
+      0,
+    )
     expect((await s.entries.list({ search: '0400' })).total).toBe(1)
-    expect((await s.entries.list({ search: 'jo@', searchable: new Map() })).total).toBe(0)
+    expect((await s.entries.list({ search: 'jo@', searchable: { open: new Map() } })).total).toBe(0)
     // Its fields' names are its own: another form's do not count for it.
     searchable.set(CLINIC, [])
     searchable.set(SURVEY, ['email'])
-    expect((await s.entries.list({ search: '@example.com', searchable })).items).toEqual([
-      expect.objectContaining({ id: s.sam.id }),
-    ])
-    expect((await s.entries.list({ formKey: CLINIC, search: '@', searchable })).total).toBe(0)
+    expect(
+      (await s.entries.list({ search: '@example.com', searchable: { open: searchable } })).items,
+    ).toEqual([expect.objectContaining({ id: s.sam.id })])
+    expect(
+      (await s.entries.list({ formKey: CLINIC, search: '@', searchable: { open: searchable } }))
+        .total,
+    ).toBe(0)
   }, 30_000)
 })

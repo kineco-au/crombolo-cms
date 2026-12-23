@@ -6,7 +6,7 @@
  * deletion and the files sent with it. docs/forms.md, "Entries".
  */
 import type { Principal } from '@crombolo/api-management/domain'
-import { allFormFields, type FormTypes, type SchemaForm } from '@crombolo/core'
+import type { SchemaForm } from '@crombolo/core'
 import {
   type Db,
   type FormEntry,
@@ -15,8 +15,19 @@ import {
   FormHandlerRepository,
 } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
+import {
+  type EntryForm,
+  type EntryForms,
+  entryColumns,
+  entryFormKey,
+  heldBack,
+  type ShownAnswer,
+  saysOf,
+  searchFor,
+  shownAnswers,
+} from './entry-forms.ts'
 import { deleteFormEntries, formEntriesCsv } from './form-entries-api.ts'
-import { formsByKey, openFields, parseEntryState, redactSensitive, searchFor } from './forms.ts'
+import { parseEntryState } from './forms.ts'
 import { type EntryFilters, entryFiltersOf } from './inbox-query.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 
@@ -29,11 +40,10 @@ export interface EntryAccess {
 
 export interface FormEntryRoutesOptions {
   db: Db
-  /** The site's forms, as the renderer reads them. */
+  /** The forms its entries may be of, in their own words (story 744). */
+  entryForms(): Promise<EntryForms>
+  /** The site's forms of the forms designer's, whose approve handlers an approval runs. */
   forms(): readonly SchemaForm[]
-  /** A form with its dictionary words resolved, as the CSV names its columns. */
-  resolve(form: SchemaForm): Promise<SchemaForm>
-  types(): FormTypes
   /** A Library form's recipients as they are now (story 239), for an approve handler. */
   libraryRecipients(libraryKey: string): Promise<readonly string[] | undefined>
   /** A file the media store holds, by the address an entry keeps; undefined when it has none. */
@@ -58,23 +68,21 @@ const NO_STORE = { 'cache-control': 'no-store' }
 const said = (status: number, message: string) =>
   Response.json({ message }, { status, headers: NO_STORE })
 
-/** Whether a form waits for someone to approve its entries before its handlers run. */
-export const reviewed = (form: SchemaForm | undefined) => form?.requiresApproval === true
-
 /**
  * Entries of every form, or one, newest first: those waiting for review (`you`), those decided
  * (`done`), or every one, a form's that nobody reviews among them. Without `sensitive`, a
  * search matches only what its reader is shown.
  */
-export function entriesShown(
+export async function entriesShown(
   db: Db,
-  forms: readonly SchemaForm[],
+  forms: EntryForms,
   asked: EntryFilters,
   sensitive: boolean,
   skip: number,
   take: number,
 ): Promise<{ total: number; items: FormEntry[] }> {
-  const toReview = forms.filter(reviewed).map((form) => form.key ?? form.alias)
+  const entries = new FormEntryRepository(db)
+  const toReview = forms.all.filter((form) => form.reviewed).map((form) => form.key)
   const within =
     asked.show === 'you'
       ? toReview.filter((key) => !asked.form || key === asked.form)
@@ -90,55 +98,46 @@ export function entriesShown(
   const state = asked.state
     ? (states[asked.show] ?? [asked.state]).filter((each) => each === asked.state)
     : states[asked.show]
-  return new FormEntryRepository(db).list({
+  return entries.list({
     ...(within ? { formKey: within } : {}),
     ...(state ? { state } : {}),
     ...(asked.language ? { culture: asked.language } : {}),
     ...(asked.library ? { libraryKey: asked.library === 'none' ? null : asked.library } : {}),
-    ...(asked.search ? searchFor(forms, asked.search, sensitive) : {}),
+    ...(asked.search ? await searchFor(forms, entries, asked.search, sensitive) : {}),
     includeSpam: asked.includeSpam,
     skip,
     take,
   })
 }
 
-const SAYS = 120
-
-/** The start of an entry's answers on one line, the sensitive ones and files left out. Pure. */
-export function saysOf(entry: FormEntry, form: SchemaForm | undefined, sensitive: boolean): string {
-  // A form deleted since says nothing here, whoever asks.
-  if (!form) return ''
-  const line = shownEntry(entry, form, sensitive)
-    .values.filter((value) => !value.redacted && !value.file)
-    .map((value) => (value.labels ?? value.values).join(', ').replace(/\s+/g, ' ').trim())
-    .filter(Boolean)
-    .join(' · ')
-  return line.length > SAYS ? `${line.slice(0, SAYS - 1)}…` : line
-}
-
-/** The entry as the lists show it: what its reader may not see withheld, its files marked. Pure. */
+/**
+ * An entry in full, as one opened is read: its form's name, and its answers in the form's order
+ * and words, those its reader may not see withheld. A list is given none that is sensitive,
+ * whoever reads it. Pure.
+ */
 export function shownEntry(
   entry: FormEntry,
-  form: SchemaForm | undefined,
+  form: EntryForm,
   sensitive: boolean,
 ): Omit<FormEntry, 'values' | 'ipHash'> & {
   formName: string
-  values: Array<ReturnType<typeof redactSensitive>[number] & { file?: true }>
+  reviewed: boolean
+  values: ShownAnswer[]
 } {
-  const files = new Set(
-    (form ? allFormFields(form) : [])
-      .filter((field) => field.type === 'fileUpload')
-      .map((field) => field.alias),
-  )
   const { ipHash: _hash, ...rest } = entry
   return {
     ...rest,
-    formName: form?.name ?? entry.formAlias,
-    values: redactSensitive(entry, form, sensitive).map((value) =>
-      files.has(value.fieldAlias) && !value.redacted ? { ...value, file: true as const } : value,
-    ),
+    formName: form.name,
+    reviewed: form.reviewed,
+    values: shownAnswers(form, entry, sensitive),
   }
 }
+
+/** The entry as every list has it, with the start of what it says. Pure. */
+export const listedEntry = (entry: FormEntry, form: EntryForm) => ({
+  ...shownEntry(entry, form, false),
+  says: saysOf(entry, form),
+})
 
 /** A whole number from the query, within bounds, or the default. Pure. */
 const number = (value: string | null, fallback: number, max = Number.MAX_SAFE_INTEGER) => {
@@ -149,15 +148,15 @@ const number = (value: string | null, fallback: number, max = Number.MAX_SAFE_IN
 export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
   const { db } = options
   const entries = () => new FormEntryRepository(db)
-  const byKey = () => formsByKey(options.forms())
+  const reviewedIn = (forms: EntryForms) => forms.all.filter((form) => form.reviewed)
 
   /** Every submitted entry of the forms that are reviewed, newest first. */
-  async function waiting(): Promise<FormEntry[]> {
+  async function waiting(known: EntryForms): Promise<FormEntry[]> {
     const out: FormEntry[] = []
-    for (const form of options.forms().filter(reviewed))
+    for (const form of reviewedIn(known))
       for (let skip = 0; ; skip += PAGE) {
         const page = await entries().list({
-          formKey: form.key ?? form.alias,
+          formKey: form.key,
           state: 'submitted',
           skip,
           take: PAGE,
@@ -170,49 +169,51 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
 
   async function overview(): Promise<Response> {
     const repo = entries()
-    const known = byKey()
+    const known = await options.entryForms()
+    const held = new Map((await repo.forms()).map((left) => [left.formKey, left]))
     const forms = []
-    for (const form of options.forms()) {
-      const key = form.key ?? form.alias
+    for (const form of known.all) {
+      held.delete(form.key)
       forms.push({
-        key,
+        key: form.key,
         alias: form.alias,
         name: form.name,
-        reviewed: reviewed(form),
-        entries: await repo.count(key),
-        toReview: reviewed(form)
-          ? (await repo.list({ formKey: key, state: 'submitted', take: 1 })).total
+        reviewed: form.reviewed,
+        entries: await repo.count(form.key),
+        toReview: form.reviewed
+          ? (await repo.list({ formKey: form.key, state: 'submitted', take: 1 })).total
           : 0,
       })
     }
-    // A form deleted since keeps its entries, under the name it last had.
-    for (const left of await repo.forms())
-      if (!known.has(left.formKey))
-        forms.push({
-          key: left.formKey,
-          alias: left.formAlias,
-          name: left.formAlias,
-          reviewed: false,
-          entries: left.total,
-          toReview: 0,
-        })
+    // Those no form sent, under their type's name or their own, and a form deleted since, under
+    // the last it had.
+    for (const left of held.values()) {
+      const form = known.of(left)
+      forms.push({
+        key: form.key,
+        alias: form.alias,
+        name: form.name,
+        reviewed: false,
+        entries: left.total,
+        toReview: 0,
+        ...(form.fields ? {} : { deleted: true }),
+      })
+    }
     return Response.json(
       { forms, toReview: forms.reduce((n, form) => n + form.toReview, 0) },
       { headers: NO_STORE },
     )
   }
 
-  async function review(url: URL, access: EntryAccess): Promise<Response> {
-    const all = await waiting()
+  async function review(url: URL): Promise<Response> {
+    const known = await options.entryForms()
+    const all = await waiting(known)
     const skip = number(url.searchParams.get('skip'), 0)
     const take = number(url.searchParams.get('take'), 50, 500) || 50
-    const known = byKey()
     return Response.json(
       {
         total: all.length,
-        items: all
-          .slice(skip, skip + take)
-          .map((entry) => shownEntry(entry, known.get(entry.formKey), access.sensitive)),
+        items: all.slice(skip, skip + take).map((entry) => listedEntry(entry, known.of(entry))),
       },
       { headers: NO_STORE },
     )
@@ -224,7 +225,7 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
     const until = query.get('to')
     const library = query.get('library')
     const search = query.get('search')
-    const form = byKey().get(key)
+    const known = await options.entryForms()
     const page = await entries().list({
       formKey: key,
       ...(library ? { libraryKey: library === 'none' ? null : library } : {}),
@@ -232,7 +233,7 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
       culture: query.get('language') || undefined,
       from: since ? new Date(since) : undefined,
       to: until ? new Date(until) : undefined,
-      ...(search ? searchFor(form ? [form] : [], search, access.sensitive) : {}),
+      ...(search ? await searchFor(known, entries(), search, access.sensitive) : {}),
       includeSpam: query.get('includeSpam') === 'true',
       skip: number(query.get('skip'), 0),
       take: number(query.get('take'), 100, 1000) || 100,
@@ -241,7 +242,7 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
       {
         total: page.total,
         languages: await entries().languages(key),
-        items: page.items.map((entry) => shownEntry(entry, form, access.sensitive)),
+        items: page.items.map((entry) => listedEntry(entry, known.of(entry))),
       },
       { headers: NO_STORE },
     )
@@ -253,33 +254,31 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
     if (!asked) return said(400, 'There is no such choice of entries.')
     const skip = number(url.searchParams.get('skip'), 0)
     const take = number(url.searchParams.get('take'), 25, 100) || 25
-    const known = byKey()
+    const known = await options.entryForms()
     const { sensitive } = access
-    const page = await entriesShown(db, options.forms(), asked, sensitive, skip, take)
-    const all = await entriesShown(db, options.forms(), { show: asked.show }, sensitive, 0, 1)
+    const page = await entriesShown(db, known, asked, sensitive, skip, take)
+    const all = await entriesShown(db, known, { show: asked.show }, sensitive, 0, 1)
     return Response.json(
       {
         total: page.total,
         count: all.total,
         languages: asked.form ? await entries().languages(asked.form) : [],
-        items: page.items.map((entry) => ({
-          ...shownEntry(entry, known.get(entry.formKey), sensitive),
-          says: saysOf(entry, known.get(entry.formKey), sensitive),
-        })),
+        ...(asked.form ? { columns: await columnsOf(known, asked.form, page.items) } : {}),
+        items: page.items.map((entry) => listedEntry(entry, known.of(entry))),
       },
       { headers: NO_STORE },
     )
   }
 
+  /** The columns of one form's entries, for those on a page of them. */
+  const columnsOf = (known: EntryForms, key: string, shown: readonly FormEntry[]) =>
+    entryColumns(known.of(shown[0] ?? { formKey: key, formAlias: key }), entries(), shown)
+
   async function csv(key: string, access: EntryAccess): Promise<Response> {
-    const form = byKey().get(key)
-    if (!form) return said(404, 'There is no such form.')
-    const result = await formEntriesCsv(
-      db,
-      await options.resolve(form),
-      { formKey: key },
-      { includeSensitive: access.sensitive, types: options.types() },
-    )
+    const left = (await entries().forms()).find((held) => held.formKey === key)
+    const form = (await options.entryForms()).of(left ?? { formKey: key, formAlias: key })
+    if (!form.fields) return said(404, 'There is no such form.')
+    const result = await formEntriesCsv(db, form, {}, { includeSensitive: access.sensitive })
     if (!result.ok)
       return new Response(result.reason, {
         status: 403,
@@ -296,7 +295,7 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
 
   /** Approving runs the form's approve handlers, from the values the entry holds now. */
   async function approved(entry: FormEntry) {
-    const form = byKey().get(entry.formKey)
+    const form = options.forms().find((one) => entryFormKey(one) === entry.formKey)
     const onApprove = form?.handlers.filter((handler) => handler.on === 'approve') ?? []
     if (onApprove.length === 0) return
     const recipients = entry.libraryKey
@@ -354,7 +353,7 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
       userName: principal.name,
       entityType: 'FormEntry',
       entityKey: updated.id,
-      entityName: byKey().get(updated.formKey)?.name ?? updated.formAlias,
+      entityName: (await options.entryForms()).of(updated).name,
       forwardedFor: request.headers.get('x-forwarded-for'),
     })
     return updated
@@ -369,16 +368,15 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
     const src = url.searchParams.get('src') ?? ''
     // Only a file this entry was sent with: never any other address the store holds. One its
     // reader may not see is answered as one that is not there.
-    const form = byKey().get(entry.formKey)
-    const shown = openFields(form)
-    const fileFields = new Set(
-      (form ? allFormFields(form) : [])
-        .filter((f) => f.type === 'fileUpload')
-        .filter((f) => access.sensitive || shown.has(f.alias.toLowerCase()))
-        .map((f) => f.alias),
-    )
+    const form = (await options.entryForms()).of(entry)
     const sent = entry.values.some(
-      (value) => fileFields.has(value.fieldAlias) && value.values.includes(src),
+      (value) =>
+        value.values.includes(src) &&
+        form.fields?.some(
+          (field) =>
+            field.shows === 'file' && field.alias.toLowerCase() === value.fieldAlias.toLowerCase(),
+        ) &&
+        (access.sensitive || !heldBack(form, value)),
     )
     if (!sent || !src.startsWith('/')) return said(404, 'This entry has no such file.')
     return (await options.mediaFile(request, src)) ?? said(404, 'This entry has no such file.')
@@ -389,9 +387,7 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
 
   const routes = routeTable<EntriesContext>([
     any('', 'allowed', ({ request }) => (reading(request) ? overview() : readOnly())),
-    any('review', 'allowed', ({ request, url, access }) =>
-      reading(request) ? review(url, access) : readOnly(),
-    ),
+    any('review', 'allowed', ({ request, url }) => (reading(request) ? review(url) : readOnly())),
     any('forms/:form', 'allowed', ({ request, url, access }, { form }) =>
       reading(request) ? list(url, form as string, access) : readOnly(),
     ),
@@ -411,16 +407,21 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
       const entry = await entries().byId(id as string)
       if (!entry) return said(404, 'There is no such entry.')
       if (reading(request))
-        return Response.json(shownEntry(entry, byKey().get(entry.formKey), access.sensitive), {
-          headers: NO_STORE,
-        })
+        return Response.json(
+          shownEntry(entry, (await options.entryForms()).of(entry), access.sensitive),
+          { headers: NO_STORE },
+        )
       if (request.method === 'DELETE') {
         if (!access.manage) return said(403, 'This user may not delete form entries.')
         await deleteFormEntries(
           db,
           principal,
           { ids: [entry.id] },
-          { source: 'request', forwardedFor: request.headers.get('x-forwarded-for') },
+          {
+            sensitive: access.sensitive,
+            source: 'request',
+            forwardedFor: request.headers.get('x-forwarded-for'),
+          },
         )
         return Response.json({ deleted: entry.id }, { headers: NO_STORE })
       }
@@ -441,9 +442,8 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
     async toReview(): Promise<number> {
       const repo = entries()
       let total = 0
-      for (const form of options.forms().filter(reviewed))
-        total += (await repo.list({ formKey: form.key ?? form.alias, state: 'submitted', take: 1 }))
-          .total
+      for (const form of reviewedIn(await options.entryForms()))
+        total += (await repo.list({ formKey: form.key, state: 'submitted', take: 1 })).total
       return total
     },
     /**

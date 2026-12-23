@@ -1,23 +1,25 @@
 /**
  * The remote protocol's routes for form entries (story 243): the forms and how many entries
- * each holds, a form's entries listed and as CSV, and entries deleted by id or by what a
- * field holds, as Forms → Entries does, under the same form permissions. The command line
+ * each holds, entries listed and as CSV, one in full, and entries deleted by id or by what a
+ * field holds, as the Inbox does, under the same form permissions. The command line
  * runs these routes on a hosted site and, in process, on a local one.
  */
 import type { Principal } from '@crombolo/api-management/domain'
-import { allFormFields, type FormTypes, type SchemaForm } from '@crombolo/core'
 import { type Db, FormEntryRepository, listLibraryForms } from '@crombolo/data'
 import type { EntryAsked } from '@crombolo/render'
 import { recordAudit } from './adapters/audit.ts'
+import { type EntryForm, type EntryForms, formsWithEntries, searchFor } from './entry-forms.ts'
 import {
   deleteFormEntries,
+  EntryAnswerWithheld,
   EntryTargetRefused,
   entryAccess,
   formEntriesCsv,
 } from './form-entries-api.ts'
-import { openFields, parseEntryState, redactSensitive } from './forms.ts'
+import { listedEntry, shownEntry } from './form-entries-routes.ts'
+import { parseEntryState } from './forms.ts'
 import type { RemoteContext } from './remote-context.ts'
-import { any, type Gate, routeTable } from './route-table.ts'
+import { any, type Gate, read, routeTable } from './route-table.ts'
 import { withSiteWrites } from './site-content.ts'
 import type { StoreEntry } from './site-entries.ts'
 
@@ -31,11 +33,8 @@ interface Problem {
 
 export interface FormEntryRouteOptions {
   db: Db
-  /** The site's forms, as the renderer reads them. */
-  forms(): readonly SchemaForm[]
-  /** A form with its dictionary words resolved, as the back office's CSV uses it. */
-  resolve(form: SchemaForm): Promise<SchemaForm>
-  types(): FormTypes
+  /** The forms its entries may be of, in their own words (story 744). */
+  entryForms(): Promise<EntryForms>
   problem(status: number, body: Problem): Response
   /** A refusal when the site's remote access level takes no changes to content. */
   levelRefusal(): Response | undefined
@@ -62,6 +61,9 @@ export const FORM_ENTRY_DECISIONS = 'form-entry-decisions'
 
 /** Story 743: an entry added from the command line. */
 export const FORM_ENTRY_ADD = 'form-entry-add'
+
+/** Story 744: entries listed whichever form they are of, and one read in full. */
+export const FORM_ENTRY_READS = 'form-entry-reads'
 
 const VIA = 'crombolo entries add'
 const REFUSED = { 400: 'bad-request', 403: 'forbidden', 404: 'not-found', 422: 'invalid' } as const
@@ -93,12 +95,24 @@ const dateParam = (value: string | null): Date | undefined | 'bad' => {
 
 export function createFormEntryRoutes(options: FormEntryRouteOptions) {
   const { db, problem } = options
+  const noForm = () => problem(404, { code: 'not-found', title: 'There is no such form' })
   const forbidden = (what: string) =>
     problem(403, { code: 'forbidden', title: `You may not ${what} here` })
 
-  /** A form by its alias or key. */
-  const formNamed = (named: string) =>
-    options.forms().find((form) => form.alias === named || (form.key ?? form.alias) === named)
+  const repo = () => new FormEntryRepository(db)
+
+  /**
+   * A form by its alias or key, else by the name its entries are listed under where one form
+   * alone has it: those there are first, then one that has entries.
+   */
+  async function formNamed(known: EntryForms, named: string): Promise<EntryForm | undefined> {
+    const called = (form: EntryForm) => form.alias === named || form.key === named
+    const there = known.all.find(called)
+    if (there) return there
+    const all = await formsWithEntries(known, repo())
+    const byName = all.filter((form) => form.name.toLowerCase() === named.trim().toLowerCase())
+    return all.find(called) ?? (byName.length === 1 ? byName[0] : undefined)
+  }
 
   /** A Library form by its key or name, `none` for entries that came through none. */
   async function libraryNamed(named: string | null): Promise<string | null | undefined | 'bad'> {
@@ -111,21 +125,20 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
   }
 
   async function listForms(): Promise<Response> {
-    const entries = new FormEntryRepository(db)
+    const entries = repo()
     const library = await listLibraryForms(db)
     const items = []
-    for (const form of options.forms()) {
-      const key = form.key ?? form.alias
+    for (const form of await formsWithEntries(await options.entryForms(), entries))
       items.push({
         alias: form.alias,
         name: form.name,
-        key,
-        entries: await entries.count(key),
+        key: form.key,
+        entries: await entries.count(form.key),
         libraryForms: library
-          .filter((item) => item.formKey === key)
+          .filter((item) => item.formKey === form.key)
           .map((item) => ({ key: item.key, name: item.name })),
+        ...(form.fields ? {} : { deleted: true }),
       })
-    }
     return Response.json({ items })
   }
 
@@ -144,44 +157,52 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
     }
   }
 
-  async function list(url: URL, form: SchemaForm, sensitive: boolean): Promise<Response> {
+  /** The entries of one form, or of every form, as `filters` and the query narrow them. */
+  async function list(
+    url: URL,
+    known: EntryForms,
+    form: EntryForm | undefined,
+    sensitive: boolean,
+  ): Promise<Response> {
+    const query = url.searchParams
     const found = await filters(url)
     if (found instanceof Response) return found
-    const skip = Number(url.searchParams.get('skip') ?? 0)
-    const take = Number(url.searchParams.get('take') ?? 100)
+    const skip = Number(query.get('skip') ?? 0)
+    const take = Number(query.get('take') ?? 100)
     if (!Number.isInteger(skip) || skip < 0 || !Number.isInteger(take) || take < 1 || take > 1000)
       return problem(400, {
         code: 'bad-query',
         title: 'skip and take are whole numbers, take 1–1000',
       })
-    const key = form.key ?? form.alias
-    const entries = new FormEntryRepository(db)
-    const page = await entries.list({
-      formKey: key,
+    const search = query.get('search')?.trim()
+    const page = await repo().list({
+      ...(form ? { formKey: form.key } : {}),
       ...found,
-      state: parseEntryState(url.searchParams.get('state')),
+      state: parseEntryState(query.get('state')),
+      culture: query.get('language') || undefined,
+      ...(search ? await searchFor(known, repo(), search, sensitive) : {}),
+      includeSpam: query.get('includeSpam') === 'true',
       skip,
       take,
     })
     return Response.json({
-      form: { alias: form.alias, name: form.name, key },
+      ...(form ? { form: { alias: form.alias, name: form.name, key: form.key } } : {}),
       total: page.total,
-      items: page.items.map((entry) => ({
-        ...entry,
-        values: redactSensitive(entry, form, sensitive),
-      })),
+      items: page.items.map((entry) => listedEntry(entry, known.of(entry))),
     })
   }
 
-  async function csv(url: URL, form: SchemaForm, sensitive: boolean): Promise<Response> {
+  async function one(known: EntryForms, id: string, sensitive: boolean): Promise<Response> {
+    const entry = await repo().byId(id)
+    return entry
+      ? Response.json(shownEntry(entry, known.of(entry), sensitive))
+      : problem(404, { code: 'not-found', title: `There is no entry ${id}` })
+  }
+
+  async function csv(url: URL, form: EntryForm, sensitive: boolean): Promise<Response> {
     const found = await filters(url)
     if (found instanceof Response) return found
-    const result = await formEntriesCsv(
-      db,
-      await options.resolve(form),
-      { formKey: form.key ?? form.alias, ...found },
-      { includeSensitive: sensitive, types: options.types() },
-    )
+    const result = await formEntriesCsv(db, form, found, { includeSensitive: sensitive })
     if (!result.ok) return problem(403, { code: 'needs-sensitive', title: result.reason })
     return new Response(result.csv, {
       headers: {
@@ -212,21 +233,24 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
         code: 'invalid',
         title: 'Name the entries by their ids, or by what their fields hold: one of the two',
       })
-    let formKeys: string[] = []
+    const needsSensitive = (fields: readonly string[]) =>
+      problem(403, {
+        code: 'needs-sensitive',
+        title: `Finding entries by ${[...new Set(fields)].join(', ')} needs sensitive-data access: a form marks it sensitive, or no longer has it.`,
+      })
+    let forms: EntryForm[] = []
     if (where.length > 0) {
+      const known = await options.entryForms()
+      const fieldIn = (form: EntryForm, named: string) =>
+        form.fields?.find((field) => field.alias.toLowerCase() === named.trim().toLowerCase())
       if (said.allForms === true)
-        formKeys = options
-          .forms()
-          .filter((form) =>
-            where.every(({ field }) =>
-              allFormFields(form).some((f) => f.alias.toLowerCase() === field.toLowerCase()),
-            ),
-          )
-          .map((form) => form.key ?? form.alias)
+        forms = (await formsWithEntries(known, repo())).filter((form) =>
+          where.every(({ field }) => fieldIn(form, field)),
+        )
       else {
-        const form = typeof said.form === 'string' ? formNamed(said.form) : undefined
-        if (!form) return problem(404, { code: 'not-found', title: 'There is no such form' })
-        formKeys = [form.key ?? form.alias]
+        const form = typeof said.form === 'string' ? await formNamed(known, said.form) : undefined
+        if (!form) return noForm()
+        forms = [form]
       }
       // What a deletion finds says what an answer is, so it takes what reading the answer does.
       const withheld = sensitive
@@ -234,26 +258,17 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
         : where
             .map(({ field }) => field)
             .filter((field) =>
-              options
-                .forms()
-                .some(
-                  (form) =>
-                    formKeys.includes(form.key ?? form.alias) &&
-                    !openFields(form).has(field.trim().toLowerCase()),
-                ),
+              forms.some((form) => form.fields && fieldIn(form, field)?.sensitive !== false),
             )
-      if (withheld.length > 0)
-        return problem(403, {
-          code: 'needs-sensitive',
-          title: `Finding entries by ${[...new Set(withheld)].join(', ')} needs sensitive-data access: a form marks it sensitive, or no longer has it.`,
-        })
+      if (withheld.length > 0) return needsSensitive(withheld)
     }
     try {
       const done = await deleteFormEntries(
         db,
         principal,
-        ids.length > 0 ? { ids } : { formKeys, where },
+        ids.length > 0 ? { ids } : { forms, where },
         {
+          sensitive,
           dryRun: said.dryRun === true,
           source: 'request',
           forwardedFor: request.headers.get('x-forwarded-for'),
@@ -261,6 +276,7 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
       )
       return Response.json({ dryRun: said.dryRun === true, ...done })
     } catch (error) {
+      if (error instanceof EntryAnswerWithheld) return needsSensitive([error.field])
       if (error instanceof EntryTargetRefused)
         return problem(404, { code: 'not-found', title: error.message })
       throw error
@@ -352,17 +368,28 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
     )
   }
 
+  const NEEDS_PERSON = {
+    code: 'needs-person',
+    title: 'Form entries need a person',
+    detail: 'Sign in as yourself: CI cannot do this.',
+  }
+
+  /** A read of entries, for a person who may. */
+  const reading =
+    (answer: (context: RemoteContext, sensitive: boolean, named: string) => Promise<Response>) =>
+    async (context: RemoteContext, params: Record<string, string>): Promise<Response> => {
+      if (context.principal.ci) return problem(403, NEEDS_PERSON)
+      const access = entryAccess(context.principal)
+      if (!access.read) return forbidden('read form entries')
+      return answer(context, access.sensitive, params.id ?? '')
+    }
+
   const answer = async (
     { request, url, principal }: RemoteContext,
     named?: string,
     csvAsked?: boolean,
   ): Promise<Response> => {
-    if (principal.ci)
-      return problem(403, {
-        code: 'needs-person',
-        title: 'Form entries need a person',
-        detail: 'Sign in as yourself: CI cannot do this.',
-      })
+    if (principal.ci) return problem(403, NEEDS_PERSON)
     const access = entryAccess(principal)
     if (named === 'delete') {
       if (request.method !== 'POST') return new Response(null, { status: 405 })
@@ -387,13 +414,28 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
     if (request.method !== 'GET') return new Response(null, { status: 405 })
     if (!access.read) return forbidden('read form entries')
     if (named === undefined || named === 'forms') return listForms()
-    const form = formNamed(named)
-    if (!form) return problem(404, { code: 'not-found', title: 'There is no such form' })
-    return csvAsked ? csv(url, form, access.sensitive) : list(url, form, access.sensitive)
+    const known = await options.entryForms()
+    const form = await formNamed(known, named)
+    // What a deleted form asked is gone, so nothing says what its columns are.
+    if (!form || (csvAsked && !form.fields)) return noForm()
+    return csvAsked ? csv(url, form, access.sensitive) : list(url, known, form, access.sensitive)
   }
 
   const routes = routeTable<RemoteContext>([
     any('form-entries', 'allowed', (context) => answer(context)),
+    read(
+      'form-entries/all/list',
+      reading(async ({ url }, sensitive) => {
+        const known = await options.entryForms()
+        const named = url.searchParams.get('form')
+        const form = named ? await formNamed(known, named) : undefined
+        return named && !form ? noForm() : list(url, known, form, sensitive)
+      }),
+    ),
+    read(
+      'form-entries/entry/:id',
+      reading(async (_context, sensitive, id) => one(await options.entryForms(), id, sensitive)),
+    ),
     any('form-entries/:named', 'allowed', (context, { named }) => answer(context, named)),
     any('form-entries/:named/csv', 'allowed', (context, { named }) => answer(context, named, true)),
   ])
@@ -401,6 +443,7 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
   return {
     capabilities: [
       FORM_ENTRIES,
+      FORM_ENTRY_READS,
       ...(options.decide ? [FORM_ENTRY_DECISIONS] : []),
       ...(options.store ? [FORM_ENTRY_ADD] : []),
     ],

@@ -243,10 +243,14 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 243: form entries, read and deleted on request; story 542: decided too, and
         // read by a site whose entries this one holds.
         'form-entries',
+        // Story 744: listed whichever form they are of, and one read in full.
+        'form-entry-reads',
         'form-entry-decisions',
         // Story 743: an entry added.
         'form-entry-add',
         'form-entries-held',
+        // Story 744: in their form's own words, one form's with its columns.
+        'form-entries-worded',
         // Stories 595, 583: what waits on a person, and comments on pages.
         'inbox',
         // Story 632: its kinds, what it shows, and one form's entries.

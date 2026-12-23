@@ -4,10 +4,11 @@
  * as CSV, and deleting entries, by id or by what a field holds, always audited.
  */
 import type { Principal } from '@crombolo/api-management/domain'
-import { FormPermissions, hasAccessToSensitiveData, type SchemaForm } from '@crombolo/core'
+import { FormPermissions, hasAccessToSensitiveData } from '@crombolo/core'
 import { type Db, type FormEntry, FormEntryRepository } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
-import { type EntriesCsvOptions, type EntriesCsvResult, entriesCsv } from './forms.ts'
+import { type EntryForm, heldBack, keptFields } from './entry-forms.ts'
+import { type EntriesCsvResult, entriesCsv } from './forms.ts'
 
 /** What a person may do with entries: read them, manage them, see the sensitive values. */
 export function entryAccess(principal: Principal) {
@@ -40,17 +41,18 @@ async function allEntries(
 /** A form's entries as CSV: every one that matches, with no limit on how many. */
 export async function formEntriesCsv(
   db: Db,
-  form: SchemaForm,
-  query: { formKey: string; libraryKey?: string | null; from?: Date; to?: Date },
-  options: EntriesCsvOptions,
+  form: EntryForm,
+  query: { libraryKey?: string | null; from?: Date; to?: Date },
+  options: { includeSensitive: boolean },
 ): Promise<EntriesCsvResult> {
-  return entriesCsv(form, await allEntries(db, query), options)
+  const fields = await keptFields(form, new FormEntryRepository(db))
+  return entriesCsv(form, fields, await allEntries(db, { ...query, formKey: form.key }), options)
 }
 
 /** Which entries a deletion takes: by id, or by what fields hold on some forms. */
 export type EntryTarget =
   | { ids: readonly string[] }
-  | { formKeys: readonly string[]; where: ReadonlyArray<{ field: string; value: string }> }
+  | { forms: readonly EntryForm[]; where: ReadonlyArray<{ field: string; value: string }> }
 
 export interface DeletedEntry {
   id: string
@@ -59,6 +61,15 @@ export interface DeletedEntry {
 }
 
 export class EntryTargetRefused extends Error {}
+
+/** Entries looked for by an answer their reader may not see: what is found would say what it is. */
+export class EntryAnswerWithheld extends Error {
+  readonly field: string
+  constructor(field: string) {
+    super(`Finding entries by ${field} needs sensitive-data access.`)
+    this.field = field
+  }
+}
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
@@ -84,6 +95,8 @@ export async function deleteFormEntries(
   target: EntryTarget,
   options: {
     dryRun?: boolean
+    /** Whether the person may see sensitive answers, and so look for entries by them. */
+    sensitive: boolean
     /** Where it came from, for the audit: the back office, the command line, a hosted site. */
     source: 'request' | 'cli'
     forwardedFor?: string | null
@@ -98,9 +111,17 @@ export async function deleteFormEntries(
       found.push(entry)
     }
   } else {
-    for (const formKey of target.formKeys)
-      for (const entry of await allEntriesWithSpam(db, formKey))
+    for (const form of target.forms)
+      for (const entry of await allEntriesWithSpam(db, form.key)) {
+        // Asked of every entry, so that being refused says nothing of what was looked for.
+        const withheld = options.sensitive
+          ? undefined
+          : target.where.find(({ field }) =>
+              entry.values.some((value) => same(field, value.fieldAlias) && heldBack(form, value)),
+            )
+        if (withheld) throw new EntryAnswerWithheld(withheld.field)
         if (entryMatches(entry, target.where)) found.push(entry)
+      }
   }
   const deleted = found.map((entry) => ({
     id: entry.id,

@@ -158,6 +158,7 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
       'AddScratchRecordPeople',
       'AddLinkedWorkspaces',
       'AddFormTypes',
+      'MarkSensitiveAnswers',
     ])
 
     const [due] = await new FormHandlerRepository(db).due(new Date())

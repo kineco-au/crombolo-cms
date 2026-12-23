@@ -622,7 +622,7 @@ describe(`an entry stored on the live site (story 743, ${dialectUnderTest})`, ()
     }
     expect(forms.map(({ name, entries }) => [name, entries]).sort()).toEqual([
       ['Summer raffle', 1],
-      ['tableBooking', 1],
+      ['Table booking', 1],
     ])
     const one = forms.find((form) => form.name === 'Summer raffle')?.key as string
     const listed = (await (await s.h.call(`${api}/forms/${one}`)).json()) as {

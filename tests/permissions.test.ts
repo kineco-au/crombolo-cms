@@ -273,6 +273,7 @@ describe('the media verbs (story 088)', () => {
       'AddScratchRecordPeople',
       'AddLinkedWorkspaces',
       'AddFormTypes',
+      'MarkSensitiveAnswers',
     ])
     const held = async (key: string) =>
       (

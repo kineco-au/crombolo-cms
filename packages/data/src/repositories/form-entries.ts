@@ -30,6 +30,11 @@ export interface FormEntryValue {
    * the value is a key; present only then.
    */
   labels?: string[]
+  /**
+   * Whether its field was sensitive as it was answered. Left out where nothing says, as in an
+   * entry from before 0.109.0 (story 744), which is read as sensitive once its field is gone.
+   */
+  sensitive?: boolean
 }
 
 export interface FormEntry {
@@ -75,11 +80,14 @@ export interface FormEntryQuery {
   /** Matched against any value, which is what the list's search box does. */
   search?: string
   /**
-   * The only fields `search` may match, by form key, lower-cased: for someone who may not see
-   * sensitive answers, those they may see. A form or field left out is never matched; without
-   * it, every answer is.
+   * For someone who may not see sensitive answers, what `search` may match, each field by form
+   * key, lower-cased: an answer stored as not sensitive, unless its field is `closed`, and one
+   * nothing is said of where its field is `open`. Left out, every answer.
    */
-  searchable?: ReadonlyMap<string, Iterable<string>>
+  searchable?: {
+    open: ReadonlyMap<string, Iterable<string>>
+    closed?: ReadonlyMap<string, Iterable<string>>
+  }
   includeSpam?: boolean
   skip?: number
   take?: number
@@ -106,6 +114,7 @@ interface ValueRow {
   sort_order: number
   value: string | null
   label: string | null
+  sensitive: unknown
 }
 
 const COLUMNS = [
@@ -158,9 +167,15 @@ function group(rows: readonly ValueRow[]): Map<string, FormEntryValue[]> {
       id,
       [...fields].map(([fieldAlias, list]) => {
         const values = list.map((row) => row.value ?? '')
-        return list.some((row) => row.label !== null)
-          ? { fieldAlias, values, labels: list.map((row, i) => row.label ?? (values[i] as string)) }
-          : { fieldAlias, values }
+        const known = list.every((row) => row.sensitive !== null)
+        return {
+          fieldAlias,
+          values,
+          ...(list.some((row) => row.label !== null)
+            ? { labels: list.map((row, i) => row.label ?? (values[i] as string)) }
+            : {}),
+          ...(known ? { sensitive: list.some((row) => fromDbBool(row.sensitive)) } : {}),
+        }
       }),
     )
   return out
@@ -180,7 +195,7 @@ export class FormEntryRepository {
     if (ids.length === 0) return new Map()
     const rows = await this.#db.q
       .selectFrom('form_entry_value')
-      .select(['entry_id', 'field_alias', 'sort_order', 'value', 'label'])
+      .select(['entry_id', 'field_alias', 'sort_order', 'value', 'label', 'sensitive'])
       .where('entry_id', 'in', [...ids])
       .orderBy('field_alias')
       .orderBy('sort_order')
@@ -217,12 +232,14 @@ export class FormEntryRepository {
     const states = query.state ? [query.state].flat() : undefined
     if (forms?.length === 0 || states?.length === 0) return { total: 0, items: [] }
     const asked = forms && new Set(forms)
-    const fields =
-      search !== undefined && query.searchable
-        ? [...query.searchable].flatMap(([key, aliases]) =>
-            !asked || asked.has(key) ? [...aliases].map((alias) => fieldOf(key, alias)) : [],
-          )
-        : undefined
+    const named = (fields: ReadonlyMap<string, Iterable<string>> | undefined) =>
+      this.#db.dialect.textRows(
+        [...(fields ?? [])].flatMap(([key, aliases]) =>
+          !asked || asked.has(key) ? [...aliases].map((alias) => fieldOf(key, alias)) : [],
+        ),
+      )
+    const { searchable } = query
+    const field = sql<string>`e.form_key || '/' || lower(v.field_alias)`
     const matching = this.#db.q
       .selectFrom('form_entry')
       .$if(forms !== undefined, (q) => q.where('form_key', 'in', forms as string[]))
@@ -253,12 +270,15 @@ export class FormEntryRepository {
                 v(v.fn('lower', ['v.label']), 'like', search as string),
               ]),
             )
-            .$if(fields !== undefined, (q) =>
-              q.where(
-                sql<string>`e.form_key || '/' || lower(v.field_alias)`,
-                'in',
-                this.#db.dialect.textRows(fields as string[]),
-              ),
+            .$if(searchable !== undefined, (q) =>
+              q
+                .where(field, 'not in', named(searchable?.closed))
+                .where((v) =>
+                  v.or([
+                    v('v.sensitive', '=', this.#db.dialect.boolValue(false)),
+                    v.and([v('v.sensitive', 'is', null), v(field, 'in', named(searchable?.open))]),
+                  ]),
+                ),
             ),
         ),
       )
@@ -327,6 +347,8 @@ export class FormEntryRepository {
             sort_order: sort,
             value: text,
             label: value.labels?.[sort] ?? null,
+            sensitive:
+              value.sensitive === undefined ? null : this.#db.dialect.boolValue(value.sensitive),
           })
           .execute()
     }
@@ -365,13 +387,15 @@ export class FormEntryRepository {
   async setValues(id: string, values: readonly FormEntryValue[]): Promise<FormEntry | undefined> {
     const existing = await this.byId(id)
     if (!existing) return undefined
-    // An edit sends values only; a label still describes a value left as it was.
+    // An edit sends values only: an answer stays sensitive, and a label still describes a value
+    // left as it was.
     const before = new Map(existing.values.map((value) => [value.fieldAlias, value]))
     const kept = values.map((value) => {
       const old = before.get(value.fieldAlias)
-      if (value.labels || !old?.labels) return value
+      const marked = value.sensitive === undefined ? { ...value, sensitive: old?.sensitive } : value
+      if (value.labels || !old?.labels) return marked
       const labels = value.values.map((v) => old.labels?.[old.values.indexOf(v)] ?? v)
-      return { ...value, labels }
+      return { ...marked, labels }
     })
     await this.#db.q.deleteFrom('form_entry_value').where('entry_id', '=', id).execute()
     await this.#writeValues(id, kept)
@@ -394,22 +418,41 @@ export class FormEntryRepository {
     return true
   }
 
-  /** Every form that has entries, with how many — including orphaned ones. */
+  /** Every form that has entries, with how many and the alias it had last, deleted ones too. */
   async forms(): Promise<{ formKey: string; formAlias: string; total: number }[]> {
     const rows = await this.#db.q
       .selectFrom('form_entry')
       .select((eb) => [
         'form_key',
-        eb.fn.max('form_alias').as('form_alias'),
+        'form_alias',
         sql<number>`count(*)`.as('total'),
+        eb.fn.max('create_date').as('last'),
       ])
-      .groupBy('form_key')
-      .orderBy((eb) => eb.fn.max('form_alias'))
+      .groupBy(['form_key', 'form_alias'])
       .execute()
-    return rows.map((row) => ({
-      formKey: row.form_key,
-      formAlias: row.form_alias,
-      total: Number(row.total),
-    }))
+    const at = (row: (typeof rows)[number]) => DbDate.fromDb(row.last)?.getTime() ?? 0
+    const forms = new Map<string, { formKey: string; formAlias: string; total: number }>()
+    for (const row of rows.sort((a, b) => at(b) - at(a))) {
+      const { total } = forms.get(row.form_key) ?? { total: 0 }
+      forms.set(row.form_key, {
+        formKey: row.form_key,
+        formAlias: forms.get(row.form_key)?.formAlias ?? row.form_alias,
+        total: total + Number(row.total),
+      })
+    }
+    return [...forms.values()].sort((a, b) => a.formAlias.localeCompare(b.formAlias))
+  }
+
+  /** The fields a form's entries hold an answer to, whether or not it still has them. */
+  async fields(formKey: string): Promise<string[]> {
+    const rows = await this.#db.q
+      .selectFrom('form_entry_value as v')
+      .innerJoin('form_entry as e', 'e.id', 'v.entry_id')
+      .select('v.field_alias')
+      .distinct()
+      .where('e.form_key', '=', formKey)
+      .orderBy('v.field_alias')
+      .execute()
+    return rows.map((row) => row.field_alias)
   }
 }

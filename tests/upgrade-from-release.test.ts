@@ -14,7 +14,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_FORM_TYPES,
+  STATE_ENTRY_ANSWERS_MARKED,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -226,10 +226,11 @@ describe('upgrading from the previous release', () => {
       'AddScratchRecordPeople',
       'AddLinkedWorkspaces',
       'AddFormTypes',
+      'MarkSensitiveAnswers',
     ])
-    expect(await readState(db)).toBe(STATE_FORM_TYPES)
+    expect(await readState(db)).toBe(STATE_ENTRY_ANSWERS_MARKED)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.109.0', steps: 109 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.109.0', steps: 110 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

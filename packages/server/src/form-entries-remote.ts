@@ -18,6 +18,12 @@ import {
 /** The capability a site offers its entries to another under. */
 export const FORM_ENTRIES_HELD = 'form-entries-held'
 
+/**
+ * Story 744: offered beside it where each entry has its form's own name and words, and one
+ * form's entries their columns, whichever way the form was made.
+ */
+export const FORM_ENTRIES_WORDED = 'form-entries-worded'
+
 /** What Approvals says while the site holding the entries isn't answering. Pure. */
 export const entriesNotAnswering = (source: string) =>
   `Form entries are kept at ${source}, which isn't answering.`
@@ -83,7 +89,7 @@ export async function passToSource(
       : undefined
   try {
     const answer = await client.remote(
-      FORM_ENTRIES_HELD,
+      FORM_ENTRIES_WORDED,
       request.method,
       `${FORM_ENTRIES_HELD}${rest ? `/${rest}` : ''}`,
       {
