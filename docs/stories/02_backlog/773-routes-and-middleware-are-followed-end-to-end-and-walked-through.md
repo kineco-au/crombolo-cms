@@ -19,9 +19,16 @@ on a running site, as story `753` does for forms, and writes what a reader is to
 Taken 2026-12-23.
 
 1. **The site's copy is shown and approved before it is written,** in English and Spanish.
-2. **One walkthrough,** *An endpoint of your own*, after *Your first server action*, and a section in
-   the guide for developers. Whether middleware has a walkthrough of its own is decided with the
-   copy.
+2. **Two walkthroughs, by the command line** (asked, 2026-12-23), after *Your first server action*:
+   *An endpoint of your own*, and a short one for middleware, *Send an old address on*, which makes one,
+   tries it in a workspace, brings it in and turns it off. One walkthrough for both, and none for
+   middleware, were offered and not chosen.
+3. **A new guide, *Server code*,** among those under Build (asked, 2026-12-23): what actions, routes,
+   middleware and `after()` are each for, which to use when, and a short example of each. The site had
+   no guide for developers to add a section to. Leaving it to the walkthroughs was offered and not
+   chosen.
+4. **The copy is drafted from the site as built,** so that what a reader is told they will see is what
+   they do.
 
 ## Acceptance criteria
 
@@ -43,7 +50,9 @@ Taken 2026-12-23.
 - [ ] A browser test of the Routes and Middleware rows: a route made and saved, the question at a
       protection turned off, a middleware moved up, one turned off; and the accessibility sweep
       knows the new screens.
-- [ ] The walkthrough, in both languages, followed by `cli-site.integration.ts` as the others are.
+- [ ] Both walkthroughs, in both languages, followed by `cli-site.integration.ts` as the others are.
+- [ ] The *Server code* guide, in both languages, listed under Build, each example of it type-checked or
+      run by a test, and linked to and from the walkthroughs.
 - [ ] `docs/rendering.md` describes routes, middleware and `after()` as they are, with nothing of the
       config's `routes`; `docs/workspaces.md`, `docs/actions.md`, `docs/permissions.md` and
       `docs/extension-threat-model.md` say what the Code permission now reaches.
