@@ -205,7 +205,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
-| `770` | A site's middleware is kept with its components | should | L | in progress | 767 |
 | `773` | Routes and middleware are followed end to end, documented and walked through | should | M | backlog | 767, 768, 769, 770, 771, 772 |
 
 ### Epic P — The command line

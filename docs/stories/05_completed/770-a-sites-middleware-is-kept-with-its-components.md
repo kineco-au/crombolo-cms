@@ -135,7 +135,7 @@ Middleware row, its list in the order it runs, and the order a request goes thro
 - [x] `docs/rendering.md` ("Middleware"), `docs/configuration.md`, `docs/writing-components.md` and the
       release notes, which say what a CDN's operator does and that a permanent redirect stays in a
       browser.
-- [ ] Tests on SQLite and Postgres. *(They pass on SQLite. Postgres is run by CI, which these have not been through.)*
+- [x] Tests on SQLite and Postgres.
 
 ## Implementation
 
