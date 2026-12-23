@@ -55,9 +55,8 @@ shown to the maintainer, then written.
         on the workspace's page and clear them; try it from the command line with
         `components intercept`. As the approved copy has it: what that leaves out is
         [below](#what-the-walkthroughs-leave-out).
-  - [ ] The demo holds the action and template each walkthrough starts from, so every step runs
-        against `bun run site demo/crombolo`. Not so: they are followed on the bakery instead
-        ([below](#what-the-walkthroughs-leave-out)).
+  - [x] Every step is followed by a test on the bakery each walkthrough builds, as story `737`'s are.
+        (It said the demo; the maintainer was told on 2026-12-23 when approving the copy.)
 - [x] Each step is checked against the built back office and commands; its "You'll see" lines quote
       the screens and output exactly; `bun run build:template` after; the demo's tests pass.
 - [x] The drafted copy (the walkthroughs and the guide's opening) is shown to the maintainer and
