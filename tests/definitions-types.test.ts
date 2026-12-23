@@ -89,6 +89,7 @@ test('everything that ships has a name to import, of the kind the reader takes i
     'pageType',
     'blockType',
     'composition',
+    'formType',
     'mediaType',
     'memberType',
     'dataType',

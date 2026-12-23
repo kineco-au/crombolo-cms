@@ -66,6 +66,7 @@ describe('one tree of content types', () => {
       ['pages', 'icon-document', 'Page type'],
       ['blocks', 'icon-box', 'Block type'],
       ['compositions', 'icon-merge', 'Composition'],
+      ['formTypes', 'icon-notepad', 'Form'],
     ])
     expect(kindOfType('compositions').word).toBe('Composition')
   })
@@ -128,6 +129,7 @@ describe('an open type', () => {
       `${NEW}/page`,
       `${NEW}/element`,
       `${NEW}/composition`,
+      `${NEW}/form`,
     ])
     expect(newTypeHref('composition', 'Spring sale/Old')).toBe(
       `${NEW}/composition?folder=Spring%20sale%2FOld`,
@@ -140,6 +142,7 @@ describe('an open type', () => {
       'pages',
       'blocks',
       'compositions',
+      'formTypes',
     ])
     expect(
       kindOfNewTypeHref('/umbraco/section/content/structure/workspace/document-type/edit/abc'),

@@ -96,7 +96,7 @@ const SHIPPED: Record<string, TypeKind | undefined> = {
   page: 'pages',
   block: 'blocks',
   composition: 'compositions',
-  form: 'forms',
+  form: 'formTypes',
 }
 
 export async function typeTree(

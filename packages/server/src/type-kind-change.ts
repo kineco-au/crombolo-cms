@@ -120,7 +120,7 @@ export async function kindChoices(
     ok: true,
     kind: at.kind,
     template: at.template !== undefined,
-    choices: (at.kind === 'forms' ? [] : CHANGEABLE_KINDS)
+    choices: (at.kind === 'formTypes' ? [] : CHANGEABLE_KINDS)
       .filter((kind) => kind !== at.kind)
       .map((kind) => ({
         kind,
@@ -146,7 +146,7 @@ export async function changeKind(
   if (!at) return refused(404, 'There is no such type.')
   if (!at.kind || !at.model || !at.def || !at.file)
     return refused(409, 'This type is not kept in a file.')
-  if (at.kind === 'forms') return refused(409, "A form's type can't be another kind of type.")
+  if (at.kind === 'formTypes') return refused(409, "A form's type can't be another kind of type.")
   if (at.kind === kind) return { ok: true, kind }
   const uses = await usedBy(options, key, at.type.alias, at.kind, at.loaded)
   if (uses.length > 0) return refused(409, `It is still used as it is: ${uses.join('; ')}.`)

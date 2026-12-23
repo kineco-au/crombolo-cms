@@ -248,7 +248,7 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
     }))
     // Story 510: a type kept in a file may become another kind.
     const kinds =
-      this._kindChangeable && item.movable && item.kind !== 'forms'
+      this._kindChangeable && item.movable && item.kind !== 'formTypes'
         ? CHANGEABLE_KINDS.filter((kind) => kind.kind !== item.kind).map((kind) => ({
             label: `Make ${kind.word === 'Composition' ? 'a composition' : `a ${kind.word.toLowerCase()}`}`,
             icon: kind.icon,

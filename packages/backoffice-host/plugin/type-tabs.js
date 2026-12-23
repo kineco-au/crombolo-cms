@@ -296,7 +296,7 @@ const KIND_SHOWN = {
   pages: 'page',
   blocks: 'block',
   compositions: 'composition',
-  forms: 'composition',
+  formTypes: 'composition',
 }
 
 /** What a type's Settings shows it as (story 526): page, block or composition, from its kind. */

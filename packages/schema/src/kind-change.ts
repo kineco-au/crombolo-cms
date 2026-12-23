@@ -14,7 +14,7 @@ export const DEFINED_KIND = {
   pages: 'page',
   blocks: 'block',
   compositions: 'composition',
-  forms: 'form',
+  formTypes: 'form',
 } as const satisfies Record<TypeKind, DefinedKind>
 
 /**

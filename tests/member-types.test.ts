@@ -277,7 +277,7 @@ export const contentPage = pageType({
       ['schema/member-types/other.type.ts', expect.stringContaining('unknown key')],
     ])
     expect(validateSchemaSet(loaded.set).map((p) => p.message)).toEqual([
-      'member-can-view, member-can-edit and sensitive belong to member types',
+      "sensitive belongs to member types and forms' types",
     ])
   })
 })

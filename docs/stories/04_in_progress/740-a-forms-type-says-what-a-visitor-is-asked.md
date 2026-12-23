@@ -114,6 +114,8 @@ What a reader would not expect:
 - **In the model a form's type is a content type with `formType` set,** neither an element nor a page:
   `SchemaContentType.formType` and `SchemaProperty.formField`. Code that lists page types by
   `!isElement` finds it, as it finds a composition; nothing can be made of one.
+- **The tree's name for the kind is `formTypes`,** as `forms` is the folder of `components/forms/`
+  (`DefinitionKind`, `definition-folders.ts`).
 - **A composition's fields come before the type's own,** so that a condition may name one.
 - **The email data type's key is the one a site's keyless `email.type.ts` derives,** so such a site
   keeps its row and its file. A site's `email` with a key of its own takes the place of the built-in

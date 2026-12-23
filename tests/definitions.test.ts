@@ -242,7 +242,7 @@ describe('a definition is held to its folder, its name and its kind (496)', () =
           "import { mediaType } from '@crombolo/crombolo/schema'\nexport const notes = mediaType({ name: 'Notes' })\n",
       }),
     ).toEqual([
-      'components/content-types/notes.type.ts:2 `mediaType` makes a media type, and this folder holds page types, block types or compositions: move the file',
+      "components/content-types/notes.type.ts:2 `mediaType` makes a media type, and this folder holds page types, block types, compositions or forms' types: move the file",
     ])
   })
 
@@ -290,7 +290,7 @@ describe('a definition is held to its folder, its name and its kind (496)', () =
           "export const home = defineType({ name: 'Home' })\n",
       }),
     ).toEqual([
-      'components/content-types/home.type.ts:1 `defineType` does not make a definition: a definition here is made with `pageType`, `blockType` or `composition`',
+      'components/content-types/home.type.ts:1 `defineType` does not make a definition: a definition here is made with `pageType`, `blockType`, `composition` or `formType`',
     ])
     expect(
       said({

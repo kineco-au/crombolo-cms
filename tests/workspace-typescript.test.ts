@@ -122,6 +122,7 @@ describe('what a change carries (story 505)', () => {
       'page',
       'block',
       'composition',
+      'form',
     ])
     expect(definedKindOfKey('components/media-types/photo.type.ts')).toBe('media')
     expect(definedKindOfKey('components/data-types/stars.type.ts')).toBe('data')

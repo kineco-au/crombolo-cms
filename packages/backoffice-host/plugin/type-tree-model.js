@@ -15,11 +15,11 @@ export const TYPE_KINDS = [
   { kind: 'pages', word: 'Page type', icon: 'icon-document', preset: 'page' },
   { kind: 'blocks', word: 'Block type', icon: 'icon-box', preset: 'element' },
   { kind: 'compositions', word: 'Composition', icon: 'icon-merge', preset: 'composition' },
-  { kind: 'forms', word: 'Form', icon: 'icon-notepad', preset: 'form' },
+  { kind: 'formTypes', word: 'Form', icon: 'icon-notepad', preset: 'form' },
 ]
 
 /** The kinds a type may be made another of (story 510): a form's type stays one (740). */
-export const CHANGEABLE_KINDS = TYPE_KINDS.filter((kind) => kind.kind !== 'forms')
+export const CHANGEABLE_KINDS = TYPE_KINDS.filter((kind) => kind.kind !== 'formTypes')
 
 const KIND = Object.fromEntries(TYPE_KINDS.map((kind) => [kind.kind, kind]))
 

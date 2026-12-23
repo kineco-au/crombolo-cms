@@ -662,14 +662,14 @@ describe('on a site', () => {
   test('is listed with the content types as a form, and becomes no other kind', async () => {
     const { h, db, send } = await site()
     const { kinds } = await h.json<{ kinds: Record<string, { items: { alias: string }[] }> }>(TYPES)
-    expect(kinds.forms?.items.map((item) => item.alias)).toEqual(['tableBooking'])
+    expect(kinds.formTypes?.items.map((item) => item.alias)).toEqual(['tableBooking'])
     expect(kinds.pages?.items.map((item) => item.alias)).not.toContain('tableBooking')
     const key = (await new ContentTypeRepository(db).byAlias('tableBooking'))?.key
     const files = (await (await send('GET', `${TYPES}/${key}/files`)).json()) as {
       kind: string
       template?: unknown
     }
-    expect(files.kind).toBe('forms')
+    expect(files.kind).toBe('formTypes')
     expect(files.template).toBeUndefined()
     const offered = (await (await send('GET', `${TYPES}/${key}/kind`)).json()) as {
       choices: unknown[]

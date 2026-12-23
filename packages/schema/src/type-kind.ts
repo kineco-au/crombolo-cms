@@ -5,7 +5,7 @@ import type { DefinedKind } from './definition.ts'
  * folder of `components/`, `content-types/`, and a type's kind is the call its
  * definition makes; one written for the first time has the kind its use gives it.
  */
-export const TYPE_KINDS = ['pages', 'blocks', 'compositions', 'forms'] as const
+export const TYPE_KINDS = ['pages', 'blocks', 'compositions', 'formTypes'] as const
 
 export type TypeKind = (typeof TYPE_KINDS)[number]
 
@@ -41,7 +41,7 @@ export function kindByUse(
   composed: ReadonlySet<string>,
   hasTemplate: (alias: string) => boolean,
 ): TypeKind {
-  if (type.formType) return 'forms'
+  if (type.formType) return 'formTypes'
   if (type.isElement) return 'blocks'
   return composed.has(type.alias) && !hasTemplate(type.alias) ? 'compositions' : 'pages'
 }
@@ -55,6 +55,6 @@ export function typeKindOf(kind: DefinedKind): TypeKind | undefined {
       : kind === 'composition'
         ? 'compositions'
         : kind === 'form'
-          ? 'forms'
+          ? 'formTypes'
           : undefined
 }
