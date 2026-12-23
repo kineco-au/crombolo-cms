@@ -319,6 +319,7 @@ function contentType(kind: TypeKind, t: SchemaContentType): Desired & { kind: 'o
     return out
       .set('minimumSubmitSeconds', t.formType?.minimumSubmitSeconds)
       .set('maxEntries', t.formType?.maxEntries)
+      .set('requiresApproval', t.formType?.requiresApproval)
       .some('compositions', names(t.compositions, COMPOSES[kind]))
       .set('since', t.since)
       .some('properties', properties(t.properties, owner))

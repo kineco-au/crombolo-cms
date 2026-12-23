@@ -127,6 +127,7 @@ const TYPE_KEYS_FOR: Record<Exclude<DefinedKind, 'data'>, string[]> = {
     ...COMMON.filter((k) => !k.startsWith('variesBy')),
     'minimumSubmitSeconds',
     'maxEntries',
+    'requiresApproval',
     'properties',
   ],
   media: [...written(MEDIA_TYPE_KEYS, [...DROPPED, 'folder']), ...SHAPE],
@@ -573,7 +574,7 @@ class Shaper extends TableShaper {
       for (const key of ['tabs', 'groups'])
         said[key] = "a form's type has no tabs or groups: the form's markup lays it out"
     else
-      for (const key of ['minimumSubmitSeconds', 'maxEntries'])
+      for (const key of ['minimumSubmitSeconds', 'maxEntries', 'requiresApproval'])
         said[key] = `\`${key}\` is for a form's type, made with \`formType\``
     const table = this.table(
       this.type.syntax.argument,

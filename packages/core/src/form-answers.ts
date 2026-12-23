@@ -212,6 +212,8 @@ export interface FormTypeSettings {
   minimumSubmitSeconds?: number
   /** Refused once this many entries exist. */
   maxEntries?: number
+  /** Its entries wait for someone to approve them. */
+  requiresApproval?: true
 }
 
 /** What a form's type says of a field beyond what every property says. */

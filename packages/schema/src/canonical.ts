@@ -141,6 +141,7 @@ export function canonicalContentType(
   line(out, 'is-form', true, t.formType !== undefined)
   line(out, 'minimum-submit-seconds', t.formType?.minimumSubmitSeconds)
   line(out, 'max-entries', t.formType?.maxEntries)
+  line(out, 'requires-approval', t.formType?.requiresApproval)
   if (
     t.cleanup.prevent ||
     t.cleanup.keepAllNewerThanDays !== undefined ||

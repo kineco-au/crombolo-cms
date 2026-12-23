@@ -7,6 +7,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import type { ActionContext, FormValue } from '@crombolo/common'
 import { type FieldError, isOutcome, Outcome, type Result, type SiteForm } from '@crombolo/core'
 import type { PropertiesFor, TypeDefinition } from './definitions.ts'
+import type { NotDecided } from './entry-decisions.ts'
 import { originalAction } from './interceptable.ts'
 import type { RequestMember } from './model.ts'
 import type { SiteServices } from './site.ts'
@@ -62,7 +63,7 @@ type Exactly<Type> = 0 extends 1 & Type
 
 /** An action made by `formAction`: named by a form of the type it is written for, or of any. */
 // biome-ignore lint/suspicious/noExplicitAny: one of no type is any form's
-export interface FormEntryAction<Type = any> {
+export interface FormEntryAction<Type = any> extends NotDecided {
   (form: FormData, context: ActionContext): Promise<Response | Result<unknown>>
   readonly [FOR]?: Exactly<Type>
 }
@@ -92,7 +93,7 @@ export function onlyItsForm(action: unknown, where: string): void {
 
 interface Handed {
   action: unknown
-  entry: PostedEntry
+  entry: object
   taken: boolean
 }
 /** Kept on `globalThis`, so a site's copy of this module and the server's share one store. */
@@ -104,12 +105,27 @@ const handed = shared[KEY] as AsyncLocalStorage<Handed>
 /** Said to code that calls a form's action itself, or posts to one with no form. */
 export const ONLY_ITS_FORM = 'This action runs only for a post of a form that is sent to it.'
 
-/** Runs an action made by `formAction` with the entry it is for, once. */
-export function handEntry(action: unknown, entry: PostedEntry, context: unknown): unknown {
+/** Runs a function made to take an entry, by `formAction` or `onApproved`, with that entry, once. */
+export function handEntry(action: unknown, entry: object, context: unknown): unknown {
   const run = action as (form: FormData, context: unknown) => unknown
   return handed.run({ action: originalAction(action), entry, taken: false }, () =>
     run(new FormData(), context),
   )
+}
+
+/** What makes such a function of the site's own: it runs only as `handEntry` calls it. */
+export function onlyHanded<Entry>(
+  run: (entry: Entry, context: unknown) => unknown,
+  refusal: string,
+): (form: FormData, context: unknown) => Promise<unknown> {
+  const action = async (_form: FormData, context: unknown) => {
+    const post = handed.getStore()
+    if (post?.action !== action || post.taken) return Outcome.forbidden(refusal)
+    post.taken = true
+    return run(post.entry as Entry, context)
+  }
+  Object.defineProperty(action, 'name', { value: run.name })
+  return action
 }
 
 /** An answer to a property editors use as well, as a visitor gives it. */
@@ -155,13 +171,7 @@ export function formEntryAction(...given: unknown[]): unknown {
     throw new TypeError('formAction() is given the function that takes the entry.')
   if (given.length > 1 && !type)
     throw new TypeError('formAction() is given a type of the site’s own, imported from its file.')
-  const action = async (_form: FormData, context: unknown) => {
-    const post = handed.getStore()
-    if (post?.action !== action || post.taken) return Outcome.forbidden(ONLY_ITS_FORM)
-    post.taken = true
-    return run(post.entry, context)
-  }
-  Object.defineProperty(action, 'name', { value: run.name })
+  const action = onlyHanded(run as Parameters<typeof onlyHanded>[0], ONLY_ITS_FORM)
   Object.defineProperty(action, MADE, { value: { ...(type ? { type } : {}) } satisfies Made })
   return action
 }

@@ -243,6 +243,8 @@ export interface FormTypeDefinition {
   minimumSubmitSeconds?: number
   /** Refused once this many entries exist. */
   maxEntries?: number
+  /** Its entries wait for someone to approve them (story 745). */
+  requiresApproval?: boolean
   properties?: PropertiesDefinition<FormPropertyDefinition>
 }
 

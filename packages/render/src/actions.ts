@@ -8,13 +8,28 @@ import { join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ACTIONS_DIR, type ServerAction } from '@crombolo/common'
 import { rememberActionIds } from './action-ids.ts'
+import { decisionOf, type EntryDecision } from './entry-decisions.ts'
+import type { TypeSaid } from './site-entries.ts'
 
 /** The export a module may give to stop what it started, called when its generation is retired. */
 export const DISPOSE_EXPORT = 'dispose'
 
+/** What runs when an entry of a type is approved or rejected (story 745). */
+export interface DecisionFunction {
+  /** Its module's path and its name, as an action's id is; nothing answers at it. */
+  id: string
+  /** Its file, as a problem names it. */
+  file: string
+  on: EntryDecision
+  type: TypeSaid
+  run: unknown
+}
+
 /** A generation's actions, by id and by function. */
 export interface GenerationActions {
   ids: readonly string[]
+  /** What the modules give to run on a decision, which are no actions. */
+  decisions: readonly DecisionFunction[]
   idOf(action: unknown): string | undefined
   byId(id: string): ServerAction | undefined
   /** What stops a generation's actions being served: each names its file. */
@@ -54,6 +69,7 @@ export async function loadActions(dir: string): Promise<GenerationActions> {
   const warnings: string[] = []
   const files = existsSync(root) ? modulesIn(root) : []
   const fileOf = new Map<string, string>()
+  const decisions: DecisionFunction[] = []
 
   for (const path of files) {
     const shown = `components/${ACTIONS_DIR}/${relative(root, path).split(sep).join('/')}`
@@ -92,6 +108,17 @@ export async function loadActions(dir: string): Promise<GenerationActions> {
         )
         continue
       }
+      const decided = decisionOf(action)
+      if (decided) {
+        const type = JSON.stringify(decided.type)
+        const same = decisions.find((d) => d.on === decided.on && JSON.stringify(d.type) === type)
+        if (same)
+          problems.push(
+            `${shown}: "${same.id}" and "${id}" both run when an entry of "${decided.type.name}" is ${decided.on}. Keep one.`,
+          )
+        else decisions.push({ id, file: shown, ...decided, run: action })
+        continue
+      }
       const twin = fileOf.get(id)
       if (twin) {
         problems.push(`${shown} and ${twin} both answer as "${id}".`)
@@ -111,6 +138,7 @@ export async function loadActions(dir: string): Promise<GenerationActions> {
   if (problems.length === 0) rememberActionIds(ids)
   return {
     ids: [...byId.keys()],
+    decisions,
     idOf: (action) => ids.get(action),
     byId: (id) => byId.get(id),
     problems,

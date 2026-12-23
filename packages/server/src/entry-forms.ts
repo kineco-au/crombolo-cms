@@ -141,7 +141,7 @@ export const componentEntryForm = (form: SiteForm, word = (text: string) => text
   fields: form.fields
     .filter((field) => field.input !== 'password')
     .map((field) => ofAsked(field, word)),
-  reviewed: false,
+  reviewed: form.type.requiresApproval === true,
 })
 
 const kindsIn = (
@@ -177,7 +177,7 @@ function typeEntryForm(
         ...asked,
       ].map((field) => ofAsked(field, word)),
       ...(type.formType ? {} : { some: true as const }),
-      reviewed: false,
+      reviewed: type.formType?.requiresApproval === true,
     }
   }
   return undefined
@@ -187,6 +187,8 @@ function typeEntryForm(
 export interface EntryForms {
   /** The forms there are, each with a key and an alias of its own. */
   readonly all: readonly EntryForm[]
+  /** Whether an entry no form sent may wait for approval, as its type asks. */
+  readonly typesReviewed: boolean
   /** The one an entry is of, whatever has become of it. */
   of(entry: Pick<FormEntry, 'formKey' | 'formAlias'>): EntryForm
 }
@@ -219,6 +221,7 @@ export async function entryForms(source: EntryFormsSource): Promise<EntryForms> 
       ...source.components().map((form) => componentEntryForm(form, word)),
     ],
     (entry) => typeEntryForm(source.definitions(), entry, word),
+    source.definitions().contentTypes.some((type) => type.formType?.requiresApproval),
   )
 }
 
@@ -227,11 +230,13 @@ export function entryFormsOf(
   all: readonly EntryForm[],
   typed: (entry: Pick<FormEntry, 'formKey' | 'formAlias'>) => EntryForm | undefined = () =>
     undefined,
+  typesReviewed = false,
 ): EntryForms {
   const byKey = new Map(all.map((form) => [form.key, form]))
   const others = new Map<string, EntryForm>()
   return {
     all,
+    typesReviewed,
     of(entry) {
       const { formKey: key, formAlias: alias } = entry
       const known = byKey.get(key) ?? others.get(`${key}/${alias}`)
@@ -251,6 +256,15 @@ export async function formsWithEntries(
   const known = new Set(forms.all.map((form) => form.key))
   const others = (await entries.forms()).filter((left) => !known.has(left.formKey))
   return [...forms.all, ...others.map((left) => forms.of(left))]
+}
+
+/** The forms someone approves the entries of, with what no form sent and its type says waits. */
+export async function reviewedForms(
+  forms: EntryForms,
+  entries: FormEntryRepository,
+): Promise<EntryForm[]> {
+  const all = forms.typesReviewed ? await formsWithEntries(forms, entries) : forms.all
+  return all.filter((form) => form.reviewed)
 }
 
 // ------------------------------------------------------------------ what may be seen

@@ -17,18 +17,20 @@ import {
   workflowsAreOn,
 } from '@crombolo/data'
 import type { Approvals } from './approvals.ts'
+import type { EntryDecisions } from './entry-decisions.ts'
 import {
   type EntryColumn,
   type EntryForm,
   type EntryForms,
   entryColumns,
+  reviewedForms,
   type ShownAnswer,
   saysOf,
   shownAnswers,
 } from './entry-forms.ts'
 import { entryPages } from './entry-pages.ts'
 import { entryAccess } from './form-entries-api.ts'
-import { entriesShown } from './form-entries-routes.ts'
+import { type EntryFailed, entriesShown } from './form-entries-routes.ts'
 import { ENTRY_FILTERS, type EntryFilters, entryFiltersOf } from './inbox-query.ts'
 import type { PageComments, UnreadView } from './page-comments.ts'
 import type { InboxTranslation, Translations } from './translation.ts'
@@ -117,6 +119,8 @@ export interface InboxEntryListed extends InboxEntry {
   spam: boolean
   culture: string | null
   says: string
+  /** What was to happen once it was decided has failed (story 745); why is said in the entry. */
+  failed?: EntryFailed
   /** Its answers, where one form's entries are asked for; a sensitive one withheld from everyone. */
   values?: ShownAnswer[]
 }
@@ -179,6 +183,8 @@ export interface InboxOptions {
   /** Story 682: workspaces handed to someone, where workspaces are on. */
   handovers?: () => boolean
   forms(): Promise<EntryForms>
+  /** What a decision runs for an entry, for what has failed (story 745). */
+  decisions?: EntryDecisions
 }
 
 export interface Inbox {
@@ -213,6 +219,7 @@ export function createInbox({
   translations,
   handovers,
   forms,
+  decisions,
 }: InboxOptions): Inbox {
   /** Story 672: what was published without approval, told to this person, as `show` asks. */
   async function notApprovedShown(principal: Principal, show: EntryFilters['show']) {
@@ -273,7 +280,7 @@ export function createInbox({
     let total = 0
     if (!entryAccess(principal).read) return { total, found }
     const entries = new FormEntryRepository(db)
-    for (const form of (await forms()).all.filter((one) => one.reviewed)) {
+    for (const form of await reviewedForms(await forms(), entries)) {
       const page = await entries.list({
         formKey: form.key,
         state: 'submitted',
@@ -314,6 +321,7 @@ export function createInbox({
     const { sensitive } = entryAccess(principal)
     const known = await forms()
     const page = await entriesShown(db, known, query, sensitive, 0, limit)
+    const failures = await decisions?.failures(page.items)
     return {
       total: page.total,
       ...(query.form && limit > 0
@@ -337,6 +345,7 @@ export function createInbox({
             at: entry.createDate.toISOString(),
             state: entry.state,
             reviewed: form.reviewed,
+            ...(failures?.has(entry.id) ? { failed: {} } : {}),
             spam: entry.spam,
             culture: entry.culture,
             says: saysOf(entry, form),

@@ -15,12 +15,14 @@ import {
   FormHandlerRepository,
 } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
+import type { EntryDecisions } from './entry-decisions.ts'
 import {
   type EntryForm,
   type EntryForms,
   entryColumns,
   entryFormKey,
   heldBack,
+  reviewedForms,
   type ShownAnswer,
   saysOf,
   searchFor,
@@ -49,8 +51,8 @@ export interface FormEntryRoutesOptions {
   libraryRecipients(libraryKey: string): Promise<readonly string[] | undefined>
   /** A file the media store holds, by the address an entry keeps; undefined when it has none. */
   mediaFile(request: Request, src: string): Promise<Response | undefined>
-  /** Told after an entry is approved, with its form's approve handlers queued. */
-  onApproved?(entry: FormEntry): void
+  /** What a decision runs for an entry of a type (story 745). */
+  decisions?: EntryDecisions
   /** Asked before a route that may write runs (story 543). */
   gate?: Gate
 }
@@ -62,6 +64,12 @@ interface EntriesContext {
   principal: Principal
   access: EntryAccess
 }
+
+/** What trying a failed decision again came to. */
+export type Retried = 'queued' | 'not-failed' | 'missing'
+
+/** Said where there is nothing to try again. */
+export const NOT_FAILED = 'Nothing has failed for this entry.'
 
 const PAGE = 1000
 const NO_STORE = { 'cache-control': 'no-store' }
@@ -83,10 +91,11 @@ export async function entriesShown(
   take: number,
 ): Promise<{ total: number; items: FormEntry[] }> {
   const entries = new FormEntryRepository(db)
-  const toReview = forms.all.filter((form) => form.reviewed).map((form) => form.key)
   const within =
     asked.show === 'you'
-      ? toReview.filter((key) => !asked.form || key === asked.form)
+      ? (await reviewedForms(forms, entries))
+          .map((form) => form.key)
+          .filter((key) => !asked.form || key === asked.form)
       : asked.form
         ? [asked.form]
         : undefined
@@ -112,6 +121,11 @@ export async function entriesShown(
   })
 }
 
+/** What a decision that failed says of itself: the reason only to someone who may review. */
+export interface EntryFailed {
+  reason?: string
+}
+
 /**
  * An entry in full, as one opened is read: its form's name, and its answers in the form's order
  * and words, those its reader may not see withheld. A list is given none that is sensitive,
@@ -121,9 +135,12 @@ export function shownEntry(
   entry: FormEntry,
   form: EntryForm,
   sensitive: boolean,
+  failed?: EntryFailed,
 ): Omit<FormEntry, 'values' | 'ipHash'> & {
   formName: string
   reviewed: boolean
+  /** What was to happen once it was decided has not, and is not being tried any more. */
+  failed?: EntryFailed
   values: ShownAnswer[]
 } {
   const { ipHash: _hash, ...rest } = entry
@@ -131,15 +148,38 @@ export function shownEntry(
     ...rest,
     formName: form.name,
     reviewed: form.reviewed,
+    ...(failed ? { failed } : {}),
     values: shownAnswers(form, entry, sensitive),
   }
 }
 
-/** The entry as every list has it, with the start of what it says. Pure. */
-export const listedEntry = (entry: FormEntry, form: EntryForm) => ({
-  ...shownEntry(entry, form, false),
-  says: saysOf(entry, form),
-})
+/** Entries as every list has them, with the start of what each says, and never why one failed. */
+export async function listedEntries(
+  shown: readonly FormEntry[],
+  forms: EntryForms,
+  decisions: EntryDecisions | undefined,
+) {
+  const failures = await decisions?.failures(shown)
+  return shown.map((entry) => {
+    const form = forms.of(entry)
+    return {
+      ...shownEntry(entry, form, false, failures?.has(entry.id) ? {} : undefined),
+      says: saysOf(entry, form),
+    }
+  })
+}
+
+/** An entry in full, for someone with `access`. */
+export async function openedEntry(
+  entry: FormEntry,
+  form: EntryForm,
+  access: EntryAccess,
+  decisions: EntryDecisions | undefined,
+) {
+  const reason = (await decisions?.failures([entry]))?.get(entry.id)
+  const failed = reason === undefined ? undefined : access.manage ? { reason } : {}
+  return shownEntry(entry, form, access.sensitive, failed)
+}
 
 /** A whole number from the query, within bounds, or the default. Pure. */
 const number = (value: string | null, fallback: number, max = Number.MAX_SAFE_INTEGER) => {
@@ -150,12 +190,12 @@ const number = (value: string | null, fallback: number, max = Number.MAX_SAFE_IN
 export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
   const { db } = options
   const entries = () => new FormEntryRepository(db)
-  const reviewedIn = (forms: EntryForms) => forms.all.filter((form) => form.reviewed)
+  const reviewedIn = (forms: EntryForms) => reviewedForms(forms, entries())
 
   /** Every submitted entry of the forms that are reviewed, newest first. */
   async function waiting(known: EntryForms): Promise<FormEntry[]> {
     const out: FormEntry[] = []
-    for (const form of reviewedIn(known))
+    for (const form of await reviewedIn(known))
       for (let skip = 0; ; skip += PAGE) {
         const page = await entries().list({
           formKey: form.key,
@@ -173,6 +213,10 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
     const repo = entries()
     const known = await options.entryForms()
     const held = new Map((await repo.forms()).map((left) => [left.formKey, left]))
+    const waits = async (form: EntryForm) =>
+      form.reviewed
+        ? (await repo.list({ formKey: form.key, state: 'submitted', take: 1 })).total
+        : 0
     const forms = []
     for (const form of known.all) {
       held.delete(form.key)
@@ -182,9 +226,7 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
         name: form.name,
         reviewed: form.reviewed,
         entries: await repo.count(form.key),
-        toReview: form.reviewed
-          ? (await repo.list({ formKey: form.key, state: 'submitted', take: 1 })).total
-          : 0,
+        toReview: await waits(form),
       })
     }
     // Those no form sent, under their type's name or their own, and a form deleted since, under
@@ -195,9 +237,9 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
         key: form.key,
         alias: form.alias,
         name: form.name,
-        reviewed: false,
+        reviewed: form.reviewed,
         entries: left.total,
-        toReview: 0,
+        toReview: await waits(form),
         ...(form.fields ? {} : { deleted: true }),
       })
     }
@@ -215,7 +257,7 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
     return Response.json(
       {
         total: all.length,
-        items: all.slice(skip, skip + take).map((entry) => listedEntry(entry, known.of(entry))),
+        items: await listedEntries(all.slice(skip, skip + take), known, options.decisions),
       },
       { headers: NO_STORE },
     )
@@ -244,7 +286,7 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
       {
         total: page.total,
         languages: await entries().languages(key),
-        items: page.items.map((entry) => listedEntry(entry, known.of(entry))),
+        items: await listedEntries(page.items, known, options.decisions),
       },
       { headers: NO_STORE },
     )
@@ -267,7 +309,7 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
         languages: asked.form ? await entries().languages(asked.form) : [],
         pages: asked.form ? await entryPages(db, asked.form) : [],
         ...(asked.form ? { columns: await columnsOf(known, asked.form, page.items) } : {}),
-        items: page.items.map((entry) => listedEntry(entry, known.of(entry))),
+        items: await listedEntries(page.items, known, options.decisions),
       },
       { headers: NO_STORE },
     )
@@ -338,29 +380,51 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
     id: string,
     next: NonNullable<ReturnType<typeof parseEntryState>>,
   ): Promise<FormEntry | undefined> {
-    const updated = await entries().setState(id, next)
+    const { decisions } = options
+    const { updated, queued } = await db.transaction(async (tx) => {
+      const done = await new FormEntryRepository(tx).decide(id, next)
+      return {
+        updated: done?.entry,
+        queued: done?.changed === true && (await decisions?.queue(tx, done.entry, principal.name)),
+      }
+    })
     if (!updated) return undefined
-    if (next === 'approved') {
-      await approved(updated)
-      options.onApproved?.(updated)
-    }
-    await recordAudit(db, {
+    if (queued) decisions?.wake()
+    if (next === 'approved') await approved(updated)
+    const action = {
+      approved: 'Approved form entry',
+      rejected: 'Rejected form entry',
+      submitted: 'Reopened form entry',
+    }[next]
+    await audited(request, principal, updated, action)
+    return updated
+  }
+
+  const audited = async (
+    request: Request,
+    principal: Principal,
+    entry: FormEntry,
+    action: string,
+  ) =>
+    recordAudit(db, {
       category: 'content',
-      action:
-        next === 'approved'
-          ? 'Approved form entry'
-          : next === 'rejected'
-            ? 'Rejected form entry'
-            : 'Reopened form entry',
+      action,
       source: 'request',
       userKey: principal.id,
       userName: principal.name,
       entityType: 'FormEntry',
-      entityKey: updated.id,
-      entityName: (await options.entryForms()).of(updated).name,
+      entityKey: entry.id,
+      entityName: (await options.entryForms()).of(entry).name,
       forwardedFor: request.headers.get('x-forwarded-for'),
     })
-    return updated
+
+  /** Has what a decision ran, and failed, tried again, audited. */
+  async function retry(request: Request, principal: Principal, id: string): Promise<Retried> {
+    const entry = await entries().byId(id)
+    if (!entry) return 'missing'
+    if (!(await options.decisions?.retry(entry))) return 'not-failed'
+    await audited(request, principal, entry, 'Tried form entry again')
+    return 'queued'
   }
 
   async function file(
@@ -407,13 +471,26 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
       if (!access.manage) return said(403, 'This user may not review form entries.')
       return setState(request, principal, id as string)
     }),
+    any('entries/:id/retry', 'allowed', async ({ request, principal, access }, { id }) => {
+      if (request.method !== 'POST') return said(405, 'Post to try again.')
+      if (!access.manage) return said(403, 'This user may not review form entries.')
+      const done = await retry(request, principal, id as string)
+      if (done === 'missing') return said(404, 'There is no such entry.')
+      if (done === 'not-failed') return said(409, NOT_FAILED)
+      return Response.json({ id }, { headers: NO_STORE })
+    }),
     any('entries/:id', 'allowed', async ({ request, principal, access }, { id }) => {
       const entry = await entries().byId(id as string)
       if (!entry) return said(404, 'There is no such entry.')
       if (reading(request))
         return Response.json(
           {
-            ...shownEntry(entry, (await options.entryForms()).of(entry), access.sensitive),
+            ...(await openedEntry(
+              entry,
+              (await options.entryForms()).of(entry),
+              access,
+              options.decisions,
+            )),
             sentFrom: await entryPlace(db, entry),
           },
           { headers: NO_STORE },
@@ -444,12 +521,13 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
 
   return {
     decide,
+    retry,
     routes,
     /** How many submitted entries of reviewed forms wait (story 547). */
     async toReview(): Promise<number> {
       const repo = entries()
       let total = 0
-      for (const form of reviewedIn(await options.entryForms()))
+      for (const form of await reviewedIn(await options.entryForms()))
         total += (await repo.list({ formKey: form.key, state: 'submitted', take: 1 })).total
       return total
     },

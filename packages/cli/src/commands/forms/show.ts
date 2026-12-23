@@ -92,6 +92,7 @@ export default class FormsShow extends BaseCommand {
     if (type.minimumSubmitSeconds)
       this.say(`  spam when sent within ${type.minimumSubmitSeconds} second(s)`)
     if (type.maxEntries) this.say(`  at most ${type.maxEntries} entries`)
+    if (type.requiresApproval) this.say('  entries wait for approval')
     this.say(`  components/${form.file}${form.markup ? '' : ', with no markup of its own'}`)
     this.say('\n  Fields')
     for (const field of fields) {

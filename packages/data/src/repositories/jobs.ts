@@ -143,6 +143,25 @@ export class JobRepository {
     return row ? rowOf(row) : undefined
   }
 
+  /** An owner's failed jobs of a name among those that carry one of `payloads`, newest first. */
+  async failedCarrying(
+    owner: string,
+    name: string,
+    payloads: readonly string[],
+  ): Promise<JobRow[]> {
+    if (payloads.length === 0) return []
+    const rows = await this.db.q
+      .selectFrom('job')
+      .selectAll()
+      .where('owner', '=', owner)
+      .where('name', '=', name)
+      .where('state', '=', 'failed')
+      .where('payload', 'in', [...payloads])
+      .orderBy('created_at', 'desc')
+      .execute()
+    return rows.map(rowOf)
+  }
+
   /** The jobs whose id starts with `prefix`, at most `take` of them, newest first. */
   async byPrefix(prefix: string, take = 10): Promise<JobRow[]> {
     const wanted = prefix.toLowerCase().replace(/[^0-9a-f-]/g, '')

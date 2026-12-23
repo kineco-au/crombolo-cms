@@ -9,7 +9,12 @@ import {
 } from '@crombolo/core'
 import type { Reader, Table } from './reader.ts'
 
-export const FORM_TYPE_KEYS = ['is-form', 'minimum-submit-seconds', 'max-entries'] as const
+export const FORM_TYPE_KEYS = [
+  'is-form',
+  'minimum-submit-seconds',
+  'max-entries',
+  'requires-approval',
+] as const
 
 export const FORM_FIELD_KEYS = [
   'autocomplete',
@@ -111,5 +116,6 @@ export function formTypeFromTable(r: Reader, t: Table, path: string): FormTypeSe
   return {
     ...(minimumSubmitSeconds === undefined ? {} : { minimumSubmitSeconds }),
     ...(maxEntries === undefined ? {} : { maxEntries }),
+    ...(r.bool(t, 'requires-approval', path, false) ? { requiresApproval: true as const } : {}),
   }
 }

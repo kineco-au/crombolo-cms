@@ -8,6 +8,7 @@ import type { Principal } from '@crombolo/api-management/domain'
 import { type Db, FormEntryRepository, listLibraryForms } from '@crombolo/data'
 import type { EntryAsked } from '@crombolo/render'
 import { recordAudit } from './adapters/audit.ts'
+import type { EntryDecisions } from './entry-decisions.ts'
 import { type EntryForm, type EntryForms, formsWithEntries, searchFor } from './entry-forms.ts'
 import { entryPageNamed, entryPlace } from './entry-pages.ts'
 import {
@@ -17,7 +18,13 @@ import {
   entryAccess,
   formEntriesCsv,
 } from './form-entries-api.ts'
-import { listedEntry, shownEntry } from './form-entries-routes.ts'
+import {
+  type EntryAccess,
+  listedEntries,
+  NOT_FAILED,
+  openedEntry,
+  type Retried,
+} from './form-entries-routes.ts'
 import { parseEntryState } from './forms.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, read, routeTable } from './route-table.ts'
@@ -46,6 +53,10 @@ export interface FormEntryRouteOptions {
     id: string,
     state: 'approved' | 'rejected' | 'submitted',
   ): Promise<{ id: string; state: string } | undefined>
+  /** Tries again what failed once an entry was decided (story 745). */
+  retry?(request: Request, principal: Principal, id: string): Promise<Retried>
+  /** What a decision runs, for what has failed. */
+  decisions?: EntryDecisions
   /** Keeps an entry, as `site().entries.store` does (story 743). */
   store?: StoreEntry
   /** A language of the site's, as the site spells it; undefined for one it has not. */
@@ -62,6 +73,9 @@ export const FORM_ENTRY_DECISIONS = 'form-entry-decisions'
 
 /** Story 743: an entry added from the command line. */
 export const FORM_ENTRY_ADD = 'form-entry-add'
+
+/** Story 745: what failed once an entry was decided, tried again from the command line. */
+export const FORM_ENTRY_RETRIES = 'form-entry-retries'
 
 /** Story 744: entries listed whichever form they are of, and one read in full. */
 export const FORM_ENTRY_READS = 'form-entry-reads'
@@ -194,15 +208,15 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
     return Response.json({
       ...(form ? { form: { alias: form.alias, name: form.name, key: form.key } } : {}),
       total: page.total,
-      items: page.items.map((entry) => listedEntry(entry, known.of(entry))),
+      items: await listedEntries(page.items, known, options.decisions),
     })
   }
 
-  async function one(known: EntryForms, id: string, sensitive: boolean): Promise<Response> {
+  async function one(known: EntryForms, id: string, access: EntryAccess): Promise<Response> {
     const entry = await repo().byId(id)
     return entry
       ? Response.json({
-          ...shownEntry(entry, known.of(entry), sensitive),
+          ...(await openedEntry(entry, known.of(entry), access, options.decisions)),
           sentFrom: await entryPlace(db, entry),
         })
       : problem(404, { code: 'not-found', title: `There is no entry ${id}` })
@@ -377,6 +391,22 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
     )
   }
 
+  /** Story 745: what failed once an entry was decided, tried again as the Inbox does. */
+  async function tryAgain(
+    request: Request,
+    principal: Principal,
+    retry: NonNullable<FormEntryRouteOptions['retry']>,
+  ): Promise<Response> {
+    const { id } = (await request.json().catch(() => ({}))) as { id?: unknown }
+    if (typeof id !== 'string' || id === '')
+      return problem(400, { code: 'bad-request', title: 'Name the entry by its id' })
+    const done = await retry(request, principal, id)
+    if (done === 'missing')
+      return problem(404, { code: 'not-found', title: `There is no entry ${id}` })
+    if (done === 'not-failed') return problem(409, { code: 'conflict', title: NOT_FAILED })
+    return Response.json({ id })
+  }
+
   const NEEDS_PERSON = {
     code: 'needs-person',
     title: 'Form entries need a person',
@@ -385,12 +415,12 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
 
   /** A read of entries, for a person who may. */
   const reading =
-    (answer: (context: RemoteContext, sensitive: boolean, named: string) => Promise<Response>) =>
+    (answer: (context: RemoteContext, access: EntryAccess, named: string) => Promise<Response>) =>
     async (context: RemoteContext, params: Record<string, string>): Promise<Response> => {
       if (context.principal.ci) return problem(403, NEEDS_PERSON)
       const access = entryAccess(context.principal)
       if (!access.read) return forbidden('read form entries')
-      return answer(context, access.sensitive, params.id ?? '')
+      return answer(context, access, params.id ?? '')
     }
 
   const answer = async (
@@ -414,6 +444,13 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
       if (level) return level
       return decideAll(request, principal, options.decide)
     }
+    if (named === 'retry' && options.retry) {
+      if (request.method !== 'POST') return new Response(null, { status: 405 })
+      if (!access.manage) return forbidden('review form entries')
+      const level = options.levelRefusal()
+      if (level) return level
+      return tryAgain(request, principal, options.retry)
+    }
     if (named === 'add' && request.method === 'POST' && options.store) {
       if (!access.manage) return forbidden('add form entries')
       const level = options.levelRefusal()
@@ -434,7 +471,7 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
     any('form-entries', 'allowed', (context) => answer(context)),
     read(
       'form-entries/all/list',
-      reading(async ({ url }, sensitive) => {
+      reading(async ({ url }, { sensitive }) => {
         const known = await options.entryForms()
         const named = url.searchParams.get('form')
         const form = named ? await formNamed(known, named) : undefined
@@ -443,7 +480,7 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
     ),
     read(
       'form-entries/entry/:id',
-      reading(async (_context, sensitive, id) => one(await options.entryForms(), id, sensitive)),
+      reading(async (_context, access, id) => one(await options.entryForms(), id, access)),
     ),
     any('form-entries/:named', 'allowed', (context, { named }) => answer(context, named)),
     any('form-entries/:named/csv', 'allowed', (context, { named }) => answer(context, named, true)),
@@ -455,6 +492,7 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
       FORM_ENTRY_READS,
       ...(options.decide ? [FORM_ENTRY_DECISIONS] : []),
       ...(options.store ? [FORM_ENTRY_ADD] : []),
+      ...(options.retry ? [FORM_ENTRY_RETRIES] : []),
     ],
     routes,
     /** Answers one of these routes, or undefined when `what` is none of them. */

@@ -377,15 +377,25 @@ export class FormEntryRepository {
    * caller can tell "gone" from "done".
    */
   async setState(id: string, next: FormEntryState): Promise<FormEntry | undefined> {
-    const existing = await this.byId(id)
-    if (!existing) return undefined
-    await this.#db.q
+    return (await this.decide(id, next))?.entry
+  }
+
+  /** The same, saying whether it was in another state: of two at once, one changed it. */
+  async decide(
+    id: string,
+    next: FormEntryState,
+  ): Promise<{ entry: FormEntry; changed: boolean } | undefined> {
+    const rows = await this.#db.q
       .updateTable('form_entry')
       .set({ state: next, update_date: DbDate.toDb(new Date()) })
       .where('id', '=', id)
+      .where('state', '<>', next)
+      .returning('id')
       .execute()
-    await inboxChanged(this.#db)
-    return this.byId(id)
+    const changed = rows.length > 0
+    if (changed) await inboxChanged(this.#db)
+    const entry = await this.byId(id)
+    return entry && { entry, changed }
   }
 
   /** Marks an entry as spam, or clears the mark after a person looked. */

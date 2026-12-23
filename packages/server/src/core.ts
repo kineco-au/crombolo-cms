@@ -113,6 +113,7 @@ import { workspaceDefinitions } from './definition-tree.ts'
 import { createDiagnostics } from './diagnostics.ts'
 import { emailReady } from './email.ts'
 import { siteEmail } from './email-settings.ts'
+import { createEntryDecisions, ENTRY_DECIDED_JOB } from './entry-decisions.ts'
 import { createActivityRecorder, personOf, timed } from './extension-activity.ts'
 import { createExtensionComponents } from './extension-components.ts'
 import {
@@ -659,6 +660,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   })
   const extensionComponents = createExtensionComponents(extensionProcesses.map(componentSource))
   const siteForms = siteFormsReader(config.schemaDir)
+  const currentActions = () => actions.of(snapshots.directory())
   const currentForms = () => siteForms(snapshots.directory() ?? config.componentsDir)
   const renderer = new Renderer({
     cache,
@@ -1508,7 +1510,17 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
           : jobRunner.jobsFor(SITE_OWNER, null).status(id),
     }),
   })
+  // Story 745: what someone's decision on an entry runs, from the generation serving now.
+  const entryDecisions = createEntryDecisions({
+    db,
+    forms: currentForms,
+    definitions: () => forms.definitions(),
+    functions: () => currentActions()?.decisions ?? [],
+    cache,
+    wake: () => wake('jobs'),
+  })
   const siteJobs = siteJobHandlers(config.jobs)
+  siteJobs.set(ENTRY_DECIDED_JOB, entryDecisions.job)
   // Each content event the site handles runs as a site job (story 298).
   if (config.events && Object.keys(config.events).length > 0)
     siteJobs.set(SITE_EVENT_JOB, siteEventJob(config.events))
@@ -1529,20 +1541,16 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       context: () => ({}),
       on: () => true,
     },
-    ...(siteJobs.size > 0
-      ? [
-          {
-            id: SITE_OWNER,
-            handlers: siteJobs,
-            schedules: config.schedules ?? [],
-            context: () => ({
-              ...(siteChains[0] ? { db: databaseFor(siteChains[0]) } : {}),
-              site: siteServicesFor(undefined)(),
-            }),
-            on: () => true,
-          },
-        ]
-      : []),
+    {
+      id: SITE_OWNER,
+      handlers: siteJobs,
+      schedules: config.schedules ?? [],
+      context: () => ({
+        ...(siteChains[0] ? { db: databaseFor(siteChains[0]) } : {}),
+        site: siteServicesFor(undefined)(),
+      }),
+      on: () => true,
+    },
     ...config.bundles
       .filter((bundle) => bundle.jobs && Object.keys(bundle.jobs).length > 0)
       .map((bundle) => ({
@@ -1711,9 +1719,11 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     urlChange,
     snapshots,
     /** The server actions of the generation serving now (story 644). */
-    currentActions: () => actions.of(snapshots.directory()),
+    currentActions,
     /** What the forms of the generation serving now say (story 741). */
     currentForms,
+    /** What a decision on an entry runs, and what of it has failed (story 745). */
+    entryDecisions,
     /** Stops what the serving generation's actions started, as the node stops. */
     disposeActions: async () => {
       const dir = snapshots.directory()

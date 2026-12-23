@@ -172,6 +172,7 @@ export default class TypesShow extends BaseCommand {
       t.listView ? 'shows its children as a list' : '',
       t.form?.minimumSubmitSeconds ? `not sent within ${t.form.minimumSubmitSeconds} seconds` : '',
       t.form?.maxEntries ? `at most ${t.form.maxEntries} entries` : '',
+      t.form?.requiresApproval ? 'entries wait for approval' : '',
     ].filter(Boolean)
     if (traits.length > 0) this.say(`  ${traits.join(' · ')}`)
     if (t.kind === 'content') {

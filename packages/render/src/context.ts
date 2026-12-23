@@ -20,6 +20,7 @@ import type {
 } from '@crombolo/core'
 import { knownActionId } from './action-ids.ts'
 import type { DeferredScope } from './deferred.ts'
+import { decisionOf, noActionSaid } from './entry-decisions.ts'
 import type { Child } from './jsx-runtime.ts'
 import type { PageProps } from './model.ts'
 import type { SiteSearchPort } from './search.ts'
@@ -286,6 +287,8 @@ export function actionIdOf(action: unknown): string | undefined {
 export function actionIdFor(action: unknown, where: string): string {
   const id = actionIdOf(action)
   if (id) return id
+  const decided = decisionOf(action)
+  if (decided) throw new Error(noActionSaid(where, decided))
   throw new Error(
     `${where} is given a function that is not one of the site's server actions. An action is exported from a module under components/actions/, and imported from there.`,
   )

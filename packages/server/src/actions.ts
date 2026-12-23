@@ -25,6 +25,7 @@ import {
 } from '@crombolo/common'
 import type { SiteForms } from '@crombolo/core'
 import {
+  type DecisionFunction,
   type GenerationActions,
   interceptedSoFar,
   loadActions,
@@ -115,6 +116,8 @@ export interface ActionRegistry {
   /** The id a function answers at, or undefined for one that is no action of this generation. */
   idOf(action: unknown): string | undefined
   byId(id: string): ServerAction | undefined
+  /** What runs on a decision, which is no action (story 745). */
+  decisions: readonly DecisionFunction[]
 }
 
 /** A flash: which action answered, and what. */

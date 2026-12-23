@@ -1705,6 +1705,7 @@ export async function createServer(
   // Story 542: form entries, as Approvals shows them and another site reads them.
   const entryDeps = {
     store: core.storeEntry,
+    decisions: core.entryDecisions,
     knownLanguage: async (culture: string) =>
       (await cache.snapshot()).languages.find(
         (language) => language.isoCode.toLowerCase() === culture.toLowerCase(),
@@ -7373,6 +7374,7 @@ export async function createServer(
     translations: core.operations.translations,
     handovers: () => workspacesOn(config),
     forms: entryDeps.entryForms,
+    decisions: core.entryDecisions,
   })
   // Story 682: a workspace handed to the person reading it, marked read.
   const apiHandoverRead: PluginApiHandler = async ({ request, pathname }) => {

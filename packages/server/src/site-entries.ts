@@ -109,18 +109,18 @@ const ACCOUNT: readonly AskedField[] = [
   account('username', 'Sign-in name', { mandatory: false }),
 ]
 
-interface FoundType {
+export interface FoundType {
   kind: SchemaTypeKind
   type: SchemaContentType
 }
 
-const typesIn = (set: SchemaSet): FoundType[] => [
+export const typesIn = (set: SchemaSet): FoundType[] => [
   ...set.contentTypes.map((type) => ({ kind: 'document' as const, type })),
   ...(set.memberTypes ?? []).map((type) => ({ kind: 'member' as const, type })),
   ...(set.mediaTypes ?? []).map((type) => ({ kind: 'media' as const, type })),
 ]
 
-const keyOf = ({ kind, type }: FoundType) =>
+export const keyOf = ({ kind, type }: FoundType) =>
   (type.key ?? typeKeyFor(kind, type.alias)).toLowerCase()
 
 const sameList = (a: readonly string[], b: readonly string[]) =>

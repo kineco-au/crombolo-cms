@@ -228,7 +228,7 @@ export interface RemoteOptions {
   }
   /** Story 243: the site's forms, for form entries; absent, those routes are not offered. */
   formEntries?: Pick<FormEntryRouteOptions, 'entryForms' | 'store' | 'knownLanguage'> &
-    Pick<FormEntryRoutesOptions, 'forms' | 'libraryRecipients' | 'mediaFile'>
+    Pick<FormEntryRoutesOptions, 'forms' | 'libraryRecipients' | 'mediaFile' | 'decisions'>
   /** The server's own schema state, so a node behind the database writes no members. */
   nodeState?: MemberPortOptions['nodeState']
   /** Story 282: the site's e-mail, for a member's reset link. */
@@ -513,11 +513,13 @@ export function createRemote(options: RemoteOptions): Remote {
     : undefined
 
   // Story 243: form entries, as Forms → Entries reads and deletes them.
+  const entryReviews = options.formEntries && createEntryRoutes({ db, ...options.formEntries })
   const formEntryRoutes = options.formEntries
     ? createFormEntryRoutes({
         db,
         ...options.formEntries,
-        decide: createEntryRoutes({ db, ...options.formEntries }).decide,
+        decide: entryReviews?.decide,
+        retry: options.formEntries.decisions && entryReviews?.retry,
         problem,
         levelRefusal: () =>
           atLeast('content') ? undefined : notAtLevel('content', 'changes to content'),
@@ -553,6 +555,7 @@ export function createRemote(options: RemoteOptions): Remote {
     translations: options.operations?.translations,
     handovers: () => workspacesOn(config),
     forms: async () => (await options.formEntries?.entryForms()) ?? entryFormsOf([]),
+    decisions: options.formEntries?.decisions,
   })
 
   // Story 542: this site's entries, for a site that shows them in its Approvals; not where
