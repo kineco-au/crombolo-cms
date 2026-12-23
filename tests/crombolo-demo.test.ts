@@ -984,7 +984,7 @@ describe('its one contact form', () => {
   })
 
   describe('is e-mailed to the addresses an editor wrote', () => {
-    const THANKS = 'Thanks. Your message is in the back office, under Forms.'
+    const THANKS = 'Thanks. Your message is in the back office, in the Inbox.'
     /** Sends the page's form, as if drawn with these words, and answers what the visitor sees. */
     const send = async (visitorName: string, recipients: string) => {
       const { html } = await page('/contact')
