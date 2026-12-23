@@ -582,7 +582,8 @@ export function shorthandReader(
         return paths.length === 1 ? paths[0] : paths
       }
       case 'Crombolo.FormPicker': {
-        if (typeof value !== 'string') return value
+        // A form's alias names nothing in the Library, and Postgres refuses it as a key.
+        if (typeof value !== 'string' || !looksLikeKey(value)) return value
         return (await where(value, 'library')) ?? value
       }
       case 'Umbraco.MultiUrlPicker':

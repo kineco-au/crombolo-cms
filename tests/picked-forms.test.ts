@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:f
 import { join } from 'node:path'
 import { ACTION_FORM_FIELD, ACTION_STEP_FIELD } from '@crombolo/common'
 import { FormEntryRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
-import { compileSeed, installBundleContent, syncDomainsFile } from '@crombolo/server'
+import { compileSeed, installBundleContent, pageShown, syncDomainsFile } from '@crombolo/server'
 import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer } from './support/harness.ts'
@@ -360,6 +360,15 @@ describe(`a form an editor picked (story 749, ${dialectUnderTest})`, () => {
       `SELECT varchar_value FROM property_value WHERE varchar_value IN ('callbacks', '${KEY}')`,
     )
     expect([...new Set(rows.map((row) => row.varchar_value))].sort()).toEqual([KEY, 'callbacks'])
+  })
+
+  test('is named as it is held where the page is shown', async () => {
+    const [row] = await s.db.query<{ unique_id: string }>(
+      `SELECT n.unique_id FROM node n JOIN property_value pv ON pv.node_id = n.id
+       WHERE pv.varchar_value = 'callbacks'`,
+    )
+    const shown = await pageShown(s.db, row?.unique_id as string)
+    expect(shown?.values.find(({ property }) => property === 'form')?.value).toBe('callbacks')
   })
 
   test('that is gone draws nothing, the page its own, and is said once', async () => {
