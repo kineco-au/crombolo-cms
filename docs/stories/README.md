@@ -177,7 +177,7 @@ requests, only server-side and build-time front ends can call it.
 | `750` | A bundle's fields and steps under the new forms | should | L | backlog | 740, 741, 746 |
 | `751` | Existing forms are converted at the upgrade | must | L | backlog | 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750 |
 | `752` | The forms of before are removed | must | L | backlog | 751 |
-| `753` | Forms are tested end to end, documented and walked through | must | M | backlog | 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750, 751, 752, 764 |
+| `753` | Forms are tested end to end, documented and walked through | must | L | backlog | 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750, 751, 752, 764 |
 | `764` | Deleting an entry deletes every copy of its answers | must | S | backlog | 746, 752 |
 | `765` | The old forms' tables are dropped | should | S | backlog | 752 |
 
