@@ -184,7 +184,7 @@ describe.skipIf(why !== undefined)('a site short of memory', () => {
       held = false
     })
     await holding
-    expect(site.restarts().count).toBe(1)
+    expect(site.restarts().count, site.log.slice(-15).join('\n')).toBe(1)
     expect(site.log.join('\n')).toContain('Still short of memory: restarting')
     expect((await standing(site)).memory.state).toBe('ok')
     await site.signIn()

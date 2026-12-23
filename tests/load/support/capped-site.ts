@@ -86,6 +86,8 @@ export class CappedSite {
   #id = ''
   #now = { peak: 0, before: 0, current: 0, held: 0, resident: 0, heap: 0 }
   #kills = 0
+  /** When the container it follows was started. */
+  #startedAt = ''
   /** What it held a moment ago, in bytes. */
   #held = 0
   #ballast: Array<Bun.Subprocess<'pipe', 'ignore', 'ignore'>> = []
@@ -130,6 +132,7 @@ export class CappedSite {
   async start() {
     this.#now.before = 0
     docker('start', this.#id)
+    this.#startedAt = this.restarts().startedAt
     this.#follow()
     for (let n = 0; n < 1200; n++) {
       if (await this.healthy()) return
@@ -191,10 +194,12 @@ export class CappedSite {
 
   /**
    * Raises what the container holds to `mb` with a process beside the site, whose memory counts
-   * as the site's does and which ends with the container, or with `release`.
+   * as the site's does and which ends with the container, or with `release`. Never one started
+   * again since: what it holds is read a moment late, and the kernel would kill it as it starts.
    */
   async press(mb: number) {
     for (let n = 0; n < 5 && mb - this.heldMb > 4; n++) {
+      if (this.restarts().startedAt !== this.#startedAt) return
       // Bun's own share, before it takes any more.
       const more = Math.max(1, Math.floor(mb - this.heldMb - 25))
       this.#ballast.push(
@@ -235,8 +240,10 @@ export class CappedSite {
   /** Waits for its restart policy to start it again, and until it is healthy. */
   async startedAgain(after: string, seconds: number) {
     for (let n = 0; n < seconds * 4; n++) {
-      if (this.restarts().startedAt !== after && (await this.healthy())) {
+      const { startedAt } = this.restarts()
+      if (startedAt !== after && (await this.healthy())) {
         await Promise.all([...this.#followers, ...this.#ballast.splice(0)].map((p) => p.exited))
+        this.#startedAt = startedAt
         this.#follow()
         return
       }

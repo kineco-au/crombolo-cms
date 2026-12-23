@@ -3,7 +3,7 @@
  * Only the running back office shows that the editor mounts on the Created
  * view's routes, that its tabs are drawn with Umbraco's own inputs, and that a
  * bundle it creates opens again with what was saved, its forms (story 226)
- * among it.
+ * among it, which a site bundle alone offers (story 752).
  */
 import { expect, signIn, test } from './fixtures.ts'
 
@@ -31,7 +31,9 @@ test('the Bundle Editor creates a bundle, lists it, and opens it again on every 
     'User groups',
   ])
   await editor.locator('uui-tab', { hasText: 'Forms' }).click()
-  await editor.locator('uui-checkbox', { hasText: 'Write to the cove' }).click()
+  // It is an extension until it is said to be a site bundle.
+  await expect(editor.getByText('Forms go in a site bundle.')).toBeVisible()
+  await expect(editor.locator('uui-checkbox', { hasText: 'Write to the cove' })).toHaveCount(0)
   await editor.locator('uui-tab', { hasText: 'Workflows' }).click()
   await expect(editor.getByText('This site has no approval workflows.')).toBeVisible()
 
@@ -41,11 +43,15 @@ test('the Bundle Editor creates a bundle, lists it, and opens it again on every 
   await expect(page.getByText('Bundle created').first()).toBeVisible()
   await expect(editor.getByRole('button', { name: 'Download' })).toBeVisible()
 
+  const row = page.getByRole('row', { name: new RegExp(name) })
   await page.goto(`${CREATED}/overview`)
+  await row.getByRole('button', { name: 'Name and version' }).click()
   await page
-    .getByRole('row', { name: new RegExp(name) })
-    .getByRole('button', { name: 'Edit' })
-    .click()
+    .getByLabel('What it is for')
+    .selectOption({ label: 'A site bundle, to move this site to another environment' })
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(row).toContainText('a site bundle')
+  await row.getByRole('button', { name: 'Edit' }).click()
   const reopened = page.locator('crombolo-bundle-editor')
   await expect(reopened.getByLabel('Name of the bundle')).toHaveValue(name)
 
@@ -59,6 +65,11 @@ test('the Bundle Editor creates a bundle, lists it, and opens it again on every 
     await reopened.locator('uui-tab', { hasText: tab }).click()
     await expect(reopened.locator(input).first()).toBeVisible()
   }
+  await reopened.locator('uui-tab', { hasText: 'Forms' }).click()
+  await reopened.locator('uui-checkbox', { hasText: 'Write to the cove' }).click()
+  await reopened.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Bundle saved').first()).toBeVisible()
+  await page.reload()
   await reopened.locator('uui-tab', { hasText: 'Forms' }).click()
   await expect(reopened.getByLabel('Write to the cove')).toBeChecked()
 })
