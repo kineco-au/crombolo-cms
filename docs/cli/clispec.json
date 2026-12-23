@@ -3238,6 +3238,11 @@
           "description": "the file the scratch store is read from and written back to; made when missing"
         },
         {
+          "name": "--form",
+          "type": "string",
+          "description": "the form it is sent from, by alias, where a form's action has several"
+        },
+        {
           "name": "--member",
           "type": "string",
           "description": "who is signed in: a member the store holds, or the site's, by e-mail or key"

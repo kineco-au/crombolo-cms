@@ -902,7 +902,7 @@ describe(`a form's post off the live site (story 742, ${dialectUnderTest})`, () 
     [false, false],
     [true, false],
     [true, true],
-  ])
+  ] as Array<[boolean, boolean]>)
     test(`is run by ${own ? `the workspace's action, over its type, ${memory ? 'on the node' : 'in its process'}` : 'Main’s'}, its entry the visit's own`, async () => {
       const s = await site({ memory })
       const b = await opened(s, own)

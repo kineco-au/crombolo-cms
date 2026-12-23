@@ -2581,13 +2581,14 @@ crombolo components gaps
 Try a server action as anywhere but the live site runs it, and see what was intercepted. Each run acts again.
 
 ```
-crombolo components intercept <action> [--scratch <scratch>] [--member <member>]
+crombolo components intercept <action> [--scratch <scratch>] [--form <form>] [--member <member>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `action` | string | The action's id, account.register, then its form's fields as field=value. Required. |
 | `--scratch` | string | The file the scratch store is read from and written back to; made when missing. |
+| `--form` | string | The form it is sent from, by alias, where a form's action has several. |
 | `--member` | string | Who is signed in: a member the store holds, or the site's, by e-mail or key. |
 
 **Output** (single, with `-o json`):
