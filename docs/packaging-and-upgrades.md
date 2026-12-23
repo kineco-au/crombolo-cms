@@ -776,7 +776,8 @@ naming them: convert the code on a copy that has them.
 **What handlers were run with is deleted.** Each run held a copy of the entry's answers, sensitive ones included, in
 `form_handler_run`. Migration 160 deletes those that have finished; one still waiting, or running, is the server's of
 the release before that will run it, and is deleted by the hourly clean-up once it has. The table, `form_handler_secret`
-and `form_entry.library_key` go in 0.110.0 (story `765`), as a server of 0.108.0 beside this one still uses them.
+and `content_type.form_key` go in 0.110.0 (story `765`), as a server of 0.108.0 beside this one still uses them.
+`form_entry.library_key` stays: entries from before are filtered by it.
 
 A bundle, a site's export, an extension or a change made on a release before that holds a `.form.ts` or a
 handler is refused by name (`formsBeforeIn`): upgrade the site it came from first. A change that takes one away
