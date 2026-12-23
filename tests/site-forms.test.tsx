@@ -713,6 +713,18 @@ describe('what the check says of markup', () => {
     expect(await problems()).toEqual([])
   })
 
+  test('default.tsx, for a form it draws', async () => {
+    const drawn = (shared: FormMarkup) =>
+      formMarkupProblems(SAID, defineForm({ name: 'Table bookings' }), shared)
+    expect(await drawn(({ fields }) => [fields.name, fields.phone])).toEqual([
+      'default.tsx, which draws it, leaves out "company", which must be answered.',
+    ])
+    // One written for a form's file, which is given `pages`.
+    expect(await drawn((props) => (props as never as { pages: [] }).pages.map(() => null))).toEqual(
+      [expect.stringContaining('default.tsx, which draws it, fails to draw: ')],
+    )
+  })
+
   test('markup that fails, and none for markup that reads its page', async () => {
     const { usePage } = await import('@crombolo/render')
     expect(

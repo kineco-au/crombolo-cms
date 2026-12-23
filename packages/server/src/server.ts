@@ -3233,6 +3233,7 @@ export async function createServer(
     processes: workspaceProcesses,
     componentsCacheDir: config.componentsCacheDir,
     componentsDir: config.componentsDir,
+    schemaDir: config.schemaDir,
     snapshots,
     renderTimeoutMs: config.renderTimeoutMs,
     stylesheet: pageStylesheet,

@@ -593,13 +593,19 @@ export const formsScope = (
 /**
  * What a form's markup leaves out or gets wrong (story 741), drawn as a visitor first sees
  * it: a mandatory field it does not place, which is drawn after it, and a field it names
- * that the form does not have. None where it draws the whole form.
+ * that the form does not have. None where it draws the whole form. `shared` is `default.tsx`'s,
+ * for a form without markup: it may name a field that only some forms have.
  */
-export async function formMarkupProblems(said: SiteForm, component: unknown): Promise<string[]> {
+export async function formMarkupProblems(
+  said: SiteForm,
+  component: unknown,
+  shared?: FormMarkup,
+): Promise<string[]> {
   const defined = definedOf(component)
   if (!defined) return ['It does not export the form `defineForm` made.']
-  const { markup } = defined
+  const markup = defined.markup ?? shared
   if (!markup) return []
+  const its = defined.markup ? 'Its markup' : 'default.tsx, which draws it,'
   const unknown = new Set<string>()
   const drawn: Drawn = {
     said,
@@ -623,13 +629,15 @@ export async function formMarkupProblems(said: SiteForm, component: unknown): Pr
   } catch (error) {
     // Markup that reads the page it is on cannot be drawn without one.
     if (error instanceof OutsidePageError) return []
-    return [`Its markup fails to draw: ${(error as Error).message}`]
+    return [`${its} fails to draw: ${(error as Error).message}`]
   }
   return [
-    ...[...unknown].map((name) => `Its markup names the field "${name}", which it does not have.`),
+    ...(defined.markup ? [...unknown] : []).map(
+      (name) => `${its} names the field "${name}", which it does not have.`,
+    ),
     ...drawn.fields
       .filter((field) => field.mandatory && !holds(html, field.alias))
-      .map((field) => `Its markup leaves out "${field.alias}", which must be answered.`),
+      .map((field) => `${its} leaves out "${field.alias}", which must be answered.`),
   ]
 }
 

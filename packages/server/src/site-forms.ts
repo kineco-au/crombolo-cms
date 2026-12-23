@@ -16,7 +16,12 @@ import {
   withFieldChoices,
   withFieldWords,
 } from '@crombolo/core'
-import { formMarkupProblems, type PublishedCache, type SnapshotTransform } from '@crombolo/render'
+import {
+  type FormMarkup,
+  formMarkupProblems,
+  type PublishedCache,
+  type SnapshotTransform,
+} from '@crombolo/render'
 import {
   CONTENT_TYPES_DIR,
   DATA_TYPES_DIR,
@@ -43,8 +48,8 @@ function standing(dirs: readonly string[]): string {
       const path = join(dir, entry.name)
       if (entry.isDirectory()) walk(path)
       else {
-        const { size, mtimeMs } = statSync(path)
-        out.push(`${path} ${size} ${mtimeMs}`)
+        const file = statSync(path, { throwIfNoEntry: false })
+        out.push(`${path} ${file?.size} ${file?.mtimeMs}`)
       }
     }
   }
@@ -112,6 +117,19 @@ export async function siteFormFindings(options: {
   const { forms, problems } = siteFormsIn(options.componentsDir, options.set)
   const shown = (file: string) => relative(options.siteDir, join(options.componentsDir, file))
   const findings = problems.map((one) => ({ ...one, file: shown(one.file) }))
+  // By its path, not its file: URL, which answers with the module from before an edit.
+  const load = async (file: string) =>
+    (
+      (await import(`${resolve(options.componentsDir, file)}?check=${Date.now()}`)) as {
+        default?: unknown
+      }
+    ).default
+  const alone = join(FORMS_DIR, 'default.tsx')
+  const shared =
+    forms.some((form) => !form.markup) && existsSync(join(options.componentsDir, alone))
+      ? await load(alone).catch(() => undefined)
+      : undefined
+  const markup = typeof shared === 'function' ? (shared as FormMarkup) : undefined
   for (const form of forms) {
     const add = (message: string) =>
       findings.push({ file: shown(form.file), line: form.line, message })
@@ -119,14 +137,12 @@ export async function siteFormFindings(options: {
       add(`There is no action "${form.action}".`)
     let component: unknown
     try {
-      // By its path, not its file: URL, which answers with the module from before an edit.
-      const path = resolve(options.componentsDir, form.file)
-      component = ((await import(`${path}?check=${Date.now()}`)) as { default?: unknown }).default
+      component = await load(form.file)
     } catch (error) {
       add(`It does not load: ${(error as Error).message.trim()}`)
       continue
     }
-    for (const message of await formMarkupProblems(form, component)) add(message)
+    for (const message of await formMarkupProblems(form, component, markup)) add(message)
   }
   return findings
 }

@@ -58,7 +58,6 @@ import {
   createPublishedContentSource,
   loadDraftNode,
 } from './adapters/documents.ts'
-import type { CromboloConfig } from './config.ts'
 import { formSigningSecret, signFormToken } from './form-submit.ts'
 import { requestCookies } from './middleware.ts'
 import { revivedNode } from './scratch-pages.ts'
@@ -314,10 +313,9 @@ async function init(message: ChildInit) {
     db,
     config: {
       componentsCacheDir: message.componentsCacheDir,
-      componentsDir: message.componentsDir,
       schemaDir: message.schemaDir,
       renderTimeoutMs: message.renderTimeoutMs,
-    } as CromboloConfig,
+    },
     cache,
     ...(message.viteIslands ? { viteIslands: message.viteIslands } : {}),
     buildIslands: (_workspace, hash) =>

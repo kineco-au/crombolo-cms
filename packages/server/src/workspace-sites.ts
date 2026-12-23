@@ -18,7 +18,6 @@ import {
 } from '@crombolo/render'
 import type { ActionRegistry } from './actions.ts'
 import { createPublishedContentSource } from './adapters/documents.ts'
-import type { CromboloConfig } from './config.ts'
 import { buildWorkspaceIslands } from './island-builds.ts'
 import type { WorkspaceProcesses } from './workspace-processes.ts'
 import {
@@ -77,6 +76,8 @@ export function createWorkspaceSites(options: {
   processes?: WorkspaceProcesses
   componentsCacheDir: string
   componentsDir: string
+  /** The site's definitions, which hold the member types a form may be over. */
+  schemaDir: string
   snapshots?: ViewSnapshots
   renderTimeoutMs?: number
   /** The stylesheet every page links (story 452). */
@@ -97,9 +98,9 @@ export function createWorkspaceSites(options: {
         db: options.db,
         config: {
           componentsCacheDir: options.componentsCacheDir,
-          componentsDir: options.componentsDir,
+          schemaDir: options.schemaDir,
           renderTimeoutMs: options.renderTimeoutMs,
-        } as CromboloConfig,
+        },
         cache: undefined as never,
         ...(options.stylesheet ? { stylesheet: options.stylesheet } : {}),
         ...(options.viteIslands ? { viteIslands: options.viteIslands } : {}),

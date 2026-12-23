@@ -152,4 +152,4 @@ For the stories after it:
 - **`749`, `745`**: a setting more is a name in `FORM_SAYS`; a value may be `module.name`.
 - **`751`**: a field's class is by its input, `crombolo-form__field--text`, where a form's file gave its
   field type, `--shortAnswer`. `default.tsx` is given `fields`, `submit` and `sent`: one written for
-  `pages` cannot draw a form of this kind.
+  `pages` cannot draw a form of this kind, and `crombolo components check` says so.
