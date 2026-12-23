@@ -54,8 +54,10 @@ Taken 2026-12-23. Those asked on their own are marked.
 
 ## Design
 
-New rows and a new list in the back office: a board, "Routes and middleware in Components", is drawn
-and approved before the build. It covers this story and story `770`.
+The board "Routes and middleware in Components", approved 2026-12-23:
+<https://claude.ai/artifact/MCZ5QhBNuEyzN37TaVMxvQ>. It covers stories `767` to `771`: the Routes list,
+a route's file, the question at a save, the Middleware list with the order a request goes through, and
+a workspace's changes with the question at a merge. Labels are the board's, word for word.
 
 ## Acceptance criteria
 

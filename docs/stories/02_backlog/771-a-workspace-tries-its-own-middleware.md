@@ -31,7 +31,7 @@ Taken 2026-12-23.
 ## Design
 
 The merge view's Middleware list is on the board "Routes and middleware in Components" (story
-`767`), approved before the build.
+`767`), approved 2026-12-23.
 
 ## Acceptance criteria
 

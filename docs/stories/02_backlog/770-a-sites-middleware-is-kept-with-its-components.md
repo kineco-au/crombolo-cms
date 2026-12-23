@@ -68,7 +68,7 @@ Taken 2026-12-23. Those asked on their own are marked.
 
 ## Design
 
-On the board "Routes and middleware in Components" (story `767`), approved before the build: the
+On the board "Routes and middleware in Components" (story `767`), approved 2026-12-23: the
 Middleware row, its list in the order it runs, and the order a request goes through.
 
 ## Acceptance criteria

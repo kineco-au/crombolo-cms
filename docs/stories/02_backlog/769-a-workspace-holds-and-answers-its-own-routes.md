@@ -41,7 +41,7 @@ Taken 2026-12-23. Those asked on their own are marked.
 ## Design
 
 The merge view gains a Routes list above Actions. It is on the board "Routes and middleware in
-Components" (story `767`), approved before the build.
+Components" (story `767`), approved 2026-12-23.
 
 ## Acceptance criteria
 
