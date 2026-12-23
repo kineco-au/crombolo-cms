@@ -186,6 +186,20 @@ const pickedAs = (property) =>
 /** The kind of input a property has, among those there are. */
 export const inputOf = (property, inputs) => inputs.find((one) => one.key === pickedAs(property))
 
+/** What a field is listed as: its kind of input, or the extension's field it is. */
+export const kindOf = (property, inputs) => {
+  const input = inputOf(property, inputs)
+  if (input?.unavailable) return UNAVAILABLE
+  return (input?.extension ? input.name : INPUT_NAMES[input?.input]) ?? ''
+}
+
+/** Said of a field whose extension is off, or gone. */
+const UNAVAILABLE = 'Unavailable'
+
+/** What is picked as a data type, as it is shown: one no longer offered says so. */
+export const pickedLabel = (input) =>
+  input?.unavailable ? `${input.name} (${UNAVAILABLE.toLowerCase()})` : input?.name
+
 /** A setting's value as it is typed. */
 const typedOf = (value, { kind }) =>
   kind === 'boolean'

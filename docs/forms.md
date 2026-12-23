@@ -227,7 +227,8 @@ Turning an extension off, or removing it, names the forms that use its fields fi
 each extension named, apart from any that is running, to ask it. One that is not granted is not started, and the
 check says that it could not be asked; with `--static`, which reads no database, only a grant in
 `crombolo.config.ts` counts. The type designer lists each extension's fields under its name, after the data
-types, and refuses the same.
+types, and refuses the same. While an extension is off or gone, a field of its is still in its type there,
+"Unavailable", and a save keeps what it says.
 
 In the model a field an extension makes is a property of the data type `textstring` with
 `formField.extension`, `{ name, settings }`, which the database, an export and a change carry as they carry the

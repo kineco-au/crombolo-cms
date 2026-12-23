@@ -6908,6 +6908,7 @@ export async function createServer(
             name: bundlePackages.find(({ id }) => id === bundle.id)?.name ?? bundle.id,
             fields: offerOf(bundle).fields,
           })),
+        storesOf: core.extensionFields.storesOf,
         ...(entryAccess(principal).read
           ? { entries: (key: string) => new FormEntryRepository(db).count(key) }
           : {}),

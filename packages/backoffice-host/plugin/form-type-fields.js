@@ -16,9 +16,8 @@ import { readOnlyWords } from './definition-tree-model.js'
 import { FORM_FIELD } from './form-field-modal.js'
 import {
   fieldNotes,
-  INPUT_NAMES,
   inOrder,
-  inputOf,
+  kindOf,
   moved,
   newProperty,
   renamedIn,
@@ -168,15 +167,10 @@ export class CromboloFormTypeFieldsElement extends UmbLitElement {
     )
   }
 
-  #kind(property) {
-    const input = inputOf(property, this._inputs)
-    return (input?.extension ? input.name : INPUT_NAMES[input?.input]) ?? ''
-  }
-
   #row(property, from, at, count) {
     const names = html`<strong>${property.name}</strong
       ><span class="notes">${from ? `From ${from.name}` : fieldNotes(property)}</span
-      ><span class="kind">${this.#kind(property)}</span>`
+      ><span class="kind">${kindOf(property, this._inputs)}</span>`
     if (from || this._readonly) return html`<li><div class="field">${names}</div></li>`
     return html`<li data-unique=${property.unique}>
       <button type="button" class="field" @click=${() => this.#open(property)}>${names}</button>

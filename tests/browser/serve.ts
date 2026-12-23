@@ -39,7 +39,8 @@ import {
 } from '@crombolo/server'
 import { writeKit } from '../../packages/cli/src/support/commerce-kit.ts'
 import { decisionCarried, ENTRY_DECIDED_JOB } from '../../packages/server/src/entry-decisions.ts'
-import { packDirectory } from '../support/bundles.ts'
+import { addFixture, packDirectory } from '../support/bundles.ts'
+import { formsExtension, formsGrant } from '../support/forms-extension.ts'
 import { signIn, V1 } from '../support/harness.ts'
 import { seedBlockProblem } from './blocks/seed.ts'
 import { writeBlockSite } from './blocks/site.ts'
@@ -353,6 +354,9 @@ export function testSidePanel() {
 `,
 )
 
+// Story 750: an extension with fields for a form's type, for the type designer.
+for (const [name, fixture] of Object.entries(formsExtension())) addFixture(root, name, fixture)
+
 // An extension whose Settings dashboard is a screen it describes (story 323): a
 // table of rules with a confirmed Delete, and a form whose fields depend on a choice.
 prepareRoot(root, 'test-screens')
@@ -629,6 +633,7 @@ const server = await createServer(
           origins: ['https://notes.crombolo.test'],
         },
         'test-screens': { grant: [] },
+        ...formsGrant(),
         redirects: { grant: ['redirects.read', 'redirects.write', 'content.read'] },
       },
       sendUserLink: async (message) => {

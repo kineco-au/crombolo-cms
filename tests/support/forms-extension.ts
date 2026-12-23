@@ -35,6 +35,8 @@ export function acmeForms() {
         settings: [
           { key: 'country', label: 'Country', kind: 'text', required: true },
           { key: 'lookup', label: 'Offer address lookup', kind: 'boolean' },
+          { key: 'digits', label: 'Digits', kind: 'number' },
+          { key: 'zones', label: 'Zones', kind: 'list' },
         ],
         validate: (value, { country }) =>
           POSTCODE[country].test(value) ? undefined : 'That is not a postcode of ' + country,

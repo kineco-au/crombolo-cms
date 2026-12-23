@@ -150,7 +150,7 @@ describe('from the command line', () => {
   test('extension show lists its fields, its functions and the forms that use it', () => {
     const { out } = ok('extension', 'show', FORMS_EXTENSION)
     expect(out).toContain(
-      'field      acme-forms/postcode  Postcode, string; country (text, required), lookup (boolean)',
+      'field      acme-forms/postcode  Postcode, string; country (text, required), lookup (boolean), digits (number), zones (list)',
     )
     expect(out).toContain('function   handoff')
     expect(out).toContain('used by    Deliveries (acme-forms/postcode)')
@@ -329,6 +329,8 @@ describe('on a running site', () => {
       settings: [
         { key: 'country', label: 'Country', kind: 'text', required: true },
         { key: 'lookup', label: 'Offer address lookup', kind: 'boolean' },
+        { key: 'digits', label: 'Digits', kind: 'number' },
+        { key: 'zones', label: 'Zones', kind: 'list' },
       ],
     } as never)
     const path = await typePath()
@@ -354,6 +356,43 @@ describe('on a running site', () => {
     ).toBe(200)
     expect(read()).toContain("extensionField('acme-forms/postcode', { country: 'GB' })")
     expect(read()).toContain('// Where it goes.')
+  })
+
+  test('turned off, its field is still in the designer, as unavailable, and survives a save', async () => {
+    const inputs = async () =>
+      (
+        await s.h.json<{ items: Array<{ key: string }> }>(
+          `${BACKOFFICE}/crombolo/api/site-forms/inputs`,
+        )
+      ).items.filter((item) => item.key.includes('/'))
+    const toggle = async (to: 'disable' | 'enable') =>
+      expect(
+        (await s.h.post(`${BACKOFFICE}/crombolo/api/bundles/${to}`, { id: FORMS_EXTENSION }))
+          .status,
+      ).toBe(200)
+    await toggle('disable')
+    try {
+      expect(await inputs()).toEqual([
+        {
+          key: 'acme-forms/postcode',
+          alias: 'acme-forms/postcode',
+          name: 'acme-forms/postcode',
+          input: 'text',
+          extension: FORMS_EXTENSION,
+          unavailable: true,
+          settings: [],
+          dataType: (await new DataTypeRepository(s.db).byAlias('textstring'))?.key,
+        },
+      ] as never)
+      const path = await typePath()
+      const before = read()
+      const type = await s.h.json<object>(path)
+      expect((await s.h.put(path, type)).status).toBe(200)
+      expect(read()).toBe(before)
+    } finally {
+      await toggle('enable')
+    }
+    expect((await inputs()).every((item) => !('unavailable' in item))).toBe(true)
   })
 
   test('Installed says which forms stop without it, and extension show says the same with --profile', async () => {

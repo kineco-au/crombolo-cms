@@ -140,7 +140,8 @@ bundle adds", and [`extensions.md`](../../extensions.md), "Fields and functions"
 - **`site-sends.ts`**: `extension.call`, a third job of `crombolo:sends`.
 - **`workspace-services.ts`**: `crombolo:extension-fields`, what a workspace's process asks of the node.
 - **`tests/extension-fields-host.test.ts`, `extension-fields.test.ts`, `extension-functions.test.ts`,
-  `extension-fields-cli.test.ts`, `extension-fields.types.tsx`**, over `tests/support/forms-extension.ts`. No migration.
+  `extension-fields-cli.test.ts`, `extension-fields.types.tsx`**, over `tests/support/forms-extension.ts`, and
+  `tests/browser/extension-field.browser.ts`. No migration.
 
 What a reader would not expect:
 

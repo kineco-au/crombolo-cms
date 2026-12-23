@@ -17,6 +17,7 @@ import {
   LIMITS,
   maySubmit,
   operatorsFor,
+  pickedLabel,
   propertyOf,
   settingsDraft,
   takesChoices,
@@ -67,7 +68,7 @@ export default class CromboloFormFieldModalElement extends UmbModalBaseElement {
   #submit() {
     const { property, fields } = this.data
     const picked = this.#picked
-    const offered = picked?.extension ? picked : undefined
+    const offered = picked?.extension && !picked.unavailable ? picked : undefined
     this.updateValue({
       property: propertyOf(property, this._draft, picked?.input, fields, offered),
     })
@@ -142,15 +143,17 @@ export default class CromboloFormFieldModalElement extends UmbModalBaseElement {
         )}`
   }
 
-  /** The data types, then each extension's fields under its name; one no longer offered is still shown. */
+  /** The data types, then each extension's fields under its name; the one picked is there though its extension is off. */
   #types() {
-    const { inputs } = this.data
+    const inputs = this.data.inputs.filter((one) => !one.unavailable)
     const { dataType } = this._draft
+    const picked = this.#picked
+    const listed = picked && !picked.unavailable
     const named = (list) => list.map((one) => ({ value: one.key, label: one.name }))
     const extensions = [...new Set(inputs.flatMap((one) => one.extension ?? []))]
     return html`${options(
       [
-        ...(dataType && this.#picked ? [] : [{ value: dataType, label: dataType }]),
+        ...(listed ? [] : [{ value: dataType, label: pickedLabel(picked) ?? dataType }]),
         ...named(inputs.filter((one) => !one.extension)),
       ],
       dataType,

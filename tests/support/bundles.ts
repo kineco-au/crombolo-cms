@@ -84,63 +84,8 @@ export function siteDeclaring(
     }),
   )
   const rooted: string[] = []
-  for (const [name, fixture] of Object.entries(dependencies)) {
-    if (!fixture) continue
-    const declared = (fixture.json as { crombolo?: { id?: unknown; bundleType?: unknown } })
-      ?.crombolo
-    const id = typeof declared?.id === 'string' ? declared.id : undefined
-    // An extension, which says so or says nothing, goes in a root of its own.
-    const inRoot = id !== undefined && (declared?.bundleType ?? 'extension') === 'extension'
-    const dir = inRoot ? packageInRoot(root, id, name) : join(root, 'node_modules', name)
-    if (inRoot) {
-      prepareRoot(root, id)
-      recordExtension(root, id, {
-        name,
-        version: String((fixture.json as { version?: unknown })?.version ?? '1.0.0'),
-      })
-      rooted.push(name)
-    }
-    mkdirSync(dir, { recursive: true })
-    const json: Record<string, unknown> = {
-      name,
-      version: '1.0.0',
-      peerDependencies: { '@crombolo/crombolo': `^${VERSION}` },
-      ...fixture.json,
-    }
-    // An extension unless it says otherwise, as every bundle must (story 306).
-    const field = json.crombolo as Record<string, unknown> | undefined
-    const hasCode =
-      field !== undefined && (field.server !== undefined || backOfficeModules(field).length > 0)
-    // A list of permissions with no schema named is a test's shorthand for asking
-    // for each; one that names schema 3 is a test of its refusal (story 308).
-    const asked =
-      Array.isArray(field?.permissions) && field?.schemaVersion === undefined
-        ? Object.fromEntries(
-            (field.permissions as string[]).map((permission) => [
-              permission === 'documents.read' ? 'content.read' : permission,
-              'Needed for its work',
-            ]),
-          )
-        : field?.permissions
-    if (field && typeof field === 'object')
-      json.crombolo = {
-        ...(!('bundleType' in field) ? { bundleType: 'extension' } : {}),
-        ...field,
-        ...(hasCode
-          ? {
-              schemaVersion: field.schemaVersion ?? (Array.isArray(asked) ? 3 : 4),
-              permissions: asked ?? {},
-            }
-          : {}),
-      }
-    writeFileSync(join(dir, 'package.json'), JSON.stringify(json))
-    for (const [path, content] of Object.entries(fixture.files ?? {})) {
-      const file = join(dir, path)
-      mkdirSync(join(file, '..'), { recursive: true })
-      writeFileSync(file, content)
-    }
-    toCurrentLayout(dir)
-  }
+  for (const [name, fixture] of Object.entries(dependencies))
+    if (fixture && addFixture(root, name, fixture)) rooted.push(name)
   // What went in a root is not a dependency of the site.
   if (rooted.length > 0) {
     const site = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
@@ -148,6 +93,63 @@ export function siteDeclaring(
     writeFileSync(join(root, 'package.json'), JSON.stringify(site))
   }
   return root
+}
+
+/** Installs a fixture package in a site: an extension in a root of its own, which it answers. */
+export function addFixture(root: string, name: string, fixture: FixturePackage): boolean {
+  const declared = (fixture.json as { crombolo?: { id?: unknown; bundleType?: unknown } })?.crombolo
+  const id = typeof declared?.id === 'string' ? declared.id : undefined
+  // An extension, which says so or says nothing, goes in a root of its own.
+  const inRoot = id !== undefined && (declared?.bundleType ?? 'extension') === 'extension'
+  const dir = inRoot ? packageInRoot(root, id, name) : join(root, 'node_modules', name)
+  if (inRoot) {
+    prepareRoot(root, id)
+    recordExtension(root, id, {
+      name,
+      version: String((fixture.json as { version?: unknown })?.version ?? '1.0.0'),
+    })
+  }
+  mkdirSync(dir, { recursive: true })
+  const json: Record<string, unknown> = {
+    name,
+    version: '1.0.0',
+    peerDependencies: { '@crombolo/crombolo': `^${VERSION}` },
+    ...fixture.json,
+  }
+  // An extension unless it says otherwise, as every bundle must (story 306).
+  const field = json.crombolo as Record<string, unknown> | undefined
+  const hasCode =
+    field !== undefined && (field.server !== undefined || backOfficeModules(field).length > 0)
+  // A list of permissions with no schema named is a test's shorthand for asking
+  // for each; one that names schema 3 is a test of its refusal (story 308).
+  const asked =
+    Array.isArray(field?.permissions) && field?.schemaVersion === undefined
+      ? Object.fromEntries(
+          (field.permissions as string[]).map((permission) => [
+            permission === 'documents.read' ? 'content.read' : permission,
+            'Needed for its work',
+          ]),
+        )
+      : field?.permissions
+  if (field && typeof field === 'object')
+    json.crombolo = {
+      ...(!('bundleType' in field) ? { bundleType: 'extension' } : {}),
+      ...field,
+      ...(hasCode
+        ? {
+            schemaVersion: field.schemaVersion ?? (Array.isArray(asked) ? 3 : 4),
+            permissions: asked ?? {},
+          }
+        : {}),
+    }
+  writeFileSync(join(dir, 'package.json'), JSON.stringify(json))
+  for (const [path, content] of Object.entries(fixture.files ?? {})) {
+    const file = join(dir, path)
+    mkdirSync(join(file, '..'), { recursive: true })
+    writeFileSync(file, content)
+  }
+  toCurrentLayout(dir)
+  return inRoot
 }
 
 /**

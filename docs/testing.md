@@ -945,7 +945,8 @@ Chromium rather than Chrome also means a CI failure reproduces anywhere with
 `bun run docker:test:browser`, Apple silicon included, where Chrome has no Linux
 build to install at all.
 
-The browser site also has a "Variant page" type that varies by culture, allows
+The browser site also has the extension of `tests/support/forms-extension.ts`, whose fields
+`extension-field.browser.ts` picks in the type designer, a "Variant page" type that varies by culture, allows
 password resets, and records the invitation and reset links it would have
 e-mailed in `output/browser-links.jsonl`, which `login.browser.ts` follows.
 

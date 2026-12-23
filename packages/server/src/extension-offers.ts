@@ -141,14 +141,19 @@ export function extensionFieldProblems(
   return { problems, unknown: [...unknown] }
 }
 
-/** The fields extensions make that a site's types name, by the extension's id. */
-export const extensionsNamed = (set: SchemaSet): string[] => [
+/** The fields extensions make that a site's types name: `acme-forms/postcode`. */
+export const extensionFieldsNamed = (set: Pick<SchemaSet, 'contentTypes'>): string[] => [
   ...new Set(
     set.contentTypes.flatMap((type) =>
-      allProperties(type).flatMap(
-        ({ formField }) => extensionFieldName(formField?.extension?.name ?? '')?.extension ?? [],
-      ),
+      allProperties(type).flatMap(({ formField }) => formField?.extension?.name ?? []),
     ),
+  ),
+]
+
+/** The extensions of those fields, by id. */
+export const extensionsNamed = (set: SchemaSet): string[] => [
+  ...new Set(
+    extensionFieldsNamed(set).flatMap((name) => extensionFieldName(name)?.extension ?? []),
   ),
 ]
 

@@ -5,7 +5,12 @@
  * components' file API, as any component's is. `docs/forms.md`, "New form".
  */
 import { posix } from 'node:path'
-import { EXTENSION_FIELD_INPUTS, type OfferedExtensionField } from '@crombolo/core'
+import {
+  EXTENSION_FIELD_INPUTS,
+  extensionFieldName,
+  type OfferedExtensionField,
+  type StoresOf,
+} from '@crombolo/core'
 import {
   BUILTIN_DATA_TYPES,
   dataTypeKeyFor,
@@ -18,6 +23,7 @@ import {
   siteFormsAmong,
   typeKeyFor,
 } from '@crombolo/schema'
+import { extensionFieldsNamed } from './extension-offers.ts'
 import {
   type FormsPlace,
   formUsers,
@@ -47,6 +53,8 @@ export interface SiteFormsCall {
   readOnlyBecause: string | null
   /** The extensions whose fields may be asked for here (story 750). */
   extensions?: readonly OfferingExtension[]
+  /** What an extension's field stores, its extension here or gone. */
+  storesOf?: StoresOf
   /** How many entries a form has, for someone who may read them. */
   entries?: (key: string) => Promise<number>
   /** Writes a new file, by its path under `components/`; answers why not, where it cannot. */
@@ -79,9 +87,17 @@ export interface OfferingExtension {
 /**
  * The data types a visitor can fill in, each with its input, for a field of a form's type; then
  * the fields the site's extensions offer, by name in place of a data type's key, each with the
- * settings it takes and the data type it is kept as (story 750).
+ * settings it takes and the data type it is kept as (story 750); then those the site's types name
+ * that no extension offers here now, each read as what it stored.
  */
-export function listFormInputs(set: SchemaSet, extensions: readonly OfferingExtension[] = []) {
+export function listFormInputs(
+  set: SchemaSet,
+  extensions: readonly OfferingExtension[] = [],
+  storesOf: StoresOf = () => undefined,
+) {
+  const dataType = dataTypeKeyFor(EXTENSION_FIELD_TYPE)
+  const offered = new Set(extensions.flatMap(({ fields }) => fields.map(({ name }) => name)))
+  const gone = extensionFieldsNamed(set).filter((name) => !offered.has(name))
   return [
     ...dataTypeInputs(set),
     ...extensions.flatMap(({ name: extension, fields }) =>
@@ -92,9 +108,19 @@ export function listFormInputs(set: SchemaSet, extensions: readonly OfferingExte
         input: EXTENSION_FIELD_INPUTS[stores],
         extension,
         settings,
-        dataType: dataTypeKeyFor(EXTENSION_FIELD_TYPE),
+        dataType,
       })),
     ),
+    ...gone.map((name) => ({
+      key: name,
+      alias: name,
+      name,
+      input: EXTENSION_FIELD_INPUTS[storesOf(name) ?? 'string'],
+      extension: extensionFieldName(name)?.extension,
+      unavailable: true,
+      settings: [],
+      dataType,
+    })),
   ]
 }
 
@@ -182,7 +208,10 @@ export async function answerSiteForms(
       : Response.json({ message: refused }, { status: 400, headers })
   }
   if (rest === 'inputs' && request.method === 'GET')
-    return Response.json({ items: listFormInputs(place.loaded.set, call.extensions) }, { headers })
+    return Response.json(
+      { items: listFormInputs(place.loaded.set, call.extensions, call.storesOf) },
+      { headers },
+    )
   if (rest !== 'file') return undefined
   if (request.method === 'GET') {
     const path = url.searchParams.get('path')

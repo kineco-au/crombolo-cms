@@ -12,11 +12,13 @@ import {
   INPUT_NAMES,
   inputOf,
   isFormType,
+  kindOf,
   LIMITS,
   maySubmit,
   moved,
   newProperty,
   operatorsFor,
+  pickedLabel,
   propertyOf,
   renamedIn,
   ruleField,
@@ -212,6 +214,19 @@ describe('a field’s settings', () => {
       expect(ruleField(its, offered)).toMatchObject({ input: 'text', choices: [] })
       expect(inputOf(its, offered)?.name).toBe('Postcode')
       expect(inputOf(its, inputs)).toBeUndefined()
+    })
+
+    test('its extension off, it says that it is unavailable and keeps what it has', () => {
+      const { settings: _, ...rest } = postcode
+      const off = { ...rest, name: postcode.key, unavailable: true, settings: [] }
+      expect(kindOf(its, offered)).toBe('Postcode')
+      expect(kindOf(its, [...inputs, off])).toBe('Unavailable')
+      expect(kindOf(property('a', 'n'), offered)).toBe('Number')
+      expect(pickedLabel(off)).toBe('acme-forms/postcode (unavailable)')
+      const draft = { ...draftOf(its, [...inputs, off]), name: 'Post code' }
+      const kept = propertyOf(its, draft, 'text', before, undefined)
+      expect(kept).toMatchObject({ name: 'Post code', dataType: { unique: 't' } })
+      expect(kept.validation.form).toEqual({ sensitive: true, extension })
     })
 
     test('its settings are changed each by its kind, and one emptied is taken away', () => {
