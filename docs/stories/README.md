@@ -196,7 +196,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `121` | Reads from a Postgres replica | could | M | ready | 174 |
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
-| `698` | A site runs within 512 MB, and a test holds it there | should | M | in progress | 175 |
 
 ### Epic N — The assistant (closed with 179)
 
@@ -310,6 +309,7 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | ready | 368, 592, 714 |
 | `736` | Server actions and interception are documented and walked through | must | M | in progress | 722–735 |
+| `762` | The workspaces list shows the workspace that is open | could | S | ready | — |
 
 ### Epic T — Types and templates
 

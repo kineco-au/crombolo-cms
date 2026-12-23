@@ -360,6 +360,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `623` | A second `api` node is noticed | should | S | done | — |
 | `699` | A site short of memory sheds work and says so, before it is killed | should | M | done | 698 |
 | `718` | `crombolo restart` fits a small instance | should | S | done | 698, 699 |
+| `698` | A site runs within 512 MB, and a test holds it there | should | M | done | 175 |
 
 ### Epic N — The assistant (closed with 179)
 

@@ -58,7 +58,8 @@ Taken as the default, not asked:
 - [x] The site of the plan starts and runs every step inside a 512 MB container with no swap; the
       test fails, naming the step, when the container is killed or a step's budget is passed.
 - [x] The peak for each step is printed and in `docs/testing.md`, with the date and where measured.
-- [ ] The test runs with the load tests in CI's release run and locally through docker.
+- [x] The test runs with the load tests in CI's release run and locally through docker. (CI's first run
+      was 0.108.0's, 2026-12-23, on x64: see `docs/testing.md` for what it measured.)
 - [x] `docs/operations.md` says what an instance needs; release notes.
 - [x] If the site did not fit when first measured: what was fixed, and what is left, in this story.
 
