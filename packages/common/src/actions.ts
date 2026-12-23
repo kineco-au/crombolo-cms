@@ -25,6 +25,24 @@ const ANTIFORGERY_META = 'crombolo-antiforgery'
  */
 export const ACTION_PLACE_FIELD = '__place'
 
+/** The signed field naming the form a post came from (story 741), when it drew it and in which language. */
+export const ACTION_FORM_FIELD = '__form'
+/** Given once for each field to check, by a step going forward: nothing is sent or stored. */
+export const ACTION_STEP_FIELD = '__step'
+/** Where a form that names no action is sent: no action's id, which always has a dot. */
+export const KEEP_ENTRIES_ACTION = 'keep-entries'
+
+/** What a form's signed field says of it. */
+export interface ActionForm {
+  /** The form's alias. */
+  form: string
+  /** Which of that form on its page it is, from 1. */
+  instance: number
+  /** When it was drawn. */
+  at: number
+  culture: string | null
+}
+
 /** What an action is given besides the form's data: a route's context, less its params. */
 export type ActionContext<Site = unknown, Member = unknown> = Omit<
   RouteContext<Site, Member>,

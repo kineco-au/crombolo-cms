@@ -170,6 +170,7 @@ export type {
   EmailProps,
   ExcerptSegment,
   ExtraAttributes,
+  FormComponent,
   FormFieldAlias,
   FormFieldComponents,
   FormFieldRenderer,
@@ -177,8 +178,13 @@ export type {
   FormGroupPart,
   FormLayoutComponent,
   FormLayoutProps,
+  FormMarkup,
+  FormMarkupProps,
   FormPagePart,
   FormProps,
+  FormSent,
+  FormStepProps,
+  FormSubmit,
   GapProps,
   ImageCropperValue,
   InnerHTML,
@@ -221,9 +227,11 @@ export {
   externalSignInUrl,
   ForgotPasswordForm,
   Form,
+  FormField,
   FormFieldPart,
   FormGroup,
   FormPage,
+  FormStep,
   file,
   formAction,
   Gap,
@@ -290,6 +298,8 @@ export {
   shopCustomers,
   VERSION,
 } from '@crombolo/server'
+
+export { defineForm, type FormAskedField, type FormDefinitionOver } from './forms.ts'
 
 /** Boots a site and returns what `Bun.serve` needs, the live-update WebSocket included. */
 export async function crombolo(

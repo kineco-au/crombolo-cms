@@ -75,6 +75,7 @@ export default class ComponentsCheck extends BaseCommand {
     const config = await siteConfig()
     const report = await checkComponents({
       componentsDir: config.componentsDir,
+      schemaDir: config.schemaDir,
       siteDir: config.siteDir,
       declaredComponents: [...typeTemplates(config).keys()],
       siteRule: config.interceptIn,

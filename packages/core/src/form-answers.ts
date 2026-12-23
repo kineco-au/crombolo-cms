@@ -12,7 +12,7 @@ import {
   type SubmittedValues,
   type WrittenCondition,
 } from './form-conditions.ts'
-import { isValidEmail } from './users.ts'
+import { DEFAULT_PASSWORD_CONFIGURATION, isValidEmail, isValidPassword } from './users.ts'
 
 export interface FormFieldError {
   field: string
@@ -55,6 +55,8 @@ export interface AnswerRules {
   multiple?: boolean
   email?: boolean
   date?: boolean
+  /** Held to the site's password rules, spaces and all. */
+  password?: boolean
   /** Given for a field answered from a list, however short. */
   choices?: readonly ChoiceOption[]
 }
@@ -142,6 +144,22 @@ function fileProblems(
   return problems
 }
 
+function checkPassword(rules: AnswerRules, password: string): CheckedAnswer {
+  if (password === '')
+    return {
+      values: [],
+      problems: rules.mandatory ? [rules.mandatoryMessage ?? `${rules.label} is required`] : [],
+    }
+  return {
+    values: [password],
+    problems: isValidPassword(password)
+      ? []
+      : [
+          `${rules.label} must be at least ${DEFAULT_PASSWORD_CONFIGURATION.minimumPasswordLength} characters`,
+        ],
+  }
+}
+
 /**
  * One field's answer, and what is wrong with it. An upload is judged by its file
  * names, and by `sizes`, in bytes, where they are known.
@@ -151,6 +169,7 @@ export function checkAnswer(
   posted: readonly string[],
   sizes: readonly number[] = [],
 ): CheckedAnswer {
+  if (rules.password) return checkPassword(rules, posted[0] ?? '')
   const raw = posted.map((value) => value.trim())
   const present = raw.filter((value) => value !== '')
   const missing = rules.mandatory ? [rules.mandatoryMessage ?? `${rules.label} is required`] : []
@@ -240,6 +259,8 @@ export type FormInput =
   | 'radios'
   | 'checkboxes'
   | 'upload'
+  /** A member's, asked by a form over the member type alone (story 741). */
+  | 'password'
 
 type LimitSetting = Exclude<FieldSetting, 'autocomplete' | 'showWhen' | 'hideWhen'>
 
@@ -255,6 +276,7 @@ export const INPUT_SETTINGS: Readonly<Record<FormInput, readonly LimitSetting[]>
   radios: ['choices', 'source'],
   checkboxes: ['choices', 'source'],
   upload: ['accept', 'maxSizeKb', 'multiple'],
+  password: [],
 }
 
 /** What a message calls each kind of input. */
@@ -269,6 +291,7 @@ export const INPUT_WORDS: Readonly<Record<FormInput, string>> = {
   radios: 'a radio button list',
   checkboxes: 'a checkbox list',
   upload: 'an upload',
+  password: 'a password',
 }
 
 /** One field, everything a form and the server need to know of it. */
@@ -351,6 +374,7 @@ const rulesOf = (field: AskedField): AnswerRules => ({
   multiple: field.multiple,
   email: field.input === 'email',
   date: field.input === 'date',
+  password: field.input === 'password',
   choices: field.choices,
 })
 
@@ -372,7 +396,7 @@ export interface CheckedAnswers {
   errors: FormFieldError[]
   /** The fields that apply, in their order. */
   applies: string[]
-  /** What to keep: an answer for each field that applies, `[]` for one left empty. */
+  /** What to keep: an answer for each field that applies, `[]` for one left empty. Never a password. */
   values: FormValueToStore[]
 }
 
@@ -403,6 +427,7 @@ export function checkAnswers(
     )
     if (!options.only || options.only.includes(field.alias))
       for (const message of problems) errors.push({ field: field.alias, message })
+    if (field.input === 'password') continue
     values.push({
       fieldAlias: field.alias,
       values: kept,

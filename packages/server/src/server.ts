@@ -100,6 +100,7 @@ import {
   RemotePermissions,
   type SchemaForm,
   SERVER_EVENT_HUB_PATH,
+  type SiteForms,
 } from '@crombolo/core'
 import {
   ApprovalNoticeRepository,
@@ -222,6 +223,7 @@ import {
   type ActionRun,
   actionRoutes,
   PLACE_FIELD,
+  postOf,
   readActionPlace,
   signActionPlace,
 } from './actions.ts'
@@ -427,6 +429,7 @@ import { SETTINGS_OPERATION, type SettingsScope } from './settings-edits.ts'
 import { SiteAssets } from './site-assets.ts'
 import { unknownHostProvided } from './site-file.ts'
 import { clearPendingRun, reconcileSiteFilesLocked } from './site-files.ts'
+import { type ActionPost, checkFormStep } from './site-forms.ts'
 import { PublicFiles } from './site-public.ts'
 import type { TablesSource } from './site-tables.ts'
 import { signerTrusted } from './site-trust.ts'
@@ -470,6 +473,8 @@ export { PREVIEW_COOKIE }
 export const PREVIEW_MEMBER_COOKIE = 'crombolo-preview-member'
 
 import {
+  ACTION_FORM_FIELD,
+  ACTION_STEP_FIELD,
   ACTIONS_PATH,
   type InterceptedOperation,
   type InterceptPlace,
@@ -2919,6 +2924,7 @@ export async function createServer(
         nodeId: core.schema.nodeId,
         componentsCacheDir: config.componentsCacheDir,
         componentsDir: config.componentsDir,
+        schemaDir: config.schemaDir,
         environment: config.environment,
         stylesheet: pageStylesheet,
         limit: config.workspaceProcesses,
@@ -3812,17 +3818,28 @@ export async function createServer(
     })
   }
 
-  /** What a post says of where its form was drawn: nowhere, a place, or a field that does not verify. */
-  async function drawnAt(request: Request): Promise<ActionPlace | 'none' | 'forged'> {
+  /**
+   * What a post says of where its form was drawn: nowhere, a place, or a field that does not
+   * verify. And whether it is a form's step to check (story 741), not a post to its action.
+   */
+  async function drawnAt(
+    request: Request,
+  ): Promise<{ at: ActionPlace | 'none' | 'forged'; step: boolean }> {
     const type = request.headers.get('content-type') ?? ''
-    if (!/application\/x-www-form-urlencoded|multipart\/form-data/.test(type)) return 'none'
+    if (!/application\/x-www-form-urlencoded|multipart\/form-data/.test(type))
+      return { at: 'none', step: false }
     const form = await request
       .clone()
       .formData()
       .catch(() => undefined)
+    const named = form && (form.has(ACTION_FORM_FIELD) || form.has(ACTION_STEP_FIELD))
+    const post = named ? postOf(formSecret, form) : undefined
+    if (named && !post) return { at: 'forged', step: false }
+    const step = post?.step !== undefined
     const field = form?.get(PLACE_FIELD)
-    if (field === null || field === undefined) return 'none'
-    return (typeof field === 'string' && readActionPlace(formSecret, field)) || 'forged'
+    if (field === null || field === undefined) return { at: 'none', step }
+    const at = typeof field === 'string' && readActionPlace(formSecret, field)
+    return { at: at || 'forged', step }
   }
 
   /**
@@ -3835,18 +3852,23 @@ export async function createServer(
     const refuse = (status: number, message: string) =>
       siteRoutes.problem(request, status, { message })
     const site = workspaceSiteScope.getStore()
-    const drawn = await drawnAt(request)
+    const { at: drawn, step } = await drawnAt(request)
     if (drawn === 'forged') return refuse(403, ACTION_FORGED)
     const served = site?.workspace
     const named = drawn === 'none' ? undefined : drawn.workspace
     if (named !== undefined && (!served || !sameWorkspaceKey(named, served.key)))
       return refuse(404, 'There is no such workspace, or it is not yours to see.')
     const preview = drawn !== 'none' && drawn.preview
+    // Story 741: a step is checked against the forms of the views that drew it.
+    const checking = (said: () => SiteForms) =>
+      siteActions.routeFor(id, (form, _context, post) =>
+        checkFormStep({ said: said(), cache }, id, post as ActionPost, form),
+      )
     if (named === undefined) {
       // A workspace's own address answers only its own forms; Main's, a cookie or not, Main's.
       if (served && site?.hosted) return refuse(403, ACTION_ELSEWHERE)
       const main = () => {
-        const route = siteActions.match(url.pathname)
+        const route = step ? checking(core.currentForms) : siteActions.match(url.pathname)
         return route
           ? siteRoutes.invoke(
               route,
@@ -3871,10 +3893,12 @@ export async function createServer(
     const where = await workspaceSites.actionsOf(workspace)
     const extra = { preview, workspace: workspace.name }
     let route: DeclaredRoute | undefined
-    if (where.kind === 'main') route = siteActions.match(url.pathname)
+    if (where.kind === 'main')
+      route = step ? checking(core.currentForms) : siteActions.match(url.pathname)
     else if (where.kind === 'here') {
       if (!where.registry) return refuse(503, cannotAnswer(workspace.name, ACTIONS_UNLOADED))
-      route = siteActions.routeIn(where.registry, id)
+      const { forms: said } = where
+      route = step ? checking(() => said) : siteActions.routeIn(where.registry, id)
     } else
       route = siteActions.routeFor(id, inProcess(workspace, id, where.revision, request, extra))
     if (!route) return notFoundAction()
@@ -3896,6 +3920,7 @@ export async function createServer(
         ),
       poster.userKey,
     )
+    if (step) return answered
     await recordAudit(db, {
       category: 'content',
       action: 'ActionPosted',
@@ -3922,7 +3947,7 @@ export async function createServer(
     request: Request,
     place: { preview: boolean; workspace: string },
   ): ActionRun {
-    return async (form, context) => {
+    return async (form, context, post) => {
       const processes = workspaceProcesses as WorkspaceProcesses
       const member = (await context.member()) as RequestMember | undefined
       const fields: PlainField[] = []
@@ -3945,6 +3970,7 @@ export async function createServer(
         { id: workspace.id, key: workspace.key, name: workspace.name },
         {
           action: id,
+          ...(post ? { post } : {}),
           form: fields,
           request: {
             url: request.url,

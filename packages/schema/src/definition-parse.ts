@@ -183,10 +183,15 @@ const ESCAPES: Record<string, string> = {
 }
 
 class Lexer {
-  private at = 0
+  private at: number
   private lastEnd = 0
 
-  constructor(private readonly source: string) {}
+  constructor(
+    private readonly source: string,
+    from = 0,
+  ) {
+    this.at = from
+  }
 
   fail(message: string, offset: number): never {
     const { line, column } = positionAt(this.source, offset)
@@ -311,8 +316,11 @@ class Parser {
   constructor(
     source: string,
     private readonly content = false,
+    from = 0,
+    /** Whether a value may be `module.name`, as an action is named. */
+    private readonly members = false,
   ) {
-    this.lexer = new Lexer(source)
+    this.lexer = new Lexer(source, from)
     this.token = this.lexer.next()
   }
 
@@ -456,6 +464,16 @@ class Parser {
     }
   }
 
+  /** `({ … }` of a call, and whether anything but the object is handed to it. */
+  callObject(): { argument: ObjectNode; more: boolean } {
+    this.expect('(')
+    if (!this.is('{')) this.fail(`expected an object, found ${this.shown()}`)
+    const argument = this.object()
+    if (this.is(')')) return { argument, more: false }
+    this.expect(',')
+    return { argument, more: !this.is(')') }
+  }
+
   private statement(leading: Comment[], lists: boolean): DefinitionStatement {
     const start = this.advance().start
     if (this.is('default', 'name'))
@@ -570,6 +588,12 @@ class Parser {
       if (t.text === 'function' || t.text === 'async' || t.text === 'new' || t.text === 'class')
         this.fail(`\`${t.text}\` is not allowed: a value is ${VALUE}`, t)
       if (this.is('(')) this.fail(`a call is not allowed: a value is ${VALUE}`, t)
+      if (this.members && this.is('.')) {
+        this.advance()
+        const member = this.name('a name')
+        if (this.is('(')) this.fail(`a call is not allowed: a value is ${VALUE}`, t)
+        return { ...base, end: member.end, kind: 'name', name: `${t.text}.${member.text}` }
+      }
       if (this.is('.') || this.is('['))
         this.fail(`\`${t.text}\` is used whole, as it was imported: a value is ${VALUE}`, t)
       if (this.is('=>')) this.fail(`a function is not allowed: a value is ${VALUE}`, t)
@@ -722,4 +746,15 @@ export function parseContentModule(source: string): ContentModule {
 /** A file of one or more exported calls, each taking an object or a list. */
 export function parseDefinitionModule(source: string): DefinitionModule {
   return new Parser(source).module()
+}
+
+/**
+ * The object handed to a call whose `(` is at `offset`, and whether more follows it. The
+ * rest of the file is not read, so it may be any code. A value may be `module.name`.
+ */
+export function parseCallObject(
+  source: string,
+  offset: number,
+): { argument: ObjectNode; more: boolean } {
+  return new Parser(source, false, offset, true).callObject()
 }

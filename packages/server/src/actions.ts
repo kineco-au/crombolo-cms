@@ -7,7 +7,9 @@
  */
 
 import {
+  ACTION_FORM_FIELD,
   ACTION_PLACE_FIELD,
+  ACTION_STEP_FIELD,
   ACTIONS_PATH,
   type ActionContext,
   type ActionState,
@@ -18,12 +20,19 @@ import {
   route,
   type ServerAction,
 } from '@crombolo/common'
-import { type GenerationActions, interceptedSoFar, loadActions } from '@crombolo/render'
+import { FORM_HONEYPOT_FIELD } from '@crombolo/core'
+import {
+  type GenerationActions,
+  interceptedSoFar,
+  loadActions,
+  type PostedForm,
+} from '@crombolo/render'
 import { readSignedFlash, writeSignedFlash } from './form-submit.ts'
 import { liveInterceptions } from './intercepted.ts'
 import { hmac, sameSignature } from './preview-tokens.ts'
 import type { DeclaredRoute } from './routes.ts'
 import { withSiteWrites } from './site-content.ts'
+import { type ActionPost, answersIn, readActionForm } from './site-forms.ts'
 
 /** The cookie an action's result returns to the page in. */
 export const ACTION_FLASH_COOKIE = 'crombolo-action'
@@ -33,6 +42,9 @@ export const RETURN_FIELD = '__return'
 export const ANTIFORGERY_FIELD = '__antiforgery'
 
 export const PLACE_FIELD = ACTION_PLACE_FIELD
+
+/** What a form a component drew carries beside its answers. */
+const FORM_FIELDS = [ACTION_FORM_FIELD, ACTION_STEP_FIELD, FORM_HONEYPOT_FIELD]
 
 /**
  * Where a form or an island's call was drawn (story 724): a workspace's key, or none for
@@ -70,8 +82,11 @@ export function readActionPlace(secret: string, value: string): ActionPlace | un
   }
 }
 
-/** Runs an action, wherever it is: here, or in a workspace's process (story 724). */
-export type ActionRun = (form: FormData, context: ActionContext) => unknown
+/**
+ * Runs an action, wherever it is: here, or in a workspace's process (story 724). `post` is
+ * the form a component drew it came from (story 741), its signature held to.
+ */
+export type ActionRun = (form: FormData, context: ActionContext, post?: ActionPost) => unknown
 
 /** Fields whose values are never sent back to the page: what a password field is called. */
 const SECRET_FIELD = /pass(word)?|secret|pin$/i
@@ -88,6 +103,8 @@ export interface ActionRegistry {
 export interface ActionFlash {
   id: string
   state: ActionState
+  /** Which form of the page was sent, and what was typed (story 741); never a password. */
+  form?: PostedForm
 }
 
 /** Where an action's form returns: a path on this site, else the home page. */
@@ -108,6 +125,23 @@ function submitted(form: FormData): Record<string, string> {
   return values
 }
 
+/** The form a post came from and the step it checks, as its fields say; undefined for any other form's. */
+export function postOf(secret: string, form: FormData): ActionPost | undefined {
+  const field = form.get(ACTION_FORM_FIELD)
+  const drawn = typeof field === 'string' ? readActionForm(secret, field) : undefined
+  if (!drawn) return undefined
+  const step = form.getAll(ACTION_STEP_FIELD).filter((name) => typeof name === 'string')
+  return { form: drawn, ...(step.length > 0 ? { step } : {}) }
+}
+
+/** What a form shows again after a refusal: every answer but a password, and no files. */
+function typedIn(form: FormData): PostedForm['values'] {
+  const strings = new FormData()
+  for (const [name, value] of form)
+    if (typeof value === 'string' && name !== 'password') strings.append(name, value)
+  return answersIn(strings).answers
+}
+
 /**
  * The route each action answers at, through the site's route pipeline: the
  * current generation's, so a post runs the code its page now has (story 644).
@@ -117,10 +151,11 @@ export function actionRoutes(
   flashSecret: string,
   secureCookies: boolean,
 ) {
+  const untyped = ({ form }: ActionFlash) => (form ? { form: { ...form, values: {} } } : {})
   const flashCookie = (flash: ActionFlash) => {
     const value = writeSignedFlash(flashSecret, flash, [
-      { state: { ...flash.state, values: {} } },
-      { state: { ...flash.state, values: {}, value: undefined } },
+      { state: { ...flash.state, values: {} }, ...untyped(flash) },
+      { state: { ...flash.state, values: {}, value: undefined }, ...untyped(flash) },
     ])
     return `${ACTION_FLASH_COOKIE}=${value}; Path=/; Max-Age=60; HttpOnly; SameSite=Lax${secureCookies ? '; Secure' : ''}`
   }
@@ -132,7 +167,7 @@ export function actionRoutes(
 
   const declare = (id: string, run: ActionRun): DeclaredRoute => {
     const handler = async (request: Request, context: RouteContext): Promise<Response> => {
-      const json = wantsJson(request)
+      let json = wantsJson(request)
       const form = await request.formData().catch(() => undefined)
       if (!form)
         return Response.json(
@@ -143,6 +178,11 @@ export function actionRoutes(
       form.delete(RETURN_FIELD)
       form.delete(ANTIFORGERY_FIELD)
       form.delete(PLACE_FIELD)
+      const post = postOf(flashSecret, form)
+      if (post) for (const field of FORM_FIELDS) form.delete(field)
+      // A step's check says what is wrong and no more: a page never returns to it as sent.
+      if (post?.step) json = true
+      const from = post && { form: post.form.form, instance: post.form.instance }
       const { params: _, ...rest } = context as RouteContext & Partial<ActionContext>
       // Story 724: where it was posted from, as the server settled it; the live site by default.
       const actionContext = {
@@ -154,7 +194,7 @@ export function actionRoutes(
       try {
         // An action may change content (story 298), named for the audit.
         answer = await withSiteWrites({ via: `action ${id}`, source: 'request' }, () =>
-          run(form, actionContext),
+          run(form, actionContext, post),
         )
       } catch (error) {
         // `redirect()` and `notFound()` throw their outcome, as in a page.
@@ -169,13 +209,17 @@ export function actionRoutes(
         if (answer.isRedirect)
           return json
             ? Response.json({ ok: true, redirect: answer.location, ...listed })
-            : back(answer.location as string, { id, state: { ok: true } })
+            : back(answer.location as string, {
+                id,
+                state: { ok: true },
+                ...(from && { form: from }),
+              })
         const state: ActionState = {
           ok: false,
           status: answer.status,
           message: answer.message,
           errors: answer.errors,
-          values: submitted(form),
+          ...(from ? {} : { values: submitted(form) }),
         }
         return json
           ? Response.json(
@@ -188,12 +232,12 @@ export function actionRoutes(
               },
               { status: answer.status },
             )
-          : back(to, { id, state })
+          : back(to, { id, state, ...(from && { form: { ...from, values: typedIn(form) } }) })
       }
       const value = answer instanceof Ok ? answer.value : answer
       return json
         ? Response.json({ ok: true, value, ...listed })
-        : back(to, { id, state: { ok: true, value } })
+        : back(to, { id, state: { ok: true, value }, ...(from && { form: from }) })
     }
     return {
       route: route(`${ACTIONS_PATH}/${id}`, { POST: handler as never }),

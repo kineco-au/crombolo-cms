@@ -28,6 +28,7 @@ import { applyDictionaryEntries } from './dictionary-transfer.ts'
 import { formComponentFindings } from './form-components.ts'
 import { syncSchemaDirectory } from './schema.ts'
 import { compileSeed, type SeedBuild } from './seed/compile.ts'
+import { siteFormFindings } from './site-forms.ts'
 import { publicSources } from './site-public.ts'
 import { siteSections } from './site-sections.ts'
 
@@ -142,6 +143,17 @@ export async function buildBundleFromDirectory(
             loadSchemaDirectory(config.schemaDir, { componentsDir: config.componentsDir }).set
               .forms ?? [],
         })),
+      )
+      // Story 741: the forms `defineForm` makes, likewise.
+      seed.findings.push(
+        ...(
+          await siteFormFindings({
+            componentsDir: config.componentsDir,
+            siteDir: dir,
+            set: () =>
+              loadSchemaDirectory(config.schemaDir, { componentsDir: config.componentsDir }).set,
+          })
+        ).map((found) => ({ ...found, code: 'form-component' as const })),
       )
       if (seed.findings.length > 0 || !seed.set)
         return {

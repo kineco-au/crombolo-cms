@@ -55,6 +55,7 @@ const KINDS: Readonly<Record<FormInput, AnswerKind>> = {
   radios: 'string',
   checkboxes: 'strings',
   upload: 'files',
+  password: 'string',
 }
 
 const dataTypeOf = (set: Pick<SchemaSet, 'dataTypes'>, alias: string) =>

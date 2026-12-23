@@ -27,7 +27,7 @@ import {
   NodeRepository,
   resolveNodeRef,
 } from '@crombolo/data'
-import { askedFields, formTypesOf, loadSchemaDirectory } from '@crombolo/schema'
+import { askedFields, formTypesOf, loadSchemaDirectory, siteFormsIn } from '@crombolo/schema'
 import {
   BUNDLE_FORMAT_VERSION,
   BUNDLE_SECTIONS,
@@ -117,6 +117,16 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
             message: `the form's type "${type.alias}" names {#${name}}, which is not in ${dictionaryFile}`,
           })
     }
+    for (const form of siteFormsIn(config.componentsDir, definitions.set).forms)
+      if (form.type.kind !== 'form')
+        for (const name of fieldWordNames(form.fields))
+          if (!names.has(name.toLowerCase()))
+            findings.push({
+              file: `components/${form.file}`,
+              line: form.line,
+              code: 'unknown-dictionary-item',
+              message: `the form "${form.alias}" names {#${name}}, which is not in ${dictionaryFile}`,
+            })
     for (const form of definitions.set.forms ?? []) {
       const file = `components/forms/${form.alias}.form.ts`
       for (const name of bracedFormWordNames(form))

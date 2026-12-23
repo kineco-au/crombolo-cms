@@ -1,0 +1,362 @@
+/**
+ * What each form's component says (story 741), read from `components/forms/` and never run:
+ * its name, its type, what it asks and its action. `docs/forms.md`, "A form's component".
+ */
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join, posix } from 'node:path'
+import {
+  ACCOUNT_FIELDS,
+  type AskedField,
+  type FormOverKind,
+  type SiteForm,
+  type SiteFormProblem,
+  type SiteForms,
+} from '@crombolo/core'
+import { composedProperties, placedProperties } from './compositions.ts'
+import {
+  DEFINITION_EXTENSION,
+  DefinitionSyntaxError,
+  type ObjectEntry,
+  type ObjectNode,
+  parseCallObject,
+  positionAt,
+  type ValueNode,
+} from './definition-parse.ts'
+import { askedField, askedFields } from './form-types.ts'
+import type { SchemaContentType, SchemaSet } from './model.ts'
+import { FORMS_DIR } from './type-kind.ts'
+
+/** What draws every form without markup of its own, and is no form itself. */
+const DEFAULT_MARKUP = 'default'
+const ACTIONS = 'actions/'
+
+/** Where a generation of the views keeps the forms it rewrites as they were written. */
+export const FORM_SOURCES_DIR = '.forms'
+
+const DEFINES = /\bimport\s*\{[^}]*\bdefineForm\b[^}]*\}\s*from\s*['"][^'"]+['"]/
+const WRITTEN = /^export[ \t]+default[ \t]+defineForm[ \t]*(?=\()/gm
+const IMPORT = /^[ \t]*import\s+(?!type\b)([^'"]*?)\s*from\s*(['"])([^'"\n]+)\2[ \t]*;?/gm
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Whether a component is a form made by `defineForm`. */
+export const definesForm = (source: string): boolean => DEFINES.test(source)
+
+/** What a name in a file is: `name` of the module `from`, or `*` for all of it. */
+interface Imported {
+  from: string
+  name: string
+}
+
+function importsOf(source: string): Map<string, Imported> {
+  const found = new Map<string, Imported>()
+  for (const [, clause, , from] of source.matchAll(IMPORT) as Iterable<string[]>) {
+    if (clause === undefined || from === undefined) continue
+    const all = /\*\s+as\s+([\w$]+)/.exec(clause)
+    if (all) found.set(all[1] as string, { from, name: '*' })
+    for (const part of (/\{([^}]*)\}/.exec(clause)?.[1] ?? '').split(',')) {
+      const named = /^\s*(?:type\s+)?([\w$]+)(?:\s+as\s+([\w$]+))?\s*$/.exec(part)
+      if (named) found.set(named[2] ?? (named[1] as string), { from, name: named[1] as string })
+    }
+    const whole = /^\s*([\w$]+)/.exec(clause)
+    if (whole) found.set(whole[1] as string, { from, name: 'default' })
+  }
+  return found
+}
+
+const isTypeFile = (from: string) =>
+  from.endsWith(DEFINITION_EXTENSION) || from.endsWith(DEFINITION_EXTENSION.replace(/\.ts$/, ''))
+
+/**
+ * A form's source with the types it imports taken out, its lines kept: what it says of its
+ * type is read, so nothing of the type is needed to draw it, and a member type's file is not
+ * beside the views a page is drawn from. Undefined for a file that needs no change.
+ */
+export function withoutFormTypes(source: string): string | undefined {
+  if (!definesForm(source)) return undefined
+  const out = source.replace(IMPORT, (statement, clause: string, _quote, from: string) => {
+    if (!isTypeFile(from)) return statement
+    const names = [...importsOf(`import ${clause} from '${from}'`).keys()]
+    const lines = '\n'.repeat(statement.split('\n').length - 1)
+    return names.length === 0
+      ? lines
+      : `const ${names.map((n) => `${n} = undefined`).join(', ')};${lines}`
+  })
+  return out === source ? undefined : out
+}
+
+/** A problem at a place in the file. */
+class FormProblem extends Error {
+  constructor(
+    message: string,
+    readonly offset: number,
+  ) {
+    super(message)
+  }
+}
+
+const fail = (message: string, at: { start: number }): never => {
+  throw new FormProblem(message, at.start)
+}
+
+/** Where a form's call opens: the one `export default defineForm(`. */
+function callAt(source: string): number {
+  const found = [...source.matchAll(WRITTEN)]
+  const written = found.filter(({ index }) => {
+    const before = source.slice(0, index)
+    return found.length === 1 || before.lastIndexOf('/*') <= before.lastIndexOf('*/')
+  })[0]
+  if (!written)
+    throw new FormProblem(
+      'A form is written `export default defineForm({ … })`, so that what it says can be read.',
+      Math.max(0, source.search(/\bdefineForm\s*\(/)),
+    )
+  return written.index + written[0].length
+}
+
+function textIn(entry: ObjectEntry | undefined, what: string): string | undefined {
+  if (!entry) return undefined
+  const { value } = entry
+  if (value.kind !== 'string') return fail(`${what} is text, written out.`, value)
+  return value.value
+}
+
+const entriesOf = (node: ObjectNode, takes: readonly string[], what: string) => {
+  for (const entry of node.entries)
+    if (!takes.includes(entry.key))
+      fail(`${what} has no \`${entry.key}\`: it takes ${takes.join(', ')}.`, entry)
+  return new Map(node.entries.map((entry) => [entry.key, entry]))
+}
+
+const FORM_SAYS = ['name', 'key', 'type', 'fields', 'action'] as const
+const WORDS = ['caption', 'help', 'mandatoryMessage', 'regexMessage'] as const
+
+type Words = Partial<Record<(typeof WORDS)[number], string>>
+
+/** One of `fields`: a property's alias, or the property with a visitor's words. */
+function named(node: ValueNode): { alias: string; words: Words } {
+  if (node.kind === 'string') return { alias: node.value, words: {} }
+  if (node.kind !== 'object')
+    return fail(
+      "One of a form's `fields` is a property's name, or `{ property: 'name', caption: '…' }`.",
+      node,
+    )
+  const says = entriesOf(node, ['property', ...WORDS], "One of a form's `fields`")
+  const alias = textIn(says.get('property'), '`property`')
+  if (!alias) return fail("One of a form's `fields` names no `property`.", node)
+  const words: Words = {}
+  for (const word of WORDS) {
+    const text = textIn(says.get(word), `\`${word}\``)
+    if (text !== undefined) words[word] = text
+  }
+  return { alias, words }
+}
+
+const KINDS: Record<Exclude<FormOverKind, 'form'>, string> = {
+  page: 'a page type',
+  block: 'a block type',
+  member: 'a member type',
+}
+
+/** What a form over a type editors also use asks: the properties it names, in its words. */
+function namedFields(
+  set: SchemaSet,
+  type: SchemaContentType,
+  kind: Exclude<FormOverKind, 'form'>,
+  list: ObjectEntry | undefined,
+  at: { start: number },
+): AskedField[] {
+  if (!list)
+    return fail(
+      `A form over ${KINDS[kind]} names the properties a visitor may fill: write \`fields: ['…']\`.`,
+      at,
+    )
+  if (list.value.kind !== 'array') return fail('`fields` is a list, written out.', list.value)
+  if (list.value.items.length === 0) return fail('`fields` names no property.', list.value)
+  const properties = [
+    ...composedProperties(set, type).map(({ property }) => property),
+    ...placedProperties(type).map(({ property }) => property),
+  ]
+  const seen = new Set<string>()
+  return list.value.items.map((node): AskedField => {
+    const { alias, words } = named(node)
+    if (seen.has(alias)) fail(`\`fields\` names "${alias}" twice.`, node)
+    seen.add(alias)
+    const account = ACCOUNT_FIELDS.find((field) => field.alias === alias)
+    if (kind !== 'member' && alias === 'password')
+      return fail('Only a form over a member type may ask for a password.', node)
+    const property = properties.find((one) => one.alias === alias)
+    const asked = kind === 'member' && account ? account : property && askedField(set, property)
+    if (!asked)
+      return fail(
+        property
+          ? `A visitor cannot fill in "${alias}" of "${type.alias}".`
+          : `"${type.alias}" has no property "${alias}".`,
+        node,
+      )
+    return { ...asked, ...words }
+  })
+}
+
+function typeOf(
+  set: SchemaSet,
+  imports: ReadonlyMap<string, Imported>,
+  entry: ObjectEntry | undefined,
+  at: { start: number },
+): { type: SchemaContentType; kind: FormOverKind } {
+  if (!entry) return fail('A form names its `type`.', at)
+  const { value } = entry
+  if (value.kind !== 'name') return fail("A form's `type` is imported from the type's file.", value)
+  const imported = imports.get(value.name)
+  if (!imported || !isTypeFile(imported.from) || imported.name === '*')
+    return fail(`\`${value.name}\` is not imported from a type's file.`, value)
+  const member = set.memberTypes?.find((one) => one.alias === imported.name)
+  if (member) return { type: member, kind: 'member' }
+  const type = set.contentTypes.find((one) => one.alias === imported.name)
+  if (!type) return fail(`There is no content or member type "${imported.name}".`, value)
+  return { type, kind: type.formType ? 'form' : type.isElement ? 'block' : 'page' }
+}
+
+/** The id an action answers at, from what the form names and where it imports it from. */
+function actionOf(
+  file: string,
+  imports: ReadonlyMap<string, Imported>,
+  entry: ObjectEntry | undefined,
+): string | undefined {
+  if (!entry) return undefined
+  const { value } = entry
+  if (value.kind !== 'name')
+    return fail("A form's `action` is imported from a module under components/actions/.", value)
+  const [local, member] = value.name.split('.') as [string, string?]
+  const imported = imports.get(local)
+  const name = imported?.name === '*' ? member : member === undefined ? imported?.name : undefined
+  const path = imported?.from.startsWith('.')
+    ? posix.normalize(posix.join(posix.dirname(file), imported.from))
+    : undefined
+  if (!name || !path?.startsWith(ACTIONS))
+    return fail(
+      `\`${value.name}\` is not one of the site's actions: import it from a module under components/actions/.`,
+      value,
+    )
+  return `${path.slice(ACTIONS.length).replace(/\.[jt]sx?$/, '')}.${name}`
+}
+
+/** One form's file, by its path under `components/`; throws a `FormProblem` naming its place. */
+function readForm(set: SchemaSet, file: string, source: string): SiteForm {
+  const alias = posix.basename(file, '.tsx')
+  const opens = callAt(source)
+  const { argument, more } = parseCallObject(source, opens)
+  if (alias === DEFAULT_MARKUP)
+    fail(
+      'default.tsx draws every form without markup of its own: a form goes in a file of its own name.',
+      argument,
+    )
+  const says = entriesOf(argument, FORM_SAYS, 'A form')
+  const name = textIn(says.get('name'), "A form's `name`")
+  if (!name?.trim()) return fail('A form has a `name`.', says.get('name')?.value ?? argument)
+  const key = textIn(says.get('key'), "A form's `key`")
+  if (key !== undefined && !UUID.test(key))
+    fail("A form's `key` is a UUID.", (says.get('key') as ObjectEntry).value)
+  const imports = importsOf(source)
+  const { type, kind } = typeOf(set, imports, says.get('type'), argument)
+  const list = says.get('fields')
+  if (kind === 'form' && list)
+    fail(
+      `"${type.alias}" is a form's type and says what is asked itself: leave \`fields\` out.`,
+      list,
+    )
+  const action = actionOf(file, imports, says.get('action'))
+  return {
+    alias,
+    ...(key ? { key } : {}),
+    name,
+    type: { alias: type.alias, name: type.name, kind, ...type.formType },
+    fields:
+      kind === 'form'
+        ? askedFields(set, type)
+        : namedFields(set, type, kind, list, says.get('type')?.value ?? argument),
+    ...(action ? { action } : {}),
+    markup: more,
+    file,
+    line: positionAt(source, argument.start).line,
+  }
+}
+
+const NAME = /^[A-Za-z0-9_-]+$/
+
+/** The files under `components/forms/` that make a form, by path under `components/`. */
+export function formComponentFiles(componentsDir: string): Map<string, string> {
+  const found = new Map<string, string>()
+  const walk = (dir: string, path: string) => {
+    if (!existsSync(dir)) return
+    const entries = readdirSync(dir, { withFileTypes: true })
+    for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const at = join(dir, entry.name)
+      if (entry.isDirectory()) {
+        if (NAME.test(entry.name)) walk(at, `${path}/${entry.name}`)
+      } else if (entry.name.endsWith('.tsx') && NAME.test(entry.name.slice(0, -4))) {
+        const file = `${path}/${entry.name}`
+        const source = readFileSync(at, 'utf8')
+        const written = join(componentsDir, FORM_SOURCES_DIR, file)
+        if (definesForm(source))
+          found.set(file, existsSync(written) ? readFileSync(written, 'utf8') : source)
+      }
+    }
+  }
+  walk(join(componentsDir, FORMS_DIR), FORMS_DIR)
+  return found
+}
+
+/**
+ * Every form of a site that `defineForm` makes, and what is wrong with the rest. `set` is
+ * asked only where there is one: the site's types, or a function that reads them.
+ */
+export function siteFormsIn(componentsDir: string, set: SchemaSet | (() => SchemaSet)): SiteForms {
+  const files = formComponentFiles(componentsDir)
+  const forms: SiteForm[] = []
+  const problems: SiteFormProblem[] = []
+  if (files.size === 0) return { forms, problems }
+  let types: SchemaSet
+  try {
+    types = typeof set === 'function' ? set() : set
+  } catch (error) {
+    const message = `The site's types could not be read: ${(error as Error).message}`
+    for (const file of files.keys()) problems.push({ file, line: 1, message })
+    return { forms, problems }
+  }
+  const read: SiteForm[] = []
+  for (const [file, source] of files) {
+    try {
+      read.push(readForm(types, file, source))
+    } catch (error) {
+      if (error instanceof DefinitionSyntaxError)
+        problems.push({
+          file,
+          line: error.line,
+          message: `What a form says is read without running it: ${error.message}.`,
+        })
+      else if (error instanceof FormProblem)
+        problems.push({
+          file,
+          line: positionAt(source, error.offset).line,
+          message: error.message,
+        })
+      else throw error
+    }
+  }
+  for (const form of read) {
+    const shown = (path: string) => `components/${path}`
+    const twin = read.find((one) => one !== form && one.alias === form.alias)
+    const before = types.forms?.find((one) => one.alias === form.alias)
+    const keyed = form.key && read.find((one) => one !== form && one.key === form.key)
+    const message = twin
+      ? `"${form.alias}" is two forms: ${shown(twin.file)} has the same name.`
+      : before
+        ? `"${form.alias}" is two forms: ${form.alias}.form.ts makes one of the same name.`
+        : keyed
+          ? `The form "${form.alias}" has the key of ${shown(keyed.file)}.`
+          : undefined
+    if (message) problems.push({ file: form.file, line: form.line, message })
+    else forms.push(form)
+  }
+  return { forms, problems }
+}

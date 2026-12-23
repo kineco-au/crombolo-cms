@@ -99,6 +99,8 @@ export interface WorkspaceProcessOptions {
   componentsCacheDir: string
   /** Main's components. */
   componentsDir: string
+  /** The site's definitions, for the member types a form may be over (story 741). */
+  schemaDir: string
   /** The stylesheet the pages it renders link (story 452), which the node makes. */
   stylesheet?: () => string | undefined
   /** How many run at once on this node. */
@@ -275,6 +277,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       ...(options.environment ? { environment: options.environment } : {}),
       componentsCacheDir: options.componentsCacheDir,
       componentsDir: options.componentsDir,
+      schemaDir: options.schemaDir,
       renderTimeoutMs: options.renderMs,
       services: options.services ?? { queries: {} },
       // Their checks are the node's, which takes the submission; a function cannot cross.

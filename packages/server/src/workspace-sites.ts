@@ -8,6 +8,7 @@
  * node, and one left alone long enough is dropped.
  */
 import { createHash } from 'node:crypto'
+import type { SiteForms } from '@crombolo/core'
 import type { Db, NodeSchemaState, WorkspaceScope } from '@crombolo/data'
 import {
   PublishedCache,
@@ -208,13 +209,17 @@ export function createWorkspaceSites(options: {
       workspace: WorkspaceScope & { name: string },
     ): Promise<
       | { kind: 'main' }
-      | { kind: 'here'; registry: ActionRegistry | undefined }
+      | { kind: 'here'; registry: ActionRegistry | undefined; forms: SiteForms }
       | { kind: 'process'; revision: string }
     > {
       if (!(await changedViews(options.db, workspace.id))) return { kind: 'main' }
       const site = await this.siteFor(workspace)
       if (!options.processes)
-        return { kind: 'here', registry: await here?.actionsFor(workspace, site.cache) }
+        return {
+          kind: 'here',
+          registry: await here?.actionsFor(workspace, site.cache),
+          forms: (await here?.formsFor(workspace, site.cache)) ?? { forms: [], problems: [] },
+        }
       return { kind: 'process', revision: sites.get(workspace.key)?.revision ?? '' }
     },
 

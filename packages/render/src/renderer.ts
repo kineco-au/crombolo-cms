@@ -16,6 +16,7 @@ import {
   PRODUCT_CATALOGUE_TYPE_ALIAS,
   PRODUCT_TEMPLATE_ALIAS,
   type ProductReference,
+  type SiteForms,
   TEMPORARY_ORDER_TEMPLATE_ALIAS,
   type TemporaryOrder,
 } from '@crombolo/core'
@@ -37,6 +38,7 @@ import {
   isDeferredSource,
 } from './deferred.ts'
 import type { EmailProps, EmailRenderResult } from './email.ts'
+import { formsScope, rememberFormFile } from './form-component.ts'
 import { RawHtml } from './html.ts'
 import { beforeBodyEnd, ISLANDS_PATH, withIslandTags } from './islands.ts'
 import { type Child, renderToString } from './jsx-runtime.ts'
@@ -105,6 +107,8 @@ export interface RenderOptions {
   }
   /** The stylesheet every page links in its head (story 452): the server's Tailwind, hashed. */
   stylesheet?: () => string | undefined
+  /** What the forms under a folder of components say (story 741): read there, and not run. */
+  siteForms?: (componentsDir: string) => SiteForms
 }
 
 export const DEFAULT_RENDER_TIMEOUT_MS = 10_000
@@ -282,6 +286,7 @@ export class Renderer {
 
   #extensionComponents: RenderOptions['extensionComponents']
   #stylesheet: RenderOptions['stylesheet']
+  #siteForms: RenderOptions['siteForms']
 
   constructor(options: RenderOptions) {
     this.#cache = options.cache
@@ -292,6 +297,7 @@ export class Renderer {
     this.#renderTimeoutMs = options.renderTimeoutMs ?? DEFAULT_RENDER_TIMEOUT_MS
     this.#extensionComponents = options.extensionComponents
     this.#stylesheet = options.stylesheet
+    this.#siteForms = options.siteForms
     this.#islandsManifest =
       options.islandsManifest ??
       ((generation) => (generation ? `${ISLANDS_PATH}/${generation}/manifest.json` : undefined))
@@ -623,7 +629,8 @@ export class Renderer {
     const used = new Set<string>()
     const page = await this.#load(alias, used)
     if (!page) return undefined
-    const formComponent = await this.formComponents(used)
+    const said = this.#siteForms?.(this.#importDir())
+    const formComponent = await this.formComponents(used, said)
     const dynamic = page.dynamic ?? 'auto'
     const shared = dynamic === 'force-static'
     if (typeof page.revalidate === 'number' || page.revalidate === false)
@@ -664,6 +671,15 @@ export class Renderer {
       signal,
     }
 
+    const posted = request.actions?.flash
+    const forms =
+      said && said.forms.length + said.problems.length > 0
+        ? formsScope(
+            said,
+            await this.#cache.fieldTools(culture),
+            posted?.form ? { ...posted.form, state: posted.state } : undefined,
+          )
+        : undefined
     const metadata: { value?: Metadata } = {}
     const islands = { used: false }
     const commerce: CommerceReads = { tags: new Set(), incomplete: false }
@@ -696,6 +712,7 @@ export class Renderer {
           antiforgery: request.antiforgery,
           blockComponent: (blockAlias) => this.blockComponent(blockAlias, used),
           formComponent,
+          ...(forms ? { forms } : {}),
           extensionComponent: (use) =>
             this.#extensionComponents?.module(use)?.default as
               | ((props: object) => Child | Promise<Child>)
@@ -826,10 +843,23 @@ export class Renderer {
    * Every form's component under `components/forms/` (story 096), loaded before a page
    * renders so `<Form>` draws at once: a form's by its alias, else `default.tsx`. One
    * that fails to load is left out, so the page still draws the form as `<Form>` does.
+   *
+   * A form made by `defineForm` (story 741) is one of `said`: it is told its file, by which
+   * what it says is found, and a page is counted as using it only where it imports it.
    */
-  async formComponents(used?: Set<string>): Promise<FormComponentLoader> {
+  async formComponents(used?: Set<string>, said?: SiteForms): Promise<FormComponentLoader> {
     const loaded = new Map<string, (props: never) => Child>()
+    const defined = new Set([...(said?.forms ?? []), ...(said?.problems ?? [])].map((f) => f.file))
+    for (const file of defined) {
+      try {
+        const module = await this.#load(file.replace(/\.tsx$/, ''))
+        if (module) rememberFormFile(module.default, file)
+      } catch (error) {
+        console.warn(`The form '${file}' did not load: ${(error as Error).message}`)
+      }
+    }
     for (const [name, alias] of this.#templates('form')) {
+      if (defined.has(`${alias}.tsx`)) continue
       try {
         const module = await this.#load(alias, used)
         if (module) loaded.set(name, module.default as (props: never) => Child)

@@ -10,6 +10,7 @@
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
+import type { SiteForms } from '@crombolo/core'
 import {
   type Db,
   fileHash,
@@ -27,6 +28,7 @@ import {
 import { type ActionRegistry, actionGenerations } from './actions.ts'
 import type { CromboloConfig } from './config.ts'
 import { builtIslandFile, changesBrowserCode, hasIslands } from './islands.ts'
+import { formTransform, siteFormsReader } from './site-forms.ts'
 
 const PREFIX = 'components/'
 
@@ -101,6 +103,8 @@ export function createWorkspaceViews(options: {
   const actions = actionGenerations({ warn: () => {}, error: () => {} })
   const base = treesOf(options.config.componentsCacheDir)
   const store = new WorkspaceFileRepository(options.db)
+  // Member types are Main's (story 540); every other type a form is over is among its files.
+  const siteForms = siteFormsReader(options.config.schemaDir)
 
   const drop = (key: string) => {
     const tree = trees.get(key)
@@ -144,7 +148,7 @@ export function createWorkspaceViews(options: {
       onSwap: (_hash, previous) => {
         if (previous) void actions.retire(join(root, 'gen', previous))
       },
-      transform: islandTransform,
+      transform: (key, bytes) => islandTransform(key, bytes) ?? formTransform(key, bytes),
       beforeSwap: async ({ dir, hash, transformed }) => {
         if (options.viteIslands && !tree.ownBrowserCode) return
         ownIslands.add(hash)
@@ -164,6 +168,7 @@ export function createWorkspaceViews(options: {
         cache,
         componentsDir: src,
         snapshots,
+        siteForms,
         ...(options.stylesheet ? { stylesheet: options.stylesheet } : {}),
         renderTimeoutMs: options.config.renderTimeoutMs,
         islandsManifest: (generation) =>
@@ -227,6 +232,16 @@ export function createWorkspaceViews(options: {
     ): Promise<ActionRegistry | undefined> {
       if (!(await rendererFor(workspace, cache))) return undefined
       return actions.of(trees.get(workspace.key)?.snapshots.directory())
+    },
+
+    /** What the forms of the generation its pages are drawn with now say (story 741). */
+    async formsFor(
+      workspace: WorkspaceScope,
+      cache: PublishedCache = options.cache,
+    ): Promise<SiteForms | undefined> {
+      if (!(await rendererFor(workspace, cache))) return undefined
+      const dir = trees.get(workspace.key)?.snapshots.directory()
+      return dir === undefined ? undefined : siteForms(dir)
     },
 
     /** Forgets a workspace's tree: it was merged or discarded. */

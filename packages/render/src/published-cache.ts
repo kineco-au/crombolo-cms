@@ -1426,6 +1426,20 @@ export class PublishedCache {
     }
   }
 
+  /** What the fields of a form's type need in `culture`: their words, and what a source offers. */
+  async fieldTools(culture?: string | null): Promise<{
+    word(text: string): string
+    choices(source: ChoiceSource): ChoiceOption[]
+  }> {
+    const snapshot = await this.snapshot()
+    const view = this.#view(snapshot, culture)
+    const word = dictionaryWordIn(snapshot, culture ?? null)
+    return {
+      word: (text) => resolveDictionaryWords(text, word),
+      choices: (source) => resolveChoices(snapshot, view, culture ?? null, source),
+    }
+  }
+
   async resolveForm(form: SchemaForm, culture?: string | null): Promise<SchemaForm> {
     const snapshot = await this.snapshot()
     const view = this.#view(snapshot, culture)

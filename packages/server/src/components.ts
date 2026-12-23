@@ -6,13 +6,16 @@ import { isClientModule, loadActions } from '@crombolo/render'
 import {
   CONTENT_TYPES_DIR,
   DATA_TYPES_DIR,
+  definesForm,
   FORM_EXTENSION,
   FORMS_DIR,
+  loadSchemaDirectory,
   MEDIA_TYPES_DIR,
   WORKFLOWS_DIR,
 } from '@crombolo/schema'
 import { type LiveInterceptions, liveInterceptions } from './intercepted.ts'
 import { importsAction, isServerOnly } from './islands.ts'
+import { siteFormFindings } from './site-forms.ts'
 
 /**
  * A `.tsx` under the site's `components/` directory.
@@ -138,6 +141,8 @@ export async function checkComponents(options: {
   siteDir: string
   /** Component aliases the schema declares, from `allProperties`'s neighbours. */
   declaredComponents?: readonly string[]
+  /** The site's definitions, for the types its forms are over; `schema` beside `components` unsaid. */
+  schemaDir?: string
   /** Story 727: `interceptIn` in the site's config. */
   siteRule?: unknown
 }): Promise<ComponentCheckReport> {
@@ -166,9 +171,12 @@ export async function checkComponents(options: {
     // A relative import that climbs out of the root resolves today and breaks
     // the moment the component is rendered from a snapshot, which is a copy of
     // the tree and nothing above it. Refused here, where the message can say why.
+    const isForm = component.alias.startsWith(`${FORMS_DIR}/`) && definesForm(source)
     for (const specifier of transpiler.scanImports(source)) {
       if (!specifier.path.startsWith('.')) continue
       const target = resolve(join(component.path, '..'), specifier.path)
+      // A form names its type's file, which is read; its views are drawn without it (story 741).
+      if (isForm && /\.type(\.ts)?$/.test(specifier.path)) continue
       // A type's definition is read and never run (story 499): only its type is imported.
       if (isDefinitionFile(options.componentsDir, target))
         problems.push({
@@ -221,6 +229,18 @@ export async function checkComponents(options: {
   const actions = await loadActions(options.componentsDir)
   for (const problem of actions.problems)
     problems.push(actionProblem(options.siteDir, options.componentsDir, problem))
+  // Story 741: the forms, one that does not load having been said above.
+  const { componentsDir, siteDir } = options
+  const schemaDir = options.schemaDir ?? join(componentsDir, '..', 'schema')
+  const broken = new Set(problems.map((problem) => problem.file.replace(/:\d.*$/, '')))
+  for (const found of await siteFormFindings({
+    componentsDir,
+    siteDir,
+    set: () => loadSchemaDirectory(schemaDir, { componentsDir }).set,
+    ...(actions.problems.length === 0 ? { actions: actions.ids } : {}),
+  }))
+    if (!broken.has(found.file))
+      problems.push({ file: `${found.file}:${found.line}`, message: found.message })
   for (const folder of strayActionFolders(options.componentsDir))
     problems.push({
       file: relative(options.siteDir, folder),

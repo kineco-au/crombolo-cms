@@ -4,8 +4,14 @@
  * goes through (`type-edit.ts`). A form is named by its alias.
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import type { FormCondition, FormSettingValue, SchemaForm } from '@crombolo/core'
+import { basename, join } from 'node:path'
+import type {
+  FormCondition,
+  FormSettingValue,
+  SchemaForm,
+  SiteForm,
+  SiteForms,
+} from '@crombolo/core'
 import { connect, type Db, FormEntryRepository } from '@crombolo/data'
 import {
   DefinitionWriteError,
@@ -16,10 +22,12 @@ import {
   formConditionFrom,
   setupPlacesOf,
   setupText,
+  siteFormsIn,
 } from '@crombolo/schema'
 import type { CromboloConfig } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
+import { here } from './describe.ts'
 import { kindFlags } from './kinds.ts'
 import type { Io } from './site.ts'
 import { siteConfig } from './site.ts'
@@ -37,6 +45,19 @@ export interface FoundForm {
   file: string
 }
 
+/** The forms `defineForm` makes (story 741), and what is wrong with any that cannot be read. */
+export const siteForms = (config: CromboloConfig): SiteForms =>
+  siteFormsIn(config.componentsDir, () => loadTypes(config).set)
+
+/** The form of an alias; one that cannot be read is refused, saying why. */
+export function siteFormOf(said: SiteForms, alias: string): SiteForm | undefined {
+  const same = (one: string) => one.toLowerCase() === alias.toLowerCase()
+  const problem = said.problems.find((one) => same(basename(one.file, '.tsx')))
+  if (problem)
+    throw new CliError('refused', `components/${problem.file}:${problem.line}: ${problem.message}`)
+  return said.forms.find((form) => same(form.alias))
+}
+
 /** The form an alias names, with where it is kept. */
 export async function findForm(alias: string): Promise<FoundForm> {
   const config = await siteConfig()
@@ -44,6 +65,12 @@ export async function findForm(alias: string): Promise<FoundForm> {
   const loaded = loadTypes(config)
   refuseProblems(loaded.problems, config.schemaDir)
   const form = (loaded.set.forms ?? []).find((f) => f.alias.toLowerCase() === alias.toLowerCase())
+  const component = form ? undefined : siteFormOf(siteForms(config), alias)
+  if (component)
+    throw new CliError(
+      'refused',
+      `"${component.alias}" is a component: change it in ${here(join(config.componentsDir, component.file))}.`,
+    )
   if (!form)
     throw new CliError('not_found', `The site has no form called "${alias}".`, {
       hint: '`crombolo forms list` lists them.',
@@ -115,9 +142,10 @@ export interface FormUsage {
 }
 
 /** The id a form picker and a Library form store for a form. */
-export const formIdOf = (form: SchemaForm) => (form.key ?? form.alias).toLowerCase()
+export const formIdOf = (form: Pick<SchemaForm, 'key' | 'alias'>) =>
+  (form.key ?? form.alias).toLowerCase()
 
-async function usageIn(db: Db, form: SchemaForm): Promise<FormUsage> {
+async function usageIn(db: Db, form: Pick<SchemaForm, 'key' | 'alias'>): Promise<FormUsage> {
   const t = db.dialect.boolValue(true) as boolean
   const f = db.dialect.boolValue(false) as boolean
   const id = formIdOf(form)
@@ -156,7 +184,7 @@ async function usageIn(db: Db, form: SchemaForm): Promise<FormUsage> {
 /** What uses the form, or undefined when the site has no database to say. Never creates one. */
 export async function formUsage(
   config: CromboloConfig,
-  form: SchemaForm,
+  form: Pick<SchemaForm, 'key' | 'alias'>,
 ): Promise<FormUsage | undefined> {
   if (
     config.dialect === 'sqlite' &&

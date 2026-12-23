@@ -13,6 +13,7 @@ import {
   formComponentProblems,
   templatesIn,
 } from '@crombolo/render'
+import { formComponentFiles } from '@crombolo/schema'
 
 /** One problem with a form's component, by file and line. */
 export interface FormComponentFinding {
@@ -24,6 +25,14 @@ export interface FormComponentFinding {
 
 /** The name of the component that draws every form without one of its own. */
 export const DEFAULT_FORM_COMPONENT = 'default'
+
+/** The components that draw a form's file: not those that are forms themselves (story 741). */
+function oldFormComponents(componentsDir: string): Map<string, string> {
+  const defined = formComponentFiles(componentsDir)
+  return new Map(
+    [...templatesIn(componentsDir, 'form')].filter(([, alias]) => !defined.has(`${alias}.tsx`)),
+  )
+}
 
 async function loadComponent(path: string): Promise<FormLayoutComponent> {
   // A query keeps a re-check from answering with the module imported before an edit.
@@ -51,7 +60,7 @@ export async function formComponentFindings(options: {
   forms: readonly SchemaForm[]
 }): Promise<FormComponentFinding[]> {
   const findings: FormComponentFinding[] = []
-  const found = templatesIn(options.componentsDir, 'form')
+  const found = oldFormComponents(options.componentsDir)
   const byAlias = new Map(options.forms.map((form) => [form.alias, form]))
   const loaded = new Map<string, FormLayoutComponent | undefined>()
   const fileOf = (name: string) => join(options.componentsDir, `${found.get(name)}.tsx`)
@@ -105,7 +114,7 @@ export async function formComponentPlacements(options: {
   forms: readonly SchemaForm[]
 }): Promise<Map<string, readonly string[]>> {
   const placed = new Map<string, readonly string[]>()
-  const found = templatesIn(options.componentsDir, 'form')
+  const found = oldFormComponents(options.componentsDir)
   const components = new Map<string, FormLayoutComponent>()
   for (const [name, alias] of found)
     try {

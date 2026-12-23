@@ -49,6 +49,7 @@ import {
   type RenderRequest,
   type RequestMember,
   requestScope,
+  setActionFormSigner,
   setFormFieldTypes,
   setFormTokenSigner,
 } from '@crombolo/render'
@@ -61,6 +62,7 @@ import type { CromboloConfig } from './config.ts'
 import { formSigningSecret, signFormToken } from './form-submit.ts'
 import { requestCookies } from './middleware.ts'
 import { revivedNode } from './scratch-pages.ts'
+import { type ActionPost, checkFormStep, signActionForm } from './site-forms.ts'
 import { siteSearchFor } from './site-search.ts'
 import {
   createProcessServices,
@@ -86,6 +88,8 @@ export interface ChildInit {
   componentsCacheDir: string
   /** Main's components. */
   componentsDir: string
+  /** The site's definitions, which hold its member types. */
+  schemaDir: string
   renderTimeoutMs: number
   services: ServicesInit
   /** The field types the site's bundles add (story 719): the node draws them. */
@@ -122,6 +126,8 @@ export interface ChildAct {
   /** The action's id: `profile.save`. */
   action: string
   form: PlainField[]
+  /** The form a component drew it came from, and the step it checks (story 741). */
+  post?: ActionPost
   request: { url: string; headers: Array<[string, string]>; address?: string; host?: string }
   member?: RequestMember
   preview: boolean
@@ -301,6 +307,7 @@ async function init(message: ChildInit) {
   )
   const secret = await formSigningSecret(db)
   setFormTokenSigner((formKey, renderedAt) => signFormToken(secret, formKey, renderedAt))
+  setActionFormSigner((form) => signActionForm(secret, form))
   useFormFields(message.formFields)
   services = createProcessServices({ db, cache, init: message.services })
   views = createWorkspaceViews({
@@ -308,6 +315,7 @@ async function init(message: ChildInit) {
     config: {
       componentsCacheDir: message.componentsCacheDir,
       componentsDir: message.componentsDir,
+      schemaDir: message.schemaDir,
       renderTimeoutMs: message.renderTimeoutMs,
     } as CromboloConfig,
     cache,
@@ -472,6 +480,21 @@ async function act(message: ChildAct) {
   try {
     const registry = await views.actionsFor(workspace, cache)
     if (!registry) return answer({ status: 'unloaded' })
+    if (message.post?.step) {
+      const said = (await views.formsFor(workspace, cache)) ?? { forms: [], problems: [] }
+      const form = formOf(message.form)
+      const checked = await checkFormStep({ said, cache }, message.action, message.post, form)
+      return isOutcome(checked)
+        ? answer({
+            status: 'outcome',
+            outcome: {
+              status: checked.status,
+              ...(checked.message !== undefined ? { message: checked.message } : {}),
+              errors: [...checked.errors],
+            },
+          })
+        : answer({ status: 'ok' })
+    }
     const action = registry.byId(message.action)
     if (!action) return answer({ status: 'missing' })
     const headers = new Headers(message.request.headers)

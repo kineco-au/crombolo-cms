@@ -1,6 +1,7 @@
 /**
  * The progressive-enhancement script for a rendered form: conditions, and
- * stepping a `step-pages` form one page at a time.
+ * stepping a `step-pages` form one page at a time, or one drawn with `<FormStep>`
+ * (story 741) one step at a time.
  *
  * Held as a string rather than a file so it travels with the package and needs
  * no build step or path resolution. It is small on purpose: the server
@@ -12,6 +13,7 @@
  * step by `tests/forms-conditions.test.ts`, which runs the same cases through
  * both.
  */
+import { ACTION_STEP_FIELD } from '@crombolo/common'
 import { FORM_PAGE_FIELD } from '@crombolo/core'
 
 export const FORM_SCRIPT_PATH = '/crombolo/forms.js'
@@ -42,9 +44,12 @@ export const FORM_SCRIPT = `/* crombolo forms: conditions and stepped pages */
     var target = r.value === undefined ? '' : r.value
     var first = values.length > 0 ? values[0] : ''
     switch (r.operator) {
+      case 'equals':
       case 'is': return values.indexOf(target) !== -1
+      case 'notEquals':
       case 'isNot': return values.indexOf(target) === -1
       case 'contains': return values.some(function (v) { return v.indexOf(target) !== -1 })
+      case 'notContains':
       case 'doesNotContain': return !values.some(function (v) { return v.indexOf(target) !== -1 })
       case 'startsWith': return first.indexOf(target) === 0
       case 'endsWith': return first.length >= target.length && first.slice(first.length - target.length) === target
@@ -89,7 +94,9 @@ export const FORM_SCRIPT = `/* crombolo forms: conditions and stepped pages */
       // A hidden field must not be required, or the browser refuses to submit a
       // form over something nobody can see.
       var wasRequired = element.getAttribute('data-required') === 'true'
-      var inputs = element.querySelectorAll('input, select, textarea')
+      var inputs = Array.prototype.slice.call(element.querySelectorAll('input, select, textarea'))
+      // A field's input drawn apart from it carries the condition itself.
+      if (element.matches && element.matches('input, select, textarea')) inputs.push(element)
       for (var j = 0; j < inputs.length; j++) {
         var input = inputs[j]
         if (visible) {
@@ -103,15 +110,43 @@ export const FORM_SCRIPT = `/* crombolo forms: conditions and stepped pages */
   }
 
   function stepped(form) {
-    return form.getAttribute('data-step-pages') === 'true'
+    return form.getAttribute('data-step-pages') === 'true' || bySteps(form)
+  }
+
+  /** Drawn with <FormStep>: each step has buttons of its own. */
+  function bySteps(form) {
+    return form.getAttribute('data-steps') === 'true'
   }
 
   function pagesOf(form) {
-    return Array.prototype.slice.call(form.querySelectorAll('.crombolo-form__page'))
+    return Array.prototype.slice.call(
+      form.querySelectorAll(bySteps(form) ? '[data-form-step]' : '.crombolo-form__page')
+    )
   }
 
+  /** The inputs of a step that are answers, by the names they are sent under. */
+  function namesIn(step) {
+    var names = []
+    var inputs = step.querySelectorAll('[name]')
+    for (var i = 0; i < inputs.length; i++)
+      if (names.indexOf(inputs[i].name) === -1) names.push(inputs[i].name)
+    return names
+  }
+
+  /** Whether a condition hides an input, itself or through what it is in. */
+  function hiddenByCondition(input) {
+    for (var at = input; at && !at.hasAttribute('data-form-step'); at = at.parentElement)
+      if (at.hasAttribute('data-condition') && at.hidden) return true
+    return false
+  }
+
+  /** A step is closed when it asks something and a condition hides all it asks. */
   function open(page) {
-    return page.getAttribute('data-condition-hidden') !== 'true'
+    if (page.getAttribute('data-condition-hidden') === 'true') return false
+    if (!page.hasAttribute || !page.hasAttribute('data-form-step')) return true
+    var inputs = page.querySelectorAll('[name]')
+    for (var i = 0; i < inputs.length; i++) if (!hiddenByCondition(inputs[i])) return true
+    return inputs.length === 0
   }
 
   /** The next page a visitor can reach from \`from\`, going \`step\` (1 or -1); -1 when none. */
@@ -137,6 +172,7 @@ export const FORM_SCRIPT = `/* crombolo forms: conditions and stepped pages */
     }
     for (var i = 0; i < pages.length; i++) pages[i].hidden = i !== at
     var last = neighbour(form, at, 1) === -1
+    if (bySteps(form)) return layoutSteps(form, pages[at], neighbour(form, at, -1) === -1, last)
     var buttons = {
       back: form.querySelector('[data-step="back"]'),
       next: form.querySelector('[data-step="next"]'),
@@ -147,6 +183,28 @@ export const FORM_SCRIPT = `/* crombolo forms: conditions and stepped pages */
     if (buttons.submit) buttons.submit.hidden = !last
   }
 
+  function layoutSteps(form, step, first, last) {
+    var back = step.querySelector('[data-step="back"]')
+    var next = step.querySelector('[data-step="next"]')
+    if (back) back.hidden = first
+    if (next) next.hidden = last
+    // What sends the form, and the fields its markup left out, come with the last step.
+    var ends = form.querySelectorAll(
+      'button[type="submit"], button:not([type]), input[type="submit"], input[type="image"], .crombolo-form__left-out'
+    )
+    for (var i = 0; i < ends.length; i++) ends[i].hidden = !last
+    // The browser would refuse to go on for a field of a step not reached yet.
+    form.noValidate = !last
+  }
+
+  /** Where a field's message goes: the field, else beside its input, else the step. */
+  function placeFor(page, alias) {
+    var field = page.querySelector('[data-field="' + alias + '"]')
+    if (field) return field
+    var input = page.querySelector('[name="' + alias + '"]')
+    return (input && input.parentElement) || page
+  }
+
   function showErrors(page, errors) {
     var old = page.querySelectorAll('[data-step-error]')
     for (var i = 0; i < old.length; i++) old[i].parentNode.removeChild(old[i])
@@ -154,9 +212,12 @@ export const FORM_SCRIPT = `/* crombolo forms: conditions and stepped pages */
     for (var j = 0; j < marked.length; j++) marked[j].classList.remove('crombolo-form__field--invalid')
     var first = null
     for (var k = 0; k < errors.length; k++) {
-      var field = page.querySelector('[data-field="' + errors[k].field + '"]')
+      var stepped = page.hasAttribute('data-form-step')
+      var field = stepped
+        ? placeFor(page, errors[k].field)
+        : page.querySelector('[data-field="' + errors[k].field + '"]')
       if (!field) continue
-      field.classList.add('crombolo-form__field--invalid')
+      if (field !== page) field.classList.add('crombolo-form__field--invalid')
       var message = document.createElement('p')
       message.className = 'crombolo-form__error'
       message.setAttribute('role', 'alert')
@@ -182,11 +243,15 @@ export const FORM_SCRIPT = `/* crombolo forms: conditions and stepped pages */
     var at = current(form)
     var to = neighbour(form, at, 1)
     if (to === -1) return
-    var button = form.querySelector('[data-step="next"]')
+    var steps = bySteps(form)
+    var button = (steps ? pagesOf(form)[at] : form).querySelector('[data-step="next"]')
     if (button) button.disabled = true
     var data = new FormData(form)
-    data.set('${FORM_PAGE_FIELD}', String(at))
-    fetch(form.action, {
+    if (steps) {
+      var names = namesIn(pagesOf(form)[at])
+      for (var n = 0; n < names.length; n++) data.append('${ACTION_STEP_FIELD}', names[n])
+    } else data.set('${FORM_PAGE_FIELD}', String(at))
+    fetch(form.getAttribute('action'), {
       method: 'POST',
       body: data,
       credentials: 'same-origin',
@@ -210,16 +275,17 @@ export const FORM_SCRIPT = `/* crombolo forms: conditions and stepped pages */
     // After a refused submission, open on the first page the server complained about.
     var pages = pagesOf(form)
     for (var i = 0; i < pages.length; i++)
-      if (pages[i].querySelector('.crombolo-form__field--invalid')) {
+      if (pages[i].querySelector('.crombolo-form__field--invalid, [aria-invalid="true"]')) {
         form.setAttribute('data-step-current', String(i))
         break
       }
     layout(form)
-    var nextButton = form.querySelector('[data-step="next"]')
-    var backButton = form.querySelector('[data-step="back"]')
-    if (nextButton) nextButton.addEventListener('click', function () { next(form) })
-    if (backButton)
-      backButton.addEventListener('click', function () {
+    var nextButtons = form.querySelectorAll('[data-step="next"]')
+    var backButtons = form.querySelectorAll('[data-step="back"]')
+    for (var n = 0; n < nextButtons.length; n++)
+      nextButtons[n].addEventListener('click', function () { next(form) })
+    for (var b = 0; b < backButtons.length; b++)
+      backButtons[b].addEventListener('click', function () {
         var to = neighbour(form, current(form), -1)
         if (to !== -1) go(form, to)
       })

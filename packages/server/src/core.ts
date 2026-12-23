@@ -53,6 +53,7 @@ import {
   PublishedCache,
   Renderer,
   recordIntercepted,
+  setActionFormSigner,
   setFormFieldTypes,
   setFormTokenSigner,
   ViewSnapshots,
@@ -170,6 +171,7 @@ import { siteBackOfficeProblems } from './site-backoffice.ts'
 import { apiUserPrincipal, createSiteContent, userPrincipalByKey } from './site-content.ts'
 import { SITE_EVENT_JOB, siteEventJob, siteEventProblems } from './site-events.ts'
 import { recordTableRows } from './site-files.ts'
+import { formTransform, signActionForm, siteFormsReader } from './site-forms.ts'
 import { createSiteMembers, unknownMemberGroups } from './site-members.ts'
 import { createRemoteSiteMembers } from './site-members-remote.ts'
 import { createSiteMemory, type MemoryHooks, type SiteMemory } from './site-memory.ts'
@@ -511,6 +513,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // the timing guard cannot be bypassed by posting a made-up render time.
   const formSecret = await formSigningSecret(db)
   setFormTokenSigner((formKey, renderedAt) => signFormToken(formSecret, formKey, renderedAt))
+  setActionFormSigner((form) => signActionForm(formSecret, form))
   const publishedSource = createPublishedContentSource(db, {
     nodeState: schema.nodeState,
     nodeId: schema.nodeId,
@@ -593,7 +596,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     // Story 209: a `'use client'` view is a stub on the server, and its browser
     // code is built with the generation, unless a site's Vite build supplies it.
     // Story 263: a `'use deferred'` view is a placeholder in the page, its source kept beside it.
-    transform: (key, bytes) => islandTransform(key, bytes) ?? deferredTransform(key, bytes),
+    // Story 741: a form's is without the types it imports, which are read and not run.
+    transform: (key, bytes) =>
+      islandTransform(key, bytes) ?? deferredTransform(key, bytes) ?? formTransform(key, bytes),
     check: async (generation) => {
       const problems = await actions.check(generation)
       if (problems.length > 0 && !snapshots.status().hash) bootRefused = true
@@ -632,8 +637,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     log: bundleLog(process.id),
   })
   const extensionComponents = createExtensionComponents(extensionProcesses.map(componentSource))
+  const siteForms = siteFormsReader(config.schemaDir)
   const renderer = new Renderer({
     cache,
+    siteForms,
     componentsDir: config.componentsDir,
     stylesheet: () => hooks.pageStylesheet?.(),
     extensionComponents,
@@ -1626,6 +1633,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     snapshots,
     /** The server actions of the generation serving now (story 644). */
     currentActions: () => actions.of(snapshots.directory()),
+    /** What the forms of the generation serving now say (story 741). */
+    currentForms: () => siteForms(snapshots.directory() ?? config.componentsDir),
     /** Stops what the serving generation's actions started, as the node stops. */
     disposeActions: async () => {
       const dir = snapshots.directory()

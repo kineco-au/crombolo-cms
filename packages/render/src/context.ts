@@ -11,7 +11,13 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { ActionState } from '@crombolo/common'
-import type { Product } from '@crombolo/core'
+import type {
+  ChoiceOption,
+  ChoiceSource,
+  Product,
+  SiteForms,
+  SubmittedValues,
+} from '@crombolo/core'
 import { knownActionId } from './action-ids.ts'
 import type { DeferredScope } from './deferred.ts'
 import type { Child } from './jsx-runtime.ts'
@@ -34,6 +40,8 @@ interface RenderScope {
   extensionComponent?: ExtensionComponentLoader
   /** A form's component by its alias, else the site's default one (story 096). */
   formComponent?: FormComponentLoader
+  /** The forms made by `defineForm`, as the server read them (story 741). */
+  forms?: FormsInScope
   /** A draft is being previewed in the back office. */
   preview?: boolean
   /** The signed-in member's anti-forgery token, for `<AntiforgeryMeta />`. */
@@ -82,13 +90,33 @@ export function commerceReads(): CommerceReads | undefined {
   return store.getStore()?.commerce
 }
 
+/** What drawing a site's forms needs of the page they are on (story 741). */
+export interface FormsInScope {
+  said: SiteForms
+  /** A word in the page's language, its `{#key}`s the dictionary's. */
+  word(text: string): string
+  /** What a list drawn from a source offers in it. */
+  choices(source: ChoiceSource): ChoiceOption[]
+  /** How many of each the page has drawn, by alias. */
+  drawn: Map<string, number>
+  /** The form the visitor sent, returned to with what its action said. */
+  answered?: PostedForm & { state: ActionState }
+}
+
+/** Which of a page's forms was sent, and what was typed in it. */
+export interface PostedForm {
+  form: string
+  instance: number
+  values?: SubmittedValues
+}
+
 /**
  * A page's server actions: the result the visitor returned with, and, where a
  * caller says so itself, each one's id; otherwise any action this process loaded.
  */
 export interface PageActions {
   idOf?(action: unknown): string | undefined
-  flash?: { id: string; state: ActionState }
+  flash?: { id: string; state: ActionState; form?: PostedForm }
   /** Story 724: the signed field each action form and island call carries, where a workspace or a preview draws the page. */
   place?: string
 }
@@ -124,6 +152,7 @@ export interface RenderScopeOptions {
   blockComponent?: BlockComponentLoader
   extensionComponent?: ExtensionComponentLoader
   formComponent?: FormComponentLoader
+  forms?: FormsInScope
   preview?: boolean
   antiforgery?: string
   request?: RequestValues
@@ -188,10 +217,13 @@ export function emailScope<T>(render: () => T): T {
 
 const NO_PAGE_IN_EMAIL = 'an e-mail template has no page; read what it needs from its props.'
 
+/** Something that needs the page being drawn was asked for where there is none. */
+export class OutsidePageError extends Error {}
+
 function within(caller: string): RenderScope {
   const scope = store.getStore()
   if (!scope)
-    throw new Error(
+    throw new OutsidePageError(
       `${caller} can only be called while a page is rendering: in a component, not at the top of a module or later in a timer.`,
     )
   return scope
@@ -369,6 +401,11 @@ export function blockComponentLoader(): BlockComponentLoader | undefined {
 /** The page's form-component loader (story 096), for `<Form>`; undefined outside a page render. */
 export function formComponentLoader(): FormComponentLoader | undefined {
   return store.getStore()?.formComponent
+}
+
+/** The forms the page may draw (story 741); undefined outside a page render. */
+export function formsInScope(): FormsInScope | undefined {
+  return store.getStore()?.forms
 }
 
 /** Whether the page rendering is a back-office preview, which shows what visitors do not. */
