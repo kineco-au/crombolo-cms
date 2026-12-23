@@ -152,6 +152,17 @@ describe(`form entries over the remote protocol (${dialectUnderTest}, story 243)
     expect(csv).toBe(backOffice)
     expect(csv.split('\r\n')).toHaveLength(3)
 
+    // Story 749: by the page they were sent from, one there is none of refused.
+    const total = async (query: string) =>
+      (
+        (await (await s.remote(s.h, 'GET', `form-entries/all/list?${query}`)).json()) as {
+          total: number
+        }
+      ).total
+    expect(await total('sentFrom=none')).toBe(3)
+    expect(await total(`sentFrom=${CONTACT_KEY}`)).toBe(0)
+    expect((await s.remote(s.h, 'GET', 'form-entries/all/list?sentFrom=/Nowhere')).status).toBe(404)
+
     // An editor may read entries, and not their sensitive values.
     const editor = await signInAsGroup(s.h, 'editor', 'editor-243@example.com')
     open.push(editor)

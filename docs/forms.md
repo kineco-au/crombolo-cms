@@ -23,7 +23,7 @@ changes a thing?
 | Entries (submissions) and their state | a visitor submitting, an editor approving | **Database** |
 | Entry values | the same | **Database** |
 | Uploaded files | the same | the media store's blob space |
-| A Library form — the words a page shows around a form | an editor | **Database**, as an element (story 239) |
+| The words a page shows around a form | an editor | **Database**, in an element of the site's own type ([below](#a-form-an-editor-picks-story-749)), or a Library form (story 239) |
 
 A form is code (story 527): it sits beside its component in `components/forms/`, and its
 fields type that component. So it changes as the rest of the code does. Saving one in the
@@ -239,6 +239,7 @@ What a form says:
 | `type` | The type it is over, imported from the type's file |
 | `fields` | Over a type editors also use, the properties a visitor may fill |
 | `action` | What it is [sent to](#sending-a-form-to-its-action-story-742): one made by `formAction`, or another of the site's [actions](actions.md). Without one, its entries are kept |
+| `values` | The names of the values [a page may hand it](#a-form-an-editor-picks-story-749) |
 | `key` | A UUID, for a form that has always had one |
 
 Its alias is its file's name. Two forms of one alias, or of one key, are refused, and so is one of the
@@ -252,13 +253,16 @@ alias of a `.form.ts`.
   yourself.
 - **`submit`**, the button: `{submit}`, or `{submit('Send')}` for its words. A `<button>` of your own does.
 - **`sent`**, set on the page a sent form returns to, for the thank-you. Markup that draws its fields again beneath its thanks is a form again.
+- **`values`**, what the page handed it, of the names it lists and no others.
+- **`dictionary`**, as a page has it: an item's words in the page's language, then its fallbacks', and `''`
+  for one there is none of.
 
 Whatever the markup, `defineForm` draws the `<form>`, its signed field, the honeypot, the summary of what
 was wrong, and, after the markup, **a mandatory field it leaves out** and a button where it has none.
 `crombolo components check` reports the field.
 
 **Markup may be left out.** The form is then drawn by `components/forms/default.tsx`, which is given the
-same three, where the site has one, else a field to a row in order. Once sent it says "Thank you".
+same, where the site has one, else a field to a row in order. Once sent it says "Thank you".
 `Object.values(fields)` is every field, for a `default.tsx`.
 
 A field a condition hides is in the markup, `hidden`, with its condition for the browser's script
@@ -367,6 +371,7 @@ export const book = interceptable(
 | --- | --- |
 | `values` | Each answer as its field's kind, as `typedAnswers` gives it. An upload is its file's name |
 | `files` | The files sent, by field, each a `File` |
+| `given` | What the page handed the form, by name: [below](#a-form-an-editor-picks-story-749) |
 | `form` | The form's alias, for an action that several share |
 | `password` | Over a member type, where the form asks for one |
 | `accept()` | Stores the entry and answers with the thank-you, the form's own markup. `accept({ redirectTo: '/thanks' })` sends the visitor on |
@@ -449,6 +454,86 @@ refusal is shown at its field ([`rendering.md`](rendering.md#members)).
 as its form checks them, and `intercept()` in a site's own test does the same
 ([`actions.md`](actions.md#trying-an-action)). `--form <alias>` says which form, where several name it.
 
+
+## A form an editor picks (story 749)
+
+An editor picks which form a page shows and writes the words around it. The words are an element type of
+the site's own, with a `formPicker` and the fields the site wants, and a component that hands them to the
+form by name. No type is made for each form, and none is built in.
+
+```ts
+// components/content-types/formBlock.type.ts
+export const formBlock = blockType({
+  name: 'Form',
+  properties: {
+    heading: { type: textstring, name: 'Heading' },
+    form: { type: formPicker, name: 'Form' },
+    button: { type: textstring, name: 'Submit button' },
+    recipients: { type: textstring, name: 'E-mail entries to' },
+  },
+})
+```
+
+```tsx
+// components/content-types/formBlock.tsx
+export default function FormBlock({ content }: BlockProps<typeof formBlock>) {
+  return (
+    <section>
+      <h2>{content.text('heading')}</h2>
+      <Form
+        form={content.value('form')}
+        values={{ button: content.text('button'), recipients: content.text('recipients') }}
+      />
+    </section>
+  )
+}
+```
+
+The form lists what it takes, and says what to use where an editor leaves a field empty:
+
+```tsx
+// components/forms/contact.tsx
+export const Contact = defineForm(
+  { name: 'Contact', type: contactMessage, action: tell, values: ['button', 'recipients'] },
+  ({ fields, submit, values, dictionary }) => (
+    <>
+      {fields.email}
+      {submit(values.button || dictionary('contact.send'))}
+    </>
+  ),
+)
+```
+
+Its action has them beside the visitor's answers and never among them: `entry.given.recipients`. The demo
+site's contact page is one: `formBlock` and `contact.tsx` in `sites/crombolo-demo/components/`.
+
+**The picker** lists the forms of `components/forms/` by name, a workspace's own in a workspace, and stores
+the form's `key`, or its alias where it has none. Read, it is the form's `alias`, `name` and `key`, for
+`<Form>`, on a page, in a block or in a Library element. `crombolo content new` and `update` take
+`--set form=contact`, and a content file `form: 'contact'`, by its alias. A form picked and gone draws
+nothing, and the log says so once for each page.
+
+**The values:**
+
+- **The form lists them,** so another name is a compile error in its markup, and `crombolo components check`
+  reports it. A page hands them to whichever form was picked, so one that form does not list is left out
+  there, and logged once with the form, the page and its name. A form that lists none takes none.
+- **Text, a number, or true or false, 4 KB in all.** More, or anything else, fails the render, naming the
+  form. One that is `null` or `undefined` is not handed over, and is `undefined` in the markup and the action.
+- **They go with the form in its signed field, sealed,** so an address an editor wrote can be neither read
+  in the page's source nor changed. The key is made from the one the field is signed with, as a site need not
+  have a `CROMBOLO_SECRET_KEY`. A value the markup draws is in the page, as anything drawn is.
+- **They are there again** in a form drawn after a refusal, with a step's check and in the thank-you. The action
+  has them as they were when the page was drawn.
+- **A `{#key}` in one is already its words,** in the page's language. An action has no dictionary: hand it the
+  words it needs.
+- **A form drawn directly** takes them too, `<Contact values={{ button: 'Ask us' }} />`, typed by the names it
+  lists.
+- **An ordinary action,** one not made by `formAction`, is not given them. An app that draws a form itself
+  ([Delivery API](delivery-api.md)) hands none over: `entry.given` is empty there.
+
+`crombolo forms show <alias>` says which values a form takes, and `crombolo components intercept <action>
+--given <name>=<value>` tries its action with them.
 
 ## Storing an entry from an action (story 743)
 
@@ -1052,7 +1137,7 @@ line or a hosted site, is one audit entry (`content`, `Deleted form entries`, en
 Entries are reviewed in the Inbox (docs/workflows.md, "In the backoffice"), beside the pages waiting
 for approval, not in Components with the forms. Its *Form entries* pill lists them from every form:
 those waiting for review under *For you*, all of them under *Everything*, and those decided under
-*Done*. Filters narrow them by form, state, language, Library form and what the answers say; with a
+*Done*. Filters narrow them by form, state, language, the page they were sent from (story 749) and what the answers say; with a
 form chosen, *Export CSV* exports it, unless it is deleted. With every form, each row has the start of what
 was sent, never a sensitive answer (story 632), and the one chosen opens beside the list.
 
@@ -1071,8 +1156,8 @@ the CSV has what was stored.
 These are this site's own entries. Where a live site is named, its entries are on the live
 side's Inbox (story 547, below).
 
-An entry shows its answers, each by what its form calls it, its state, its language and Library form,
-and the files sent with it as links. A deleted form no longer says which answers were files, so it has none. A file is read through `entries/<id>/file?src=`, which serves only a file that
+An entry shows its answers, each by what its form calls it, its state, its language, the page it was sent
+from, or for one from before 0.109.0 its Library form, and the files sent with it as links. A deleted form no longer says which answers were files, so it has none. A file is read through `entries/<id>/file?src=`, which serves only a file that
 entry was sent with, never any other address the media store holds. Approving runs the form's
 approve handlers, as before. Approving, rejecting and reopening are audited (`content`,
 `Approved form entry`, `Rejected form entry`, `Reopened form entry`, entity type
@@ -1145,13 +1230,14 @@ in [backoffice-hosting](backoffice-hosting.md#the-two-sides) and the
 ### From the command line (story 243)
 
 - `crombolo forms list` counts each form's entries where the site has a database.
-- `crombolo entries list [<form>] [--state] [--language] [--library <name>] [--search <text>] [--since]
+- `crombolo entries list [<form>] [--state] [--language] [--page <path or key>] [--library <name>] [--search <text>] [--since]
   [--until] [--spam] [--skip] [--take]` (story 744) lists every form's entries, or one's, newest first.
-  `<form>` is its alias, its key, or the name its entries are listed under. No sensitive answer is in it,
+  `<form>` is its alias, its key, or the name its entries are listed under. `--page none` is those sent from
+  no page; `--library` finds entries from before 0.109.0 by their Library form. No sensitive answer is in it,
   whoever asks.
 - `crombolo entries show <id>` shows one in full, in its form's words, a sensitive answer withheld without
   the permission to see it.
-- `crombolo entries export <form> [--library] [--since] [--until] [--out <file>]` writes every matching
+- `crombolo entries export <form> [--page] [--library] [--since] [--until] [--out <file>]` writes every matching
   entry as the back office's CSV, with no limit on how many.
 - `crombolo entries delete (<form> | --all-forms) (--id <id>… | --where <field>=<value>…) [--dry-run]
   [--yes]` deletes entries:
@@ -1559,10 +1645,6 @@ What you might not expect:
 deprecated: each warns once, and goes in a later release. A component does both
 jobs. `form.theme` stays a class on the `<form>` element.
 
-The demo site's contact form, `sites/crombolo-demo/components/forms/contact.tsx`,
-is the worked example: its classes sit on its own elements, where its page used to
-reach into the CMS's markup with descendant selectors.
-
 ### What the markup is
 
 A real `<form method="post">` that works with **no JavaScript at all**. Every
@@ -1784,7 +1866,8 @@ script puts the attribute back when it reveals the field.
 
 ## Library forms
 
-**Built** (story 239). The split is the one content types make: a developer
+**Built** (story 239), for the forms in `.form.ts` files. A form that is a component has none: its words are an
+element of the site's own type ([above](#a-form-an-editor-picks-story-749)). The split is the one content types make: a developer
 owns the form, its file and the designer, and an editor owns a **Library
 form**, an element that uses one form and carries the words around it. One
 form can back several ("Contact – Sales", "Contact – Support").
@@ -1814,7 +1897,7 @@ form can back several ("Contact – Sales", "Contact – Support").
   who is e-mailed about each entry. Each word left empty falls back to the
   form file's (`submitLabel`, `messageOnSubmit`, `redirectTo`, a send-e-mail
   handler's `to`). Fields, labels, validation and handlers stay in the file.
-- **The page's Form picker** offers Library forms, grouped by form, and stores
+- **The page's Form picker** offers Library forms after the site's other forms, and stores
   the chosen one's key. `model.value(...)` gives the form with the words laid
   over (`applyLibraryForm` in `core/src/form-library.ts`), and its `library`
   carries the heading, introduction and recipients. Templates are unchanged.
@@ -1826,7 +1909,7 @@ form can back several ("Contact – Sales", "Contact – Support").
   (`formTokenSubject`), so one Library form's token cannot carry another's
   words.
   - **The entry** records it in `form_entry.library_key` (migration 059), and
-    Entries can filter by it (`?library=<key>`, or `none`).
+    `crombolo entries list --library` filters by it.
   - **Recipients** are copied into the queued run, so a later edit or
     unpublish does not change an e-mail already on its way. An `on: 'approve'`
     handler uses the Library form's recipients as they are when the entry is

@@ -9,6 +9,7 @@ import {
   itemNamed,
   listQuery,
   nextAfter,
+  pageOptions,
   pillsFor,
   rowOf,
   stateTag,
@@ -84,6 +85,29 @@ test('a pill for each kind the reader may open, and All where there are several'
     'Form entries',
     'Received files',
   ])
+})
+
+test('a form’s entries are filtered by the page they were sent from (story 749)', () => {
+  const pages = [
+    { key: 'p1', name: 'Contact' },
+    { key: 'p2', name: null },
+    { key: null, name: null },
+  ]
+  expect(pageOptions(pages, 'p1').map(({ name, value }) => [value, name])).toEqual([
+    ['', 'Any page'],
+    ['p1', 'Contact'],
+    ['p2', 'A deleted page'],
+    ['none', 'No page'],
+  ])
+  expect(pageOptions(pages, 'p1').find((option) => option.selected)?.value).toBe('p1')
+  expect(pageOptions(pages.slice(0, 1))).toEqual([])
+  const chosen = { kind: 'entry', show: 'everything', page: 1, form: 'news', sentFrom: 'p1' }
+  expect(at(inboxHref(chosen, 'here', '/crombolo'))).toEqual(chosen)
+  expect(listQuery(chosen)).toMatchObject({ form: 'news', sentFrom: 'p1', skip: 0 })
+  // An address from before narrows by no Library form.
+  expect(at('section/inbox/view/items?kind=entry&form=news&library=x')).not.toHaveProperty(
+    'library',
+  )
 })
 
 test('once an item is decided the next opens, and the one before after the last', () => {

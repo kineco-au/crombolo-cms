@@ -2581,7 +2581,7 @@ crombolo components gaps
 Try a server action as anywhere but the live site runs it, and see what was intercepted. Each run acts again.
 
 ```
-crombolo components intercept <action> [--scratch <scratch>] [--form <form>] [--member <member>]
+crombolo components intercept <action> [--scratch <scratch>] [--form <form>] [--given <given>] [--member <member>]
 ```
 
 | Argument | Type | What it is |
@@ -2589,6 +2589,7 @@ crombolo components intercept <action> [--scratch <scratch>] [--form <form>] [--
 | `action` | string | The action's id, account.register, then its form's fields as field=value. Required. |
 | `--scratch` | string | The file the scratch store is read from and written back to; made when missing. |
 | `--form` | string | The form it is sent from, by alias, where a form's action has several. |
+| `--given` | string[] | A value the page would hand that form, which the action reads as entry.given. |
 | `--member` | string | Who is signed in: a member the store holds, or the site's, by e-mail or key. |
 
 **Output** (single, with `-o json`):
@@ -4382,7 +4383,7 @@ crombolo entries delete [<form>] [--profile <profile>] [--env <env>] [--id <id>]
 Write a form's entries to a CSV file. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo entries export <form> [--profile <profile>] [--env <env>] [--library <library>] [--since <since>] [--until <until>] [--out <out>]
+crombolo entries export <form> [--profile <profile>] [--env <env>] [--page <page>] [--library <library>] [--since <since>] [--until <until>] [--out <out>]
 ```
 
 | Argument | Type | What it is |
@@ -4390,6 +4391,7 @@ crombolo entries export <form> [--profile <profile>] [--env <env>] [--library <l
 | `form` | string | The form, by its alias or the name its entries are under. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--page` | string | Only the entries sent from this page, or none. |
 | `--library` | string | Only the entries that came through this Library form, or none. |
 | `--since` | string | Only entries from this time on. |
 | `--until` | string | Only entries up to this time. |
@@ -4408,7 +4410,7 @@ crombolo entries export <form> [--profile <profile>] [--env <env>] [--library <l
 The entries visitors sent: every form's, or one form's. Changes nothing.
 
 ```
-crombolo entries list [<form>] [--profile <profile>] [--env <env>] [--state <state>] [--language <language>] [--library <library>] [--search <search>] [--since <since>] [--until <until>] [--spam] [--skip <skip>] [--take <take>]
+crombolo entries list [<form>] [--profile <profile>] [--env <env>] [--state <state>] [--language <language>] [--page <page>] [--library <library>] [--search <search>] [--since <since>] [--until <until>] [--spam] [--skip <skip>] [--take <take>]
 ```
 
 | Argument | Type | What it is |
@@ -4418,6 +4420,7 @@ crombolo entries list [<form>] [--profile <profile>] [--env <env>] [--state <sta
 | `--env` | string | A hosted site's environment. |
 | `--state` | string | Only entries in this state. One of `submitted`, `approved`, `rejected`. |
 | `--language` | string | Only entries filled in in this language. |
+| `--page` | string | Only the entries sent from this page, or none. |
 | `--library` | string | Only the entries that came through this Library form, or none. |
 | `--search` | string | Only entries whose answers say this. |
 | `--since` | string | Only entries from this time on. |

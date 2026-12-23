@@ -720,6 +720,8 @@ Nothing intercepted is stored or sent.
 - **A form's action** (story 742) is given the fields as its form checks them, so a wrong answer is
   refused and a field the form does not ask is dropped. The form is the one that names it;
   `{ form }`, or `--form <alias>`, says which where several do. One no form names is refused.
+  `{ given: { recipients: '…' } }`, or `--given recipients=…`, is what the page would hand that form, by
+  names the form lists (story 749).
 - **A journey** passes the store on: `{ scratch }`, or `--scratch <file>`, JSON written back after
   each step. Without it each call starts with none, so tests share nothing. The file holds the hash
   of a password the action registered someone with.

@@ -53,6 +53,22 @@ point at `docs/stories/`.
   is underlined. A React island's markup is checked too. An editor's first opening fetches 404 KB gzipped,
   113 KB more than before, and keeps it until it changes. No migration.
 
+- **A page shows the form an editor picked, with their words around it (749).** A form picker lists the
+  forms of `components/forms/` and stores the form's key, or its alias where it has none; `<Form
+  form={content.value('form')} />` draws it, on a page, in a block or in a Library element. The words around it are
+  fields of an element type of the site's own, handed over by name: `values={{ button:
+  content.text('button') }}`. The form lists those it takes, `values: ['button', 'recipients']`, and its markup
+  is given them, with the page's `dictionary` for one left empty; its action has them as `entry.given`. They
+  are sealed in the form, so an address in one cannot be read in the page or changed. `crombolo forms show`
+  says which a form takes, `crombolo content update --set form=contact` picks one by its alias, and `crombolo
+  components intercept --given name=value` tries an action with them. A picker's value is typed
+  `SchemaForm | PickedForm | null`. An alias that is no form's is now refused by `crombolo content`. No
+  Library type is made for a form that is a component. `docs/forms.md`, "A form an editor picks". No migration.
+
+- **Form entries are filtered by the page they were sent from (749),** in the Inbox, where they were filtered by
+  Library form, and by `crombolo entries list --page` and `entries export --page`. An opened entry says its page;
+  one from before keeps its Library form's name. No migration.
+
 - **A page renamed in a workspace is found by its new name (766).** With `--workspace`, a path was read by
   the names pages have in Main, so `crombolo content update /Two` said nothing was named "Two" just after
   the page was renamed that. Every `content` command now reads the workspace's names, those above a page

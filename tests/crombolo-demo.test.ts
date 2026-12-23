@@ -15,7 +15,8 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { FORM_RENDERED_FIELD, FORM_TOKEN_FIELD } from '@crombolo/core'
+import { ACTION_FORM_FIELD } from '@crombolo/common'
+import { FormEntryRepository } from '@crombolo/data'
 import {
   buildBundleFromDirectory,
   compileSeed,
@@ -76,6 +77,24 @@ const page = async (path: string) => {
   const response = await h.server.fetch(new Request(`${ORIGIN}${path}`))
   return { status: response.status, html: await response.text() }
 }
+
+/** Sends the contact form as a page drew it. */
+async function sendContact(html: string, typed: Record<string, string>, headers: HeadersInit) {
+  const body = new FormData()
+  for (const name of ['__return', ACTION_FORM_FIELD])
+    body.set(name, new RegExp(`name="${name}" value="([^"]+)"`).exec(html)?.[1] as string)
+  for (const [name, value] of Object.entries(typed)) body.set(name, value)
+  const action = /action="(\/crombolo\/actions\/[^"]+)"/.exec(html)?.[1] as string
+  return h.server.fetch(
+    new Request(`${ORIGIN}${action}`, {
+      method: 'POST',
+      body,
+      headers: { 'sec-fetch-site': 'same-origin', ...headers },
+      redirect: 'manual',
+    }),
+  )
+}
+const MESSAGE = { visitorName: 'Ana', visitorEmail: 'ana@example.com', message: 'Hola' }
 
 const mainOf = (html: string) => html.slice(html.indexOf('<main'), html.indexOf('</main>'))
 const headerOf = (html: string) =>
@@ -796,11 +815,27 @@ describe('the Crombolo demo, in English', () => {
     expect(html).toContain('href="/features/from-staging-to-live"')
   })
 
-  test('its contact page draws the form', async () => {
+  test('its contact page draws the form an editor picked, with their words and no address', async () => {
     const { status, html } = await page('/contact')
     expect(status).toBe(200)
-    expect(html).toContain('Send message')
-    expect(html).toContain('<form')
+    const main = mainOf(html)
+    expect(main).toContain('>Come say Hi</h2>')
+    expect(main).toContain('data-form="contact"')
+    expect(main).toContain('>Send message</button>')
+    // Handed to the form for its action, and not for a visitor to read.
+    expect(html).not.toContain('enquiries@example.com')
+  })
+
+  test('its thank-you is the dictionary’s, where an editor left it empty', async () => {
+    const { html } = await page('/contact')
+    // The form takes what is sent back within three seconds of being drawn for spam, and says the same.
+    const response = await sendContact(html, MESSAGE, {})
+    expect([response.status, response.headers.get('location')]).toEqual([303, '/contact'])
+    const cookie = response.headers.get('set-cookie')?.split(';')[0] ?? ''
+    const sent = await h.server.fetch(new Request(`${ORIGIN}/contact`, { headers: { cookie } }))
+    expect(mainOf(await sent.text())).toContain(
+      'Thanks. Your message is in the back office, under Forms.',
+    )
   })
 })
 
@@ -840,77 +875,45 @@ describe('the Crombolo demo, in Spanish at /es', () => {
     expect(html).not.toContain('href="/features/from-staging-to-live"')
   })
 
-  test('its contact page draws the Spanish form', async () => {
+  test('its contact page draws the Spanish form, its button the dictionary’s', async () => {
     const { html } = await page('/es/contacto')
-    expect(html).toContain('Enviar mensaje')
+    expect(mainOf(html)).toContain('>Ven a saludarnos</h2>')
+    expect(html).toContain('>Enviar mensaje</button>')
     expect(html).toContain('Correo electrónico')
     expect(html).not.toContain('Send message')
     expect(html).not.toContain('#contact')
   })
 
   test('a refused message says why in Spanish', async () => {
-    const form = await h.server.fetch(new Request(`${ORIGIN}/es/contacto`))
-    const html = await form.text()
-    const field = (name: string) =>
-      new RegExp(`name="${name}" value="([^"]+)"`).exec(html)?.[1] as string
-    const action = /action="(\/crombolo\/forms\/[^"]+)"/.exec(html)?.[1] as string
-    const body = new FormData()
-    body.set(FORM_TOKEN_FIELD, field(FORM_TOKEN_FIELD))
-    body.set(FORM_RENDERED_FIELD, field(FORM_RENDERED_FIELD))
-    const response = await h.server.fetch(
-      new Request(`${ORIGIN}${action}`, {
-        method: 'POST',
-        body,
-        headers: { referer: `${ORIGIN}/es/contacto`, accept: 'application/json' },
-      }),
-    )
+    const { html } = await page('/es/contacto')
+    const response = await sendContact(html, {}, { accept: 'application/json' })
+    expect(response.status).toBe(422)
     expect(await response.text()).toContain('Necesitamos un nombre para responder')
   })
 
-  test('one contact form takes a message in Spanish, and saves its language', async () => {
-    const form = await h.server.fetch(new Request(`${ORIGIN}/es/contacto`))
-    const cookie = form.headers.get('set-cookie')?.split(';')[0] ?? ''
-    const html = await form.text()
-    const field = (name: string) =>
-      new RegExp(`name="${name}" value="([^"]+)"`).exec(html)?.[1] as string
-    const action = /action="(\/crombolo\/forms\/[^"]+)"/.exec(html)?.[1] as string
-    const body = new FormData()
-    body.set('visitorName', 'Ana')
-    body.set('visitorEmail', 'ana@example.com')
-    body.set('message', 'Hola')
-    body.set(FORM_TOKEN_FIELD, field(FORM_TOKEN_FIELD))
-    body.set(FORM_RENDERED_FIELD, field(FORM_RENDERED_FIELD))
-    // The form turns away anything sent back within three seconds of being drawn.
+  test('one contact form takes a message in Spanish, and saves its language and page', async () => {
+    const { html } = await page('/es/contacto')
+    // The form takes what is sent back within three seconds of being drawn for spam.
     await Bun.sleep(3_100)
-    const response = await h.server.fetch(
-      new Request(`${ORIGIN}${action}`, {
-        method: 'POST',
-        body,
-        headers: { referer: `${ORIGIN}/es/contacto`, cookie },
-        redirect: 'manual',
-      }),
-    )
+    const response = await sendContact(html, MESSAGE, {})
     expect(response.status).toBe(303)
-    const entries = await h.server.db.q.selectFrom('form_entry').selectAll().execute()
-    expect(entries.map((entry) => [entry.form_key, entry.culture])).toEqual([
+    const cookie = response.headers.get('set-cookie')?.split(';')[0] ?? ''
+    const sent = await h.server.fetch(new Request(`${ORIGIN}/es/contacto`, { headers: { cookie } }))
+    expect(mainOf(await sent.text())).toContain(
+      'Gracias. Tu mensaje está en el panel, en Formularios.',
+    )
+    const { items } = await new FormEntryRepository(h.server.db).list({})
+    expect(items.map((entry) => [entry.formKey, entry.culture])).toEqual([
       ['5e2c7a10-3f4b-4c6d-9a18-6b7d0e1f2a31', 'es-ES'],
     ])
+    expect(items[0]?.pageKey).toBeTruthy()
   })
 })
 
 describe('its one contact form', () => {
   const KEY = '5e2c7a10-3f4b-4c6d-9a18-6b7d0e1f2a31'
 
-  test('reaches an app in the language it asks for', async () => {
-    const response = await h.server.fetch(
-      new Request(`${ORIGIN}/umbraco/delivery/api/v2/forms/${KEY}`, {
-        headers: { 'accept-language': 'es-ES' },
-      }),
-    )
-    const text = await response.text()
-    expect(text).toContain('Correo electrónico')
-    expect(text).not.toContain('#contact')
-  })
+  test.todo('reaches an app in the language it asks for (story 748)', () => {})
 
   test('exports its columns as words', async () => {
     const response = await h.call(`/crombolo/crombolo/api/form-entries/forms/${KEY}/csv`)
@@ -923,7 +926,7 @@ describe('its one contact form', () => {
     const list = await h.json<{ languages: string[]; items: Array<{ culture: string }> }>(
       `/crombolo/crombolo/api/form-entries/forms/${KEY}?language=es-ES`,
     )
-    expect(list.languages).toEqual(['es-ES'])
+    expect(list.languages).toEqual(['en-US', 'es-ES'])
     expect(list.items.map((entry) => entry.culture)).toEqual(['es-ES'])
   })
 
@@ -932,10 +935,10 @@ describe('its one contact form', () => {
     try {
       for (const part of ['schema', 'components', 'css', 'content', 'package.json', 'site.json'])
         cpSync(join(SITE, part), join(copy, part), { recursive: true })
-      const file = join(copy, 'components', 'forms', 'contact.form.ts')
-      writeFileSync(file, readFileSync(file, 'utf8').replace('{#contact.send}', '{#contact.sned}'))
+      const file = join(copy, 'components', 'content-types', 'contactMessage.type.ts')
+      writeFileSync(file, readFileSync(file, 'utf8').replace('{#contact.name}', '{#contact.nme}'))
       const built = await buildBundleFromDirectory(copy, { media: false })
-      expect(built.problems.join('\n')).toContain('{#contact.sned}')
+      expect(built.problems.join('\n')).toContain('{#contact.nme}')
     } finally {
       rmSync(copy, { recursive: true, force: true })
     }

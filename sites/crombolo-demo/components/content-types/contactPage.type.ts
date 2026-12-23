@@ -1,11 +1,5 @@
-import {
-  formPicker,
-  pageType,
-  richtext,
-  seoFields,
-  textarea,
-  textstring,
-} from '@crombolo/crombolo/schema'
+import { pageType, richtext, seoFields, textarea, textstring } from '@crombolo/crombolo/schema'
+import { formWithWords } from '../data-types/formWithWords.type.ts'
 
 export const contactPage = pageType({
   name: 'Contact Page',
@@ -31,7 +25,7 @@ export const contactPage = pageType({
           description: 'A sentence or two under the heading',
           variesByCulture: true,
         },
-        enquiryForm: { type: formPicker, name: 'Form' },
+        form: { type: formWithWords, name: 'Form', variesByCulture: true },
         aside: { type: richtext, name: 'Beside the form', variesByCulture: true },
       },
     },

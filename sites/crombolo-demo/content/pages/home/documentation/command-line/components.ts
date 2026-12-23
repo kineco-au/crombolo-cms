@@ -19,8 +19,8 @@ export default page(contentPage, {
 <pre><code>crombolo components gaps</code></pre>
 <h2 id="components-intercept"><code>crombolo components intercept</code></h2>
 <p>Try a server action as anywhere but the live site runs it, and see what was intercepted. Each run acts again.</p>
-<pre><code>crombolo components intercept &lt;action&gt; [--scratch &lt;scratch&gt;] [--form &lt;form&gt;] [--member &lt;member&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>action</code></td><td>The action's id, account.register, then its form's fields as field=value. Required.</td></tr><tr><td><code>--scratch</code></td><td>The file the scratch store is read from and written back to; made when missing.</td></tr><tr><td><code>--form</code></td><td>The form it is sent from, by alias, where a form's action has several.</td></tr><tr><td><code>--member</code></td><td>Who is signed in: a member the store holds, or the site's, by e-mail or key.</td></tr></tbody></table>
+<pre><code>crombolo components intercept &lt;action&gt; [--scratch &lt;scratch&gt;] [--form &lt;form&gt;] [--given &lt;given&gt;] [--member &lt;member&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>action</code></td><td>The action's id, account.register, then its form's fields as field=value. Required.</td></tr><tr><td><code>--scratch</code></td><td>The file the scratch store is read from and written back to; made when missing.</td></tr><tr><td><code>--form</code></td><td>The form it is sent from, by alias, where a form's action has several.</td></tr><tr><td><code>--given</code></td><td>A value the page would hand that form, which the action reads as entry.given.</td></tr><tr><td><code>--member</code></td><td>Who is signed in: a member the store holds, or the site's, by e-mail or key.</td></tr></tbody></table>
 <h2 id="components-list"><code>crombolo components list</code></h2>
 <p>What is in components/, and which type declares each. Changes nothing.</p>
 <pre><code>crombolo components list [--actions]</code></pre>
@@ -48,8 +48,8 @@ export default page(contentPage, {
 <pre><code>crombolo components gaps</code></pre>
 <h2 id="components-intercept"><code>crombolo components intercept</code></h2>
 <p>Try a server action as anywhere but the live site runs it, and see what was intercepted. Each run acts again.</p>
-<pre><code>crombolo components intercept &lt;action&gt; [--scratch &lt;scratch&gt;] [--form &lt;form&gt;] [--member &lt;member&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>action</code></td><td>The action's id, account.register, then its form's fields as field=value. Required.</td></tr><tr><td><code>--scratch</code></td><td>The file the scratch store is read from and written back to; made when missing.</td></tr><tr><td><code>--form</code></td><td>The form it is sent from, by alias, where a form's action has several.</td></tr><tr><td><code>--member</code></td><td>Who is signed in: a member the store holds, or the site's, by e-mail or key.</td></tr></tbody></table>
+<pre><code>crombolo components intercept &lt;action&gt; [--scratch &lt;scratch&gt;] [--form &lt;form&gt;] [--given &lt;given&gt;] [--member &lt;member&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>action</code></td><td>The action's id, account.register, then its form's fields as field=value. Required.</td></tr><tr><td><code>--scratch</code></td><td>The file the scratch store is read from and written back to; made when missing.</td></tr><tr><td><code>--form</code></td><td>The form it is sent from, by alias, where a form's action has several.</td></tr><tr><td><code>--given</code></td><td>A value the page would hand that form, which the action reads as entry.given.</td></tr><tr><td><code>--member</code></td><td>Who is signed in: a member the store holds, or the site's, by e-mail or key.</td></tr></tbody></table>
 <h2 id="components-list"><code>crombolo components list</code></h2>
 <p>What is in components/, and which type declares each. Changes nothing.</p>
 <pre><code>crombolo components list [--actions]</code></pre>

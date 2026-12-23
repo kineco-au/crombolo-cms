@@ -4,6 +4,7 @@ import {
   answerSays,
   entryAbout,
   receivedSays,
+  sentFromWords,
 } from '../packages/backoffice-host/plugin/form-entries-words.js'
 import { chosenIn, isTable } from '../packages/backoffice-host/plugin/inbox-model.js'
 
@@ -58,6 +59,15 @@ test('an opened entry says when, in which language, and what more is given', () 
   expect(entryAbout({ createDate, culture: null }, ['Contact us'], locale)).toBe(
     '22 December 2026, 18:19, Contact us',
   )
+  // Story 749: the page it was sent from, or an entry from before's Library form.
+  for (const [place, says] of [
+    [{ kind: 'page', name: 'Contact' }, 'Contact'],
+    [{ kind: 'page', name: null }, 'A deleted page'],
+    [{ kind: 'library', name: 'Contact – Sales' }, 'Contact – Sales'],
+    [{ kind: 'library', name: null }, 'A deleted Library form'],
+    [null, undefined],
+  ] as const)
+    expect(sentFromWords(place)).toBe(says)
 })
 
 test('one form’s entries are a table, and every form’s are not', () => {

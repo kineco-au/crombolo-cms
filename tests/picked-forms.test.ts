@@ -200,6 +200,14 @@ export default page(formsPage, {
   },
 })
 `,
+  'content/pages/home/other.ts': `import { page } from '@crombolo/crombolo/content'
+import { formsPage } from '../../../components/content-types/formsPage.type.ts'
+
+export default page(formsPage, {
+  name: { 'en-US': 'Other', 'es-ES': 'Otra' },
+  values: { shared: '/shared' },
+})
+`,
   'content/pages/home/gone.ts': `import { page } from '@crombolo/crombolo/content'
 import { formsPage } from '../../../components/content-types/formsPage.type.ts'
 
@@ -446,6 +454,58 @@ describe(`a form an editor picked (story 749, ${dialectUnderTest})`, () => {
       // Spanish has no word for it, and falls back to English.
       expect(await b.section(path, 'plain')).toContain('<p>Thanks</p>')
     }
+  })
+
+  test('its entries are listed by the page they were sent from', async () => {
+    const send = async (path: string, id: string) =>
+      (await b.send(await b.section(path, id), { name: path }, { json: true })).status
+    expect(await send('/other', 'library')).toBe(200)
+    // One from before, by its Library form, and one of a page since deleted.
+    const from = (more: { pageKey?: string; libraryKey?: string }) =>
+      s.entries.create({
+        formKey: KEY,
+        formAlias: 'enquiries',
+        culture: null,
+        pageKey: null,
+        ipHash: null,
+        userAgent: null,
+        values: [],
+        ...more,
+      })
+    const shared = await s.db.q
+      .selectFrom('node')
+      .select('unique_id')
+      .where('text', '=', 'Shared')
+      .executeTakeFirstOrThrow()
+    const before = await from({ libraryKey: String(shared.unique_id) })
+    const orphan = await from({ pageKey: GONE })
+
+    const api = `${BACKOFFICE}/crombolo/api`
+    interface Listed {
+      total: number
+      pages: Array<{ key: string | null; name: string | null }>
+      items: Array<{ id: string }>
+    }
+    for (const list of [
+      `${api}/inbox?kind=entry&show=everything&form=${KEY}`,
+      `${api}/form-entries/entries?show=everything&form=${KEY}`,
+    ]) {
+      const all = await s.h.json<Listed>(list)
+      expect(all.pages.map((page) => page.name)).toEqual(['Contact', 'Other', null, null])
+      const [, other, deleted, none] = all.pages
+      expect([deleted?.key, none?.key]).toEqual([GONE, null])
+      expect((await s.h.json<Listed>(`${list}&sentFrom=${other?.key}`)).total).toBe(1)
+      expect((await s.h.json<Listed>(`${list}&sentFrom=${GONE}`)).total).toBe(1)
+      expect((await s.h.json<Listed>(`${list}&sentFrom=none`)).total).toBe(1)
+      expect((await s.h.json<Listed>(`${list}&sentFrom=${KEY}`)).total).toBe(0)
+      expect(all.total).toBeGreaterThan(3)
+    }
+    const places = async (id: string) =>
+      (await s.h.json<{ sentFrom: unknown }>(`${api}/form-entries/entries/${id}`)).sentFrom
+    expect(await places(before.id)).toMatchObject({ kind: 'library', name: 'Shared' })
+    expect(await places(orphan.id)).toEqual({ kind: 'page', key: GONE, name: null })
+    const [last] = (await s.entries.list({ formKey: KEY, pageKey: null })).items
+    expect(last?.id).toBe(before.id)
   })
 
   test('is what the picker lists, by its key or alias and with what it asks', async () => {

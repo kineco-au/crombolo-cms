@@ -188,6 +188,15 @@ export function NewsletterForm({ topics }: { topics: string[] }) {
   `components/forms/<alias>.tsx`, typed from the form's file: `{fields.email}`
   places a field, and its `label`, `input` and `error` place it in parts
   ([`forms.md`](forms.md), "A form's component").
+- **A form an editor picks** is drawn by `<Form>`, and handed by name the words written around it
+  ([`forms.md`](forms.md#a-form-an-editor-picks-story-749)):
+
+  ```tsx
+  <Form form={content.value('form')} values={{ button: content.text('button') }} />
+  ```
+
+  The form lists the names it takes, `values: ['button']`, and is given them with the page's `dictionary`,
+  for a field left empty: `submit(values.button || dictionary('forms.send'))`.
 - **A form that posts to the site's own code** posts to a server action: a function
   exported from a module under `components/actions/`, imported by its relative path and
   given as `<form action={newsletter.join}>`. It changes with the views that use it, keeps

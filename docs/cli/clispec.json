@@ -3243,6 +3243,11 @@
           "description": "the form it is sent from, by alias, where a form's action has several"
         },
         {
+          "name": "--given",
+          "type": "string[]",
+          "description": "a value the page would hand that form, which the action reads as entry.given"
+        },
+        {
           "name": "--member",
           "type": "string",
           "description": "who is signed in: a member the store holds, or the site's, by e-mail or key"
@@ -8125,6 +8130,11 @@
           "description": "a hosted site's environment"
         },
         {
+          "name": "--page",
+          "type": "string",
+          "description": "only the entries sent from this page, or none"
+        },
+        {
           "name": "--library",
           "type": "string",
           "description": "only the entries that came through this Library form, or none"
@@ -8207,6 +8217,11 @@
           "name": "--language",
           "type": "string",
           "description": "only entries filled in in this language"
+        },
+        {
+          "name": "--page",
+          "type": "string",
+          "description": "only the entries sent from this page, or none"
         },
         {
           "name": "--library",
@@ -8305,7 +8320,7 @@
         {
           "name": "entry",
           "type": "object",
-          "description": "its id, form, state, language and values, each with its label"
+          "description": "its id, form, state, language, the page it was sent from, and values, each with its label"
         }
       ],
       "args": [
