@@ -513,6 +513,10 @@ export interface CoreTables {
     node_id: number
     sort_order: number
   }
+  entry_work: {
+    entry_id: string
+    work: string
+  }
   extension_activity: {
     area: string | null
     count: number
@@ -640,6 +644,7 @@ export interface CoreTables {
     progress: string | null
     queued_by: string | null
     state: string
+    work: string | null
     workspace: string | null
   }
   job_schedule: {

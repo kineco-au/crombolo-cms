@@ -95,6 +95,7 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
       'AddFormTypes',
       'MarkSensitiveAnswers',
       'EmptyFormHandlerRuns',
+      'AddEntryWork',
     ])
 
     expect(await new FormHandlerRunRepository(db).unfinished()).toEqual([

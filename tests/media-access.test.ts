@@ -1197,6 +1197,7 @@ describe(`the migration (${dialectUnderTest})`, () => {
       'AddFormTypes',
       'MarkSensitiveAnswers',
       'EmptyFormHandlerRuns',
+      'AddEntryWork',
     ])
     const found = await new MediaAccessRepository(db).byUrl(photo.src)
     expect(found?.key).toBe(photo.key)

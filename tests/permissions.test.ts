@@ -275,6 +275,7 @@ describe('the media verbs (story 088)', () => {
       'AddFormTypes',
       'MarkSensitiveAnswers',
       'EmptyFormHandlerRuns',
+      'AddEntryWork',
     ])
     const held = async (key: string) =>
       (

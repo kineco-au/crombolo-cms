@@ -361,6 +361,19 @@ export const HANDLER_RUNS_EMPTIED_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'EmptyFormHandlerRuns'",
 ]
 
+/** The statements that undo 161 (story 764): no job says which entries it was queued for. */
+export const ENTRY_WORK_REWIND: readonly string[] = [
+  'DROP TABLE IF EXISTS entry_work',
+  'DROP INDEX IF EXISTS ix_job_work',
+  'ALTER TABLE job DROP COLUMN work',
+  "DELETE FROM migration_history WHERE name = 'AddEntryWork'",
+]
+
+/** Undoes 161 (story 764): the work each entry was handed to. */
+export async function undoEntryWork(db: Db): Promise<void> {
+  for (const statement of ENTRY_WORK_REWIND) await db.exec(statement)
+}
+
 /** Undoes 160 (story 752): the finished runs of forms' handlers, deleted. */
 export async function undoHandlerRunsEmptied(db: Db): Promise<void> {
   for (const statement of HANDLER_RUNS_EMPTIED_REWIND) await db.exec(statement)
@@ -368,6 +381,7 @@ export async function undoHandlerRunsEmptied(db: Db): Promise<void> {
 
 /** Undoes 159 (story 744): which answers were sensitive. */
 export async function undoEntryAnswersMarked(db: Db): Promise<void> {
+  await undoEntryWork(db)
   await undoHandlerRunsEmptied(db)
   for (const statement of ENTRY_ANSWERS_MARKED_REWIND) await db.exec(statement)
 }

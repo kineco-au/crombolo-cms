@@ -10,6 +10,7 @@ import {
   ContentTypeRepository,
   cromboloPlan,
   entryAnswersMarkedMigration,
+  entryWorkMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
@@ -403,7 +404,7 @@ test('an upgrade keeps what each group could do', async () => {
     } = await import('@crombolo/data')
     // Undoing 134 undoes what came after it too.
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         groupSharedFieldsMigration.from,
         groupLibraryStartMigration.to,
@@ -432,6 +433,7 @@ test('an upgrade keeps what each group could do', async () => {
         formTypesMigration.to,
         entryAnswersMarkedMigration.to,
         handlerRunsEmptiedMigration.to,
+        entryWorkMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

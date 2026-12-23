@@ -7,6 +7,7 @@ import {
   cromboloPlan,
   type Db,
   entryAnswersMarkedMigration,
+  entryWorkMigration,
   formTypesMigration,
   handlerRunsEmptiedMigration,
   JobRepository,
@@ -44,7 +45,7 @@ describe(`migration 154, before and after (${dialectUnderTest})`, () => {
     const db = await migratedDb()
     dbs.push(db)
     await undoJobPlaces(db)
-    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?)', [
+    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?)', [
       workspaceActionsMigration.to,
       jobPlacesMigration.to,
       scratchRecordsMigration.to,
@@ -53,6 +54,7 @@ describe(`migration 154, before and after (${dialectUnderTest})`, () => {
       formTypesMigration.to,
       entryAnswersMarkedMigration.to,
       handlerRunsEmptiedMigration.to,
+      entryWorkMigration.to,
     ])
     const now = new Date().toISOString()
     const stamp = db.dialect.name === 'postgres' ? now : now.replace('T', ' ').slice(0, 19)
