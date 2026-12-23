@@ -122,8 +122,8 @@ export interface SnapshotOptions {
   beforeSwap?: (generation: { dir: string; hash: string; transformed: string[] }) => Promise<void>
   /**
    * What stops a generation from serving, read from it in place: its server
-   * actions (story 644). With any, it is not swapped in, the current one keeps
-   * serving, and each is reported.
+   * actions (story 644) and routes (story 767). With any, it is not swapped in, the
+   * current one keeps serving, and each is reported. Asked again of one returned to.
    */
   check?: (generation: { dir: string; hash: string }) => Promise<string[]>
   now?: () => number
@@ -155,6 +155,8 @@ interface FileEntry {
   absolute: string
   size: number
   mtimeMs: number
+  /** What a trial reads in place of the file's own bytes. */
+  bytes?: Uint8Array
 }
 
 /**
@@ -195,6 +197,17 @@ function walk(dir: string, root = dir, out: FileEntry[] = []): FileEntry[] {
       })
   }
   return out
+}
+
+/** The order `walk` lists files in: each folder's names sorted, a folder among its files. */
+function inWalkOrder(a: string, b: string): number {
+  const [left, right] = [a.split('/'), b.split('/')]
+  for (let at = 0; ; at++) {
+    const [one, other] = [left[at], right[at]]
+    if (one === other && one !== undefined) continue
+    if (one === undefined || other === undefined) return left.length - right.length
+    return one < other ? -1 : 1
+  }
 }
 
 export class ViewSnapshots {
@@ -376,6 +389,54 @@ export class ViewSnapshots {
     return this.#current?.hash
   }
 
+  /**
+   * The tree as it would be with these files changed, by key, null for one gone: written as a
+   * generation and handed to `look`, and never served. Taken once the files are written, it is
+   * the same generation, so nothing `look` imported is imported twice.
+   */
+  async trial<T>(
+    changes: ReadonlyMap<string, string | null>,
+    look: (generation: { dir: string; hash: string }) => Promise<T>,
+  ): Promise<T> {
+    await this.settle()
+    const run = this.#try(changes, look)
+    this.#checking = run
+      .then(
+        () => {},
+        () => {},
+      )
+      .finally(() => {
+        this.#checking = undefined
+      })
+    return run
+  }
+
+  async #try<T>(
+    changes: ReadonlyMap<string, string | null>,
+    look: (generation: { dir: string; hash: string }) => Promise<T>,
+  ): Promise<T> {
+    const files = existsSync(this.#sourceDir)
+      ? walk(this.#sourceDir).filter((file) => !changes.has(file.key))
+      : []
+    for (const [key, text] of changes)
+      if (text !== null) {
+        const bytes = new TextEncoder().encode(text)
+        const absolute = join(this.#sourceDir, ...key.split('/'))
+        files.push({ key, absolute, size: bytes.length, mtimeMs: 0, bytes })
+      }
+    files.sort((a, b) => inWalkOrder(a.key, b.key))
+    const partial = this.#partial()
+    try {
+      mkdirSync(partial, { recursive: true })
+      const { hash } = await this.#write(files, partial)
+      const dir = join(this.#cacheDir, hash)
+      if (!existsSync(dir)) renameSync(partial, dir)
+      return await look({ dir, hash })
+    } finally {
+      rmSync(partial, { recursive: true, force: true })
+    }
+  }
+
   /** Waits for any check in flight; tests and `prepare` want the settled state. */
   async settle(): Promise<void> {
     while (this.#checking) await this.#checking
@@ -438,67 +499,9 @@ export class ViewSnapshots {
    * files were read.
    */
   async #materialise(files: FileEntry[]): Promise<void> {
-    const partial = join(this.#cacheDir, `${PARTIAL}${crypto.randomUUID().slice(0, 8)}`)
-    const hasher = createHash('sha256')
-    const transformed: string[] = []
-    const taken = new Map<string, Taken>()
-    const from =
-      this.#current && this.#taken ? { dir: this.#current.dir, taken: this.#taken } : undefined
-    const made = new Set<string>()
-    const at = (key: string) => {
-      const target = join(partial, ...key.split('/'))
-      const folder = dirname(target)
-      if (!made.has(folder)) {
-        mkdirSync(folder, { recursive: true })
-        made.add(folder)
-      }
-      return target
-    }
+    const partial = this.#partial()
     try {
-      mkdirSync(partial, { recursive: true })
-      for (const file of files) {
-        const known = from?.taken.get(file.key)
-        if (
-          from &&
-          known &&
-          known.size === file.size &&
-          known.mtimeMs === file.mtimeMs &&
-          this.#placeFrom(from.dir, known.outputs, at)
-        ) {
-          hasher.update(`${file.key}\0${known.hash}\n`)
-          if (known.client) transformed.push(file.key)
-          taken.set(file.key, known)
-          continue
-        }
-        const bytes = await Bun.file(file.absolute).bytes()
-        const hash = createHash('sha256').update(bytes).digest('hex')
-        hasher.update(`${file.key}\0${hash}\n`)
-        const target = at(file.key)
-        const written = this.#transform?.(file.key, bytes)
-        const entry: Taken = {
-          size: file.size,
-          mtimeMs: file.mtimeMs,
-          hash,
-          outputs: [file.key],
-          client: false,
-        }
-        taken.set(file.key, entry)
-        if (written && !(written instanceof Uint8Array)) {
-          writeFileSync(at(written.beside), withTypesOutside(file.key, bytes, this.#componentsDir))
-          writeFileSync(target, written.bytes)
-          entry.outputs.push(written.beside)
-          continue
-        }
-        if (written) {
-          transformed.push(file.key)
-          const kept = `${ISLANDS_DIR}/src/${file.key}`
-          writeFileSync(at(kept), bytes)
-          entry.outputs.push(kept)
-          entry.client = true
-        }
-        writeFileSync(target, written ?? withTypesOutside(file.key, bytes, this.#componentsDir))
-      }
-      const hash = hasher.digest('hex').slice(0, 16)
+      const { hash, taken, transformed } = await this.#write(files, partial)
 
       // A deploy writing twenty files is not atomic, so a snapshot can catch a
       // half-synced tree. If anything moved while copying, leave it for the next
@@ -524,7 +527,7 @@ export class ViewSnapshots {
       const dir = join(this.#cacheDir, hash)
       if (existsSync(dir)) rmSync(partial, { recursive: true, force: true })
       else renameSync(partial, dir)
-      if (this.#accept && !this.#loaded.has(hash)) {
+      if (this.#accept) {
         const problems = await this.#accept({ dir, hash }).catch((error: unknown) => [
           String(error),
         ])
@@ -552,6 +555,74 @@ export class ViewSnapshots {
     } finally {
       rmSync(partial, { recursive: true, force: true })
     }
+  }
+
+  #partial(): string {
+    return join(this.#cacheDir, `${PARTIAL}${crypto.randomUUID().slice(0, 8)}`)
+  }
+
+  /** The tree as `partial` holds it, with the hash of what it holds. */
+  async #write(files: FileEntry[], partial: string) {
+    const hasher = createHash('sha256')
+    const transformed: string[] = []
+    const taken = new Map<string, Taken>()
+    const from =
+      this.#current && this.#taken ? { dir: this.#current.dir, taken: this.#taken } : undefined
+    const made = new Set<string>()
+    const at = (key: string) => {
+      const target = join(partial, ...key.split('/'))
+      const folder = dirname(target)
+      if (!made.has(folder)) {
+        mkdirSync(folder, { recursive: true })
+        made.add(folder)
+      }
+      return target
+    }
+    mkdirSync(partial, { recursive: true })
+    for (const file of files) {
+      const known = from?.taken.get(file.key)
+      if (
+        from &&
+        known &&
+        !file.bytes &&
+        known.size === file.size &&
+        known.mtimeMs === file.mtimeMs &&
+        this.#placeFrom(from.dir, known.outputs, at)
+      ) {
+        hasher.update(`${file.key}\0${known.hash}\n`)
+        if (known.client) transformed.push(file.key)
+        taken.set(file.key, known)
+        continue
+      }
+      const bytes = file.bytes ?? (await Bun.file(file.absolute).bytes())
+      const hash = createHash('sha256').update(bytes).digest('hex')
+      hasher.update(`${file.key}\0${hash}\n`)
+      const target = at(file.key)
+      const written = this.#transform?.(file.key, bytes)
+      const entry: Taken = {
+        size: file.size,
+        mtimeMs: file.mtimeMs,
+        hash,
+        outputs: [file.key],
+        client: false,
+      }
+      taken.set(file.key, entry)
+      if (written && !(written instanceof Uint8Array)) {
+        writeFileSync(at(written.beside), withTypesOutside(file.key, bytes, this.#componentsDir))
+        writeFileSync(target, written.bytes)
+        entry.outputs.push(written.beside)
+        continue
+      }
+      if (written) {
+        transformed.push(file.key)
+        const kept = `${ISLANDS_DIR}/src/${file.key}`
+        writeFileSync(at(kept), bytes)
+        entry.outputs.push(kept)
+        entry.client = true
+      }
+      writeFileSync(target, written ?? withTypesOutside(file.key, bytes, this.#componentsDir))
+    }
+    return { hash: hasher.digest('hex').slice(0, 16), taken, transformed }
   }
 
   /**

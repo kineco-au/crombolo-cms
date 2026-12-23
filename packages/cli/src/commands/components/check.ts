@@ -4,6 +4,7 @@ import {
   duplicateTemplates,
   fileClashes,
   publicClashes,
+  routesBesideOffline,
   templatesIn,
 } from '@crombolo/server'
 import { BaseCommand } from '../../base.ts'
@@ -48,7 +49,8 @@ export default class ComponentsCheck extends BaseCommand {
         name: 'actionWarnings',
         type: 'array',
         items: { type: 'string' },
-        description: 'what a server action module starts as it loads, which is never a problem',
+        description:
+          'what a server action or route module starts as it loads, which is never a problem',
       },
       {
         name: 'interceptOnLive',
@@ -77,12 +79,16 @@ export default class ComponentsCheck extends BaseCommand {
   async run() {
     await this.parse(this.ctor)
     const config = await siteConfig()
+    // Story 767: the site's own routes are checked beside what its extensions answer.
+    const beside = await routesBesideOffline(config)
     const report = await checkComponents({
       componentsDir: config.componentsDir,
       schemaDir: config.schemaDir,
       siteDir: config.siteDir,
       declaredComponents: [...typeTemplates(config).keys()],
       siteRule: config.interceptIn,
+      routesBeside: beside.routes,
+      backOfficePath: config.backOfficePath,
     })
     const templates = report.declared.length
     this.say(
@@ -115,13 +121,16 @@ export default class ComponentsCheck extends BaseCommand {
             .map((alias) => `components/${alias}.tsx`)
             .join(', '),
       )
+    if (report.routes.length > 0)
+      for (const { name, why } of beside.unknown)
+        this.say(`  [warn]   ${name}'s routes are not checked against the site's: ${why}`)
     for (const warning of report.actionWarnings) this.say(`  [warn]   ${warning}`)
     for (const warning of report.interceptOnLive.warnings) this.say(`  [warn]   ${warning}`)
     for (const gap of report.gaps) this.say(gapLine(gap))
     const clashes = publicClashes({
       publicDir: config.publicDir,
       backOfficePath: config.backOfficePath,
-      routes: config.routes,
+      routes: [...report.routes, ...beside.routes].map(({ route }) => route),
     })
     for (const clash of clashes) this.say(publicClashLine(clash))
     const files = (await fileClashes(config)) ?? []

@@ -2,7 +2,12 @@
  * Any error a command lets go of, as a `CliError`: the kind it is, so the exit
  * code and the envelope follow from one table.
  */
-import { classifyContention, MigrationStepError, UpgradeStateError } from '@crombolo/data'
+import {
+  classifyContention,
+  MigrationStepError,
+  UpgradeRefusedError,
+  UpgradeStateError,
+} from '@crombolo/data'
 import {
   BackupRefusedError,
   BackupRequiredError,
@@ -93,6 +98,7 @@ export function classify(error: unknown): CliError {
   if (error instanceof BackupRefusedError || error instanceof PgToolsMissingError)
     return new CliError('refused', error.message)
   if (error instanceof UpgradeStateError) return new CliError('refused', error.message)
+  if (error instanceof UpgradeRefusedError) return new CliError('refused', error.message)
   if (error instanceof MigrationStepError) return new CliError('internal', error.message)
   if (classifyContention(error)) return new CliError('conflict', (error as Error).message)
   if (error instanceof Error) {
@@ -119,33 +125,42 @@ export function classify(error: unknown): CliError {
   })
 }
 
-/** The commands of the forms designer, gone with it (story 752), and what does what each did. */
-const RETIRED: ReadonlyArray<[command: RegExp, hint: string]> = [
+/** The commands that have gone, in which release, and what does what each did (stories 752 and 765). */
+const RETIRED: ReadonlyArray<[command: RegExp, release: string, hint: string]> = [
   [
     /^forms:field\b/,
+    '0.109.0',
     'A form asks what its type does: `crombolo types property add|update|remove <type> <field>`.',
   ],
   [
     /^forms:(?:page|group)\b/,
+    '0.109.0',
     "A form's steps and layout are the markup in its file, components/forms/<alias>.tsx.",
   ],
   [
     /^forms:(?:handler|workflow)\b/,
+    '0.109.0',
     'What a form does is its action: `crombolo components new actions/<name>`.',
   ],
   [
     /^forms:update\b/,
+    '0.109.0',
     "A form's name and words are in its file, components/forms/<alias>.tsx; its limits and approval are its type's: `crombolo types update <type>`.",
+  ],
+  [
+    /^forms:entries\b/,
+    '0.110.0',
+    'What visitors sent is under `crombolo entries list|show|export|approve|reject|delete`.',
   ],
 ]
 
 /** What is said of a command that has gone; undefined for one there never was. */
 export function retiredCommand(message: string): { message: string; hint: string } | undefined {
   const command = /^command (\S+) not found$/.exec(message)?.[1]
-  const hint = command && RETIRED.find(([gone]) => gone.test(command))?.[1]
-  return hint
-    ? { message: `\`crombolo ${command.replaceAll(':', ' ')}\` is gone in 0.109.0.`, hint }
-    : undefined
+  const gone = command ? RETIRED.find(([name]) => name.test(command)) : undefined
+  if (!command || !gone) return undefined
+  const [, release, hint] = gone
+  return { message: `\`crombolo ${command.replaceAll(':', ' ')}\` is gone in ${release}.`, hint }
 }
 
 /** A detail in words: a string as it is, an object by its text or message, anything else as JSON. */

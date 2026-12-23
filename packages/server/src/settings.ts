@@ -768,6 +768,22 @@ const DECLARED = [
       'How long a route handler may take before it answers 504, in milliseconds. `0` for no limit.',
   },
   {
+    env: 'CROMBOLO_AFTER_TIMEOUT_MS',
+    kind: 'number',
+    default: '10000',
+    section: 'Components',
+    description:
+      'How long code given to `after()`, which runs once an answer has been sent, may take before it is cut off, in milliseconds. `0` for no limit.',
+  },
+  {
+    env: 'CROMBOLO_AFTER_LIMIT',
+    kind: 'number',
+    default: '1000',
+    section: 'Components',
+    description:
+      'How many calls of `after()` may be waiting to run at once on each server, before the oldest are dropped. `0` for no limit.',
+  },
+  {
     env: 'CROMBOLO_MIDDLEWARE_TIMEOUT_MS',
     kind: 'number',
     default: '2000',

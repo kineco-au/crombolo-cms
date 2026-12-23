@@ -6,7 +6,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
-import { ACTIONS_DIR } from '@crombolo/common'
+import { ACTIONS_DIR, ROUTES_DIR } from '@crombolo/common'
 import { ISLANDS_DIR, ISLANDS_PATH, type IslandManifest, isClientModule } from '@crombolo/render'
 import type { IslandsConfig } from './config.ts'
 
@@ -18,18 +18,25 @@ export const isServerOnly = (specifier: string): boolean =>
   SERVER_ONLY.test(specifier) && !BROWSER_ENTRIES.has(specifier)
 
 /**
- * Whether a relative import from `from`, a file under `componentsDir`, reaches a
- * server action module (story 644): browser code is given an action as a prop.
+ * What a browser module is told when it imports `specifier`, where that reaches the site's server
+ * code: a server action (story 644), which it is given as a prop, or a route (story 767).
  */
-export function importsAction(componentsDir: string, from: string, specifier: string): boolean {
-  if (!specifier.startsWith('.')) return false
-  const target = relative(join(componentsDir, ACTIONS_DIR), resolve(dirname(from), specifier))
-  return !target.startsWith('..') && !isAbsolute(target)
+export function serverImportRefusal(
+  componentsDir: string,
+  from: string,
+  specifier: string,
+): string | undefined {
+  if (!specifier.startsWith('.')) return undefined
+  const reaches = (folder: string) => {
+    const target = relative(join(componentsDir, folder), resolve(dirname(from), specifier))
+    return !target.startsWith('..') && !isAbsolute(target)
+  }
+  return reaches(ACTIONS_DIR)
+    ? `imports ${specifier}, a server action. Code that runs in the browser is given an action as a prop instead.`
+    : reaches(ROUTES_DIR)
+      ? `imports ${specifier}, a route handler. Code that runs in the browser calls its address instead.`
+      : undefined
 }
-
-/** What a browser module is told when it imports an action. */
-export const actionImportRefusal = (file: string, specifier: string) =>
-  `${file} imports ${specifier}, a server action. Code that runs in the browser is given an action as a prop instead.`
 
 /** The parts of `@crombolo/crombolo` a browser runs: React's mount, and revived actions. */
 const BROWSER_ENTRY = '@crombolo/crombolo/islands-react'
@@ -178,15 +185,16 @@ export async function buildIslands(generation: {
                 refused.push(
                   `components/${key} imports ${specifier.path}, which only runs on the server. A 'use client' component cannot use it.`,
                 )
-              if (importsAction(dir, args.path, specifier.path))
-                refused.push(actionImportRefusal(`components/${key}`, specifier.path))
+              const refusal = serverImportRefusal(dir, args.path, specifier.path)
+              if (refusal) refused.push(`components/${key} ${refusal}`)
             }
             const pragma = /@jsxImportSource\s/.test(source) ? '' : '/** @jsxImportSource react */ '
             return { contents: `${pragma}${source}`, loader: key.endsWith('x') ? 'tsx' : 'ts' }
           })
           build.onResolve({ filter: /^\.\.?\// }, (args) => {
-            if (!importsAction(dir, args.importer, args.path)) return undefined
-            refused.push(actionImportRefusal(`components/${keyOf(args.importer)}`, args.path))
+            const refusal = serverImportRefusal(dir, args.importer, args.path)
+            if (!refusal) return undefined
+            refused.push(`components/${keyOf(args.importer)} ${refusal}`)
             return { path: args.path, external: true }
           })
           build.onResolve({ filter: SERVER_ONLY }, (args) => {

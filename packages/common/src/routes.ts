@@ -7,6 +7,9 @@
 import type { CookieOptions, ReadonlyRequestCookies } from './middleware.ts'
 import type { Result } from './result.ts'
 
+/** The folder under `components/` the site's route modules live in (story 767). */
+export const ROUTES_DIR = 'routes'
+
 export type RouteMethod = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS'
 
 /** The methods a route may declare a handler for; `HEAD` comes from `GET` when not given. */
@@ -94,4 +97,21 @@ export function route<Site = unknown, Member = unknown, Extra = unknown>(
       `The route ${path} names ${unknown.join(', ')}, which is not an HTTP method it can answer.`,
     )
   return { path, handlers, options }
+}
+
+/** Whether a value is what `route()` makes, whichever copy of this package made it. */
+export function isSiteRoute(value: unknown): value is SiteRoute {
+  if (typeof value !== 'object' || value === null) return false
+  const { path, handlers, options } = value as Partial<SiteRoute>
+  return (
+    typeof path === 'string' &&
+    typeof handlers === 'object' &&
+    handlers !== null &&
+    Object.entries(handlers).every(
+      ([method, handler]) =>
+        ROUTE_METHODS.includes(method as RouteMethod) && typeof handler === 'function',
+    ) &&
+    typeof options === 'object' &&
+    options !== null
+  )
 }

@@ -205,6 +205,12 @@ crombolo status
   - `release` (string)
   - `older` (boolean)
 - `memory` (object)
+- `after` (object)
+  - `lost` (integer)
+  - `servers` (array of object)
+    - `nodeId` (string)
+    - `lost` (integer)
+    - `since` (string)
 - `backOffice` (object)
 - `problems` (array of string)
 - `warnings` (array of string)
@@ -1513,116 +1519,6 @@ crombolo languages update en-GB --default
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
 
-### `crombolo forms entries`
-
-Deprecated: use `crombolo entries list`, or `crombolo entries export` for a CSV. Changes nothing.
-
-```
-crombolo forms entries <form> [--profile <profile>] [--env <env>] [--library <library>] [--since <since>] [--until <until>] [--state <state>] [--csv <csv>] [--skip <skip>] [--take <take>]
-```
-
-| Argument | Type | What it is |
-| --- | --- | --- |
-| `form` | string | The form, by its alias. Required. |
-| `--profile` | string | Act on the site this profile names, rather than this one. |
-| `--env` | string | A hosted site's environment. |
-| `--library` | string | Only the entries that came through this Library form, or none. |
-| `--since` | string | Only entries from this time on. |
-| `--until` | string | Only entries up to this time. |
-| `--state` | string | Only entries in this state. One of `submitted`, `approved`, `rejected`. |
-| `--csv` | string | Write them as CSV to this file instead. |
-| `--skip` | integer | Entries to pass over. Default `0`. |
-| `--take` | integer | Entries to list. Default `100`. |
-
-For example:
-
-```
-crombolo forms entries contact
-crombolo forms entries contact --since 2026-11-01 --csv contact.csv
-crombolo forms entries contact --library "Contact us" --profile riverside --env production
-```
-
-**Output** (bounded, with `-o json`):
-
-- `where` (string)
-- `form` (object)
-- `total` (integer)
-- `items` (array of object)
-- `csv` (string)
-
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `io`, `unavailable`.
-
-### `crombolo forms entries approve`
-
-Deprecated: use `crombolo entries approve`. Safe to run again: a second run changes nothing more.
-
-```
-crombolo forms entries approve [--profile <profile>] [--env <env>] [--id <id>]
-```
-
-| Argument | Type | What it is |
-| --- | --- | --- |
-| `--profile` | string | Act on the site this profile names, rather than this one. |
-| `--env` | string | A hosted site's environment. |
-| `--id` | string[] | An entry's id; repeatable. |
-
-**Output** (bounded, with `-o json`):
-
-- `where` (string)
-- `decided` (array of object)
-- `missing` (array of string)
-
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
-
-### `crombolo forms entries delete`
-
-Deprecated: use `crombolo entries delete`. Each run acts again.
-
-```
-crombolo forms entries delete [<form>] [--profile <profile>] [--env <env>] [--id <id>] [--where <where>] [--all-forms] [--dry-run] [--yes]
-```
-
-| Argument | Type | What it is |
-| --- | --- | --- |
-| `form` | string | The form, by its alias or the name its entries are under; or --all-forms. |
-| `--profile` | string | Act on the site this profile names, rather than this one. |
-| `--env` | string | A hosted site's environment. |
-| `--id` | string[] | An entry's id; repeatable. |
-| `--where` | string[] | Field=value an entry holds; repeatable, all must hold. |
-| `--all-forms` | boolean | Every form with the fields --where names. |
-| `--dry-run` | boolean | List what would be deleted, and delete nothing. |
-| `--yes` | boolean | Don't ask first. |
-
-**Output** (bounded, with `-o json`):
-
-- `where` (string)
-- `dryRun` (boolean)
-- `deleted` (array of object)
-
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `confirmation_required`, `unavailable`.
-
-### `crombolo forms entries reject`
-
-Deprecated: use `crombolo entries reject`. Safe to run again: a second run changes nothing more.
-
-```
-crombolo forms entries reject [--profile <profile>] [--env <env>] [--id <id>]
-```
-
-| Argument | Type | What it is |
-| --- | --- | --- |
-| `--profile` | string | Act on the site this profile names, rather than this one. |
-| `--env` | string | A hosted site's environment. |
-| `--id` | string[] | An entry's id; repeatable. |
-
-**Output** (bounded, with `-o json`):
-
-- `where` (string)
-- `decided` (array of object)
-- `missing` (array of string)
-
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
-
 ### `crombolo forms list`
 
 The site's forms. Changes nothing.
@@ -2392,18 +2288,20 @@ crombolo components intercept account.rename name="Ada L" --scratch visit.json -
 What is in components/, and which type declares each. Changes nothing.
 
 ```
-crombolo components list [--actions]
+crombolo components list [--actions] [--routes]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `--actions` | boolean | Each server action: what uses it, and what it has intercepted off the live site. |
+| `--routes` | boolean | Every address the site answers: its own routes, and its extensions’. |
 
 For example:
 
 ```
 crombolo components list
 crombolo components list --actions
+crombolo components list --routes
 ```
 
 **Output** (bounded, with `-o json`):
@@ -2414,6 +2312,12 @@ crombolo components list --actions
 - `declaredBy` (array of string)
 - `actions` (array of string)
 - `decisions` (array of object)
+- `routes` (array of string)
+- `methods` (array of string)
+- `callers` (string)
+- `off` (array of string)
+- `from` (string)
+- `hides` (array of object)
 - `usedBy` (array of string)
 - `intercepted` (array of string)
 - `rule` (string)
@@ -2445,6 +2349,7 @@ crombolo components new --block quote
 crombolo components new forms/default
 crombolo components new --folder shared/my-records
 crombolo components new actions/newsletter
+crombolo components new routes/records
 crombolo components new commerceCart/temporaryOrder
 ```
 
@@ -2456,6 +2361,7 @@ crombolo components new commerceCart/temporaryOrder
 - `block` (boolean)
 - `form` (boolean)
 - `action` (boolean)
+- `route` (boolean)
 
 **Fails with:** `usage`, `internal`, `conflict`, `refused`.
 

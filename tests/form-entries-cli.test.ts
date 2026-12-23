@@ -72,19 +72,18 @@ describe('form entries in a site folder (story 243)', () => {
     expect(listed.items).toEqual([expect.objectContaining({ alias: 'contactUs', entries: 3 })])
 
     // Personal data: nobody signed in reads it.
-    const nobody = run('forms', 'entries', 'contactUs')
+    const nobody = run('entries', 'list', 'contactUs')
     expect(nobody.code).toBe(ERROR_KINDS.auth.exitCode)
     await keepSignIn(here, await sessionFor(here, ADMIN.username))
 
-    const entries = json<{ total: number }>(run('forms', 'entries', 'contactUs', '-o', 'json'))
+    const entries = json<{ total: number }>(run('entries', 'list', 'contactUs', '-o', 'json'))
     expect(entries.total).toBe(3)
     const file = join(here.dir, 'contact.csv')
-    expect(run('forms', 'entries', 'contactUs', '--csv', file).code).toBe(0)
+    expect(run('entries', 'export', 'contactUs', '--out', file).code).toBe(0)
     expect(readFileSync(file, 'utf8').split('\r\n')).toHaveLength(4)
 
     const dry = json<{ dryRun: boolean; deleted: unknown[] }>(
       run(
-        'forms',
         'entries',
         'delete',
         '--all-forms',
@@ -98,11 +97,10 @@ describe('form entries in a site folder (story 243)', () => {
     expect(dry).toMatchObject({ dryRun: true })
     expect(dry.deleted).toHaveLength(2)
     // Without a terminal, it asks for --yes rather than deleting.
-    const asked = run('forms', 'entries', 'delete', 'contactUs', '--where', 'email=jo@example.com')
+    const asked = run('entries', 'delete', 'contactUs', '--where', 'email=jo@example.com')
     expect(asked.code).toBe(ERROR_KINDS.confirmation_required.exitCode)
     const done = json<{ deleted: unknown[] }>(
       run(
-        'forms',
         'entries',
         'delete',
         'contactUs',
@@ -114,10 +112,8 @@ describe('form entries in a site folder (story 243)', () => {
       ),
     )
     expect(done.deleted).toHaveLength(2)
-    expect(json<{ total: number }>(run('forms', 'entries', 'contactUs', '-o', 'json')).total).toBe(
-      1,
-    )
-    const usage = run('forms', 'entries', 'delete', 'contactUs')
+    expect(json<{ total: number }>(run('entries', 'list', 'contactUs', '-o', 'json')).total).toBe(1)
+    const usage = run('entries', 'delete', 'contactUs')
     expect(usage.code).toBe(ERROR_KINDS.usage.exitCode)
   }, 120_000)
 
@@ -144,20 +140,20 @@ describe('form entries in a site folder (story 243)', () => {
     const gone = '11111111-1111-4111-8111-111111111111'
 
     const approved = json<{ decided: unknown[]; missing: string[] }>(
-      run('forms', 'entries', 'approve', '--id', first, '--id', gone, '-o', 'json'),
+      run('entries', 'approve', '--id', first, '--id', gone, '-o', 'json'),
     )
     expect(approved).toMatchObject({
       decided: [{ id: first, state: 'approved' }],
       missing: [gone],
     })
     const rejected = json<{ decided: unknown[] }>(
-      run('forms', 'entries', 'reject', '--id', second, '-o', 'json'),
+      run('entries', 'reject', '--id', second, '-o', 'json'),
     )
     expect(rejected.decided).toEqual([{ id: second, state: 'rejected' }])
 
-    const nothing = run('forms', 'entries', 'reject', '--id', gone)
+    const nothing = run('entries', 'reject', '--id', gone)
     expect(nothing.code).toBe(ERROR_KINDS.not_found.exitCode)
-    expect(run('forms', 'entries', 'approve').code).toBe(ERROR_KINDS.usage.exitCode)
+    expect(run('entries', 'approve').code).toBe(ERROR_KINDS.usage.exitCode)
 
     await withSiteDb(here, async (db) => {
       const entries = new FormEntryRepository(db)
@@ -353,21 +349,13 @@ export const TableBookings = defineForm({ name: 'Table bookings', type: tableBoo
     expect(entries<Listed>('list', 'tableBookings').total).toBe(2)
   }, 120_000)
 
-  test('the old names work, and say once on standard error what to use', () => {
-    for (const [args, use] of [
-      [['tableBookings'], 'entries list'],
-      [['tableBookings', '--csv', join(here.dir, 'old.csv')], 'entries export'],
-      [['approve', '--id', ids[0] as string], 'entries approve'],
-      [['reject', '--id', ids[0] as string], 'entries reject'],
-      [['delete', 'tableBookings', '--where', 'name=nobody'], 'entries delete'],
-    ] as const)
-      for (const more of [[], ['-o', 'json']]) {
-        const old = run('forms', 'entries', ...args, ...more)
-        expect(old.code, old.err).toBe(0)
-        expect(old.err.split('This command is deprecated')).toHaveLength(2)
-        expect(old.err).toContain(`use \`crombolo ${use}\``)
-        expect(old.out).not.toContain('deprecated')
-      }
+  test('the old names are gone, and say what to use (story 765)', () => {
+    for (const args of [['tableBookings'], ['delete', 'tableBookings'], ['approve']]) {
+      const old = run('forms', 'entries', ...args)
+      expect(old.code).toBe(ERROR_KINDS.usage.exitCode)
+      expect(old.err).toContain('is gone in 0.110.0')
+      expect(old.err).toContain('crombolo entries list|show|export|approve|reject|delete')
+    }
   }, 120_000)
 
   test('a site from before says it needs upgrading, and nobody signed in reads none', async () => {
@@ -571,19 +559,19 @@ describe('sensitive answers, from the command line and an agent (story 758)', ()
   test('are hidden by the commands without the permission, and shown with it', async () => {
     const run = (...args: string[]) => cli(here, args, { CROMBOLO_CLI_ACCESS: 'sign-in' })
     const inbox = ['inbox', '--kind', 'entry', '--show', 'everything']
-    const deleting = ['forms', 'entries', 'delete', '--dry-run', '--where']
+    const deleting = ['entries', 'delete', '--dry-run', '--where']
 
     await keepSignIn(here, await sessionFor(here, 'reviewer@example.com'))
-    for (const args of [['forms', 'entries', 'clinic'], inbox])
+    for (const args of [['entries', 'list', 'clinic'], inbox])
       for (const more of [[], ['-o', 'json']]) {
         const listed = run(...args, ...more)
         expect(listed.code, listed.err).toBe(0)
         expect(listed.out, args.join(' ')).toContain('jo@example.com')
         expect(listed.out, args.join(' ')).not.toMatch(SECRETS)
       }
-    expect(run('forms', 'entries', 'clinic').out).toContain('phone=(hidden)')
-    expect(run('forms', 'entries', 'clinic').out).toContain('nickname=(hidden)')
-    const csv = run('forms', 'entries', 'clinic', '--csv', join(here.dir, 'clinic.csv'))
+    expect(run('entries', 'list', 'clinic').out).toContain('phone=(hidden)')
+    expect(run('entries', 'list', 'clinic').out).toContain('nickname=(hidden)')
+    const csv = run('entries', 'export', 'clinic', '--out', join(here.dir, 'clinic.csv'))
     expect(csv.code).toBe(ERROR_KINDS.refused.exitCode)
     for (const where of ['phone=0400 111 222', 'phone=0499', 'nickname=Bluebell']) {
       const refused = run(...deleting, where, 'clinic')
@@ -593,7 +581,7 @@ describe('sensitive answers, from the command line and an agent (story 758)', ()
 
     // A list holds none for someone who may see them either (story 744).
     await keepSignIn(here, await sessionFor(here, 'trusted@example.com'))
-    expect(run('forms', 'entries', 'clinic').out).toContain('phone=(hidden)')
+    expect(run('entries', 'list', 'clinic').out).toContain('phone=(hidden)')
     expect(run(...inbox).out).not.toMatch(SECRETS)
     const found = run(...deleting, 'phone=0400 111 222', 'clinic', '-o', 'json')
     expect(json<{ deleted: unknown[] }>(found).deleted).toHaveLength(1)
@@ -655,7 +643,6 @@ describe('sensitive answers, from the command line and an agent (story 758)', ()
     )
     try {
       for (const [name, args] of [
-        ['forms_entries', { form: 'clinic' }],
         ['entries_list', { form: 'clinic' }],
         ['inbox', { kind: 'entry', show: 'everything' }],
       ] as const) {
@@ -666,7 +653,7 @@ describe('sensitive answers, from the command line and an agent (story 758)', ()
         expect(text).not.toMatch(SECRETS)
       }
       const refused = await client.callTool({
-        name: 'forms_entries_delete',
+        name: 'entries_delete',
         arguments: { form: 'clinic', where: ['phone=0400 111 222'], dry_run: true },
       })
       expect(refused.isError, JSON.stringify(refused)).toBe(true)

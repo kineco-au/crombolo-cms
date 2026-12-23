@@ -15,6 +15,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ObjectTypes } from '@crombolo/core'
 import {
+  type AfterStanding,
+  afterStandings,
   connect,
   currentSchemaState,
   type Db,
@@ -99,6 +101,8 @@ export interface SiteStatus {
    * environment says, and how each running server stands against its own limit.
    */
   memory: { limitMb: number | null; supervised: boolean; servers: MemoryStanding[] }
+  /** Story 772: what `after()` was given that each running server has lost since it started. */
+  after: { lost: number; servers: AfterStanding[] }
   /**
    * Story 623: two or more servers serving the back office together past a deploy's length,
    * and since when; null otherwise. A warning: it changes nothing the command exits with.
@@ -207,6 +211,7 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
       supervised: config.memory.supervised,
       servers: [],
     },
+    after: { lost: 0, servers: [] },
     backOffice: null,
     email: emailAvailability(resolveEmailPort(config)),
     attention: [],
@@ -284,6 +289,8 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
       status.memory.servers = await memoryStandings(db).catch(() => [])
       for (const { nodeId, state } of status.memory.servers)
         if (state !== 'ok') status.warnings.push(`${nodeId}: ${MEMORY_WORDS[state]}`)
+      const servers = await afterStandings(db).catch(() => [])
+      status.after = { lost: servers.reduce((sum, { lost }) => sum + lost, 0), servers }
       const overlap = await readBackOfficeOverlap(db).catch(() => undefined)
       if (overlap)
         status.backOffice = {

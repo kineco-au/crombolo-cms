@@ -152,7 +152,9 @@ than sequence numbers) and hardened:
   renames. A contract may only remove what an expand introduced in an *earlier
   release*. From 1.0 it may itself only ship in a **major** (`x.0.0`), so every
   minor and patch is additive and can be rolled under live nodes. Before 1.0,
-  breaking changes are allowed and any release may carry one. The plan is linted at build time, so the rule cannot be broken by
+  breaking changes are allowed and any release may carry one. A contract names each expand it removes from
+  (`contracts`), and may say why it cannot run on a database that still uses what it drops (`refuses`, story `765`):
+  every pending step is asked before the first runs. The plan is linted at build time, so the rule cannot be broken by
   accident: that a step does only what its kind says is tried on a release commit
   ([Tried beside the release before](#tried-beside-the-release-before)). Consequence: the previous version always boots against the upgraded
   database, which is what makes rolling back a release possible.
@@ -703,11 +705,15 @@ crombolo upgrade check          # each form, the files it becomes, or why it is 
 crombolo upgrade check --fix    # backs up, then writes them
 ```
 
+**A site with old forms goes through 0.109.0:** it installs 0.109.0, converts there, and upgrades again after. From
+0.110.0 what the old forms left in the database is dropped, and a site that still uses any of it is refused the upgrade
+([below](#what-01100-refuses)).
+
 Walked through:
 
 1. **Before installing 0.109.0,** let the forms' handlers finish, and merge or discard any workspace that
    changed a form, its component or a handler. The check names each that is left, and `--fix` changes nothing,
-   the database included, until none is: a handler still waiting is dropped with `crombolo jobs drop <id>`. An entry waiting
+   the database included, until none is: a handler still waiting is dropped with 0.109.0's `crombolo jobs drop <id>`. An entry waiting
    for approval is kept, and is approved as before.
 2. **Install it, and run the check where the code is kept.** A site whose code arrives by a deploy is converted
    in its repository, on a copy that has its content: the address of a page a form goes on to, and whether
@@ -764,26 +770,39 @@ the entry and the settings the handler had; look at what the function takes firs
 its name or by what it looks like, is written as `process.env.…`, and its value is never shown.
 
 **Library forms** become elements of one type in the site's code, `formBlock`, whose picker names the form and whose
-component hands it their words. The code is written by `--fix` where the database has a Library form; the elements
-themselves are changed as the site next starts, or by `crombolo upgrade`, each with the words it had in every
-version. A page's form picker that named one still does, and draws it. An editor's words reach every form
-that is converted, so a page to go to, a button and who is e-mailed work for any form an editor then picks.
-A site whose code has no such type, but whose database has Library forms, is refused by `crombolo upgrade`,
-naming them: convert the code on a copy that has them.
+component hands it their words. 0.109.0 does it, for the Library forms in the database: its `--fix` writes the code, and
+the elements themselves are changed as the site next starts, or by its `crombolo upgrade`, each with the words it had
+in every version. A page's form picker that named one still does, and draws it. From 0.110.0 only a Library form in a
+content file is converted, and one in the database is refused.
 
 **Entries stay where they are,** as a form keeps its key.
 
 **What handlers were run with is deleted.** Each run held a copy of the entry's answers, sensitive ones included, in
-`form_handler_run`. Migration 160 deletes those that have finished; one still waiting, or running, is the server's of
-the release before that will run it, and is deleted by the hourly clean-up once it has. The table, `form_handler_secret`
-and `content_type.form_key` go in 0.110.0 (story `765`), as a server of 0.108.0 beside this one still uses them.
+`form_handler_run`. Migration 160 deletes those that have finished, and 162 the table.
 `form_entry.library_key` stays: entries from before are filtered by it.
+
+#### What 0.110.0 refuses
+
+Migration 162 (`DropOldForms`, story `765`) drops `form_handler_run`, `form_handler_secret` and
+`content_type.form_key`, which 0.109.0 kept for a server of 0.108.0 beside it, and retires the types forms had for
+their Library forms. A database that still has a Library form of before, in the recycle bin or a workspace too, or a
+handler's run waiting or running, is refused, and is left as it was:
+
+- `crombolo upgrade` says each, before its backup and before it announces anything to other servers. `--force` does
+  not pass it.
+- `crombolo upgrade check` says the same, and its `--fix` changes nothing.
+- A start in development, which migrates, stops before the first step. One in production says an upgrade is waiting, as
+  for any.
+
+The way on for a Library form is 0.109.0: install it, run `crombolo upgrade check --fix` and `crombolo upgrade`, then
+upgrade again. A handler still waiting is finished by the release that queued it, or dropped with 0.109.0's
+`crombolo jobs drop`. A site of 0.108.0 with none of these goes to 0.110.0 in one step.
 
 A bundle, a site's export, an extension or a change made on a release before that holds a `.form.ts` or a
 handler is refused by name (`formsBeforeIn`): upgrade the site it came from first. A change that takes one away
 is taken.
 
-Where it is: `packages/cli/src/support/upgrade-forms/`, `plan.ts` first; `adoptLibraryForms` in
+Where it is: `packages/cli/src/support/upgrade-forms/`, `plan.ts` first; `oldFormsHeld` in
 `@crombolo/data`.
 
 ## Templates

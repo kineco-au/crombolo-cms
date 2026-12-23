@@ -190,6 +190,7 @@ import { createSiteMembers, unknownMemberGroups } from './site-members.ts'
 import { createRemoteSiteMembers } from './site-members-remote.ts'
 import { createSiteMemory, type MemoryHooks, type SiteMemory } from './site-memory.ts'
 import { createSiteQueries, queryProblems } from './site-queries.ts'
+import { bundleSiteRoutes, routeGenerations, routesBeside, servesRoutes } from './site-routes.ts'
 import { removeOldSearches } from './site-searches.ts'
 import { createSendsPort, sendsOwner } from './site-sends.ts'
 import { createSiteServices } from './site-services.ts'
@@ -628,6 +629,13 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     error: (message) => renderLog.error('{message}', { message }),
     siteRule: config.interceptIn,
   })
+  // Story 767: its routes, checked beside the ones its extensions answer.
+  const routes = routeGenerations({
+    warn: (message) => renderLog.warning('{message}', { message }),
+    error: (message) => renderLog.error('{message}', { message }),
+    backOfficePath: config.backOfficePath,
+    beside: () => routesBeside(config),
+  })
   const snapshots = new ViewSnapshots({
     sourceDir: config.componentsDir,
     cacheDir: config.componentsCacheDir,
@@ -639,6 +647,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     onSwap: (hash, previous) => {
       if (!previous) return
       void actions.retire(join(config.componentsCacheDir, previous))
+      void routes.retire(join(config.componentsCacheDir, previous))
       renderLog.info('Views changed: generation {previous} to {hash}', {
         previous: previous.slice(0, 8),
         hash: hash.slice(0, 8),
@@ -652,7 +661,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     transform: (key, bytes) =>
       islandTransform(key, bytes) ?? deferredTransform(key, bytes) ?? formTransform(key, bytes),
     check: async (generation) => {
-      const problems = await actions.check(generation)
+      const problems = [...(await actions.check(generation)), ...(await routes.check(generation))]
       if (problems.length > 0 && !snapshots.status().hash) bootRefused = true
       return problems
     },
@@ -676,7 +685,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   })
   await snapshots.prepare()
   const views = snapshots.status()
-  // A first generation whose actions are broken stops the boot; one over the size limits does not.
+  // A first generation whose actions or routes are broken stops the boot; one over the size limits does not.
   if (bootRefused && !views.hash && views.refused) throw new Error(views.refused)
   // Before the poller, which tells it to look again on a `views` instruction
   // from another node: a closure over a `const` declared later would be a
@@ -691,6 +700,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   const extensionComponents = createExtensionComponents(extensionProcesses.map(componentSource))
   const siteForms = siteFormsReader(config.schemaDir)
   const currentActions = () => actions.of(snapshots.directory())
+  const NO_ROUTES: ReturnType<typeof routesBeside> = []
+  const currentRoutes = () => routes.of(snapshots.directory()) ?? NO_ROUTES
+  servesRoutes(config, currentRoutes)
   const currentForms = () => siteForms(snapshots.directory() ?? config.componentsDir)
   const renderer = new Renderer({
     cache,
@@ -1049,14 +1061,6 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   ])
 
   let routeTable: LiveRouteTable | undefined
-  /** The site routes a bundle declares, as the route table checks them, before it is mounted. */
-  const siteRoutesOf = (bundle: ServerBundle): DeclaredRoute[] =>
-    (bundle.routes ?? [])
-      .filter((route) => route?.options && route.options.audience !== 'backoffice')
-      .map((route) => ({
-        route: route as DeclaredRoute['route'],
-        owner: `the bundle ${bundle.id}`,
-      }))
   /** The extension's tables, made and migrated where this node owns writes, as at boot. */
   const tablesOf = async (
     bundle: ServerBundle,
@@ -1129,7 +1133,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         ...validateServerBundles([bundle], [pkg], VERSION),
         ...bundleEventProblems([bundle]),
         ...siteChoiceProblems(config.mergeChoices, [pkg.id]),
-        ...(routeTable?.problems(siteRoutesOf(bundle)) ?? []),
+        ...(routeTable?.problems(bundleSiteRoutes(bundle)) ?? []),
       ]
       const media = await resolveBundleMediaFolders(db, [bundle], name)
       problems.push(...media.problems)
@@ -1719,14 +1723,21 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     snapshots,
     /** The server actions of the generation serving now (story 644). */
     currentActions,
+    /** The routes of the generation serving now, the same list until it changes (story 767). */
+    currentRoutes,
+    /** Story 767: the site's routes were these files changed, and what would refuse them. */
+    tryRoutes: (changes: ReadonlyMap<string, string | null>) =>
+      snapshots.trial(changes, ({ dir }) => routes.read(dir)),
     /** What the forms of the generation serving now say (story 741). */
     currentForms,
     /** What a decision on an entry runs, and what of it has failed (story 745). */
     entryDecisions,
-    /** Stops what the serving generation's actions started, as the node stops. */
+    /** Stops what the serving generation's actions and routes started, as the node stops. */
     disposeActions: async () => {
       const dir = snapshots.directory()
-      if (dir) await actions.retire(dir)
+      if (!dir) return
+      await actions.retire(dir)
+      await routes.retire(dir)
     },
     renderer,
     mediaStore,

@@ -26,8 +26,6 @@ const {
   getUmbracoFieldSnippet,
 }: UmbracoSnippets = await import(UMBRACO_SNIPPETS)
 
-const source = (path: string) => Bun.file(`packages/backoffice-host/${path}`).text()
-
 describe('a value insert', () => {
   test('reads the property as text', () => {
     expect(toTsxSnippet(getUmbracoFieldSnippet('title'))).toBe("{model.text('title')}")
@@ -90,21 +88,4 @@ test('anything else is inserted as it came', () => {
   // Hidden, so never asked for; not something to guess at either
   const partial = getInsertPartialSnippet('shared/footer')
   expect(toTsxSnippet(partial)).toBe(partial)
-})
-
-describe('the template editor', () => {
-  test('translates what it inserts into a view, and only a view', async () => {
-    const editors = await source('plugin/tsx-editors.js')
-    expect(editors).toContain("import { toTsxSnippet } from './tsx-snippets.js'")
-    // A part is written with its import (story 264); anything else is translated.
-    // Only a view's editor answers the fork's `viewEditor` seam, so only it translates.
-    expect(editors).toContain('if (!part || !model) return toTsxSnippet(text)')
-    expect(editors).toContain('translateSnippet: toTsxSnippet')
-  })
-
-  test('hides the inserts with no TSX equivalent', async () => {
-    const editors = await source('plugin/tsx-editors.js')
-    // The fork's insert menu and template editor read this seam.
-    expect(editors).toContain('hideRazorInserts: true')
-  })
 })

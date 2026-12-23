@@ -3144,7 +3144,7 @@
         {
           "name": "actionWarnings",
           "type": "array",
-          "description": "what a server action module starts as it loads, which is never a problem",
+          "description": "what a server action or route module starts as it loads, which is never a problem",
           "items": {
             "type": "string"
           }
@@ -3272,7 +3272,7 @@
         {
           "name": "kind",
           "type": "string",
-          "enum": ["template", "component", "action"]
+          "enum": ["template", "component", "action", "route"]
         },
         {
           "name": "declaredBy",
@@ -3292,6 +3292,48 @@
           "name": "decisions",
           "type": "array",
           "description": "what an action module runs once an entry is decided, which has no address: its id, and on, approved or rejected",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "routes",
+          "type": "array",
+          "description": "a route module's addresses; with --routes, one item an address",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "methods",
+          "type": "array",
+          "description": "with --routes, the methods it answers",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "callers",
+          "type": "string",
+          "description": "with --routes, who may call it: Anyone, Members, or the member groups"
+        },
+        {
+          "name": "off",
+          "type": "array",
+          "description": "with --routes, each protection it turns off, in words",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "description": "with --routes, the module it is in, or the extension that answers"
+        },
+        {
+          "name": "hides",
+          "type": "array",
+          "description": "with --routes, the published pages it answers in place of, read from the site's database when there is one",
           "items": {
             "type": "object"
           }
@@ -3325,6 +3367,11 @@
           "name": "--actions",
           "type": "boolean",
           "description": "each server action: what uses it, and what it has intercepted off the live site"
+        },
+        {
+          "name": "--routes",
+          "type": "boolean",
+          "description": "every address the site answers: its own routes, and its extensions’"
         }
       ],
       "errors": ["usage", "internal"]
@@ -3357,6 +3404,10 @@
         },
         {
           "name": "action",
+          "type": "boolean"
+        },
+        {
+          "name": "route",
           "type": "boolean"
         }
       ],
@@ -9392,262 +9443,6 @@
       ]
     },
     {
-      "name": "forms entries",
-      "description": "deprecated: use `crombolo entries list`, or `crombolo entries export` for a CSV",
-      "effects": "read_only",
-      "cardinality": "bounded",
-      "output_fields": [
-        {
-          "name": "where",
-          "type": "string"
-        },
-        {
-          "name": "form",
-          "type": "object"
-        },
-        {
-          "name": "total",
-          "type": "integer"
-        },
-        {
-          "name": "items",
-          "type": "array",
-          "items": {
-            "type": "object"
-          }
-        },
-        {
-          "name": "csv",
-          "type": "string",
-          "nullable": true
-        }
-      ],
-      "stability": "deprecated",
-      "args": [
-        {
-          "name": "form",
-          "type": "string",
-          "required": true,
-          "description": "the form, by its alias"
-        },
-        {
-          "name": "--profile",
-          "type": "string",
-          "description": "act on the site this profile names, rather than this one"
-        },
-        {
-          "name": "--env",
-          "type": "string",
-          "description": "a hosted site's environment"
-        },
-        {
-          "name": "--library",
-          "type": "string",
-          "description": "only the entries that came through this Library form, or none"
-        },
-        {
-          "name": "--since",
-          "type": "string",
-          "description": "only entries from this time on"
-        },
-        {
-          "name": "--until",
-          "type": "string",
-          "description": "only entries up to this time"
-        },
-        {
-          "name": "--state",
-          "type": "string",
-          "enum": ["submitted", "approved", "rejected"],
-          "description": "only entries in this state"
-        },
-        {
-          "name": "--csv",
-          "type": "string",
-          "description": "write them as CSV to this file instead"
-        },
-        {
-          "name": "--skip",
-          "type": "integer",
-          "default": 0,
-          "description": "entries to pass over"
-        },
-        {
-          "name": "--take",
-          "type": "integer",
-          "default": 100,
-          "description": "entries to list"
-        }
-      ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "io", "unavailable"]
-    },
-    {
-      "name": "forms entries approve",
-      "description": "deprecated: use `crombolo entries approve`",
-      "effects": "idempotent",
-      "cardinality": "bounded",
-      "output_fields": [
-        {
-          "name": "where",
-          "type": "string"
-        },
-        {
-          "name": "decided",
-          "type": "array",
-          "items": {
-            "type": "object"
-          }
-        },
-        {
-          "name": "missing",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      ],
-      "stability": "deprecated",
-      "args": [
-        {
-          "name": "--profile",
-          "type": "string",
-          "description": "act on the site this profile names, rather than this one"
-        },
-        {
-          "name": "--env",
-          "type": "string",
-          "description": "a hosted site's environment"
-        },
-        {
-          "name": "--id",
-          "type": "string[]",
-          "description": "an entry's id; repeatable"
-        }
-      ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
-    },
-    {
-      "name": "forms entries delete",
-      "description": "deprecated: use `crombolo entries delete`",
-      "effects": "non_idempotent",
-      "cardinality": "bounded",
-      "output_fields": [
-        {
-          "name": "where",
-          "type": "string"
-        },
-        {
-          "name": "dryRun",
-          "type": "boolean"
-        },
-        {
-          "name": "deleted",
-          "type": "array",
-          "items": {
-            "type": "object"
-          }
-        }
-      ],
-      "confirmation_bypass_arg": "--yes",
-      "stability": "deprecated",
-      "args": [
-        {
-          "name": "form",
-          "type": "string",
-          "description": "the form, by its alias or the name its entries are under; or --all-forms"
-        },
-        {
-          "name": "--profile",
-          "type": "string",
-          "description": "act on the site this profile names, rather than this one"
-        },
-        {
-          "name": "--env",
-          "type": "string",
-          "description": "a hosted site's environment"
-        },
-        {
-          "name": "--id",
-          "type": "string[]",
-          "description": "an entry's id; repeatable"
-        },
-        {
-          "name": "--where",
-          "type": "string[]",
-          "description": "field=value an entry holds; repeatable, all must hold"
-        },
-        {
-          "name": "--all-forms",
-          "type": "boolean",
-          "description": "every form with the fields --where names"
-        },
-        {
-          "name": "--dry-run",
-          "type": "boolean",
-          "description": "list what would be deleted, and delete nothing"
-        },
-        {
-          "name": "--yes",
-          "type": "boolean",
-          "description": "don't ask first"
-        }
-      ],
-      "errors": [
-        "usage",
-        "internal",
-        "auth",
-        "not_found",
-        "refused",
-        "confirmation_required",
-        "unavailable"
-      ]
-    },
-    {
-      "name": "forms entries reject",
-      "description": "deprecated: use `crombolo entries reject`",
-      "effects": "idempotent",
-      "cardinality": "bounded",
-      "output_fields": [
-        {
-          "name": "where",
-          "type": "string"
-        },
-        {
-          "name": "decided",
-          "type": "array",
-          "items": {
-            "type": "object"
-          }
-        },
-        {
-          "name": "missing",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      ],
-      "stability": "deprecated",
-      "args": [
-        {
-          "name": "--profile",
-          "type": "string",
-          "description": "act on the site this profile names, rather than this one"
-        },
-        {
-          "name": "--env",
-          "type": "string",
-          "description": "a hosted site's environment"
-        },
-        {
-          "name": "--id",
-          "type": "string[]",
-          "description": "an entry's id; repeatable"
-        }
-      ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
-    },
-    {
       "name": "forms list",
       "description": "the site's forms",
       "effects": "read_only",
@@ -10326,7 +10121,7 @@
         {
           "name": "owner",
           "type": "string",
-          "description": "`site`, a bundle’s id, or `form` for a form’s handler"
+          "description": "`site`, or a bundle’s id"
         },
         {
           "name": "name",
@@ -17588,6 +17383,38 @@
           "name": "memory",
           "type": "object",
           "description": "the memory limit known here, whether a supervisor restarts the site, and how each running server stands against its own limit"
+        },
+        {
+          "name": "after",
+          "type": "object",
+          "description": "how many calls of `after()` the running servers have lost since they started (`lost`), and each server that lost any, with when it started (`servers`)",
+          "fields": [
+            {
+              "name": "lost",
+              "type": "integer"
+            },
+            {
+              "name": "servers",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "nodeId",
+                    "type": "string"
+                  },
+                  {
+                    "name": "lost",
+                    "type": "integer"
+                  },
+                  {
+                    "name": "since",
+                    "type": "string"
+                  }
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "backOffice",

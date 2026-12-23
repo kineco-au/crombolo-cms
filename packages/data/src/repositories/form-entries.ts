@@ -17,7 +17,6 @@ import { DbDate, fromDbBool } from '../dialect.ts'
 import { sql } from '../query.ts'
 import { dropScratchEmailsOf } from '../scratch-records.ts'
 import { deleteEntryJobs, forgetEntryWork } from './entry-work.ts'
-import { FormHandlerRunRepository } from './form-handler-runs.ts'
 
 /** Where an entry is in its life: approval is the only transition. */
 export type FormEntryState = 'submitted' | 'approved' | 'rejected'
@@ -444,7 +443,6 @@ export class FormEntryRepository {
       const gone = await new FormEntryRepository(tx).#delete(id)
       await deleteEntryJobs(tx, id)
       await dropScratchEmailsOf(tx, id)
-      await new FormHandlerRunRepository(tx).removeOf(id)
       return gone
     })
   }

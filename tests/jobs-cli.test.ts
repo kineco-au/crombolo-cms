@@ -12,7 +12,6 @@ import { RemotePermissions } from '@crombolo/core'
 import {
   type Db,
   DbDate,
-  FormHandlerRunRepository,
   JobRepository,
   type JobState,
   RemoteTrustRepository,
@@ -28,7 +27,6 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
 import { type TreeSite, treeSite, writeTreeSite } from './support/content-tree.ts'
-import { queueHandlerRun } from './support/handler-runs.ts'
 import { ADMIN, BACKOFFICE, ORIGIN, signInAsGroup } from './support/harness.ts'
 import {
   cli,
@@ -107,9 +105,6 @@ async function seedJobs(db: Db) {
   return { done, failed, running, waiting }
 }
 
-/** A form's handler still waiting, as an upgrade finds one (story 751). */
-const seedHandler = (db: Db) => queueHandlerRun(db)
-const waitingRuns = (db: Db) => new FormHandlerRunRepository(db).unfinished()
 const drops = (db: Db) =>
   db.query<{ entity_name: string; source: string; user_key: string | null; detail: string | null }>(
     "SELECT entity_name, source, user_key, detail FROM audit_entry WHERE action = 'Drop' AND entity_type = 'Job'",
@@ -216,10 +211,7 @@ describe('in a site folder', () => {
   }, 60_000)
 
   test('drop: one that waits is taken out of the queue and audited; one running, or done, is refused', async () => {
-    const [waiting, handler] = await withSiteDb(here, async (db) => [
-      (await seedJobs(db)).waiting,
-      await seedHandler(db),
-    ])
+    const { waiting } = await withSiteDb(here, seedJobs)
     for (const [id, word] of [
       [jobs.running, 'imports.run is running: wait until it is done.'],
       [jobs.done, 'reports.nightly has run already.'],
@@ -230,20 +222,13 @@ describe('in a site folder', () => {
       expect(refused.err).toContain(word)
     }
     expect(run(['jobs', 'drop', '99999999']).code).toBe(ERROR_KINDS.not_found.exitCode)
-    expect(ok('jobs', 'drop', waiting?.slice(0, 13) as string).out).toContain(
+    expect(ok('jobs', 'drop', waiting.slice(0, 13)).out).toContain(
       'feeds.tidy is dropped and will not run.',
     )
-    expect(json<Job>(run(['jobs', 'drop', handler as string, '-o', 'json']))).toEqual({
-      id: handler,
-      owner: 'form',
-      name: 'contact: Tell the team',
-    } as never)
     await withSiteDb(here, async (db) => {
-      expect(await new JobRepository(db).get(waiting as string)).toBeUndefined()
-      expect(await waitingRuns(db)).toEqual([])
+      expect(await new JobRepository(db).get(waiting)).toBeUndefined()
       expect(await drops(db)).toEqual([
         expect.objectContaining({ entity_name: 'acme/feeds.tidy', source: 'cli', detail: null }),
-        expect.objectContaining({ entity_name: 'form/contact: Tell the team', detail: null }),
       ])
     })
   }, 60_000)
@@ -393,9 +378,7 @@ describe('on a hosted site, with --profile', () => {
     const stays = await run(['jobs', 'drop', jobs.running])
     expect(stays.code).toBe(ERROR_KINDS.conflict.exitCode)
     expect(stays.err).toContain('imports.run is running')
-    const handler = await seedHandler(site.h.server.db)
-    expect((await ok('jobs', 'drop', handler)).out).toContain('contact: Tell the team is dropped')
-    expect(await waitingRuns(site.h.server.db)).toEqual([])
+    expect((await ok('jobs', 'drop', jobs.waiting)).out).toContain('feeds.tidy is dropped')
     const dropped = await drops(site.h.server.db)
     expect(dropped).toHaveLength(1)
     expect(dropped[0]).toMatchObject({ source: 'request' })

@@ -6,11 +6,12 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { route, type SiteRoute } from '@crombolo/common'
-import type { ServerHandle } from '@crombolo/server'
+import { routesOffline, type ServerHandle } from '@crombolo/server'
 import { siteDeclaring } from './support/bundles.ts'
 import { type TreeSite, treeSite, writeTreeSchema } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, bootServer, type Harness, ORIGIN } from './support/harness.ts'
+import { writeFiles } from './support/schema-files.ts'
 
 const sites: TreeSite[] = []
 const servers: ServerHandle[] = []
@@ -213,6 +214,40 @@ describe(`an extension granted while the site runs (${dialectUnderTest})`, () =>
       items: { id: string; couldNotStart?: string }[]
     }
     expect(listed.items.find((item) => item.id === 'live')?.couldNotStart).toContain('both claim')
+  }, 90_000)
+
+  test('one that clashes with a module under components/routes/ is refused, naming its file', async () => {
+    const root = liveSite()
+    writeFiles(root, {
+      'components/routes/pid.ts': `import { ok, route } from '@crombolo/common'
+
+export const pid = route('/live/pid', { GET: () => ok('mine') })
+`,
+    })
+    const { h } = await boot(root)
+    const answer = (await (await grant(h)).json()) as { couldNotStart?: string }
+    expect(answer.couldNotStart).toContain('components/routes/pid.ts')
+    expect(await (await h.server.fetch(new Request(`${ORIGIN}/live/pid`))).json()).toBe('mine')
+  }, 90_000)
+
+  test('its routes are listed by its name, in Components and on the command line', async () => {
+    const root = liveSite()
+    const { h } = await boot(root, { sqliteFile: join(root, 'site.sqlite') })
+    expect((await grant(h)).status).toBe(200)
+    const its = expect.objectContaining({
+      address: '/live/pid',
+      callers: 'Anyone',
+      from: { kind: 'extension', name: 'Live' },
+    })
+    const { addresses } = await h.json<{ addresses: unknown[] }>(
+      `${BACKOFFICE}/crombolo/api/routes`,
+    )
+    expect(addresses).toEqual([its])
+    expect(await routesOffline(h.server.config)).toEqual({
+      routes: [its],
+      problems: [],
+      unknown: [],
+    })
   }, 90_000)
 
   test('one that cannot start says why, keeps its grant, and the site keeps running', async () => {

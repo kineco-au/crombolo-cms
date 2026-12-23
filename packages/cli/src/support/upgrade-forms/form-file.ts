@@ -272,10 +272,3 @@ export function allFormFields(form: SchemaForm): SchemaFormField[] {
 
 /** What identifies a form to its entries and its Library forms: its key, or its alias. */
 export const formIdOf = (form: Pick<SchemaForm, 'key' | 'alias'>): string => form.key ?? form.alias
-
-/** The addresses of a Library form's recipients: separated by commas, semicolons or new lines. */
-export const recipientsIn = (text: string): string[] =>
-  text
-    .split(/[,;\n]/)
-    .map((address) => address.trim())
-    .filter(Boolean)

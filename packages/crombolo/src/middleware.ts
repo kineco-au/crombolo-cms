@@ -9,6 +9,7 @@ import {
   type MiddlewareHandler as CommonMiddlewareHandler,
   type CookieOptions,
   type Matcher,
+  refuseAfterAnswer,
   rewrite,
 } from '@crombolo/common'
 import type { PublishedContent, RequestMember, SiteServices } from '@crombolo/render'
@@ -59,6 +60,7 @@ const marks = new WeakMap<Response, Marks>()
 export class NextResponse extends Response {
   readonly cookies = {
     set: (name: string, value: string, options: CookieOptions = {}) => {
+      refuseAfterAnswer('cookies.set()')
       const parts = [`${name}=${encodeURIComponent(value)}`, `Path=${options.path ?? '/'}`]
       if (options.maxAge !== undefined) parts.push(`Max-Age=${Math.floor(options.maxAge)}`)
       if (options.expires) parts.push(`Expires=${options.expires.toUTCString()}`)

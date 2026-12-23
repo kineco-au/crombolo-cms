@@ -66,41 +66,75 @@ a workspace's changes with the question at a merge. Labels are the board's, word
 
 ## Acceptance criteria
 
-- [ ] Every named export of a module under `components/routes/` that `route()` made is a route of the
+- [x] Every named export of a module under `components/routes/` that `route()` made is a route of the
       site, answered at its path with its methods and options as one in the config was: the
       context, `Outcome`, CSRF, the rate limit, the time limit, `signal`, caching and CORS
       (`docs/rendering.md`, "Route handlers").
-- [ ] Routes are read with each components snapshot. A save, from the back office or to the file,
+- [x] Routes are read with each components snapshot. A save, from the back office or to the file,
       changes what the site answers on every node with no restart, and a request already being
       answered finishes on the code that took it.
-- [ ] A snapshot's routes replace the last one's in one step, with no request between them unanswered. A
+- [x] A snapshot's routes replace the last one's in one step, with no request between them unanswered. A
       caller's count towards a rate limit carries over a save.
-- [ ] A snapshot whose routes fail a check is not taken, and the save is refused naming the route: a
+- [x] A snapshot whose routes fail a check is not taken, and the save is refused naming the route: a
       path of Crombolo's, two routes on one path, two that match one address with neither more exact, an
       export that is not a route, a default export.
-- [ ] Of two routes that match an address the more exact answers, whatever their files are named.
-- [ ] The "Routes and pages" status check, an extension's root page and the check as an extension is
+- [x] Of two routes that match an address the more exact answers, whatever their files are named.
+- [x] The "Routes and pages" status check, an extension's root page and the check as an extension is
       installed read the routes the site has now.
-- [ ] An island refuses to import a module under `components/routes/`, as one under
+- [x] An island refuses to import a module under `components/routes/`, as one under
       `components/actions/`, and `crombolo components check` says so.
-- [ ] Components has a Routes row with its count. Its list shows each address with its methods, who
+- [x] Components has a Routes row with its count. Its list shows each address with its methods, who
       may call it (anyone, any member, the groups named), what is turned off in words ("Takes posts
       from other sites", "No rate limit", "Answers other origins"), where it comes from, and the
       published page it hides, if any.
-- [ ] One of the site's own is made, opened, saved, renamed and deleted there under an action's
+- [x] One of the site's own is made, opened, saved, renamed and deleted there under an action's
       rules: the Code permission, never while code is locked, compiled first, audited. A bundle's
       and an extension's have no editor.
-- [ ] A save that turns a protection off, or takes a path a published page has, asks first with
+- [x] A save that turns a protection off, or takes a path a published page has, asks first with
       `ask()`, saying which. Saved from the command line or to the file, it is listed the same and
       asks nothing.
-- [ ] `crombolo components new routes/<name>` writes a module that passes the checks.
+- [x] `crombolo components new routes/<name>` writes a module that passes the checks.
       `crombolo components list --routes` lists what the row does, and `-o json`.
       `crombolo components check` names every problem a save would be refused for. Each is in the
       CLI reference and run by a test, its refusals included.
-- [ ] A route's old code stays in memory until the process exits, as an action's does; the snapshot
+- [x] A route's old code stays in memory until the process exits, as an action's does; the snapshot
       check warns of a timer or a connection made at the top of a module, and a module may export
       `dispose()` (story `644`).
-- [ ] The starter and the templates have no `routes` in their config, and their READMEs name the folder.
-- [ ] `docs/rendering.md` ("Route handlers"), `docs/writing-components.md`, `docs/bundles.md` and the
+- [x] The starter and the templates have no `routes` in their config, and their READMEs name the folder.
+- [x] `docs/rendering.md` ("Route handlers"), `docs/writing-components.md`, `docs/bundles.md` and the
       release notes.
-- [ ] Tests on SQLite and Postgres.
+- [x] Tests on SQLite and Postgres.
+
+## Implementation
+
+- **Loading:** `packages/render/src/routes.ts` (`loadRoutes`), as `actions.ts` loads actions. `routeGenerations`
+  (`packages/server/src/site-routes.ts`) keeps each snapshot's routes and is asked in the snapshot's check, now
+  asked again of a snapshot returned to, as an extension may have come since. The route table
+  (`routes.ts`) reads the serving snapshot's and builds its table once for each; rate-limit counters are
+  kept by path.
+- **Which answers:** `packages/server/src/route-paths.ts` compares two paths by what they match. Syntax it does not
+  read (`{…}`, `:id?`, a pattern matching a `/`) is refused beside another component route that starts alike.
+- **A save:** `ViewSnapshots.trial` writes the tree as it would be as a snapshot and loads its routes, never where
+  code is locked. `adapters/route-file-port.ts` refuses what is wrong with the file saved, or new since before it.
+  A delete, a rename and a folder's rename are tried the same.
+- **API:** `GET <plugin>/api/routes`, `POST routes/check` (Code, held to a workflow as a save is) and `routes/folders`.
+- **Back office:** `routes-tree.js`, `routes-overview.js`, `route-module.js`. The tree, its addresses and its client are
+  shared with Actions: `module-tree.js`, `module-model.js`, `module-client.js`, for 770 to use.
+- **Command line:** `routes-offline.ts` starts each granted extension that has a root and asks what it answers.
+
+Defaults taken:
+
+- The config's `routes` still answer and are listed as from `crombolo.config.ts`, read only, until 768: every use
+  of them is `configRoutes` in `site-routes.ts`. Two of theirs, or of one extension's, where neither is more
+  exact keep the order listed.
+- With a workspace chosen the row is Main's, read only ("Routes are changed in Main."), until 769.
+- `csrf: false` is said only of a route that takes a `POST`, `PUT`, `PATCH` or `DELETE`.
+- `members` taken away is said as "may be called by anyone"; changing one group for another asks nothing.
+- A row names three pages it hides, then "and N more"; so does the question.
+- An `audience: 'backoffice'` route is refused in `components/routes/`.
+- The two headless templates are made with no `components/routes/`, as with no empty `components/actions/`, so
+  their READMEs do not name it.
+- An extension's root is refused below a module's route as below the config's.
+
+Tests: `tests/route-paths.test.ts`, `tests/component-routes.test.ts`, `tests/routes-backoffice.test.ts`,
+`tests/browser/routes.browser.ts`, and cases in `extension-root`, `extension-live-start` and `server-actions`.

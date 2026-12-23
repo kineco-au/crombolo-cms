@@ -11,9 +11,13 @@ import type { CromboloConfig } from './config.ts'
 import { type UnansweredFile, unansweredFiles } from './file-items.ts'
 import { publicPaths } from './site-public.ts'
 
-export async function fileClashes(
-  config: Pick<CromboloConfig, 'dialect' | 'sqliteFile' | 'publicDir' | 'backOfficePath'>,
-): Promise<UnansweredFile[] | undefined> {
+type SiteDatabase = Pick<CromboloConfig, 'dialect' | 'sqliteFile'>
+
+/** What the published pages hold, read from the site's database; undefined without one to read. */
+async function fromPublished<T>(
+  config: SiteDatabase,
+  read: (cache: PublishedCache) => Promise<T>,
+): Promise<T | undefined> {
   if (
     config.dialect === 'sqlite' &&
     config.sqliteFile !== ':memory:' &&
@@ -27,15 +31,30 @@ export async function fileClashes(
     return undefined
   }
   try {
-    const cache = new PublishedCache(createPublishedContentSource(db))
-    const paths = new Set(publicPaths(config.publicDir, config.backOfficePath))
-    return unansweredFiles(await cache.files(), {
-      backOfficePath: config.backOfficePath,
-      isPublic: (path) => paths.has(path),
-    })
+    return await read(new PublishedCache(createPublishedContentSource(db)))
   } catch {
     return undefined
   } finally {
     await db.close()
   }
 }
+
+export const fileClashes = (
+  config: SiteDatabase & Pick<CromboloConfig, 'publicDir' | 'backOfficePath'>,
+): Promise<UnansweredFile[] | undefined> =>
+  fromPublished(config, async (cache) => {
+    const paths = new Set(publicPaths(config.publicDir, config.backOfficePath))
+    return unansweredFiles(await cache.files(), {
+      backOfficePath: config.backOfficePath,
+      isPublic: (path) => paths.has(path),
+    })
+  })
+
+/** The published pages by address, for what the site's routes hide (story 767). */
+export const publishedPagesIn = (
+  config: SiteDatabase,
+): Promise<Map<string, { key: string; name: string }> | undefined> =>
+  fromPublished(config, async (cache) => {
+    const { byRoute } = await cache.snapshot()
+    return new Map([...byRoute].map(([url, { key, name }]) => [url, { key, name }]))
+  })

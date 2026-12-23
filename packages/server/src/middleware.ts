@@ -12,6 +12,7 @@ import type {
   MiddlewareHandler,
   MiddlewareStage,
 } from '@crombolo/common'
+import { heldAnswer } from './after.ts'
 
 /** A middleware that threw, overran, or tried what its stage refuses, by name. */
 export class MiddlewareError extends Error {
@@ -122,7 +123,9 @@ function timed(
     const waiting = async (request?: Request) => {
       pause()
       try {
-        return await next(request)
+        const answer = await next(request)
+        heldAnswer(answer)
+        return answer
       } finally {
         if (!settled) arm()
       }
@@ -136,7 +139,10 @@ function timed(
           pause()
           if (!(response instanceof Response))
             reject(new MiddlewareError(name, `${name} did not answer with a Response.`))
-          else resolve(response)
+          else {
+            heldAnswer(response)
+            resolve(response)
+          }
         },
         (error: unknown) => {
           if (settled) return

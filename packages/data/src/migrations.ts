@@ -28,8 +28,8 @@ export interface Migration {
   kind?: MigrationKind
   /** The framework release that ships this step. Required for a contract and for what it contracts. */
   release?: string
-  /** For a contract: the name of the expand migration it removes. */
-  contracts?: string
+  /** For a contract: the name of the expand migration it removes, or of each. */
+  contracts?: string | readonly string[]
   /** Recorded in the ledger, and compared when the plan verifies what ran. Defaults to `name`. */
   checksum?: string
   /**
@@ -37,6 +37,11 @@ export interface Migration {
    * needs, and is refused if any reference is left broken (story 436).
    */
   foreignKeysOff?: boolean
+  /**
+   * Why this step may not run on a database, or none. Every pending step is asked before the
+   * first runs, so the database may be at any state before it.
+   */
+  refuses?(db: Db): Promise<string[]>
   up(db: Db): Promise<void>
   /**
    * Writes data once `up` has run, in the same transaction. `planUpgrade` cannot
@@ -129,24 +134,27 @@ export class MigrationPlan {
         )
       }
       if (migration.kind === 'contract') {
-        const expand = migration.contracts ? seen.get(migration.contracts) : undefined
-        if (!migration.contracts || !expand)
+        const names = [migration.contracts ?? []].flat()
+        const expands = names.map((name) => seen.get(name))
+        if (names.length === 0 || expands.includes(undefined))
           throw new Error(
             `Contract migration '${migration.name}' must name the expand migration it removes.`,
           )
-        if (expand.kind === 'contract')
-          throw new Error(
-            `Contract migration '${migration.name}' cannot contract another contract.`,
-          )
-        if (!migration.release || !expand.release)
-          throw new Error(
-            `Contract migration '${migration.name}' and '${expand.name}' must both declare a release.`,
-          )
-        if (compareRelease(expand.release, migration.release) >= 0)
-          throw new Error(
-            `Contract migration '${migration.name}' (${migration.release}) may only remove what an earlier release added; '${expand.name}' is ${expand.release}.`,
-          )
-        if (!mayShipContract(migration.release))
+        for (const expand of expands as Migration[]) {
+          if (expand.kind === 'contract')
+            throw new Error(
+              `Contract migration '${migration.name}' cannot contract another contract.`,
+            )
+          if (!migration.release || !expand.release)
+            throw new Error(
+              `Contract migration '${migration.name}' and '${expand.name}' must both declare a release.`,
+            )
+          if (compareRelease(expand.release, migration.release) >= 0)
+            throw new Error(
+              `Contract migration '${migration.name}' (${migration.release}) may only remove what an earlier release added; '${expand.name}' is ${expand.release}.`,
+            )
+        }
+        if (!mayShipContract(migration.release as string))
           throw new Error(
             `Contract migration '${migration.name}' ships in ${migration.release}, but from 1.0 a contract may only ship in a major release (x.0.0): minors and patches are rolled under live nodes and must only add.`,
           )
@@ -418,6 +426,17 @@ export class MigrationStepError extends Error {
   }
 }
 
+/** The database holds what a pending step would lose: nothing was run. */
+export class UpgradeRefusedError extends Error {
+  constructor(
+    readonly step: string,
+    readonly reasons: readonly string[],
+  ) {
+    super(`The upgrade was refused, and nothing was changed: ${reasons.join('; ')}.`)
+    this.name = 'UpgradeRefusedError'
+  }
+}
+
 /** The database is at a state this code's plan does not know: newer code wrote it. */
 export class UpgradeStateError extends Error {
   constructor(
@@ -559,6 +578,10 @@ export async function migrate(
     const pending = plan.pendingFrom(state)
     if (!pending) throw new UpgradeStateError(state, plan.finalState, plan.bundle)
     await verifyApplied(db, plan, state)
+    for (const step of pending) {
+      const reasons = (await step.refuses?.(db)) ?? []
+      if (reasons.length > 0) throw new UpgradeRefusedError(step.name, reasons)
+    }
     for (const next of pending) {
       const started = performance.now()
       // The state and the ledger row commit with the step, so an interrupted

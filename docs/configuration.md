@@ -180,6 +180,8 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_RENDER_TIMEOUT_MS` | number | `10000` | How long a page may take to render, layouts included, before it fails, in milliseconds. `0` for no limit. |
 | `CROMBOLO_ROUTE_RATE_LIMIT_PER_MINUTE` | number | `2000` | Requests a minute each caller may make to the site's route handlers, on each server, before a 429. High enough to stop only a flood. `0` for no limit. |
 | `CROMBOLO_ROUTE_TIMEOUT_MS` | number | `10000` | How long a route handler may take before it answers 504, in milliseconds. `0` for no limit. |
+| `CROMBOLO_AFTER_TIMEOUT_MS` | number | `10000` | How long code given to `after()`, which runs once an answer has been sent, may take before it is cut off, in milliseconds. `0` for no limit. |
+| `CROMBOLO_AFTER_LIMIT` | number | `1000` | How many calls of `after()` may be waiting to run at once on each server, before the oldest are dropped. `0` for no limit. |
 | `CROMBOLO_MIDDLEWARE_TIMEOUT_MS` | number | `2000` | How long a site's whole middleware chain may take, in milliseconds, not counting the page it renders. `0` for no limit. |
 
 ### Media

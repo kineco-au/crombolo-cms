@@ -410,6 +410,8 @@ export function actionGenerations(options: {
   return {
     /** The views snapshot's check: what stops this generation's actions serving. */
     async check(generation: { dir: string }): Promise<string[]> {
+      // One returned to was checked as it was first taken.
+      if (byDir.has(generation.dir)) return []
       const loaded = await loadActions(generation.dir)
       for (const warning of loaded.warnings)
         if (!warned.has(warning)) {

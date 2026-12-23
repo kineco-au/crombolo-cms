@@ -1344,8 +1344,7 @@ in [backoffice-hosting](backoffice-hosting.md#the-two-sides) and the
   runs the type's `onApproved`, and each is audited as the person.
 - `crombolo entries retry <id>` (story 745) tries again what failed once an entry was decided, and refuses one
   with nothing failed. `show` says a failure, with the reason for someone who may review entries, and `list` marks it `(failed)`.
-- **`crombolo forms entries …`,** what these were called before 0.109.0, works for a release more, `--csv`
-  on it included, and says on standard error what to use.
+- **`crombolo forms entries …`,** what these were called before 0.109.0, is gone in 0.110.0, and says what to use.
 
 - `crombolo entries add <type> <field>=<value>… [--file <field>=<path>]… [--fields <field,…>]
   [--name <name>] [--language <iso>]` (story 743) keeps an entry of a type as `site().entries.store`

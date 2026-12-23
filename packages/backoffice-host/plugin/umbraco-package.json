@@ -1141,6 +1141,24 @@
       ]
     },
     {
+      "type": "menuItem",
+      "alias": "Crombolo.MenuItem.Routes",
+      "name": "Crombolo Routes In Components",
+      "weight": 430,
+      "element": "/crombolo-plugin/routes-tree.js",
+      "meta": {
+        "menus": ["Umb.Menu.StructureSettings"],
+        "label": "Routes",
+        "icon": "icon-flag"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionUserPermission",
+          "match": "Crombolo.Section.Code"
+        }
+      ]
+    },
+    {
       "type": "propertyEditorSchema",
       "name": "Form Picker",
       "alias": "Crombolo.FormPicker",

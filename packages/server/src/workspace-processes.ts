@@ -31,6 +31,13 @@ import type { CommerceCache } from './commerce-cache.ts'
 import { buildWorkspaceIslands } from './island-builds.ts'
 import { scratchNodeOf } from './scratch-pages.ts'
 import type {
+  ChildAfter,
+  ChildAfterAsker,
+  ChildAfterOver,
+  ChildAfterRan,
+  RunChildAfter,
+} from './workspace-afters.ts'
+import type {
   ChildAct,
   ChildActed,
   ChildAnswer,
@@ -82,9 +89,13 @@ interface Running {
   workspace: WorkspaceScope & { name: string }
   proc: ReturnType<typeof Bun.spawn>
   ready: Promise<void>
-  waiting: Map<number, (answer: ProcessRender | ChildActed) => void>
+  waiting: Map<number, (answer: ProcessRender | ChildActed | ChildAfterRan) => void>
   /** The site's services for each page rendering, as whoever asked for it (story 717). */
   serving: Map<number, Serve>
+  /** Story 772: who is told of each `after()` of a request, by the request's id. */
+  asking: Map<number, ChildAfterAsker>
+  /** The `after()`s it keeps, which hold it from being stopped as idle. */
+  afters: Set<number>
   usedAt: number
   rss: number
   /** Whether it said it was ready. */
@@ -160,6 +171,8 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       answer(rested ? pausedAnswer() : { type: 'rendered', id: 0, status: 'error', error: why })
     one.waiting.clear()
     one.serving.clear()
+    one.asking.clear()
+    one.afters.clear()
     one.stopped.abort()
     one.proc.kill()
   }
@@ -167,7 +180,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
   const sweep = () => {
     const now = Date.now()
     for (const [key, one] of running) {
-      if (one.waiting.size > 0) continue
+      if (one.waiting.size > 0 || one.afters.size > 0) continue
       if (now - one.usedAt > options.idleMs) stop(key, 'It was left idle.')
       else if (one.rss > options.memoryMb * 1024 * 1024) stop(key, 'It grew past its memory.')
     }
@@ -227,6 +240,48 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       one.proc.send({ type: 'built', hash } satisfies ChildBuilt)
   }
 
+  /** Tells the request's own line of an `after()` its code called in the process. */
+  function keepAfter(one: Running, { id, task }: { id: number; task: number }) {
+    const drop = () => {
+      one.afters.delete(task)
+      if (running.get(one.workspace.key) === one)
+        one.proc.send({ type: 'after-drop', task } satisfies ChildAfterOver)
+    }
+    const asked = one.asking.get(id)
+    if (!asked) return drop()
+    one.afters.add(task)
+    asked(task, runAfter(one), drop)
+  }
+
+  /** Runs one the process keeps. Out of time, it is told so, and no longer waited for. */
+  const runAfter =
+    (one: Running): RunChildAfter =>
+    async (task, signal, serving, asked) => {
+      one.afters.delete(task)
+      if (running.get(one.workspace.key) !== one)
+        throw new Error(`The workspace "${one.workspace.name}" stopped before it was run.`)
+      one.usedAt = Date.now()
+      const id = next++
+      const cut = () => {
+        one.waiting.delete(id)
+        one.serving.delete(id)
+        one.asking.delete(id)
+        if (running.get(one.workspace.key) === one)
+          one.proc.send({ type: 'after-cut', id } satisfies ChildAfterOver)
+      }
+      signal.addEventListener('abort', cut, { once: true })
+      one.serving.set(id, serving)
+      one.asking.set(id, asked)
+      const answer = await new Promise<ProcessRender | ChildActed | ChildAfterRan>((resolve) => {
+        one.waiting.set(id, resolve)
+        one.proc.send({ type: 'after', id, task } satisfies ChildAfter)
+      })
+      signal.removeEventListener('abort', cut)
+      return answer.type === 'after-ran'
+        ? answer
+        : { type: 'after-ran', id, error: answer.error ?? 'Its workspace stopped.' }
+    }
+
   function start(workspace: WorkspaceScope & { name: string }): Running {
     let ready!: () => void
     const one: Running = {
@@ -237,6 +292,8 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       stopped: new AbortController(),
       waiting: new Map(),
       serving: new Map(),
+      asking: new Map(),
+      afters: new Set(),
       ready: new Promise<void>((resolve) => {
         ready = resolve
       }),
@@ -252,11 +309,13 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
           } else if (message.type === 'memory') one.rss = message.rss
           else if (message.type === 'ask') void serve(one, message).catch(() => {})
           else if (message.type === 'build') void build(one, message.hash).catch(() => {})
+          else if (message.type === 'after-asked') keepAfter(one, message)
           else {
             const answer = one.waiting.get(message.id)
             one.waiting.delete(message.id)
             one.serving.delete(message.id)
-            answer?.(message as ProcessRender | ChildActed)
+            one.asking.delete(message.id)
+            answer?.(message as ProcessRender | ChildActed | ChildAfterRan)
           }
         },
         onExit(_proc, exitCode, signal) {
@@ -351,13 +410,15 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     workspace: WorkspaceScope & { name: string },
     post: Omit<ChildAct, 'type' | 'id'>,
     serving: Serve,
+    asked?: ChildAfterAsker,
   ): Promise<ProcessAct> {
     if (paused) return pausedAnswer()
     const one = running.get(workspace.key) ?? start(workspace)
     one.usedAt = Date.now()
     const id = next++
-    const answered = new Promise<ProcessAct>((resolve) => one.waiting.set(id, resolve))
+    const answered = new Promise<ProcessAct>((resolve) => one.waiting.set(id, resolve as never))
     one.serving.set(id, serving)
+    if (asked) one.asking.set(id, asked)
     const late = (started: boolean) =>
       started
         ? `The workspace "${workspace.name}" took longer than ${Math.round(options.renderMs / 1000)} seconds to answer.`
@@ -378,6 +439,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       } catch {
         one.waiting.delete(id)
         one.serving.delete(id)
+        one.asking.delete(id)
         return {
           type: 'acted',
           id,

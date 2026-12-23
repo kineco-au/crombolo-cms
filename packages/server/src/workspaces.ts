@@ -1054,6 +1054,7 @@ function filePlace(key: string): string {
   const area = areaOfFile(key)
   // Story 722: an action module is listed in Components' Actions row.
   if (isActionPath(key)) return 'Actions'
+  if (key.startsWith('components/routes/')) return 'Routes'
   if (area === 'code')
     return key.startsWith('stylesheets/')
       ? 'Stylesheets'

@@ -98,6 +98,7 @@ import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { schemaFilesIn, schemaPathOf } from './schema-transfer.ts'
 import { mergeSynonyms, settingsLabel } from './settings-files.ts'
 import { reconcileSiteFiles } from './site-files.ts'
+import { routesBeside } from './site-routes.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
 import { withLosses } from './workspace-losses.ts'
 import {
@@ -497,7 +498,12 @@ export function createWorkspaceSchema(
           writeFileSync(target, text)
         }
       }
-      const report = await checkComponents({ componentsDir: components, siteDir: dir })
+      const report = await checkComponents({
+        componentsDir: components,
+        siteDir: dir,
+        routesBeside: routesBeside(config),
+        backOfficePath: config.backOfficePath,
+      })
       // Story 723: a component still importing an action the merge removes, said as that.
       const removed = own.filter(([key, text]) => text === null && isActionPath(key))
       const orphans =
