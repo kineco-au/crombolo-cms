@@ -518,14 +518,16 @@ describe('boot and backup rules', () => {
 
     const pg = loadConfig({ dialect: 'postgres', pgDump: undefined, siteDir: dir })
     // Neither pg_dump nor Docker to take one with: refused, saying what to install.
-    const path = process.env.PATH
+    const { PATH: path, CROMBOLO_POSTGRES_URL: url } = process.env
     process.env.PATH = join(dir, 'nothing-here')
+    process.env.CROMBOLO_POSTGRES_URL = url ?? 'postgres://nobody@localhost/none'
     try {
       const refused = await backupBefore(pg, { reason: 'test' }).catch((error) => error)
       expect(refused).toBeInstanceOf(BackupRequiredError)
       expect((refused as Error).message).toContain('pg_dump')
     } finally {
       process.env.PATH = path
+      if (url === undefined) delete process.env.CROMBOLO_POSTGRES_URL
     }
     expect((await backupBefore(pg, { reason: 'test', backupTaken: true })).kind).toBe('operator')
     const dumped = await backupBefore({ ...pg, pgDump: 'true' }, { reason: 'test' })
