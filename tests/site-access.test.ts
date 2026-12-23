@@ -27,7 +27,7 @@ import {
   signInLocation,
   withoutBackOfficeCookies,
 } from '../packages/server/src/site-access.ts'
-import { componentRoutes } from './support/component-routes.ts'
+import { componentRoutes, routesModule } from './support/component-routes.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   ADMIN,
@@ -129,6 +129,18 @@ export default function Page({ model }) {
 }
 `
 
+/** Written once: the two servers share a views folder, which one that starts empties. */
+const HELLO = routesModule([
+  route(
+    '/api/hello',
+    {
+      GET: (request) => ok({ cookie: request.headers.get('cookie') }),
+      POST: () => ok({ posted: true }),
+    },
+    { csrf: false },
+  ),
+])
+
 /** What the site's middleware and routes were shown of the cookies. */
 const middlewareSaw: string[] = []
 
@@ -149,19 +161,7 @@ describe(`a site open only to its back-office users (${dialectUnderTest})`, () =
     workspaces: true,
     workspacesHost: '{workspace}.preview.test',
     links: { maxDays: 30 },
-    ...componentRoutes(
-      [
-        route(
-          '/api/hello',
-          {
-            GET: (request) => ok({ cookie: request.headers.get('cookie') }),
-            POST: () => ok({ posted: true }),
-          },
-          { csrf: false },
-        ),
-      ],
-      join(root, 'components'),
-    ),
+    componentsDir: join(root, 'components'),
     middleware: {
       request: [
         {
@@ -202,6 +202,7 @@ describe(`a site open only to its back-office users (${dialectUnderTest})`, () =
       'schema/schema.ts': SCHEMA_TS,
       'components/content-types/contentPage.type.ts': TYPE,
       'components/content-types/contentPage.tsx': VIEW,
+      'components/routes/hello.ts': HELLO,
       'package.json': '{ "name": "site" }\n',
     })
     h = await signedInServer({ config: { ...siteConfig(), schemaWritable: true } })
