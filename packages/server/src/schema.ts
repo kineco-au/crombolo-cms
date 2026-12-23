@@ -6,7 +6,7 @@
 
 import { existsSync, watch } from 'node:fs'
 import { discoverBundles } from '@crombolo/backoffice-host/registry'
-import type { SchemaForm } from '@crombolo/core'
+import { libraryFormId, type SchemaForm } from '@crombolo/core'
 import {
   acknowledgeHolding,
   adoptLibraryForms,
@@ -29,6 +29,7 @@ import {
   latestCacheInstructionId,
   latestCheckpoint,
   latestLedgerId,
+  listLibraryForms,
   type NodeSchemaState,
   oldestCacheInstructionId,
   pauseEnded,
@@ -212,6 +213,13 @@ export async function syncSchemaDirectory(
 export async function convertLibraryForms(db: Db, forms: readonly SchemaForm[]): Promise<string[]> {
   const converted = await adoptLibraryForms(db, forms)
   if (converted.length > 0) await ensureFormLibraryTypes(db, forms)
+  const written = new Set(forms.map(libraryFormId))
+  const left = (await listLibraryForms(db)).filter(({ formKey }) => !written.has(formKey))
+  if (left.length > 0)
+    logger('schema').warning(
+      "The Library forms {names} are shown on no page: the site's code has no type for them. Run `crombolo upgrade check`.",
+      { names: left.map(({ name }) => `"${name}"`).join(', ') },
+    )
   return converted
 }
 

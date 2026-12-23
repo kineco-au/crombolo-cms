@@ -3,15 +3,12 @@
  * `handlers/` (story 751): how one is told apart, and whether any may be here still.
  */
 
-let allowed = false
-
-/** For the tests of the forms of before, until story 752 removes both: nothing is refused. */
-export const allowFormsBefore = (allow: boolean): void => {
-  allowed = allow
-}
-
-/** Whether a site may still have them, as those tests' sites do. */
-export const mayHoldFormsBefore = (): boolean => allowed
+/**
+ * Whether a site may still have them, and nothing is refused: only for the tests of the forms of
+ * before and the servers they start, until story 752 removes both.
+ */
+export const mayHoldFormsBefore = (): boolean =>
+  globalThis.process?.env?.CROMBOLO_FORMS_BEFORE === 'allowed'
 
 /** The command that converts a site's forms. */
 export const CONVERT_FORMS = 'crombolo upgrade check --fix'
@@ -24,7 +21,7 @@ const HANDLER = /^(?:site\/|code\/)?handlers\/.+/
  * undefined for none.
  */
 export function formsBeforeIn(paths: Iterable<string>): string | undefined {
-  if (allowed) return undefined
+  if (mayHoldFormsBefore()) return undefined
   const found = [...paths].filter((path) => FORM.test(path) || HANDLER.test(path)).sort()
   return found.length === 0
     ? undefined

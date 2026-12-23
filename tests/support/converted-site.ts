@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ACTION_STEP_FIELD } from '@crombolo/common'
-import { allowFormsBefore, FORM_PAGE_FIELD } from '@crombolo/core'
+import { FORM_PAGE_FIELD } from '@crombolo/core'
 import { ContentTypeRepository, FormEntryRepository } from '@crombolo/data'
 import {
   type CromboloConfig,
@@ -22,6 +22,7 @@ import {
   pagesFormsGoTo,
   planForms,
 } from '../../packages/cli/src/support/upgrade-forms/plan.ts'
+import { allowFormsBefore } from './forms-before.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './harness.ts'
 import { writeFiles } from './schema-files.ts'
 

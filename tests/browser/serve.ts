@@ -19,7 +19,7 @@ import {
   recordExtension,
 } from '@crombolo/backoffice-host'
 import { sampleCommerce } from '@crombolo/commerce-sample'
-import { allowFormsBefore, COMMERCE_CART_TYPE_KEY } from '@crombolo/core'
+import { COMMERCE_CART_TYPE_KEY } from '@crombolo/core'
 import {
   ContentTypeRepository,
   DEFAULT_DATA_TYPES,
@@ -109,7 +109,7 @@ export const booked = onApproved(steppedBooking, () => {})
 )
 
 // A form as it was before 0.109.0, for the designer until story 752, and the form picker.
-allowFormsBefore(true)
+process.env.CROMBOLO_FORMS_BEFORE = 'allowed'
 mkdirSync(join(root, 'components', 'forms'), { recursive: true })
 mkdirSync(join(root, 'schema'), { recursive: true })
 cpSync(

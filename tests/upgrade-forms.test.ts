@@ -5,17 +5,21 @@
  */
 import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { formsBeforeIn } from '@crombolo/core'
+import { FormHandlerRepository } from '@crombolo/data'
 import { loadSchemaDirectory, siteFormsIn } from '@crombolo/schema'
 import {
+  buildBundleFromDirectory,
   createServer,
   describeBootFailure,
   FormsBeforeError,
   type FormsBeforeHeld,
 } from '@crombolo/server'
+import { type ChangeBundle, loadBundle } from '@crombolo/transfer'
 import { applyForms, planForms } from '../packages/cli/src/support/upgrade-forms/plan.ts'
-import { cli, type LocalSite, localSite } from './support/local-site.ts'
+import { packChange, unpackChange } from '../packages/server/src/remote-changes.ts'
+import { cli, type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(180_000)
@@ -160,6 +164,8 @@ describe('losing nothing', () => {
 
   test('--fix backs up first and writes them; run again it changes nothing, and the site starts', async () => {
     const local = site()
+    // A site has a database to back up by then.
+    cli(local, ['upgrade', 'check'])
     const run = cli(local, ['upgrade', 'check', '--fix', '-o', 'json'])
     expect(run.code, run.err + run.out).toBe(0)
     const { forms, backup } = JSON.parse(run.out).data ?? JSON.parse(run.out)
@@ -682,5 +688,88 @@ describe('what was made on a release before', () => {
     expect(formsBeforeIn(['components/forms/x.tsx', 'components/content-types/a.type.ts'])).toBe(
       undefined,
     )
+  })
+
+  test('a bundle, or a site’s export, that holds one', async () => {
+    const local = site()
+    const built = await buildBundleFromDirectory(local.dir)
+    expect(built.problems).toEqual([])
+    const dir = join(local.dir, 'output-bundle')
+    for (const { path, text, bytes } of built.files ?? []) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true })
+      writeFileSync(join(dir, path), text ?? bytes ?? '')
+    }
+    const { problems } = loadBundle(dir)
+    expect(problems.map(({ message }) => message)).toEqual([
+      expect.stringContaining(
+        'components/forms/contactUs.form.ts: upgrade the site it came from first',
+      ),
+    ])
+  })
+
+  test('a change that brings one, and not one that takes it away', async () => {
+    const change = (after: string | null) =>
+      ({
+        key: '0b6f3d6e-0751-4b2a-9f31-6d8e2c5a7b40',
+        name: 'Spring',
+        kind: 'merge',
+        madeBy: 'Ada',
+        createdAt: '2026-12-01T00:00:00.000Z',
+        source: 'elsewhere',
+        depends: [],
+        pages: [],
+        files: [
+          {
+            path: 'components/forms/contactUs.form.ts',
+            kind: 'component',
+            class: 'additive',
+            before: after === null ? 'was' : null,
+            after,
+            lastChange: null,
+          },
+        ],
+        media: [],
+      }) as unknown as ChangeBundle
+    const local = site()
+    const read = async (after: string | null) => {
+      const file = join(local.dir, 'change.tgz')
+      writeFileSync(file, packChange(change(after), new Map()))
+      return unpackChange(file)
+    }
+    await expect(read(CONTACT)).rejects.toThrow('components/forms/contactUs.form.ts')
+    expect((await read(null)).change.files).toHaveLength(1)
+  })
+})
+
+describe('crombolo upgrade', () => {
+  test('is refused while a form is as it was, and by a handler still waiting', async () => {
+    const local = site()
+    const refused = cli(local, ['upgrade'])
+    expect(refused.code).not.toBe(0)
+    expect(refused.out + refused.err).toContain('components/forms/contactUs.form.ts')
+    expect(refused.out + refused.err).toContain('crombolo upgrade check --fix')
+
+    expect(cli(local, ['upgrade', 'check', '--fix']).code).toBe(0)
+    // One a server on the release before queued since.
+    const waiting = await withSiteDb(local, async (db) => {
+      const [id] = await new FormHandlerRepository(db).enqueue([
+        {
+          formKey: 'contactUs',
+          formAlias: 'contactUs',
+          handlerName: 'Tell the CRM',
+          handlerType: 'site',
+          runOn: 'submit',
+          entryId: null,
+          payload: [],
+        },
+      ])
+      return id as string
+    })
+    const held = cli(local, ['upgrade'])
+    expect(held.code).not.toBe(0)
+    expect(held.out + held.err).toContain(`crombolo jobs drop ${waiting}`)
+    expect(cli(local, ['jobs', 'drop', waiting]).code).toBe(0)
+    const done = cli(local, ['upgrade'])
+    expect(done.code, done.out + done.err).toBe(0)
   })
 })

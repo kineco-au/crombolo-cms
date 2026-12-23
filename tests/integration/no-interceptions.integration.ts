@@ -14,9 +14,13 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { connect } from '@crombolo/data'
 import { ERROR_KINDS } from '../../packages/cli/src/errors.ts'
+import { withFormsBefore } from '../support/forms-before.ts'
 import { dropSiteDatabases, INTEGRATION_DIALECT } from './support/database.ts'
 import { StartedSite } from './support/started-site.ts'
 import { hiddenFields, until, type Visitor } from './support/visitor.ts'
+
+// Its forms are as they were before 0.109.0, until story 752.
+withFormsBefore()
 
 const PASSWORD = 'a-long-password-1'
 const NEW_PASSWORD = 'another-password-2'

@@ -7,7 +7,6 @@
  */
 import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { join } from 'node:path'
-import { allowFormsBefore } from '@crombolo/core'
 import {
   ContentTypeRepository,
   FormHandlerRepository,
@@ -26,6 +25,7 @@ import {
   serve,
 } from './support/converted-site.ts'
 import { dialectUnderTest } from './support/db.ts'
+import { allowFormsBefore } from './support/forms-before.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
