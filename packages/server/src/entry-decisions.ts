@@ -232,6 +232,7 @@ export function createEntryDecisions(deps: EntryDecisionsDeps): EntryDecisions {
         payload: decisionCarried(entry),
         maxAttempts: DEFAULT_ATTEMPTS,
         queuedBy: by,
+        of: { work: crypto.randomUUID(), entries: [entry.id] },
       })
       return true
     },

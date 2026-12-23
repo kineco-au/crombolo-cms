@@ -331,6 +331,15 @@ export async function dropScratchRecord(
   return removed(gone) > 0
 }
 
+/** Story 764: destroys the e-mails visits were shown of an entry that has been deleted. */
+export async function dropScratchEmailsOf(db: Db, entry: string): Promise<void> {
+  await db.q
+    .deleteFrom('scratch_record')
+    .where('kind', '=', 'email')
+    .where('data', 'like', `%"${entry}"%`)
+    .execute()
+}
+
 /** Destroys what these visits keep in a workspace beside their records: sessions, links, e-mails. */
 export async function dropUnlistedScratch(
   db: Db,

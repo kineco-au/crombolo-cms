@@ -45,6 +45,8 @@ export interface HeldEmail {
   subject: string
   html?: string
   text?: string
+  /** Those it was sent for, which it goes with where they are real (story 764). */
+  entries?: string[]
 }
 
 /** The one session a visit has in a workspace, or in Main's preview. */

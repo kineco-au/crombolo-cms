@@ -114,6 +114,7 @@ import { createDiagnostics } from './diagnostics.ts'
 import { emailReady } from './email.ts'
 import { siteEmail } from './email-settings.ts'
 import { createEntryDecisions, ENTRY_DECIDED_JOB } from './entry-decisions.ts'
+import { EntryWork } from './entry-work.ts'
 import { createActivityRecorder, personOf, timed } from './extension-activity.ts'
 import { createExtensionComponents } from './extension-components.ts'
 import {
@@ -131,7 +132,7 @@ import {
 } from './extension-fields.ts'
 import type { ExtensionProcess } from './extension-process.ts'
 import { switchOffUntrusted } from './grant-trust.ts'
-import { type LetGo, queueSends } from './held-sends.ts'
+import { heldSends, type LetGo, queueSends } from './held-sends.ts'
 import {
   createBundleIdentityProviders,
   IdentityProviderOverrides,
@@ -1453,9 +1454,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     extensions: { function: extensionFields.function, fetch: extensionFetch, log: bundleLog },
   }
   const sending = sendsOwner(sendsDeps)
-  const letGo: LetGo = async (sends) => {
+  const letGo: LetGo = async (sends, work) => {
     if (sends.length === 0) return
-    await db.transaction((tx) => queueSends(tx, sends))
+    await db.transaction((tx) => queueSends(tx, sends, work))
     wake('jobs')
   }
   const siteServicesFor = createSiteServices({
@@ -1513,7 +1514,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         // Story 733: thrown as `redirect()` is, since an id is all a job answers with.
         const temporary = await temporaryIn(db, scratch.visiting(), payload)
         if (temporary) throw Outcome.unprocessableContent([], temporaryRefusal(temporary))
-        return jobRunner.jobsFor(SITE_OWNER, await queuedBy()).enqueue(name, payload)
+        const work = heldSends()?.work ?? new EntryWork()
+        return jobRunner
+          .jobsFor(SITE_OWNER, await queuedBy(), undefined, work)
+          .enqueue(name, payload)
       },
       status: async (id) =>
         id.startsWith(SCRATCH_JOB_PREFIX)

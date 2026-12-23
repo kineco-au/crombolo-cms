@@ -121,14 +121,20 @@ export function settlingPost(
 ): (stands: boolean) => Promise<void> {
   let ended: Promise<void> | undefined
   const end = async (stands: boolean) => {
+    const takeBack = async () => {
+      const settled = entries.settle(false)
+      const kept = await entries.kept()
+      if (kept) sends.work.takenBack(kept.key)
+      await settled
+    }
     if (!stands) {
-      await Promise.all([sends.end(false), entries.settle(false)])
+      await Promise.all([sends.end(false), takeBack()])
       return
     }
     try {
-      await letGo(await sends.end(true, await entries.kept()))
+      await letGo(await sends.end(true, await entries.kept()), sends.work)
     } catch (error) {
-      await entries.settle(false)
+      await takeBack()
       throw error
     }
     await entries.settle(true)

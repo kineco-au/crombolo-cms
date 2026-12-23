@@ -15,6 +15,8 @@ import { inboxChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { sql } from '../query.ts'
+import { dropScratchEmailsOf } from '../scratch-records.ts'
+import { deleteEntryJobs, forgetEntryWork } from './entry-work.ts'
 
 /** Where an entry is in its life: approval is the only transition. */
 export type FormEntryState = 'submitted' | 'approved' | 'rejected'
@@ -435,7 +437,25 @@ export class FormEntryRepository {
     return this.byId(id)
   }
 
+  /** Deletes an entry and every copy of its answers: with it go the jobs that were handed them. */
   async remove(id: string): Promise<boolean> {
+    return this.#db.transaction(async (tx) => {
+      const gone = await new FormEntryRepository(tx).#delete(id)
+      await deleteEntryJobs(tx, id)
+      await dropScratchEmailsOf(tx, id)
+      return gone
+    })
+  }
+
+  /** Takes back an entry whose post was refused after it was kept; what its code queued still runs. */
+  async takeBack(id: string): Promise<void> {
+    await this.#db.transaction(async (tx) => {
+      await new FormEntryRepository(tx).#delete(id)
+      await forgetEntryWork(tx, id)
+    })
+  }
+
+  async #delete(id: string): Promise<boolean> {
     const existing = await this.byId(id)
     if (!existing) return false
     // Explicit rather than relying on the cascade: SQLite enforces foreign keys
@@ -444,6 +464,17 @@ export class FormEntryRepository {
     await this.#db.q.deleteFrom('form_entry').where('id', '=', id).execute()
     await inboxChanged(this.#db)
     return true
+  }
+
+  /** Whether any entry but these holds this very answer, as two may the address of one upload. */
+  async heldByOthers(value: string, ids: readonly string[]): Promise<boolean> {
+    const rows = await this.#db.q
+      .selectFrom('form_entry_value')
+      .select('entry_id')
+      .distinct()
+      .where('value', '=', value)
+      .execute()
+    return rows.some((row) => !ids.includes(row.entry_id))
   }
 
   /** Every form that has entries, with how many and the alias it had last, deleted ones too. */

@@ -16,6 +16,7 @@ import {
 } from '@crombolo/data'
 import { currentInterceptPlace } from '@crombolo/render'
 import { type Cron, isTimezone, nextOccurrence, parseCron } from './cron.ts'
+import { type EntryWork, keysIn } from './entry-work.ts'
 import { HeldSends, queueSends, type SendToQueue } from './held-sends.ts'
 import { interceptIn, intercepts, type SiteInterception } from './intercepted.ts'
 import { logger } from './logging.ts'
@@ -209,9 +210,15 @@ const scheduleKey = (owner: string, schedule: JobSchedule) =>
 export interface JobRunner {
   /**
    * An owner's queue, recording `queuedBy` on what it queues, and where it is queued from
-   * (story 725): `place`, else the request or job queuing it.
+   * (story 725): `place`, else the request or job queuing it. `work` is the piece of work that
+   * queues it, whose entries it goes with (story 764).
    */
-  jobsFor(owner: string, queuedBy: string | null, place?: InterceptPlace): OwnerJobs
+  jobsFor(
+    owner: string,
+    queuedBy: string | null,
+    place?: InterceptPlace,
+    work?: EntryWork,
+  ): OwnerJobs
   /** Queues each occurrence that has fallen due, on this node only if it wins the claim. */
   runSchedules(now?: Date): Promise<number>
   /** Claims and runs due jobs until none is left or `limit` have run; what tests drive. */
@@ -261,12 +268,16 @@ export function createJobRunner(options: {
     payload: unknown,
     queuedBy: string | null,
     place: InterceptPlace | undefined = currentInterceptPlace(),
+    work?: EntryWork,
   ) => {
     if (!ownerOf(owner)?.handlers.has(name)) throw new UnknownJobError(owner, name)
     const json = JSON.stringify(payload ?? null) ?? 'null'
     const bytes = Buffer.byteLength(json)
     if (bytes > MAX_PAYLOAD_BYTES)
       throw new JobPayloadTooLargeError(owner === 'site' ? name : `${owner}/${name}`, bytes)
+    const of = await work?.of(options.db, keysIn(json))
+    // As if it had been queued, and deleted with its entry.
+    if (of === 'gone') return crypto.randomUUID()
     const id = await jobs.enqueue({
       owner,
       name,
@@ -274,15 +285,22 @@ export function createJobRunner(options: {
       maxAttempts: DEFAULT_ATTEMPTS,
       queuedBy,
       ...(intercepts(place) ? { place } : {}),
+      ...(of ? { of } : {}),
     })
+    if (!of) work?.queuedEarly(id)
     options.onEnqueued?.()
     return id
   }
 
-  const jobsFor = (owner: string, queuedBy: string | null, place?: InterceptPlace): OwnerJobs =>
+  const jobsFor = (
+    owner: string,
+    queuedBy: string | null,
+    place?: InterceptPlace,
+    work?: EntryWork,
+  ): OwnerJobs =>
     Object.freeze({
       enqueue: (name: string, payload?: unknown) =>
-        enqueue(owner, name, payload, queuedBy, place ?? currentInterceptPlace()),
+        enqueue(owner, name, payload, queuedBy, place ?? currentInterceptPlace(), work),
       async status(id: string) {
         const job = await jobs.get(id).catch(() => undefined)
         return job && job.owner === owner ? statusOf(job) : undefined
@@ -298,6 +316,8 @@ export function createJobRunner(options: {
       return
     }
     const signal = stopping.signal
+    // Story 746: what the job asks to send leaves only as it succeeds.
+    const held = new HeldSends({ job: job.id })
     const heartbeat = setInterval(() => void jobs.heartbeat(job.id).catch(() => {}), 30_000)
     const info: JobInfo = Object.freeze({
       id: job.id,
@@ -311,14 +331,12 @@ export function createJobRunner(options: {
           ...(note ? { note: String(note).slice(0, MAX_NOTE) } : {}),
         }),
       enqueue: (name: string, payload?: unknown) =>
-        enqueue(owner.id, name, payload, `job ${job.id}`),
+        enqueue(owner.id, name, payload, `job ${job.id}`, undefined, held.work),
     })
     // Story 262: each run a span, on the role that ran it, and counted by outcome.
     const started = performance.now()
     const attributes = { 'crombolo.job.name': `${job.owner}/${job.name}` }
     let outcome = 'succeeded'
-    // Story 746: what the job asks to send leaves only as it succeeds.
-    const held = new HeldSends()
     let sends: SendToQueue[] = []
     try {
       await inSpan(
@@ -342,8 +360,10 @@ export function createJobRunner(options: {
         },
       )
       const last = await options.db.transaction(async (tx) => {
-        const finished = await new JobRepository(tx).succeed(job.id, { forget: owner.forgets })
-        if (finished) await queueSends(tx, sends)
+        const finished = await new JobRepository(tx).succeed(job.id, {
+          forget: owner.forgets || held.work.keeps,
+        })
+        if (finished) await queueSends(tx, sends, held.work)
         return finished
       })
       if (last && sends.length > 0) options.onSends?.()
@@ -434,7 +454,9 @@ export function createJobRunner(options: {
         const released = await jobs.releaseStale(new Date(now().getTime() - 120_000))
         if (released > 0)
           log.info('{count} job(s) whose node stopped were queued again', { count: released })
-        await jobs.pruneSucceeded(new Date(now().getTime() - 7 * 24 * 60 * 60_000))
+        const weekAgo = new Date(now().getTime() - 7 * 24 * 60 * 60_000)
+        await jobs.pruneSucceeded(weekAgo)
+        await jobs.pruneWork(weekAgo)
       }
       let ran = 0
       while (ran < limit && !stopping.signal.aborted) {

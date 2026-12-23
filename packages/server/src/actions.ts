@@ -237,7 +237,7 @@ export function actionRoutes(
         workspace: rest.workspace,
       } as ActionContext
       const entries = entriesOfPost(forms.entries)
-      const sends = new HeldSends()
+      const sends = new HeldSends({ form: post !== undefined })
       const settle = settlingPost(entries, sends, forms.letGo)
       const inPost = AsyncLocalStorage.snapshot()
       // Answered already, as the time limit answers: what it kept goes, and it keeps no more.

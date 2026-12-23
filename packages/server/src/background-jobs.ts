@@ -163,7 +163,8 @@ export async function retryJob(
     action: 'Retry',
     entityType: 'Job',
     entityName: `${job.owner}/${job.name}`,
-    detail: job.lastError ? `after: ${job.lastError.slice(0, 200)}` : null,
+    // One that was handed an entry's answers may quote them, and the audit outlives the entry.
+    detail: job.lastError && !job.work ? `after: ${job.lastError.slice(0, 200)}` : null,
     source: by.source,
     userKey: by.key ?? null,
     userName: by.name,

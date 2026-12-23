@@ -16,6 +16,7 @@ import {
 import type { BundleLog } from './bundles.ts'
 import { type EmailAttachment, type EmailPort, emailReady } from './email.ts'
 import { htmlToText } from './email-text.ts'
+import { keysIn } from './entry-work.ts'
 import { inTime } from './extension-fields.ts'
 import { heldSends, SENDS_OWNER, type SendToQueue } from './held-sends.ts'
 import { logger } from './logging.ts'
@@ -118,6 +119,8 @@ function asKept(entry: EntrySent, kept: KeptFormEntry | undefined): EntrySent {
   }
 }
 
+const namesOf = (entry: EntrySent | undefined): string[] => (entry?.id ? [entry.id] : [])
+
 /** The extensions whose functions an action may call. */
 export interface CalledExtensions {
   /** A function that can be called now, or why it cannot. */
@@ -189,14 +192,20 @@ export function createSendsPort(deps: SiteSendsDeps): SendsPort {
   })
 
   /** Kept with the visit, for its card to open; in a job, which is no visit's, only listed. */
-  const listEmail = async (asked: EmailAsked, entry: EntrySent | undefined) => {
+  const listEmail = async (
+    asked: EmailAsked,
+    entry: EntrySent | undefined,
+    kept: KeptFormEntry | undefined,
+  ) => {
     const { to, subject, text, html, from } = emailOf(asked, entry)
+    const of = [...new Set([...namesOf(entry), ...(kept ? [kept.key] : [])])]
     const held: HeldEmail = {
       from: from ?? senderWords(deps.email?.from, (await deps.site()).name),
       to: to.join(', '),
       subject,
       text,
       ...(html !== undefined ? { html } : {}),
+      ...(of.length > 0 ? { entries: of } : {}),
     }
     const place = scratch.here(true)
     const id = crypto.randomUUID()
@@ -213,12 +222,12 @@ export function createSendsPort(deps: SiteSendsDeps): SendsPort {
     async (kept: KeptFormEntry | undefined): Promise<SendToQueue | undefined> => {
       const its = kept?.intercepted === asked.intercepted ? kept : undefined
       const entry = asked.entry && asKept(asked.entry, its)
-      if (asked.intercepted) return void (await listEmail(asked, entry))
+      if (asked.intercepted) return void (await listEmail(asked, entry, kept))
       const payload: EmailCarried = {
         ...emailOf(asked, entry),
         attach: await attached(asked, entry, asked.entry?.ofPost ? its : undefined),
       }
-      return { name: EMAIL_JOB, payload, queuedBy }
+      return { name: EMAIL_JOB, payload, queuedBy, names: namesOf(entry) }
     }
 
   const settlePost =
@@ -235,7 +244,7 @@ export function createSendsPort(deps: SiteSendsDeps): SendsPort {
         sealed: key !== undefined,
         body,
       }
-      return { name: POST_JOB, payload, queuedBy }
+      return { name: POST_JOB, payload, queuedBy, names: keysIn(body) }
     }
 
   const settleCall =
@@ -253,7 +262,7 @@ export function createSendsPort(deps: SiteSendsDeps): SendsPort {
           shows: JSON.stringify(given),
         })
       const payload: CallCarried = { extension, name, given }
-      return { name: EXTENSION_JOB, payload, queuedBy }
+      return { name: EXTENSION_JOB, payload, queuedBy, names: keysIn(JSON.stringify(given)) }
     }
 
   return async (asked) => {

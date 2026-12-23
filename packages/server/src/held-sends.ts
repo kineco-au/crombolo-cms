@@ -7,6 +7,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { isOutcome, Ok } from '@crombolo/core'
 import { type Db, JobRepository } from '@crombolo/data'
 import { refusesPost } from '@crombolo/render'
+import { EntryWork } from './entry-work.ts'
 import type { KeptFormEntry } from './site-entries.ts'
 
 /** Whose jobs what is sent are, run apart from the site's so that a long one holds none back. */
@@ -23,6 +24,8 @@ export interface SendToQueue {
   payload: unknown
   /** The work that asked, as the audit names it. */
   queuedBy: string
+  /** The keys it has in it: of the entry it sends, and any other (story 764). */
+  names?: readonly string[]
 }
 
 /**
@@ -39,6 +42,12 @@ export const heldSends = (): HeldSends | undefined => holding.getStore()
 /** One piece of work's: `end` settles it, and takes no more. */
 export class HeldSends {
   #asked: HeldSend[] | undefined = []
+  /** What it queues that may hold an entry's answers. */
+  readonly work: EntryWork
+
+  constructor(from?: ConstructorParameters<typeof EntryWork>[0]) {
+    this.work = new EntryWork(from)
+  }
 
   within<T>(run: () => T): T {
     return holding.run(this, run)
@@ -64,21 +73,32 @@ export class HeldSends {
   }
 }
 
-/** Queues what leaves, in the transaction the work's own end is in where it has one. */
-export async function queueSends(db: Db, sends: readonly SendToQueue[]): Promise<void> {
+/**
+ * Queues what leaves, in the transaction the work's own end is in where it has one. What is of an
+ * entry deleted meanwhile is not queued.
+ */
+export async function queueSends(
+  db: Db,
+  sends: readonly SendToQueue[],
+  work: EntryWork,
+): Promise<void> {
   const jobs = new JobRepository(db)
-  for (const { name, payload, queuedBy } of sends)
+  for (const { name, payload, queuedBy, names = [] } of sends) {
+    const of = (await work.of(db, names)) ?? { work: crypto.randomUUID() }
+    if (of === 'gone') continue
     await jobs.enqueue({
       owner: SENDS_OWNER,
       name,
       payload: JSON.stringify(payload),
       maxAttempts: SEND_ATTEMPTS,
       queuedBy: queuedBy.slice(0, MOST_QUEUED_BY),
+      of,
     })
+  }
 }
 
 /** Queues all of what leaves, or none of it, and has it sent soon. */
-export type LetGo = (sends: readonly SendToQueue[]) => Promise<void>
+export type LetGo = (sends: readonly SendToQueue[], work: EntryWork) => Promise<void>
 
 /** Whether what a route answered is an answer, and refuses nothing. */
 const routeStands = (answer: unknown): boolean =>
@@ -98,11 +118,11 @@ export async function sendsOfRoute<T>(
   signal.addEventListener('abort', overran, { once: true })
   try {
     const answer = await held.within(run)
-    await letGo(await held.end(routeStands(answer)))
+    await letGo(await held.end(routeStands(answer)), held.work)
     return answer
   } catch (error) {
     // `redirect()` throws its outcome, and is an answer.
-    await letGo(await held.end(isOutcome(error) && error.isRedirect))
+    await letGo(await held.end(isOutcome(error) && error.isRedirect), held.work)
     throw error
   } finally {
     signal.removeEventListener('abort', overran)

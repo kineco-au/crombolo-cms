@@ -55,6 +55,7 @@ import {
   typeKeyFor,
 } from '@crombolo/schema'
 import { askable, extensionErrors, NOT_OFFERED } from './extension-fields.ts'
+import { heldSends } from './held-sends.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { keepFile } from './scratch-own.ts'
@@ -480,6 +481,7 @@ export function createSiteEntries(deps: SiteEntriesDeps): StoreEntry {
     files: ReadonlyMap<string, File[]>,
   ): Promise<KeptFormEntry> {
     const placed: string[] = []
+    let stored: KeptFormEntry
     try {
       const kept = await withAddresses(values, files, async (file) => {
         const id = crypto.randomUUID()
@@ -504,11 +506,13 @@ export function createSiteEntries(deps: SiteEntriesDeps): StoreEntry {
         form: form.formAlias,
         spam: form.spam ? ' (marked as spam)' : '',
       })
-      return { key: entry.id, values: kept, intercepted: false, files: placed }
+      stored = { key: entry.id, values: kept, intercepted: false, files: placed }
     } catch (error) {
       await unplaced(placed)
       throw error
     }
+    await heldSends()?.work.kept(db, stored.key)
+    return stored
   }
 
   const unplaced = async (files: readonly string[]) => {
@@ -567,7 +571,7 @@ export function createSiteEntries(deps: SiteEntriesDeps): StoreEntry {
     },
     async drop({ key, intercepted, files }) {
       if (!intercepted) {
-        await new FormEntryRepository(db).remove(key)
+        await new FormEntryRepository(db).takeBack(key)
         return unplaced(files)
       }
       const place = deps.scratch.here(false)

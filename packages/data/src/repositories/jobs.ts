@@ -6,6 +6,8 @@
 import { randomUUID } from 'node:crypto'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
+import { inChunks } from '../read-ahead.ts'
+import { entryWorkGone, type JobWork, recordEntryWork } from './entry-work.ts'
 
 export type JobState = 'queued' | 'running' | 'succeeded' | 'failed'
 
@@ -35,6 +37,8 @@ export interface JobRow {
   /** Story 725: where the post that queued it was made; the live site when neither is set. */
   preview: boolean
   workspace: string | null
+  /** Story 764: the piece of work it is of, where that may hand it an entry's answers. */
+  work: string | null
 }
 
 const date = (value: unknown): Date | null => DbDate.fromDb(value) ?? null
@@ -68,6 +72,7 @@ function rowOf(row: any): JobRow {
     finishedAt: date(row.finished_at),
     preview: Boolean(row.preview),
     workspace: row.workspace ?? null,
+    work: row.work ?? null,
   }
 }
 
@@ -93,6 +98,7 @@ const LISTED = [
 export class JobRepository {
   constructor(private readonly db: Db) {}
 
+  /** With `of` naming an entry that has been deleted, it is as if the job had been deleted with it. */
   async enqueue(job: {
     owner: string
     name: string
@@ -102,8 +108,19 @@ export class JobRepository {
     runAt?: Date
     /** Story 725: where the post that queued it was made. */
     place?: { preview: boolean; workspace?: string | null }
+    of?: JobWork
   }): Promise<string> {
     const id = randomUUID()
+    const { of } = job
+    if (!of?.entries?.length) await this.#insert(id, job)
+    else
+      await this.db.transaction(async (tx) => {
+        if (await recordEntryWork(tx, of)) await new JobRepository(tx).#insert(id, job)
+      })
+    return id
+  }
+
+  async #insert(id: string, job: Parameters<JobRepository['enqueue']>[0]): Promise<void> {
     const now = DbDate.toDb(new Date())
     await this.db.q
       .insertInto('job')
@@ -129,9 +146,51 @@ export class JobRepository {
               workspace: job.place.workspace ?? null,
             }
           : {}),
+        ...(job.of ? { work: job.of.work } : {}),
       })
       .execute()
-    return id
+  }
+
+  /** The work a job is of, null for none; undefined once the job is gone. */
+  async workOf(id: string): Promise<string | null | undefined> {
+    const row = await this.db.q
+      .selectFrom('job')
+      .select('work')
+      .where('id', '=', id)
+      .executeTakeFirst()
+    return row && row.work
+  }
+
+  /** Has jobs queued before their work kept an entry be of that work after all. */
+  async tie(ids: readonly string[], of: JobWork): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const jobs = new JobRepository(tx)
+      await recordEntryWork(tx, of)
+      for (const some of inChunks(ids)) {
+        const done = await tx.q
+          .updateTable('job')
+          .set({ work: of.work })
+          .where('id', 'in', some)
+          .where('work', 'is', null)
+          .returning(['id', 'state', 'progress'])
+          .execute()
+        for (const job of done) if (job.state === 'succeeded') await jobs.#forget(job)
+      }
+    })
+  }
+
+  /** A job that is done gives up what it was given, and what it said, which may quote it. */
+  async #forget({ id, progress }: { id: string; progress: string | null }): Promise<void> {
+    const { note: _, ...counted } = parse<JobProgress>(progress) ?? {}
+    await this.db.q
+      .updateTable('job')
+      .set({
+        payload: 'null',
+        last_error: null,
+        progress: 'done' in counted ? JSON.stringify(counted) : null,
+      })
+      .where('id', '=', id)
+      .execute()
   }
 
   async get(id: string): Promise<JobRow | undefined> {
@@ -235,7 +294,12 @@ export class JobRepository {
         .where('state', '=', 'queued')
         .returning('id')
         .execute()
-      if (claimed.length > 0) return this.get(due.id)
+      if (claimed.length === 0) continue
+      const job = await this.get(due.id)
+      if (job && !(job.work && (await entryWorkGone(this.db, job.work)))) return job
+      // Its entry was deleted as it was queued or claimed: it goes too, and the next is looked for.
+      if (job) await this.db.q.deleteFrom('job').where('id', '=', job.id).execute()
+      tries--
     }
     return undefined
   }
@@ -255,7 +319,8 @@ export class JobRepository {
 
   /**
    * Whether this is the run that finished it: one released while it went on may be finished by
-   * another node too. `forget` empties what it carried.
+   * another node too; false too for one deleted with its entry. `forget`, or its work, empties
+   * what it carried.
    */
   async succeed(id: string, options: { forget?: boolean } = {}): Promise<boolean> {
     const rows = await this.db.q
@@ -265,12 +330,12 @@ export class JobRepository {
         claimed_by: null,
         claimed_at: null,
         finished_at: DbDate.toDb(new Date()),
-        ...(options.forget ? { payload: 'null' } : {}),
       })
       .where('id', '=', id)
       .where('state', '<>', 'succeeded')
-      .returning('id')
+      .returning(['id', 'work', 'progress'])
       .execute()
+    for (const row of rows) if (options.forget || row.work !== null) await this.#forget(row)
     return rows.length > 0
   }
 
@@ -348,12 +413,48 @@ export class JobRepository {
     return rows.length > 0
   }
 
-  /** Drops finished jobs older than `before`; failed ones stay until retried or cleared. */
+  /** Drops finished jobs older than `before`; one that failed stays until it is
+   * tried again, or `pruneWork` drops it. */
   async pruneSucceeded(before: Date): Promise<void> {
     await this.db.q
       .deleteFrom('job')
       .where('state', '=', 'succeeded')
       .where('finished_at', '<', DbDate.toDb(before))
+      .execute()
+  }
+
+  /**
+   * Story 764: drops the jobs whose entry is gone, however it went; those that failed before
+   * `before` and have no entry to go with; and what is recorded of work that has no job left.
+   */
+  async pruneWork(before: Date): Promise<void> {
+    const { q } = this.db
+    await q
+      .deleteFrom('job')
+      .where('work', 'in', (eb) =>
+        eb
+          .selectFrom('entry_work as w')
+          .leftJoin('form_entry as e', 'e.id', 'w.entry_id')
+          .select('w.work')
+          .where('e.id', 'is', null),
+      )
+      .execute()
+    await q
+      .deleteFrom('job')
+      .where('state', '=', 'failed')
+      .where('finished_at', '<', DbDate.toDb(before))
+      .where('work', 'is not', null)
+      .where('work', 'not in', (eb) => eb.selectFrom('entry_work').select('work'))
+      .execute()
+    await q
+      .deleteFrom('entry_work')
+      .where('work', 'not in', (eb) =>
+        eb
+          .selectFrom('job')
+          .select('work')
+          .where('work', 'is not', null)
+          .$castTo<{ work: string }>(),
+      )
       .execute()
   }
 
