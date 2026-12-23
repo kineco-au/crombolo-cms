@@ -14,6 +14,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -25,7 +26,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { docsSections } from '../../scripts/docs-site.ts'
 import { listSites, stageTemplates } from '../../scripts/sites.ts'
 import { words } from '../support/doc-commands.ts'
-import { ORIGIN, signIn, V1 } from '../support/harness.ts'
+import { BACKOFFICE, ORIGIN, signIn, V1 } from '../support/harness.ts'
 import {
   copySiteDatabase,
   dropSiteDatabases,
@@ -450,24 +451,6 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     return await loginAs(at, server, ...adminOf(server))
   }
 
-  /** The home page's form, filled in and sent no sooner than a person could. */
-  async function sendForm(server: Serving, answers: Record<string, string>) {
-    const html = await page(server, '/')
-    const form = /<form [^>]*action="([^"]*)"[\s\S]*?<\/form>/.exec(html)
-    const fields = new URLSearchParams(answers)
-    for (const [, name = '', value = ''] of (form?.[0] ?? '').matchAll(
-      /<input type="hidden" name="([^"]*)" value="([^"]*)"/g,
-    ))
-      fields.set(name, unescapeHtml(value))
-    await Bun.sleep(3_500)
-    const sent = await fetch(new URL(form?.[1] as string, server.url), {
-      method: 'POST',
-      headers: { origin: new URL(server.url).origin },
-      body: fields,
-    })
-    expect(sent.status, await sent.clone().text()).toBe(200)
-  }
-
   /** Someone invited, their password set by the link, as they would in a browser. */
   async function acceptInvite(at: string, invited: string, password: string) {
     const link = /(http:\/\/\S*inviteCode=\S+)/.exec(invited)?.[1]
@@ -526,23 +509,33 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     await server.stop()
   }, 300_000)
 
-  test('A contact form: the page draws the form', async () => {
+  test('A contact form: sent from the page, and its entry listed', async () => {
     const site = await bakery('form')
     let server: Serving | undefined
-    await follow('a-contact-form', site, [{ '/': ['<h1>Home</h1>', '<form', 'Message'] }], {
-      instead: {
-        // The form is sent as a visitor would, then the sign-in allowed in the back office.
-        'List the entries': async (at) => {
-          server = await serve(at)
-          await sendForm(server, { name: 'Sam', email: 'sam@example.com', message: 'Rye?' })
-          return (
-            (await loginAsAdmin(at, server)) + (await ok(at, 'forms', 'entries', 'contact')).out
-          )
+    await follow(
+      'a-contact-form',
+      site,
+      [{ '/': ['<h1>Home</h1>', '>Send</button>', 'Message'] }],
+      {
+        instead: {
+          // The form is sent as a visitor would, then the sign-in allowed in the back office.
+          'List the entries': async (at) => {
+            server = await serve(at)
+            expect(await page(server, '/')).toContain('>Send to the bakery</button>')
+            const sent = await windowOn(server).send('/', '/crombolo/actions/keep-entries', {
+              name: 'Sam',
+              email: 'sam@example.com',
+              message: 'Rye?',
+            })
+            expect(sent).toContain("We'll write back once the bread is out.")
+            return (
+              (await loginAsAdmin(at, server)) + (await ok(at, 'entries', 'list', 'contact')).out
+            )
+          },
         },
       },
-    })
+    )
     await server?.stop()
-    expect(readFileSync(join(siteDir(site), 'entries.csv'), 'utf8')).toContain('Rye?')
     expect((await shows(site)).forms).toEqual([{ alias: 'contact', name: 'Contact us' }])
   }, 300_000)
 
@@ -907,6 +900,142 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     await server.stop()
   }, 300_000)
 
+  const BEN = { name: 'Ben Ito', email: 'ben@example.com' }
+
+  test('A sign-up form: a visitor makes an account, and an address in use is refused', async () => {
+    const { site: before } = await membersSite()
+    const site = await copyOf(before, 'sign-up')
+    const password = 'a-long-password'
+    let server: Serving | undefined
+    const signUp = (visitor: ReturnType<typeof windowOn>, answers: Record<string, string>) =>
+      visitor.send('/sign-in', '/crombolo/actions/account.signUp', { ...answers, password })
+    await follow('a-sign-up-form', site, [{ '/sign-in': ['New here?', '>Sign up</button>'] }], {
+      by: {
+        'Try an address that has an account': async (at) => {
+          server = await serve(at)
+          const ben = windowOn(server)
+          expect(await signUp(ben, BEN)).toContain('Your account is ready.')
+          expect(await ben.signIn('/sign-in', BEN.email, password)).toContain(
+            'You are signed in as Ben Ito.',
+          )
+          const refused = await signUp(windowOn(server), { name: 'Ana', email: ANA })
+          expect(refused).toContain('Another member has that e-mail address.')
+          expect(refused).toContain(`value="${ANA}"`)
+        },
+      },
+    })
+    if (!server) throw new Error('the site was not started')
+    const ben = windowOn(server)
+    await ben.signIn('/sign-in', BEN.email, password)
+    expect(await ben.open('/members')).toContain('<h1>Members</h1>')
+    await server.stop()
+  }, 300_000)
+
+  test('An application form: approved in the Inbox, the applicant is a member and sets a password', async () => {
+    const { site: before } = await membersSite()
+    const site = await copyOf(before, 'application')
+    const API = `${BACKOFFICE}/crombolo/api`
+    let server: Serving | undefined
+    let office: Awaited<ReturnType<typeof officeOf>> | undefined
+    const running = () => {
+      if (!server || !office) throw new Error('the site was not started')
+      return { server, office }
+    }
+    const logged = () =>
+      readdirSync(join(dir, 'logs', site))
+        .map((file) => readFileSync(join(dir, 'logs', site, file), 'utf8'))
+        .join('\n')
+    const soon = async (what: string) => {
+      for (let i = 0; i < 80 && !logged().includes(what); i++) await Bun.sleep(250)
+      expect(logged()).toContain(what)
+    }
+    await follow(
+      'an-application-form',
+      site,
+      [{ '/trade-account': ['<h1>Trade account</h1>', 'Loaves a week', '/crombolo/forms.js'] }],
+      {
+        vars: { '<your client id>': /client id (\S+)/ },
+        instead: {
+          // Made in the back office, over HTTP.
+          'Give the site an account of its own': async (at) => {
+            const { out } = await ok(
+              at,
+              ...['users', 'groups', 'new', 'siteCode', '--name', 'Site code'],
+              ...['--section', 'members'],
+            )
+            const first = await serve(at)
+            const admin = await officeOf(first, ...adminOf(first))
+            const { groups } = (await (await admin.call(`${API}/service-accounts`)).json()) as {
+              groups: Array<{ key: string; name: string }>
+            }
+            const group = groups.find((g) => g.name === 'Site code')
+            const made = await admin.post(`${API}/service-accounts`, {
+              name: 'Site code',
+              groupKeys: [group?.key],
+            })
+            const { key } = (await made.json()) as { key: string }
+            const added = await admin.post(`${API}/service-accounts/${key}/clients`, {})
+            const { clientId } = (await added.json()) as { clientId: string }
+            await first.stop()
+            return `${out}\nclient id ${clientId}`
+          },
+        },
+        by: {
+          Apply: async (at) => {
+            server = await serve(at)
+            office = await officeOf(server, ...adminOf(server))
+            const visitor = windowOn(server)
+            const apply = (answers: Record<string, string>) =>
+              visitor.send('/trade-account', '/crombolo/actions/trade.apply', {
+                ...BEN,
+                ...answers,
+              })
+            const refused = await apply({ applyingAs: 'A business', loaves: '40' })
+            expect(refused).toContain('Company name is required')
+            const sent = await apply({ applyingAs: 'A sole trader', loaves: '40' })
+            expect(sent).toContain("We'll e-mail you once we have read it.")
+            await soon('Ben Ito would like a trade account')
+          },
+          'Approve it': async () => {
+            const { office } = running()
+            const { items } = (await (
+              await office.call(`${API}/inbox?show=you&kind=entry&skip=0&take=25`)
+            ).json()) as { items: Array<{ key: string }> }
+            expect(items).toHaveLength(1)
+            const decided = await office.post(
+              `${API}/form-entries/entries/${items[0]?.key}/state`,
+              { state: 'approved' },
+            )
+            expect(decided.status, await decided.clone().text()).toBeLessThan(300)
+            await soon('Your trade account is open')
+          },
+          'Set a password and sign in': async () => {
+            const visitor = windowOn(running().server)
+            const password = 'a-long-password'
+            expect(
+              await visitor.send('/password', '/umbraco/members/forgot-password', {
+                email: BEN.email,
+              }),
+            ).toContain('We have e-mailed you a link.')
+            await soon('/password?token=')
+            const [, token = ''] = /\/password\?token=([\w-]+)/.exec(logged()) ?? []
+            const set = await visitor.send(
+              `/password?token=${token}`,
+              '/umbraco/members/reset-password',
+              { password },
+            )
+            expect(set).toContain('<h1>Sign in</h1>')
+            expect(await visitor.signIn('/members', BEN.email, password)).toContain(
+              '<h1>Members</h1>',
+            )
+          },
+        },
+      },
+    )
+    expect((await ok(site, 'members', 'show', BEN.email)).out).toContain('Customers')
+    await server?.stop()
+  }, 300_000)
+
   // From SQLite onto Postgres: the run on Postgres has the server to move it to, and its
   // bakery is on Postgres already, so the reader's SQLite one is made for it.
   test.skipIf(!onPostgres)(
@@ -1102,6 +1231,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       'run-on-postgres',
       'back-up-and-restore',
       'deploy-from-ci',
+      'a-sign-up-form',
       'harbourstone',
       'harbourstone-with-nextjs',
       'connect-shopify',
@@ -1109,6 +1239,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       'your-first-server-action',
       'change-an-action-in-a-workspace',
       'try-it-without-sending-anything',
+      'an-application-form',
     ])
   })
 

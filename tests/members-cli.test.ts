@@ -19,6 +19,7 @@ import {
 } from '@crombolo/server'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { memberState } from '../packages/cli/src/support/members.ts'
 import { ROOT } from '../scripts/packages.ts'
 import {
   createPage,
@@ -175,11 +176,16 @@ describe('in a site folder', () => {
     )
     expect(listed.items.map((m) => m.email)).toEqual(['ana@example.com'])
     expect(json<{ total: number }>(run('members', 'list', '-o', 'json')).total).toBe(4)
-    expect(ok('members', 'list').out).toContain('signs in through a provider')
+    expect(ok('members', 'list').out).toContain('no password')
 
     const shown = json<Member>(run('members', 'show', 'ANA@EXAMPLE.COM', '-o', 'json'))
     expect(shown.values?.find((v) => v.property === 'creditLimit')?.value).toBe('5000')
-    expect(ok('members', 'show', made.key).out).toContain('Ana Lee <ana@example.com>')
+    const words = ok('members', 'show', made.key).out
+    expect(words).toContain('Ana Lee <ana@example.com>')
+    // Nobody's provider has signed Ana in: a password is still to be set.
+    expect(words).toContain('state      no password yet')
+    const linked = { ...shown, signsIn: 'provider', signsInWith: [{ provider: 'b2c' }] }
+    expect(memberState(linked as never)).toEqual(['signs in through a provider'])
     expect(run('members', 'show', 'nobody@example.com').code).toBe(ERROR_KINDS.not_found.exitCode)
 
     const updated = json<Member>(

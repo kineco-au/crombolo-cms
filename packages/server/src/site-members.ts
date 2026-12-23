@@ -173,7 +173,7 @@ export function createSiteMembers(deps: SiteMembersDeps) {
     const caller = async (): Promise<MembersCaller | Outcome<403>> => {
       if (siteWriteScope()?.source === 'job') {
         const principal = deps.actAs
-          ? await apiUserPrincipal(db, deps.actAs, { used: true })
+          ? await apiUserPrincipal(db, deps.actAs, { used: !deps.scratch?.here(false)?.held })
           : undefined
         if (!principal) return Outcome.forbidden(JOBS_REACH_NO_MEMBERS)
         return allowedUser(principal)

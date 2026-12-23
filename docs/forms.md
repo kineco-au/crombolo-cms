@@ -810,6 +810,7 @@ an entry is decided again, the decision before is no longer tried or shown.
 An entry sent from a workspace or a preview is the tester's own and nobody approves it. Try either function
 with `intercept()` or `crombolo components intercept trade.applyApproved name=Ada email=ada@example.test`
 ([actions](actions.md#trying-an-action)): the fields are checked by the type, or by the form `--form` names.
+It reaches members as its job does, as the API user `members.actAs` names, and is refused where the config names none.
 An entry that the site's [`interceptIn`](actions.md#where-to-intercept-a-rule-of-your-own) let be real is in
 the Inbox with the others, and deciding it runs Main's function.
 

@@ -15,6 +15,7 @@ import {
   createIntercept,
   MEMBERS_NOT_TRIED,
 } from '../packages/server/src/intercept.ts'
+import { JOBS_REACH_NO_MEMBERS } from '../packages/server/src/site-members.ts'
 import { cli, type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
 
@@ -95,7 +96,11 @@ import { sendMail } from '../lib/mail.ts'
 
 export const applyApproved = interceptable(onApproved(trade, async (entry, { site }) => {
   const { name, email, shops } = entry.values
-  if (shops === 0) return site().members.delete(entry.key)
+  const known = await site().members.byEmail(email)
+  if (known.isOk())
+    return shops === 0
+      ? site().members.delete(known.value.key)
+      : site().members.update(known.value.key, { name })
   await sendMail(email, 'Welcome to ' + entry.form)
   await site().email.send({ to: email, subject: 'Welcome', entry })
   return site().members.register({ name, email })
@@ -128,12 +133,21 @@ const TYPE = `import { pageType } from '@crombolo/crombolo/schema'
 export const joinPage = pageType({ name: 'Register page', allowAtRoot: true })
 `
 
+const API_CLIENT = {
+  CROMBOLO_API_CLIENT_ID: 'crombolo-back-office-intercept',
+  CROMBOLO_API_CLIENT_SECRET: 'an-intercept-secret-1',
+}
+const ACTS_AS = `export default { members: { actAs: '${API_CLIENT.CROMBOLO_API_CLIENT_ID}' } }\n`
+
 let here: LocalSite
 const sent = () => existsSync(join(here.dir, 'sent.txt'))
 
 beforeAll(() => {
-  here = localSite('intercept')
+  const local = localSite('intercept')
+  // What runs on a decision reaches members as the API user the config names.
+  here = { ...local, env: (extra) => local.env({ ...API_CLIENT, ...extra }) }
   writeFiles(here.dir, {
+    'crombolo.config.ts': ACTS_AS,
     'package.json': '{ "name": "site", "type": "module" }\n',
     'components/lib/mail.ts': MAIL,
     'components/actions/account.ts': ACCOUNT,
@@ -231,6 +245,30 @@ describe('on a site with no database yet', () => {
       'The form "nothing" is not over "Trade application".',
     )
     expect(sent()).toBe(false)
+  }, 120_000)
+
+  test('it reads and changes any member, as its job does, and says so where no job may (story 753)', () => {
+    const run = (...args: string[]) =>
+      cli(here, [
+        'components',
+        'intercept',
+        'trade.applyApproved',
+        'email=bo@example.test',
+        ...args,
+      ])
+    const store = ['--scratch', 'trade.json']
+    expect(run('name=Bo', ...store).out).toContain('Register a member')
+    expect(run('name=Bo B', ...store).out).toBe(
+      'Change a member    bo@example.test\nNothing intercepted is stored or sent.\n',
+    )
+    expect(run('name=Bo', 'shops=0', ...store).out).toContain('Delete a member')
+    expect(existsSync(here.config.sqliteFile)).toBe(false)
+    writeFileSync(join(here.dir, 'crombolo.config.ts'), 'export default {}\n')
+    try {
+      expect(run('name=Bo').out).toContain(`Refused 403 ${JOBS_REACH_NO_MEMBERS}`)
+    } finally {
+      writeFileSync(join(here.dir, 'crombolo.config.ts'), ACTS_AS)
+    }
   }, 120_000)
 
   test('it refuses what would run for real, and what it cannot read', () => {

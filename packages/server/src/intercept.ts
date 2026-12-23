@@ -296,7 +296,12 @@ export function createIntercept(deps: InterceptDeps) {
           requestScope(
             { headers: request.headers, host: 'localhost' },
             () => site,
-            () => withSiteWrites({ via: `action ${name}`, source: 'request' }, settled),
+            // A decision runs as a job of the site's, so its members are the API user's.
+            () =>
+              withSiteWrites(
+                { via: `action ${name}`, source: decision ? 'job' : 'request' },
+                settled,
+              ),
           ),
       )
     let result: unknown

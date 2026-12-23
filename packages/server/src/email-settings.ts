@@ -150,7 +150,7 @@ export async function siteEmail(
   const env = options.env ?? Bun.env
   if (configuredEmail(config, env)) return resolveEmailPort(config, env)
   const ttl = options.ttlMs ?? EMAIL_SETTINGS_TTL_MS
-  const fallback = config.development ? logEmail() : undefined
+  const fallback = config.development ? logEmail({ inFull: true }) : undefined
   let current: EmailPort | undefined
   let readAt = 0
   let reading: Promise<void> | undefined

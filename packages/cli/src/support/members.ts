@@ -267,12 +267,22 @@ const resetRefusal = (why: 'provider' | 'unavailable') =>
 export const describeMember = (member: Pick<MemberSummary, 'name' | 'email'>): string =>
   `${member.name} <${member.email}>`
 
-/** A member's state in words, where it is not the usual: "not approved", "locked". */
-export function memberState(member: MemberSummary): string[] {
+/**
+ * A member's state in words, where it is not the usual: "not approved", "locked". One with no
+ * password signs in through a provider only where the site knows them by one.
+ */
+export function memberState(
+  member: MemberSummary & Partial<Pick<MemberDetail, 'signsInWith'>>,
+): string[] {
+  const without = !member.signsInWith
+    ? 'no password'
+    : member.signsInWith.length > 0
+      ? 'signs in through a provider'
+      : 'no password yet'
   return [
     ...(member.approved ? [] : ['not approved']),
     ...(member.locked ? ['locked'] : []),
-    ...(member.signsIn === 'provider' ? ['signs in through a provider'] : []),
+    ...(member.signsIn === 'provider' ? [without] : []),
   ]
 }
 
@@ -289,7 +299,8 @@ export const memberSummaryFields = [
     name: 'signsIn',
     type: 'string',
     enum: ['password', 'provider', 'api'],
-    description: 'provider: only through an identity provider; api: a Delivery API client',
+    description:
+      'provider: no password here, so only through an identity provider; api: a Delivery API client',
   },
   { name: 'lastSignIn', type: 'string', nullable: true },
 ] as const

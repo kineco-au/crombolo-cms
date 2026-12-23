@@ -184,23 +184,32 @@ export async function postToProvider(
 // ------------------------------------------------------------------ the log adapter
 
 /**
- * Development's stand-in: the message on the console, in full.
+ * Development's stand-in: the message on the console, in full. In production it says only who
+ * and what about, as a body may hold a link that signs someone in.
  *
  * This is a real port, so invitations and resets work locally with nothing
  * configured — but `emailAvailability` reports it as `log`, so a site cannot
  * mistake it for delivery.
  */
-export function logEmail(): EmailPort {
+export function logEmail({
+  inFull = Bun.env.NODE_ENV !== 'production',
+}: {
+  inFull?: boolean
+} = {}): EmailPort {
   const log = logger('email')
   return {
     description: 'log (nothing is sent)',
     provider: 'log',
     async send(message) {
-      log.info('E-mail to {to}: {subject}', {
-        to: message.to.map((address) => address.email).join(', '),
-        subject: message.subject,
-        body: message.text ?? message.html ?? '',
-      })
+      const to = message.to.map((address) => address.email).join(', ')
+      const { subject } = message
+      if (inFull)
+        log.info('E-mail to {to}: {subject}\n{body}', {
+          to,
+          subject,
+          body: message.text ?? message.html ?? '',
+        })
+      else log.info('E-mail to {to}: {subject}', { to, subject })
       return { ok: true, id: null }
     },
   }
@@ -410,5 +419,5 @@ export function resolveEmailPort(
   if (config.email) return config.email
   // The console stand-in is development only: a production node with nothing
   // configured must report e-mail as unavailable, not quietly swallow messages.
-  return emailFromEnvironment(env) ?? (config.development ? logEmail() : undefined)
+  return emailFromEnvironment(env) ?? (config.development ? logEmail({ inFull: true }) : undefined)
 }

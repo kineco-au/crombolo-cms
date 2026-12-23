@@ -1009,7 +1009,7 @@ client would be protocol risk for a path that often cannot be used; one can be
 added behind the same port if a self-hosted mail server turns out to matter.
 
 `email` has three states: a port sends through it, `undefined` lets the
-environment decide and falls back in development to printing the message on the
+environment decide and falls back in development to printing the message, in full, on the
 console, and `null` is off outright — console included, so a site that declares
 it has no e-mail behaves the same in every environment.
 

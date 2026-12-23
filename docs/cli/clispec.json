@@ -14132,7 +14132,7 @@
           "name": "signsIn",
           "type": "string",
           "enum": ["password", "provider", "api"],
-          "description": "provider: only through an identity provider; api: a Delivery API client"
+          "description": "provider: no password here, so only through an identity provider; api: a Delivery API client"
         },
         {
           "name": "lastSignIn",
@@ -14273,7 +14273,7 @@
           "name": "signsIn",
           "type": "string",
           "enum": ["password", "provider", "api"],
-          "description": "provider: only through an identity provider; api: a Delivery API client"
+          "description": "provider: no password here, so only through an identity provider; api: a Delivery API client"
         },
         {
           "name": "lastSignIn",
@@ -14357,7 +14357,7 @@
           "name": "signsIn",
           "type": "string",
           "enum": ["password", "provider", "api"],
-          "description": "provider: only through an identity provider; api: a Delivery API client"
+          "description": "provider: no password here, so only through an identity provider; api: a Delivery API client"
         },
         {
           "name": "lastSignIn",
@@ -14746,7 +14746,7 @@
                 "name": "signsIn",
                 "type": "string",
                 "enum": ["password", "provider", "api"],
-                "description": "provider: only through an identity provider; api: a Delivery API client"
+                "description": "provider: no password here, so only through an identity provider; api: a Delivery API client"
               },
               {
                 "name": "lastSignIn",
@@ -14867,7 +14867,7 @@
           "name": "signsIn",
           "type": "string",
           "enum": ["password", "provider", "api"],
-          "description": "provider: only through an identity provider; api: a Delivery API client"
+          "description": "provider: no password here, so only through an identity provider; api: a Delivery API client"
         },
         {
           "name": "lastSignIn",
@@ -14945,7 +14945,7 @@
           "name": "signsIn",
           "type": "string",
           "enum": ["password", "provider", "api"],
-          "description": "provider: only through an identity provider; api: a Delivery API client"
+          "description": "provider: no password here, so only through an identity provider; api: a Delivery API client"
         },
         {
           "name": "lastSignIn",
@@ -15126,7 +15126,7 @@
           "name": "signsIn",
           "type": "string",
           "enum": ["password", "provider", "api"],
-          "description": "provider: only through an identity provider; api: a Delivery API client"
+          "description": "provider: no password here, so only through an identity provider; api: a Delivery API client"
         },
         {
           "name": "lastSignIn",
@@ -15412,7 +15412,7 @@
           "name": "signsIn",
           "type": "string",
           "enum": ["password", "provider", "api"],
-          "description": "provider: only through an identity provider; api: a Delivery API client"
+          "description": "provider: no password here, so only through an identity provider; api: a Delivery API client"
         },
         {
           "name": "lastSignIn",
@@ -15490,7 +15490,7 @@
           "name": "signsIn",
           "type": "string",
           "enum": ["password", "provider", "api"],
-          "description": "provider: only through an identity provider; api: a Delivery API client"
+          "description": "provider: no password here, so only through an identity provider; api: a Delivery API client"
         },
         {
           "name": "lastSignIn",

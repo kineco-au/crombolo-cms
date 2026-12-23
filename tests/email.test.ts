@@ -6,6 +6,9 @@
  * to offer a password reset or an invitation that could never arrive.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   assertSecureEndpoint,
   customEmail,
@@ -27,6 +30,7 @@ import {
   sigv4SigningKey,
   validateMessage,
 } from '@crombolo/server'
+import { configureLogging } from '../packages/server/src/logging.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 
 const open: Harness[] = []
@@ -582,6 +586,25 @@ describe('the log adapter', () => {
     expect(availability.reason).toContain("server's log")
     // Nothing is listed as blocked: the links do reach the developer.
     expect(availability.affects).toEqual([])
+  })
+
+  test('says the message in full in development, and in production no more than who and what about', async () => {
+    const logsDir = mkdtempSync(join(tmpdir(), 'crombolo-email-'))
+    configureLogging({ logsDir, level: 'info', console: false })
+    const logged = () =>
+      readdirSync(logsDir)
+        .map((file) => readFileSync(join(logsDir, file), 'utf8'))
+        .join('')
+    try {
+      const reset = { ...message(), subject: 'Your account', text: 'https://shop.test/?token=t0' }
+      await logEmail({ inFull: false }).send(reset)
+      expect(logged()).toContain('Your account')
+      expect(logged()).not.toContain('token=t0')
+      await resolveEmailPort({ development: true }, {})?.send(reset)
+      expect(logged()).toContain('token=t0')
+    } finally {
+      rmSync(logsDir, { recursive: true, force: true })
+    }
   })
 })
 

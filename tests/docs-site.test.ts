@@ -333,7 +333,7 @@ describe('a walkthrough', () => {
       const [page] = docsSections(dir).walkthroughs.children
       expect(page?.spanish).toMatchObject({ title: 'a ES', summary: 'R.' })
       expect(page?.spanish?.body).toContain('Hazlo.')
-      expect(page?.spanish?.walkthrough.stages[0]?.steps[0]?.title).toBe('Haz')
+      expect(page?.spanish?.walkthrough?.stages[0]?.steps[0]?.title).toBe('Haz')
       writeBoth(dir, 'a', front, 'Hazlo.\n\n### Otra vez\n\nY otra.')
       expect(() => docsSections(dir)).toThrow('the stage "Uno" has not as many steps')
       writeBoth(dir, 'a', front, 'Hazlo.\n\n```sh\nbun start\n```')

@@ -53,7 +53,7 @@ test('a type, a form made from it, sent, and its entry in the Inbox', async ({ p
   await expect(page.locator('crombolo-type-kind')).toHaveText('Form')
   await page
     .locator('umb-content-type-workspace-editor-header umb-input-with-alias')
-    .getByRole('textbox', { name: 'Name', exact: true })
+    .getByRole('textbox', { name: 'Enter a name...' })
     .fill(typeName)
   await addField(page, 'Guest', 'Textstring', async (settings) => {
     await settings.getByLabel('Mandatory').check()

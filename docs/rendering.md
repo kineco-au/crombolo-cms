@@ -935,7 +935,11 @@ export default async function ResetPage({ searchParams }: PageProps) {
   return (
     <main>
       {memberResetFailed === 'expired' ? <p>That link has expired. Ask for another.</p> : null}
-      {token ? <ResetPasswordForm token={token} returnUrl="/sign-in" /> : <ForgotPasswordForm />}
+      {token ? (
+        <ResetPasswordForm token={String(token)} returnUrl="/sign-in" />
+      ) : (
+        <ForgotPasswordForm returnUrl="/account/reset-password" />
+      )}
     </main>
   )
 }

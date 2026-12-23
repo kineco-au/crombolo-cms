@@ -229,6 +229,19 @@ point at `docs/stories/`.
 - **`sensitive` on a page's or block's property no longer compiles (740).** `crombolo types check`
   refused it already.
 
+- **What runs on a decision can be tried where it reads or changes members (753).** `crombolo components
+  intercept` and `intercept()` ran an `onApproved` or `onRejected` as a visitor's post, so `site().members`
+  answered "Nobody is signed in." They run it as its job does, as the API user `members.actAs` names, and
+  refuse it, saying so, where there is none. Nothing is stored. No migration.
+
+- **A member with no password is said to have none (753).** `crombolo members list` and `members show` said
+  that they sign in through a provider. `show` says so only of one whom a provider has signed in, and
+  otherwise "no password yet". `signsIn` in the JSON is as it was. No migration.
+
+- **In development an e-mail is printed in full (753),** its text and any link in it, where only the address and the
+  subject were. With `logEmail()` in a production site's config, the log no longer holds the text, which may have
+  a reset link in it. No migration.
+
 ## v0.108.0 — 2026-12-23
 
 Tried beside 0.107.0.
