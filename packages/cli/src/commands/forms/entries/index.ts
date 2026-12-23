@@ -1,16 +1,21 @@
-import { writeFileSync } from 'node:fs'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
-import { CliError } from '../../../errors.ts'
-import { entryLine, onFormEntries, type ShownEntry } from '../../../support/form-entries.ts'
+import {
+  entriesFound,
+  onFormEntries,
+  type ShownEntry,
+  sayDeprecated,
+  writeEntriesCsv,
+} from '../../../support/form-entries.ts'
 import { profileFlags } from '../../../support/remote.ts'
 import { whereField } from '../../../support/site-flags.ts'
 
 /** A form's entries (story 243). */
 export default class FormsEntries extends BaseCommand {
-  static override summary = "a form's entries, or all of them as CSV"
+  static override summary =
+    'deprecated: use `crombolo entries list`, or `crombolo entries export` for a CSV'
   static override description =
-    'Newest first, as Forms → Entries lists them, spam left out; a sensitive field is hidden without the permission to see it. --csv writes every entry that matches, as the back office downloads them. `crombolo forms entries delete` deletes them.'
+    'Newest first, spam left out and sensitive answers hidden. --csv writes every entry that matches, as the back office downloads them.'
   static override examples = [
     '<%= config.bin %> forms entries contact',
     '<%= config.bin %> forms entries contact --since 2026-11-01 --csv contact.csv',
@@ -47,10 +52,12 @@ export default class FormsEntries extends BaseCommand {
       { name: 'csv', type: 'string', nullable: true },
     ],
     errors: ['usage', 'auth', 'not_found', 'refused', 'io', 'unavailable'],
+    stability: 'deprecated',
   } as const
 
   async run() {
     const { args, flags } = await this.parse(FormsEntries)
+    sayDeprecated(this, flags.csv ? 'entries export' : 'entries list')
     return onFormEntries(this, flags, async (site) => {
       const query = new URLSearchParams()
       if (flags.library) query.set('library', flags.library)
@@ -58,16 +65,7 @@ export default class FormsEntries extends BaseCommand {
       if (flags.until) query.set('until', flags.until)
       const form = encodeURIComponent(args.form)
       if (flags.csv) {
-        const response = await site.call('GET', `form-entries/${form}/csv?${query}`)
-        if (!response.ok) await site.json('GET', `form-entries/${form}/csv?${query}`)
-        const text = await response.text()
-        try {
-          writeFileSync(flags.csv, text)
-        } catch (error) {
-          throw new CliError('io', `${flags.csv} could not be written: ${String(error)}`)
-        }
-        const rows = Math.max(0, text.split('\r\n').length - 1)
-        this.say(`  ${rows} entries written to ${flags.csv}`)
+        const rows = await writeEntriesCsv(this, site, args.form, query, flags.csv)
         return { form: { alias: args.form }, total: rows, items: [], csv: flags.csv }
       }
       if (flags.state) query.set('state', flags.state)
@@ -78,10 +76,7 @@ export default class FormsEntries extends BaseCommand {
         total: number
         items: ShownEntry[]
       }>('GET', `form-entries/${form}?${query}`)
-      for (const entry of found.items) this.say(entryLine(entry))
-      if (found.items.length === 0) this.say('  No entries.')
-      else if (found.total > found.items.length)
-        this.say(`  ${found.items.length} of ${found.total}; --skip and --take for the rest`)
+      entriesFound(this, found)
       return { form: found.form, total: found.total, items: found.items, csv: null }
     })
   }

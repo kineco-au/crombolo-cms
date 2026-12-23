@@ -3,6 +3,7 @@
  * process for this folder's site or over the remote protocol with `--profile`, as the person
  * signed in, since entries are personal data; and an entry as a line of text.
  */
+import { writeFileSync } from 'node:fs'
 import { CliError } from '../errors.ts'
 import { withRefusals } from './approvals.ts'
 import type { Io } from './site.ts'
@@ -11,15 +12,74 @@ import type { WorkSite } from './work-site.ts'
 /** The capability a site offers its form entries under. */
 export const FORM_ENTRIES = 'form-entries'
 
+/** The capability a site offers its entries read under whichever form they are of (story 744). */
+export const FORM_ENTRY_READS = 'form-entry-reads'
+
 /** An entry as the site's routes answer it. */
 export interface ShownEntry {
   id: string
   formAlias: string
+  formName?: string
   state: string
   culture: string | null
   spam: boolean
   createDate: string
-  values: Array<{ fieldAlias: string; values: string[]; labels?: string[]; redacted: boolean }>
+  values: Array<{
+    fieldAlias: string
+    /** What its form calls it. */
+    label?: string
+    values: string[]
+    labels?: string[]
+    redacted: boolean
+  }>
+}
+
+/** Says a command goes, and what is in its place, where neither text nor JSON is read. */
+export const sayDeprecated = (io: Io, use: string) =>
+  io.warning(`This command is deprecated: use \`crombolo ${use}\`.`)
+
+/** A page of entries, a line each, and how many there are beside it. */
+export function entriesFound(
+  io: Io,
+  found: { total: number; items: ShownEntry[] },
+  line = entryLine,
+): void {
+  for (const entry of found.items) io.say(line(entry))
+  if (found.items.length === 0) io.say('  No entries.')
+  else if (found.total > found.items.length)
+    io.say(`  ${found.items.length} of ${found.total}; --skip and --take for the rest`)
+}
+
+/** Writes a form's entries as the site's CSV, and says how many. */
+export async function writeEntriesCsv(
+  io: Io,
+  site: WorkSite,
+  form: string,
+  query: URLSearchParams,
+  file: string,
+): Promise<number> {
+  const path = `form-entries/${encodeURIComponent(form)}/csv?${query}`
+  const response = await site.call('GET', path)
+  if (!response.ok) await site.json('GET', path)
+  const text = await response.text()
+  try {
+    writeFileSync(file, text)
+  } catch (error) {
+    throw new CliError('io', `${file} could not be written: ${String(error)}`)
+  }
+  const rows = Math.max(0, text.split('\r\n').length - 1)
+  io.say(`  ${rows} entries written to ${file}`)
+  return rows
+}
+
+/** Refuses a site whose release reads entries by a form's file alone. */
+export function needEntryReads(site: WorkSite): void {
+  if (site.offers(FORM_ENTRY_READS)) return
+  throw new CliError(
+    'refused',
+    'This site needs a newer crombolo to read its entries with this command.',
+    { hint: `${site.site} has to be upgraded first.` },
+  )
 }
 
 /** An entry as one line: when, its state, and what each field holds. */
