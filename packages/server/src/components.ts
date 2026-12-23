@@ -633,6 +633,9 @@ export default function ${name}({ form, fields, site }: EmailProps) {
 `
 }
 
+/** The folder e-mail templates live in, as an alias prefix. */
+export const EMAIL_FOLDER = 'emails/'
+
 /** What a component looks like: a function, taking whatever imports it hands it. */
 export function componentScaffold(alias: string): string {
   const name = componentName(alias)

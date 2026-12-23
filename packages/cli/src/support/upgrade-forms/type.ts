@@ -1,10 +1,5 @@
 /** A form's file's fields as the properties of a form's type (story 751). */
-import {
-  allFormFields,
-  type FormFieldSettings,
-  type SchemaForm,
-  type SchemaFormField,
-} from '@crombolo/core'
+import type { FormFieldSettings } from '@crombolo/core'
 import {
   EXTENSION_FIELD_TYPE,
   type SchemaContentType,
@@ -13,6 +8,7 @@ import {
 } from '@crombolo/schema'
 import { whenAll } from './conditions.ts'
 import { offeredFor } from './extensions.ts'
+import { allFormFields, type SchemaForm, type SchemaFormField } from './form-file.ts'
 import { FormLeft } from './left.ts'
 
 /** A number a visitor may give with decimals, which no built-in data type takes. */

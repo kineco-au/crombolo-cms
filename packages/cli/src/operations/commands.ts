@@ -13,7 +13,6 @@ import { createMediaOperations, systemActor } from '@crombolo/content'
 import {
   CONVERT_FORMS,
   DEPRECATED_PERMISSIONS,
-  mayHoldFormsBefore,
   permissionName,
   RemotePermissions,
 } from '@crombolo/core'
@@ -76,7 +75,6 @@ import {
   exportUsers,
   extractTarball,
   formsBeforeParts,
-  formTypesFor,
   importMembers,
   importUsers,
   installBundleContent,
@@ -135,11 +133,11 @@ import {
 } from '@crombolo/transfer'
 import {
   type FormsPlan,
-  loadWithFormsBefore,
   offersForForms,
   pagesFormsGoTo,
   planForms,
 } from '../support/upgrade-forms/plan.ts'
+import { loadWithFormsBefore } from '../support/upgrade-forms/read-form-file.ts'
 import { stagerServerOf } from './stager-server.ts'
 
 // The installer lives in the server, so the backoffice can run it too; these
@@ -589,7 +587,6 @@ async function upgradeContext(config: CromboloConfig, set: Record<string, unknow
   const node = { nodeId: config.nodeId, revision: config.schemaRevision }
   const loaded = () =>
     loadSchemaDirectory(config.schemaDir, {
-      formTypes: formTypesFor(config),
       componentsDir: config.componentsDir,
     })
   const syncNode = () => ({ ...node, version: loaded().set.version })
@@ -784,7 +781,7 @@ export type UpgradeRunResult = UpgradeOlderServers &
 /** What the forms of before a site's files or its database still hold, each as why no upgrade is made. */
 async function formsInTheWay(db: Db, config: CromboloConfig): Promise<string[]> {
   const plan = planForms(config, await readFormsBefore(db, pagesFormsGoTo(config)))
-  const files = mayHoldFormsBefore() ? [] : formsBeforeParts(plan.found)
+  const files = formsBeforeParts(plan.found)
   return [
     ...plan.stops.map(({ message }) => message),
     ...(files.length > 0
@@ -858,7 +855,7 @@ export async function upgradeRun(
       policy: config.upgradePolicy,
       force: input.force,
     })
-    if (result.action !== 'refused') await convertLibraryForms(db, loaded().set.forms ?? [])
+    if (result.action !== 'refused') await convertLibraryForms(db)
     if (result.action === 'refused')
       return {
         ...seen,

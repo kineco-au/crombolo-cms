@@ -294,3 +294,17 @@ ${body || `        <h1>{model.name}</h1>`}
 }
 `
 }
+
+/** `components/forms/default.tsx`: the markup of every form without its own. */
+export const sharedFormScaffold = (): string => `import type { FormMarkupProps } from '@crombolo/crombolo'
+
+export default function AnyForm({ fields, submit, sent }: FormMarkupProps) {
+  if (sent) return <p>{sent.message ?? 'Thank you.'}</p>
+  return (
+    <>
+      {Object.values(fields)}
+      {submit}
+    </>
+  )
+}
+`

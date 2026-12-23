@@ -8,11 +8,11 @@ import {
   generateTypes,
   validateSchemaSet,
 } from '@crombolo/schema'
-import { extensionOffers, formTypesFor } from '@crombolo/server'
+import { extensionOffers } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
 import { here } from '../support/describe.ts'
-import { siteForms } from '../support/form-edit.ts'
+import { siteForms } from '../support/forms.ts'
 import { siteConfig } from '../support/site.ts'
 import { loadTypes, refuseProblems } from '../support/types.ts'
 
@@ -58,10 +58,7 @@ export default class Generate extends BaseCommand {
         }
       : site
     const loaded = loadTypes(config)
-    refuseProblems(
-      [...loaded.problems, ...validateSchemaSet(loaded.set, { types: formTypesFor(config) })],
-      config.schemaDir,
-    )
+    refuseProblems([...loaded.problems, ...validateSchemaSet(loaded.set)], config.schemaDir)
     const target = flags.out ? resolve(flags.out) : join(config.schemaDir, 'content-types.d.ts')
     const settings = resolveDeliveryApiSettings(config.deliveryApi)
     const forms = flags.delivery ? siteForms(config) : undefined

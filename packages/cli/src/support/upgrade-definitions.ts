@@ -15,7 +15,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
-import { libraryFormTypeAlias, MEMBER_TYPES_MESSAGE, OLD_LAYOUT_MESSAGE } from '@crombolo/core'
+import { MEMBER_TYPES_MESSAGE, OLD_LAYOUT_MESSAGE } from '@crombolo/core'
 import { type CoreTables, connect, queryFor } from '@crombolo/data'
 import {
   builtInDefinitions,
@@ -42,6 +42,9 @@ import {
   readLegacySchema,
   readLegacyWebhook,
 } from './legacy-definitions.ts'
+import { canonicalForm } from './upgrade-forms/canonical-form.ts'
+import { loadWithFormsBefore } from './upgrade-forms/read-form-file.ts'
+import { formFileText } from './upgrade-forms/write-form-file.ts'
 
 export interface ConversionDirs {
   siteDir: string
@@ -381,7 +384,8 @@ function loadWritten(dirs: ConversionDirs, writes: ReadonlyMap<string, string>, 
       mkdirSync(dirname(mirror(file)), { recursive: true })
       writeFileSync(mirror(file), text)
     }
-    return loadSchemaDirectory(mirror(dirs.schemaDir), {
+    return loadWithFormsBefore({
+      schemaDir: mirror(dirs.schemaDir),
       componentsDir: mirror(dirs.componentsDir),
     })
   } finally {
@@ -471,7 +475,11 @@ export function planConversion(
   const set = loaded.set
   // 0.92 hashed the template lines and a form's [[workflow]], which the database
   // keeps until its next sync: schema.ts says both, so production takes them as one.
-  const was = hashSchemaSet092({ ...set, dataTypes: loaded.dataTypesAsWritten }, lines)
+  const was = hashSchemaSet092(
+    { ...set, dataTypes: loaded.dataTypesAsWritten },
+    lines,
+    set.forms.map((form) => canonicalForm(form, 'workflow')),
+  )
   const now = hashSchemaSet(set)
   if (record092 && was !== now) {
     set.upgradedFrom = { hash: was, to: now }
@@ -527,12 +535,6 @@ export function planConversion(
     return rel && !rel.startsWith('..') ? rel.split(sep).join('/') : undefined
   }
   const folders = {
-    forms: Object.fromEntries(
-      (set.forms ?? []).flatMap((f) => {
-        const folder = folderOf(`form:${f.alias}`, 'forms')
-        return folder ? [[f.alias, folder]] : []
-      }),
-    ),
     workflows: Object.fromEntries(
       (set.workflows ?? []).flatMap((w) => {
         const folder = folderOf(`workflow:${w.alias}`, 'workflows')
@@ -603,6 +605,25 @@ export function planConversion(
   }
 
   const written = refusedAs(() => siteFiles(set, options(templates)))
+  // Its forms as they were until 0.109.0, which `upgrade check --fix` then converts (story 751).
+  const typeAt = new Map(
+    written
+      .filter((file) => file.path.endsWith('.type.ts'))
+      .map((file) => [basename(file.path, '.type.ts'), at(file.path)]),
+  )
+  for (const form of set.forms) {
+    const folder = folderOf(`form:${form.alias}`, 'forms')
+    const path = ['components/forms', ...(folder ? [folder] : []), `${form.alias}.form.ts`].join(
+      '/',
+    )
+    const text = refusedAs(() =>
+      formFileText(at(path), form, {
+        schemaDir: dirs.schemaDir,
+        typeFile: (alias) => typeAt.get(alias),
+      }),
+    )
+    written.push({ path, text })
+  }
   const sourceOf = sourcesByPath(dirs, loaded, webhooks.files)
   for (const file of written) {
     const path = at(file.path)
@@ -665,7 +686,12 @@ export function planConversion(
   for (const file of writes.keys()) removes.delete(file)
 
   const after = loadWritten(dirs, writes, [...removes])
-  const hash = { before: hashSchemaSet(set), after: hashSchemaSet(after.set) }
+  const hashOf = (of: LegacySchema['set']) =>
+    hashSchemaSet(
+      of,
+      of.forms.map((form) => canonicalForm(form)),
+    )
+  const hash = { before: hashOf(set), after: hashOf(after.set) }
   if (after.problems.length > 0)
     throw new ConversionError(
       `The converted definitions would not load, so nothing was written: ${after.problems
@@ -717,7 +743,7 @@ function sourcesByPath(
     const folder = relative(join(dirs.schemaDir, kindDir), dirname(file)).split(sep).join('/')
     put(`components/${kindDir}/${folder ? `${folder}/` : ''}${name}`, file)
   }
-  for (const f of set.forms ?? []) under(`form:${f.alias}`, 'forms', `${f.alias}.form.ts`)
+  for (const f of set.forms) under(`form:${f.alias}`, 'forms', `${f.alias}.form.ts`)
   for (const w of set.workflows ?? []) under(`workflow:${w.alias}`, 'workflows', `${w.alias}.ts`)
   put('schema/schema.ts', join(dirs.schemaDir, 'schema.toml'))
   put('schema/languages.ts', join(dirs.schemaDir, 'languages.toml'))
@@ -842,7 +868,7 @@ function isoDates(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, isoDates(v)]))
 }
 
-const LEGACY_FORM_SUFFIX = 'Form'
+const FORM_TYPE = /^(.+)(?:Form|Element)$/
 
 /** A content file's TOML as TypeScript at `to`, its head comment above the export. */
 export function contentText(
@@ -852,17 +878,10 @@ export function contentText(
   places: ContentPlaces,
 ): string {
   const data = contentData(kind, Bun.TOML.parse(toml) as Record<string, unknown>)
-  // A Library form's type was `<form>Form` until 0.93.
+  // A Library form names its form, whose type was `<form>Element`, and `<form>Form` until 0.93.
   const type = data.type
-  if (
-    kind === 'element' &&
-    typeof type === 'string' &&
-    type.endsWith(LEGACY_FORM_SUFFIX) &&
-    !places.fileOf('block', type)
-  ) {
-    const form = type.slice(0, -LEGACY_FORM_SUFFIX.length)
-    if (places.formFileOf?.(form)) data.type = libraryFormTypeAlias({ alias: form })
-  }
+  const form = kind === 'element' && typeof type === 'string' && FORM_TYPE.exec(type)?.[1]
+  if (form && !places.fileOf('block', type as string) && places.formFileOf?.(form)) data.type = form
   const head = headComment(toml)
   const text = printContentFile(to, kind, data, places)
   return head.length > 0

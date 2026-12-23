@@ -3,10 +3,11 @@
  * with the button, and each field the form no longer draws as it was, written out in place. One
  * that cannot follow is left.
  */
-import type { SchemaForm, SchemaFormField } from '@crombolo/core'
-import { formComponentScaffold, type SiteFormMarkup } from '@crombolo/schema'
+import type { SiteFormMarkup } from '@crombolo/schema'
+import type { SchemaForm, SchemaFormField } from './form-file.ts'
 import { FormLeft } from './left.ts'
 import { type FormMarkupWriter, onceSent } from './markup.ts'
+import { formComponentScaffold } from './scaffold.ts'
 import { isWords } from './type.ts'
 
 const WRITE = 'the form as `export const Name = defineForm({ … }, ({ fields, submit, sent }) => …)`'

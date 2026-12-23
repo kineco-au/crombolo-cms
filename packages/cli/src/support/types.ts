@@ -16,7 +16,6 @@ import {
 import {
   bootstrapDatabase,
   type CromboloConfig,
-  formTypesFor,
   reconcileSiteFiles,
   siteFileSourceFor,
   syncSchemaDirectory,
@@ -28,11 +27,10 @@ import { describeSync, printFindings, printProblems, problemsOf } from './descri
 import { setupFileEdit } from './setup-edit.ts'
 import type { Io } from './site.ts'
 import { withExisting } from './site-definitions.ts'
-import { loadWithFormsBefore } from './upgrade-forms/plan.ts'
+import { loadWithFormsBefore } from './upgrade-forms/read-form-file.ts'
 
 export const loadTypes = (config: CromboloConfig) =>
   loadSchemaDirectory(config.schemaDir, {
-    formTypes: formTypesFor(config),
     componentsDir: config.componentsDir,
   })
 

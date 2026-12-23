@@ -1,221 +1,34 @@
 /**
- * The form model, and the closed set of field types it may use.
- *
- * Here rather than in `@crombolo/schema` because both the schema parser and the
- * renderer need it, and `render` depends on `core` alone. What a form *is* is
- * domain knowledge; how it is written to a file is not.
- *
- * The field and handler types are fixed here, and handed over as `FormTypes` to
- * whatever parses, validates or renders a form.
+ * A form as its file, `<alias>.form.ts`, said it until 0.109.0 (story 503): the model the
+ * conversion reads one into. Nothing else knows it.
  */
+import {
+  bareDictionaryWord,
+  type ChoiceSource,
+  dictionaryWord,
+  type FormSettingValue,
+} from '@crombolo/core'
 
-import { bareDictionaryWord, dictionaryWord, dictionaryWordNames } from './dictionary-words.ts'
-import type { FormSettingDeclaration, FormSettingValue } from './extension-fields.ts'
-import type { AnswerKind } from './form-answers.ts'
-import type { ChoiceOption, ChoiceSource } from './form-choices.ts'
-
-/** A field type's name: a built-in one, or one a wired bundle provides. */
+/** A field type's name: one of `FIELD_TYPES`, or one a bundle added. */
 export type FormFieldType = string
 
-export type BuiltInFormFieldType =
-  | 'shortAnswer'
-  | 'longAnswer'
-  | 'email'
-  | 'number'
-  | 'date'
-  | 'checkbox'
-  | 'dropdown'
-  | 'singleChoice'
-  | 'multipleChoice'
-  | 'fileUpload'
-  | 'dataConsent'
-  | 'titleAndDescription'
-  | 'richText'
-  | 'hidden'
-
-/** How a submitted value is stored, which decides how an entry reads it back. */
-export type FormValueKind = AnswerKind | 'none'
-
-export interface FormFieldTypeInfo {
-  type: FormFieldType
-  label: string
-  stores: FormValueKind
-  /** Whether a choice list (`values`) applies, and is required. */
-  choices: boolean
-  /**
-   * Collects nothing: a caption and some text on the page. Never mandatory,
-   * never in an export, and never a condition's subject.
-   */
-  presentational: boolean
-  /** The settings this type accepts beyond the ones every field has. */
-  settings: readonly FormFieldSetting[]
-  /** The same, as the designer edits them; a bundle's type declares only these. */
-  declared: readonly FormSettingDeclaration[]
-  /** The wired bundle that provides it; absent for a built-in type. */
-  bundle?: string
-  /** A check of a submitted value beyond its kind's: a message when it is wrong. */
-  validate?(
-    values: readonly string[],
-    settings: Readonly<Record<string, FormSettingValue>>,
-  ): string | undefined
-}
-
-export type FormFieldSetting =
-  | 'placeholder'
-  | 'maxlength'
-  | 'rows'
-  | 'min'
-  | 'max'
-  | 'step'
-  | 'accept'
-  | 'max-size-kb'
-  | 'content'
-  | 'default-value'
-  | 'multiple'
-
-const TEXTUAL = ['placeholder', 'maxlength', 'default-value'] as const
-
-/** How the designer edits each built-in setting, by its file key. */
-const SETTING_DECLARATIONS: Record<FormFieldSetting, FormSettingDeclaration> = {
-  placeholder: { key: 'placeholder', label: 'Placeholder', kind: 'text' },
-  maxlength: { key: 'maxlength', label: 'Maximum length', kind: 'number' },
-  rows: { key: 'rows', label: 'Rows', kind: 'number' },
-  min: { key: 'min', label: 'Minimum', kind: 'number' },
-  max: { key: 'max', label: 'Maximum', kind: 'number' },
-  step: { key: 'step', label: 'Step', kind: 'number' },
-  accept: { key: 'accept', label: 'Accepted file types', kind: 'list' },
-  'max-size-kb': { key: 'maxSizeKb', label: 'Largest file (KB)', kind: 'number' },
-  content: { key: 'content', label: 'Content', kind: 'text' },
-  'default-value': { key: 'defaultValue', label: 'Default value', kind: 'text' },
-  multiple: { key: 'multiple', label: 'Allow several files', kind: 'boolean' },
-}
-
-type BuiltInInfo = Omit<FormFieldTypeInfo, 'declared' | 'type'> & { type: BuiltInFormFieldType }
-
-const BUILT_IN_INFO: readonly BuiltInInfo[] = [
-  {
-    type: 'shortAnswer',
-    label: 'Short answer',
-    stores: 'string',
-    choices: false,
-    presentational: false,
-    settings: TEXTUAL,
-  },
-  {
-    type: 'longAnswer',
-    label: 'Long answer',
-    stores: 'string',
-    choices: false,
-    presentational: false,
-    settings: [...TEXTUAL, 'rows'],
-  },
-  {
-    type: 'email',
-    label: 'Email address',
-    stores: 'string',
-    choices: false,
-    presentational: false,
-    settings: TEXTUAL,
-  },
-  {
-    type: 'number',
-    label: 'Number',
-    stores: 'number',
-    choices: false,
-    presentational: false,
-    settings: ['placeholder', 'min', 'max', 'step', 'default-value'],
-  },
-  {
-    type: 'date',
-    label: 'Date',
-    stores: 'string',
-    choices: false,
-    presentational: false,
-    settings: ['min', 'max', 'default-value'],
-  },
-  {
-    type: 'checkbox',
-    label: 'Checkbox',
-    stores: 'boolean',
-    choices: false,
-    presentational: false,
-    settings: ['default-value'],
-  },
-  {
-    type: 'dropdown',
-    label: 'Dropdown',
-    stores: 'string',
-    choices: true,
-    presentational: false,
-    settings: ['default-value'],
-  },
-  {
-    type: 'singleChoice',
-    label: 'Single choice',
-    stores: 'string',
-    choices: true,
-    presentational: false,
-    settings: ['default-value'],
-  },
-  {
-    type: 'multipleChoice',
-    label: 'Multiple choice',
-    stores: 'strings',
-    choices: true,
-    presentational: false,
-    settings: [],
-  },
-  {
-    type: 'fileUpload',
-    label: 'File upload',
-    stores: 'files',
-    choices: false,
-    presentational: false,
-    settings: ['accept', 'max-size-kb', 'multiple'],
-  },
-  {
-    // Mandatory by default: a consent field that can be skipped is not consent.
-    type: 'dataConsent',
-    label: 'Data consent',
-    stores: 'boolean',
-    choices: false,
-    presentational: false,
-    settings: [],
-  },
-  {
-    type: 'titleAndDescription',
-    label: 'Title and description',
-    stores: 'none',
-    choices: false,
-    presentational: true,
-    settings: ['content'],
-  },
-  {
-    type: 'richText',
-    label: 'Rich text',
-    stores: 'none',
-    choices: false,
-    presentational: true,
-    settings: ['content'],
-  },
-  {
-    type: 'hidden',
-    label: 'Hidden',
-    stores: 'string',
-    choices: false,
-    presentational: false,
-    settings: ['default-value'],
-  },
+const FIELD_TYPES = [
+  'shortAnswer',
+  'longAnswer',
+  'email',
+  'number',
+  'date',
+  'checkbox',
+  'dropdown',
+  'singleChoice',
+  'multipleChoice',
+  'fileUpload',
+  'dataConsent',
+  'titleAndDescription',
+  'richText',
+  'hidden',
 ]
 
-export const FORM_FIELD_TYPES: readonly FormFieldTypeInfo[] = BUILT_IN_INFO.map((info) => ({
-  ...info,
-  declared: info.settings.map((setting) => SETTING_DECLARATIONS[setting]),
-}))
-
-export const FORM_FIELD_TYPE_NAMES: readonly string[] = FORM_FIELD_TYPES.map((info) => info.type)
-
-/** Password is absent on purpose: a form that collects one should not exist. */
 export type FormConditionOperator =
   | 'is'
   | 'isNot'
@@ -278,11 +91,6 @@ export interface SchemaFormField {
   values: string[]
   /** Where the choice list comes from instead, kept once rather than in every form. */
   source?: ChoiceSource
-  /**
-   * The options a source resolved to, filled in at render and at submit; never
-   * read from or written to the file.
-   */
-  options?: ChoiceOption[]
   placeholder?: string
   defaultValue?: string
   content?: string
@@ -297,38 +105,11 @@ export interface SchemaFormField {
   condition?: FormCondition
 }
 
-/** The options a choice field offers: its source's, once resolved, or its own values. */
-export function choiceOptions(field: SchemaFormField): ChoiceOption[] {
-  if (field.options) return field.options
-  if (field.source) return []
-  return field.values.map((value) => ({ value, label: value }))
-}
-
-/** The form with every source-backed field's options filled in by `resolve`. */
-export function withResolvedChoices(
-  form: SchemaForm,
-  resolve: (source: ChoiceSource) => ChoiceOption[],
-): SchemaForm {
-  if (!allFormFields(form).some((field) => field.source)) return form
-  return {
-    ...form,
-    pages: form.pages.map((page) => ({
-      ...page,
-      groups: page.groups.map((group) => ({
-        ...group,
-        fields: group.fields.map((field) =>
-          field.source ? { ...field, options: resolve(field.source) } : field,
-        ),
-      })),
-    })),
-  }
-}
-
 /**
  * The field types whose default value is words a visitor reads in the box, and so
  * may name a dictionary item. Any other type's default is a value it compares.
  */
-export const WORDY_DEFAULT_TYPES: readonly string[] = ['shortAnswer', 'longAnswer']
+const WORDY_DEFAULT_TYPES: readonly string[] = ['shortAnswer', 'longAnswer']
 
 /** Each word a form shows a visitor, passed through `word`. */
 function mapFormWords(form: SchemaForm, word: (text: string) => string): SchemaForm {
@@ -372,7 +153,7 @@ function mapFormWords(form: SchemaForm, word: (text: string) => string): SchemaF
  * The form with its words as `word` gives them, from the dictionary (story 293).
  * The same form when none changes.
  */
-export function withFormWords(form: SchemaForm, word: (text: string) => string): SchemaForm {
+function withFormWords(form: SchemaForm, word: (text: string) => string): SchemaForm {
   let changed = false
   const next = mapFormWords(form, (text) => {
     const out = word(text)
@@ -380,42 +161,6 @@ export function withFormWords(form: SchemaForm, word: (text: string) => string):
     return out
   })
   return changed ? next : form
-}
-
-/**
- * The dictionary items a form names with `{#key}` (story 297), and with a whole
- * text of `#key`, as forms wrote it before (293), which is read for one release.
- */
-export function formWordNames(form: SchemaForm): string[] {
-  const names = new Set<string>()
-  mapFormWords(form, (text) => {
-    for (const name of dictionaryWordNames(text)) names.add(name)
-    const bare = bareDictionaryWord(text)
-    if (bare) names.add(bare)
-    return text
-  })
-  return [...names]
-}
-
-/** The dictionary items a form names with `{#key}`. */
-export function bracedFormWordNames(form: SchemaForm): string[] {
-  const names = new Set<string>()
-  mapFormWords(form, (text) => {
-    for (const name of dictionaryWordNames(text)) names.add(name)
-    return text
-  })
-  return [...names]
-}
-
-/** The items a form names with a whole text of `#key`, where `{#key}` is the way now. */
-export function bareFormWords(form: SchemaForm): string[] {
-  const names = new Set<string>()
-  mapFormWords(form, (text) => {
-    const bare = bareDictionaryWord(text)
-    if (bare) names.add(bare)
-    return text
-  })
-  return [...names]
 }
 
 /** The form with each `#key` that names an item written `{#key}`; the same form when none does. */
@@ -443,65 +188,32 @@ export interface SchemaFormPage {
   condition?: FormCondition
 }
 
-/** A handler type's name: a built-in one, or one a wired bundle provides. */
+/** A handler type's name: a built-in one, or one a bundle added. */
 export type FormHandlerType = string
-
-export type BuiltInFormHandlerType = 'sendEmail' | 'saveAsContent' | 'sendToUrl'
 
 /** The type of a handler the site writes in `handlers/` (story 503); no bundle may take it. */
 export const SITE_HANDLER_TYPE = 'site'
 
-export const FORM_HANDLER_TYPES: readonly BuiltInFormHandlerType[] = [
-  'sendEmail',
-  'saveAsContent',
-  'sendToUrl',
-]
+export const isBuiltInFieldType = (type: string): boolean => FIELD_TYPES.includes(type)
 
-export interface FormHandlerTypeInfo {
-  type: FormHandlerType
-  label: string
-  /** A bundle type's settings; the built-in three are checked by the validator's own table. */
-  declared: readonly FormSettingDeclaration[]
-  bundle?: string
-  /** A check across its settings beyond their declarations: a message when they are wrong. */
-  validate?(settings: Readonly<Record<string, unknown>>): string | undefined
-}
+export const isBuiltInHandlerType = (type: string): boolean => Object.hasOwn(HANDLER_SETTINGS, type)
 
-/** The field and handler types a site can use: the built-ins and its wired bundles'. */
-export interface FormTypes {
-  fields: ReadonlyMap<string, FormFieldTypeInfo>
-  handlers: ReadonlyMap<string, FormHandlerTypeInfo>
-}
-
-const BUILT_IN_HANDLER_LABELS: Record<BuiltInFormHandlerType, string> = {
-  sendEmail: 'Send an e-mail',
-  saveAsContent: 'Save as content',
-  sendToUrl: 'Send to a URL',
-}
-
-export const BUILT_IN_FORM_TYPES: FormTypes = {
-  fields: new Map(FORM_FIELD_TYPES.map((info) => [info.type, info])),
-  handlers: new Map(
-    FORM_HANDLER_TYPES.map((type) => [
-      type,
-      { type, label: BUILT_IN_HANDLER_LABELS[type], declared: [] },
-    ]),
-  ),
-}
-
-export function isBuiltInFieldType(type: string): type is BuiltInFormFieldType {
-  return FORM_FIELD_TYPE_NAMES.includes(type)
-}
-
-export function isBuiltInHandlerType(type: string): type is BuiltInFormHandlerType {
-  return (FORM_HANDLER_TYPES as readonly string[]).includes(type)
-}
-
-export function formFieldType(
-  type: string,
-  types: FormTypes = BUILT_IN_FORM_TYPES,
-): FormFieldTypeInfo | undefined {
-  return types.fields.get(type)
+/** The settings of each built-in handler type, by the key its tables have. */
+export const HANDLER_SETTINGS: Readonly<Record<string, readonly string[]>> = {
+  sendEmail: [
+    'to',
+    'subject',
+    'cc',
+    'bcc',
+    'reply-to',
+    'from',
+    'body',
+    'template',
+    'attach-uploads',
+    'include-sensitive',
+  ],
+  saveAsContent: ['content-type', 'parent', 'publish', 'name-field', 'map'],
+  sendToUrl: ['url', 'method', 'headers', 'include-standard-fields'],
 }
 
 /** The state transition a handler runs on. */
@@ -512,7 +224,6 @@ export interface SchemaFormHandler {
   type: FormHandlerType
   name: string
   on: FormHandlerTrigger
-  /** Per-type, so it is checked by the validator rather than by the shape. */
   settings: Record<string, unknown>
   /** A site handler's code: its file under `handlers/` and its export, `crm.ts#tellCrm`. */
   run?: string
@@ -552,21 +263,6 @@ export interface SchemaForm {
   handlers: SchemaFormHandler[]
   /** The site's check across the answers, as a handler's code is named (story 503). */
   validator?: string
-  /**
-   * Set when the form is shown through a Library form (story 239): which one,
-   * and the editor's words that have no counterpart in its file. Never in a file.
-   */
-  library?: LibraryFormWords
-}
-
-/** A Library form's own words, laid over its form's. */
-export interface LibraryFormWords {
-  key: string
-  heading?: string
-  /** Rich text, as HTML. */
-  introduction?: string
-  /** Replaces the `to` of the form's send-e-mail handlers. */
-  recipients?: string[]
 }
 
 /** Every field in a form, in the order a visitor meets them. */
@@ -574,10 +270,12 @@ export function allFormFields(form: SchemaForm): SchemaFormField[] {
   return form.pages.flatMap((page) => page.groups.flatMap((group) => group.fields))
 }
 
-/** Every field that stores something, which is what an entry and an export carry. */
-export function storingFormFields(
-  form: SchemaForm,
-  types: FormTypes = BUILT_IN_FORM_TYPES,
-): SchemaFormField[] {
-  return allFormFields(form).filter((field) => formFieldType(field.type, types)?.stores !== 'none')
-}
+/** What identifies a form to its entries and its Library forms: its key, or its alias. */
+export const formIdOf = (form: Pick<SchemaForm, 'key' | 'alias'>): string => form.key ?? form.alias
+
+/** The addresses of a Library form's recipients: separated by commas, semicolons or new lines. */
+export const recipientsIn = (text: string): string[] =>
+  text
+    .split(/[,;\n]/)
+    .map((address) => address.trim())
+    .filter(Boolean)

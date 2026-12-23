@@ -32,8 +32,6 @@ import {
   bootstrapDatabase,
   type CromboloConfig,
   checkSchemaDirectory,
-  componentAliasesIn,
-  formTypesFor,
   seedKey,
 } from '@crombolo/server'
 import { Flags } from '@oclif/core'
@@ -464,13 +462,7 @@ async function checkAgainstCopy(
     }
     const overlay = { ...config, schemaDir: schemaCopy, componentsDir: componentsCopy }
     const loaded = loadTypes(overlay)
-    const problems = [
-      ...loaded.problems,
-      ...validateSchemaSet(loaded.set, {
-        componentAliases: componentAliasesIn(config.componentsDir),
-        types: formTypesFor(config),
-      }),
-    ]
+    const problems = [...loaded.problems, ...validateSchemaSet(loaded.set)]
     if (problems.length > 0)
       throw new CliError('refused', 'Nothing was changed: the site would not accept it.', {
         details: problemsOf(problems, overlay.schemaDir),

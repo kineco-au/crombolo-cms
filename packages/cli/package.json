@@ -121,22 +121,10 @@
         "description": "extensions: install, grant, configure and check them, see what they did, and purge their tables"
       },
       "forms": {
-        "description": "the site's forms: make, list, show, change and remove them"
+        "description": "the site's forms: make, list, show and remove them"
       },
       "forms:entries": {
         "description": "what people sent a form: listed, downloaded as CSV, and deleted on request"
-      },
-      "forms:field": {
-        "description": "a form's fields: add, change, move and remove them"
-      },
-      "forms:group": {
-        "description": "the fieldsets on a form's pages: add, change, move and remove them"
-      },
-      "forms:page": {
-        "description": "a form's pages: add, change, move and remove them"
-      },
-      "forms:workflow": {
-        "description": "what happens to a form's entries: add, change and remove its workflows"
       },
       "import": {
         "description": "replace this site with a whole-site file; import an Umbraco backup"

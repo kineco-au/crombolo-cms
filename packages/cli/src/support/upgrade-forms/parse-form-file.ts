@@ -1,32 +1,22 @@
 /**
- * A form's tables → a form definition. Strict in the same way as the type parser: an
- * unknown key is an error, because a misspelt one hides what someone meant.
- *
- * Separate from `parse.ts` only because a form has a deeper tree than a content
- * type and the two share nothing but the reader.
+ * A form's tables → the form its file said. An unknown key is an error, because a misspelt one
+ * hides what someone meant; a type of field or handler that is not built in is a bundle's.
  */
+import type { ChoiceSource, ChoiceSourceKind, FormSettingValue } from '@crombolo/core'
+import type { ParseResult, Reader, Table } from '@crombolo/schema'
 import {
-  BUILT_IN_FORM_TYPES,
-  type ChoiceSource,
-  type ChoiceSourceKind,
   FORM_CONDITION_OPERATORS,
   type FormCondition,
   type FormConditionOperator,
   type FormConditionRule,
-  type FormFieldType,
   type FormHandlerTrigger,
-  type FormHandlerType,
-  type FormSettingValue,
-  type FormTypes,
-  formFieldType,
   type SchemaForm,
   type SchemaFormField,
   type SchemaFormGroup,
   type SchemaFormHandler,
   type SchemaFormPage,
   SITE_HANDLER_TYPE,
-} from '@crombolo/core'
-import type { ParseResult, Reader, Table } from './reader.ts'
+} from './form-file.ts'
 
 const FORM_KEYS = [
   'key',
@@ -134,16 +124,9 @@ function source(r: Reader, value: unknown, path: string): ChoiceSource | undefin
   }
 }
 
-/** Says a type is unknown by its name, and what is known: the built-ins, then each bundle's. */
-function unknownType(kind: 'field' | 'handler', type: string, known: Iterable<string>): string {
-  return `the ${kind} type "${type}" is not built in, and no wired bundle provides it; expected one of ${[...known].join(', ')}`
-}
-
-function field(r: Reader, t: Table, path: string, types: FormTypes): SchemaFormField {
+function field(r: Reader, t: Table, path: string): SchemaFormField {
   r.unknown(t, FIELD_KEYS, path)
   const type = r.str(t, 'type', path, true) ?? ''
-  if (type && !formFieldType(type, types))
-    r.problem(`${path}.type`, unknownType('field', type, types.fields.keys()))
   const settings =
     t.settings === undefined ? undefined : (r.table(t.settings, `${path}.settings`) ?? {})
   // Consent is mandatory unless the form says otherwise: a consent box that can
@@ -152,7 +135,7 @@ function field(r: Reader, t: Table, path: string, types: FormTypes): SchemaFormF
   return {
     key: r.str(t, 'key', path),
     alias: r.str(t, 'alias', path, true) ?? '',
-    type: type as FormFieldType,
+    type,
     caption: r.str(t, 'caption', path, true) ?? '',
     helpText: r.str(t, 'help-text', path),
     mandatory: r.bool(t, 'mandatory', path, mandatoryByDefault),
@@ -180,36 +163,26 @@ function field(r: Reader, t: Table, path: string, types: FormTypes): SchemaFormF
   }
 }
 
-function group(r: Reader, t: Table, path: string, types: FormTypes): SchemaFormGroup {
+function group(r: Reader, t: Table, path: string): SchemaFormGroup {
   r.unknown(t, GROUP_KEYS, path)
   return {
     caption: r.str(t, 'caption', path),
     columns: r.num(t, 'columns', path) ?? 1,
-    fields: r
-      .tables(t.field, `${path}.field`)
-      .map((f, i) => field(r, f, `${path}.field[${i}]`, types)),
+    fields: r.tables(t.field, `${path}.field`).map((f, i) => field(r, f, `${path}.field[${i}]`)),
     condition: condition(r, t.condition, `${path}.condition`),
   }
 }
 
-function page(r: Reader, t: Table, path: string, types: FormTypes): SchemaFormPage {
+function page(r: Reader, t: Table, path: string): SchemaFormPage {
   r.unknown(t, PAGE_KEYS, path)
   return {
     caption: r.str(t, 'caption', path),
-    groups: r
-      .tables(t.group, `${path}.group`)
-      .map((g, i) => group(r, g, `${path}.group[${i}]`, types)),
+    groups: r.tables(t.group, `${path}.group`).map((g, i) => group(r, g, `${path}.group[${i}]`)),
     condition: condition(r, t.condition, `${path}.condition`),
   }
 }
 
-function handler(
-  r: Reader,
-  t: Table,
-  path: string,
-  types: FormTypes,
-  code: boolean,
-): SchemaFormHandler {
+function handler(r: Reader, t: Table, path: string, code: boolean): SchemaFormHandler {
   r.unknown(t, HANDLER_KEYS, path)
   if (t.run !== undefined) {
     if (!code) r.problem(`${path}.run`, `a site handler ${IN_CODE}`)
@@ -235,27 +208,20 @@ function handler(
       `${path}.type`,
       `"${SITE_HANDLER_TYPE}" is a handler the site writes, which ${IN_CODE}`,
     )
-  else if (type && !types.handlers.has(type))
-    r.problem(`${path}.type`, unknownType('handler', type, types.handlers.keys()))
   const on = r.str(t, 'on', path) ?? 'submit'
   if (on !== 'submit' && on !== 'approve') r.problem(`${path}.on`, "expected 'submit' or 'approve'")
   const settings = t.settings === undefined ? {} : r.table(t.settings, `${path}.settings`)
   return {
     key: r.str(t, 'key', path),
-    type: type as FormHandlerType,
+    type,
     name: r.str(t, 'name', path, true) ?? '',
     on: on as FormHandlerTrigger,
     settings: (settings ?? {}) as Record<string, unknown>,
   }
 }
 
-/** A form from its tables, as its TypeScript is read into (story 503); `code` false refuses the site's code. */
-export function formFromTable(
-  r: Reader,
-  root: Table,
-  types: FormTypes = BUILT_IN_FORM_TYPES,
-  code = true,
-): ParseResult<SchemaForm> {
+/** A form from its tables; `code` false refuses the site's own, which only TypeScript imports. */
+export function formFromTable(r: Reader, root: Table, code = true): ParseResult<SchemaForm> {
   // `[[workflow]]` is what a form's handlers were written as before story 511.
   r.unknown(root, ['form', 'page', 'handler', 'workflow'], '')
   if (root.handler !== undefined && root.workflow !== undefined)
@@ -293,10 +259,10 @@ export function formFromTable(
     minimumSubmitSeconds: r.num(t, 'minimum-submit-seconds', path),
     maxEntries: r.num(t, 'max-entries', path),
     since: r.str(t, 'since', path),
-    pages: r.tables(root.page, 'page').map((p, i) => page(r, p, `page[${i}]`, types)),
+    pages: r.tables(root.page, 'page').map((p, i) => page(r, p, `page[${i}]`)),
     handlers: r
       .tables(handlerTables, handlerKey)
-      .map((w, i) => handler(r, w, `${handlerKey}[${i}]`, types, code)),
+      .map((w, i) => handler(r, w, `${handlerKey}[${i}]`, code)),
     ...(validator !== undefined ? { validator } : {}),
   }
   return { value: r.problems.length === 0 ? value : undefined, problems: r.problems }

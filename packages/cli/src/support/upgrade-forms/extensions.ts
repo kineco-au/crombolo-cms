@@ -2,55 +2,19 @@
  * The fields and handlers that extensions added to a form's file, by what those installed offer
  * now (stories 750, 751): a field becomes the extension's of the same name, and a handler is left.
  */
+import type { OfferedExtensionField } from '@crombolo/core'
+import { type ExtensionOffer, extensionFieldProblem, NOT_GRANTED } from '@crombolo/server'
 import {
   allFormFields,
-  BUILT_IN_FORM_TYPES,
-  type FormTypes,
   isBuiltInFieldType,
   isBuiltInHandlerType,
-  type OfferedExtensionField,
   type SchemaForm,
   type SchemaFormField,
   type SchemaFormHandler,
   SITE_HANDLER_TYPE,
-} from '@crombolo/core'
-import { type ExtensionOffer, extensionFieldProblem, NOT_GRANTED } from '@crombolo/server'
+} from './form-file.ts'
 import { FormLeft } from './left.ts'
 import { quoted } from './words.ts'
-
-/** The built-in types, and any other name as one an extension may have added. */
-class AnyType<Info extends { type: string; label: string }> extends Map<string, Info> {
-  constructor(
-    known: ReadonlyMap<string, Info>,
-    private readonly other: (type: string) => Info,
-  ) {
-    super(known)
-  }
-  override has(): boolean {
-    return true
-  }
-  override get(type: string): Info {
-    return super.get(type) ?? this.other(type)
-  }
-}
-
-/** What the conversion alone reads a form's file with: the site refuses a type that is not built in. */
-export const ANY_FORM_TYPES: FormTypes = {
-  fields: new AnyType(BUILT_IN_FORM_TYPES.fields, (type) => ({
-    type,
-    label: type,
-    stores: 'string' as const,
-    choices: false,
-    presentational: false,
-    settings: [],
-    declared: [],
-  })),
-  handlers: new AnyType(BUILT_IN_FORM_TYPES.handlers, (type) => ({
-    type,
-    label: type,
-    declared: [],
-  })),
-}
 
 const extensionsHandlers = (form: SchemaForm) =>
   form.handlers.filter(({ type }) => type !== SITE_HANDLER_TYPE && !isBuiltInHandlerType(type))

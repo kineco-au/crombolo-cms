@@ -1,5 +1,5 @@
 import { WebhookRepository } from '@crombolo/data'
-import { DESCRIBED_KINDS, listTypes } from '@crombolo/schema'
+import { DESCRIBED_KINDS, listTypes, siteFormsIn } from '@crombolo/schema'
 import { BaseCommand } from '../../base.ts'
 import { databaseGroups, siteDefinitions } from '../../support/site-definitions.ts'
 import { withSiteDb } from '../../support/workflows.ts'
@@ -55,7 +55,10 @@ export default class SiteShow extends BaseCommand {
     const types = Object.fromEntries(
       DESCRIBED_KINDS.map((kind) => [kind, own.filter((row) => row.kind === kind).length]),
     ) as Record<(typeof DESCRIBED_KINDS)[number], number>
-    const forms = (set.forms ?? []).map((f) => ({ alias: f.alias, name: f.name }))
+    const forms = siteFormsIn(config.componentsDir, set).forms.map(({ alias, name }) => ({
+      alias,
+      name,
+    }))
     const workflows = (set.workflows ?? []).map((w) => ({ alias: w.alias, name: w.name }))
     const declared = set.userGroups ?? []
     const stored = (await databaseGroups(config)) ?? []

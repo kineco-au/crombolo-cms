@@ -149,7 +149,7 @@ const refused = (
   message: string,
 ): NewFormResult & { ok: false } => ({ ok: false, status, message })
 
-/** The file of the form that has a name already: its component or, until story 752, its `.form.ts`. */
+/** The file of the form that has a name already: its component, or a `.form.ts` yet to be converted. */
 function fileNamed(files: ReadonlyMap<string, string>, alias: string): string | undefined {
   const names = [`${alias}.tsx`, `${alias}${FORM_EXTENSION}`].map((name) => name.toLowerCase())
   return [...files.keys()].find(

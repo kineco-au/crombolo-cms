@@ -11,16 +11,6 @@ import { loadTypes } from './types.ts'
 export const declaredTypes = (config: CromboloConfig) =>
   existsSync(config.schemaDir) ? loadTypes(config).set.contentTypes : []
 
-/** The forms whose Send email workflow names `alias` as its e-mail template. */
-export const formsNamingEmailTemplate = (config: CromboloConfig, alias: string) =>
-  existsSync(config.schemaDir)
-    ? (loadTypes(config).set.forms ?? []).filter((form) =>
-        form.handlers.some(
-          (workflow) => workflow.type === 'sendEmail' && workflow.settings.template === alias,
-        ),
-      )
-    : []
-
 const PUBLIC_CLASHES: Record<PublicClash['kind'], (clash: PublicClash) => string> = {
   reserved: (clash) => `[warn]   public/${clash.file} never answers: ${clash.address} is the CMS's`,
   route: (clash) => `[warn]   public/${clash.file} takes ${clash.address} from a route`,

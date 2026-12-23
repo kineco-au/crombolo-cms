@@ -9,7 +9,7 @@ import type {
   SchemaFormGroup,
   SchemaFormHandler,
   SchemaFormPage,
-} from '@crombolo/core'
+} from './form-file.ts'
 
 function str(value: string): string {
   return JSON.stringify(value)

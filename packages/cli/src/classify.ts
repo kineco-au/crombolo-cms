@@ -95,6 +95,10 @@ export function classify(error: unknown): CliError {
   if (error instanceof UpgradeStateError) return new CliError('refused', error.message)
   if (error instanceof MigrationStepError) return new CliError('internal', error.message)
   if (classifyContention(error)) return new CliError('conflict', (error as Error).message)
+  if (error instanceof Error) {
+    const retired = retiredCommand(error.message)
+    if (retired) return new CliError('usage', retired.message, { hint: retired.hint })
+  }
   // The parser's own errors: an unknown flag, a missing argument, a bad value;
   // and, before any command runs, an unknown command.
   // A flag's own parse, such as an integer's, throws a plain Error the parser only rewords.
@@ -113,6 +117,35 @@ export function classify(error: unknown): CliError {
   return new CliError('internal', error instanceof Error ? error.message : String(error), {
     details: setting('CROMBOLO_DEBUG') && error instanceof Error ? error.stack : undefined,
   })
+}
+
+/** The commands of the forms designer, gone with it (story 752), and what does what each did. */
+const RETIRED: ReadonlyArray<[command: RegExp, hint: string]> = [
+  [
+    /^forms:field\b/,
+    'A form asks what its type does: `crombolo types property add|update|remove <type> <field>`.',
+  ],
+  [
+    /^forms:(?:page|group)\b/,
+    "A form's steps and layout are the markup in its file, components/forms/<alias>.tsx.",
+  ],
+  [
+    /^forms:(?:handler|workflow)\b/,
+    'What a form does is its action: `crombolo components new actions/<name>`.',
+  ],
+  [
+    /^forms:update\b/,
+    "A form's name and words are in its file, components/forms/<alias>.tsx; its limits and approval are its type's: `crombolo types update <type>`.",
+  ],
+]
+
+/** What is said of a command that has gone; undefined for one there never was. */
+export function retiredCommand(message: string): { message: string; hint: string } | undefined {
+  const command = /^command (\S+) not found$/.exec(message)?.[1]
+  const hint = command && RETIRED.find(([gone]) => gone.test(command))?.[1]
+  return hint
+    ? { message: `\`crombolo ${command.replaceAll(':', ' ')}\` is gone in 0.109.0.`, hint }
+    : undefined
 }
 
 /** A detail in words: a string as it is, an object by its text or message, anything else as JSON. */

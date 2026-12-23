@@ -3,9 +3,9 @@
  * groups and columns, its words, and each field, whole where the form draws it as it was and
  * around an input written out where it does not.
  */
-import type { FormCondition, SchemaForm, SchemaFormField, SchemaFormPage } from '@crombolo/core'
 import type { SiteFormMarkup } from '@crombolo/schema'
 import { scriptCondition, shownExpression } from './conditions.ts'
+import type { FormCondition, SchemaForm, SchemaFormField, SchemaFormPage } from './form-file.ts'
 import { FormLeft } from './left.ts'
 import { answered, isWords } from './type.ts'
 import { quoted, type Words } from './words.ts'

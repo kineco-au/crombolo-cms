@@ -3,14 +3,14 @@
  * validator, its handlers and where it sent the visitor. `docs/packaging-and-upgrades.md`.
  */
 import { posix } from 'node:path'
+import { isValidEmail } from '@crombolo/core'
+import { isBox, isNumber, offeredFor } from './extensions.ts'
 import {
   allFormFields,
-  isValidEmail,
   type SchemaForm,
   type SchemaFormField,
   type SchemaFormHandler,
-} from '@crombolo/core'
-import { isBox, isNumber, offeredFor } from './extensions.ts'
+} from './form-file.ts'
 import { FormLeft } from './left.ts'
 import { answered } from './type.ts'
 import { quoted, template } from './words.ts'

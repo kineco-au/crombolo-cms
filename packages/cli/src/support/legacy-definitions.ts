@@ -5,20 +5,17 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { currentDataType, type FormTypes, type SchemaWorkflow } from '@crombolo/core'
+import { currentDataType, type SchemaWorkflow } from '@crombolo/core'
 import {
   contentTypeFromTable,
   dataTypeFromTable,
-  formFromTable,
   languagesFromTable,
   type ParseResult,
   Reader,
   type SchemaContentType,
   type SchemaDataType,
-  type SchemaForm,
   type SchemaLanguage,
   type SchemaProblem,
-  type SchemaSet,
   type SchemaUrls,
   type SchemaUserGroup,
   schemaSettingsFromTable,
@@ -33,9 +30,12 @@ import {
   type WebhookDefinition,
   webhookFromTable,
 } from '@crombolo/server'
+import type { SchemaForm } from './upgrade-forms/form-file.ts'
+import { formFromTable } from './upgrade-forms/parse-form-file.ts'
+import type { SetWithForms } from './upgrade-forms/read-form-file.ts'
 
 export interface LegacySchema {
-  set: SchemaSet
+  set: SetWithForms
   problems: SchemaProblem[]
   /** Each definition's file, keyed as `LoadedSchema.files` keys them. */
   files: Map<string, string>
@@ -71,7 +71,7 @@ export function legacyFiles(dir: string, deep = false): string[] {
 }
 
 /** `schema/` as a 0.92 site keeps it: every definition in TOML. */
-export function readLegacySchema(schemaDir: string, formTypes?: FormTypes): LegacySchema {
+export function readLegacySchema(schemaDir: string): LegacySchema {
   const problems: SchemaProblem[] = []
   const files = new Map<string, string>()
   const rel = (file: string) => `schema${file.slice(schemaDir.length)}`
@@ -126,7 +126,7 @@ export function readLegacySchema(schemaDir: string, formTypes?: FormTypes): Lega
   }
   const forms: SchemaForm[] = []
   for (const file of legacyFiles(join(schemaDir, 'forms'), true)) {
-    const form = read(file, (r, root) => formFromTable(r, root, formTypes, false))
+    const form = read(file, (r, root) => formFromTable(r, root, false))
     if (!form) continue
     forms.push(form)
     claim(`form:${form.alias}`, form.alias, file)

@@ -2,16 +2,14 @@
  * A form's file's conditions as a form's type writes them (story 751). A condition on a page or
  * a group is on each of its fields, as a type has neither.
  */
+import type { AnswerOperator, WrittenCondition, WrittenRule } from '@crombolo/core'
+import { isBox, isNumber } from './extensions.ts'
 import type {
-  AnswerOperator,
   FormCondition,
   FormConditionOperator,
   FormConditionRule,
   SchemaFormField,
-  WrittenCondition,
-  WrittenRule,
-} from '@crombolo/core'
-import { isBox, isNumber } from './extensions.ts'
+} from './form-file.ts'
 import { FormLeft } from './left.ts'
 
 const RENAMED: Partial<Record<FormConditionOperator, AnswerOperator>> = {

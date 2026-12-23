@@ -16,14 +16,9 @@ import {
 import { dirname, join, posix, relative, sep } from 'node:path'
 import {
   type AskedField,
-  allFormFields,
   extensionFieldName,
   isValidEmail,
   LIBRARY_FORM_BLOCK_KEY,
-  libraryFormId,
-  libraryFormRecipients,
-  type SchemaForm,
-  withBracedFormWords,
 } from '@crombolo/core'
 import {
   askedFields,
@@ -34,8 +29,6 @@ import {
   FORMS_DIR,
   formFilesAmong,
   formTypeProblems,
-  type LoadedSchema,
-  loadSchemaDirectory,
   parseDefinitionModule,
   printDefinition,
   type SchemaContentType,
@@ -73,13 +66,14 @@ import {
   withoutUnread,
 } from './code.ts'
 import { componentMarkup, isScaffold } from './component.ts'
+import { extensionKinds, namesExtensions, offeredFor, withOfferedFields } from './extensions.ts'
 import {
-  ANY_FORM_TYPES,
-  extensionKinds,
-  namesExtensions,
-  offeredFor,
-  withOfferedFields,
-} from './extensions.ts'
+  allFormFields,
+  formIdOf,
+  recipientsIn,
+  type SchemaForm,
+  withBracedFormWords,
+} from './form-file.ts'
 import {
   cannotRun,
   configWithJobs,
@@ -93,6 +87,7 @@ import {
 import { FormLeft } from './left.ts'
 import { libraryBlockText, libraryBlockType } from './library.ts'
 import { FIELD_MODULE_TEXT, FORM_VALUES, FormMarkupWriter } from './markup.ts'
+import { type LoadedWithForms, loadWithFormsBefore, type SetWithForms } from './read-form-file.ts'
 import { answered, DECIMAL, formTypeOf } from './type.ts'
 import { quoted, Words } from './words.ts'
 
@@ -145,21 +140,13 @@ const BY_HAND = 'the form by hand, as docs/forms.md, “A form as a component”
 const pageKeys = (forms: readonly SchemaForm[]) =>
   forms.flatMap((form) => (form.redirectTo ? [form.redirectTo] : []))
 
-/** A site's definitions as the upgrade reads them: a form of before with an extension's field or handler too. */
-export const loadWithFormsBefore = (config: CromboloConfig): LoadedSchema =>
-  loadSchemaDirectory(config.schemaDir, {
-    formTypes: ANY_FORM_TYPES,
-    componentsDir: config.componentsDir,
-  })
-
 /** The pages a site's forms send a visitor to, whose addresses their actions are written with. */
 export const pagesFormsGoTo = (config: CromboloConfig): string[] =>
-  hasFormsBefore(formsBefore(config)) ? pageKeys(loadWithFormsBefore(config).set.forms ?? []) : []
+  hasFormsBefore(formsBefore(config)) ? pageKeys(loadWithFormsBefore(config).set.forms) : []
 
 /** What the site's extensions offer; none is asked where no form has a field or a handler of one. */
 export const offersForForms = async (config: CromboloConfig): Promise<ExtensionOffer[]> =>
-  hasFormsBefore(formsBefore(config)) &&
-  namesExtensions(loadWithFormsBefore(config).set.forms ?? [])
+  hasFormsBefore(formsBefore(config)) && namesExtensions(loadWithFormsBefore(config).set.forms)
     ? extensionOffers(config, undefined)
     : []
 
@@ -183,8 +170,8 @@ class Planner {
   readonly #config: CromboloConfig
   readonly #held: FormsBeforeHeld
   readonly #offers: readonly ExtensionOffer[]
-  readonly #loaded: LoadedSchema
-  readonly #set: SchemaSet
+  readonly #loaded: LoadedWithForms
+  readonly #set: SetWithForms
   readonly #code: SiteFiles
   readonly #styles: SiteFiles
   readonly #handlers: HandlerCode
@@ -207,7 +194,7 @@ class Planner {
     this.#styles = styles
     this.#handlers = new HandlerCode(code, this.#found.handlers)
     const isItem = (name: string) => held.items?.has(name.toLowerCase()) ?? false
-    for (const form of this.#set.forms ?? []) {
+    for (const form of this.#set.forms) {
       const file = this.#loaded.files.get(`form:${form.alias}`)
       if (file) this.#forms.set(this.#path(file), withBracedFormWords(form, isItem))
     }
@@ -416,10 +403,10 @@ class Planner {
     const form = withOfferedFields(written, this.#offers)
     const { schemaDir, componentsDir } = this.#config
     const source = readFileSync(join(this.#config.siteDir, was), 'utf8')
-    const id = libraryFormId(form)
+    const id = formIdOf(form)
     const library = this.#held.library.filter(({ formKey }) => formKey === id)
     const wrong = library.flatMap(({ recipients }) =>
-      recipients.flatMap((list) => libraryFormRecipients(list).filter((one) => !isValidEmail(one))),
+      recipients.flatMap((list) => recipientsIn(list).filter((one) => !isValidEmail(one))),
     )
     if (wrong.length > 0)
       throw new FormLeft(
@@ -435,7 +422,6 @@ class Planner {
     const usesDecimal = type.properties.some((property) => property.type === decimal.alias)
     const set: SchemaSet = {
       ...this.#set,
-      forms: [],
       dataTypes: this.#set.dataTypes.some((one) => one.alias === decimal.alias)
         ? this.#set.dataTypes
         : [...this.#set.dataTypes, decimal],
@@ -639,12 +625,13 @@ class Planner {
         }),
       ),
       ...runs.map(
-        ({ id, form, handler, running }): FormsStop => ({
+        ({ id, formAlias, handlerName, state }): FormsStop => ({
           kind: 'run',
           name: id,
-          message: running
-            ? `"${handler}" of the form "${form}" is running (${id}): wait until it is done`
-            : `"${handler}" of the form "${form}" is still waiting (${id}): let it finish on the release before, or drop it with \`crombolo jobs drop ${id}\``,
+          message:
+            state === 'running'
+              ? `"${handlerName}" of the form "${formAlias}" is running (${id}): wait until it is done`
+              : `"${handlerName}" of the form "${formAlias}" is still waiting (${id}): let it finish on the release before, or drop it with \`crombolo jobs drop ${id}\``,
         }),
       ),
     ]

@@ -38,6 +38,48 @@ export async function confirm(
   if (!yes) throw new CliError('refused', options.declined ?? 'Nothing was changed.')
 }
 
+/** Which of `names` a typed line says, by its number from 1 or by its words; -1 for none. */
+export function chosenAt(typed: string, names: readonly string[]): number {
+  const said = typed.trim()
+  if (/^\d+$/.test(said)) return Number(said) <= names.length ? Number(said) - 1 : -1
+  return names.findIndex((name) => name.toLowerCase() === said.toLowerCase())
+}
+
+function chosenFrom<T>(typed: string, items: readonly T[], name: (item: T) => string): T {
+  const at = chosenAt(typed, items.map(name))
+  if (at < 0) throw new CliError('usage', `There is no "${typed.trim()}" there to choose.`)
+  return items[at] as T
+}
+
+function offer<T>(question: string, items: readonly T[], name: (item: T) => string): void {
+  process.stderr.write(`${question}\n`)
+  for (const [at, item] of items.entries())
+    process.stderr.write(`  ${String(at + 1).padStart(2)}  ${name(item)}\n`)
+}
+
+/** Asks for one of `items`, by its number; the first where nothing is typed. */
+export async function choose<T>(
+  question: string,
+  items: readonly T[],
+  name: (item: T) => string,
+): Promise<T> {
+  offer(question, items, name)
+  return chosenFrom((await readLine('  [1]')).trim() || '1', items, name)
+}
+
+/** Asks for some of `items`, by their numbers with commas between. */
+export async function chooseSome<T>(
+  question: string,
+  items: readonly T[],
+  name: (item: T) => string,
+): Promise<T[]> {
+  offer(question, items, name)
+  const typed = (await readLine('  Which, with commas between:'))
+    .split(',')
+    .filter((one) => one.trim())
+  return typed.map((one) => chosenFrom(one, items, name))
+}
+
 /** A line typed without echo. */
 export async function readSecret(question: string): Promise<string> {
   process.stderr.write(question)
