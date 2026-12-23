@@ -246,7 +246,9 @@ test('a Library item: an administrator’s plain Save keeps the draft in Main; a
     const dialog = priya.getByRole('dialog', { name: 'Save into workspace' })
     const save = dialog.getByRole('button', { name: 'Save', exact: true })
     await dialog.getByRole('radio', { name: new RegExp(SPRING) }).check()
-    await expect(dialog.getByRole('alert')).toHaveText(`${SPRING} already changes this item.`)
+    await expect(dialog.getByRole('alert')).toHaveText(
+      `${SPRING} already changes this item. Open it there`,
+    )
     await expect(save).toBeDisabled()
     await dialog.getByRole('radio', { name: new RegExp(HARBOUR) }).check()
     await save.click()
@@ -336,7 +338,9 @@ test('a setting: Save is the menu, and Save without approval asks a reason and s
     await page.getByRole('menuitem', { name: 'Save into workspace' }).click()
     const into = page.getByRole('dialog', { name: 'Save into workspace' })
     await into.getByRole('radio', { name: new RegExp(SPRING) }).check()
-    await expect(into.getByRole('alert')).toHaveText(`${SPRING} already changes this item.`)
+    await expect(into.getByRole('alert')).toHaveText(
+      `${SPRING} already changes this item. Open it there`,
+    )
     await expect(into.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
     await into.getByRole('button', { name: 'Cancel' }).click()
     await expect(field).toHaveValue(typed)

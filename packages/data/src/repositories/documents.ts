@@ -1595,12 +1595,7 @@ export class DocumentRepository {
       .map(Number)
       .filter((id) => id > 0 && id !== node.id && !alsoPublishing.has(id))
     for (const id of ids) {
-      const mine = await this.#workspaceDocument(id)
-      if (mine) {
-        if (!mine.published) return false
-        continue
-      }
-      if (!fromDbBool((await this.#documentRow(id))?.published)) return false
+      if (!(await this.#publishedHere(id))) return false
     }
     return true
   }
@@ -5023,15 +5018,7 @@ export class DocumentRepository {
     includeDescendants: boolean,
   ): Promise<Map<string, BranchToCopy>> {
     const branch = new Map<string, BranchToCopy>()
-    const gone = new Set<number>()
-    if (this.#workspace !== undefined && includeDescendants)
-      for (const row of await this.#db.q
-        .selectFrom('workspace_pending')
-        .select('node_id')
-        .where('workspace_id', '=', this.#workspace)
-        .where('kind', 'in', ['trash', 'delete'])
-        .execute())
-        gone.add(Number(row.node_id))
+    const gone = includeDescendants ? await this.#deletedHere() : new Set<number>()
     const read = async (page: DocumentAggregate) => {
       const below: string[] = []
       branch.set(page.key, { page, below })
@@ -5166,16 +5153,14 @@ export class DocumentRepository {
    * Publishes a node, then its descendants shallowest first: those already
    * published, or every one when `includeUnpublished`. A descendant that cannot
    * publish (a missing mandatory value, an unpublished parent) is reported and
-   * skipped, and so is its branch below.
+   * skipped, and so is its branch below. In a workspace each is published there,
+   * those it deletes left out (story 778).
    */
   async publishBranch(
     key: string,
     cultures: readonly string[] | null,
     includeUnpublished: boolean,
   ): Promise<{ published: string[]; failed: Array<{ key: string; reason: string }> } | undefined> {
-    this.#refuseInWorkspace(
-      'Publish each page in a workspace; a whole branch is published in Main.',
-    )
     return this.#withTree(() => this.#publishBranch(key, cultures, includeUnpublished))
   }
 
@@ -5185,7 +5170,7 @@ export class DocumentRepository {
     includeUnpublished: boolean,
   ): Promise<{ published: string[]; failed: Array<{ key: string; reason: string }> } | undefined> {
     const root = await this.#nodes.byKey(key)
-    if (!root || root.objectType !== this.objectType || root.trashed) return undefined
+    if (!root || !this.sees(root) || root.trashed) return undefined
     const published: string[] = []
     const failed: Array<{ key: string; reason: string }> = []
     try {
@@ -5195,23 +5180,12 @@ export class DocumentRepository {
       if (!(error instanceof PublishBlockedError)) throw error
       return { published, failed: [{ key: root.key, reason: error.message }] }
     }
-    const rows = await this.#db.q
-      .selectFrom('node as n')
-      .innerJoin('document as d', 'd.node_id', 'n.id')
-      .select(['n.id', 'n.unique_id', 'n.path', 'd.published'])
-      .where('n.path', 'like', `${root.path},%`)
-      .where('n.node_object_type', '=', this.objectType)
-      .where('n.trashed', '=', this.#db.dialect.boolValue(false) as boolean)
-      .orderBy('n.level')
-      .orderBy('n.sort_order')
-      .orderBy('n.id')
-      .execute()
+    const below = await this.#nodes.descendants(root, [this.objectType], this.#workspace)
+    const gone = await this.#deletedHere()
     const skipped: string[] = []
-    for (const row of rows) {
-      const path = String(row.path)
+    for (const { id, key: nodeKey, path } of below) {
       if (skipped.some((prefix) => path.startsWith(`${prefix},`))) continue
-      const nodeKey = normaliseUuid(String(row.unique_id))
-      if (!includeUnpublished && !fromDbBool(row.published)) {
+      if (gone.has(id) || (!includeUnpublished && !(await this.#publishedHere(id)))) {
         skipped.push(path)
         continue
       }
@@ -5225,6 +5199,24 @@ export class DocumentRepository {
       }
     }
     return { published, failed }
+  }
+
+  /** The pages the workspace deletes at its merge; none in Main. */
+  async #deletedHere(): Promise<Set<number>> {
+    if (this.#workspace === undefined) return new Set()
+    const rows = await this.#db.q
+      .selectFrom('workspace_pending')
+      .select('node_id')
+      .where('workspace_id', '=', this.#workspace)
+      .where('kind', 'in', ['trash', 'delete'])
+      .execute()
+    return new Set(rows.map((row) => Number(row.node_id)))
+  }
+
+  /** Whether a page is published in this scope: the workspace's own state, else Main's. */
+  async #publishedHere(nodeId: number): Promise<boolean> {
+    const mine = await this.#workspaceDocument(nodeId)
+    return mine ? mine.published : fromDbBool((await this.#documentRow(nodeId))?.published)
   }
 
   /** A document as it stood at one of its versions: that version's name and values. */

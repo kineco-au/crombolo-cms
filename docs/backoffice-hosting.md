@@ -105,6 +105,10 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
     line now and story 668's read-only banner next; where it defines none, nothing shows. While it
     has the `fills` attribute, the rest of the screen is hidden, so what it asks takes the
     screen's place.
+  - **The schedule dialog has a place below its times** (story 778): it holds
+    `crombolo-schedule-question`, which the plugin defines (`schedule-question.js`) and which asks the
+    site's merge choice while *Publish to Main* schedules. Where none is defined, or nothing is
+    asked, nothing shows.
   - **A tree root may say how many it holds** (story 532): a root model's `count` is drawn
     beside its name, and Document Blueprints' root takes its own icon and the `count` the
     server's root answer carries.

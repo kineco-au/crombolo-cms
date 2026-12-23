@@ -2,6 +2,12 @@ import { BaseCommand } from '../../base.ts'
 import { libraryInWorkspace, needSection, refersToLibrary } from '../../support/library.ts'
 import { publishElement } from '../../support/library-content.ts'
 import {
+  mergeAtOnceFlags,
+  mergedField,
+  refuseLibraryMerge,
+  withMergeAtOnce,
+} from '../../support/merge-at-once.ts'
+import {
   FOR_APPROVAL_RETIRED,
   publishArgs,
   publishFlags,
@@ -16,22 +22,33 @@ export default class ContentUnpublish extends BaseCommand {
     '--culture per culture; --at and --until schedule it instead.',
     '--workspace does it in a workspace, opened if there is none; a page a workflow covers is changed only there, and the workspace is sent for approval with `crombolo workspace send`.',
     'A Library element, named `library:/…`, is unpublished now. A menu reaches templates and the Delivery API only once it is published.',
+    '--merge, where Main takes changes only by a merge, takes it down in a workspace named after the page and merges that into Main at once, with --choice for the merge; refused, writing nothing, where a workflow covers it or you may not merge it.',
   ].join('\n\n')
+  static override examples = [
+    '<%= config.bin %> content unpublish "/Home/Visit us"',
+    '<%= config.bin %> content unpublish "/Home/Visit us" --merge --choice site.release=wait',
+  ]
   static override args = publishArgs
-  static override flags = publishFlags
+  static override flags = { ...publishFlags, ...mergeAtOnceFlags }
   static override access = 'site' as const
   static override section = ['site', 'library'] as const
-  static override spec = publishSpec
+  static override spec = {
+    ...publishSpec,
+    outputFields: [...publishSpec.outputFields, mergedField],
+  }
 
   async run() {
     const { args, flags } = await this.parse(ContentUnpublish)
     if (flags['for-approval']) this.fail('usage', FOR_APPROVAL_RETIRED)
     refuseHostedPublish(flags)
     if (await refersToLibrary(args.page)) {
+      refuseLibraryMerge(flags.merge)
       libraryInWorkspace(flags.workspace)
       return publishElement(this, false, args.page, flags)
     }
     needSection(false)
-    return publishPages(this, false, args.page, flags)
+    return withMergeAtOnce(this, args.page, flags, (io, workspace) =>
+      publishPages(io, false, args.page, { ...flags, workspace }),
+    )
   }
 }

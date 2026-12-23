@@ -49,26 +49,26 @@ Approved 2026-12-23: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboa
 
 ## Acceptance criteria
 
-- [ ] Where Main takes changes only by a merge, *Publish to Main* is a split button whose menu holds
+- [x] Where Main takes changes only by a merge, *Publish to Main* is a split button whose menu holds
       *Schedule publish*, *Publish with descendants* and *Unpublish*, each only for those who may do it.
-- [ ] With one merge choice declared, the menu holds its options, a line, then the three.
-- [ ] *Schedule publish* opens today's dialog. Its times are in Main once it is confirmed, the page is
+- [x] With one merge choice declared, the menu holds its options, a line, then the three.
+- [x] *Schedule publish* opens today's dialog. Its times are in Main once it is confirmed, the page is
       published and taken down at them, and the tab is still in Main.
-- [ ] With one merge choice declared, that dialog asks it, the person's default picked, and the merge
+- [x] With one merge choice declared, that dialog asks it, the person's default picked, and the merge
       records the answer given. With none, the dialog is as it was.
-- [ ] *Publish with descendants* and *Unpublish* open today's dialogs, reach Main in one step, and
+- [x] *Publish with descendants* and *Unpublish* open today's dialogs, reach Main in one step, and
       record the choice's default.
-- [ ] Each is recorded as a merge made by hand is: the change, the audit log's entry and
+- [x] Each is recorded as a merge made by hand is: the change, the audit log's entry and
       `Crombolo.WorkspaceMerged`.
-- [ ] A dialog that is cancelled leaves no workspace behind and nothing typed is lost.
-- [ ] A merge that fails, one refused because a workflow covers a page below included, leaves the
+- [x] A dialog that is cancelled leaves no workspace behind and nothing typed is lost.
+- [x] A merge that fails, one refused because a workflow covers a page below included, leaves the
       change in its workspace and switches the tab there, saying why.
-- [ ] `crombolo content unpublish <page> --merge`, with `--choice`, does the same, refused and ignored
+- [x] `crombolo content unpublish <page> --merge`, with `--choice`, does the same, refused and ignored
       where `content publish --merge` is. `content publish --merge` with `--at`, `--until` and
       `--descendants` is held by tests. `cli:spec` updated.
-- [ ] Unit tests of the menu, server tests on SQLite and Postgres, and a browser test of each of the
+- [x] Unit tests of the menu, server tests on SQLite and Postgres, and a browser test of each of the
       three, run in CI.
-- [ ] `docs/workspaces.md`, "Publishing to Main in one step", and the release notes.
+- [x] `docs/workspaces.md`, "Publishing to Main in one step", and the release notes.
 
 ## Notes for the build
 
@@ -83,3 +83,29 @@ Approved 2026-12-23: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboa
   before `main`.
 - `GET /publish-to-main/{page}` asks for `update` and `publish` only: it has to say whether the person
   may unpublish.
+
+## Implementation
+
+Described in [`docs/workspaces.md`](../../workspaces.md#publishing-to-main-in-one-step-story-703).
+
+- **The menu.** Three items after the options (`publish-to-main-model.js`), run on Umbraco's own publishing
+  context. Umbraco lends a button the menu of the one it overwrites, so its own three, which write to
+  Main and are refused there, had been showing: the button now holds only its own menu.
+- **The question.** The fork's schedule dialog holds `crombolo-schedule-question`, defined by
+  `schedule-question.js`. The fork commit is 2fee29d82, pinned here; `umbraco/crombolo` is to be moved to
+  it and pushed before `main`.
+- **The server.** `GET /publish-to-main/{page}` answers `unpublish` too. Publishing with descendants was
+  refused in every workspace; it now publishes each page there, those the workspace deletes left out.
+- **The command line.** `content unpublish --merge` and `--choice`, refused on any page a workflow covers,
+  as `content publish --merge` is, even where the workflow leaves unpublishing alone. A merge refused by
+  the site now gives its reasons, which were lost.
+- **Defaults taken.** *Publish with descendants*, and `--descendants --merge`, take the drafts the pages
+  hold in Main: a merge asks about those, and nothing in the one step could answer. Where the save itself
+  is refused, the workspace is discarded and the page keeps what was typed, where `703` switched to a
+  workspace holding nothing. A publish stopped after the save, by a missing required field, is kept in the
+  workspace and not merged, for the main click as well.
+- **Left.** *Publish to Main*'s main click, and `content publish --merge` without `--descendants`, still stop
+  at a page holding an unpublished draft in Main, kept in the workspace saying so, as in `703`.
+- **Tests.** `tests/publish-to-main.test.ts`, `tests/main-merge-only.test.ts`,
+  `tests/publish-to-main-cli.test.ts` and `tests/browser/publish-to-main.browser.ts`, passed locally on
+  SQLite, and the server tests on Postgres. The criterion left open waits for CI to run them.

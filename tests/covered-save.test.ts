@@ -48,8 +48,11 @@ export const ${alias} = workflow({
 interface Choices {
   covered: boolean
   saveInMain: boolean
+  withoutApproval?: boolean
   publish: 'keep' | 'none' | 'skip' | 'reason'
-  workspaces: Array<{
+  offered?: boolean
+  into: boolean
+  workspaces?: Array<{
     key: string
     name: string
     mine: boolean
@@ -214,8 +217,10 @@ describe(`which buttons a page in Main shows (${dialectUnderTest}, story 716)`, 
     expect(await s.choices(s.people.editor, `page=${plain}`)).toEqual({
       covered: false,
       saveInMain: false,
+      withoutApproval: false,
       publish: 'keep',
-      workspaces: [],
+      offered: true,
+      into: false,
     })
     // Legal lets no publisher skip it: only an administrator publishes, with a reason.
     expect(await s.choices(s.admin, `page=${notice}`)).toMatchObject({
@@ -278,13 +283,74 @@ describe(`which buttons a page in Main shows (${dialectUnderTest}, story 716)`, 
     // Someone else's: not offered.
     await s.workspace(s.admin, 'Not yours')
 
-    const offered = (await s.choices(s.people.editor, `page=${notice}`)).workspaces
+    const offered =
+      (await s.choices(s.people.editor, `page=${notice}&workspaces=true`)).workspaces ?? []
     const rows = offered.map((w) => [w.name, w.mine, w.changes, w.changesThis])
     expect(rows.sort((a, b) => String(a[0]).localeCompare(String(b[0])))).toEqual([
       ['Harbour news', true, 1, false],
       ['Spring campaign', true, 2, true],
     ])
     expect(offered[0]?.owner).toBeTruthy()
+  })
+})
+
+describe(`a page nothing covers, where Main can be changed (${dialectUnderTest}, story 777)`, () => {
+  test('is offered a workspace, a new page too; opening it reads whether there is one, choosing lists them', async () => {
+    const s = await site()
+    const plain = await s.page('plain', 'Opening hours')
+    const fresh = `parent=&type=${await s.typeKey('plain')}`
+    for (const asked of [`page=${plain}`, fresh])
+      expect(await s.choices(s.people.editor, asked)).toMatchObject({ offered: true, into: false })
+    expect((await s.choices(s.people.editor, `page=${plain}&workspaces=true`)).workspaces).toEqual(
+      [],
+    )
+
+    const spring = await s.workspace(s.people.editor, 'Spring campaign')
+    await s.ok(await s.save(s.people.editor, plain, 'In spring', { 'crombolo-workspace': spring }))
+    await s.workspace(s.people.editor, 'Harbour news')
+    for (const asked of [`page=${plain}`, fresh]) {
+      const opened = await s.choices(s.people.editor, asked)
+      expect(opened).toMatchObject({ covered: false, offered: true, into: true })
+      expect(opened).not.toHaveProperty('workspaces')
+    }
+    const listed = await s.choices(s.people.editor, `page=${plain}&workspaces=true`)
+    expect(listed.workspaces?.map((w) => [w.name, w.changes, w.changesThis]).sort()).toEqual([
+      ['Harbour news', 0, false],
+      ['Spring campaign', 1, true],
+    ])
+    // Another person's workspaces are not theirs to save into.
+    expect(await s.choices(s.people.writer, `page=${plain}`)).toMatchObject({
+      offered: true,
+      into: false,
+    })
+  })
+
+  test('saved into a workspace it leaves Main alone; one already changing it refuses; a plain save is Main’s', async () => {
+    const s = await site()
+    const plain = await s.page('plain', 'Opening hours')
+    const spring = await s.workspace(s.people.editor, 'Spring campaign')
+    const into = { 'crombolo-workspace': spring, 'crombolo-saved-from-main': 'true' }
+    await s.ok(await s.save(s.people.editor, plain, 'In spring', into))
+    expect((await s.read(s.people.editor, plain)).body).toBe('Opening hours text')
+    const again = await s.save(s.people.editor, plain, 'Again', into)
+    expect(again.status).toBe(409)
+    expect(((await again.json()) as { title: string }).title).toBe(
+      'Spring campaign already changes this page.',
+    )
+    await s.ok(await s.save(s.people.editor, plain, 'In Main'))
+    expect((await s.read(s.people.editor, plain)).body).toBe('In Main')
+    expect((await s.read(s.people.editor, plain, { 'crombolo-workspace': spring })).body).toBe(
+      'In spring',
+    )
+  })
+
+  test('nothing is offered on a site whose content is locked', async () => {
+    const s = await site({ contentEditing: 'locked' })
+    expect(await s.choices(s.admin, `parent=&type=${await s.typeKey('plain')}`)).toMatchObject({
+      covered: false,
+      offered: false,
+      into: false,
+    })
   })
 })
 

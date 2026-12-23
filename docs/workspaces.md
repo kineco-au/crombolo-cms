@@ -49,7 +49,9 @@ which.
 - **Copying a page** (story `627`), with the pages below it when asked: the copy is a draft made in the
   workspace, as the workspace has the page, without any page it deletes.
 - **Rolling back** (story `691`): [Rolling back in a workspace](#rolling-back-in-a-workspace-story-691).
-- **Not yet:** the recycle bin, publishing a whole branch, hostnames and
+- **Publishing with the pages below** (story `778`): each is published in the workspace, those it
+  deletes left out, as Main's does it.
+- **Not yet:** the recycle bin, hostnames and
   notifications. Each is refused in a workspace with a reason, and done in Main.
 - **Never:** users, groups, members and settings. They are the site's.
 - **Never member types** (story 540): they are the site's settings, kept in
@@ -1156,7 +1158,10 @@ tree's lock:
   720: media, Library items and the types, code and settings a workflow covers by kind say the
   same; an administrator keeps a plain *Save* on a Library item, which has a draft, and has
   *Save without approval*, with a reason, on the rest, whose save is live
-  ([workflows](workflows.md#an-item-of-a-kinds-save-story-720)).
+  ([workflows](workflows.md#an-item-of-a-kinds-save-story-720)). Story 777: where nothing covers
+  the item and Main can be changed, *Save* and *Save and preview* are as they were, with the same
+  two choices in a menu beside them
+  ([workflows](workflows.md#save-where-nothing-covers-the-item-story-777)).
 - **What follows a Main write follows the merge, once:** each page's event goes
   through Main's event sink (webhooks, search, the outbox) and the published cache is
   rebuilt.
@@ -1539,13 +1544,20 @@ needs no prompt: the change goes to Main as a merge, by that person.
   holds, built as Umbraco's own split button). With no merge choice declared it reads *Publish
   to Main*; with one, it is labelled by the person's default for it (story 704) and its menu
   holds the choice's options. With more than one, it does not show.
+- **The rest of its menu** (story 778), below the options and a line: *Schedule publish*, *Publish with
+  descendants* and *Unpublish*, each through its usual dialog and to Main in the same one step.
+  *Unpublish* shows only to those who may. *Schedule publish* asks the one merge choice below its
+  times, the person's default picked (`schedule-question.js`, in the place the fork's dialog keeps for
+  it), and the merge is sent the answer; the other two leave it to its default. *Publish with
+  descendants* accepts that the pages go with the drafts they hold in Main (`publishes-shared-draft`),
+  as publishing them there would. The button holds only its own menu, never Umbraco's items.
 - **What it does** (`publish-to-main-model.js`): opens a workspace named after the page, as
   *Create workspace*'s field starts; makes the save and publish there through the covered
   prompt's interceptors (`inWorkspace`); merges it at once (`POST /{key}/merge`), the main click
   leaving the choice to its default, a menu option sending `choices`; then reloads the page and
   stays in Main. The workspace, the change, the audit log's merge entry and
   `Crombolo.WorkspaceMerged` are as if made by hand. Nothing is sent for approval.
-- **Whether it shows:** `GET /publish-to-main/{page}` answers `{ direct, page }`: Main is
+- **Whether it shows:** `GET /publish-to-main/{page}` answers `{ direct, unpublish, page }`: Main is
   merge-only, no workflow covers the page, the person may update and publish it where it stands,
   no more than one choice is declared, and it is not CI. `GET /mine` answers `mainMergeOnly`,
   and only then is the button registered. A page not saved yet keeps Umbraco's button.
@@ -1558,10 +1570,11 @@ needs no prompt: the change goes to Main as a merge, by that person.
   (`covered.workflow`) for it. Inside a named workspace nothing changes.
 - **A failed merge** (a conflict, a refusal) leaves the change in its workspace and switches the
   tab there, the page saying "Not published to Main: <reason> Your change is kept here."
-  (`publish-to-main-line.js`, in the screen banner). A save or publish refused in the workspace
-  leaves it there too; one that wrote nothing discards the workspace.
-- **From the command line:** `crombolo content publish <page> --merge` and `content update …
-  --merge`, with `--choice <choice>=<option>`: a workspace named after the page, the change made
+  (`publish-to-main-line.js`, in the screen banner). A publish refused or stopped once the page was
+  saved leaves it there too. Where nothing was saved, a cancelled dialog or a refused save, the
+  workspace is discarded and the page keeps what was typed.
+- **From the command line:** `crombolo content publish <page> --merge`, `content unpublish <page>
+  --merge` (story 778) and `content update … --merge`, with `--choice <choice>=<option>`: a workspace named after the page, the change made
   there, merged at once as whoever is signed in (`support/merge-at-once.ts`), as `site import
   --merge` merges an import. Refused, writing nothing, where a workflow covers the page (or a
   page below it, with `--descendants`), where the person may not make or merge the change (the
