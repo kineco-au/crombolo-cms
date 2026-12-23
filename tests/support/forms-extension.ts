@@ -282,7 +282,7 @@ export function visitor(s: FormsSite, origin = ORIGIN) {
     ])
   const post = (
     drawn: string,
-    fields: Record<string, string | string[]>,
+    fields: Record<string, string | string[] | File>,
     how: { step?: string[]; html?: boolean } = {},
   ) => {
     const body = new FormData()
@@ -302,7 +302,7 @@ export function visitor(s: FormsSite, origin = ORIGIN) {
   }
   const send = async (
     alias: string,
-    fields: Record<string, string | string[]>,
+    fields: Record<string, string | string[] | File>,
     how: { step?: string[]; html?: boolean } = {},
   ) => {
     const drawn = await form(alias)

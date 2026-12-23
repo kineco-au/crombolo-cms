@@ -227,7 +227,7 @@ export interface RemoteOptions {
     translations?: Translations
   }
   /** Story 243: the site's forms, for form entries; absent, those routes are not offered. */
-  formEntries?: Pick<FormEntryRouteOptions, 'entryForms' | 'store' | 'knownLanguage'> &
+  formEntries?: Pick<FormEntryRouteOptions, 'entryForms' | 'store' | 'knownLanguage' | 'files'> &
     Pick<FormEntryRoutesOptions, 'mediaFile' | 'decisions'>
   /** The server's own schema state, so a node behind the database writes no members. */
   nodeState?: MemberPortOptions['nodeState']

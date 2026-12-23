@@ -1689,6 +1689,7 @@ export async function createServer(
         })()
   // Story 542: form entries, as Approvals shows them and another site reads them.
   const entryDeps = {
+    files: mediaFiles,
     store: core.storeEntry,
     decisions: core.entryDecisions,
     knownLanguage: async (culture: string) =>

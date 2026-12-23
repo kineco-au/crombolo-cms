@@ -26,6 +26,7 @@ import {
   openedEntry,
   type Retried,
 } from './form-entries-routes.ts'
+import type { MediaFileStore } from './media-files.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, read, routeTable } from './route-table.ts'
 import { withSiteWrites } from './site-content.ts'
@@ -44,6 +45,8 @@ export interface FormEntryRouteOptions {
   /** The forms its entries may be of, in their own words (story 744). */
   entryForms(): Promise<EntryForms>
   problem(status: number, body: Problem): Response
+  /** Where the uploads of an entry are, which are deleted with it. */
+  files: Pick<MediaFileStore, 'remove'>
   /** A refusal when the site's remote access level takes no changes to content. */
   levelRefusal(): Response | undefined
   /** Approves, rejects or reopens an entry, as the back office does (story 542). */
@@ -295,6 +298,7 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
           dryRun: said.dryRun === true,
           source: 'request',
           forwardedFor: request.headers.get('x-forwarded-for'),
+          files: options.files,
         },
       )
       return Response.json({ dryRun: said.dryRun === true, ...done })

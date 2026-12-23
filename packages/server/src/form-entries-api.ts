@@ -5,10 +5,17 @@
  */
 import type { Principal } from '@crombolo/api-management/domain'
 import { FormPermissions, hasAccessToSensitiveData } from '@crombolo/core'
-import { type Db, type FormEntry, type FormEntryQuery, FormEntryRepository } from '@crombolo/data'
+import {
+  type Db,
+  type FormEntry,
+  type FormEntryQuery,
+  FormEntryRepository,
+  MediaAccessRepository,
+} from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
 import { type EntriesCsvResult, entriesCsv } from './entries-csv.ts'
 import { type EntryForm, heldBack, keptFields } from './entry-forms.ts'
+import type { MediaFileStore } from './media-files.ts'
 
 /** What a person may do with entries: read them, manage them, see the sensitive values. */
 export function entryAccess(principal: Principal) {
@@ -88,9 +95,29 @@ export function entryMatches(
   )
 }
 
+/** The files only these entries hold: none that a page, a media item or another entry has too. */
+async function ownUploads(db: Db, entries: readonly FormEntry[]): Promise<string[]> {
+  const ids = entries.map((entry) => entry.id)
+  const named = entries.flatMap((entry) =>
+    entry.values.flatMap(({ values }) => values.filter((value) => value.startsWith('/media/'))),
+  )
+  const owners = new MediaAccessRepository(db)
+  const own: string[] = []
+  for (const src of new Set(named))
+    if (
+      !(await new FormEntryRepository(db).heldByOthers(src, ids)) &&
+      !(await owners.byUrl(src)) &&
+      !(await owners.ownedElsewhere([src])) &&
+      !(await owners.inAnyValue(src))
+    )
+      own.push(src)
+  return own
+}
+
 /**
- * Deletes the entries a target names, or with `dryRun` only says which. Every deletion is
- * one audit entry naming the forms, how many and their ids, never what they held.
+ * Deletes the entries a target names, or with `dryRun` only says which: their uploads, then their
+ * answers and what was queued with them. Every deletion is one audit entry naming the forms, how
+ * many and their ids, never what they held.
  */
 export async function deleteFormEntries(
   db: Db,
@@ -103,6 +130,8 @@ export async function deleteFormEntries(
     /** Where it came from, for the audit: the back office, the command line, a hosted site. */
     source: 'request' | 'cli'
     forwardedFor?: string | null
+    /** Where their uploads are. */
+    files: Pick<MediaFileStore, 'remove'>
   },
 ): Promise<{ deleted: DeletedEntry[] }> {
   const repo = new FormEntryRepository(db)
@@ -132,6 +161,8 @@ export async function deleteFormEntries(
     at: entry.createDate.toISOString(),
   }))
   if (options.dryRun || found.length === 0) return { deleted }
+  // First, so that one that cannot be deleted leaves its entry there to delete again.
+  for (const src of await ownUploads(db, found)) await options.files.remove(src)
   await db.transaction(async (tx) => {
     const inTx = new FormEntryRepository(tx)
     for (const entry of found) await inTx.remove(entry.id)

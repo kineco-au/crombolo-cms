@@ -24,6 +24,7 @@ import {
 import { entryPages, entryPlace, NO_PAGE } from './entry-pages.ts'
 import { deleteFormEntries, formEntriesCsv } from './form-entries-api.ts'
 import { type EntryFilters, entryFiltersOf } from './inbox-query.ts'
+import type { MediaFileStore } from './media-files.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 
 /** What a person may do with entries: read them, review them, see the sensitive values. */
@@ -39,6 +40,8 @@ export interface FormEntryRoutesOptions {
   entryForms(): Promise<EntryForms>
   /** A file the media store holds, by the address an entry keeps; undefined when it has none. */
   mediaFile(request: Request, src: string): Promise<Response | undefined>
+  /** Where the uploads of an entry are, which are deleted with it. */
+  files: Pick<MediaFileStore, 'remove'>
   /** What a decision runs for an entry of a type (story 745). */
   decisions?: EntryDecisions
   /** Asked before a route that may write runs (story 543). */
@@ -466,6 +469,7 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
             sensitive: access.sensitive,
             source: 'request',
             forwardedFor: request.headers.get('x-forwarded-for'),
+            files: options.files,
           },
         )
         return Response.json({ deleted: entry.id }, { headers: NO_STORE })

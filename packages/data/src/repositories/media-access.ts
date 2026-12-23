@@ -569,6 +569,19 @@ export class MediaAccessRepository {
     return rows.length > 0
   }
 
+  /** Whether any page, element or member names this file, in any version or workspace. */
+  async inAnyValue(url: string): Promise<boolean> {
+    const row = await this.#db.q
+      .selectFrom('property_value')
+      .select('id')
+      .where((eb) =>
+        eb.or([eb('varchar_value', 'like', `%${url}%`), eb('text_value', 'like', `%${url}%`)]),
+      )
+      .limit(1)
+      .executeTakeFirst()
+    return row !== undefined
+  }
+
   /** Every media item that says something of its own, by node id: for the published cache. */
   async itemSettings(): Promise<Map<number, MediaItemAccess>> {
     const rows = await this.#db.q
