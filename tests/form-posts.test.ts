@@ -871,6 +871,27 @@ test('an action written for one type is refused on a form of another, drawn, pos
   await closeAll()
 })
 
+test('a form’s action given to a form written by hand, or to an island, fails the page', async () => {
+  const s = await site({
+    files: {
+      'components/lib/Poke.tsx': `'use client'\nexport default function Poke() { return null }\n`,
+      'components/content-types/contentPage.tsx': `import { send } from '../actions/enquiries.ts'
+import Poke from '../lib/Poke.tsx'
+export default ({ model }) => model.name === 'Home' ? <form action={send}>x</form> : <Poke send={send} />
+`,
+    },
+  })
+  const b = browser(s)
+  for (const [path, where] of [
+    ['/', '<form action>'],
+    ['/contact', 'props.send'],
+  ] as const) {
+    expect((await b.fetch(path)).status, path).toBe(500)
+    expect(s.logged()).toContain(`${where} is given an action made by formAction`)
+  }
+  await closeAll()
+})
+
 /** Opens a workspace; \`own\` gives it its own actions, and a field of its own on the type. */
 async function opened(s: Site, own: boolean) {
   const made = await s.h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Spring' })
