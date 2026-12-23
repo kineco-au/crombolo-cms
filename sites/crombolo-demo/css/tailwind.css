@@ -85,6 +85,42 @@
   @apply my-6 w-full rounded;
 }
 
+/*
+ * A form, in the site's colours. <Form> draws its fields whole, so each part is reached from
+ * the wrapper: label, box, and what was wrong with the answer.
+ */
+@utility form-site {
+  /* the thanks, once it is sent */
+  & > div {
+    @apply rounded border border-green/30 bg-green/5 p-5 text-green-deep;
+  }
+  /* all that was wrong, above a refused form */
+  & form > div:has(> ul) {
+    @apply mb-6 rounded border border-danger/30 bg-danger/5 px-4 py-3 text-danger;
+  }
+  & form > div > ul {
+    @apply list-disc ps-5;
+  }
+  & label {
+    @apply mb-1 block font-semibold;
+  }
+  & label > span {
+    @apply ms-0.5 text-green;
+  }
+  & :read-write {
+    @apply w-full rounded border border-line bg-white px-3 py-2 focus:border-green focus:ring-2 focus:ring-green/20 focus:outline-none aria-invalid:border-danger;
+  }
+  & textarea {
+    @apply min-h-36;
+  }
+  & :read-write ~ p {
+    @apply mt-1 text-sm text-danger;
+  }
+  & button {
+    @apply btn-primary;
+  }
+}
+
 /* Rich text and Markdown bodies, in the site's colours and type. */
 @utility prose-site {
   @apply prose max-w-none prose-headings:font-serif prose-h2:wrap-anywhere prose-a:underline-offset-2 prose-a:hover:text-terracotta prose-code:font-normal prose-code:before:content-none prose-code:after:content-none prose-pre:rounded prose-pre:border prose-pre:border-line prose-table:block prose-table:overflow-x-auto prose-table:text-sm prose-th:text-left prose-td:align-top;
