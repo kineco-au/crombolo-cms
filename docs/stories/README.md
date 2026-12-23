@@ -164,7 +164,6 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `092` | Form entries are deleted on a schedule | should | S | ready | — |
-| `753` | Forms are tested end to end, documented and walked through | must | L | in progress | 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750, 751, 752, 764 |
 | `765` | The old forms' tables are dropped | should | S | ready | 752 |
 | `774` | New form joins an extension's type and function | could | M | backlog | 747, 750 |
 

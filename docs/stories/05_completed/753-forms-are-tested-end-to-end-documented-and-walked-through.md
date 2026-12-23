@@ -73,7 +73,7 @@ Settled, told to the maintainer:
       decision 2.)
 - [x] Every command the stories added is in the CLI reference with an example.
 - [x] The release notes for 0.109.0 open with what changed for forms, and what to do before upgrading.
-- [ ] Tests on SQLite and Postgres.
+- [ ] Tests on SQLite and Postgres: SQLite passes, Postgres is run with the release.
 
 ## Implementation
 
