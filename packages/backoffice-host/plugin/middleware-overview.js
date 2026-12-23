@@ -32,8 +32,10 @@ export default class CromboloMiddlewareOverviewElement extends UmbLitElement {
     _list: { state: true },
     _opened: { state: true },
     _problem: { state: true },
-    _busy: { state: true },
   }
+
+  /** One change at a time; nothing is drawn as disabled meanwhile, which would lose the keyboard's place. */
+  #busy = false
 
   #load = async () => {
     const list = await middlewareFiles.list()
@@ -62,8 +64,8 @@ export default class CromboloMiddlewareOverviewElement extends UmbLitElement {
 
   /** A change to one; what is shown is what the site says after it, made or not. */
   async #send(change) {
-    if (this._busy) return
-    this._busy = true
+    if (this.#busy) return
+    this.#busy = true
     this._problem = undefined
     try {
       const result = await change()
@@ -71,7 +73,7 @@ export default class CromboloMiddlewareOverviewElement extends UmbLitElement {
       await this.#load()
       if (result.ok) window.dispatchEvent(new CustomEvent(MIDDLEWARE_CHANGED))
     } finally {
-      this._busy = false
+      this.#busy = false
     }
   }
 
@@ -88,7 +90,7 @@ export default class CromboloMiddlewareOverviewElement extends UmbLitElement {
       compact
       look="outline"
       label=${`Move ${one.name} ${direction}`}
-      ?disabled=${!can || this._busy}
+      ?disabled=${!can}
       @click=${() => this.#send(() => moveMiddleware(one.name, direction))}
       ><uui-icon name=${`icon-navigation-${direction}`}></uui-icon
     ></uui-button>`
@@ -119,7 +121,7 @@ export default class CromboloMiddlewareOverviewElement extends UmbLitElement {
                 <uui-toggle
                   aria-label=${one.name}
                   .checked=${one.on}
-                  ?disabled=${!this._list.switchable || this._busy}
+                  ?disabled=${!this._list.switchable}
                   @change=${(event) => this.#turn(event, one)}
                 ></uui-toggle>
                 ${this._list.editable ? [this.#move(one, 'up'), this.#move(one, 'down')] : nothing}`
