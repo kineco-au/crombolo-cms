@@ -306,6 +306,8 @@ it.
 | `762` | The workspaces list shows the workspace that is open | could | S | ready | — |
 | `769` | A workspace holds and answers its own routes | should | L | backlog | 767 |
 | `771` | A workspace tries its own middleware | should | M | backlog | 769, 770 |
+| `777` | Save offers a workspace where Main can be changed | should | M | ready | — |
+| `778` | *Publish to Main* schedules, publishes with descendants and unpublishes | should | M | ready | — |
 
 ### Epic T — Types and templates
 
