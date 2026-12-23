@@ -55,6 +55,8 @@ beforeAll(async () => {
       stylesheetsDir: join(root, 'css'),
       mediaDir: join(root, 'media'),
       deliveryApi: { enabled: true },
+      // The tests run what is sent: a runner woken by the post could hold it past their look.
+      runJobs: false,
       email: {
         description: 'the test’s',
         get provider() {
