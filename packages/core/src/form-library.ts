@@ -137,3 +137,27 @@ export function applyLibraryForm(
     },
   }
 }
+
+// ------------------------------------------------------------------ as the upgrade writes them
+
+/** The key of the element type a site's Library forms become (story 751), whatever its alias. */
+export const LIBRARY_FORM_BLOCK_KEY = derivedKey('form-type', '#block')
+
+/** Its properties: the form an editor picks, and what each of a Library form's words is now. */
+export const LIBRARY_FORM_BLOCK_PROPERTIES: readonly (LibraryFormPropertyDefinition & {
+  /** The property of a Library form it was. */
+  was?: string
+})[] = [
+  { alias: 'form', name: 'Form', description: '', dataType: 'formPicker' },
+  ...LIBRARY_FORM_PROPERTIES.map((property) => ({
+    ...property,
+    was: property.alias,
+    alias:
+      (
+        { submitLabel: 'button', messageOnSubmit: 'thanks', redirectTo: 'goTo' } as Record<
+          string,
+          string
+        >
+      )[property.alias] ?? property.alias,
+  })),
+]

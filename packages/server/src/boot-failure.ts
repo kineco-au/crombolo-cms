@@ -7,6 +7,7 @@
 import { MigrationStepError } from '@crombolo/data'
 import { ActionsBeforeError, actionsBeforeParts } from './actions-before.ts'
 import { DatabaseNotReadyError, UpgradePendingError } from './database.ts'
+import { CONVERT_FORMS, FormsBeforeError, formsBeforeParts } from './forms-before.ts'
 import { SchemaBootError } from './schema.ts'
 
 export interface BootFailure {
@@ -25,6 +26,12 @@ export function describeBootFailure(error: unknown, database: string): BootFailu
       title: "The site's server actions are in their old place",
       detail: `Server actions are kept in components/actions/ now. This site still has ${actionsBeforeParts(error.found).join(', ')}.`,
       remedy: 'Run `crombolo upgrade check --fix`, which moves them, then start the site again.',
+    }
+  if (error instanceof FormsBeforeError)
+    return {
+      title: "The site's forms are as they were written before",
+      detail: `A form is a component over a type and an action now. This site still has ${formsBeforeParts(error.found).join(', ')}.`,
+      remedy: `Run \`${CONVERT_FORMS}\`, which converts them and says what it leaves, then start the site again.`,
     }
   if (error instanceof UpgradePendingError)
     return {

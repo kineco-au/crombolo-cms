@@ -6,8 +6,10 @@
 
 import { existsSync, watch } from 'node:fs'
 import { discoverBundles } from '@crombolo/backoffice-host/registry'
+import type { SchemaForm } from '@crombolo/core'
 import {
   acknowledgeHolding,
+  adoptLibraryForms,
   CACHE_INSTRUCTION_CHANNEL,
   type CacheInstructionKind,
   cacheInstructionsAfter,
@@ -203,6 +205,16 @@ export async function syncSchemaDirectory(
   })
 }
 
+/**
+ * The Library forms of forms that are components now, made elements of the site's own type
+ * (story 751), and the types they were made from retired.
+ */
+export async function convertLibraryForms(db: Db, forms: readonly SchemaForm[]): Promise<string[]> {
+  const converted = await adoptLibraryForms(db, forms)
+  if (converted.length > 0) await ensureFormLibraryTypes(db, forms)
+  return converted
+}
+
 export async function bootSchema(db: Db, config: CromboloConfig): Promise<SchemaBoot> {
   const nodeId = config.nodeId
   if (!existsSync(config.schemaDir)) {
@@ -231,6 +243,7 @@ export async function bootSchema(db: Db, config: CromboloConfig): Promise<Schema
   }
   const report = await syncSchemaDirectory(db, config, node)
   if (report.action === 'refused') throw new SchemaBootError(report)
+  await convertLibraryForms(db, loaded.set.forms ?? [])
   await ensureSystemMemberTypes(db)
   await ensureSystemContentTypes(db, { commerce: Boolean(config.commerce) })
   const boot: SchemaBoot = {

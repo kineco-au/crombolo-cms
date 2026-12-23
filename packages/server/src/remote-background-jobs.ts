@@ -1,12 +1,20 @@
 /**
  * The remote protocol's routes for background jobs (story 359): a page of the
- * site's jobs, one of them, and a failed one run again, as Settings →
- * Background jobs does, through the core the command line uses. They need the
+ * site's jobs, one of them, a failed one run again and a waiting one dropped (story 751), as
+ * Settings → Background jobs does, through the core the command line uses. They need the
  * Settings section; CI is refused, since these act for a person.
  */
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import type { Db } from '@crombolo/data'
-import { BackgroundJobError, jobOf, listJobs, readJobQuery, retryJob } from './background-jobs.ts'
+import {
+  BackgroundJobError,
+  dropJob,
+  type JobRetrier,
+  jobOf,
+  listJobs,
+  readJobQuery,
+  retryJob,
+} from './background-jobs.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 
@@ -58,6 +66,13 @@ export function createBackgroundJobRoutes(options: BackgroundJobRouteOptions) {
     return undefined
   }
 
+  const by = (request: Request, principal: Principal): JobRetrier => ({
+    key: principal.id,
+    name: principal.name,
+    source: 'request',
+    address: { forwardedFor: request.headers.get('x-forwarded-for') },
+  })
+
   const routes = routeTable<RemoteContext>([
     any('background-jobs', 'allowed', async ({ request, url, principal }) => {
       const refusal = refusedTo(principal)
@@ -91,13 +106,20 @@ export function createBackgroundJobRoutes(options: BackgroundJobRouteOptions) {
         if (request.method !== 'POST') return new Response(null, { status: 405 })
         const level = options.levelRefusal()
         if (level) return level
-        const done = await retryJob(db, id as string, {
-          key: principal.id,
-          name: principal.name,
-          source: 'request',
-          address: { forwardedFor: request.headers.get('x-forwarded-for') },
-        })
+        const done = await retryJob(db, id as string, by(request, principal))
         return Response.json({ ok: true, ...done })
+      } catch (error) {
+        return refused(error)
+      }
+    }),
+    any('background-jobs/:id/drop', 'allowed', async ({ request, principal }, { id }) => {
+      const refusal = refusedTo(principal)
+      if (refusal) return refusal
+      try {
+        if (request.method !== 'POST') return new Response(null, { status: 405 })
+        const level = options.levelRefusal()
+        if (level) return level
+        return Response.json(await dropJob(db, id as string, by(request, principal)))
       } catch (error) {
         return refused(error)
       }
@@ -105,8 +127,8 @@ export function createBackgroundJobRoutes(options: BackgroundJobRouteOptions) {
   ])
 
   return {
-    /** The capability these routes add to discovery. */
-    capabilities: ['background-jobs'],
+    /** The capabilities these routes add to discovery. */
+    capabilities: ['background-jobs', 'background-job-drops'],
 
     /** Whether a principal may see and retry jobs: the Settings section, as the dashboard. */
     may: (principal: Principal) => !principal.ci && hasSection(principal, 'settings'),

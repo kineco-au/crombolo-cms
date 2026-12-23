@@ -2,12 +2,15 @@
  * The site's background jobs from the command line (story 359), as Settings →
  * Background jobs shows them: on this site's database through the core the
  * dashboard uses, or, with --profile, on a hosted site through the remote
- * protocol's routes. A retry is audited as the person signed in.
+ * protocol's routes. A retry and a drop are audited as the person signed in.
  */
+import { connect } from '@crombolo/data'
 import {
   type BackgroundJob,
   BackgroundJobError,
   bootstrapDatabase,
+  type DroppedJob,
+  dropJob,
   JOB_PREFIX_LENGTH,
   JOB_STATE_WORDS,
   type JobPage,
@@ -46,6 +49,7 @@ export interface JobSite {
   list(query: JobQuery): Promise<JobPage & { waitingSince: string | null }>
   show(id: string): Promise<BackgroundJob>
   retry(id: string): Promise<{ job: BackgroundJob; message: string }>
+  drop(id: string): Promise<DroppedJob>
 }
 
 const refusal = (error: BackgroundJobError): CliError =>
@@ -74,12 +78,30 @@ export async function withJobs<T>(
         list: async (query) => ({ ...(await listJobs(db, query)), waitingSince: null }),
         show: (id) => jobOf(db, id),
         retry: (id) => retryJob(db, id, retrier()),
+        drop: (id) => dropJob(db, id, retrier()),
       })
     } finally {
       await db.close()
     }
   } catch (error) {
     throw error instanceof BackgroundJobError ? refusal(error) : error
+  }
+}
+
+/**
+ * Drops a job on the site chosen. Here the database is opened as it is: one waiting stops an
+ * upgrade (story 751), so it is dropped before the upgrade's steps are run.
+ */
+export async function dropped(flags: ProfileFlagValues, id: string): Promise<DroppedJob> {
+  if (hostedOrHere(flags)) return withJobs(flags, (site) => site.drop(id))
+  const config = await siteConfig()
+  const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
+  try {
+    return await dropJob(db, id, retrier())
+  } catch (error) {
+    throw error instanceof BackgroundJobError ? refusal(error) : error
+  } finally {
+    await db.close()
   }
 }
 
@@ -111,6 +133,13 @@ async function hostedJobs(site: HostedSite): Promise<JobSite> {
     },
     show: (id) => client.json(`${env}/${named(id)}`),
     retry: (id) => client.json(`${env}/${named(id)}/retry`, { method: 'POST' }),
+    async drop(id) {
+      if (!discovery.capabilities?.includes('background-job-drops'))
+        throw new CliError('refused', 'This site needs a newer crombolo to drop a job.', {
+          hint: `${discovery.name} has to be upgraded first.`,
+        })
+      return client.json(`${env}/${named(id)}/drop`, { method: 'POST' })
+    },
   }
 }
 

@@ -319,6 +319,17 @@ export class JobRepository {
     return rows.length
   }
 
+  /** Takes a job that waits out of the queue; false for one that no longer does. */
+  async drop(id: string): Promise<boolean> {
+    const rows = await this.db.q
+      .deleteFrom('job')
+      .where('id', '=', id)
+      .where('state', '=', 'queued')
+      .returning('id')
+      .execute()
+    return rows.length > 0
+  }
+
   /** An administrator runs a failed job again, from its first attempt. */
   async retry(id: string): Promise<boolean> {
     const rows = await this.db.q

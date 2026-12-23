@@ -8,6 +8,8 @@
  */
 import {
   type ContentTypeAggregate,
+  LIBRARY_FORM_BLOCK_KEY,
+  LIBRARY_FORM_BLOCK_PROPERTIES,
   LIBRARY_FORM_PROPERTIES,
   libraryFormId,
   libraryFormPropertyKey,
@@ -185,4 +187,119 @@ export async function listLibraryForms(db: Db): Promise<LibraryFormItem[]> {
     formKey: String(row.form_key),
     published: fromDbBool(row.published),
   }))
+}
+
+/**
+ * Makes each Library form whose form is no longer in a form's file an element of the site's own
+ * type (story 751), its words as they were in every version of it, picking the form it was made
+ * from. Nothing where the site's code has no such type yet; run again, it finds none left. Its
+ * form's own type then goes with the next sync, as one nothing uses.
+ */
+export async function adoptLibraryForms(db: Db, forms: readonly FormLike[]): Promise<string[]> {
+  const written = new Set(forms.map(libraryFormId))
+  const held = (
+    await db.q
+      .selectFrom('content as c')
+      .innerJoin('node as n', 'n.id', 'c.node_id')
+      .innerJoin('content_type as ct', 'ct.node_id', 'c.content_type_id')
+      .select(['n.id', 'n.text', 'ct.node_id as type_id', 'ct.form_key'])
+      .where('ct.form_key', 'is not', null)
+      .execute()
+  ).filter((row) => !written.has(String(row.form_key)))
+  if (held.length === 0) return []
+  const type = await db.q
+    .selectFrom('content_type as ct')
+    .innerJoin('node as n', 'n.id', 'ct.node_id')
+    .select('ct.node_id')
+    .where('n.unique_id', '=', LIBRARY_FORM_BLOCK_KEY)
+    .where('ct.retired_at', 'is', null)
+    .executeTakeFirst()
+  if (!type) return []
+  const typeId = Number(type.node_id)
+  await db.transaction(async (tx) => {
+    const propertiesOf = async (id: number) =>
+      new Map(
+        (
+          await tx.q
+            .selectFrom('property_type')
+            .select(['id', 'alias'])
+            .where('content_type_id', '=', id)
+            .where('retired_at', 'is', null)
+            .execute()
+        ).map((row) => [String(row.alias), Number(row.id)]),
+      )
+    const now = await propertiesOf(typeId)
+    const picker = now.get('form')
+    for (const was of new Set(held.map((row) => Number(row.type_id)))) {
+      const before = await propertiesOf(was)
+      for (const { alias, was: named } of LIBRARY_FORM_BLOCK_PROPERTIES) {
+        const from = named === undefined ? undefined : before.get(named)
+        const to = now.get(alias)
+        if (from !== undefined && to !== undefined)
+          await tx.q
+            .updateTable('property_value')
+            .set({ property_type_id: to })
+            .where('property_type_id', '=', from)
+            .execute()
+      }
+    }
+    for (const row of held) {
+      const nodeId = Number(row.id)
+      if (picker !== undefined) await pickForm(tx, nodeId, picker, String(row.form_key))
+      await tx.q
+        .updateTable('content')
+        .set({ content_type_id: typeId })
+        .where('node_id', '=', nodeId)
+        .execute()
+    }
+  })
+  return held.map((row) => row.text ?? '')
+}
+
+/** The form picked, as if from the first version there was, Main's and each workspace's. */
+async function pickForm(db: Db, nodeId: number, picker: number, form: string): Promise<void> {
+  const events = await db.q
+    .selectFrom('content_version')
+    .select(['id', 'workspace_id'])
+    .where('node_id', '=', nodeId)
+    .orderBy('id')
+    .execute()
+  const state = await db.q
+    .selectFrom('property_value')
+    .select((eb) => eb.fn.min('schema_state_id').as('id'))
+    .where('node_id', '=', nodeId)
+    .executeTakeFirst()
+  const current = await db.q
+    .selectFrom('schema_state')
+    .select((eb) => eb.fn.min('id').as('id'))
+    .executeTakeFirst()
+  const firsts = new Map<number | null, number>()
+  for (const event of events) {
+    const workspace = event.workspace_id === null ? null : Number(event.workspace_id)
+    if (!firsts.has(workspace)) firsts.set(workspace, Number(event.id))
+  }
+  for (const [workspace, event] of firsts) {
+    // A workspace's copy of an element of Main's reads Main's value.
+    if (workspace !== null && firsts.has(null)) continue
+    await db.q
+      .insertInto('property_value')
+      .values({
+        node_id: nodeId,
+        property_type_id: picker,
+        language_id: null,
+        segment: null,
+        event_id: event,
+        schema_state_id: Number(state?.id ?? current?.id ?? 1),
+        is_current: db.dialect.boolValue(workspace === null),
+        int_value: null,
+        decimal_value: null,
+        date_value: null,
+        varchar_value: form,
+        text_value: null,
+        sortable_value: null,
+        environment: null,
+        workspace_id: workspace,
+      })
+      .execute()
+  }
 }

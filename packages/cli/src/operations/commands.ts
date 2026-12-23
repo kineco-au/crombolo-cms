@@ -53,6 +53,7 @@ import {
   bootstrapDatabase,
   breakingSteps,
   CONTENT_OBJECT_TYPES,
+  CONVERT_FORMS,
   CommandError,
   type ContentCheckResult,
   type ContentImportInput,
@@ -61,6 +62,7 @@ import {
   checkBundleContent,
   checkSchemaDirectory,
   closeTables,
+  convertLibraryForms,
   createFileIntake,
   createMediaEventSink,
   createMediaPort,
@@ -68,6 +70,7 @@ import {
   exportSite,
   exportUsers,
   extractTarball,
+  formsBeforeParts,
   formTypesFor,
   importMembers,
   importUsers,
@@ -80,6 +83,7 @@ import {
   type MembersExportResult,
   type MembersImportOptions,
   type MembersImportResult,
+  mayHoldFormsBefore,
   mediaStoreFor,
   type OlderServer,
   olderServers,
@@ -90,6 +94,7 @@ import {
   RUN_BACKUP_DIR,
   readBlobs,
   readBundle,
+  readFormsBefore,
   recordAudit,
   replaceSchema,
   replaceSummary,
@@ -124,6 +129,7 @@ import {
   writeBundle,
   writeBundlePackage,
 } from '@crombolo/transfer'
+import { type FormsPlan, pagesFormsGoTo, planForms } from '../support/upgrade-forms/plan.ts'
 import { stagerServerOf } from './stager-server.ts'
 
 // The installer lives in the server, so the backoffice can run it too; these
@@ -765,6 +771,28 @@ export type UpgradeRunResult = UpgradeOlderServers &
       }
   )
 
+/** What the forms of before a site's files or its database still hold, each as why no upgrade is made. */
+async function formsInTheWay(db: Db, config: CromboloConfig): Promise<string[]> {
+  const plan = planForms(config, await readFormsBefore(db, pagesFormsGoTo(config)))
+  const files = mayHoldFormsBefore() ? [] : formsBeforeParts(plan.found)
+  return [
+    ...plan.stops.map(({ message }) => message),
+    ...(files.length > 0
+      ? [`${files.join(', ')} would stop the site from starting: run \`${CONVERT_FORMS}\` first`]
+      : []),
+  ]
+}
+
+/** What converting a site's forms would do (story 751). */
+export async function formsPlan(config: CromboloConfig): Promise<FormsPlan> {
+  const db = await connect({ file: config.sqliteFile })
+  try {
+    return planForms(config, await readFormsBefore(db, pagesFormsGoTo(config)))
+  } finally {
+    await db.close()
+  }
+}
+
 /** Re-check, back up, apply framework steps, cut over, ledger. */
 export async function upgradeRun(
   config: CromboloConfig,
@@ -778,6 +806,16 @@ export async function upgradeRun(
   let servers: OlderServer[] = []
   let ran: string[] = []
   try {
+    // Story 751: what a form of before still holds is settled first, whatever is forced.
+    const forms = await formsInTheWay(db, config)
+    if (forms.length > 0)
+      return {
+        older: [],
+        breaking: [],
+        action: 'refused',
+        backup,
+        reasons: forms.map((message) => ({ kind: 'blocking', message, link: null })),
+      }
     // Read before anything runs: `installDatabase` applies core's steps and then
     // each bundle's, so this is what the upgrade itself applied.
     const coreSteps = await pendingMigrations(db, cromboloPlan)
@@ -809,6 +847,7 @@ export async function upgradeRun(
       policy: config.upgradePolicy,
       force: input.force,
     })
+    if (result.action !== 'refused') await convertLibraryForms(db, loaded().set.forms ?? [])
     if (result.action === 'refused')
       return {
         ...seen,

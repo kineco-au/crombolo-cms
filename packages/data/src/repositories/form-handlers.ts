@@ -221,6 +221,29 @@ export class FormHandlerRepository {
     return row ? hydrate(row) : undefined
   }
 
+  /** The runs whose id starts with `prefix`, at most `take` of them, newest first. */
+  async byPrefix(prefix: string, take = 10): Promise<FormHandlerRun[]> {
+    const rows = await this.#db.q
+      .selectFrom('form_handler_run')
+      .select(COLUMNS)
+      .where((eb) => eb(eb.cast('id', 'text'), 'like', `${prefix}%`))
+      .orderBy('create_date', 'desc')
+      .limit(take)
+      .execute()
+    return rows.map(hydrate)
+  }
+
+  /** Takes a run that waits out of the queue, with the answers it held; false for one that no longer does. */
+  async drop(id: string): Promise<boolean> {
+    const rows = await this.#db.q
+      .deleteFrom('form_handler_run')
+      .where('id', '=', id)
+      .where('state', '=', 'pending')
+      .returning('id')
+      .execute()
+    return rows.length > 0
+  }
+
   /** Every run for a form, newest first; what the backoffice would show. */
   async forForm(formKey: string, limit = 100): Promise<FormHandlerRun[]> {
     const rows = await this.#db.q

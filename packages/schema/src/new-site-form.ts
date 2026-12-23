@@ -27,6 +27,30 @@ export interface NewSiteForm {
   names: boolean
   /** The action it is sent to: what its module exports it as, and the module from `components/`. */
   action?: { name: string; file: string }
+  /** The UUID it has always had, for one converted from a form's file (story 751). */
+  key?: string
+  /** The names of the values a page may hand it. */
+  values?: readonly string[]
+  /** Markup of its own, in place of a field to a row. */
+  markup?: SiteFormMarkup
+}
+
+/** A form's markup, written out. */
+export interface SiteFormMarkup {
+  /** What it takes of what a form's markup is given, `fields` and `submit` among them. */
+  given: readonly string[]
+  /** The lines of its body, from the first column. */
+  body: readonly string[]
+  /** Its lines are left where they are, as text in them runs over several. */
+  asWritten?: boolean
+  /** What it uses of the package, `FormStep`, `type FormField`. */
+  uses?: readonly string[]
+  /** What it uses of the site's own modules, each by its path from `components/`. */
+  modules?: ReadonlyArray<{ names: readonly string[]; file: string }>
+  /** The rest of its file: the imports it had, and the code above the form and below it. */
+  imports?: readonly string[]
+  above?: string
+  after?: string
 }
 
 /** A form's file, by its path under `components/`. */
@@ -42,6 +66,14 @@ const importLine = ({ what, from }: Import) => `import ${what} from ${quoted(fro
 
 /** The formatter's order: the furthest folder first, then by name. */
 const further = (a: Import, b: Import) => (a.from < b.from ? -1 : 1)
+
+const ofPackage = (names: readonly string[]) => {
+  const plain = (name: string) => name.replace(/^type /, '')
+  const sorted = [...new Set(names)].sort((a, b) =>
+    plain(a).localeCompare(plain(b), 'en', { sensitivity: 'base' }),
+  )
+  return importLine({ what: `{ ${sorted.join(', ')} }`, from: '@crombolo/crombolo' })
+}
 
 /** The text of a new form's file, as the formatter leaves it. */
 export function siteFormText(form: NewSiteForm): string {
@@ -75,12 +107,31 @@ export function siteFormText(form: NewSiteForm): string {
   }
 
   const says = [
+    ...(form.key ? [`key: ${quoted(form.key)}`] : []),
     `name: ${quoted(form.name)}`,
     `type: ${type}`,
     ...(form.names ? [`fields: [${form.asks.map(quoted).join(', ')}]`] : []),
     ...(action ? [`action: ${action}`] : []),
+    ...(form.values?.length ? [`values: [${form.values.map(quoted).join(', ')}]`] : []),
   ]
   const flat = `{ ${says.join(', ')} }`
+  if (form.markup) {
+    const { given, body, uses = [], modules = [], imports: had = [], above, after } = form.markup
+    for (const { names, file } of modules)
+      imports.push({ what: `{ ${names.join(', ')} }`, from: specifier(file) })
+    const margin = form.markup.asWritten ? '' : '    '
+    const lines = body.map((line) => (line ? `${margin}${line}\n` : '\n')).join('')
+    const definition =
+      flat.length + 3 <= WIDTH
+        ? `  ${flat},\n`
+        : `  {\n${says.map((entry) => `    ${entry},\n`).join('')}  },\n`
+    return `${ofPackage(['defineForm', ...uses])}${had.map((line) => `${line}\n`).join('')}${imports.sort(further).map(importLine).join('')}
+${above ? `${above}${/(?:\*\/|(?:^|\n)\/\/[^\n]*)$/.test(above) ? '\n' : '\n\n'}` : ''}export const ${component} = defineForm(
+${definition}  ({ ${given.join(', ')} }) => {
+${lines}  },
+)
+${after ? `\n${after.trim()}\n` : ''}`
+  }
   const markup = '({ fields, submit, sent }) =>'
   const opening = `export const ${component} = defineForm(`
   const onOneLine = `${opening}${flat}, ${markup}`.length <= WIDTH

@@ -7,6 +7,8 @@
 import {
   type AuditSource,
   type Db,
+  FormHandlerRepository,
+  type FormHandlerRun,
   type JobProgress,
   JobRepository,
   type JobRow,
@@ -108,7 +110,8 @@ export async function listJobs(db: Db, query: JobQuery = {}): Promise<JobPage> {
   return { total: listed.total, items: listed.items.map(jobView) }
 }
 
-async function find(db: Db, named: string): Promise<JobRow> {
+/** An id, or as much of one as names a job, as it is looked for. */
+function idOf(named: string): string {
   const wanted = named.trim().toLowerCase()
   if (wanted.length < JOB_PREFIX_LENGTH || !/^[0-9a-f-]+$/.test(wanted))
     throw new BackgroundJobError(
@@ -116,6 +119,11 @@ async function find(db: Db, named: string): Promise<JobRow> {
       `A job is named by its id, or at least the first ${JOB_PREFIX_LENGTH} characters of it.`,
       'crombolo jobs list gives each one.',
     )
+  return wanted
+}
+
+async function find(db: Db, named: string): Promise<JobRow> {
+  const wanted = idOf(named)
   const found = await new JobRepository(db).byPrefix(wanted)
   if (found.length === 0) throw new BackgroundJobError('not_found', `There is no job ${named}.`)
   const exact = found.find((job) => job.id === wanted)
@@ -167,4 +175,65 @@ export async function retryJob(
     job: jobView(retried ?? job),
     message: `${job.name} is queued to run again.`,
   }
+}
+
+/** What was taken out of the queue. */
+export interface DroppedJob {
+  id: string
+  /** `site`, a bundle's id, or `form` for a form's handler. */
+  owner: string
+  name: string
+}
+
+/** A form's handler still in the queue of before (story 751), named as a job is; undefined for none. */
+async function handlerRun(db: Db, named: string): Promise<FormHandlerRun | undefined> {
+  const wanted = idOf(named)
+  const found = await new FormHandlerRepository(db).byPrefix(wanted)
+  if (found.length > 1 && !found.some(({ id }) => id === wanted))
+    throw new BackgroundJobError(
+      'conflict',
+      `${named} names more than one handler of a form.`,
+      'Give more of its id.',
+    )
+  return found.find(({ id }) => id === wanted) ?? found[0]
+}
+
+/**
+ * Takes a job that waits out of the queue, so that it never runs, and audits it: one of the
+ * site's or a bundle's, or a form's handler of before. One that runs, or has, is refused.
+ */
+export async function dropJob(db: Db, named: string, by: JobRetrier): Promise<DroppedJob> {
+  const run = await handlerRun(db, named)
+  const job = run ? undefined : await find(db, named)
+  const dropped: DroppedJob = run
+    ? { id: run.id, owner: 'form', name: `${run.formAlias}: ${run.handlerName}` }
+    : { id: (job as JobRow).id, owner: (job as JobRow).owner, name: (job as JobRow).name }
+  const gone = run
+    ? await new FormHandlerRepository(db).drop(run.id)
+    : await new JobRepository(db).drop(dropped.id)
+  if (!gone) {
+    const state = run
+      ? (await new FormHandlerRepository(db).byId(run.id))?.state
+      : (await new JobRepository(db).get(dropped.id))?.state
+    throw new BackgroundJobError(
+      'conflict',
+      'Only a job that is waiting can be dropped.',
+      state === 'running'
+        ? `${dropped.name} is running: wait until it is done.`
+        : `${dropped.name} has run already.`,
+    )
+  }
+  await recordAudit(db, {
+    category: 'system',
+    action: 'Drop',
+    entityType: 'Job',
+    entityName: `${dropped.owner}/${dropped.name}`,
+    detail: null,
+    source: by.source,
+    userKey: by.key ?? null,
+    userName: by.name,
+    ipAddress: by.address?.ipAddress ?? null,
+    forwardedFor: by.address?.forwardedFor ?? null,
+  })
+  return dropped
 }

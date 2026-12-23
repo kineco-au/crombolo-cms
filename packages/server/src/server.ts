@@ -350,6 +350,7 @@ import { siteHandlersIn } from './form-site-code.ts'
 import { FORM_FLASH_COOKIE, readFlash, submitForm, wantsJson, writeFlash } from './form-submit.ts'
 import { describeFormTypes, formTypesFor } from './form-types.ts'
 import { formDetail, formSummary, formsByKey } from './forms.ts'
+import { refuseFormsBefore } from './forms-before.ts'
 import { mayGrant } from './grant-policy.ts'
 import { HOST_TOKEN_SECONDS, issueHostToken, reusedHostTokens } from './host-token.ts'
 import { canEncodeAvif, ImageProcessor, parseImagingQuery } from './imaging.ts'
@@ -863,6 +864,8 @@ export async function createServer(
     throw new Error('A worker serves no site: start it with createWorker (story 223).')
   // Story 646: actions kept where they were before 0.104 are moved by `upgrade check --fix`.
   refuseActionsBefore(config)
+  // Story 751: so are forms as they were before 0.109.0.
+  refuseFormsBefore(config)
   configureLogging({
     logsDir: config.logsDir,
     level: config.logLevel,

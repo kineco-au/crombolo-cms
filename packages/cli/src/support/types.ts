@@ -5,6 +5,7 @@ import { allSchemaStates, openPageRequestSays, type PagesOfOneName } from '@crom
 import {
   allProperties,
   hashSchemaSet,
+  type LoadedSchema,
   loadSchemaDirectory,
   type SchemaSet,
   type SyncReport,
@@ -194,6 +195,37 @@ export function nextMinor(version: string): string {
   const parts = version.split('.').map((part) => Number(part) || 0)
   while (parts.length < 2) parts.push(0)
   return parts.map((part, i) => (i === 1 ? part + 1 : i > 1 ? 0 : part)).join('.')
+}
+
+/**
+ * Raises the definitions' version a minor step in the site's files, where this version was
+ * applied here with others (story 751): a site in production refuses one version of two.
+ */
+export async function raiseVersion(io: Io, config: CromboloConfig): Promise<void> {
+  const loaded = loadTypes(config)
+  if (loaded.problems.length > 0) return
+  const { version } = loaded.set
+  const first = await withExisting(config, async (db) =>
+    (await allSchemaStates(db)).find((s) => s.version === version && s.status === 'current'),
+  )
+  const hash = hashSchemaSet(loaded.set)
+  if (!first?.hash || first.hash === hash) return
+  const next = nextMinor(version)
+  await writeVersion(config, loaded, next)
+  io.say(`  version  ${version} → ${next} in schema/schema.ts: the definitions changed`)
+}
+
+async function writeVersion(config: CromboloConfig, loaded: LoadedSchema, version: string) {
+  const edit = setupFileEdit(config, loaded, {
+    kind: 'site',
+    settings: {
+      version,
+      ...(loaded.set.urls ? { urls: loaded.set.urls } : {}),
+      ...(loaded.set.environments ? { environments: loaded.set.environments } : {}),
+      ...(loaded.set.upgradedFrom ? { upgradedFrom: loaded.set.upgradedFrom } : {}),
+    },
+  })
+  await writeFile(edit.file, edit.next)
 }
 
 /**

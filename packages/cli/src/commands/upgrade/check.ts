@@ -5,7 +5,7 @@ import * as ops from '../../operations/commands.ts'
 import { findingsOf, printFindings } from '../../support/describe.ts'
 import { backupTaken, many } from '../../support/flags.ts'
 import { type Io, siteConfig } from '../../support/site.ts'
-import { loadTypes, parseSet, upgradeCheck } from '../../support/types.ts'
+import { loadTypes, parseSet, raiseVersion, upgradeCheck } from '../../support/types.ts'
 import {
   type ActionsMovePlan,
   actionsReport,
@@ -13,6 +13,7 @@ import {
   planActionsMove,
 } from '../../support/upgrade-actions.ts'
 import { bundleFormsLines, planBundleForms } from '../../support/upgrade-bundle-forms.ts'
+import { applyForms, type FormsPlan, formsReport } from '../../support/upgrade-forms/plan.ts'
 import {
   applyRenamedNames,
   planRenamedNames,
@@ -27,6 +28,7 @@ export default class UpgradeCheck extends BaseCommand {
     "Exits 21 when a finding needs a person first, or a page's own request is still open: decide it on the release before.",
     '--fix backs up, then applies the additive part and every conversion early, so the cut-over is short.',
     'A site keeping server actions in actions/ is named with each module and what imports it; --fix moves them into components/actions/, unless one is already there.',
+    "A form in a `.form.ts` file is listed with the files it becomes, or with why it is left and what to write in its place; --fix writes the files, every one of a form's or none. A workspace that changed a form, and a handler still waiting to run, are named and stop it.",
     'A group file or an extension naming an area or permission as it was before 0.105 is named with what each is now; --fix rewrites the group files.',
     "A bundle that still declares `forms`, as before 0.109, is named with what is in it and what to declare in its place. One the site's config imports blocks the upgrade, as the site would not start.",
     'Pages beside another of the same name are listed with where they are, and changed by nothing here: rename one of them, as a change holding both cannot be passed on to another copy of the site.',
@@ -50,6 +52,70 @@ export default class UpgradeCheck extends BaseCommand {
       { name: 'applied', type: 'array', items: { type: 'string' } },
       { name: 'backup', type: 'string', nullable: true },
       { name: 'actions', type: 'object', nullable: true },
+      {
+        name: 'forms',
+        type: 'object',
+        nullable: true,
+        description:
+          "the forms in `.form.ts` files: those converted, those left, what stops it, and the class names the site's files still use (story 751)",
+        fields: [
+          {
+            name: 'converts',
+            type: 'array',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'form', type: 'string' },
+                { name: 'name', type: 'string' },
+                { name: 'file', type: 'string' },
+                { name: 'becomes', type: 'array', items: { type: 'string' } },
+                { name: 'notes', type: 'array', items: { type: 'string' } },
+              ],
+            },
+          },
+          {
+            name: 'left',
+            type: 'array',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'form', type: 'string' },
+                { name: 'file', type: 'string' },
+                { name: 'reason', type: 'string' },
+                { name: 'write', type: 'string' },
+              ],
+            },
+          },
+          {
+            name: 'stops',
+            type: 'array',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'kind', type: 'string', enum: ['workspace', 'run', 'library'] },
+                { name: 'name', type: 'string' },
+                { name: 'message', type: 'string' },
+              ],
+            },
+          },
+          {
+            name: 'classes',
+            type: 'array',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'file', type: 'string' },
+                { name: 'line', type: 'integer' },
+                { name: 'was', type: 'string' },
+                { name: 'becomes', type: 'string' },
+              ],
+            },
+          },
+          { name: 'library', type: 'object' },
+          { name: 'notes', type: 'array', items: { type: 'string' } },
+          { name: 'converted', type: 'array', items: { type: 'string' } },
+        ],
+      },
       {
         name: 'renamed',
         type: 'object',
@@ -192,6 +258,8 @@ export default class UpgradeCheck extends BaseCommand {
     if (!flags.fix) {
       this.changedNothing = true
       printActions(this, actions)
+      const forms = await ops.formsPlan(config)
+      printForms(this, forms)
       const renamed = names()
       for (const line of renamedNamesLines(renamed)) this.say(line)
       const report = await upgradeCheck(this, config, set)
@@ -201,7 +269,12 @@ export default class UpgradeCheck extends BaseCommand {
       const retired = retiredSettings(config)
       for (const name of retired)
         this.say(`  setting  ${name} is no longer read: ${retiredSettingAdvice(name)}`)
-      const blocking = report.blocking || actions.blocks.length > 0 || formsBlock
+      const blocking =
+        report.blocking ||
+        actions.blocks.length > 0 ||
+        forms.left.length > 0 ||
+        forms.stops.length > 0 ||
+        formsBlock
       if (blocking) this.outcome = 'blocked'
       return {
         classification: report.classification,
@@ -210,6 +283,7 @@ export default class UpgradeCheck extends BaseCommand {
         applied: [],
         backup: null,
         actions: actionsReport(actions),
+        forms: formsReport(forms),
         renamed: renamedNamesReport(renamed),
         bundleForms,
         deprecated: report.deprecated,
@@ -234,13 +308,19 @@ export default class UpgradeCheck extends BaseCommand {
     printFindings(this, fix)
     const moved = applyActionsMove(config, actions)
     printActions(this, actions, moved)
+    // Read again: the actions above may have moved what a form's page imports.
+    const forms = await ops.formsPlan(config)
+    const converted = applyForms(config, forms)
+    printForms(this, forms, converted)
+    if (converted) await raiseVersion(this, config)
     // After the sync above, which took the files' hash as an earlier release wrote it.
     const renamed = names()
     const written = applyRenamedNames(config, renamed)
     for (const line of renamedNamesLines(renamed, written)) this.say(line)
-    const blocking =
-      fix.findings.some((f) => f.kind === 'blocking') || actions.blocks.length > 0 || formsBlock
-    if (actions.blocks.length > 0 || formsBlock) this.outcome = 'blocked'
+    const waits =
+      actions.blocks.length > 0 || forms.left.length > 0 || forms.stops.length > 0 || formsBlock
+    const blocking = fix.findings.some((f) => f.kind === 'blocking') || waits
+    if (waits) this.outcome = 'blocked'
     return {
       classification: fix.classification,
       findings: findingsOf(fix.findings),
@@ -248,6 +328,7 @@ export default class UpgradeCheck extends BaseCommand {
       applied: fix.applied,
       backup: fix.backup.path ?? null,
       actions: actionsReport(actions, moved),
+      forms: formsReport(forms, converted),
       renamed: renamedNamesReport(renamed, written),
       bundleForms,
       deprecated: [],
@@ -282,4 +363,40 @@ function printActions(io: Io, plan: ActionsMovePlan, moved?: boolean) {
         ? 'Nothing was moved: settle each of these, then run `crombolo upgrade check --fix` again.'
         : '`--fix` moves nothing until each of these is settled.',
   )
+}
+
+/** Story 751: the site's forms as they were before, what each becomes, and what became of them. */
+function printForms(io: Io, plan: FormsPlan, converted?: boolean) {
+  const { converts, left, stops, classes, library, notes } = plan
+  if (converts.length + left.length > 0)
+    io.say(
+      converted
+        ? 'Forms are components over a type and an action now:'
+        : 'Forms are components over a type and an action now. This site has forms as they were before, and will not start until none is left:',
+    )
+  for (const form of converts) {
+    io.say(`  form     ${form.file}${converted ? ' converted' : ''}: ${form.becomes.join(', ')}`)
+    for (const note of form.notes) io.say(`             ${note}`)
+  }
+  for (const form of left) {
+    io.say(`  left     ${form.file}: ${form.reason}`)
+    io.say(`             write ${form.write}`)
+  }
+  for (const stop of stops) io.say(`  stops    ${stop.message}`)
+  if (library.type && library.forms.length > 0)
+    io.say(
+      `  library  ${library.forms.map(({ name }) => `"${name}"`).join(', ')} become${library.forms.length === 1 ? 's' : ''} ${library.type} in the Library when the site next starts, or at \`crombolo upgrade\``,
+    )
+  for (const note of notes) io.say(`  forms    ${note}`)
+  for (const one of classes)
+    io.say(`  class    ${one.file}:${one.line} names .${one.was}, which is .${one.becomes} now`)
+  if (converted || converts.length + left.length === 0) return
+  if (stops.length > 0)
+    io.say(
+      converted === false
+        ? 'No form was converted: settle each of these, then run `crombolo upgrade check --fix` again.'
+        : '`--fix` converts no form until each of these is settled.',
+    )
+  else if (converts.length > 0 && converted === undefined)
+    io.say('Run `crombolo upgrade check --fix` to convert them.')
 }
