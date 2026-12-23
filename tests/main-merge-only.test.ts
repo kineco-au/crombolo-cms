@@ -533,7 +533,7 @@ describe(`Main takes changes only by a merge (${dialectUnderTest})`, () => {
     }
     const routes: Array<[string, string, unknown]> = [
       ['POST', `${PLUGIN}/types`, { kind: 'page', name: 'Event' }],
-      ['PUT', `${PLUGIN}/forms/contact`, {}],
+      ['POST', `${PLUGIN}/site-forms/new`, { alias: 'contact', name: 'Contact', type: 'enquiry' }],
       ['PUT', `${PLUGIN}/seo/type`, { contentType: 'x', seo: {} }],
       ['PUT', `${PLUGIN}/seo/settings`, { siteName: 'Harbour' }],
       ['POST', `${PLUGIN}/synonyms`, { words: ['a', 'b'] }],

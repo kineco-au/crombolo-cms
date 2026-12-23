@@ -14,6 +14,7 @@ import {
   DbDate,
   entryAnswersMarkedMigration,
   formTypesMigration,
+  handlerRunsEmptiedMigration,
   jobPlacesMigration,
   linkedWorkspacesMigration,
   mergeChoicesMigration,
@@ -115,7 +116,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
 
     await undoOwnWorkspacesNamed(db)
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         approvalNoticesMigration.to,
         ownWorkspacesNamedMigration.to,
@@ -131,6 +132,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         linkedWorkspacesMigration.to,
         formTypesMigration.to,
         entryAnswersMarkedMigration.to,
+        handlerRunsEmptiedMigration.to,
       ],
     )
     await db.q

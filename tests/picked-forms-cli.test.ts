@@ -80,7 +80,9 @@ export const formsPage = pageType({
     expect(picked('/Contact')).toBe('callbacks')
     const wrong = run('content', 'update', '/Contact', '--set', 'form=enquires')
     expect(wrong.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(wrong.err).toContain('form: "enquires" is not a Library form or a form')
+    expect(wrong.err).toContain(
+      'form: "enquires" is not a form, or a Library element that shows one',
+    )
     expect(picked('/Contact')).toBe('callbacks')
   }, 120_000)
 

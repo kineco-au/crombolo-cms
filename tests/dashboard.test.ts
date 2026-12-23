@@ -170,7 +170,6 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'headerApp:Crombolo.HeaderApp.Settings',
       'workspaceFooterApp:Crombolo.WorkspaceFooterApp.ElementTypeHint',
       'workspaceFooterApp:Crombolo.WorkspaceFooterApp.ExtensionOwner',
-      'workspaceFooterApp:Crombolo.WorkspaceFooterApp.FormTypeNote',
       'backofficeEntryPoint:Crombolo.EntryPoint.HelpMenu',
       'entityAction:Crombolo.EntityAction.Document.EditContentType',
       'entityAction:Crombolo.EntityAction.Document.EditTemplate',

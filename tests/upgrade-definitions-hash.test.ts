@@ -33,7 +33,8 @@ const OLD_SITE: Record<string, string> = {
     'export default function Page() {\n  return <html><body>alt</body></html>\n}\n',
 }
 const WAS = '11aa61db6218d64064cf69d864fbd09daa2ee53f693ee672f081450868098ad1'
-const NOW = '2b54ce6fed45e5b49374b519d92072076968b652db450da17f524b6f9dae166a'
+/** Of the converted definitions without the form, which is no definition since 0.109.0. */
+const NOW = '00436e0f7e621c7752b85f98cd001078048a11adeaeff6907b7cf3914b420f75'
 
 /** Only the plain type: 0.92 hashed it as this release does (also taken from v0.92.0). */
 const PLAIN = ['schema/schema.toml', 'schema/languages.toml', 'schema/content-types/plain.toml']
@@ -63,19 +64,26 @@ function oldSite(only?: readonly string[]) {
 
 const PRODUCTION = { NODE_ENV: 'production' }
 
-/** The site converted, and its database as 0.92 left it: synced, at the hash 0.92 took. */
+const WITHOUT_FORM = Object.keys(OLD_SITE).filter((path) => !path.startsWith('schema/forms/'))
+
+/**
+ * The site converted, and its database as 0.92 left it: synced, at the hash 0.92 took. A site with a
+ * form is converted once more, which raises its version (story 751).
+ */
 async function convertedOn092Database() {
-  const site = oldSite()
+  const site = oldSite(WITHOUT_FORM)
+  const { upgradedFrom } = planConversion(site.dirs).report
+  if (!upgradedFrom) throw new Error('Nothing 0.92 hashed otherwise.')
   const converted = cli(site.local, ['upgrade', 'definitions'])
   expect(converted.code, converted.out + converted.err).toBe(0)
   const { db } = await bootstrapDatabase(site.local.config)
   try {
     await syncSchemaDirectory(db, site.local.config, { nodeId: 'test', revision: '0' })
-    await updateSchemaStateHash(db, (await currentSchemaState(db)).id, WAS)
+    await updateSchemaStateHash(db, (await currentSchemaState(db)).id, upgradedFrom.hash)
   } finally {
     await db.close()
   }
-  return site
+  return { ...site, was: upgradedFrom.hash, now: upgradedFrom.to }
 }
 
 const storedHash = async (site: ReturnType<typeof oldSite>) => {
@@ -156,7 +164,7 @@ describe('a production upgrade of a database 0.92 synced (story 539)', () => {
 
     const run = cli(site.local, ['upgrade', '--backup-taken'], PRODUCTION)
     expect(run.code, run.out + run.err).toBe(0)
-    expect(await storedHash(site)).toBe(NOW)
+    expect(await storedHash(site)).toBe(site.now)
 
     // And from then on, without the record as well.
     const file = join(site.dirs.schemaDir, 'schema.ts')
@@ -175,6 +183,6 @@ describe('a production upgrade of a database 0.92 synced (story 539)', () => {
     const run = cli(site.local, ['upgrade', '--backup-taken'], PRODUCTION)
     expect(run.code).not.toBe(0)
     expect(run.out + run.err).toContain('without a new version')
-    expect(await storedHash(site)).toBe(WAS)
+    expect(await storedHash(site)).toBe(site.was)
   }, 120_000)
 })

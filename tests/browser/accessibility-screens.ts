@@ -785,11 +785,7 @@ export const SCREENS: Screen[] = [
   },
   {
     name: "An extension's pages",
-    covers: [
-      'Crombolo.Workspace.ExtensionRoot',
-      'Crombolo.WorkspaceFooterApp.FormTypeNote',
-      'Crombolo.PropertyEditorUi.FileBody',
-    ],
+    covers: ['Crombolo.Workspace.ExtensionRoot', 'Crombolo.PropertyEditorUi.FileBody'],
     open: (page) => at(page, `${SETTINGS}/extensions/installed`, 'crombolo-bundles-installed'),
   },
   {

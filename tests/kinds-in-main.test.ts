@@ -290,7 +290,12 @@ describe(`a covered kind is changed in a workspace (${dialectUnderTest}, story 6
         { kind: 'page', name: 'Event' },
         'Code review covers Types and code',
       ],
-      ['PUT', `${PLUGIN}/forms/contact`, {}, 'Code review covers Types and code'],
+      [
+        'POST',
+        `${PLUGIN}/site-forms/new`,
+        { alias: 'contact', name: 'Contact', type: 'enquiry' },
+        'Code review covers Types and code',
+      ],
       [
         'PUT',
         `${PLUGIN}/seo/type`,

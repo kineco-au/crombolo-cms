@@ -282,7 +282,6 @@ describe('story 532 Shared code counts', () => {
     put('shared/view.tsx')
     put('shared/layout/header.tsx')
     put('shared/layout/parts/footer.tsx')
-    put('shared/layout/contact.form.ts')
     put('content-types/page.tsx')
     put('workflows/approve.ts')
     const tree = await h.json<{ total: number; count: number }>(
