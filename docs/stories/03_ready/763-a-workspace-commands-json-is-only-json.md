@@ -1,6 +1,6 @@
 # 763 — A workspace command's JSON is only JSON
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.109.0
 **Depends on:** none
 
 ## Story
