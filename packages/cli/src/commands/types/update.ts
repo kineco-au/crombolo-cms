@@ -181,7 +181,8 @@ export default class TypesUpdate extends BaseCommand {
       decompose: flags.decompose,
       minimumSubmitSeconds: limit(seconds),
       maxEntries: limit(most),
-      requiresApproval: flags['requires-approval'] === false ? null : flags['requires-approval'],
+      requiresApproval:
+        flags['requires-approval'] === false ? null : flags['requires-approval'] || undefined,
     })
     const noun = KIND_NOUNS[found.described]
     const said = (flag: boolean | undefined, yes: string, no: string) =>

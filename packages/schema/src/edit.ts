@@ -52,7 +52,7 @@ export interface TypeChanges {
   /** A form's type (story 740): null takes the setting away. */
   minimumSubmitSeconds?: number | null
   maxEntries?: number | null
-  requiresApproval?: boolean | null
+  requiresApproval?: true | null
 }
 
 const added = (list: readonly string[], more: readonly string[] = []) => [
