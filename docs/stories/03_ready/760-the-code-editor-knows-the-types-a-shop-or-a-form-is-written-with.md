@@ -1,6 +1,6 @@
 # 760 — The code editor knows the types a shop or a form is written with
 
-**Epic:** U — The Components tab · **Priority:** should · **Size:** S
+**Epic:** U — The Components tab · **Priority:** should · **Size:** S · **Release:** 0.109.0, before `747`
 **Depends on:** none
 
 ## Story

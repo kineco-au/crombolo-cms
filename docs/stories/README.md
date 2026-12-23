@@ -167,7 +167,7 @@ requests, only server-side and build-time front ends can call it.
 | `744` | Entries are kept by their form and shown in the Inbox in its own words | must | L | in progress | 740, 741, 743 |
 | `745` | What runs when an entry is approved | should | M | backlog | 742, 744 |
 | `746` | What a submission does is code: an e-mail, an address, a page, a job | must | M | in progress | 742 |
-| `747` | New form joins a type and an action, and writes the markup | must | M | ready | 740, 741, 742 |
+| `747` | New form joins a type and an action, and writes the markup | must | M | ready | 740, 741, 742, 760 |
 | `748` | A separate app draws and posts a form | should | M | ready | 742 |
 | `749` | A page shows the form an editor picked, with their words around it | must | M | ready | 741, 742 |
 | `750` | A bundle's fields and steps under the new forms | should | L | backlog | 740, 741, 746 |

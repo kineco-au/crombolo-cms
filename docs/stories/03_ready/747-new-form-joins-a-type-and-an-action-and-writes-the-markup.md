@@ -1,7 +1,7 @@
 # 747 — New form joins a type and an action, and writes the markup
 
 **Epic:** J — Forms · **Priority:** must · **Size:** M · **Release:** 0.109.0
-**Depends on:** 740, 741, 742
+**Depends on:** 740, 741, 742, 760
 
 ## Story
 
