@@ -229,6 +229,25 @@ describe('a site with components/routes/', () => {
     expect((await get('/api/a')).body).toBe('third')
   })
 
+  test('a request being answered finishes on the code that took it', async () => {
+    const { get, change } = await site({
+      'components/routes/a.ts': `import { ok, route } from '@crombolo/common'
+
+export const slow = route('/api/a', {
+  GET: async () => {
+    await Bun.sleep(400)
+    return ok('first')
+  },
+})
+`,
+    })
+    const taken = get('/api/a')
+    await Bun.sleep(50)
+    await change('components/routes/a.ts', module('/api/a', 'second'))
+    expect((await get('/api/a')).body).toBe('second')
+    expect((await taken).body).toBe('first')
+  })
+
   test('dispose() is called as its generation is retired', async () => {
     const root = folder()
     const told = join(root, 'told.txt')

@@ -25,6 +25,7 @@ import {
 import { ACTION_NAME_SAID } from '../packages/server/src/action-modules.ts'
 import {
   BACKOFFICE,
+  bootServer,
   type Harness,
   ORIGIN,
   signedInServer,
@@ -298,6 +299,38 @@ describe('changing a route in the back office', () => {
       .where('entity_type', '=', 'PartialView')
       .execute()
     expect(audited.length).toBeGreaterThanOrEqual(4)
+  })
+
+  test('every node answers with what one saved', async () => {
+    const root = mkdtempSync(join(process.cwd(), 'output', 'routes-node-'))
+    dirs.push(root)
+    const sqliteFile = join(root, 'site.sqlite')
+    const s = await site({ sqliteFile, nodeId: 'node-a' })
+    const other = await bootServer({
+      keepDatabase: true,
+      config: {
+        siteDir: s.root,
+        schemaDir: join(s.root, 'schema'),
+        componentsDir: join(s.root, 'components'),
+        componentsCacheDir: join(s.root, '.cache', 'other'),
+        sqliteFile,
+        nodeId: 'node-b',
+      },
+    })
+    try {
+      const there = async () =>
+        (await other.fetch(new Request(`${ORIGIN}/hooks`))).json().catch(() => undefined)
+      expect((await s.make('hooks.ts', one('/hooks', 'saved'))).status).toBe(201)
+      let answered: unknown
+      for (let n = 0; n < 60 && answered !== 'saved'; n++) {
+        await other.poll()
+        answered = await there()
+        if (answered !== 'saved') await Bun.sleep(250)
+      }
+      expect(answered).toBe('saved')
+    } finally {
+      await other.close()
+    }
   })
 
   test('one that would not serve is refused, naming the route, and nothing written or changed', async () => {

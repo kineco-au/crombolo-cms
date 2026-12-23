@@ -1,5 +1,4 @@
 import { join, sep } from 'node:path'
-import { loadRoutes } from '@crombolo/render'
 import {
   ACTIONS_DIR,
   type ActionModule,
@@ -13,6 +12,7 @@ import {
   RULE_WORDS,
   routeModulePaths,
   routesOffline,
+  siteRoutesNow,
 } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -170,8 +170,7 @@ export default class ComponentsList extends BaseCommand {
       })
     }
     // Story 767: each route module, with the addresses it answers.
-    const { routes } =
-      routeModules.length > 0 ? await loadRoutes(config.componentsDir) : { routes: [] }
+    const routes = routeModules.length > 0 ? await siteRoutesNow(config) : []
     for (const module of routeModules) {
       const path = here(join(routesDir, ...module.split('/')))
       const its = routes

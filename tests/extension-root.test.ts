@@ -270,6 +270,7 @@ function serverOnlyPackage(fixture: Fixture, version: string): { dir: string; fi
 async function site(
   options: {
     routes?: unknown[]
+    files?: Record<string, string>
     pages?: (db: Db, type: string) => Promise<unknown>
     /** A site that takes its content only by a change (story 388). */
     locked?: boolean
@@ -281,6 +282,7 @@ async function site(
     'package.json': JSON.stringify({ name: 'a-site', dependencies: {} }),
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/contentPage.type.ts': PAGE,
+    ...options.files,
   })
   const h = await signedInServer({
     config: {
@@ -435,6 +437,16 @@ describe(`an extension's root (${dialectUnderTest})`, () => {
     const outcome = await install(SHOP)
     expect(outcome.ok).toBe(false)
     expect(outcome.message).toContain("the site's route /shop/:id answers there")
+    const kept = await site({
+      pages: home,
+      files: {
+        'components/routes/shop.ts': `import { ok, route } from '@crombolo/common'
+
+export const item = route('/shop/:id', { GET: () => ok(1) })
+`,
+      },
+    })
+    expect((await kept.install(SHOP)).message).toContain("the site's route /shop/:id answers there")
     expect(routeAnswers('/:slug', '/shop')).toBe(true)
     expect(routeAnswers('/blog/:id', '/shop')).toBe(false)
   }, 120_000)
