@@ -170,7 +170,8 @@ describe(`a members file (${dialectUnderTest}, story 477)`, () => {
     const { h, add } = await site()
     const gold = await groupNamed(h, 'Gold')
     const silver = await groupNamed(h, 'Silver')
-    const ada = await add('ada', [gold, silver])
+    // No stand-in, which is hexadecimal, can hold this name by chance.
+    const ada = await add('morwen', [gold, silver])
     await add('grace', [silver])
 
     const narrowed = opened((await written(h, { groups: ['gold'] })).dir).people
@@ -184,9 +185,9 @@ describe(`a members file (${dialectUnderTest}, story 477)`, () => {
     )
     const hidden = opened((await written(h, { anonymise: true })).dir).people
     const first = hidden?.members.find((m) => m.key === ada)
-    expect(first?.email).not.toContain('ada')
-    expect(first?.username).not.toContain('ada')
-    expect(first?.name).not.toContain('ada')
+    expect(first?.email).not.toContain('morwen')
+    expect(first?.username).not.toContain('morwen')
+    expect(first?.name).not.toContain('morwen')
     expect(first?.values.map((v) => v.property)).toEqual(['nickname'])
     expect(first?.externalLogins).toBeUndefined()
     // The same member is the same stand-in each time.

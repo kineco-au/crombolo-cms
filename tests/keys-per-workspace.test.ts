@@ -119,6 +119,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     count: 1,
     why: 'types read by their type row',
   },
+  'packages/server/src/entry-pages.ts': {
+    count: 1,
+    why: "the page or Library form an entry was sent from: Main's object types only",
+  },
   'packages/server/src/file-items.ts': {
     count: 1,
     why: "a File's own row and its parent's: name and type, which a workspace copy shares",

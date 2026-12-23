@@ -236,6 +236,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'entityCreateOptionAction:Crombolo.EntityCreateOptionAction.ContentType.Page',
       'entityCreateOptionAction:Crombolo.EntityCreateOptionAction.ContentType.Block',
       'entityCreateOptionAction:Crombolo.EntityCreateOptionAction.ContentType.Composition',
+      'entityCreateOptionAction:Crombolo.EntityCreateOptionAction.ContentType.Form',
     ])
     // Content's home takes the place of Umbraco's news dashboard through the
     // registry's own `overwrites`, rather than mutating it while rendering.

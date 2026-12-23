@@ -309,6 +309,9 @@ async function twoWebsites(page: Page): Promise<void> {
 }
 const DOCUMENT = '/crombolo/section/content/workspace/document/edit'
 const TYPE = '/crombolo/section/content/structure/workspace/document-type/edit'
+/** A form's type not saved yet: the suite's site has none of its own. */
+const NEW_FORM_TYPE =
+  '/crombolo/section/content/structure/workspace/document-type/create/parent/document-type-root/null/form'
 
 export const SCREENS: Screen[] = [
   {
@@ -677,6 +680,25 @@ export const SCREENS: Screen[] = [
       await page.goto(`${TYPE}/${await find.documentType()}/view/design`)
       await page.getByRole('button', { name: 'Source', exact: true }).click()
       return 'crombolo-type-source-view'
+    },
+  },
+  {
+    name: "A form's type's settings",
+    covers: ['Crombolo.WorkspaceView.DocumentType.FormSettings'],
+    open: async (page) => {
+      await page.goto(NEW_FORM_TYPE)
+      await page.locator('umb-content-type-workspace-editor-header').waitFor()
+      await page.locator('umb-workspace-editor').getByRole('tab', { name: 'Settings' }).click()
+      return 'crombolo-form-type-settings'
+    },
+  },
+  {
+    name: "A form's field",
+    covers: ['Crombolo.Modal.FormField'],
+    open: async (page) => {
+      await page.goto(NEW_FORM_TYPE)
+      await page.getByRole('button', { name: 'Add a field' }).click()
+      return 'crombolo-form-field-modal'
     },
   },
   {

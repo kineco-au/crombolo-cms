@@ -16,6 +16,8 @@ import {
   DESIGN_VIEWS,
   definitionOf,
   editorPath,
+  FORM_FIELD_MODAL,
+  FORM_SETTINGS_VIEW,
   hasPages,
   hasSourceTab,
   hasTemplateTab,
@@ -36,6 +38,7 @@ import {
   TYPE_HAS_PAGES_CONDITION,
   TYPE_HAS_SOURCE_CONDITION,
   TYPE_HAS_TEMPLATE_CONDITION,
+  TYPE_IS_FORM_CONDITION,
   TYPE_PREVIEW,
   TYPE_PREVIEW_PAGES,
   TYPE_SAVE,
@@ -619,6 +622,9 @@ describe('a type’s tabs, in the back office', () => {
       TYPE_HAS_TEMPLATE_CONDITION,
       TYPE_HAS_SOURCE_CONDITION,
       TYPE_HAS_PAGES_CONDITION,
+      TYPE_IS_FORM_CONDITION,
+      FORM_FIELD_MODAL,
+      FORM_SETTINGS_VIEW,
       TEMPLATE_VIEW,
       CONTENT_VIEW,
       TYPE_SAVE,
@@ -631,6 +637,10 @@ describe('a type’s tabs, in the back office', () => {
     // Where ours is hidden Umbraco's would show again, so it is hidden by the same rule.
     expect(appended).toEqual([
       ['Umb.WorkspaceAction.DocumentType.Save', { alias: TYPE_CAN_SAVE_CONDITION.alias }],
+      [
+        'Umb.WorkspaceView.DocumentType.Settings',
+        { alias: TYPE_IS_FORM_CONDITION.alias, match: false },
+      ],
     ])
     expect(TYPE_SAVE.conditions).toContainEqual({ alias: TYPE_CAN_SAVE_CONDITION.alias })
   })
