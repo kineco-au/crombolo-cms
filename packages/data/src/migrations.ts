@@ -216,7 +216,8 @@ async function ensureTables(db: Db): Promise<void> {
   ensured.add(db)
 }
 
-async function hasColumn(db: Db, table: string, column: string): Promise<boolean> {
+/** Whether a table has a column: false for a table there is none of. */
+export async function hasColumn(db: Db, table: string, column: string): Promise<boolean> {
   const rows = await db.query<{ name: string }>(db.dialect.columnsOf, [table])
   return rows.some((row) => row.name === column)
 }

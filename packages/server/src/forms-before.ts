@@ -10,6 +10,7 @@ import {
   DictionaryRepository,
   type FormHandlerRun,
   FormHandlerRunRepository,
+  hasColumn,
 } from '@crombolo/data'
 import { escapeHtml, PublishedCache } from '@crombolo/render'
 import { FORM_EXTENSION, FORMS_DIR } from '@crombolo/schema'
@@ -198,7 +199,7 @@ export interface FormsBeforeHeld {
   addresses: ReadonlyMap<string, string>
 }
 
-/** Reads it; a table a release before had not made yet holds nothing. */
+/** Reads it; a table or a column a release before had not made yet holds nothing. */
 export async function readFormsBefore(db: Db, pages: readonly string[]): Promise<FormsBeforeHeld> {
   const tables = new Set(
     (await db.query<{ name: string }>(db.dialect.tableNames)).map(({ name }) => name),
@@ -221,7 +222,7 @@ export async function readFormsBefore(db: Db, pages: readonly string[]): Promise
   return {
     workspaces: has('workspace_file') ? await formChangesInWorkspaces(db) : [],
     runs: has('form_handler_run') ? await new FormHandlerRunRepository(db).unfinished() : [],
-    library: has('content_type', 'property_value') ? await heldLibraryForms(db) : [],
+    library: (await hasColumn(db, 'content_type', 'form_key')) ? await heldLibraryForms(db) : [],
     ...(items ? { items } : {}),
     addresses,
   }

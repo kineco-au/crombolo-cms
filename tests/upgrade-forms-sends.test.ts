@@ -18,7 +18,7 @@ import {
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
-import { dropJob, type EmailMessage, syncDomainsFile } from '@crombolo/server'
+import { dropJob, type EmailMessage, readFormsBefore, syncDomainsFile } from '@crombolo/server'
 import {
   closeSites,
   convert,
@@ -29,7 +29,7 @@ import {
   serve,
   serveBefore,
 } from './support/converted-site.ts'
-import { dialectUnderTest } from './support/db.ts'
+import { dialectUnderTest, migratedDb, undoMigrationsSinceContentEditing } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
@@ -639,6 +639,16 @@ describe(`a site's Library forms (story 751, ${dialectUnderTest})`, () => {
 })
 
 describe(`what stops the conversion (story 751, ${dialectUnderTest})`, () => {
+  test('is read of a database from before there were Library forms, which has none', async () => {
+    const db = await migratedDb()
+    try {
+      await undoMigrationsSinceContentEditing(db)
+      expect(await readFormsBefore(db, [])).toMatchObject({ library: [], runs: [], workspaces: [] })
+    } finally {
+      await db.close()
+    }
+  })
+
   test('a workspace that changed a form, and a handler still waiting, are named; one that did not follows', async () => {
     const service = listener()
     const { at, old, arrive } = await serveBefore('forms-stops', files(service.url), {
