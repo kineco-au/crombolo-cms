@@ -47,6 +47,10 @@ import { MANAGED_MEMBER, mayChange } from './managed-members.ts'
 import { temporaryIn, temporaryRefusal } from './scratch-refusals.ts'
 import { apiUserPrincipal, NO_VISIT, siteWriteScope } from './site-content.ts'
 
+/** What a job or an event handler is told where the site names nobody for it to act as. */
+export const JOBS_REACH_NO_MEMBERS =
+  "This site's jobs cannot reach members: name an API user in the config's members.actAs."
+
 export interface SiteMembersDeps {
   db: Db
   nodeState?: DocumentRepositoryOptions['nodeState']
@@ -171,10 +175,7 @@ export function createSiteMembers(deps: SiteMembersDeps) {
         const principal = deps.actAs
           ? await apiUserPrincipal(db, deps.actAs, { used: true })
           : undefined
-        if (!principal)
-          return Outcome.forbidden(
-            "This site's jobs cannot reach members: name an API user in the config's members.actAs.",
-          )
+        if (!principal) return Outcome.forbidden(JOBS_REACH_NO_MEMBERS)
         return allowedUser(principal)
       }
       markPersonal()

@@ -80,9 +80,12 @@ point at `docs/stories/`.
   again*, and is tagged *Failed* in its form's table. `crombolo entries show` says a failure and `crombolo
   entries retry <id>` tries it again. `crombolo components check` reports one whose type asks for no
   approval, and `crombolo components intercept` tries one. One that registers a member needs
-  `members.actAs`, as any job does. Forms in `.form.ts` files run their approve handlers as before. Someone
-  who may not review entries on a working copy can no longer decide or delete the live site's from it.
+  `members.actAs`, as any job does. Forms in `.form.ts` files run their approve handlers as before.
   `docs/forms.md`, "What runs when an entry is decided". No migration.
+
+- **Reviewing the live site's entries from a working copy needs the permission to (745).** On a site with
+  `liveSite` set, someone who may read form entries and not review them could approve, reject or delete the
+  live site's from the working copy. They are refused now, as they are for the working copy's own.
 
 - **`site().members.register` takes the type's properties (742),** `{ email, name, password, properties:
   { tradingName } }`, those the type lets a member edit, so a sign-up form registers a member in one call.

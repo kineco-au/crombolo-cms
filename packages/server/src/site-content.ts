@@ -46,6 +46,10 @@ interface WriteScope {
   sent?: SentFrom
 }
 
+/** What the site's code is told where the site names nobody for it to act as. */
+export const CODE_CHANGES_NO_CONTENT =
+  "This site's code cannot change content: name an API user in the config's content.actAs."
+
 /** The page a post came from, by its address. */
 export interface SentFrom {
   url: string
@@ -231,10 +235,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
   const types = new ContentTypeRepository(db)
   const nodes = createNodeLookup(db)
 
-  const notActing = () =>
-    Outcome.forbidden(
-      "This site's code cannot change content: name an API user in the config's content.actAs.",
-    )
+  const notActing = () => Outcome.forbidden(CODE_CHANGES_NO_CONTENT)
 
   const principal = async () =>
     deps.as ??

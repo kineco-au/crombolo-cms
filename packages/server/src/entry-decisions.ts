@@ -30,7 +30,7 @@ import type { SchemaSet } from '@crombolo/schema'
 import { entryFormKey } from './entry-forms.ts'
 import { logger } from './logging.ts'
 import { DEFAULT_ATTEMPTS, type JobHandler, type JobInfo } from './owner-jobs.ts'
-import { withSiteWrites } from './site-content.ts'
+import { CODE_CHANGES_NO_CONTENT, withSiteWrites } from './site-content.ts'
 import {
   entryFields,
   entrySent,
@@ -40,6 +40,7 @@ import {
   typesIn,
   typesSaid,
 } from './site-entries.ts'
+import { JOBS_REACH_NO_MEMBERS } from './site-members.ts'
 
 const log = logger('forms')
 
@@ -70,10 +71,14 @@ export const decisionCarried = (entry: Pick<FormEntry, 'id' | 'state' | 'updateD
 const isDecided = (state: FormEntry['state']): state is EntryDecision =>
   state === 'approved' || state === 'rejected'
 
-/** What is wrong, as a job's error keeps it. */
-function refusal(answer: unknown): string {
+const SETTINGS_TO_MAKE: readonly string[] = [JOBS_REACH_NO_MEMBERS, CODE_CHANGES_NO_CONTENT]
+
+/** What is wrong, as a job's error keeps it. Pure. */
+export function refusal(answer: unknown): string {
   if (!isOutcome(answer)) return `Answered ${(answer as Response).status}.`
   const { message, errors, status } = answer
+  // The site's own setting to make, which is nothing to whoever reviews.
+  if (SETTINGS_TO_MAKE.includes(message ?? '')) return message as string
   // What is wrong with a field says more than what was refused.
   const words = errors.map((error) => error.message).join(' ') || message
   return words ? `${REFUSED}${words}` : `Answered ${status}.`

@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, te
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ACTIONS_PATH } from '@crombolo/common'
+import { Outcome } from '@crombolo/core'
 import {
   AuditLog,
   ContentTypeRepository,
@@ -25,7 +26,13 @@ import {
   REMOTE_API_PATH,
 } from '@crombolo/server'
 import { changedActions } from '../packages/server/src/action-modules.ts'
-import { ENTRY_DECIDED_JOB, failureReason } from '../packages/server/src/entry-decisions.ts'
+import {
+  ENTRY_DECIDED_JOB,
+  failureReason,
+  refusal,
+} from '../packages/server/src/entry-decisions.ts'
+import { CODE_CHANGES_NO_CONTENT } from '../packages/server/src/site-content.ts'
+import { JOBS_REACH_NO_MEMBERS } from '../packages/server/src/site-members.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -652,5 +659,19 @@ export const ${name} = onApproved(${type}, () => {})
     expect(failureReason('Refused: Not today.')).toBe('Not today.')
     for (const error of ['Nothing here runs it.', 'Error: Refused: x', null])
       expect(failureReason(error)).toBe('Something went wrong.')
+  })
+
+  test('a setting the site has to make is told in Background jobs alone', () => {
+    for (const [said, setting] of [
+      [JOBS_REACH_NO_MEMBERS, 'members.actAs'],
+      [CODE_CHANGES_NO_CONTENT, 'content.actAs'],
+    ] as const) {
+      const error = refusal(Outcome.forbidden(said))
+      expect(error).toContain(setting)
+      expect(failureReason(error)).toBe('Something went wrong.')
+    }
+    expect(failureReason(refusal(Outcome.forbidden('Not in this state.')))).toBe(
+      'Not in this state.',
+    )
   })
 })
