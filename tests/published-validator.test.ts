@@ -146,7 +146,7 @@ describe('a page answered from what was published', () => {
     await page(h, 'contentPage', 'Home')
     const etag = (await visit(h, '/')).headers.get('etag') as string
     const renders = counted(h)
-    for (const cookie of ['__Host-umbMemberCrombolo=x', 'UMB_PREVIEW=1', 'crombolo-form=x'])
+    for (const cookie of ['__Host-umbMemberCrombolo=x', 'UMB_PREVIEW=1', 'crombolo-action=x'])
       await visit(h, '/', { 'if-none-match': etag, cookie })
     expect(renders).toHaveBeenCalledTimes(3)
   }, 10_000)

@@ -28,6 +28,8 @@ export async function libraryFormsOfEntries(db: Db): Promise<EntriesLibraryForm[
     .selectFrom('node')
     .select(['unique_id', 'text'])
     .where('unique_id', 'in', keys)
+    // The live site's: a workspace's copy of one may be called something else.
+    .where('workspace_id', 'is', null)
     .execute()
   const names = new Map(named.map((row) => [String(row.unique_id).toLowerCase(), row.text]))
   return rows

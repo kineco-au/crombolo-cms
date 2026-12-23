@@ -1,6 +1,6 @@
 /**
  * A form written as its file was until 0.109.0, for a site on 0.92 or earlier, whose forms were
- * in TOML: `crombolo upgrade definitions` writes these, and `crombolo upgrade check --fix` then
+ * kept in another format: `crombolo upgrade definitions` writes these, and `crombolo upgrade check --fix` then
  * converts them.
  */
 import { join } from 'node:path'
