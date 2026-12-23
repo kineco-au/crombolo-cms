@@ -221,7 +221,7 @@ export interface ContactEnquiryForm {
   company?: string
   /** Phone — Only if you would rather we rang */
   phone?: string
-  /** Message */
+  /** Message — Preferred dates, party size, or the bottling you are after. */
   message: string
   /** I am happy for Harbourstone to hold these details in order to answer my message. */
   consent: boolean
