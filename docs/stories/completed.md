@@ -430,6 +430,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `644` | Server actions load with the components | should | L | done | — |
 | `646` | Sites move their actions into components | should | S | done | 644 |
 | `772` | `after()` runs code once the answer is sent | should | M | done | — |
+| `767` | A site's routes are kept with its components | should | L | done | — |
 
 ### Epic P — The command line
 

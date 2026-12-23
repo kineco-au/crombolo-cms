@@ -206,9 +206,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
-| `767` | A site's routes are kept with its components | should | L | in progress | — |
-| `768` | Sites move their routes into components | should | M | backlog | 767 |
-| `770` | A site's middleware is kept with its components | should | L | backlog | 767 |
+| `768` | Sites move their routes into components | should | M | in progress | 767 |
+| `770` | A site's middleware is kept with its components | should | L | in progress | 767 |
 | `773` | Routes and middleware are followed end to end, documented and walked through | should | M | backlog | 767, 768, 769, 770, 771, 772 |
 
 ### Epic P — The command line
@@ -303,7 +302,7 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
 | `762` | The workspaces list shows the workspace that is open | could | S | in progress | — |
-| `769` | A workspace holds and answers its own routes | should | L | backlog | 767 |
+| `769` | A workspace holds and answers its own routes | should | L | in progress | 767 |
 | `771` | A workspace tries its own middleware | should | M | backlog | 769, 770 |
 | `777` | Save offers a workspace where Main can be changed | should | M | in progress | — |
 | `778` | *Publish to Main* schedules, publishes with descendants and unpublishes | should | M | ready | — |

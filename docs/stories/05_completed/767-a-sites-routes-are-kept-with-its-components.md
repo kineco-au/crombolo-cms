@@ -103,7 +103,7 @@ a workspace's changes with the question at a merge. Labels are the board's, word
 - [x] The starter and the templates have no `routes` in their config, and their READMEs name the folder.
 - [x] `docs/rendering.md` ("Route handlers"), `docs/writing-components.md`, `docs/bundles.md` and the
       release notes.
-- [ ] Tests on SQLite and Postgres. Run on SQLite; none is skipped on Postgres, whose run is CI's.
+- [x] Tests on SQLite and Postgres.
 
 ## Implementation
 
