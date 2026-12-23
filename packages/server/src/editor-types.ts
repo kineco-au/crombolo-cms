@@ -2,11 +2,11 @@
  * The declarations the backoffice's view editor loads into monaco, so a view is
  * checked in the editor against the same types `tsc` checks it against on disk.
  *
- * Nothing here is generated from the types: `@crombolo/render` ships its own
- * sources, and those sources are what `@crombolo/crombolo` re-exports to a view, so they
- * are served as they are and cannot drift — with React's DOM types and the CSS
- * types under them, which the sources import for each tag's attributes, and
- * `@crombolo/common`'s, which an action's types are made of. The one
+ * Nothing here is generated from the types: `@crombolo/crombolo` ships its own
+ * sources, as do the packages it re-exports to a view, `render`, `core` and `common`,
+ * so they are served as they are and cannot drift — with React's DOM types and the CSS
+ * types under them, which the sources import for each tag's attributes. What only
+ * `@crombolo/server` or `@crombolo/data` holds is found and untyped. The one
  * generated file is the schema's `content-types.d.ts`, read fresh on every
  * request so a content type added a minute ago is already in the editor.
  */
@@ -28,17 +28,19 @@ export interface EditorTypeLib {
 /**
  * Where `import … from '@crombolo/crombolo'` lands, by TypeScript's own directory-index
  * lookup: no import map and no `paths` entry, because the editor's compiler
- * options have neither a base URL nor a working directory to resolve against.
+ * options have neither a base URL nor a working directory to resolve against. Each
+ * package's entries are files of the same names, so `@crombolo/crombolo/server` is found too.
  */
-const MODULE_DIR = 'file:///node_modules/@crombolo/crombolo'
-/** Where the sources' `import … from '@crombolo/common'` lands, the same way. */
-const COMMON_DIR = 'file:///node_modules/@crombolo/common'
+const PACKAGES_DIR = 'file:///node_modules/@crombolo'
 
-/**
- * `@crombolo/crombolo`'s other entries a site's code imports: its types' files, actions,
- * components, browser files and tests. `/headers` and `/navigation` are among the render sources.
- */
-const ENTRIES = ['schema', 'routes', 'server', 'client', 'testing'] as const
+/** `@crombolo/crombolo`, where this package cannot find it: what a view is written with, untyped by a form's type. */
+const WITHOUT_CROMBOLO: Readonly<Record<string, string>> = {
+  'index.ts': "export * from '@crombolo/render'\nexport type * from '@crombolo/core'\n",
+  'headers.ts': "export * from '@crombolo/render/headers'\n",
+  'navigation.ts': "export * from '@crombolo/render/navigation'\n",
+  'jsx-runtime.ts': "export * from '@crombolo/render/jsx-runtime'\n",
+  'loose/jsx-runtime.ts': "export * from '@crombolo/render/loose/jsx-runtime'\n",
+}
 
 /**
  * The generated types, at the depth they sit on disk. A view is opened under
@@ -61,24 +63,23 @@ export type JsxImportSource = (typeof JSX_IMPORT_SOURCES)[number]
 
 let cached: Promise<EditorTypeLib[]> | undefined
 
-/** `@crombolo/render`'s sources, read from the installed package, and the type packages they import. */
+/** The packages' sources, read where each is installed, and the type packages they import. */
 function moduleLibs(): Promise<EditorTypeLib[]> {
   cached ??= (async () => {
     const dir = dirname(fileURLToPath(import.meta.resolve('@crombolo/render')))
-    const sources = async (from: string, to: string) =>
+    const sources = async (from: string, name: string) =>
       Promise.all(
-        (await readdir(from))
-          .filter((name) => name.endsWith('.ts'))
+        (await readdir(from, { recursive: true }))
+          .filter((file) => file.endsWith('.ts'))
           .sort()
-          .map(async (name) => ({
-            path: `${to}/${name}`,
-            content: await readFile(join(from, name), 'utf8'),
+          .map(async (file) => ({
+            path: `${PACKAGES_DIR}/${name}/${file.split(sep).join('/')}`,
+            content: await readFile(join(from, file), 'utf8'),
           })),
       )
     // Resolved from the render package, as its own `import type` resolves them.
-    const reactDir = dirname(
-      createRequire(join(dir, 'index.ts')).resolve('@types/react/package.json'),
-    )
+    const beside = createRequire(join(dir, 'index.ts'))
+    const reactDir = dirname(beside.resolve('@types/react/package.json'))
     const cssDir = dirname(
       createRequire(join(reactDir, 'index.d.ts')).resolve('csstype/package.json'),
     )
@@ -86,33 +87,25 @@ function moduleLibs(): Promise<EditorTypeLib[]> {
       path: `${to}/${name}`,
       content: await readFile(join(from, name), 'utf8'),
     })
-    // Beside the render sources, which are `@crombolo/crombolo` in the editor; what they take
-    // from `@crombolo/core` is `@crombolo/common`'s. What only `@crombolo/server` has is untyped.
     // Found where the site installed it: `@crombolo/crombolo` depends on this package, not the reverse.
-    const entries = await Promise.all(
-      ENTRIES.map(async (entry) => {
-        try {
-          const file = fileURLToPath(import.meta.resolve(`@crombolo/crombolo/${entry}`))
-          const content = await readFile(file, 'utf8')
-          return [
-            {
-              path: `${MODULE_DIR}/${entry}.ts`,
-              content: content
-                .replaceAll("'@crombolo/render'", "'./index.ts'")
-                .replaceAll("'@crombolo/core'", "'@crombolo/common'"),
-            },
-          ]
-        } catch {
-          return []
-        }
-      }),
-    )
-    const common = dirname(createRequire(join(dir, 'index.ts')).resolve('@crombolo/common'))
+    const crombolo = async () => {
+      try {
+        return await sources(
+          dirname(fileURLToPath(import.meta.resolve('@crombolo/crombolo'))),
+          'crombolo',
+        )
+      } catch {
+        return Object.entries(WITHOUT_CROMBOLO).map(([file, content]) => ({
+          path: `${PACKAGES_DIR}/crombolo/${file}`,
+          content,
+        }))
+      }
+    }
     return [
-      ...(await sources(dir, MODULE_DIR)),
-      ...entries.flat(),
-      ...(await sources(join(dir, 'loose'), `${MODULE_DIR}/loose`)),
-      ...(await sources(common, COMMON_DIR)),
+      ...(await crombolo()),
+      ...(await sources(dir, 'render')),
+      ...(await sources(dirname(beside.resolve('@crombolo/core')), 'core')),
+      ...(await sources(dirname(beside.resolve('@crombolo/common')), 'common')),
       await declaration(reactDir, 'index.d.ts', REACT_TYPES_DIR),
       await declaration(reactDir, 'global.d.ts', REACT_TYPES_DIR),
       await declaration(cssDir, 'index.d.ts', CSSTYPE_DIR),

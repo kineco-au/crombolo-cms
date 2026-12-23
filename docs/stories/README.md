@@ -341,7 +341,7 @@ locked where the code is locked. The stories record decisions to settle before e
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `760` | The code editor knows the types a shop or a form is written with | should | S | ready | — |
+| `760` | The code editor knows the types a shop or a form is written with | should | S | in progress | — |
 | `761` | A component saved in Main is taken at once, on every server | should | S | ready | — |
 
 ### Epic V — Commerce

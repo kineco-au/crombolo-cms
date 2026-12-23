@@ -133,12 +133,12 @@ describe('the declarations the view editor checks a view against', () => {
     // Where `import type { PageProps } from '@crombolo/crombolo'` lands, by TypeScript's
     // own directory-index lookup.
     expect(at('file:///node_modules/@crombolo/crombolo/index.ts')?.content).toContain(
-      "export * from './model.ts'",
+      "from '@crombolo/render'",
     )
-    expect(at('file:///node_modules/@crombolo/crombolo/model.ts')?.content).toContain(
+    expect(at('file:///node_modules/@crombolo/render/model.ts')?.content).toContain(
       'export interface PageProps',
     )
-    expect(at('file:///node_modules/@crombolo/crombolo/jsx-runtime.ts')?.content).toContain(
+    expect(at('file:///node_modules/@crombolo/render/jsx-runtime.ts')?.content).toContain(
       'namespace JSX',
     )
 
@@ -152,26 +152,22 @@ describe('the declarations the view editor checks a view against', () => {
     for (const lib of libs) expect(lib.path.startsWith('file:///')).toBe(true)
   })
 
-  test('cover every module of the package, so a new one cannot go missing', async () => {
+  test('cover every module of each package a view’s types are from, so a new one cannot go missing', async () => {
     const { h } = await site()
     const { libs } = await h.json<{ libs: Lib[] }>(EDITOR_TYPES)
-    const served = libs
-      .filter((lib) => lib.path.startsWith('file:///node_modules/@crombolo/crombolo/'))
-      .map((lib) => lib.path.slice('file:///node_modules/@crombolo/crombolo/'.length))
-      .sort()
-
-    const dir = dirname(fileURLToPath(import.meta.resolve('@crombolo/render')))
-    const onDisk = (await readdir(dir, { recursive: true }))
-      .filter((name) => name.endsWith('.ts'))
-      .sort()
-
-    // With the package's other entries: the definition helpers of `@crombolo/crombolo/schema`
-    // (story 501), and what an action, a component and a browser file import.
-    const entries = ['client.ts', 'routes.ts', 'schema.ts', 'server.ts', 'testing.ts']
-    expect(served).toEqual([...onDisk, ...entries].sort())
-    for (const entry of entries) expect(onDisk).not.toContain(entry)
-    expect(onDisk).toContain('model.ts')
-    expect(onDisk).toContain('loose/jsx-runtime.ts')
+    for (const name of ['crombolo', 'render', 'core', 'common']) {
+      const at = `file:///node_modules/@crombolo/${name}/`
+      const served = libs
+        .filter((lib) => lib.path.startsWith(at))
+        .map((lib) => lib.path.slice(at.length))
+        .sort()
+      const dir = dirname(fileURLToPath(import.meta.resolve(`@crombolo/${name}`)))
+      const onDisk = (await readdir(dir, { recursive: true }))
+        .filter((file) => file.endsWith('.ts'))
+        .sort()
+      expect(onDisk).toContain('index.ts')
+      expect(served).toEqual(onDisk)
+    }
   })
 
   test('leave the generated types out when the schema does not generate', async () => {
