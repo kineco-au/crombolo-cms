@@ -323,6 +323,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `750` | A bundle's fields and steps under the new forms | should | L | done | 740, 741, 746 |
 | `751` | Existing forms are converted at the upgrade | must | L | done | 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750 |
 | `752` | The forms of before are removed | must | L | done | 751 |
+| `764` | Deleting an entry deletes every copy of its answers | must | S | done | 746, 752 |
 
 ### Epic K — Moving content
 
