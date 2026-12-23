@@ -1,7 +1,7 @@
 /**
  * Moves the routes a site's config lists into `components/routes/`, with the code only they use
  * (story 768). A route is moved whole or left, with the reason; everything is planned, and tried as
- * a save is, before a file is written. docs/packaging-and-upgrades.md, "Routes as they were before".
+ * a save is, before a file is written. docs/packaging-and-upgrades.md, "Routes in the config".
  */
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -693,7 +693,8 @@ class Planner {
   ) {
     const module = this.#module as SiteModule
     const { tokens, source } = module
-    const taken = new Set(tokens.filter(({ kind }) => kind === 'word').map(({ text }) => text))
+    const words = new Set(tokens.filter(({ kind }) => kind === 'word').map(({ text }) => text))
+    const taken = namesUsed(module, 0, tokens.length, words)
     const names = new Map<number, string>()
     const uses = new Set<string>()
     const imported = new Set(
@@ -761,11 +762,20 @@ class Planner {
       const comma = tokens[found.end]?.text === ',' ? found.end : found.end - 1
       const after = afterItem(module, found.end)
       const last = tokens[comma]?.end as number
-      const [from, to] = wholeLines(
+      let [from, to] = wholeLines(
         source,
         start,
         after ? source.indexOf(after, last) + after.length : last,
       )
+      // On a line with others: the space beside it goes, and the comma before it where it is last.
+      if (from === start && to === last) {
+        while (/[ \t]/.test(source[to] ?? '')) to++
+        const before = tokens[found.start - 1]
+        if (source[to] === '}' && before?.text === ',') {
+          from = before.start
+          to = last
+        }
+      }
       edits.push({ start: from, end: to, text: '' })
       gone.push([found.start, found.end])
     } else if (list) edits.push(...this.#withoutItems(module, list))

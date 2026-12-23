@@ -177,11 +177,13 @@ describe('what each route becomes', () => {
     ])
       expect(run.out).toContain(line)
     expect(tree(one)).toEqual(before)
-    const { routes, blocking } = JSON.parse(cli(one, ['upgrade', 'check', '-o', 'json']).out)
-      .data as { routes: Awaited<ReturnType<typeof planRoutes>>; blocking: boolean }
+    const { routes, blocking } = JSON.parse(cli(one, ['upgrade', 'check', '-o', 'json']).out) as {
+      routes: Awaited<ReturnType<typeof planRoutes>>
+      blocking: boolean
+    }
     expect(blocking).toBe(false)
     expect(routes.left).toEqual([])
-    expect(routes.moves).toHaveLength(9)
+    expect(routes.moves).toHaveLength(10)
   }, 90_000)
 
   test('--fix moves them all, with what they use, and takes the list out of the config', () => {
@@ -343,6 +345,21 @@ export const old = route('/api/shop/old', { GET: () => Outcome.gone('It has clos
     expect(tree(one)).toEqual(before)
   }, 30_000)
 
+  test('a constant of the config, and a list beside others on one line', async () => {
+    const one = site({
+      'crombolo.config.ts': `${FILE_ONE}
+const one = ${ONE}
+
+export default { routes: [one], port: 1 }
+`,
+    })
+    const config = await configOf(one)
+    applyRoutes(config, await planRoutes(config))
+    const after = tree(one)
+    expect(after['components/routes/one.ts']).toBe(`${FILE_ONE}\nexport const one = ${ONE}\n`)
+    expect(after['crombolo.config.ts']).toBe('export default { port: 1 }\n')
+  }, 30_000)
+
   test('lists named in the config, a file that only lists, a package.json path and a type import', async () => {
     const one = site({
       'package.json': '{ "name": "old", "type": "module", "imports": { "#lib/*": "./lib/*" } }\n',
@@ -396,6 +413,11 @@ describe('a route that is left', () => {
       },
       { '/api/two': 'it reads `limit`, which crombolo.config.ts declares' },
       ['/api/one'],
+    ],
+    [
+      'the config exports it, for whatever imports it there',
+      { 'crombolo.config.ts': list('[one]', `export const one = ${ONE}\n`) },
+      { '/api/one': 'crombolo.config.ts uses `one` for more than its routes' },
     ],
     [
       'it needs a file a job uses too',
