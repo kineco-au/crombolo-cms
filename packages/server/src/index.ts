@@ -1,4 +1,10 @@
-export { ACTIONS_DIR, MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
+export {
+  ACTIONS_DIR,
+  MIDDLEWARE_DIR,
+  MIDDLEWARE_STAGES,
+  type MiddlewareStage,
+  ROUTES_DIR,
+} from '@crombolo/common'
 export { duplicateTemplates, isInterceptableAction, templatesIn } from '@crombolo/render'
 export { createNodeLookup } from './access.ts'
 export {

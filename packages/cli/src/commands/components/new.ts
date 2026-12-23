@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { MIDDLEWARE_STAGES, type MiddlewareStage } from '@crombolo/common'
 import { TEMPORARY_ORDER_TEMPLATE_ALIAS } from '@crombolo/core'
 import {
   blockScaffold,
@@ -21,6 +20,8 @@ import {
   isSafeAlias,
   listsComponents,
   MIDDLEWARE_DIR,
+  MIDDLEWARE_STAGES,
+  type MiddlewareStage,
   middlewareScaffold,
   ROUTES_DIR,
   routeScaffold,
