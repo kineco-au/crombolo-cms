@@ -2,7 +2,7 @@
   "$schema": "../../backoffice-dist/dist/umbraco-package-schema.json",
   "name": "Crombolo",
   "id": "Crombolo.Core",
-  "version": "0.108.0",
+  "version": "0.109.0",
   "allowPublicAccess": false,
   "extensions": [
     {
