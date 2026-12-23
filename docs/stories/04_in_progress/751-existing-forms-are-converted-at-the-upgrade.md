@@ -23,8 +23,8 @@ Each `components/forms/**/<alias>.form.ts` becomes:
 - **an action,** `components/actions/forms/<alias>.ts`, where it had handlers, a validator or approval.
 
 A site's Library forms become elements of a type written into its code, with a component that hands
-their values to the form (story `749`). An extension's field and handler become its field and its
-function (story `750`), once a release of the extension offers them. Entries stay where they are, as
+their values to the form (story `749`). An extension's field becomes the field it
+offers now (story `750`), once a release of the extension has one. Entries stay where they are, as
 the form keeps its key, and so does what a picker stored.
 
 ## Decisions
@@ -39,7 +39,13 @@ Taken 2026-12-23, the first three asked on their own:
      scaffold writes them, or a page gives `<Form>` a `layout`, `layoutProps` or `components`;
    - a handler has a secret header, whose value is sealed in the database: an action reads one from the
      environment, and the list names the header and never its value;
-   - it has an extension's field or handler, and the extension installed offers no new one.
+   - it has an extension's field, and no extension installed offers one of its name, or two do, or it has a
+     setting that one does not take, or the extension cannot be asked;
+   - it has an extension's handler, always. *Decided while building, 2026-12-23:* this read "and the extension
+     installed offers no new one". What an extension offers now is a function, which takes whatever its author
+     chose, so a call written for them could fail in the background with nobody told. Where an extension
+     offers a function of the handler's name, the list says so and gives the call to write, with the settings the
+     handler had, the value of one that may be a secret never shown.
 2. **A page open across the upgrade is refused.** `/crombolo/forms/<key>` answers 410 with "This page has
    changed since you opened it. Load it again to send your form." and a link to the page, running and
    storing nothing. (Answering it for a release was offered and not chosen.) The release notes tell an
@@ -129,8 +135,8 @@ were before". Where it is:
   extension's package, and `mayHoldFormsBefore`, the switch the tests of the forms of before turn.
 - **`adoptLibraryForms`** (`@crombolo/data`), run by `bootSchema` and `crombolo upgrade`.
 - **`crombolo jobs drop`**, `dropJob` (`background-jobs.ts`), the remote protocol's `background-job-drops`.
-- **`tests/upgrade-forms.test.ts`** (nothing lost, each reason), **`upgrade-forms-behaviour.test.ts`** (each field beside
-  what it was) and **`upgrade-forms-sends.test.ts`** (handlers, entries, Library forms, languages, stops). No migration.
+- **`tests/upgrade-forms.test.ts`** (nothing lost, each reason), **`upgrade-forms-extensions.test.ts`** (extensions'
+  fields and handlers), **`upgrade-forms-behaviour.test.ts`** (each field beside what it was) and **`upgrade-forms-sends.test.ts`** (handlers, entries, Library forms, languages, stops). No migration.
 
 What a reader would not expect:
 
@@ -156,11 +162,17 @@ What a reader would not expect:
   would hold back the e-mails.
 - **Post by post, two answers differ** from before and are in the release notes: a number in a subject, and an answer not
   asked for.
+- **An extension's field** is asked for by `offersForForms` (`plan.ts`), which starts the site's extensions, all of them as
+  a form of before names no extension, and only where a form has a type that is not built in. `withOfferedFields`
+  (`extensions.ts`) puts the field offered on the form's, or leaves the form with every reason; the call for a
+  handler is `callOf` there, and `maybeSecret` what is not shown.
+- **The upgrade's check and `--fix` read such a form too** (`loadWithFormsBefore`), or each would be "not built in", blocking,
+  and the rest of the site's definitions not applied. `formTypesFor` goes on refusing it everywhere else.
+- **An unticked box of an extension's is given to its check** (story `750`), so one that is not mandatory, but whose check
+  refuses `false`, is refused.
 
 For the stories after it:
 
-- **`750`**: `extensionsField` and `extensionsHandler` (`upgrade-forms/type.ts`) are the one place an extension's new
-  declaration is asked for; they leave every form with one now.
 - **`752`**: grep `withFormsBefore`, `allowFormsBefore` and `CROMBOLO_FORMS_BEFORE`: the tests that go or change, and
   `mayHoldFormsBefore` with them. Kept: `parse-forms.ts` and what reads a `.form.ts`, for the conversion alone;
   `formComponentScaffold`, whose text it knows one by; `form-library.ts`'s keys and `adoptLibraryForms`; the element half of

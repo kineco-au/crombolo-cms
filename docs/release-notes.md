@@ -27,7 +27,9 @@ point at `docs/stories/`.
 - **A site's forms are converted at the upgrade (751).** `crombolo upgrade check` lists each form in a `.form.ts` file
   with the files it becomes, or why it is left and what to write in its place, and changes nothing; `--fix`
   writes them after its backup: a type, a form with the markup it had, and an action for what it did once it was
-  sent or approved. A form is converted whole, or left with every file of it as it was. The site's own handlers
+  sent or approved. A form is converted whole, or left with every file of it as it was. An extension's field becomes the
+  field of that name an installed extension offers now; a form with an extension's handler is left, with the call to
+  write where an extension offers a function of its name. The site's own handlers
   become background jobs, `jobs/forms.ts`, their code unchanged, and a Library form an element of a type in the
   site's code. Entries, those waiting for approval and what a page's picker holds stay as they are. A site with a form
   or a handler left does not start, and says which. A bundle, a site's export, an extension or a change from before
@@ -270,12 +272,14 @@ point at `docs/stories/`.
 - **Convert the site's forms (story 751).** Before upgrading, let the forms' handlers finish, and merge or discard
   every workspace that changed a form: the upgrade is refused while either is in the way, naming it. Then run
   `crombolo upgrade check`, and `crombolo upgrade check --fix`, where the site's code is kept, on a copy with its
-  content, write what it leaves, and deploy that. `docs/packaging-and-upgrades.md` walks through it.
+  content, write what it leaves, and deploy that. Where a form has an extension's field, install and grant a release of the
+  extension that offers it first. `docs/packaging-and-upgrades.md` walks through it.
 - **Clear a CDN at the upgrade.** A page it kept has a form that is no longer taken.
 - **Stylesheets that name a field by its kind have class names to change:** `crombolo-form__field--shortAnswer` is
   `--text`, `--longAnswer` `--textarea`, `--singleChoice` `--radios`, `--multipleChoice` `--checkboxes`, `--fileUpload`
   `--upload` and `--dataConsent` `--checkbox`; in a form in steps `crombolo-form__page` is `crombolo-form__step` and
-  `crombolo-form__page-caption` `crombolo-form__step-title`. `crombolo upgrade check` lists where each is.
+  `crombolo-form__page-caption` `crombolo-form__step-title`. An extension's field is `crombolo-form__field--extension`.
+  `crombolo upgrade check` lists where each is.
 - **What a converted form does differently:**
   - a handler of the site's own is tried five times, first after 30 seconds, and one that said not to try again is
     tried again too. What it is handed is at most 64 KB;
@@ -287,6 +291,7 @@ point at `docs/stories/`.
   - a number written into an e-mail's subject or text is the number, `4.5` for `4.50`, and an answer that was not asked
     for is left out, where `{alias}` showed as written;
   - a validator is given an upload's file name, as nothing is kept until it passes;
+  - a box of an extension's that is left unticked is checked by the extension, which may refuse it;
   - a Library form's heading and introduction stay above its thanks;
   - every form has the hidden field for spam, and an address in code may be any, a private one included.
 - **An app that draws a form from the Delivery API** has changes to make, listed above (story 748).

@@ -741,10 +741,26 @@ going with the forms that share it. The rest are converted. One is left where
 - a page gives its `<Form>` a `layout`, `layoutProps` or `components`, or reads its definition;
 - a handler has a secret header, whose value is sealed in the database. The header is named, never its value:
   an action reads one from the environment;
-- it has an extension's field or handler;
+- it has an extension's field that no extension here offers now, or that two do, or one given settings the
+  field offered does not take, or whose extension cannot be asked;
+- it has an extension's handler;
 - what it did cannot be said exactly: two conditions no one condition holds, a sender written with a name,
   `PUT`, a choice from a source written into an e-mail by its name, an upload of a form that keeps no entries,
   a page to go to that is not published, a validator that reaches code outside `components/`.
+
+**An extension's field** becomes the field of the same name that an extension offers now,
+`extensionField<string>('acme-forms/postcode', { country: 'AU' })`, with the settings it had. The check starts each
+extension apart, as `crombolo types check` does, to ask what it offers, and only where some form names a type that is
+not built in. So install, before converting, a release of the extension made for 0.109.0, and grant it: one that
+is not granted, is turned off or does not start is named, with what to do about it. The form is drawn with the class
+`crombolo-form__field--extension`, where it was `--postcode`, and the check lists where that is named. A box of an
+extension's is always answered now, so its check is asked about one left unticked.
+
+**An extension's handler is always left.** It ran with settings the extension declared. What an extension offers in its
+place is a function, which takes whatever its author chose, so a call written for you could fail in the background with
+nobody told. Where an extension here offers a function of the handler's name, the check gives the call to write, with
+the entry and the settings the handler had; look at what the function takes first. A setting that may hold a secret, by
+its name or by what it looks like, is written as `process.env.…`, and its value is never shown.
 
 **Library forms** become elements of one type in the site's code, `formBlock`, whose picker names the form and whose
 component hands it their words. The code is written by `--fix` where the database has a Library form; the elements
