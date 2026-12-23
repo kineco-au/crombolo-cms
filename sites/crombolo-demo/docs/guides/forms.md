@@ -237,6 +237,17 @@ A form a page picks or a component draws is not removed until nothing does. Its 
 
 Every command here that changes a type or removes a form takes `--dry-run`, to say what would change and change nothing.
 
+## Forms from before 0.109
+
+Forms used to be kept as `components/forms/<name>.form.ts`, with handlers for what sending one did. They aren't read now. Update the packages, then convert the site with one command before you start it:
+
+```sh
+bunx crombolo upgrade check          # each form, and what it becomes
+bunx crombolo upgrade check --fix
+```
+
+Entries stay where they are. A form that can't be converted whole is left as it was, with the reason and what to write.
+
 ## Where next
 
 - [A contact form](/docs/walkthroughs/a-contact-form/), a step at a time.

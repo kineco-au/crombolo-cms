@@ -211,6 +211,12 @@ bunx crombolo entries delete --all-forms --where email=ada@example.com --dry-run
 </code></pre>
 <p>A form a page picks or a component draws is not removed until nothing does. Its entries are kept.</p>
 <p>Every command here that changes a type or removes a form takes <code>--dry-run</code>, to say what would change and change nothing.</p>
+<h2 id="forms-from-before-0-109">Forms from before 0.109</h2>
+<p>Forms used to be kept as <code>components/forms/&lt;name&gt;.form.ts</code>, with handlers for what sending one did. They aren&#39;t read now. Update the packages, then convert the site with one command before you start it:</p>
+<pre><code class="language-sh">bunx crombolo upgrade check          # each form, and what it becomes
+bunx crombolo upgrade check --fix
+</code></pre>
+<p>Entries stay where they are. A form that can&#39;t be converted whole is left as it was, with the reason and what to write.</p>
 <h2 id="where-next">Where next</h2>
 <ul>
 <li><a href="/walkthroughs/a-contact-form">A contact form</a>, a step at a time.</li>
@@ -420,6 +426,12 @@ bunx crombolo entries delete --all-forms --where email=ada@example.com --dry-run
 </code></pre>
 <p>Un formulario que elige una página o que dibuja un componente no se quita hasta que nada lo use. Sus respuestas se conservan.</p>
 <p>Todos los comandos de esta guía que cambian un tipo o quitan un formulario admiten <code>--dry-run</code>, para decir qué cambiaría sin cambiar nada.</p>
+<h2 id="formularios-anteriores-a-la-0-109">Formularios anteriores a la 0.109</h2>
+<p>Antes, los formularios se guardaban en <code>components/forms/&lt;name&gt;.form.ts</code>, con controladores para lo que hacía el envío. Ahora no se leen. Actualiza los paquetes y convierte después el sitio con un comando, antes de arrancarlo:</p>
+<pre><code class="language-sh">bunx crombolo upgrade check          # each form, and what it becomes
+bunx crombolo upgrade check --fix
+</code></pre>
+<p>Las respuestas se quedan donde están. Un formulario que no se puede convertir entero se deja como estaba, con el motivo y lo que hay que escribir.</p>
 <h2 id="y-ahora-que">Y ahora qué</h2>
 <ul>
 <li><a href="/es/tutoriales/a-contact-form">Un formulario de contacto</a>, paso a paso.</li>

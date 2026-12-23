@@ -3,7 +3,8 @@
  * site run with `crombolo start`, and visitors of its own posting its forms with no script. One made
  * with commands; steps, one of them skipped; one over the member type, a field added to its post; an
  * entry a plain action keeps; entries approved, rejected and failed; a form changed in a workspace
- * and merged; and one an app draws.
+ * and merged; one an app draws; one with an extension's field and function; and a site whose form is
+ * as sites wrote them before 0.109.0, refused, converted and sent again.
  *
  * Named `*.integration.ts`, so `bun test` does not collect it: `bun run test:integration` runs
  * it, and CI on both databases.
@@ -11,11 +12,19 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { connect, DbDate } from '@crombolo/data'
+import { connect, DbDate, FormEntryRepository } from '@crombolo/data'
 import { createDeliveryClient } from '@crombolo/delivery-client'
+import { ERROR_KINDS } from '../../packages/cli/src/errors.ts'
+import { addFixture } from '../support/bundles.ts'
+import {
+  crmService,
+  FORMS_EXTENSION,
+  formsExtension,
+  formsGrant,
+} from '../support/forms-extension.ts'
 import { dropSiteDatabases, INTEGRATION_DIALECT } from './support/database.ts'
 import { StartedSite } from './support/started-site.ts'
-import { until, type Visitor } from './support/visitor.ts'
+import { hiddenFields, until, type Visitor } from './support/visitor.ts'
 
 const PASSWORD = 'a-long-password-1'
 const SPACE = 'Kinder words'
@@ -191,7 +200,36 @@ import { feedbackNote } from '../content-types/feedbackNote.type.ts'
 export const send = formAction(feedbackNote, (entry) => entry.accept({ message: '${by} has it.' }))
 `
 
-const config = (sent: string) => `import { appendFileSync } from 'node:fs'
+const DELIVERY = `import { extensionField, formType, textstring } from '@crombolo/crombolo/schema'
+
+export const delivery = formType({
+  name: 'Delivery',
+  properties: {
+    name: { type: textstring, name: 'Name', mandatory: true },
+    postcode: {
+      type: extensionField('${FORMS_EXTENSION}/postcode', { country: 'AU' }),
+      name: 'Postcode',
+      mandatory: true,
+    },
+  },
+})
+`
+const DELIVERIES = `import { defineForm } from '@crombolo/crombolo'
+import { ask } from '../actions/deliveries.ts'
+import { delivery } from '../content-types/delivery.type.ts'
+
+export const Deliveries = defineForm({ name: 'Deliveries', type: delivery, action: ask })
+`
+const ASK = `import { formAction } from '@crombolo/crombolo/server'
+import { delivery } from '../content-types/delivery.type.ts'
+
+export const ask = formAction(delivery, async (entry, { site }) => {
+  await site().extension('${FORMS_EXTENSION}').handoff(entry)
+  return entry.accept()
+})
+`
+
+const config = (sent: string, extensions = {}) => `import { appendFileSync } from 'node:fs'
 import { defineConfig } from '@crombolo/crombolo'
 
 const CLIENT = { id: 'crombolo-back-office-site-code', secret: 'a-site-code-secret-1' }
@@ -201,6 +239,7 @@ export default defineConfig({
   workspacesHost: '{workspace}.preview.test',
   apiClient: CLIENT,
   members: { actAs: CLIENT.id },
+  extensions: ${JSON.stringify(extensions)},
   email: {
     description: 'test',
     provider: 'custom',
@@ -223,11 +262,12 @@ interface Entry {
 }
 
 let site: StartedSite
+let crm: ReturnType<typeof crmService>
 const ledger = () => join(site.dir, 'ledger-closed')
 
-/** Every e-mail sent, as who it is to and its subject. */
-const sent = (): string[][] => {
-  const file = join(site.dir, 'sent.jsonl')
+/** Every e-mail a site sent, as who it is to and its subject. */
+const sent = (by = site): string[][] => {
+  const file = join(by.dir, 'sent.jsonl')
   if (!existsSync(file)) return []
   return readFileSync(file, 'utf8')
     .split('\n')
@@ -275,8 +315,14 @@ const entryOf = async (form: string, name: string) => {
 
 beforeAll(async () => {
   site = await StartedSite.make('forms')
+  crm = crmService()
+  for (const [name, fixture] of Object.entries(formsExtension(crm.url)))
+    addFixture(site.folder, name, fixture)
   site.write({
-    'crombolo.config.ts': config(join(site.dir, 'sent.jsonl')),
+    'crombolo.config.ts': config(join(site.dir, 'sent.jsonl'), formsGrant(crm.url)),
+    'components/content-types/delivery.type.ts': DELIVERY,
+    'components/actions/deliveries.ts': ASK,
+    'components/forms/deliveries.tsx': DELIVERIES,
     'schema/member-types/trader.type.ts': TRADER,
     'components/content-types/contentPage.type.ts': PAGE_TYPE,
     'components/content-types/contentPage.tsx': PAGE,
@@ -311,11 +357,13 @@ beforeAll(async () => {
   page('/Home/Join', 'Join', 'signUp')
   page('/Home/Trade', 'Trade', 'tradeAccount')
   page('/Home/Feedback', 'Feedback', 'feedback')
+  page('/Home/Delivery', 'Delivery', 'deliveries')
   expect(site.ok('components', 'check')).toContain('checked')
   await site.start()
 }, 300_000)
 
 afterAll(async () => {
+  crm?.stop()
   await site?.stop()
   await dropSiteDatabases()
 })
@@ -513,7 +561,220 @@ describe('a form, from making it to its entry (story 753)', () => {
     const entry = await entryOf('tradeAccount', 'Eve')
     expect(entry).toMatchObject({ id: kept.entryId, state: 'submitted', pageKey: null })
   }, 120_000)
+
+  test('with an extension’s field and function: checked by it, handed to it, and closed while it is off', async () => {
+    const action = 'deliveries.ask'
+    const visitor = site.visitor()
+    const drawn = await visitor.text('/delivery')
+    expect(drawn).toContain('data-country="AU"')
+    const fay = { name: 'Fay', postcode: 'EC1A' }
+    expect(await check(visitor, '/delivery', action, fay, ['name', 'postcode'])).toEqual([
+      422,
+      ['postcode'],
+    ])
+    const refused = await post(visitor, '/delivery', action, fay)
+    expect(refused).toContain('That is not a postcode of AU')
+    expect(refused).toContain('value="EC1A"')
+    expect(await entries('deliveries')).toEqual([])
+
+    const rightly = { ...fay, postcode: '3000' }
+    expect(await post(visitor, '/delivery', action, rightly)).toContain('Thank you')
+    expect((await entries('deliveries')).map(answers)).toEqual([rightly])
+    await until('the extension hands it off, and nothing refused', () => crm.told.length > 0)
+    expect(crm.told).toMatchObject([{ given: { form: 'deliveries', fields: rightly } }])
+    await until('it says so', () => sent().some(([, subject]) => subject === 'Handed off'))
+
+    const disable = ['extension', 'disable', FORMS_EXTENSION]
+    const { confirmation_required } = ERROR_KINDS
+    expect(await site.refused(confirmation_required.exitCode, ...disable)).toContain(
+      'The form "Deliveries" uses its fields, and takes no more entries without it.',
+    )
+    const open = await visitor.drawn('/delivery', action)
+    await site.done(...disable, '--yes')
+    const formAt = async () =>
+      hiddenFields(await site.visitor().text('/delivery'), `/crombolo/actions/${action}`)
+    await until('its form is closed', async () => (await formAt()) === undefined)
+    const late = await visitor.send(action, { ...open, ...rightly })
+    expect(late.ok).toBe(false)
+    expect(await late.text()).toContain('This form cannot be sent at the moment.')
+    expect((await entries('deliveries')).map(answers)).toEqual([rightly])
+
+    await site.done('extension', 'enable', FORMS_EXTENSION)
+    await until('its form is open again', async () => (await formAt()) !== undefined)
+    const gus = { name: 'Gus', postcode: '2000' }
+    expect(await post(site.visitor(), '/delivery', action, gus)).toContain('Thank you')
+    expect((await entries('deliveries')).map(answers)).toContainEqual(gus)
+    await until('that is handed off too', () => crm.told.length === 2)
+  }, 240_000)
 })
+
+const KEY = '7530753a-0753-4753-8753-075307530753'
+/** A page as a site wrote it before, giving the form what was posted. */
+const PAGE_BEFORE = `import { Form, type PageProps } from '@crombolo/crombolo'
+import type { contentPage } from './contentPage.type.ts'
+
+export default function Page({ model, submission }: PageProps<typeof contentPage>) {
+  return (
+    <html lang="en">
+      <body>
+        <h1>{model.text('title')}</h1>
+        <Form form={model.value('form')} submission={submission} />
+      </body>
+    </html>
+  )
+}
+`
+const CONTACT_BEFORE = `import { form } from '@crombolo/crombolo/schema'
+import { tellCrm } from '../../handlers/crm.ts'
+
+export const contact = form({
+  key: '${KEY}',
+  name: 'Contact us',
+  submitLabel: 'Send it',
+  messageOnSubmit: 'We will write to you.',
+  requiresApproval: true,
+  pages: [
+    {
+      groups: [
+        {
+          fields: [
+            { alias: 'name', type: 'shortAnswer', caption: 'Your name', mandatory: true },
+            { alias: 'email', type: 'email', caption: 'Your e-mail', mandatory: true },
+            { alias: 'days', type: 'multipleChoice', caption: 'Days', values: ['Mon', 'Tue'] },
+          ],
+        },
+      ],
+    },
+  ],
+  get handlers() {
+    return [
+      { type: 'sendEmail', name: 'The team', settings: { to: 'team@harbour.example', subject: 'From {name}' } },
+      { run: tellCrm, name: 'The CRM' },
+      { type: 'sendEmail', name: 'Yes', on: 'approve', settings: { to: '{email}', subject: 'Yes, {name}' } },
+    ]
+  },
+})
+`
+const HANDLER_BEFORE = (url: string) => `import { formHandler } from '@crombolo/crombolo/server'
+import type { contact } from '../components/forms/contact.form.ts'
+
+export const tellCrm = formHandler<typeof contact>(async (entry, context) => {
+  const told = await context.fetch('${url}/leads', {
+    method: 'POST',
+    body: JSON.stringify({ given: entry.values.name, attempt: context.attempt }),
+  })
+  return told.ok ? undefined : { ok: false, error: 'The CRM said no', retry: true }
+})
+`
+
+describe('a site as 0.108.0 left it (stories 751 and 753)', () => {
+  let old: StartedSite
+  let service: ReturnType<typeof crmService>
+  afterAll(async () => {
+    service?.stop()
+    await old?.stop()
+  })
+  const has = (path: string) => existsSync(join(old.folder, path))
+  const FORM = 'components/forms/contact.form.ts'
+  const ada = { name: 'Ada', email: 'ada@example.test' }
+  const listed = async () =>
+    (await old.json<{ items: Entry[] }>('entries', 'list', 'contact')).items
+
+  test('is refused at start, converted, and has its entries, its page and all its form did', async () => {
+    old = await StartedSite.make('forms-before')
+    service = crmService()
+    const stand_in = 'components/forms/contact.tsx'
+    old.write({
+      'crombolo.config.ts': config(join(old.dir, 'sent.jsonl')),
+      'schema/member-types/trader.type.ts': TRADER,
+      'components/content-types/contentPage.type.ts': PAGE_TYPE,
+      'components/content-types/contentPage.tsx': PAGE_BEFORE,
+      // A picker holds a form's key, whichever way it was written: this one is only to pick it by.
+      [stand_in]: `import { defineForm } from '@crombolo/crombolo'
+import { trader } from '../../schema/member-types/trader.type.ts'
+
+export const Contact = defineForm({ key: '${KEY}', name: 'Contact us', type: trader, fields: ['name'] })
+`,
+    })
+    old.ok('types', 'sync')
+    old.ok(
+      ...['content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome'],
+      ...['--set', 'form=contact', '--publish'],
+    )
+    rmSync(join(old.folder, stand_in))
+    old.write({ [FORM]: CONTACT_BEFORE, 'handlers/crm.ts': HANDLER_BEFORE(service.url) })
+    const waiting = await held(old, ada)
+
+    const refused = await old.refusedStart()
+    for (const words of [FORM, 'handlers/crm.ts', 'crombolo upgrade check --fix'])
+      expect(refused).toContain(words)
+
+    const checked = await old.done('upgrade', 'check')
+    const becomes = [
+      'components/content-types/contact.type.ts',
+      'components/actions/forms/contact.ts',
+      'components/forms/contact.tsx',
+    ]
+    expect(checked).toContain(`form     ${FORM}: ${becomes.join(', ')}`)
+    expect([has(FORM), ...becomes.map(has)]).toEqual([true, false, false, false])
+
+    expect(await old.done('upgrade', 'check', '--fix')).toContain(`${FORM} converted`)
+    expect([has(FORM), has('handlers'), ...becomes.map(has)]).toEqual([
+      ...[false, false],
+      ...[true, true, true],
+    ])
+    await old.done('upgrade')
+    await old.start()
+
+    // What was sent before is where it was, and is approved as before.
+    expect(await listed()).toMatchObject([{ id: waiting, state: 'submitted' }])
+    expect(answers((await listed())[0])).toEqual({ ...ada, days: 'Mon, Tue' })
+    await old.done('entries', 'approve', '--id', waiting)
+    await until('Ada is told yes', () => sent(old).length > 0)
+    expect(sent(old)).toEqual([[ada.email, 'Yes, Ada']])
+
+    // And it is sent again, from the page that picked it.
+    const bea = { name: 'Bea', email: 'bea@example.test' }
+    const action = 'forms/contact.send'
+    const visitor = old.visitor()
+    expect(await visitor.text('/')).toContain('Send it')
+    expect(await post(visitor, '/', action, { name: 'Bea' })).toContain('value="Bea"')
+    expect(await post(visitor, '/', action, bea)).toContain('We will write to you.')
+    expect((await listed()).map((entry) => answers(entry).name).sort()).toEqual(['Ada', 'Bea'])
+    await until('the team is told', () => sent(old).length === 2)
+    expect(sent(old)).toContainEqual(['team@harbour.example', 'From Bea'])
+    await until('its handler runs, as a job', () => service.told.length > 0)
+    expect(service.told).toEqual([{ given: 'Bea', attempt: 1 }])
+  }, 300_000)
+})
+
+/** An entry waiting in the database as a release before 0.109.0 kept it, unmarked. */
+async function held(by: StartedSite, given: { name: string; email: string }): Promise<string> {
+  const db = await connect({
+    dialect: INTEGRATION_DIALECT,
+    file: by.database.where,
+    url: by.database.where,
+  })
+  try {
+    const { id } = await new FormEntryRepository(db).create({
+      formKey: KEY,
+      formAlias: 'contact',
+      state: 'submitted',
+      culture: null,
+      pageKey: null,
+      ipHash: null,
+      userAgent: null,
+      values: [
+        { fieldAlias: 'name', values: [given.name] },
+        { fieldAlias: 'email', values: [given.email] },
+        { fieldAlias: 'days', values: ['Mon', 'Tue'] },
+      ],
+    })
+    return id
+  } finally {
+    await db.close()
+  }
+}
 
 /** Has the job of a decision that failed use up its tries now, which are minutes apart. */
 async function out() {

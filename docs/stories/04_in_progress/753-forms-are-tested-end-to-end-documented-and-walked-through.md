@@ -76,7 +76,7 @@ Settled, told to the maintainer:
 
 ## Implementation
 
-Built 2026-12-23 with stories `740`–`750` on `main`; the rest waits for `751`, `752` and `764`.
+Built 2026-12-23 with stories `740`–`751` on `main`; the rest waits for `752` and `764`.
 
 - **The copy** is `sites/crombolo-demo/docs/walkthroughs/` (`a-contact-form`, its pair in the back office,
   `a-sign-up-form` at order 16 and `an-application-form` at 24, both from *Members-only pages*) and
@@ -86,11 +86,14 @@ Built 2026-12-23 with stories `740`–`750` on `main`; the rest waits for `751`,
   makes `components/lib/mail.ts`.
 - **A guide may have Spanish of its own:** `docs/guides/es/<name>.md`, read by `inSpanish` in `scripts/docs-site.ts`, and
   refused with other headings, code or links than the English. The forms guide alone has one.
-- **`tests/integration/cli-site.integration.ts`** follows the three new or rewritten command-line ones, and *Try it without sending anything* with its new stage, the service account and the
-  approval of *An application form* made over HTTP as the back office makes them.
-- **`tests/integration/forms.integration.ts`** has the journeys of decision 4 but three: an extension's field
-  and function (`750`), nothing left of a deleted entry (`764`) and a 0.108.0 site upgraded (`751`). It is in
-  `test:integration:postgres`.
+- **`tests/integration/cli-site.integration.ts`** follows the three new or rewritten command-line ones, and *Try it
+  without sending anything* with its new stage. The service account and the approval of *An application form* are made
+  over HTTP, as the back office makes them.
+- **`tests/integration/forms.integration.ts`** has the journeys of decision 4 but one, nothing left of a deleted
+  entry (`764`). It is in `test:integration:postgres`. The extension is `tests/support/forms-extension.ts`'s, turned off
+  and on while the site runs. The site of 0.108.0 is made of files, its `.form.ts` and `handlers/`, and rows, an entry
+  waiting for approval: its picker holds the form's key by way of a component taken away again, as nothing now picks a
+  form of before.
 - **Faults found by following the copy,** each fixed with a test: `components intercept` and `intercept()` run
   what runs on a decision as its job does, so with `members.actAs`; `members show` says "no password yet" of a
   member no provider has signed in; `logEmail` prints a message in full in development and leaves its text
@@ -108,8 +111,11 @@ What a reader would not expect:
 
 Left to do besides the copy below:
 
-- The journeys above, `docs/forms.md` and the other docs without the old forms, the demo's own contact form (its
-  *E-mail entries to* reaches no action), and the release notes' opening.
+- The journey of story `764`, `docs/forms.md` and the other docs without the old forms, and the release notes'
+  opening.
+- The demo's own form is the new kind and sends its e-mail (`components/actions/messages.ts`), and `crombolo upgrade
+  check` finds no form of before in it. Its content types guide still names `contact.form.ts`, below, so the
+  criterion waits for that line.
 - `crombolo site show` lists the forms of `.form.ts` files and none that is a component (`packages/cli/src/commands/site/show.ts`,
   `set.forms`): for story `752`.
 
@@ -122,34 +128,6 @@ The guide is `sites/crombolo-demo/docs/guides/forms.md`, and its Spanish `guides
 
 - `entries delete` without `--dry-run` deletes them, with every copy of their answers: the way to answer someone who asks for their details to be erased.
 - `entries delete` sin `--dry-run` las borra, con todas las copias de lo que contienen: es la forma de atender a quien pide que se borren sus datos.
-
-**Stories `751` and `752`,** the guide, a section before *Where next* / *Y ahora qué*:
-
-````markdown
-## Forms from before 0.109
-
-Forms used to be kept as `components/forms/<name>.form.ts`, with handlers for what sending one did. They aren't read now. Update the packages, then convert the site with one command before you start it:
-
-```sh
-bunx crombolo upgrade check          # each form, and what it becomes
-bunx crombolo upgrade check --fix
-```
-
-Entries stay where they are. A form that can't be converted whole is left as it was, with the reason and what to write.
-````
-
-````markdown
-## Formularios anteriores a la 0.109
-
-Antes, los formularios se guardaban en `components/forms/<name>.form.ts`, con controladores para lo que hacía el envío. Ahora no se leen. Actualiza los paquetes y convierte después el sitio con un comando, antes de arrancarlo:
-
-```sh
-bunx crombolo upgrade check          # each form, and what it becomes
-bunx crombolo upgrade check --fix
-```
-
-Las respuestas se quedan donde están. Un formulario que no se puede convertir entero se deja como estaba, con el motivo y lo que hay que escribir.
-````
 
 **Story `752`:**
 

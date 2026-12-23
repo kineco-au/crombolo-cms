@@ -236,6 +236,17 @@ Un formulario que elige una página o que dibuja un componente no se quita hasta
 
 Todos los comandos de esta guía que cambian un tipo o quitan un formulario admiten `--dry-run`, para decir qué cambiaría sin cambiar nada.
 
+## Formularios anteriores a la 0.109
+
+Antes, los formularios se guardaban en `components/forms/<name>.form.ts`, con controladores para lo que hacía el envío. Ahora no se leen. Actualiza los paquetes y convierte después el sitio con un comando, antes de arrancarlo:
+
+```sh
+bunx crombolo upgrade check          # each form, and what it becomes
+bunx crombolo upgrade check --fix
+```
+
+Las respuestas se quedan donde están. Un formulario que no se puede convertir entero se deja como estaba, con el motivo y lo que hay que escribir.
+
 ## Y ahora qué
 
 - [Un formulario de contacto](/docs/walkthroughs/a-contact-form/), paso a paso.

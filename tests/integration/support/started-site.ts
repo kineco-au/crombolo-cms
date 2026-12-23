@@ -175,6 +175,23 @@ export class StartedSite extends BackOffice {
     await this.signInCli(ADMIN_LOGIN)
   }
 
+  /** A start that gives up at its first try, as one the site's files refuse does: its words. */
+  async refusedStart(): Promise<string> {
+    const proc = Bun.spawn(['bun', CLI, 'start'], {
+      cwd: this.folder,
+      env: this.environment({ NODE_ENV: 'production', PORT: '0', CROMBOLO_BOOT_ATTEMPTS: '1' }),
+      stdin: 'ignore',
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const said = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+    ])
+    expect(await proc.exited, said.join('')).not.toBe(0)
+    return said.join('')
+  }
+
   /** Someone invited into groups, who sets a password by the link and signs in for the command line. */
   async person(email: string, ...groups: string[]) {
     this.as(ADMIN_LOGIN)
