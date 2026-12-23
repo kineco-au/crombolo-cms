@@ -1,6 +1,6 @@
 /**
  * Story 767: one route module, opened from Components' Routes row: its code, and the addresses
- * it answers. Saved in Main, asking first where that turns a protection off or hides a page;
+ * it answers. Saved in Main or the workspace chosen, asking first where that turns a protection off or hides a page;
  * read-only, saying why, where code is locked. A new one starts with a route in it, and is made
  * when it is saved.
  */

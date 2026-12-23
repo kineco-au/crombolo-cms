@@ -52,6 +52,8 @@ export function moduleFiles(folder) {
     read: (path) => call(api(`?module=${encodeURIComponent(path)}`)),
     /** What a new module starts as. */
     readNew: () => call(api('?new')),
+    /** Story 769: what nothing would answer were it, or its folder, deleted. */
+    leaving: (path) => call(api(`?leaving=${encodeURIComponent(path)}`)),
     /** Asks what a save would be refused for, or asks first, and changes nothing. */
     check: (path, content) => call(api('/check'), withBody('POST', { path, content })),
     save: (path, content) => send(file(path), 'PUT', { content }, NOT_SAVED),

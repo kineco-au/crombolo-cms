@@ -48,9 +48,27 @@ export const pageHref = (key) => `section/content/workspace/document/edit/${key}
 export const routesReadOnlyWords = (because) =>
   because === 'locked'
     ? "Routes are kept with the site's code, which can't be changed on this site."
-    : because === 'workspace'
-      ? 'Routes are changed in Main.'
-      : undefined
+    : undefined
+
+const CHANGE_WORDS = { added: 'Added', removed: 'Taken away', changed: 'Changed' }
+
+/** Story 769: what a merge does to an address, in a word. */
+export const routeWord = (route) => CHANGE_WORDS[route.change] ?? route.change
+
+const answeredAs = ({ methods, callers }) =>
+  `${methods.join(', ')}, ${callers.charAt(0).toLowerCase()}${callers.slice(1)}`
+
+/** "GET, members", and how it was where the merge changes that. */
+export const routeQuiet = (route) =>
+  `${answeredAs(route)}${route.was ? `, was ${answeredAs(route.was)}` : ''}`
+
+/** The protections a merge turns off for an address, as its row says them. */
+export const routeBadgeWords = (route) => route.off ?? []
+
+/** The addresses of a merge that nothing will answer after it. */
+export const lostRoutes = (routes) => (routes ?? []).filter((route) => route.accept)
+
+export const fileName = (path) => path.split('/').pop()
 
 /**
  * What the check before a save says to do: `save`, `ask` with what it asks, or `problem`. One

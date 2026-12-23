@@ -19,6 +19,10 @@ const DISPOSE = 'dispose'
 export const isActionPath = (path: string): boolean =>
   path.startsWith(`components/${ACTIONS_DIR}/`) && MODULE.test(path) && !path.endsWith('.d.ts')
 
+/** Whether a path as a change or a workspace names it (`components/routes/…`) is a route module (story 769). */
+export const isRoutePath = (path: string): boolean =>
+  path.startsWith(`components/${ROUTES_DIR}/`) && MODULE.test(path) && !path.endsWith('.d.ts')
+
 /** A module's key, its path under `components/actions/` without its extension: `shop/cart`. */
 export const actionModuleKey = (path: string): string =>
   path
@@ -303,7 +307,7 @@ export function actionModulesOf(files: ReadonlyMap<string, string>): ActionModul
 }
 
 /** The folders that hold a workspace's action modules, by their path under `actions/`. */
-export function actionFoldersOf(modules: readonly ActionModule[]): string[] {
+export function actionFoldersOf(modules: readonly { folder: string }[]): string[] {
   const out = new Set<string>()
   for (const { folder } of modules) {
     const parts = folder ? folder.split('/') : []

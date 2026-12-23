@@ -75,6 +75,36 @@ export function sayActions(io: Io, actions: ChangedActions | undefined): void {
     io.say(`  action  ${a.change.padEnd(7)} ${a.path}  ${a.actions.join(', ')}`)
 }
 
+/** Story 769: an address a merge adds, takes away or changes. */
+export type ChangedRoutes = Array<{
+  address: string
+  change: string
+  methods: string[]
+  callers: string
+  was?: { methods: string[]; callers: string }
+  off: string[]
+  says: string[]
+  files: string[]
+  accept?: string
+}>
+
+const ROUTE_WORDS: Record<string, string> = { removed: 'taken away' }
+
+/** Says each address a change adds, takes away or changes, before anything else of it. */
+export function sayRoutes(io: Io, routes: ChangedRoutes | undefined): void {
+  const answered = (r: { methods: string[]; callers: string }) =>
+    `${r.methods.join(', ')}, ${r.callers.charAt(0).toLowerCase()}${r.callers.slice(1)}`
+  for (const r of routes ?? []) {
+    const was = r.was ? `, was ${answered(r.was)}` : ''
+    io.say(
+      `  route   ${(ROUTE_WORDS[r.change] ?? r.change).padEnd(10)} ${r.address}  ${answered(r)}${was}`,
+    )
+    for (const says of r.says) io.say(`    ${r.address} ${says}.`)
+    if (r.accept) io.say(`    Nothing will answer ${r.address}.`)
+    for (const file of r.files) io.say(`    ${file} may still call it.`)
+  }
+}
+
 export interface Merged {
   merged: boolean
   blockers: string[]

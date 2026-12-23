@@ -1070,7 +1070,7 @@ const CODE_FILE_AREAS = new Set<ReturnType<typeof areaOfFile>>(['code', 'type', 
 const AREA_REFUSALS: Record<ReturnType<typeof areaOfFile>, string> = {
   type: 'You may not change the site’s types.',
   memberType: 'You may not change the site’s member types.',
-  code: 'You may not change the site’s templates, actions, stylesheets or scripts.',
+  code: 'You may not change the site’s templates, actions, routes, stylesheets or scripts.',
   form: 'You may not change the site’s forms.',
   workflow: 'You may not change the site’s approval workflows.',
   language: 'You may not change the site’s languages.',

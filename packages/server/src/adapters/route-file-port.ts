@@ -1,6 +1,7 @@
 /**
  * Story 767: Main's components with a change under `routes/` tried before it is kept: refused
  * where the site's routes would not serve after it, and served by every node once it is.
+ * Story 769: a workspace's, tried with its own files.
  */
 import type { FileResult, FileSystemPort } from '@crombolo/api-management/domain'
 import { ROUTES_DIR } from '@crombolo/common'
@@ -36,7 +37,10 @@ export function routeFilePort(port: FileSystemPort, trial: RouteTrial): FileSyst
     changes: ReadonlyMap<string, string | null>,
     write: () => Promise<FileResult>,
   ): Promise<FileResult> => {
-    const problems = await newRouteProblems(trial, changes)
+    // What cannot be tried is not saved.
+    const problems = await newRouteProblems(trial, changes).catch((error: unknown) => [
+      error instanceof Error ? error.message : String(error),
+    ])
     if (problems.length > 0)
       return { ok: false, status: 'RouteRefused', detail: problems.join('\n') }
     const result = await write()

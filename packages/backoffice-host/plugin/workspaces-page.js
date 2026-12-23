@@ -14,6 +14,8 @@ import { actionButtons } from './dialog-actions.js'
 import { filterPillStyles } from './filter-pills.js'
 import { choiceGroupStyles, choiceGroups } from './merge-choices.js'
 import { choicesBody } from './merge-choices-model.js'
+import { askLost, routesSection, routesSectionStyles } from './route-changes.js'
+import { lostRoutes } from './routes-model.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import {
   colourOf,
@@ -457,12 +459,17 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   }
 
   async #mergeNow(view) {
+    const lost = await askLost(this, this._merge.diff.routes, {
+      headline: `Merge ${view.name}?`,
+      confirmLabel: 'Merge',
+    })
+    if (!lost) return
     this._merge = { ...this._merge, says: 'Merging…' }
     this.#mergingKey = view.key
     try {
       const done = await workspacesApi.merge(
         view.key,
-        [...this._merge.accepted],
+        [...this._merge.accepted, ...lost],
         choicesBody(this._merge.plan.choices, this._merge.picks),
       )
       // The workspace is closed: a tab that was in it is in Main from here.
@@ -705,6 +712,10 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   async #mergeFromGrid(row) {
     // Story 696: what the site's extensions ask is answered in the merge itself.
     if ((await workspacesApi.choices().catch(() => [])).length > 0)
+      return showWorkspace(row.key, 'merge')
+    // Story 769: an address that goes, or a protection turned off, is said in the merge itself.
+    const { routes = [] } = await workspacesApi.diff(row.key).catch(() => ({}))
+    if (routes.some((route) => route.accept || route.off.length > 0))
       return showWorkspace(row.key, 'merge')
     const yes = await ask(this, {
       headline: `Merge ${row.name} into Main?`,
@@ -1020,7 +1031,9 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     // Story 730: those with its copy on another site, settled beside those with Main.
     const linked = plan.linked ?? []
     const toSettle = conflicts.length + linked.length
-    const findings = plan.findings ?? []
+    // Story 769: an address that goes is asked about as it is merged, not ticked.
+    const lost = new Set(lostRoutes(diff.routes).map((route) => route.accept))
+    const findings = (plan.findings ?? []).filter((f) => !lost.has(f.id))
     const waiting = findings.filter((f) => !accepted.has(f.id)).length
     const blocked = [...(plan.pending ?? [])].filter((p) => p.conflict)
     // Story 462: a staged change waits until this site runs the extension version it names.
@@ -1054,6 +1067,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         ${toSettle > 0 ? html`<span class="chip warn">${count(toSettle, 'conflict')}${readOnly ? '' : ' to settle'}</span>` : nothing}
         ${findings.length > 0 && !readOnly ? html`<span class="chip">${count(findings.length, 'thing')} to accept</span>` : nothing}
       </div>
+      ${routesSection(diff.routes)}
       ${
         readOnly
           ? nothing
@@ -1328,6 +1342,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   static styles = [
     choiceGroupStyles,
     filterPillStyles,
+    ...routesSectionStyles,
     css`
     .tabs {
       --uui-tab-group-gap: 18px;

@@ -557,7 +557,14 @@ import { callerAddress, RateLimiter } from './rate-limit.ts'
 import { syncConfiguredRedirects } from './redirects.ts'
 import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
 import { createRoutes, type DeclaredRoute, SITE_ROUTE_OWNER, siteRouteProblems } from './routes.ts'
-import { changeRouteFolder, checkRouteSave, readRoutes, routeModuleText } from './routes-api.ts'
+import {
+  changeRouteFolder,
+  checkRouteSave,
+  readRoutes,
+  routeModuleText,
+  routesLeaving,
+  workspaceRouteText,
+} from './routes-api.ts'
 import { importSchema, type SchemaBoot, watchSchema } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { carriesVisit } from './scratch.ts'
@@ -688,7 +695,7 @@ import {
   routeFrom,
   WorkspaceSilentError,
 } from './workspace-routes.ts'
-import { createWorkspaceSchema } from './workspace-schema.ts'
+import { createWorkspaceSchema, fileAreasOf, filesOfArea } from './workspace-schema.ts'
 import { answerService, queryNames, type ServiceCall } from './workspace-services.ts'
 import { createWorkspaceSites } from './workspace-sites.ts'
 import {
@@ -2583,6 +2590,15 @@ export async function createServer(
       )
     },
     routeTrial,
+    workspaceRouteTrial: (id) => ({
+      problems: async (changes) => {
+        const workspace = await new WorkspaceRepository(db).byId(id)
+        if (!workspace) throw new Error('There is no such workspace.')
+        return (await workspaceRoutes.tryRoutes(workspace, changes)).problems
+      },
+      // Its next request reads its files again.
+      changed: async () => {},
+    }),
     // An extension's screens show only while it is on: granted, and not turned off (story 309).
     extensions: { ...extensions, list: onExtensions },
     readyExtensions,
@@ -7034,60 +7050,124 @@ export async function createServer(
     if (!principal) return new Response('Unauthorized', { status: 401 })
     if (!principal.isAdmin && !hasSection(principal, 'code'))
       return new Response('Forbidden', { status: 403 })
-    const readOnlyBecause = contentFilesLocked(config)
-      ? ('locked' as const)
-      : workspaceHeaderOf(request)
-        ? ('workspace' as const)
-        : null
-    const headers = { 'cache-control': 'no-store' }
-    const module = url.searchParams.get('module')
-    if (module !== null) {
-      const content = routeModuleText(config.componentsDir, module)
-      if (content === undefined) return new Response('Not Found', { status: 404 })
-      return Response.json({ path: module, content, readOnlyBecause }, { headers })
+    const scope = await workspaceScope(request, principal, { operationId: 'GetPartialViewByPath' })
+    if (scope instanceof Response) return scope
+    const go = async (): Promise<Response> => {
+      const readOnlyBecause = contentFilesLocked(config) ? ('locked' as const) : null
+      const headers = { 'cache-control': 'no-store' }
+      const module = url.searchParams.get('module')
+      if (url.searchParams.has('new'))
+        return Response.json({ content: routeScaffold(), readOnlyBecause }, { headers })
+      const here = await routesHere()
+      if (module !== null) {
+        const content = here.files
+          ? workspaceRouteText(here.files, module)
+          : routeModuleText(config.componentsDir, module)
+        if (content === undefined) return new Response('Not Found', { status: 404 })
+        return Response.json({ path: module, content, readOnlyBecause }, { headers })
+      }
+      const leaving = url.searchParams.get('leaving')
+      const routes = await here.routes()
+      if (leaving !== null)
+        return Response.json(
+          { leaving: routesLeaving(leaving, routes, await here.callers()) },
+          { headers },
+        )
+      return Response.json(
+        readRoutes({
+          componentsDir: config.componentsDir,
+          ...(here.files ? { workspaceFiles: here.files } : {}),
+          routes,
+          pages: await here.pages(),
+          nameOf: (id) =>
+            (
+              extensions.bundles().bundles.find((pkg) => pkg.id === id) ??
+              bundles?.mounted.find((bundle) => bundle.id === id)
+            )?.name,
+          readOnlyBecause,
+        }),
+        { headers },
+      )
     }
-    if (url.searchParams.has('new'))
-      return Response.json({ content: routeScaffold(), readOnlyBecause }, { headers })
-    return Response.json(
-      readRoutes({
-        componentsDir: config.componentsDir,
-        routes: siteRoutes.routes,
-        pages: await publishedPages(),
-        nameOf: (id) =>
-          (
-            extensions.bundles().bundles.find((pkg) => pkg.id === id) ??
-            bundles?.mounted.find((bundle) => bundle.id === id)
-          )?.name,
-        readOnlyBecause,
-      }),
-      { headers },
-    )
+    return scope ? scope.run(go) : go()
   }
-  /** What is said of a route changed with a workspace chosen: it has no copy of its own yet. */
-  const ROUTES_IN_MAIN = 'Routes are changed in Main.'
+  /** Main's routes, or, in a workspace, its own: what the Routes row reads and tries (story 769). */
+  const routesHere = async () => {
+    const workspace = currentWorkspace()
+    const named = (prefix: string, found: Iterable<[string, string]>) =>
+      [...found].map(([path, text]) => [`${prefix}${path}`, text] as const)
+    if (!workspace)
+      return {
+        files: undefined,
+        routes: async () => siteRoutes.routes,
+        pages: publishedPages,
+        tried: core.tryRoutes,
+        callers: async () =>
+          new Map(
+            fileAreasOf(config)
+              .filter(({ prefix }) => ['components/', 'scripts/'].includes(prefix))
+              .flatMap((area) => named(area.prefix, filesOfArea(area))),
+          ),
+      }
+    const store = new WorkspaceFileRepository(db)
+    const files = new Map(
+      [...(await store.files(workspace.id, 'components/'))].map(
+        ([key, text]) => [key.slice('components/'.length), text] as const,
+      ),
+    )
+    return {
+      files,
+      routes: async () => {
+        const table = await workspaceRoutes.tableOf(workspace)
+        return table.kind === 'own'
+          ? table.routes
+          : table.kind === 'main'
+            ? siteRoutes.routes
+            : siteRoutes.routes.filter(({ file }) => !file)
+      },
+      pages: async () => {
+        const { byRoute } = await (await workspaceSites.siteFor(workspace)).cache.snapshot()
+        return new Map([...byRoute].map(([url, { key, name }]) => [url, { key, name }]))
+      },
+      tried: (changes: ReadonlyMap<string, string | null>) =>
+        workspaceRoutes.tryRoutes(workspace, changes),
+      callers: async () =>
+        new Map([...named('components/', files), ...(await store.files(workspace.id, 'scripts/'))]),
+    }
+  }
   const apiRouteWrites: PluginApiHandler = async ({ request, pathname }) => {
     const principal = await authenticate(request)
     if (!principal) return new Response('Unauthorized', { status: 401 })
     if (!principal.isAdmin && !hasSection(principal, 'code'))
       return new Response('Forbidden', { status: 403 })
-    if (workspaceHeaderOf(request))
-      return Response.json({ ok: false, message: ROUTES_IN_MAIN }, { status: 409 })
+    const checking = pathname.endsWith('/check')
+    // Story 769: a workspace holds the modules, and their folders are the site's, as actions' are.
+    if (!checking && workspaceHeaderOf(request))
+      return Response.json({ ok: false, message: FOLDERS_IN_MAIN }, { status: 409 })
     const body = (await request.json().catch(() => null)) ?? {}
-    if (pathname.endsWith('/check')) {
+    if (checking) {
       if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 })
       // Checking loads the code, so it is held to what saving it is.
       if (contentFilesLocked(config))
         return Response.json({ ok: false, message: CONTENT_FILES_READ_ONLY }, { status: 403 })
-      const gate = await gateFiles(request, principal, [
-        { kind: 'types', key: null, does: 'change' },
-      ])
-      if (gate instanceof Response) return gate
-      const found = await checkRouteSave(body, {
-        tried: core.tryRoutes,
-        routes: siteRoutes.routes,
-        pages: publishedPages,
-      })
-      return found ? Response.json(found) : new Response('Bad Request', { status: 400 })
+      const scope = await workspaceScope(request, principal, { operationId: 'PostPartialView' })
+      if (scope instanceof Response) return scope
+      if (!scope) {
+        const gate = await gateFiles(request, principal, [
+          { kind: 'types', key: null, does: 'change' },
+        ])
+        if (gate instanceof Response) return gate
+      }
+      const go = async () => {
+        const here = await routesHere()
+        const found = await checkRouteSave(body, {
+          tried: here.tried,
+          routes: await here.routes(),
+          pages: here.pages,
+        })
+        return found ? Response.json(found) : new Response('Bad Request', { status: 400 })
+      }
+      return scope ? scope.run(go) : go()
     }
     if (!['POST', 'PUT', 'DELETE'].includes(request.method))
       return new Response('Method Not Allowed', { status: 405 })

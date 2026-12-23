@@ -50,6 +50,8 @@ export const CHANGE_CLASSES = {
   'settings-overwritten': 'none',
   // Story 549: a made-here table past the limit, its rows left out of the change.
   'rows-left-out': 'none',
+  // Story 769: an address nothing will answer, which other code may still call.
+  'route-removed': 'none',
 } as const satisfies Record<string, ChangeClass>
 
 export type ChangeKind = keyof typeof CHANGE_CLASSES
@@ -66,6 +68,7 @@ export const ACCEPTED_BY_NAME: ReadonlySet<ChangeKind> = new Set<ChangeKind>([
   'file-moved',
   'page-deleted',
   'settings-overwritten',
+  'route-removed',
 ])
 
 /** Whether a change must be accepted before it merges or applies: it loses data, removes or renames. */

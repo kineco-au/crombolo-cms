@@ -9,7 +9,7 @@ import { join, resolve, sep } from 'node:path'
 import { ROUTES_DIR } from '@crombolo/common'
 import type { Db } from '@crombolo/data'
 import { isActionName } from '@crombolo/render'
-import { ACTION_NAME_SAID } from './action-modules.ts'
+import { ACTION_NAME_SAID, actionFoldersOf, isRoutePath } from './action-modules.ts'
 import { recordEdit } from './adapters/change-recording.ts'
 import { newRouteProblems, type RouteTrial } from './adapters/route-file-port.ts'
 import {
@@ -20,6 +20,7 @@ import {
   foldersIn,
   renameFolder,
 } from './definition-folders.ts'
+import { addressesLost, filesCalling } from './route-changes.ts'
 import type { DeclaredRoute } from './routes.ts'
 import {
   listedRoutes,
@@ -41,28 +42,69 @@ export function routeModuleText(componentsDir: string, path: string): string | u
 
 type Pages = ReadonlyMap<string, { key: string; name: string }>
 
-/** The site's route modules and its addresses, as they are served now. */
+const PREFIX = `${ROUTES_DIR}/`
+
+/** A workspace's text of one route module, from its files by path under `components/`. */
+export function workspaceRouteText(
+  files: ReadonlyMap<string, string>,
+  path: string,
+): string | undefined {
+  const key = `${PREFIX}${path.replace(/^\/+/, '')}`
+  return isRoutePath(`components/${key}`) ? files.get(key) : undefined
+}
+
+/** The site's route modules and its addresses, as they are served now, or as a workspace has them. */
 export function readRoutes(options: {
   componentsDir: string
+  /** A workspace's files, by path under `components/`: its own modules (story 769). */
+  workspaceFiles?: ReadonlyMap<string, string>
   routes: readonly DeclaredRoute[]
   pages: Pages
   nameOf: (extension: string) => string | undefined
-  /** `workspace`: routes are changed in Main. */
-  readOnlyBecause: 'locked' | 'workspace' | null
+  readOnlyBecause: 'locked' | null
 }) {
   const addresses = listedRoutes(options.routes, {
     nameOf: options.nameOf,
     hidden: pagesHidden(options.routes, options.pages),
   })
   const editable = options.readOnlyBecause === null
+  const held = options.workspaceFiles
+  const modules = routeModulesOf(
+    held
+      ? [...held.keys()]
+          .filter((path) => isRoutePath(`components/${path}`))
+          .map((path) => path.slice(PREFIX.length))
+      : routeModulePaths(options.componentsDir),
+    addresses,
+  )
   return {
-    modules: routeModulesOf(routeModulePaths(options.componentsDir), addresses),
-    folders: foldersIn(options.componentsDir, 'routes'),
+    modules,
+    folders: held ? actionFoldersOf(modules) : foldersIn(options.componentsDir, 'routes'),
     addresses,
     editable,
     readOnlyBecause: options.readOnlyBecause,
-    foldersEditable: editable,
+    // Folders are the site's: a workspace's are those its modules are in.
+    foldersEditable: editable && !held,
   }
+}
+
+/**
+ * Story 769: the addresses nothing would answer were the module at `path`, or every one in the
+ * folder there, deleted, each with the site's files that may still call it.
+ */
+export function routesLeaving(
+  path: string,
+  routes: readonly DeclaredRoute[],
+  files: ReadonlyMap<string, string>,
+): Array<{ address: string; files: string[] }> {
+  const at = `components/${PREFIX}${path}`
+  const going = (file: string | undefined) => file === at || file?.startsWith(`${at}/`) === true
+  const kept = new Map([...files].filter(([file]) => !going(file)))
+  return addressesLost(
+    routes.filter(({ file }) => going(file)),
+    routes.filter(({ file }) => !going(file)),
+    [],
+  ).map((address) => ({ address, files: filesCalling(kept, address) }))
 }
 
 /** What saving `content` at `path` would be refused for, and what it asks first. */
@@ -92,7 +134,7 @@ export async function checkRouteSave(
   const problems = await newRouteProblems(
     { problems: async (of) => (await options.tried(of)).problems },
     changes,
-  )
+  ).catch((error: unknown) => [error instanceof Error ? error.message : String(error)])
   if (problems.length > 0) return { problems, asks: [] }
   const { routes } = await options.tried(changes)
   const beside = options.routes.filter(({ file }) => !file)

@@ -23,7 +23,7 @@ const url = (path) => {
  * `moduleIcon` where a module's differs; `folder` under `components/`; `changed`, the
  * event told on `window` once something is; `at`, its `moduleRow`; `files`, its `moduleFiles`;
  * `choices(kind, path, editable, folders)`; `under(list, folder)`; `usedBy(list, path)`, said
- * before a rename or a delete; and `mark(entry)`, drawn at a module's end.
+ * before a rename or a delete; `leaving(path)`, said before a delete instead where a row has it; and `mark(entry)`, drawn at a module's end.
  */
 export class CromboloModuleTreeElement extends UmbLitElement {
   static properties = {
@@ -134,7 +134,7 @@ export class CromboloModuleTreeElement extends UmbLitElement {
   async #delete(kind, path) {
     const sure = await ask(this, {
       headline: `Delete "${path.split('/').pop()}"?`,
-      content: this.row.usedBy(this._list, path),
+      content: (await this.row.leaving?.(path)) ?? this.row.usedBy(this._list, path),
       confirmLabel: 'Delete',
     })
     if (!sure) return

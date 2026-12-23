@@ -5,10 +5,12 @@ import type { WorkSite } from '../../support/work-site.ts'
 import { workspaceNamed } from '../../support/work-site.ts'
 import {
   type ChangedActions,
+  type ChangedRoutes,
   mergeWithoutApproval,
   mergeWorkspaces,
   onSite,
   sayActions,
+  sayRoutes,
   siteFlags,
   whereField,
 } from '../../support/workspace-commands.ts'
@@ -19,6 +21,7 @@ export default class WorkspaceMerge extends BaseCommand {
   static override examples = [
     '<%= config.bin %> workspace merge "Spring sale" --dry-run',
     '<%= config.bin %> workspace merge "Spring sale" --yes --accept-lossy property-retired',
+    '<%= config.bin %> workspace merge "Spring sale" --yes --accept-lossy route-removed',
     '<%= config.bin %> workspace merge "Spring sale,Footer" --yes',
     '<%= config.bin %> workspace merge "Recall notice" --without-approval --reason "Product recall" --yes',
     '<%= config.bin %> workspace merge "Spring sale" --choice releases.release=wait --yes',
@@ -60,6 +63,8 @@ export default class WorkspaceMerge extends BaseCommand {
       { name: 'merged', type: 'boolean' },
       { name: 'blockers', type: 'array', items: { type: 'string' } },
       { name: 'changeId', type: 'string', nullable: true },
+      // Story 769: the addresses it adds, takes away or changes, or would.
+      { name: 'routes', type: 'array', items: { type: 'object' } },
       // Story 723: the action modules it merges, or would, with their actions' ids.
       { name: 'actions', type: 'array', items: { type: 'object' } },
       choicesField,
@@ -85,14 +90,14 @@ export default class WorkspaceMerge extends BaseCommand {
       if (!first) this.fail('usage', 'Merge one workspace at a time without approval.')
       return onSite(this, flags, first, async (site, chosen) => {
         const key = (chosen ?? (await workspaceNamed(site, first as string))).key
-        const actions = await this.#actions(site, [key])
+        const changes = await this.#changes(site, [key])
         const { outcome, changedNothing, ...merged } = await mergeWithoutApproval(this, site, key, {
           ...flags,
           reason: flags.reason as string,
         })
         if (outcome) this.outcome = outcome
         if (changedNothing) this.changedNothing = true
-        return { ...merged, actions }
+        return { ...merged, ...changes }
       })
     }
     return onSite(this, flags, first, async (site, chosen) => {
@@ -106,26 +111,27 @@ export default class WorkspaceMerge extends BaseCommand {
           ? [whole.key]
           : await Promise.all(names.map(async (n) => (await workspaceNamed(site, n)).key))
       if (!chosen && !whole) this.say(`  merging ${names.join(', ')} as one`)
-      const actions = await this.#actions(site, keys)
+      const changes = await this.#changes(site, keys)
       const { outcome, changedNothing, ...merged } = await mergeWorkspaces(this, site, keys, flags)
       if (outcome) this.outcome = outcome
       if (changedNothing) this.changedNothing = true
-      return { ...merged, actions }
+      return { ...merged, ...changes }
     })
   }
 
-  /** Story 723: the action modules the workspaces change, said first, as the preview lists them. */
-  async #actions(site: WorkSite, keys: string[]): Promise<ChangedActions> {
+  /** What the workspaces change of the site's routes and actions, said first (stories 723, 769). */
+  async #changes(site: WorkSite, keys: string[]) {
+    const routes: ChangedRoutes = []
     const actions: ChangedActions = []
-    for (const key of keys)
-      actions.push(
-        ...((
-          await site
-            .json<{ actions?: ChangedActions }>('GET', `workspaces/${key}/diff`)
-            .catch(() => undefined)
-        )?.actions ?? []),
-      )
+    for (const key of keys) {
+      const diff = await site
+        .json<{ routes?: ChangedRoutes; actions?: ChangedActions }>('GET', `workspaces/${key}/diff`)
+        .catch(() => undefined)
+      routes.push(...(diff?.routes ?? []))
+      actions.push(...(diff?.actions ?? []))
+    }
+    sayRoutes(this, routes)
     sayActions(this, actions)
-    return actions
+    return { routes, actions }
   }
 }
