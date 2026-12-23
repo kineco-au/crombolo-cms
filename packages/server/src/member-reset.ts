@@ -28,7 +28,7 @@ export function createMemberResetLinks(
   email: () => EmailPort | undefined,
 ) {
   const members = new MemberRepository(db)
-  /** How mail reaches a member, or undefined when it cannot: development's log counts. */
+  /** How mail reaches a member, or undefined when it cannot: development's log counts, in full. */
   const mailer = ():
     | ((to: { name: string; email: string }, mail: MemberEmail) => Promise<void>)
     | undefined => {
@@ -41,7 +41,7 @@ export function createMemberResetLinks(
         text: mail.text ?? mail.html ?? '',
       })
     if (!port || port.provider === 'none') return config.development ? log : undefined
-    if (port.provider === 'log') return log
+    if (port.provider === 'log' && config.development) return log
     return async (to, mail) => {
       const result = await port.send({ to: [to], ...mail })
       if (!result.ok) throw new Error(result.error)

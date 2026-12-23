@@ -285,6 +285,13 @@ calls the functions directly.
 - `no-interceptions.integration.ts` — the negative case (story 735): a site that wraps nothing
   and gives no rule. Its members, pages, form entries and e-mail are real from the live site and
   from Main's preview, with no card, cookie, warning, log line, temporary record or scratch store.
+- `forms.integration.ts` — a form from making it to its entry (story 753), posted by visitors with no
+  script: one made with commands, refused with its answers kept and then sent; three steps, each
+  checked as the page's script asks, one skipped by a condition; one over a member type, with fields
+  it does not name added to its post; an entry a plain action keeps; one approved, one rejected and one
+  whose next step failed and was tried again, its last try brought forward in the database, as they are
+  minutes apart; a form's type, markup and action changed in a workspace, then merged; and one an app
+  reads and sends. What is sent is written to a file the test reads.
 - `from-packages.integration.ts` — every demo template from packed packages and a global
   CLI (story 536); Harbourstone's redirects extension, installed in a root of its own,
   stores a rule an administrator adds through its route, and the started site follows it.
@@ -804,7 +811,8 @@ reader's own machine, and `claude`, which is the reader's own agent. In "Make a 
 Claude" the test does what Claude Code would: it calls `content_new` and `content_publish`
 through a real MCP client on `bunx crombolo mcp`. Its `crombolo login` is approved in the back
 office over HTTP, signed in with the password the site printed, as it is for "A contact form",
-whose form is sent over HTTP too. The approvals walkthroughs (story 688) accept Maya's
+whose form is sent over HTTP too. "An application form" makes its service account and approves the
+application over HTTP, and reads the link that sets a password from the site's log. The approvals walkthroughs (story 688) accept Maya's
 invitation over HTTP, and sign in as Maya the same way for "Review and approve".
 
 ## The browser suite
@@ -1345,7 +1353,7 @@ The browser suite runs on SQLite alone: it proves the back office's screens, whi
 the database only through the API both unit suites prove. Of the integration suite,
 `bun run test:integration:postgres` runs `first-boot`, `upgrade`, `server-roles`, `restart`,
 `workspaces`, `change-transfer`, `cli-site`, `workflows`, `no-workflows`, `actions-workspaces` and
-`no-interceptions` on Postgres, each site with a database of its own
+`no-interceptions` and `forms` on Postgres, each site with a database of its own
 (`tests/integration/support/database.ts`); the rest drive the command line, its output and
 files, where the database plays no part.
 

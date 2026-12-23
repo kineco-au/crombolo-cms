@@ -536,7 +536,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       },
     )
     await server?.stop()
-    expect((await shows(site)).forms).toEqual([{ alias: 'contact', name: 'Contact us' }])
+    expect((await ok(site, 'forms', 'list')).out).toContain('keeps its entries, used by 1 page(s)')
   }, 300_000)
 
   test('Work in a workspace: visitors see the change once it is merged, and not before', async () => {

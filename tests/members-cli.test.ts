@@ -180,10 +180,9 @@ describe('in a site folder', () => {
 
     const shown = json<Member>(run('members', 'show', 'ANA@EXAMPLE.COM', '-o', 'json'))
     expect(shown.values?.find((v) => v.property === 'creditLimit')?.value).toBe('5000')
-    const words = ok('members', 'show', made.key).out
-    expect(words).toContain('Ana Lee <ana@example.com>')
-    // Nobody's provider has signed Ana in: a password is still to be set.
-    expect(words).toContain('state      no password yet')
+    expect(ok('members', 'show', made.key).out).toContain('Ana Lee <ana@example.com>')
+    // One no provider has signed in yet has a password still to be set.
+    expect(ok('members', 'show', 'ext').out).toContain('state      no password yet')
     const linked = { ...shown, signsIn: 'provider', signsInWith: [{ provider: 'b2c' }] }
     expect(memberState(linked as never)).toEqual(['signs in through a provider'])
     expect(run('members', 'show', 'nobody@example.com').code).toBe(ERROR_KINDS.not_found.exitCode)
