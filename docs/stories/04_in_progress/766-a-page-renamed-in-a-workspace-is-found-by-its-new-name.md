@@ -31,11 +31,21 @@ page there that took the old name could also be mistaken for the renamed one.
 
 ## Acceptance criteria
 
-- [ ] With `--workspace`, `content show`, `update`, `publish`, `unpublish`, `sort`, `move` and `delete` find
+- [x] With `--workspace`, `content show`, `update`, `publish`, `unpublish`, `sort`, `move` and `delete` find
       a renamed page by its new name, and a page below it through that name; Main is as it was.
-- [ ] A page that takes the old name there is the one it finds.
-- [ ] What each says, its `path` and names in `-o json` and the names a failed path lists, is the
+- [x] A page that takes the old name there is the one it finds.
+- [x] What each says, its `path` and names in `-o json` and the names a failed path lists, is the
       workspace's.
-- [ ] A page renamed at the other end of a link and pulled is found by its new name.
-- [ ] No new command. The release notes.
-- [ ] Tests on SQLite. Postgres is run by CI on the push to `main`.
+- [x] A page renamed at the other end of a link and pulled is found by its new name.
+- [x] No new command. The release notes.
+- [x] Tests on SQLite. Postgres is run by CI on the push to `main`.
+
+## Implementation
+
+- `NodeRepository.#mainName` (`packages/data/src/repositories/nodes.ts`) reads a page's name in a workspace
+  from its default language there, then Main's, then the page's latest version there. A workspace's versions
+  are never marked `current`, so the latest is the newest. `namedIn` gives rows those names; `resolveNodeRef`,
+  `namedPath`, `content publish --descendants` and `content sort` use it.
+- **Found on the way:** `content sort --dry-run` in a workspace refused an order holding a page made there,
+  which the sort itself takes. It now asks what the sort asks (`operations.ts`).
+- Tests: `tests/content-workspace-cli.test.ts`, `tests/linked-workspaces-cli.test.ts`.

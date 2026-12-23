@@ -268,7 +268,7 @@ export const tableBooking = formType({
       'components/forms/tableBookings.tsx': `import { defineForm } from '@crombolo/crombolo'
 import { tableBooking } from '../content-types/tableBooking.type.ts'
 
-export default defineForm({ name: 'Table bookings', type: tableBooking })
+export const TableBookings = defineForm({ name: 'Table bookings', type: tableBooking })
 `,
     })
     const synced = cli(here, ['types', 'sync'])

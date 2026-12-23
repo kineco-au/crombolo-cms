@@ -123,7 +123,7 @@ export const signUp = async () => ok()
 import { book } from '../actions/bookings.ts'
 import { tableBooking } from '../content-types/tableBooking.type.ts'
 
-export default defineForm(
+export const TableBookings = defineForm(
   { name: 'Table bookings', type: tableBooking, action: book },
   ({ fields, submit, sent }) =>
     sent ? (
@@ -142,7 +142,7 @@ export default defineForm(
 import { shopper } from '../../../schema/member-types/shopper.type.ts'
 import * as bookings from '../../actions/bookings.ts'
 
-export default defineForm(
+export const SignUp = defineForm(
   {
     name: 'Sign-up',
     type: shopper,
@@ -155,7 +155,7 @@ export default defineForm(
   'components/forms/suggestions.tsx': `import { defineForm } from '@crombolo/crombolo'
 import { formsPage } from '../content-types/formsPage.type.ts'
 
-export default defineForm({ name: 'Suggestions', type: formsPage, fields: ['suggestion'] })
+export const Suggestions = defineForm({ name: 'Suggestions', type: formsPage, fields: ['suggestion'] })
 `,
 }
 

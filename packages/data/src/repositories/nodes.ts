@@ -734,13 +734,13 @@ export class NodeRepository {
       .where('held.available', '=', yes)
       .where('hl.is_default', '=', yes)
       .limit(1)
-    // A page the same in every language is named by its version alone (story 766).
+    // A page the same in every language is named by its latest version there alone (story 766).
     const version = eb
       .selectFrom('content_version as hv')
       .select('hv.text')
       .whereRef('hv.node_id', '=', 'node.id')
       .where('hv.workspace_id', '=', workspaceId)
-      .where('hv.current', '=', yes)
+      .orderBy('hv.id', 'desc')
       .limit(1)
     return eb.fn.coalesce(held, main, version, 'node.text')
   }

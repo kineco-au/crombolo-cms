@@ -1624,9 +1624,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         const fits =
           parentId !== undefined &&
           children.length === sorting.length &&
-          children.every(
-            (node) => node.objectType === repo.objectType && node.parentId === parentId,
-          )
+          children.every((node) => repo.sees(node) && node.parentId === parentId)
         return fits
           ? { ok: true }
           : refuse('notFound', 404, 'The parent, or one of the items, could not be found under it.')
