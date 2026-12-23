@@ -492,6 +492,15 @@ export interface ApiFormField<Alias extends string = string> {
   /** The name its answer is sent under. */
   alias: Alias
   input: ApiFormInput
+  /**
+   * An extension's field, by its name, `acme-forms/postcode`: what it stores, which is also what
+   * `input` says, and what it is set to. Its check is made as it is sent.
+   */
+  extension?: {
+    name: string
+    stores: 'string' | 'strings' | 'number' | 'boolean'
+    settings: Record<string, string | number | boolean | string[]>
+  }
   caption: string
   help?: string
   mandatory: boolean

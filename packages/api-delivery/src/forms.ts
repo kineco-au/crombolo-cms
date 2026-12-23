@@ -142,9 +142,16 @@ export interface NamedForm {
 }
 
 function askedField(field: AskedField): Record<string, unknown> {
+  const { extension } = field
   return defined({
     alias: field.alias,
     input: field.input,
+    // An extension's (story 750): the app draws an input of its own, and the check is the extension's.
+    extension: extension && {
+      name: extension.name,
+      stores: field.kind,
+      settings: extension.settings ?? {},
+    },
     caption: field.caption,
     help: field.help,
     mandatory: field.mandatory,

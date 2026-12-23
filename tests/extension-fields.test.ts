@@ -16,7 +16,7 @@ import {
   typeWith,
   visitor,
 } from './support/forms-extension.ts'
-import { BACKOFFICE } from './support/harness.ts'
+import { BACKOFFICE, ORIGIN } from './support/harness.ts'
 
 setDefaultTimeout(120_000)
 
@@ -290,6 +290,42 @@ test('one granted no templates draws none, which the log says, and its form take
     expect(await b.form('delivery')).toBeUndefined()
     expect(await b.form('plain')).toBeDefined()
     expect(s.logged()).toContain('was not granted templates, so it draws no input')
+  } finally {
+    await s.close()
+  }
+})
+
+test('an app is told the field, what it stores and its settings, and has its check run', async () => {
+  const s = await formsSite(FILES, { config: { deliveryApi: { enabled: true } } })
+  try {
+    const api = `${ORIGIN}/crombolo/delivery/api/v2/forms`
+    const get = (alias: string) => s.h.server.fetch(new Request(`${api}/${alias}`))
+    const form = (await (await get('delivery')).json()) as {
+      fields: Array<Record<string, unknown>>
+      submit: { action: string; fields: Record<string, string> }
+    }
+    expect(form.fields[2]).toEqual({
+      alias: 'postcode',
+      input: 'text',
+      extension: { name: 'acme-forms/postcode', stores: 'string', settings: { country: 'AU' } },
+      caption: 'Postcode',
+      help: 'Where to send it',
+      mandatory: true,
+      autocomplete: 'postal-code',
+    })
+    expect(form.fields[3]).toMatchObject({ input: 'number', extension: { stores: 'number' } })
+    const send = (postcode: string) => {
+      const body = new FormData()
+      const answers = { ...form.submit.fields, name: 'Ada', agree: 'true', postcode }
+      for (const [name, value] of Object.entries(answers)) body.append(name, value)
+      return s.h.server.fetch(new Request(form.submit.action, { method: 'POST', body }))
+    }
+    expect(await wrongWith(await send('nowhere'))).toEqual([
+      { field: 'postcode', message: 'That is not a postcode of AU' },
+    ])
+    expect(await (await send('2000')).json()).toMatchObject({ ok: true })
+    // One that cannot be asked is offered to no app either.
+    expect((await get('missing')).status).toBe(404)
   } finally {
     await s.close()
   }

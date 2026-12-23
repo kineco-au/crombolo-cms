@@ -10,6 +10,7 @@ import {
   draftOf,
   fieldNotes,
   INPUT_NAMES,
+  inputOf,
   isFormType,
   LIMITS,
   maySubmit,
@@ -19,6 +20,7 @@ import {
   propertyOf,
   renamedIn,
   ruleField,
+  settingsDraft,
   takesChoices,
   valuesFor,
   withApproval,
@@ -176,6 +178,72 @@ describe('a field’s settings', () => {
     const rules = [{ field: 'guests', operator: 'equals', value: '2' }]
     expect(through(of, { rules, choices: '' }, 'dropdown').validation.form).toEqual({
       showWhen: { field: 'guests', equals: 2 },
+    })
+  })
+
+  /** Story 750: a field an extension makes, as the server offers it. */
+  describe('of an extension', () => {
+    const postcode = {
+      key: 'acme-forms/postcode',
+      alias: 'acme-forms/postcode',
+      name: 'Postcode',
+      input: 'text',
+      extension: 'Acme Forms',
+      dataType: 't',
+      settings: [
+        { key: 'country', label: 'Country', kind: 'text', required: true },
+        { key: 'lookup', label: 'Lookup', kind: 'boolean' },
+        { key: 'digits', label: 'Digits', kind: 'number' },
+        { key: 'zones', label: 'Zones', kind: 'list' },
+      ],
+    }
+    const offered = [...inputs, postcode]
+    const extension = {
+      name: 'acme-forms/postcode',
+      settings: { zones: ['NSW', 'ACT'], country: 'AU', lookup: false, digits: 4 },
+    }
+    const its = property('postcode', 't', { extension, sensitive: true })
+    const left = (change: object, given = postcode as typeof postcode | undefined, of = its) =>
+      propertyOf(of, { ...draftOf(of, offered), ...change }, 'text', before, given).validation.form
+
+    test('it is kept as it is written, its extension here or not', () => {
+      expect(JSON.stringify(left({}))).toBe(JSON.stringify({ sensitive: true, extension }))
+      expect(left({}, undefined)).toEqual({ sensitive: true, extension })
+      expect(ruleField(its, offered)).toMatchObject({ input: 'text', choices: [] })
+      expect(inputOf(its, offered)?.name).toBe('Postcode')
+      expect(inputOf(its, inputs)).toBeUndefined()
+    })
+
+    test('its settings are changed each by its kind, and one emptied is taken away', () => {
+      const { settings } = draftOf(its, offered)
+      expect(settings).toEqual({ country: 'AU', lookup: false, digits: '4', zones: 'NSW, ACT' })
+      expect(
+        left({ settings: { country: ' GB ', lookup: true, digits: '', zones: 'a,, b' } }).extension,
+      ).toEqual({
+        name: 'acme-forms/postcode',
+        settings: { zones: ['a', 'b'], country: 'GB', lookup: true },
+      })
+    })
+
+    test('a field becomes one, and one becomes a field, neither keeping what the other had', () => {
+      const text = property('postcode', 't', { maxlength: 4 })
+      const settings = { ...settingsDraft(postcode.settings), country: 'AU' }
+      const draft = { ...draftOf(text, offered), dataType: postcode.key, settings }
+      expect(propertyOf(text, draft, 'text', before, postcode)).toMatchObject({
+        dataType: { unique: 't' },
+        validation: { form: { extension: { name: postcode.key, settings: { country: 'AU' } } } },
+      })
+      expect(left({ dataType: postcode.key, settings }, postcode, text)).not.toHaveProperty(
+        'maxlength',
+      )
+      expect(left({ dataType: 't' }, undefined)).toEqual({ sensitive: true })
+    })
+
+    test('it is not submitted without a setting it must have', () => {
+      const draft = { ...draftOf(its, offered), name: 'Postcode' }
+      expect(maySubmit(draft, [], postcode.settings)).toBe(true)
+      const none = { ...draft, settings: { ...draft.settings, country: ' ' } }
+      expect(maySubmit(none, [], postcode.settings)).toBe(false)
     })
   })
 

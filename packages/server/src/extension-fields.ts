@@ -216,7 +216,7 @@ export const NOT_OFFERED = 'This form cannot be sent at the moment. Please try a
 
 /** The fields as what each stores; undefined where one is an extension's and cannot be asked. */
 export async function askable(
-  port: ExtensionFieldsPort,
+  port: Pick<ExtensionFieldsPort, 'ready'>,
   fields: readonly AskedField[],
 ): Promise<readonly AskedField[] | undefined> {
   const named = fields.flatMap(({ extension }) => extension ?? [])

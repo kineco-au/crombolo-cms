@@ -1,13 +1,14 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { isAllowedContentType, resolveDeliveryApiSettings } from '@crombolo/api-delivery'
+import { extensionFieldName } from '@crombolo/core'
 import {
   definedInTypeScript,
   generateDeliveryTypes,
   generateTypes,
   validateSchemaSet,
 } from '@crombolo/schema'
-import { formTypesFor } from '@crombolo/server'
+import { extensionOffers, formTypesFor } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
 import { here } from '../support/describe.ts'
@@ -66,10 +67,23 @@ export default class Generate extends BaseCommand {
     const forms = flags.delivery ? siteForms(config) : undefined
     const [unread] = forms?.problems ?? []
     if (unread) this.fail('refused', `components/${unread.file}:${unread.line}: ${unread.message}`)
+    // What a field an extension makes is answered with, where the extension can be asked.
+    const offers = forms
+      ? await extensionOffers(
+          config,
+          forms.forms.flatMap((form) =>
+            form.fields.flatMap(
+              ({ extension }) => extensionFieldName(extension?.name ?? '')?.extension ?? [],
+            ),
+          ),
+        )
+      : []
     const text = forms
       ? generateDeliveryTypes(loaded.set, {
           serves: (alias) => isAllowedContentType(settings, alias),
           forms: forms.forms,
+          storesOf: (name) =>
+            offers.flatMap(({ fields }) => fields).find((field) => field.name === name)?.stores,
         })
       : generateTypes(loaded.set, { leaveOut: definedInTypeScript(loaded.files) })
     // Story 499: a template imports its type's own file, so there is nothing to write,

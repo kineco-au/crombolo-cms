@@ -134,17 +134,17 @@ export interface SchemaFileWriter {
 export async function schemaProblems(db: Db, files: SchemaFiles): Promise<string[]> {
   if (!existsSync(files.schemaDir) || !files.writable) return []
   const set = await exportSchemaSet(db, loadSite(files).set.version)
-  return [
-    ...[
-      ...validateSchemaSet(set, {
-        componentAliases: files.componentAliases(),
-        types: files.formTypes,
-      }),
-      ...extensionFieldProblems(set, files.offers?.() ?? []).problems,
-    ].map((p) => `${p.file}${p.path ? ` (${p.path})` : ''}: ${p.message}`),
-    ...definitionWriteProblems(files, set),
-  ]
+  return [...definitionProblems(set, files), ...definitionWriteProblems(files, set)]
 }
+
+const definitionProblems = (set: SchemaSet, files: SchemaFiles): string[] =>
+  [
+    ...validateSchemaSet(set, {
+      componentAliases: files.componentAliases(),
+      types: files.formTypes,
+    }),
+    ...extensionFieldProblems(set, files.offers?.() ?? []).problems,
+  ].map((p) => `${p.file}${p.path ? ` (${p.path})` : ''}: ${p.message}`)
 
 /** The site's definitions as its files give them, from both folders. */
 const loadSite = (files: SchemaFiles) =>
@@ -397,11 +397,7 @@ export async function workspaceSchemaProblems(
   files: SchemaFiles,
   workspace: WorkspaceScope,
 ): Promise<string[]> {
-  const set = await exportSchemaSet(db, '1.0.0', { workspace })
-  return validateSchemaSet(set, {
-    componentAliases: files.componentAliases(),
-    types: files.formTypes,
-  }).map((p) => `${p.file}${p.path ? ` (${p.path})` : ''}: ${p.message}`)
+  return definitionProblems(await exportSchemaSet(db, '1.0.0', { workspace }), files)
 }
 
 /**

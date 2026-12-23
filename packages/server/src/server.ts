@@ -2226,6 +2226,7 @@ export async function createServer(
           // Asked only at request time, by which point the SEO host below exists.
           seo: async (content, request) => ({ ...(await seo.details(content, request)) }),
           forms: createAppForms({
+            extensionFields: core.extensionFields,
             older: forms,
             types: () => formTypes,
             main: core.currentForms,

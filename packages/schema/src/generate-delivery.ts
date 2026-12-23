@@ -6,7 +6,7 @@
  * A sibling of `generateTypes`, which types what a server-rendered view
  * receives; the two describe the same schema in two different shapes.
  */
-import type { AskedField, SiteForm } from '@crombolo/core'
+import type { AskedField, SiteForm, StoresOf } from '@crombolo/core'
 import { BUILT_IN_MEDIA_TYPES } from '@crombolo/data'
 import { storageTypeFor } from './builtin.ts'
 import { effectiveProperties } from './compositions.ts'
@@ -18,10 +18,24 @@ export interface DeliveryTypesOptions {
   serves?: (alias: string) => boolean
   /** The site's forms (story 748), what each asks typed as an app sends it. */
   forms?: readonly SiteForm[]
+  /** What an extension's field stores (story 750); one not said may be any kind of answer. */
+  storesOf?: StoresOf
 }
 
+const EXTENSION_ANSWERS = {
+  string: 'string',
+  strings: 'string[]',
+  number: 'number',
+  boolean: 'boolean',
+  unknown: 'string | number | boolean | string[]',
+} as const
+
 /** An answer as an app gives it: a choice from the field's own list is one of its words. */
-function answerType({ input, choices, source, multiple }: AskedField): string {
+function answerType(
+  { input, choices, source, multiple, extension }: AskedField,
+  storesOf?: StoresOf,
+): string {
+  if (extension) return EXTENSION_ANSWERS[storesOf?.(extension.name) ?? 'unknown']
   const choice =
     !source && choices?.length
       ? choices.map(({ value }) => JSON.stringify(value)).join(' | ')
@@ -272,7 +286,7 @@ export function generateDeliveryTypes(set: SchemaSet, options: DeliveryTypesOpti
     for (const field of fields) {
       const always = field.mandatory && !field.condition
       out.push(`  /** ${field.caption}${field.help ? ` — ${field.help}` : ''} */`)
-      out.push(`  ${key(field.alias)}${always ? '' : '?'}: ${answerType(field)}`)
+      out.push(`  ${key(field.alias)}${always ? '' : '?'}: ${answerType(field, options.storesOf)}`)
     }
     out.push('}', '')
   }

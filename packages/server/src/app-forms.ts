@@ -27,8 +27,9 @@ import {
   withFieldChoices,
   withFieldWords,
 } from '@crombolo/core'
-import { formAction, type PublishedCache } from '@crombolo/render'
+import { type ExtensionFieldsPort, formAction, type PublishedCache } from '@crombolo/render'
 import { type ActionPlace, fromApp, postOf, RETURN_FIELD, readActionPlace } from './actions.ts'
+import { askable } from './extension-fields.ts'
 import { type FormRegistry, signFormToken } from './form-submit.ts'
 import { signActionForm } from './site-forms.ts'
 import { ACTION_FORGED, FORM_GONE } from './workspace-posts.ts'
@@ -41,6 +42,8 @@ export interface AppFormsDeps {
   main(): SiteForms
   here(): Promise<SiteForms>
   cache: PublishedCache
+  /** What says whether a field an extension makes can be asked (story 750). */
+  extensionFields: Pick<ExtensionFieldsPort, 'ready'>
   secret: string
   /** Where the site is, as a request reached it. */
   origin(request: Request): string
@@ -89,7 +92,10 @@ export function createAppForms(deps: AppFormsDeps): Forms {
   return {
     async named(keyOrAlias, culture, request, only) {
       const form = siteFormNamed(await here(request), keyOrAlias)
-      if (form)
+      const fields = form && (await askable(deps.extensionFields, form.fields))
+      // One whose extension is not here is offered to no app, as to no visitor.
+      if (form && !fields) return undefined
+      if (form && fields)
         return {
           reference: apiFormReference(form),
           async whole() {
@@ -104,7 +110,7 @@ export function createAppForms(deps: AppFormsDeps): Forms {
             )
             return apiSiteForm(
               form,
-              withFieldWords(withFieldChoices(form.fields, tools.choices), tools.word),
+              withFieldWords(withFieldChoices(fields, tools.choices), tools.word),
               {
                 action: `${deps.origin(request)}${FIXED_DELIVERY_API_PREFIX}/v2/forms/${encodeURIComponent(form.alias)}`,
                 fields: {

@@ -303,8 +303,11 @@ function extensionOf(property, draft, offered) {
   if (!offered) return property.validation.form?.extension ?? { name: draft.dataType }
   const was = property.validation.form?.extension
   const has = (was?.name === draft.dataType && was.settings) || {}
+  // In the order they are written, so that a save changes only what was changed.
+  const place = ({ key }) => (key in has ? Object.keys(has).indexOf(key) : Infinity)
   const settings = Object.fromEntries(
-    offered.settings
+    [...offered.settings]
+      .sort((a, b) => (place(a) === place(b) ? 0 : place(a) - place(b)))
       .map((setting) => {
         const { key } = setting
         const typed = draft.settings[key]
