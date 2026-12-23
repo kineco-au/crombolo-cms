@@ -17,9 +17,11 @@ import {
   type Outcome,
   type RouteMethod,
   type RouteOptions,
+  refuseAfterAnswer,
   type SiteRoute,
 } from '@crombolo/common'
 import { ANTIFORGERY_HEADER, type PageOutcome, requestScope } from '@crombolo/render'
+import { askingAfter, heldAnswer, requestReference, streamedAnswer } from './after.ts'
 import { type LetGo, sendsOfRoute } from './held-sends.ts'
 import { answerIntercepted, interceptIn, type SiteInterception } from './intercepted.ts'
 import { isSitePath, requestCookies } from './middleware.ts'
@@ -346,8 +348,8 @@ export function createRoutes<Member extends RouteMember>(
   const answer = (...asked: Parameters<typeof answerHere>): Promise<Response> => {
     const { owner } = asked[0]
     return owner === SITE_ROUTE_OWNER || owner.startsWith('the action ')
-      ? answerHere(...asked)
-      : outsideVisit(() => answerHere(...asked))
+      ? askingAfter(() => answerHere(...asked))
+      : outsideVisit(() => askingAfter(() => answerHere(...asked)))
   }
 
   async function answerHere(
@@ -434,6 +436,7 @@ export function createRoutes<Member extends RouteMember>(
       url,
       cookies: requestCookies(request),
       setCookie: (name: string, value: string, cookie: CookieOptions = {}) => {
+        refuseAfterAnswer('setCookie()')
         const parts = [`${name}=${encodeURIComponent(value)}`, `Path=${cookie.path ?? '/'}`]
         if (cookie.maxAge !== undefined) parts.push(`Max-Age=${Math.floor(cookie.maxAge)}`)
         if (cookie.expires) parts.push(`Expires=${cookie.expires.toUTCString()}`)
@@ -500,8 +503,11 @@ export function createRoutes<Member extends RouteMember>(
       const answer = await Promise.race([work, overran])
       if (answer === 'overran')
         response = await problem(request, 504, { message: 'This took too long to answer.' })
-      else if (answer instanceof Response) response = answer
-      else if (isOutcome(answer)) response = await fromOutcome(request, answer)
+      else if (answer instanceof Response) {
+        response = answer
+        heldAnswer(answer)
+        streamedAnswer()
+      } else if (isOutcome(answer)) response = await fromOutcome(request, answer)
       else if (answer instanceof Ok) response = Response.json(answer.value)
       else
         throw new Error(
@@ -510,7 +516,7 @@ export function createRoutes<Member extends RouteMember>(
     } catch (error) {
       if (isOutcome(error)) response = await fromOutcome(request, error)
       else {
-        const reference = crypto.randomUUID().replaceAll('-', '').slice(0, 10).toUpperCase()
+        const reference = requestReference()
         const message = error instanceof Error ? error.message : String(error)
         deps.logError(
           'The route {method} {path} ({owner}) failed, reference {reference}: {error}',

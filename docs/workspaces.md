@@ -393,6 +393,11 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   as the unit tests run) cannot be opened from another process, so there the workspace
   renders on the node as before. Site search works in the process; signed deferred
   parts are Main's renderer's.
+- **`after()` (story 772).** What a workspace's own action gives [`after()`](rendering.md#after-the-answer-is-sent)
+  stays in its process, where the code is, and the node that answers keeps its place in line
+  (`workspace-afters.ts`): it is told of each, says when the answer has gone and one is to run, answers what it
+  asks of the site's services as the request's, and times, counts and logs it. A process with one waiting is not
+  stopped as idle. One stopped or crashed before its turn loses it, and the log says so.
 - **Its islands (story 755).** Each generation of the workspace's views has its islands built with
   it, as Main's are ([`rendering.md`](rendering.md#islands)), all of them and from its components;
   a page asked for while they build waits for them.

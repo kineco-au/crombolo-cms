@@ -70,6 +70,15 @@ export function interceptionScope<T>(scope: InterceptionScope, run: () => T): T 
   return store.run(scope, run)
 }
 
+/**
+ * Runs code at the place it is, with a list of its own for what it intercepts: what runs once a
+ * request is answered (story 772), which no page lists.
+ */
+export function unlistedInterception<T>(run: () => T, intercepted: InterceptedOperation[] = []): T {
+  const scope = store.getStore()
+  return scope ? store.run({ ...scope, intercepted }, run) : run()
+}
+
 /** Runs code outside any request's or job's place, where what it wraps performs. */
 export function outsideInterception<T>(run: () => T): T {
   return store.exit(run)

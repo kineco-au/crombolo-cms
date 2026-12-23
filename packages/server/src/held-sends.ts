@@ -45,8 +45,15 @@ export class HeldSends {
   /** What it queues that may hold an entry's answers. */
   readonly work: EntryWork
 
-  constructor(from?: ConstructorParameters<typeof EntryWork>[0]) {
-    this.work = new EntryWork(from)
+  /** The entry the work kept, once it stands. */
+  #kept: KeptFormEntry | undefined
+
+  constructor(from?: ConstructorParameters<typeof EntryWork>[0] | EntryWork) {
+    this.work = from instanceof EntryWork ? from : new EntryWork(from)
+  }
+
+  get kept(): KeptFormEntry | undefined {
+    return this.#kept
   }
 
   within<T>(run: () => T): T {
@@ -65,6 +72,7 @@ export class HeldSends {
     this.#asked = undefined
     const out: SendToQueue[] = []
     if (!stands) return out
+    this.#kept = kept
     for (const send of asked) {
       const queued = await send(kept)
       if (queued) out.push(queued)

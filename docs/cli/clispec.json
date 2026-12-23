@@ -17608,6 +17608,38 @@
           "description": "the memory limit known here, whether a supervisor restarts the site, and how each running server stands against its own limit"
         },
         {
+          "name": "after",
+          "type": "object",
+          "description": "how many calls of `after()` the running servers have lost since they started (`lost`), and each server that lost any, with when it started (`servers`)",
+          "fields": [
+            {
+              "name": "lost",
+              "type": "integer"
+            },
+            {
+              "name": "servers",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "nodeId",
+                    "type": "string"
+                  },
+                  {
+                    "name": "lost",
+                    "type": "integer"
+                  },
+                  {
+                    "name": "since",
+                    "type": "string"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "backOffice",
           "type": "object",
           "nullable": true,

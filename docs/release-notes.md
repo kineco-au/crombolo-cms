@@ -13,6 +13,13 @@ point at `docs/stories/`.
   off or hides a page asks first. Where two routes match one address the more exact answers, and two where neither is
   are refused. `crombolo components new routes/<name>` writes one, `crombolo components list --routes` lists them, and
   `crombolo components check` names what would be refused. `docs/rendering.md`, "Route handlers". No migration.
+- **`after()` runs code once the answer is sent (772).** Called in a middleware, a route handler or a server
+  action, `after(run)` from `@crombolo/crombolo/server` runs a few lines when the visitor has their answer, so
+  nobody waits for them. It is not a background job: it runs once, and one that throws, overruns, is dropped or is
+  cut off as the server stops is logged with the request's reference and counted, in `crombolo status` and the
+  status checks. A stopping server gives them up to five seconds of its ten. `CROMBOLO_AFTER_TIMEOUT_MS`
+  (10,000) and `CROMBOLO_AFTER_LIMIT` (1,000 waiting on each server) set the limits. There is nothing to do on
+  upgrade.
 
 ### Upgrade notes
 

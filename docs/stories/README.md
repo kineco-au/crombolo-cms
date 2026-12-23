@@ -209,7 +209,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `767` | A site's routes are kept with its components | should | L | in progress | — |
 | `768` | Sites move their routes into components | should | M | backlog | 767 |
 | `770` | A site's middleware is kept with its components | should | L | backlog | 767 |
-| `772` | `after()` runs code once the answer is sent | should | M | in progress | — |
 | `773` | Routes and middleware are followed end to end, documented and walked through | should | M | backlog | 767, 768, 769, 770, 771, 772 |
 
 ### Epic P — The command line

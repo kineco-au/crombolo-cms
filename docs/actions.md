@@ -93,6 +93,27 @@ export default function ProfilePage({ model, member }: PageProps<typeof profileP
 A save is picked up with no restart. `crombolo components check` says what is wrong with an action
 before a visitor finds out, naming the file.
 
+### After the answer
+
+What the visitor need not wait for goes in `after()` (story 772), which runs it once the answer has been
+sent:
+
+```ts
+import { after } from '@crombolo/crombolo/server'
+
+export async function save(form: FormData, { site, member }: ActionContext) {
+  // …
+  after(() => search.update(me.key))
+  return ok({ name })
+}
+```
+
+It runs whatever the action answered, a refusal too. It is not a job: it runs once, and is lost where it
+throws, overruns or the server stops first. So an e-mail that must be sent is sent from the action itself, with
+`site().email.send`, which is queued and tried again. In a workspace or a preview what it wraps is intercepted as
+the action's is, and logged, but not listed on the page. The rest is in
+[After the answer is sent](rendering.md#after-the-answer-is-sent).
+
 ### Which functions are actions
 
 - **Every export of a module under `components/actions/` is an action,** its id the
@@ -722,6 +743,8 @@ Nothing intercepted is stored or sent.
 - **The form** is a `FormData`, or an object of its fields. **`result`** is what the action
   answered, a `redirect()` or `notFound()` it threw included; any other error is thrown to the test.
   The command prints a refusal, "Refused 422 …", with its fields.
+- **What it gives [`after()`](#after-the-answer)** is run once it has answered, and what that intercepts is listed
+  with the rest.
 - **A form's action** (story 742) is given the fields as its form checks them, so a wrong answer is
   refused and a field the form does not ask is dropped. The form is the one that names it;
   `{ form }`, or `--form <alias>`, says which where several do. One no form names is refused.

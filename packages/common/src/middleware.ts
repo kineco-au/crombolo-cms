@@ -4,6 +4,7 @@
  * Plain web `Request` and `Response`, with crombolo's extras in `context`.
  * docs/rendering.md, "Middleware".
  */
+import { refuseAfterAnswer } from './answered.ts'
 
 /** The request's cookies, read-only. Reading them marks the answer personal. */
 export interface ReadonlyRequestCookies extends Iterable<[string, RequestCookie]> {
@@ -118,6 +119,7 @@ export function withCookie(
   value: string,
   options: CookieOptions = {},
 ): Response {
+  refuseAfterAnswer('withCookie()')
   if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name))
     throw new Error(`'${name}' is not a cookie name.`)
   const parts = [`${name}=${encodeURIComponent(value)}`, `Path=${options.path ?? '/'}`]
