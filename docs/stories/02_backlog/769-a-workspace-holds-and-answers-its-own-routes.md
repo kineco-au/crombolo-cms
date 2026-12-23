@@ -37,6 +37,12 @@ Taken 2026-12-23. Those asked on their own are marked.
 5. **Routes follow the site's rule for code:** the Code permission to merge one, sent for approval
    where a workflow covers *Types and code*, and never saved into Main where Main takes changes only
    by a merge.
+6. **It runs in the workspace's own process,** as its actions do, and **its answer is passed on as it
+   arrives** (asked, 2026-12-23), so that live updates and large downloads behave as they will on the
+   live site. Waiting for the whole answer was offered and not chosen. Story `771` passes pages the
+   same way.
+7. **An extension's and a bundle's routes are Main's there,** as they are not the workspace's to change.
+8. **An address is looked for by its fixed part:** `/api/records/` for `/api/records/:species`.
 
 ## Design
 
@@ -53,8 +59,13 @@ Components" (story `767`), approved 2026-12-23.
 - [ ] A request to a workspace's site, and to its preview, is answered by the workspace's routes: one
       it added answers there and not on the live site, one it changed answers as changed, and one it
       removed answers 404 there while the live site still answers it.
-- [ ] Who may call one there is whoever the workspace's site lets in, and each call that changes
-      something is audited on the workspace, as a post to an action is.
+- [ ] A request's body reaches the route whatever its type, and its answer is passed on as the route
+      sends it, no faster than the visitor reads it. A visitor who leaves aborts the route's `signal`.
+- [ ] A workspace that cannot answer, its process stopped, over its time or its routes not loaded,
+      answers 503 naming it, never with Main's answer. A process that stops partway through an answer
+      ends that answer, and the live site is untouched.
+- [ ] Who may call one there is whoever the workspace's site lets in, and each `POST`, `PUT`, `PATCH`
+      and `DELETE` is audited on the workspace, as a post to an action is. A read is not.
 - [ ] A page made, changed, published or deleted through `site().content` in a route on a workspace's
       site is one of the workspace's changes, and Main is untouched. A workspace waiting for
       approval, or holding a staged change, refuses the write.
