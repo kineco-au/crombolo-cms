@@ -20,6 +20,7 @@ import {
   MARKDOWN_EDITOR_ALIAS,
   MEDIA_PICKER_EDITORS,
   markdownToHtml,
+  type PickedForm,
   type Product,
   type ProductReference,
   readBlocks,
@@ -45,10 +46,10 @@ export interface ValueContext<Content = unknown, Media = unknown> {
   culture?: string | null
   content(key: string): Content | undefined
   /**
-   * A form definition by key. Absent until the renderer is given one, which is
-   * what makes a `formPicker` resolve to the form rather than to its key.
+   * The form a `formPicker` holds the key or alias of. Absent until the renderer is
+   * given one, which is what makes one resolve.
    */
-  form?(key: string): SchemaForm | undefined
+  form?(key: string): SchemaForm | PickedForm | undefined
   /**
    * A media item by key, looked up in the media cache (story 197); absent where
    * nothing resolves media. Lookups made together go to the database as one.
@@ -569,9 +570,8 @@ export function convertValue(
             context?.updated,
           )
         : value
-    // A form definition is a file, so there is nothing in the content cache to
-    // resolve against: the lookup reads `components/forms/`. Without one the raw key
-    // comes back, which is what a unit test sees.
+    // A form is a file, so there is nothing in the content cache to resolve against:
+    // the lookup reads `components/forms/`.
     case 'Crombolo.FormPicker': {
       const key = typeof value === 'string' ? value.trim() : ''
       if (!key) return null

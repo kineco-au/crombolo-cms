@@ -3,10 +3,18 @@
  * Nothing here runs; `tsc --noEmit` (in `bun run check`) is the test: an unused
  * `@ts-expect-error` fails it.
  */
-import { defineForm, type FormMarkupProps, FormStep } from '@crombolo/crombolo'
 import {
+  type BlockProps,
+  defineForm,
+  Form,
+  type FormMarkupProps,
+  FormStep,
+} from '@crombolo/crombolo'
+import {
+  blockType,
   composition,
   dropdown,
+  formPicker,
   formType,
   mediaType,
   memberType,
@@ -35,6 +43,13 @@ const page = pageType({
   properties: { summary: { type: textstring, name: 'Summary' } },
 })
 const picture = mediaType({ name: 'Picture' })
+const picking = blockType({
+  name: 'Picking',
+  properties: {
+    form: { type: formPicker, name: 'Form' },
+    button: { type: textstring, name: 'Button' },
+  },
+})
 const book = async (_form: FormData) => new Response()
 
 const Booking = defineForm(
@@ -62,6 +77,50 @@ export const Page = () => (
   <main>
     <Booking />
   </main>
+)
+
+// Story 749: a form lists the values a page may hand it.
+const Handed = defineForm(
+  { name: 'Bookings', type: booking, action: book, values: ['button', 'most'] },
+  ({ fields, submit, values, dictionary }) => (
+    <>
+      {fields.name}
+      {values.most}
+      {submit(values.button || dictionary('forms.send'))}
+      {/* @ts-expect-error the form does not list it */}
+      {values.buton}
+      {/* @ts-expect-error the type has no such field */}
+      {fields.button}
+    </>
+  ),
+)
+// @ts-expect-error a form that lists none has none
+defineForm({ name: 'Bookings', type: booking }, ({ values }) => values.button)
+defineForm(
+  { name: 'Sign-up', type: member, fields: ['name'], values: ['button'] },
+  // @ts-expect-error over a member type too
+  ({ values }) => [values.button, values.buton],
+)
+defineForm(
+  { name: 'Suggest', type: page, fields: ['summary'], values: ['button'] },
+  // @ts-expect-error and over a page type
+  ({ values }) => [values.button, values.buton],
+)
+export const Handing = ({ content }: BlockProps<typeof picking>) => (
+  <>
+    <Form
+      form={content.value('form')}
+      values={{ button: content.text('button'), most: 4, open: true, thanks: undefined }}
+    />
+    {/* @ts-expect-error a value is text, a number, or true or false */}
+    <Form form={content.value('form')} values={{ button: content.html('button') }} />
+    <Handed values={{ button: content.text('button') }} />
+    <Handed />
+    {/* @ts-expect-error the form does not list it */}
+    <Handed values={{ buton: 'Go' }} />
+    {/* @ts-expect-error a form that lists none takes none */}
+    <Booking values={{ button: 'Go' }} />
+  </>
 )
 
 defineForm({ name: 'Bookings', type: booking })

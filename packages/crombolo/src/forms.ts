@@ -41,40 +41,48 @@ type NameOf<Field> = Field extends string
 
 type NamesIn<Properties> = Extract<keyof Properties, string>
 
-interface FormSays<Type> {
+interface FormSays<Type, Values extends string> {
   /** What people call it. */
   name: string
   key?: string
   type: Type
   /** What it is sent to; without one, its entries are kept. */
   action?: ActionFor<NoInfer<Type>>
+  /** The names of the values a page may hand it. */
+  values?: readonly Values[]
 }
 
 /** What a form over a type editors also use says: the properties a visitor may fill, too. */
-export interface FormDefinitionOver<Type, Fields> extends FormSays<Type> {
+export interface FormDefinitionOver<Type, Fields, Values extends string = string>
+  extends FormSays<Type, Values> {
   fields: Fields
 }
 
 type SomeOf<Name extends string> = readonly [FormAskedField<Name>, ...FormAskedField<Name>[]]
 
 /** A form over its own type, which asks all the type does. */
-export function defineForm<Properties>(
-  definition: FormSays<FormType<Properties>> & { fields?: never },
-  markup?: FormMarkup<NamesIn<Properties>>,
-): FormComponent
+export function defineForm<Properties, const Values extends string = never>(
+  definition: FormSays<FormType<Properties>, Values> & { fields?: never },
+  markup?: FormMarkup<NamesIn<Properties>, NoInfer<Values>>,
+): FormComponent<Values>
 /** A form over a member type, which may ask for the account's own fields and a password. */
 export function defineForm<
   Properties,
   const Fields extends SomeOf<NamesIn<Properties> | AccountField>,
+  const Values extends string = never,
 >(
-  definition: FormDefinitionOver<MemberType<Properties>, Fields>,
-  markup?: FormMarkup<NameOf<Fields[number]>>,
-): FormComponent
+  definition: FormDefinitionOver<MemberType<Properties>, Fields, Values>,
+  markup?: FormMarkup<NameOf<Fields[number]>, NoInfer<Values>>,
+): FormComponent<Values>
 /** A form over a page or block type. */
-export function defineForm<Properties, const Fields extends SomeOf<NamesIn<Properties>>>(
-  definition: FormDefinitionOver<PageType<Properties> | BlockType<Properties>, Fields>,
-  markup?: FormMarkup<NameOf<Fields[number]>>,
-): FormComponent
+export function defineForm<
+  Properties,
+  const Fields extends SomeOf<NamesIn<Properties>>,
+  const Values extends string = never,
+>(
+  definition: FormDefinitionOver<PageType<Properties> | BlockType<Properties>, Fields, Values>,
+  markup?: FormMarkup<NameOf<Fields[number]>, NoInfer<Values>>,
+): FormComponent<Values>
 export function defineForm(definition: FormDefined, markup?: FormMarkup): FormComponent {
   return define(definition, markup)
 }

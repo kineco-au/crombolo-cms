@@ -33,6 +33,7 @@ import {
   formTokenSubject,
   isBuiltInFieldType,
   isShown,
+  type PickedForm,
   type SchemaForm,
   type SchemaFormField,
   type SchemaFormGroup,
@@ -40,8 +41,9 @@ import {
   type SubmittedValues,
 } from '@crombolo/core'
 import { formComponentLoader } from './context.ts'
+import { drawPicked, type FormValuesGiven } from './form-component.ts'
 import { RawHtml } from './html.ts'
-import { type Child, element, Fragment } from './jsx-runtime.ts'
+import { type Child, element, Fragment, type Html } from './jsx-runtime.ts'
 
 /** Where a submission is posted; the form's key is the only identifier it needs. */
 export const FORM_SUBMIT_PATH = '/crombolo/forms'
@@ -109,16 +111,19 @@ export type FormFieldRenderer = (props: FormFieldRenderProps) => Child
 export type FormFieldComponents = Partial<Record<FormFieldType, FormFieldRenderer>>
 
 export interface FormProps {
-  /** The definition, as a `formPicker` property hands it over. */
-  form: SchemaForm | null | undefined
+  /** What a `formPicker` property holds: a form of `components/forms/`, or a form's file's definition. */
+  form: SchemaForm | PickedForm | null | undefined
   /** Defaults to this form's own endpoint. */
   action?: string
   /** The signed token the endpoint checks; omitted only in tests. */
   token?: string
   /** When the form was rendered, for the timing guard. Defaults to now. */
   renderedAt?: number
-  /** Values to redisplay, after a submission the server refused. */
-  values?: SubmittedValues
+  /**
+   * What the page hands the form an editor picked, by name (story 749): `{ button: 'Send' }`. For
+   * a form's file's definition, the answers to show again after a refused submission.
+   */
+  values?: FormValuesGiven | SubmittedValues
   errors?: readonly FormFieldError[]
   /** @deprecated Draw a field's input in the form's component (story 096). */
   components?: FormFieldComponents
@@ -822,9 +827,15 @@ function deprecated(prop: string): void {
  * at a time and checks each on the server before the next; answers stay in the
  * form, uploads included, until the one submission at the end.
  */
-export function Form(props: FormProps): RawHtml {
+export function Form(
+  props: FormProps & { form: SchemaForm | null | undefined; values?: SubmittedValues },
+): RawHtml
+/** A form an editor picked, drawn as its component draws it, with what the page hands it. */
+export function Form(props: FormProps): Html
+export function Form(props: FormProps): Html {
   const form = props.form
   if (!form) return new RawHtml('')
+  if (!('pages' in form)) return drawPicked(form, props.values as FormValuesGiven | undefined)
   // Only this form's own submission: a page with two forms must not show the
   // other one's errors, and its key and Library form are what tell them apart.
   const mine =
@@ -841,7 +852,10 @@ export function Form(props: FormProps): RawHtml {
       children: accepted,
     })
 
-  const values = props.values ?? mine?.values ?? {}
+  // A page that may be given either kind of form hands values to both; those are no answers.
+  const typed = Object.entries(props.values ?? {}).filter(([, value]) => Array.isArray(value))
+  const values =
+    typed.length > 0 ? (Object.fromEntries(typed) as SubmittedValues) : (mine?.values ?? {})
   const errors = props.errors ?? mine?.errors ?? []
   const idPrefix = `form-${form.alias}`
   if (props.components) deprecated('components')

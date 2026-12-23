@@ -26,13 +26,16 @@ import {
   libraryFormId,
   libraryFormTypeKey,
   MENU_ALIAS_PROPERTY,
+  type PickedForm,
   PRODUCT_CATALOGUE_TYPE_ALIAS,
   readProductReferences,
   resolveDictionaryWords,
   type SchemaForm,
+  type SiteForms,
   withFormWords,
   withResolvedChoices,
 } from '@crombolo/core'
+import { currentPagePath, formsInScope, warnOnce } from './context.ts'
 import type { PublishedMedia } from './media.ts'
 import type { MediaCache } from './media-cache.ts'
 import { buildMenu, type Menu, type MenuItem, menuMediaKeys } from './menus.ts'
@@ -393,6 +396,8 @@ export interface PublishedCacheOptions {
   form?: (key: string) => SchemaForm | undefined
   /** Every form, for finding the one a Library form is made from (story 239). */
   forms?: () => readonly SchemaForm[]
+  /** The forms made by `defineForm` (story 749), for a picker read by no page: a page's are its views'. */
+  siteForms?: () => SiteForms
   /** Told on every invalidation, for whatever else is built from the same content. */
   onInvalidate?: () => void
   /**
@@ -1373,21 +1378,27 @@ export class PublishedCache {
     return media ? (key) => media.byKey(key) : NO_MEDIA
   }
 
-  /** Form lookups whose source-backed choices resolve against this view and culture. */
+  /** What a form picker holds, a form's file's choices resolved against this view and culture. */
   #formsIn(
     snapshot: ChoiceSnapshot,
     view: CultureView | undefined,
     culture: string | null,
-  ): ((key: string) => SchemaForm | undefined) | undefined {
-    const lookup = this.#options.form
-    if (!lookup) return undefined
-    const forms = this.#options.forms
+  ): (key: string) => SchemaForm | PickedForm | undefined {
+    const { form: lookup, forms, siteForms } = this.#options
     return (key) => {
       // A published Library form (story 239), else a form file picked directly.
-      // An unpublished or deleted Library form is neither, so nothing shows.
       const element = view?.elements.get(key.toLowerCase())
-      const form = element ? libraryForm(element, forms?.() ?? []) : lookup(key)
-      return form ? localisedForm(form, snapshot, view, culture) : undefined
+      const form = element ? libraryForm(element, forms?.() ?? []) : lookup?.(key)
+      if (form) return localisedForm(form, snapshot, view, culture)
+      const picked = element
+        ? undefined
+        : pickedForm(formsInScope()?.said ?? siteForms?.() ?? NO_SITE_FORMS, key)
+      const page = currentPagePath()
+      if (!picked && page)
+        warnOnce(
+          `The page ${page} shows the form "${key}", which is not one of the site's forms, so nothing is drawn for it.`,
+        )
+      return picked
     }
   }
 
@@ -1641,6 +1652,18 @@ export function contentForNode(
     variationCulture: scoped,
     languageFallback: fallbackChain(languages, scoped),
   })
+}
+
+const NO_SITE_FORMS: SiteForms = { forms: [], problems: [] }
+
+/** The form made by `defineForm` that a picker names by its key, or by its alias. */
+function pickedForm({ forms }: SiteForms, named: string): PickedForm | undefined {
+  const found =
+    forms.find((form) => form.key?.toLowerCase() === named.toLowerCase()) ??
+    forms.find((form) => form.alias === named)
+  if (!found) return undefined
+  const { alias, name, key } = found
+  return { alias, name, ...(key ? { key } : {}) }
 }
 
 /** A Library form's form with its words laid over, or undefined when its form is gone. */

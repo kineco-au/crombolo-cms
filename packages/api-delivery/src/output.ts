@@ -11,6 +11,7 @@ import {
   fileKindOf,
   fileTextOf,
   fileUploadOf,
+  type PickedForm,
   type SchemaForm,
 } from '@crombolo/core'
 import {
@@ -392,8 +393,10 @@ export async function deliveryValue(
       return '(unsupported)'
     // Never the stored definition, whose workflows hold the site's addresses and settings.
     case 'Crombolo.FormPicker': {
-      const form = converted as SchemaForm
-      return expand !== undefined && ctx.form ? ctx.form(form) : apiFormReference(form)
+      const form = converted as SchemaForm | PickedForm
+      return expand !== undefined && ctx.form && 'pages' in form
+        ? ctx.form(form)
+        : apiFormReference(form)
     }
     // Always the tree (story 216): there is no markup form.
     case 'Umbraco.RichText': {

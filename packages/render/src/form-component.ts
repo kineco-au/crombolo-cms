@@ -10,6 +10,7 @@ import {
   ACTION_PLACE_FIELD,
   ACTIONS_PATH,
   type ActionForm,
+  type FormValue,
   KEEP_ENTRIES_ACTION,
 } from '@crombolo/common'
 import {
@@ -19,6 +20,7 @@ import {
   type FormInput,
   fieldsThatApply,
   isTicked,
+  type PickedForm,
   type SiteForm,
   type SiteForms,
   type SubmittedValues,
@@ -29,10 +31,12 @@ import {
   actionFormFields,
   actionIdFor,
   currentCulture,
+  currentPagePath,
   type FormsInScope,
   formComponentLoader,
   formsInScope,
   OutsidePageError,
+  warnOnce,
 } from './context.ts'
 import { formActionProblem } from './form-action.ts'
 import { RawHtml } from './html.ts'
@@ -52,18 +56,32 @@ export interface FormSent {
 /** The form's button: `{submit}`, or `{submit('Send')}` for words of its own. */
 export type FormSubmit = RawHtml & ((words?: Child) => Html)
 
-/** What a form's markup is given: its fields by name, its button, and whether it was sent. */
-export interface FormMarkupProps<Names extends string = string> {
+/** What a form's markup is given. */
+export interface FormMarkupProps<Names extends string = string, Values extends string = string> {
+  /** Its fields, by name. */
   fields: { readonly [Name in Names]: FormField }
   submit: FormSubmit
   /** Set on the page a sent form returns to, for its thank-you. */
   sent: FormSent | undefined
+  /** What the page handed it, of the names it lists (story 749). */
+  values: { readonly [Name in Values]: FormValue | undefined }
+  /** A dictionary item's words in the page's language, as a page is given them. */
+  dictionary: (key: string) => string
 }
 
-export type FormMarkup<Names extends string = string> = (props: FormMarkupProps<Names>) => Child
+export type FormMarkup<Names extends string = string, Values extends string = string> = (
+  props: FormMarkupProps<Names, Values>,
+) => Child
+
+/** What a page hands a form, by name; one left out or empty of a value is not handed over. */
+export type FormValuesGiven<Values extends string = string> = {
+  readonly [Name in Values]?: FormValue | null
+}
 
 /** A form, drawn as any component is: `<TableBookings />`. */
-export type FormComponent = (props: Record<never, never>) => Html
+export type FormComponent<Values extends string = never> = (props: {
+  values?: [Values] extends [never] ? never : FormValuesGiven<Values>
+}) => Html
 
 interface Defined {
   definition: FormDefined
@@ -93,9 +111,21 @@ export function rememberFormFile(component: unknown, file: string): void {
 /** A form: its name, its type, its action, and the markup that draws it. */
 export function defineForm(definition: FormDefined, markup?: FormMarkup): FormComponent {
   const defined: Defined = { definition, markup }
-  const component: FormComponent = () => drawInPage(defined)
+  const component = ({ values }: { values?: FormValuesGiven } = {}) => drawInPage(defined, values)
   Object.defineProperty(component, 'name', { value: 'Form' })
-  return Object.assign(component, { [DEFINED]: defined })
+  return Object.assign(component, { [DEFINED]: defined }) as FormComponent
+}
+
+/** Draws a form an editor picked, as the views of the page have it. */
+export function drawPicked(picked: PickedForm, values: FormValuesGiven | undefined): Html {
+  const scope = formsInScope()
+  const said = scope?.said.forms.find((form) => form.alias === picked.alias)
+  const defined = said && definedOf(scope?.component(said.file))
+  if (!defined)
+    throw new Error(
+      `The form "${picked.name}" cannot be drawn: it is drawn by a page, from its file under components/forms/, which has to load.`,
+    )
+  return drawInPage(defined, values)
 }
 
 // ------------------------------------------------------------------ signing
@@ -447,6 +477,8 @@ interface Drawn {
   values: SubmittedValues
   errors: readonly { field: string; message: string }[]
   sent: FormSent | undefined
+  given: Readonly<Record<string, FormValue>>
+  dictionary: (key: string) => string
 }
 
 function propsOf(drawn: Drawn): FormMarkupProps {
@@ -462,7 +494,8 @@ function propsOf(drawn: Drawn): FormMarkupProps {
       }),
     ]),
   )
-  return { fields, submit: submitButton(), sent: drawn.sent }
+  const { sent, given, dictionary } = drawn
+  return { fields, submit: submitButton(), sent, values: given, dictionary }
 }
 
 const inHtml = <T>(child: Child, then: (html: string) => T): T | Promise<T> => {
@@ -472,7 +505,37 @@ const inHtml = <T>(child: Child, then: (html: string) => T): T | Promise<T> => {
     : then((html as RawHtml).value)
 }
 
-function drawInPage({ definition, markup, file }: Defined): Html {
+/** How much a page may hand a form, in bytes: it goes with the form, and comes back with its post. */
+const MOST_GIVEN = 4096
+
+/** What a page hands a form, of the names the form lists. */
+function givenTo(said: SiteForm, handed: FormValuesGiven = {}): Record<string, FormValue> {
+  const given: Record<string, FormValue> = {}
+  for (const [name, value] of Object.entries(handed)) {
+    if (!said.values?.includes(name)) {
+      warnOnce(
+        `The page ${currentPagePath() ?? '?'} hands the form "${said.name}" the value "${name}", which the form does not list in its \`values\`, so it is left out.`,
+      )
+      continue
+    }
+    if (value === undefined || value === null) continue
+    if (!['string', 'boolean'].includes(typeof value) && !Number.isFinite(value))
+      throw new Error(
+        `The form "${said.name}" is handed "${name}", which is not text, a number, or true or false.`,
+      )
+    given[name] = value
+  }
+  if (new TextEncoder().encode(JSON.stringify(given)).length > MOST_GIVEN)
+    throw new Error(
+      `The form "${said.name}" is handed more than ${MOST_GIVEN / 1024} KB of values.`,
+    )
+  return given
+}
+
+function drawInPage(
+  { definition, markup, file }: Defined,
+  handed: FormValuesGiven | undefined,
+): Html {
   const scope = formsInScope()
   const said = file ? scope?.said.forms.find((form) => form.file === file) : undefined
   if (!scope || !said || !file) {
@@ -502,6 +565,8 @@ function drawInPage({ definition, markup, file }: Defined): Html {
     values: state?.ok === false ? (answered?.values ?? {}) : {},
     errors: state?.ok === false ? (state.errors ?? []) : [],
     sent: state?.ok ? { ...(state.message ? { message: state.message } : {}) } : undefined,
+    given: givenTo(said, handed),
+    dictionary: scope.dictionary,
   }
   const props = propsOf(drawn)
   const shared = markup ? undefined : (formComponentLoader()?.('default') as FormMarkup | undefined)
@@ -525,14 +590,20 @@ function drawInPage({ definition, markup, file }: Defined): Html {
 }
 
 function formElement(
-  { said, fields, errors }: Drawn,
+  { said, fields, errors, given }: Drawn,
   props: FormMarkupProps,
   html: string,
   post: { id: string; instance: number; message: string | undefined },
 ): RawHtml {
   const { returnTo, antiforgery, place } = actionFormFields()
   const signed = signer?.(
-    { form: said.alias, instance: post.instance, at: Date.now(), culture: currentCulture() },
+    {
+      form: said.alias,
+      instance: post.instance,
+      at: Date.now(),
+      culture: currentCulture(),
+      ...(Object.keys(given).length > 0 ? { values: given } : {}),
+    },
     place,
   )
   const hidden = (name: string, value: string | undefined) =>
@@ -593,7 +664,7 @@ function formElement(
 /** The forms a page may draw, from what the server read of the views it is drawn with. */
 export const formsScope = (
   said: SiteForms,
-  tools: Pick<FormsInScope, 'word' | 'choices'>,
+  tools: Pick<FormsInScope, 'word' | 'choices' | 'dictionary' | 'component'>,
   answered: FormsInScope['answered'],
 ): FormsInScope => ({ said, ...tools, drawn: new Map(), answered })
 
@@ -613,7 +684,7 @@ export async function formMarkupProblems(
   const markup = defined.markup ?? shared
   if (!markup) return []
   const its = defined.markup ? 'Its markup' : 'default.tsx, which draws it,'
-  const unknown = new Set<string>()
+  const unknown = { fields: new Set<string>(), values: new Set<string>() }
   const drawn: Drawn = {
     said,
     // A source's choices are the site's content, which the check has not: one stands for them.
@@ -622,25 +693,34 @@ export async function formMarkupProblems(
     values: {},
     errors: [],
     sent: undefined,
+    given: {},
+    dictionary: (key) => key,
   }
   const props = propsOf(drawn)
-  const fields = new Proxy(props.fields, {
-    get(target, name, receiver) {
-      if (typeof name === 'string' && !(name in target) && !PROBED.has(name)) unknown.add(name)
-      return Reflect.get(target, name, receiver)
-    },
-  })
+  const watched = <T extends object>(has: T, asked: Set<string>): T =>
+    new Proxy(has, {
+      get(target, name, receiver) {
+        if (typeof name === 'string' && !(name in target) && !PROBED.has(name)) asked.add(name)
+        return Reflect.get(target, name, receiver)
+      },
+    })
+  const fields = watched(props.fields, unknown.fields)
+  const listed = Object.fromEntries((said.values ?? []).map((name) => [name, undefined]))
+  const values = watched(listed, unknown.values)
   let html: string
   try {
-    html = await inHtml(markup({ ...props, fields }), (text) => text)
+    html = await inHtml(markup({ ...props, fields, values }), (text) => text)
   } catch (error) {
     // Markup that reads the page it is on cannot be drawn without one.
     if (error instanceof OutsidePageError) return []
     return [`${its} fails to draw: ${(error as Error).message}`]
   }
   return [
-    ...(defined.markup ? [...unknown] : []).map(
+    ...(defined.markup ? [...unknown.fields] : []).map(
       (name) => `${its} names the field "${name}", which it does not have.`,
+    ),
+    ...(defined.markup ? [...unknown.values] : []).map(
+      (name) => `${its} reads the value "${name}", which its \`values\` does not list.`,
     ),
     ...drawn.fields
       .filter((field) => field.mandatory && !holds(html, field.alias))

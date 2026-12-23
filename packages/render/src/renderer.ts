@@ -630,7 +630,8 @@ export class Renderer {
     const page = await this.#load(alias, used)
     if (!page) return undefined
     const said = this.#siteForms?.(this.#importDir())
-    const formComponent = await this.formComponents(used, said)
+    const drawnBy = new Map<string, { path: string; component: unknown }>()
+    const formComponent = await this.formComponents(used, said, drawnBy)
     const dynamic = page.dynamic ?? 'auto'
     const shared = dynamic === 'force-static'
     if (typeof page.revalidate === 'number' || page.revalidate === false)
@@ -676,7 +677,15 @@ export class Renderer {
       said && said.forms.length + said.problems.length > 0
         ? formsScope(
             said,
-            await this.#cache.fieldTools(culture),
+            {
+              ...(await this.#cache.fieldTools(culture)),
+              dictionary,
+              component: (file) => {
+                const found = drawnBy.get(file)
+                if (found) used.add(found.path)
+                return found?.component
+              },
+            },
             posted?.form ? { ...posted.form, state: posted.state } : undefined,
           )
         : undefined
@@ -845,9 +854,15 @@ export class Renderer {
    * that fails to load is left out, so the page still draws the form as `<Form>` does.
    *
    * A form made by `defineForm` (story 741) is one of `said`: it is told its file, by which
-   * what it says is found, and a page is counted as using it only where it imports it.
+   * what it says is found, and a page is counted as using it only where it imports it, or
+   * draws the one an editor picked.
    */
-  async formComponents(used?: Set<string>, said?: SiteForms): Promise<FormComponentLoader> {
+  async formComponents(
+    used?: Set<string>,
+    said?: SiteForms,
+    /** Filled with each of `said`, by its file. */
+    drawnBy?: Map<string, { path: string; component: unknown }>,
+  ): Promise<FormComponentLoader> {
     const loaded = new Map<string, (props: never) => Child>()
     // One that cannot be read says so where it is drawn, whatever its file exports it as.
     const defined = new Map<string, string | undefined>([
@@ -861,6 +876,7 @@ export class Renderer {
         const module = (await import(pathToFileURL(path).href)) as Record<string, unknown>
         for (const one of component ? [module[component]] : Object.values(module))
           rememberFormFile(one, file)
+        if (component) drawnBy?.set(file, { path, component: module[component] })
       } catch (error) {
         console.warn(`The form '${file}' did not load: ${(error as Error).message}`)
       }

@@ -14,6 +14,7 @@ import {
   FORM_TOKEN_FIELD,
   type FormTypes,
   formFieldType,
+  type PickedForm,
   type SchemaForm,
   type SchemaFormField,
 } from '@crombolo/core'
@@ -30,7 +31,7 @@ export interface ApiFormContext {
 }
 
 /** A form picker's value when it is not expanded: enough to fetch the rest. */
-export const apiFormReference = (form: SchemaForm) => ({
+export const apiFormReference = (form: PickedForm) => ({
   id: form.key ?? form.alias,
   alias: form.alias,
   name: form.name,

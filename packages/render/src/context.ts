@@ -85,6 +85,23 @@ export function currentPageUrl(): string | undefined {
   return store.getStore()?.page?.request.url
 }
 
+/** The page being drawn as a message names it, whatever its address was asked with; undefined outside one. */
+export function currentPagePath(): string | undefined {
+  const page = store.getStore()?.page
+  if (!page) return undefined
+  const { url } = page.model ?? {}
+  return url && url !== '#' ? url : new URL(page.request.url, 'http://localhost').pathname
+}
+
+const told = new Set<string>()
+
+/** Says on the console what is wrong with a page, the first time it is found and no more. */
+export function warnOnce(message: string): void {
+  if (told.has(message)) return
+  told.add(message)
+  console.warn(message)
+}
+
 /** What the page being drawn has read from the shop; undefined outside a page. */
 export function commerceReads(): CommerceReads | undefined {
   return store.getStore()?.commerce
@@ -97,6 +114,10 @@ export interface FormsInScope {
   word(text: string): string
   /** What a list drawn from a source offers in it. */
   choices(source: ChoiceSource): ChoiceOption[]
+  /** A dictionary item's words in it, as the page is given them. */
+  dictionary(key: string): string
+  /** The component of the form in a file, for one an editor picked. */
+  component(file: string): unknown
   /** How many of each the page has drawn, by alias. */
   drawn: Map<string, number>
   /** The form the visitor sent, returned to with what its action said. */

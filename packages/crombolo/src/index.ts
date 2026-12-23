@@ -15,7 +15,7 @@ import {
   type ServerHandle,
 } from '@crombolo/server'
 
-export { type ActionState, type ClientAction, clientAction } from '@crombolo/common'
+export { type ActionState, type ClientAction, clientAction, type FormValue } from '@crombolo/common'
 // A view reads a form definition and a submission's state; both are domain
 // types, so they come from core rather than from the renderer.
 export type {
@@ -23,6 +23,7 @@ export type {
   FormFieldError,
   FormFieldType,
   FormSubmissionState,
+  PickedForm,
   SchemaForm,
   SchemaFormField,
   SchemaFormGroup,
@@ -185,6 +186,7 @@ export type {
   FormSent,
   FormStepProps,
   FormSubmit,
+  FormValuesGiven,
   GapProps,
   ImageCropperValue,
   InnerHTML,

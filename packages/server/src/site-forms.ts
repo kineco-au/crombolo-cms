@@ -4,7 +4,7 @@
  */
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import type { ActionForm } from '@crombolo/common'
+import type { ActionForm, FormValue } from '@crombolo/common'
 import { FORM_HONEYPOT_FIELD, type SiteForms, type SubmittedValues } from '@crombolo/core'
 import {
   actionOfForm,
@@ -25,6 +25,7 @@ import {
   withoutFormTypes,
 } from '@crombolo/schema'
 import { hmac, sameSignature } from './preview-tokens.ts'
+import { openSecret, sealSecret } from './secrets.ts'
 import { PASSWORD } from './site-entries.ts'
 
 // ------------------------------------------------------------------ what they say
@@ -145,6 +146,8 @@ export async function siteFormFindings(options: {
 // ------------------------------------------------------------------ the signed field
 
 const formKey = (secret: string) => hmac(secret, 'crombolo/action-form')
+/** A site need not have a `CROMBOLO_SECRET_KEY`, so what is sealed here is by a key of its own. */
+const valuesKey = (secret: string) => hmac(secret, 'crombolo/action-form-values')
 
 /** Signed together with where it was drawn, so that a workspace's form is no form of Main's. */
 const signature = (secret: string, payload: string, place: string | undefined) =>
@@ -155,9 +158,10 @@ const signature = (secret: string, payload: string, place: string | undefined) =
  * is the field beside it that says where; a form the live site drew has none.
  */
 export function signActionForm(secret: string, form: ActionForm, place?: string): string {
-  const payload = Buffer.from(
-    JSON.stringify({ f: form.form, n: form.instance, t: form.at, c: form.culture }),
-  ).toString('base64url')
+  const { form: f, instance: n, at: t, culture: c, values } = form
+  // Sealed, as an address an editor wrote would be read in the page's source.
+  const v = values && sealSecret(JSON.stringify(values), valuesKey(secret))
+  const payload = Buffer.from(JSON.stringify({ f, n, t, c, v })).toString('base64url')
   return `${payload}.${signature(secret, payload, place)}`
 }
 
@@ -171,12 +175,22 @@ export function readActionForm(
   if (!payload || !signed || rest.length > 0) return undefined
   if (!sameSignature(signature(secret, payload, place), signed)) return undefined
   try {
-    const { f, n, t, c } = JSON.parse(Buffer.from(payload, 'base64url').toString()) as Record<
+    const { f, n, t, c, v } = JSON.parse(Buffer.from(payload, 'base64url').toString()) as Record<
       string,
       unknown
     >
     if (typeof f !== 'string' || typeof n !== 'number' || typeof t !== 'number') return undefined
-    return { form: f, instance: n, at: t, culture: typeof c === 'string' ? c : null }
+    const values =
+      typeof v === 'string'
+        ? (JSON.parse(openSecret(v, valuesKey(secret))) as Record<string, FormValue>)
+        : undefined
+    return {
+      form: f,
+      instance: n,
+      at: t,
+      culture: typeof c === 'string' ? c : null,
+      ...(values ? { values } : {}),
+    }
   } catch {
     return undefined
   }

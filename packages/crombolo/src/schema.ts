@@ -9,6 +9,7 @@ import type {
   AnswerOperator,
   ChoiceSource,
   CollectionWithProducts,
+  PickedForm,
   Product,
   RuleValue,
   SchemaForm,
@@ -512,7 +513,7 @@ export interface EditorValues {
   'Umbraco.TextArea': string
   'Umbraco.Integer': number
   'Umbraco.DateTime': string
-  'Crombolo.FormPicker': SchemaForm | null
+  'Crombolo.FormPicker': SchemaForm | PickedForm | null
   'Crombolo.Commerce.Products': Promise<Product[]>
   'Crombolo.Commerce.Collection': Promise<CollectionWithProducts | null>
 }
@@ -712,8 +713,8 @@ export const dateTimeWithTimeZone = builtIn<unknown, 'Umbraco.DateTimeWithTimeZo
 export const menuItems = builtIn<MenuItems>()
 export const menuLink = builtIn<Promise<Link[]>, 'Umbraco.UrlPicker.Single'>()
 export const keepCopiesFor = builtIn<string[], 'Umbraco.DropDown.Single'>()
-/** A form's definition: the value converter resolves the stored key (story 507 found it typed as text). */
-export const formPicker = builtIn<SchemaForm | null, 'Crombolo.FormPicker'>()
+/** The form an editor picked, for `<Form>`: the value converter resolves the stored key. */
+export const formPicker = builtIn<SchemaForm | PickedForm | null, 'Crombolo.FormPicker'>()
 export const fileBody = builtIn()
 
 const shipped = <T>(kind: string) => ({ kind }) as T

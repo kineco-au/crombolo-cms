@@ -2,7 +2,7 @@
  * Story 741: a form is a component over a type and an action. What it says is read from its
  * file and never run; its markup draws the type's fields inside the form's own machinery.
  */
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, spyOn, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -19,9 +19,12 @@ import {
 import {
   defineForm,
   FORM_SCRIPT,
+  Form,
+  type FormComponent,
   type FormMarkup,
   FormStep,
   type FormsInScope,
+  type FormValuesGiven,
   formMarkupProblems,
   formsScope,
   type PageActions,
@@ -120,6 +123,7 @@ describe('what a form says', () => {
   name: 'Table bookings', // What people call it.
   type: tableBooking,
   action: bookings.book,
+  values: ['button', 'recipients'],
 }, ({ fields }) => <p>Don't stop: {fields.name}</p>`,
         "const Note = () => <p>It's {`one`} /* note */</p>\nthrow new Error('run')\n",
       ).replaceAll("from '../", "from '../../"),
@@ -144,6 +148,7 @@ describe('what a form says', () => {
       name: 'Table bookings',
       type: { alias: 'tableBooking', kind: 'form', minimumSubmitSeconds: 3 },
       action: 'bookings.book',
+      values: ['button', 'recipients'],
       markup: true,
       file: 'forms/shop/tableBookings.tsx',
     })
@@ -160,6 +165,7 @@ describe('what a form says', () => {
       action: 'shop/members.join',
       markup: false,
     })
+    expect(sign).not.toHaveProperty('values')
     expect(sign.fields.map(({ alias, caption, input }) => [alias, caption, input])).toEqual([
       ['name', 'Name', 'text'],
       ['email', 'Email address', 'email'],
@@ -224,6 +230,21 @@ describe('what a form says', () => {
       'naming fields over a form’s type',
       "{ name: 'A', type: tableBooking, fields: ['password'] }",
       '"tableBooking" is a form\'s type and says what is asked itself',
+    ],
+    [
+      'whose values are no list',
+      "{ name: 'A', type: tableBooking, values: 'button' }",
+      "A form's `values` is a list of names.",
+    ],
+    [
+      'whose values have something else than names',
+      "{ name: 'A', type: tableBooking, values: ['the button'] }",
+      "One of a form's `values` is a name, as `'button'`.",
+    ],
+    [
+      'listing a value twice',
+      "{ name: 'A', type: tableBooking, values: ['button', 'button'] }",
+      '`values` names "button" twice.',
     ],
   ]
   for (const [what, says, message] of refused)
@@ -427,23 +448,37 @@ interface Page {
   shared?: FormMarkup
   place?: string
   times?: number
+  /** The values it lists, and those the page hands it (story 749). */
+  values?: string[]
+  given?: FormValuesGiven
+  /** Drawn as a picker's form is, through `<Form>`. */
+  picked?: boolean
 }
 
 /** A form of these fields drawn on a page, as the page has it. */
 async function page(markup: FormMarkup | undefined, options: Page = {}): Promise<string> {
-  const Form = defineForm({ name: 'Table bookings' }, markup)
-  rememberFormFile(Form, SAID.file)
-  const said = { ...SAID, fields: options.fields ?? FIELDS }
+  const Table = defineForm({ name: 'Table bookings' }, markup) as FormComponent<string>
+  rememberFormFile(Table, SAID.file)
+  const drawn = () =>
+    options.picked
+      ? Form({ form: { alias: SAID.alias, name: SAID.name }, values: options.given })
+      : Table({ values: options.given })
+  const said = { ...SAID, fields: options.fields ?? FIELDS, values: options.values }
   const scope = formsScope(
     { forms: [said], problems: [] },
-    { word: (text) => text.replace('{#hello}', 'Hello'), choices: () => [] },
+    {
+      word: (text) => text.replace('{#hello}', 'Hello'),
+      choices: () => [],
+      dictionary: (key) => (key === 'forms.send' ? 'Enviar' : ''),
+      component: (file) => (file === SAID.file ? Table : undefined),
+    },
     options.answered,
   )
   const props = { request: { origin: '', url: 'http://site.test/book?at=1' }, culture: 'en-AU' }
   const actions: PageActions = options.place ? { place: options.place } : {}
   return renderScope(
     props as unknown as PageProps,
-    async () => renderToString(Array.from({ length: options.times ?? 1 }, () => Form({}))),
+    async () => renderToString(Array.from({ length: options.times ?? 1 }, drawn)),
     {
       forms: scope,
       actions,
@@ -692,12 +727,106 @@ describe('a form drawn', () => {
     rememberFormFile(Form, 'forms/tableBookings.tsx')
     const scope = formsScope(
       { forms: [], problems: [{ file: 'forms/tableBookings.tsx', line: 4, message: 'No name.' }] },
-      { word: (text) => text, choices: () => [] },
+      { word: (text) => text, choices: () => [], dictionary: () => '', component: () => undefined },
       undefined,
     )
     expect(() => renderScope({} as unknown as PageProps, () => Form({}), { forms: scope })).toThrow(
       'components/forms/tableBookings.tsx:4: No name.',
     )
+  })
+})
+
+describe('what a page hands a form (story 749)', () => {
+  const values = ['button', 'thanks', 'recipients', 'most', 'open']
+  const markup: FormMarkup = ({ fields, submit, sent, values, dictionary }) =>
+    sent ? (
+      <p>{values.thanks || dictionary('forms.thanks') || 'Thanks'}</p>
+    ) : (
+      [fields.name, submit(values.button || dictionary('forms.send'))]
+    )
+  const signedIn = (html: string) =>
+    new RegExp(`name="${ACTION_FORM_FIELD}" value="([^"]+)"`).exec(html)?.[1] as string
+  /** Drawn with its field signed, and what the console was told. */
+  const drawn = async (options: Page) => {
+    const told = spyOn(console, 'warn').mockImplementation(() => {})
+    setActionFormSigner((said, place) => signActionForm('secret', said, place))
+    try {
+      const html = await page(markup, { values, ...options })
+      return { html, told: told.mock.calls.map(([message]) => String(message)) }
+    } finally {
+      setActionFormSigner(undefined)
+      told.mockRestore()
+    }
+  }
+
+  test('reaches its markup, and is sealed in its field, whichever way it is drawn', async () => {
+    for (const picked of [true, false]) {
+      const given = { button: 'Book it', recipients: 'ada@example.test', most: 4, open: false }
+      const { html, told } = await drawn({ picked, given: { ...given, thanks: null } })
+      expect(html).toContain('>Book it</button>')
+      expect(told).toEqual([])
+      const signed = signedIn(html)
+      expect(readActionForm('secret', signed)?.values).toEqual(given)
+      // Not in the page, nor in what anyone may decode of it.
+      const payload = Buffer.from(signed.split('.')[0] as string, 'base64url').toString()
+      const { v } = JSON.parse(payload) as { v: string }
+      const sealed = Buffer.from(v.split(':')[1] as string, 'base64').toString('latin1')
+      for (const text of [html, payload, sealed])
+        for (const word of ['ada@example.test', 'recipients']) expect(text).not.toContain(word)
+      expect(readActionForm('another', signed)).toBeUndefined()
+      expect(readActionForm('secret', `${signed}x`)).toBeUndefined()
+    }
+  })
+
+  test('the dictionary’s word stands where there is none, and a form handed nothing carries none', async () => {
+    const { html } = await drawn({ given: { button: '' } })
+    expect(html).toContain('>Enviar</button>')
+    const none = await drawn({})
+    expect(none.html).toContain('>Enviar</button>')
+    expect(readActionForm('secret', signedIn(none.html))).not.toHaveProperty('values')
+  })
+
+  test('is given the thank-you, and the form drawn again after a refusal', async () => {
+    const given = { thanks: 'See you', button: 'Again' }
+    expect((await drawn({ given, answered: answered({ ok: true }) })).html).toContain(
+      '<p>See you</p>',
+    )
+    const again = await drawn({ given, answered: refused([], { thanks: ['Typed'] }) })
+    expect(again.html).toContain('>Again</button>')
+    expect(readActionForm('secret', signedIn(again.html))?.values).toEqual(given)
+  })
+
+  test('one it does not list is left out, and said once with the form, the page and its name', async () => {
+    const given = { button: 'Book it', buton: 'ada@example.test' }
+    const first = await drawn({ picked: true, given, times: 2 })
+    expect(first.told).toEqual([
+      'The page /book hands the form "Table bookings" the value "buton", which the form does not list in its `values`, so it is left out.',
+    ])
+    expect(readActionForm('secret', signedIn(first.html))?.values).toEqual({ button: 'Book it' })
+    expect((await drawn({ picked: true, given })).told).toEqual([])
+    // A form that lists none takes none.
+    const none = await drawn({ values: undefined, given: { thanks: 'x' } })
+    expect(none.told).toHaveLength(1)
+    expect(readActionForm('secret', signedIn(none.html))).not.toHaveProperty('values')
+  })
+
+  test('more than 4 KB, or what is no text, number or true or false, fails the render', async () => {
+    const refused = (given: object) => drawn({ given: given as FormValuesGiven })
+    expect((await refused({ thanks: 'x'.repeat(4000) })).html).toContain('<form')
+    await expect(refused({ thanks: 'é'.repeat(2050) })).rejects.toThrow(
+      'The form "Table bookings" is handed more than 4 KB of values.',
+    )
+    for (const thanks of [new RawHtml('<p>'), ['x'], Promise.resolve('x'), Number.NaN])
+      await expect(refused({ thanks })).rejects.toThrow(
+        'The form "Table bookings" is handed "thanks", which is not text, a number, or true or false.',
+      )
+  })
+
+  test('a picked form with no component of its own to be found fails, naming it', () => {
+    expect(() => Form({ form: { alias: 'gone', name: 'Gone' } })).toThrow(
+      'The form "Gone" cannot be drawn',
+    )
+    expect(renderToString(Form({ form: null }) as RawHtml)).toBe('')
   })
 })
 
@@ -736,6 +865,18 @@ describe('what the check says of markup', () => {
     ])
     expect(await problems(({ fields }) => [fields.name?.input, fields.company])).toEqual([])
     expect(await problems()).toEqual([])
+  })
+
+  test('a value its markup reads and the form does not list', async () => {
+    const listing = { ...SAID, values: ['button'] }
+    const markup: FormMarkup = ({ fields, values, submit, dictionary }) => [
+      fields.name,
+      fields.company,
+      submit(values.button || values.buton || dictionary('forms.send')),
+    ]
+    expect(
+      await formMarkupProblems(listing, defineForm({ name: 'Table bookings' }, markup)),
+    ).toEqual(['Its markup reads the value "buton", which its `values` does not list.'])
   })
 
   test('default.tsx, for a form it draws', async () => {

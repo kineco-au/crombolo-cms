@@ -247,6 +247,7 @@ export async function runPosted(
     form: form.alias,
     values: typedAnswers(fields, values),
     files: Object.fromEntries(files),
+    given: post.form.values ?? {},
     async accept(options = {}) {
       kept ??= interceptsHere().then((here) => keep({ intercepted: here }))
       const answer = await kept

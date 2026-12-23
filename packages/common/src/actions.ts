@@ -32,6 +32,9 @@ export const ACTION_STEP_FIELD = '__step'
 /** Where a form that names no action is sent: no action's id, which always has a dot. */
 export const KEEP_ENTRIES_ACTION = 'keep-entries'
 
+/** What a page may hand a form (story 749), and the form its action. */
+export type FormValue = string | number | boolean
+
 /** What a form's signed field says of it. */
 export interface ActionForm {
   /** The form's alias. */
@@ -41,6 +44,8 @@ export interface ActionForm {
   /** When it was drawn. */
   at: number
   culture: string | null
+  /** What the page handed the form, by name; none of it can be read in the field. */
+  values?: Readonly<Record<string, FormValue>>
 }
 
 /** What an action is given besides the form's data: a route's context, less its params. */

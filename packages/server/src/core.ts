@@ -548,6 +548,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   const cacheOptions = {
     form: (key: string) => forms.byKey(key),
     forms: () => forms.all(),
+    siteForms: () => currentForms(),
     media: mediaCache,
   }
   if (config.errors.showDetails) enableComponentStack()
@@ -658,6 +659,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   })
   const extensionComponents = createExtensionComponents(extensionProcesses.map(componentSource))
   const siteForms = siteFormsReader(config.schemaDir)
+  const currentForms = () => siteForms(snapshots.directory() ?? config.componentsDir)
   const renderer = new Renderer({
     cache,
     siteForms,
@@ -1711,7 +1713,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     /** The server actions of the generation serving now (story 644). */
     currentActions: () => actions.of(snapshots.directory()),
     /** What the forms of the generation serving now say (story 741). */
-    currentForms: () => siteForms(snapshots.directory() ?? config.componentsDir),
+    currentForms,
     /** Stops what the serving generation's actions started, as the node stops. */
     disposeActions: async () => {
       const dir = snapshots.directory()

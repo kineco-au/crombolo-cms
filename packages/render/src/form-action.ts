@@ -4,7 +4,7 @@
  * `handEntry`; called any other way it refuses. `docs/forms.md`, "Sending a form to its action".
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
-import type { ActionContext } from '@crombolo/common'
+import type { ActionContext, FormValue } from '@crombolo/common'
 import { type FieldError, isOutcome, Outcome, type Result, type SiteForm } from '@crombolo/core'
 import type { PropertiesFor, TypeDefinition } from './definitions.ts'
 import { originalAction } from './interceptable.ts'
@@ -29,6 +29,8 @@ export interface PostedEntry<Values = Record<string, StoredAnswer>> {
   readonly values: Values
   /** The files sent, by field. */
   readonly files: Readonly<Record<string, readonly File[]>>
+  /** What the page that drew the form handed it, by name (story 749): the site's words, never the visitor's. */
+  readonly given: Readonly<Record<string, FormValue | undefined>>
   /** Stores the entry and answers with the form's thank-you, or sends the visitor on. */
   accept(options?: { redirectTo?: string }): Promise<Result<StoredEntry<Values>, 303 | 403 | 422>>
   /** Answers with what is wrong, for the form to show with what was typed. */

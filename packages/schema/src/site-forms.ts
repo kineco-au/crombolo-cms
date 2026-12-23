@@ -148,7 +148,7 @@ const entriesOf = (node: ObjectNode, takes: readonly string[], what: string) => 
   return new Map(node.entries.map((entry) => [entry.key, entry]))
 }
 
-const FORM_SAYS = ['name', 'key', 'type', 'fields', 'action'] as const
+const FORM_SAYS = ['name', 'key', 'type', 'fields', 'action', 'values'] as const
 const WORDS = ['caption', 'help', 'mandatoryMessage', 'regexMessage'] as const
 
 type Words = Partial<Record<(typeof WORDS)[number], string>>
@@ -261,6 +261,21 @@ function actionOf(
   return `${path.slice(ACTIONS.length).replace(/\.[jt]sx?$/, '')}.${name}`
 }
 
+/** The names of the values a page may hand a form, from its `values` (story 749). */
+function valueNamesOf(entry: ObjectEntry | undefined): string[] {
+  if (!entry) return []
+  if (entry.value.kind !== 'array')
+    return fail("A form's `values` is a list of names.", entry.value)
+  const names: string[] = []
+  for (const node of entry.value.items) {
+    if (node.kind !== 'string' || !/^[A-Za-z]\w*$/.test(node.value))
+      return fail("One of a form's `values` is a name, as `'button'`.", node)
+    if (names.includes(node.value)) fail(`\`values\` names "${node.value}" twice.`, node)
+    names.push(node.value)
+  }
+  return names
+}
+
 /** One form's file, by its path under `components/`; throws a `FormProblem` naming its place. */
 function readForm(set: SchemaSet, file: string, source: string): SiteForm {
   const alias = posix.basename(file, '.tsx')
@@ -286,6 +301,7 @@ function readForm(set: SchemaSet, file: string, source: string): SiteForm {
       list,
     )
   const action = actionOf(file, imports, says.get('action'))
+  const values = valueNamesOf(says.get('values'))
   return {
     alias,
     component,
@@ -308,6 +324,7 @@ function readForm(set: SchemaSet, file: string, source: string): SiteForm {
         ? askedFields(set, type)
         : namedFields(set, type, kind, list, says.get('type')?.value ?? argument),
     ...(action ? { action } : {}),
+    ...(values.length > 0 ? { values } : {}),
     markup: more,
     file,
     line: positionAt(source, argument.start).line,

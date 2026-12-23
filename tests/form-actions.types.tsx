@@ -34,6 +34,9 @@ const book = interceptable(
     // @ts-expect-error only a form over a member type asks for a password
     entry.password
     await site().members.register({ email: name, properties: { guests, occasion } })
+    // Story 749: what the page handed the form, loosely typed.
+    const recipients: string | number | boolean | undefined = entry.given.recipients
+    if (recipients === '') return entry.refuse('Nobody to tell.')
     if (guests === 13) return entry.refuse({ guests: 'Not thirteen.' })
     if (guests === 14) return entry.refuse([{ field: 'guests', message: 'Nor fourteen.' }])
     const kept = await entry.accept()
