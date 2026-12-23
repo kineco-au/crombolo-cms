@@ -248,6 +248,7 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'form-entry-decisions',
         // Story 743: an entry added.
         'form-entry-add',
+        'form-entry-retries',
         'form-entries-held',
         // Story 744: in their form's own words, one form's with its columns.
         'form-entries-worded',

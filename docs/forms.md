@@ -679,8 +679,8 @@ times in all, over some eight minutes, and then:
 - **the entry says so** in the Inbox, *Approved, but the next step failed*, with the reason and *Try again*,
   and has a *Failed* tag beside its state in its form's table;
 - **the reason is an `Outcome`'s own words,** those of its field errors before its message. Of anything
-  thrown it is "Something went wrong.", and what was thrown is in Settings → Background jobs. Only someone
-  who may review entries is told it, and no list has it;
+  thrown it is "Something went wrong.", and what was thrown is in Settings → Background jobs, under
+  `crombolo:entry-decided`. Only someone who may review entries is told it, and no list has it;
 - ***Try again* runs that step alone,** five tries again, audited as `Tried form entry again`. `crombolo
   entries retry <id>` does the same, `crombolo entries show <id>` says a failure and why, and so does
   running the job again in Background jobs.

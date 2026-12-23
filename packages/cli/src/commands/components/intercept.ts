@@ -1,5 +1,4 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import type { ServerAction } from '@crombolo/common'
 import { Ok, type Outcome } from '@crombolo/core'
 import {
   ACTIONS_DIR,
@@ -8,6 +7,7 @@ import {
   NotTriedError,
   type ScratchStore,
   siteToTry,
+  type TriedAction,
 } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -117,7 +117,7 @@ export default class ComponentsIntercept extends BaseCommand {
       const loaded = site.actions()
       const action =
         loaded?.byId(id) ??
-        (loaded?.decisions.find((one) => one.id === id)?.run as ServerAction | undefined)
+        (loaded?.decisions.find((one) => one.id === id)?.run as TriedAction | undefined)
       if (!action)
         this.fail('refused', `${id} did not load.`, '`crombolo components check` says why.')
       if (listed.intercepted.rule === null && !isInterceptableAction(action))

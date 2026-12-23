@@ -227,7 +227,9 @@ describe('on a site with no database yet', () => {
     })
     const none = run(...ada, '--form', 'nothing')
     expect(none.code).toBe(8)
-    expect(none.out + none.err).toContain('The form "nothing" is not over "Trade application".')
+    expect(JSON.parse(none.err || none.out).error.message).toBe(
+      'The form "nothing" is not over "Trade application".',
+    )
     expect(sent()).toBe(false)
   }, 120_000)
 
