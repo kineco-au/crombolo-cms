@@ -56,7 +56,7 @@ Taken 2026-12-23.
       before and after on a site with several.
 - [x] `docs/packaging-and-upgrades.md`, and the release notes' upgrade notes: what an operator runs,
       and that a site with routes does not start until it has.
-- [ ] Tests on SQLite and Postgres. (SQLite here; Postgres is CI's.)
+- [x] Tests on SQLite and Postgres.
 
 ## Implementation
 
