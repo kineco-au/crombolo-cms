@@ -74,6 +74,13 @@ Taken 2026-12-23. Those asked on their own are marked.
    handlers.
 9. **Page routing stays fixed at the end of the chain.** Listing it as an entry was considered and
    declined; the list in the back office shows it in its place.
+10. **One can be turned off and on while code is locked** (asked, 2026-12-23), with the Code permission:
+    it changes no code, and a locked live site is where a quick way to stop one matters most. Refusing
+    it was offered and not chosen.
+11. **A new site's config lists `componentMiddleware()`** (asked, 2026-12-23), for the `request` and
+    `page` stages, so that one made in the back office runs. A site that exists is untouched, and adds
+    the line itself. Leaving it out was offered and not chosen.
+12. **One turned off stays off when it is renamed,** so that a rename cannot turn it on.
 
 ## Design
 
@@ -110,14 +117,20 @@ Middleware row, its list in the order it runs, and the order a request goes thro
       changes only by a merge.
 - [ ] One is turned off and on from the list and with
       `crombolo components middleware disable <name>` and `enable <name>`, here and with `--profile`,
-      audited, at once on every node. `CROMBOLO_COMPONENT_MIDDLEWARE=off` turns all off, and the list
+      audited, at once on every node, while code is locked too, and with the Code permission alone. One
+      renamed while off is still off. `CROMBOLO_COMPONENT_MIDDLEWARE=off` turns all off, and the list
       says so.
 - [ ] `crombolo components new middleware/<name> --stage <stage>` writes one that passes the checks,
       with `defineRequestMiddleware` or `definePageMiddleware` for those stages.
       `crombolo components list --middleware` lists what the row does, and `-o json`. Each command is
       in the CLI reference and run by a test, its refusals included.
 - [ ] An island refuses to import a module under `components/middleware/`.
-- [ ] A change to a middleware, and turning one off or on, clears the pages the site has kept.
+- [ ] A change to a middleware, and turning one off or on, clears the pages the site has kept, and a
+      browser that asks whether its copy is current is sent the page again.
+- [ ] A request runs one set from its first stage to its last, whatever is saved meanwhile.
+- [ ] `componentMiddleware()` listed twice in one stage is refused at start, by name.
+- [ ] `crombolo new` writes a config that lists it for `request` and `page`, in every template that
+      serves its own pages, and one added there runs with no other change.
 - [ ] `docs/rendering.md` ("Middleware"), `docs/configuration.md`, `docs/writing-components.md` and the
       release notes, which say what a CDN's operator does and that a permanent redirect stays in a
       browser.
