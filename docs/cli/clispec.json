@@ -7970,6 +7970,365 @@
       "errors": ["usage", "internal", "auth", "not_found", "refused", "io", "unavailable"]
     },
     {
+      "name": "entries approve",
+      "description": "approve entries, by id",
+      "effects": "idempotent",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "decided",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "missing",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--id",
+          "type": "string[]",
+          "description": "an entry's id; repeatable"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "entries delete",
+      "description": "delete entries: by id, or by what a field holds",
+      "effects": "non_idempotent",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "dryRun",
+          "type": "boolean"
+        },
+        {
+          "name": "deleted",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "form",
+          "type": "string",
+          "description": "the form, by its alias or the name its entries are under; or --all-forms"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--id",
+          "type": "string[]",
+          "description": "an entry's id; repeatable"
+        },
+        {
+          "name": "--where",
+          "type": "string[]",
+          "description": "field=value an entry holds; repeatable, all must hold"
+        },
+        {
+          "name": "--all-forms",
+          "type": "boolean",
+          "description": "every form with the fields --where names"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "list what would be deleted, and delete nothing"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "don't ask first"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "confirmation_required",
+        "unavailable"
+      ]
+    },
+    {
+      "name": "entries export",
+      "description": "write a form's entries to a CSV file",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "out",
+          "type": "string"
+        },
+        {
+          "name": "entries",
+          "type": "integer"
+        }
+      ],
+      "args": [
+        {
+          "name": "form",
+          "type": "string",
+          "required": true,
+          "description": "the form, by its alias or the name its entries are under"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--library",
+          "type": "string",
+          "description": "only the entries that came through this Library form, or none"
+        },
+        {
+          "name": "--since",
+          "type": "string",
+          "description": "only entries from this time on"
+        },
+        {
+          "name": "--until",
+          "type": "string",
+          "description": "only entries up to this time"
+        },
+        {
+          "name": "--out",
+          "type": "string",
+          "description": "the file to write; the form's name and entries.csv without it"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "io", "unavailable"]
+    },
+    {
+      "name": "entries list",
+      "description": "the entries visitors sent: every form's, or one form's",
+      "effects": "read_only",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "form",
+          "type": "object",
+          "nullable": true,
+          "description": "its alias, name and key; null for every form"
+        },
+        {
+          "name": "total",
+          "type": "integer"
+        },
+        {
+          "name": "items",
+          "type": "array",
+          "description": "each with its form, state, language and values; a value with redacted true holds none",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "pagination": {
+        "style": "offset",
+        "offset_arg": "--skip",
+        "limit_arg": "--take"
+      },
+      "args": [
+        {
+          "name": "form",
+          "type": "string",
+          "description": "the form, by its alias or the name its entries are under"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--state",
+          "type": "string",
+          "enum": ["submitted", "approved", "rejected"],
+          "description": "only entries in this state"
+        },
+        {
+          "name": "--language",
+          "type": "string",
+          "description": "only entries filled in in this language"
+        },
+        {
+          "name": "--library",
+          "type": "string",
+          "description": "only the entries that came through this Library form, or none"
+        },
+        {
+          "name": "--search",
+          "type": "string",
+          "description": "only entries whose answers say this"
+        },
+        {
+          "name": "--since",
+          "type": "string",
+          "description": "only entries from this time on"
+        },
+        {
+          "name": "--until",
+          "type": "string",
+          "description": "only entries up to this time"
+        },
+        {
+          "name": "--spam",
+          "type": "boolean",
+          "description": "include those marked as spam"
+        },
+        {
+          "name": "--skip",
+          "type": "integer",
+          "default": 0,
+          "description": "entries to pass over"
+        },
+        {
+          "name": "--take",
+          "type": "integer",
+          "default": 100,
+          "description": "entries to list"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "entries reject",
+      "description": "reject entries, by id",
+      "effects": "idempotent",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "decided",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "missing",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--id",
+          "type": "string[]",
+          "description": "an entry's id; repeatable"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "entries show",
+      "description": "one entry in full, in its form's words",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "entry",
+          "type": "object",
+          "description": "its id, form, state, language and values, each with its label"
+        }
+      ],
+      "args": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "the entry's id, from `crombolo entries list`"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
       "name": "events failed",
       "description": "what gave up going out, and why",
       "effects": "read_only",
@@ -8828,7 +9187,7 @@
     },
     {
       "name": "forms entries",
-      "description": "a form's entries, or all of them as CSV",
+      "description": "deprecated: use `crombolo entries list`, or `crombolo entries export` for a CSV",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
@@ -8857,6 +9216,7 @@
           "nullable": true
         }
       ],
+      "stability": "deprecated",
       "args": [
         {
           "name": "form",
@@ -8917,7 +9277,7 @@
     },
     {
       "name": "forms entries approve",
-      "description": "approve form entries, by id",
+      "description": "deprecated: use `crombolo entries approve`",
       "effects": "idempotent",
       "cardinality": "bounded",
       "output_fields": [
@@ -8940,6 +9300,7 @@
           }
         }
       ],
+      "stability": "deprecated",
       "args": [
         {
           "name": "--profile",
@@ -8961,7 +9322,7 @@
     },
     {
       "name": "forms entries delete",
-      "description": "delete form entries: by id, or by what a field holds",
+      "description": "deprecated: use `crombolo entries delete`",
       "effects": "non_idempotent",
       "cardinality": "bounded",
       "output_fields": [
@@ -8982,11 +9343,12 @@
         }
       ],
       "confirmation_bypass_arg": "--yes",
+      "stability": "deprecated",
       "args": [
         {
           "name": "form",
           "type": "string",
-          "description": "the form, by its alias; or --all-forms"
+          "description": "the form, by its alias or the name its entries are under; or --all-forms"
         },
         {
           "name": "--profile",
@@ -9036,7 +9398,7 @@
     },
     {
       "name": "forms entries reject",
-      "description": "reject form entries, by id",
+      "description": "deprecated: use `crombolo entries reject`",
       "effects": "idempotent",
       "cardinality": "bounded",
       "output_fields": [
@@ -9059,6 +9421,7 @@
           }
         }
       ],
+      "stability": "deprecated",
       "args": [
         {
           "name": "--profile",

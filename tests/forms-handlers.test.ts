@@ -28,6 +28,7 @@ import {
   runHandler,
   substitute,
 } from '@crombolo/server'
+import { leftOutFields } from '../packages/server/src/form-handlers.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -1068,6 +1069,15 @@ export default function AsksForPage() {
     const opted = await send({ 'include-sensitive': true })
     expect(opted.subject).toBe('Claim P-9')
     expect(opted.text).toContain('policy: P-9')
+  })
+
+  test('an answer sensitive as it was given is left out though its field is not now (story 744)', () => {
+    const field = { alias: 'policy', type: 'shortAnswer', caption: 'Policy', sensitive: false }
+    const form = { pages: [{ groups: [{ columns: 1, fields: [field] }] }] } as unknown as SchemaForm
+    const handler = { type: 'sendEmail', name: 'w', on: 'approve', settings: {} } as const
+    const answered = (sensitive: boolean) => [{ fieldAlias: 'policy', values: ['P-9'], sensitive }]
+    expect(leftOutFields({ form, values: answered(true) }, handler)).toEqual(new Set(['policy']))
+    expect(leftOutFields({ form, values: answered(false) }, handler)).toEqual(new Set())
   })
 
   test('a template that throws is retried with a readable reason, then failed', async () => {

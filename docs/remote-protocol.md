@@ -847,16 +847,21 @@ A job's `state` is `sent`, `review`, `done` or `cancelled`. Refusals: 400 `inval
 
 ## Form entries (`form-entries`, optional)
 
-Story 243. Forms → Entries, read and deleted as the signed-in person, under the form
+Story 243. Form entries, read and deleted as the signed-in person, under the form
 permissions: reading entries, managing them, and seeing their sensitive values. CI is
-refused (403 `needs-person`). `{form}` is a form's alias or key.
+refused (403 `needs-person`). `{form}` is a form's alias or key, or the name its entries are listed
+under where one form alone has it: a form of either kind, a type whose entries no form sent, or one since
+deleted (story 744, [`forms.md`](forms.md#which-form-an-entry-is-of-story-744)). No list holds a sensitive
+answer: its value is `redacted`, whoever asks.
 
 | | |
 | --- | --- |
-| `GET <api>/environments/{id}/form-entries/forms` | `{ items }`: each form's `alias`, `name`, `key`, `entries` (spam left out) and `libraryForms` |
-| `GET <api>/environments/{id}/form-entries/{form}[?library&since&until&state&skip&take]` | `{ form, total, items }`, newest first, sensitive values `redacted` without the permission; `library` a Library form's key or name, or `none` |
-| `GET <api>/environments/{id}/form-entries/{form}/csv[?library&since&until]` | every matching entry as the back office's CSV; 403 `needs-sensitive` where a sensitive column would be blank |
-| `POST <api>/environments/{id}/form-entries/delete` `{ ids } \| { form \| allForms, where: [{ field, value }] }, dryRun?` | `{ dryRun, deleted: [{ id, form, at }] }`; one audit entry per deletion; 403 `needs-sensitive` where `where` names a field a form marks sensitive, or no longer has, without the permission |
+| `GET <api>/environments/{id}/form-entries/forms` | `{ items }`: each form's `alias`, `name`, `key`, `entries` (spam left out) and `libraryForms`, with `deleted` for one that is |
+| `GET <api>/environments/{id}/form-entries/all/list[?form&state&language&library&search&since&until&includeSpam&skip&take]` (`form-entry-reads`, story 744) | `{ form?, total, items }`: every form's entries, or one's, newest first; each has its `formName`, what it `says`, and `values` with a `label` |
+| `GET <api>/environments/{id}/form-entries/entry/{entry}` (`form-entry-reads`) | one entry in full, `values` in its form's order; a sensitive one `redacted` without the permission; 404 `not-found` |
+| `GET <api>/environments/{id}/form-entries/{form}[?library&since&until&state&skip&take]` | `{ form, total, items }`, newest first, sensitive values `redacted`; `library` a Library form's key or name, or `none` |
+| `GET <api>/environments/{id}/form-entries/{form}/csv[?library&since&until]` | every matching entry as the back office's CSV; 403 `needs-sensitive` where an answer would be left out; 404 for a deleted form |
+| `POST <api>/environments/{id}/form-entries/delete` `{ ids } \| { form \| allForms, where: [{ field, value }] }, dryRun?` | `{ dryRun, deleted: [{ id, form, at }] }`; one audit entry per deletion; 403 `needs-sensitive` where `where` names a field a form marks sensitive or no longer has, or one an entry holds a sensitive answer to, without the permission |
 | `POST <api>/environments/{id}/form-entries/state` `{ ids, state }` (`form-entry-decisions`, story 542) | `{ decided: [{ id, state }], missing }`; `state` `approved` or `rejected`; approving runs the approve handlers; each audited; needs Review and access level `content` |
 | `POST <api>/environments/{id}/form-entries/add` `{ type, answers: [[field, text \| { name, type?, data }]], fields?, name?, language? }` (`form-entry-add`, story 743) | 201 `{ entry: { id, form: { key, alias }, state, culture, values }, ignored }`; `type` an alias, `data` a file in base64, a field again for each of several choices; 422 `invalid` with `errors` by field, 404 `not-found` for no such type, 400 `bad-request` for one that needs `fields` and `name`; audited; needs Review and access level `content` |
 
@@ -871,13 +876,20 @@ below `form-entries-held/` are the back office's, docs/forms.md, "Entries in the
 
 | | |
 | --- | --- |
-| `GET …/form-entries-held` | the forms with their counts, and how many wait for review |
+| `GET …/form-entries-held` | the forms with their counts, and how many wait for review; `deleted` for a form that is |
+| `GET …/form-entries-held/entries[?show&form&state&language&library&search&includeSpam&skip&take]` | `{ total, count, languages, columns?, items }`: every form's, or one's with its `columns`, each `{ field, label, shows }` |
 | `GET …/form-entries-held/review[?skip&take]` | `{ total, items }`: submitted entries of forms that need approval |
 | `GET …/form-entries-held/forms/{key}[?library&state&language&from&to&search&includeSpam&skip&take]` | `{ total, languages, items }` |
 | `GET …/form-entries-held/forms/{key}/csv` | the CSV |
 | `GET`, `DELETE …/form-entries-held/entries/{id}` | one entry; deleting it |
 | `POST …/form-entries-held/entries/{id}/state` `{ state }` | `{ id, state }`; approving runs the approve handlers |
 | `GET …/form-entries-held/entries/{id}/file?src=` | a file sent with that entry, and no other |
+
+A site of 0.109.0 offers `form-entries-worded` beside it (story 744): each entry has its `formName`, whether
+it is `reviewed`, and `values` in its form's order with a `label` and how it `shows`. A working copy of that
+release asks for it, and says for the whole section that a live site without it needs a newer release; one
+from before reads the same routes as it did. A sensitive answer is `redacted` in every list, and given in
+`entries/{id}` alone.
 
 `?sensitive=false` on any of them withholds sensitive answers whatever the account may see,
 so a person sees no more there than their own site allows them; `search` then passes over them,

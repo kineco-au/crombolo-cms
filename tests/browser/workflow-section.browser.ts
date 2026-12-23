@@ -261,6 +261,11 @@ test('workflows are turned off and on from the card, and a workflow opens as its
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
+const COLUMNS = [
+  { field: 'name', label: 'Your name', shows: 'text' },
+  { field: 'when', label: 'Day and time', shows: 'time' },
+]
+
 /** An Inbox of one approval, thirty entries and a comment, without putting any on the site. */
 async function madeUp(page: Page) {
   const entry = (n: number) => ({
@@ -320,7 +325,19 @@ async function madeUp(page: Page) {
         total: items.length,
         counts,
         languages: [],
-        items: items.slice(skip, skip + take),
+        // Story 744: one form's entries come with what its table shows of them.
+        ...(query.get('form') ? { columns: COLUMNS } : {}),
+        items: items.slice(skip, skip + take).map((item) => ({
+          ...item,
+          ...(query.get('form')
+            ? {
+                values: [
+                  { fieldAlias: 'name', values: [`Visitor ${item.key.slice(1)}`], redacted: false },
+                  { fieldAlias: 'when', values: ['2026-12-24T19:00'], redacted: false },
+                ],
+              }
+            : {}),
+        })),
       },
     })
   })
@@ -336,7 +353,17 @@ async function madeUp(page: Page) {
         spam: false,
         createDate: hoursAgo(2),
         libraryKey: null,
-        values: [{ fieldAlias: 'name', values: [`Visitor ${id.slice(1)}`], redacted: false }],
+        reviewed: true,
+        values: [
+          {
+            fieldAlias: 'name',
+            label: 'Your name',
+            values: [`Visitor ${id.slice(1)}`],
+            redacted: false,
+          },
+          { fieldAlias: 'phone', label: 'Phone', values: [], redacted: true },
+          { fieldAlias: 'more', label: 'Anything else?', values: [], redacted: false },
+        ],
       },
     })
   })
@@ -430,6 +457,69 @@ test('an entry approved beside the list opens the next, and says so', async ({ p
   expect(sent).toEqual([{ state: 'approved' }])
 })
 
+test('one form’s entries are a table, and one opened from it is approved and left for the list', async ({
+  page,
+}) => {
+  await madeUp(page)
+  const sent: unknown[] = []
+  let state = 'submitted'
+  await page.route('**/api/form-entries/entries/e28', async (route) => {
+    const response = {
+      id: 'e28',
+      formKey: 'contact',
+      formName: 'Contact',
+      reviewed: true,
+      state,
+      culture: null,
+      spam: false,
+      createDate: new Date().toISOString(),
+      libraryKey: null,
+      values: [
+        { fieldAlias: 'name', label: 'Your name', values: ['Visitor 28'], redacted: false },
+        { fieldAlias: 'phone', label: 'Phone', values: [], redacted: true },
+        { fieldAlias: 'more', label: 'Anything else?', values: [], redacted: false },
+      ],
+    }
+    return route.fulfill({ json: response })
+  })
+  await page.route('**/api/form-entries/entries/e28/state', (route) => {
+    sent.push(route.request().postDataJSON())
+    state = 'approved'
+    return route.fulfill({ json: { ok: true } })
+  })
+  await signIn(page)
+  await page.goto('/crombolo/section/inbox/view/items?kind=entry&show=everything&form=contact')
+  const inbox = page.locator('crombolo-inbox')
+  const table = inbox.getByRole('table', { name: 'Contact' })
+  await expect(table.getByRole('columnheader')).toHaveText(
+    ['Your name', 'Day and time', 'State', 'Received'],
+    { timeout: 30_000 },
+  )
+  await expect(table.getByRole('row')).toHaveCount(26)
+  await inbox.locator('uui-pagination').getByRole('button', { name: '2' }).click()
+  await expect(table.getByRole('row')).toHaveCount(6)
+
+  const link = table.getByRole('link', { name: 'Visitor 28' })
+  await link.focus()
+  await page.keyboard.press('Enter')
+  await expect(inbox.getByRole('heading', { name: 'Contact' })).toBeVisible()
+  await expect(table).toHaveCount(0)
+  await expect(inbox.getByRole('button', { name: 'Back to the list' })).toBeFocused()
+  await expect(inbox.locator('dl')).toContainText('Phone')
+  await expect(inbox.locator('dd')).toHaveText(['Visitor 28', 'Withheld', 'Not answered'])
+
+  await inbox.getByRole('button', { name: 'Approve' }).click()
+  await expect(inbox.getByRole('status')).toHaveText('Approved.')
+  await expect(inbox.locator('uui-tag')).toHaveText('Approved')
+  await expect(inbox.getByRole('button', { name: 'Approve' })).toHaveCount(0)
+  expect(sent).toEqual([{ state: 'approved' }])
+
+  // Back to the page it was on, at its row.
+  await inbox.getByRole('button', { name: 'Back to the list' }).click()
+  await expect(page).toHaveURL(/form=contact&page=2$/)
+  await expect(link).toBeFocused()
+})
+
 test('the addresses the Inbox had open the same things', async ({ page }) => {
   await madeUp(page)
   await signIn(page)
@@ -444,6 +534,7 @@ test('the addresses the Inbox had open the same things', async ({ page }) => {
   ] as const) {
     await page.goto(`/crombolo/${old}`)
     await expect(page, old).toHaveURL(now, { timeout: 30_000 })
-    await expect(page.locator('crombolo-inbox .row').first()).toBeVisible()
+    const row = old.includes('form=') ? 'crombolo-inbox-entries-table tbody tr' : '.row'
+    await expect(page.locator(`crombolo-inbox ${row}`).first()).toBeVisible()
   }
 })

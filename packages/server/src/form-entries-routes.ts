@@ -312,6 +312,7 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
         payload: entry.values.map((value) => ({
           fieldAlias: value.fieldAlias,
           values: value.values,
+          ...(value.sensitive === undefined ? {} : { sensitive: value.sensitive }),
         })),
         ...(recipients ? { recipients: [...recipients] } : {}),
       })),

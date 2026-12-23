@@ -170,7 +170,8 @@ export function plainSummary(
 
 /**
  * The fields a handler leaves out, lower-cased, unless it sets `include-sensitive = true`: the
- * sensitive ones, and any answered that the form no longer has, which may have been.
+ * sensitive ones, any answered that was one then, and any that the form no longer has, which
+ * may have been.
  */
 export function leftOutFields(
   { form, values }: Pick<HandlerContext, 'form' | 'values'>,
@@ -178,6 +179,7 @@ export function leftOutFields(
 ): Set<string> {
   if (handler.settings['include-sensitive'] === true) return new Set()
   const open = openFields(form)
+  for (const value of values) if (value.sensitive) open.delete(value.fieldAlias.toLowerCase())
   return new Set(
     [...allFormFields(form).map((field) => field.alias), ...values.map((v) => v.fieldAlias)]
       .map((alias) => alias.toLowerCase())

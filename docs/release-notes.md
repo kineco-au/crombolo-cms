@@ -77,6 +77,24 @@ point at `docs/stories/`.
   "Storing an entry from an action". No migration. `entry` is one of Crombolo's own kinds of temporary
   record now: a site whose `whenIntercepted` keeps its own under that kind has to name another.
 
+- **Entries are listed and opened in their form's own words (744).** Whichever way a form is made, the
+  Inbox and the new commands know its entries by its name: a form that is a component, two over one type
+  apart, a form's file, and an entry an action stored that no form sent. With one form chosen its entries
+  are a table, of its first four short answers, *State* and *Received*, and a row opens the entry on a
+  screen of its own; *Back to the list* keeps the filters and the page. With every form the Inbox is as it
+  was. The live side shows the live site's the same way, once that site runs 0.109.0 too: until then it says
+  that the live site needs a newer release. `docs/forms.md`, "Entries".
+- **A sensitive answer is in no list (744).** Not even for someone with *See sensitive answers*, who reads
+  it in the entry opened: the Inbox's list, `crombolo forms entries <form>`, `crombolo inbox` and the
+  remote protocol's lists gave it to them before. Each answer is now marked as it is stored, so that it is
+  still held back once its field, its form or its type is deleted or no longer marks it; an answer in an
+  entry from before the upgrade is held back once nothing says what it was, as in 0.108.0. Migration 159
+  (`MarkSensitiveAnswers`) adds a column to `form_entry_value`, null for every answer there is.
+- **`crombolo entries list|show|approve|reject|delete|export` (744),** beside `add`. `crombolo forms
+  entries …` works as it did for a release more, and says on standard error what to use. A script that
+  read sensitive answers from `crombolo forms entries <form> -o json` reads them from `crombolo entries
+  show <id>` or `crombolo entries export <form>`.
+
 - **An action may import a member type (743).** `schema/member-types/` is outside `components/`, so an
   action that imported one at run time did not load. No migration.
 

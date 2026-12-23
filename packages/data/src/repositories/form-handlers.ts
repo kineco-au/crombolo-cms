@@ -22,7 +22,7 @@ export interface FormHandlerRun {
   /** The entry this came from; absent for a form that stores none. */
   entryId: string | null
   /** The submitted values, as the handler needs them. */
-  payload: { fieldAlias: string; values: string[]; labels?: string[] }[]
+  payload: { fieldAlias: string; values: string[]; labels?: string[]; sensitive?: boolean }[]
   /**
    * Who to e-mail in place of a send-e-mail handler's `to`: a Library form's
    * recipients when it was queued (story 239). Kept in the payload's column.

@@ -494,8 +494,8 @@ as well, to list some of its entries apart, and no `fields`.
 **What it is kept under.** `form_entry.form_key` and `form_alias` are the type's key and alias. With a
 `name`, `form_alias` is the name, and `form_key` the type's key, a dot and a hash of the name, so that
 two names over one type are two lists; `entryTypeKey` (`site-entries.ts`) gives the type from either.
-The Inbox lists each beside the forms. Until story 744 it reads them as it does a deleted form's: under
-that alias, their answers withheld without *See sensitive answers*.
+The Inbox lists each beside the forms, under the type's name or the one given, and opens it in the type's
+words ([Entries](#entries)).
 
 **Its page and language.** `page_key` is the page an action's form or island was posted from, and
 `culture` that page's. Called from anywhere else there is no page, and the language is
@@ -813,8 +813,28 @@ to a definition row — the definition is a file, so there is nothing to point a
 ```
 form_entry        id, form_key, state, culture, created, updated,
                   ip_hash, user_agent, page_key
-form_entry_value  entry_id, field_alias, value (text), sort
+form_entry_value  entry_id, field_alias, value (text), label, sort, sensitive
 ```
+
+### Which form an entry is of (story 744)
+
+`form_key` is what an entry is kept under, and one function says what that is, `EntryForms.of`
+(`packages/server/src/entry-forms.ts`): its name, its fields in their order and words, each with whether
+it is sensitive and how its answer reads. Every list, entry, export, search and file goes through it.
+
+| `form_key` | The form |
+| --- | --- |
+| a component's `key`, else its alias | a form of `components/forms/`; two over one type are two forms |
+| a form's file's `key`, else its alias | a form of the forms designer's |
+| a type's key, alone or with a name's hash | an entry no form sent, under its type's name or the one it was given |
+| any other | one since deleted, under the last alias it had |
+
+**A form over a type editors also use leaves an entry too,** kept, listed, filtered and exported by the
+form's name, beside the member it registers. It has no approval, cap or minimum time, which are a form's
+type's. **Deleting the member does not delete the entry their sign-up left:** delete that as well, by
+`crombolo entries delete --all-forms --where email=…` or in the Inbox.
+
+### States
 
 `state` is `submitted` | `approved` | `rejected`. A form with
 `requires-approval = false` writes `submitted` and runs its submit handlers
@@ -825,27 +845,36 @@ handlers bound to it.
 entries are the business record and must not vanish because a developer removed a
 form. The backoffice lists orphaned entries under the form's last known name.
 
-**Sensitive fields** (`sensitive = true`) are stored normally and redacted on
-read for anyone without the sensitive-data permission — redacted in the API
-response, not in the UI, so the values never reach a browser that may not see
-them. The same gate covers CSV export, which refuses rather than silently
-exporting blanks.
+### Sensitive answers (stories 744, 758)
 
-Two rules hold on every way in: the Inbox, a form's list, another site's Inbox, the
-command line, an agent (story `758`).
+**A sensitive answer is never displayed to someone without *See sensitive answers*,** and is in no table
+or list for anyone, the permission held or not: it is read in the open entry alone. It is withheld on the
+way out of the server, so it never reaches a browser that may not show it. This holds on every way in: the
+Inbox, a form's list, another site's Inbox, the command line, an agent.
 
-- **A search matches only what its reader is shown.** Without *See sensitive answers* it passes
-  over sensitive answers and their labels, so neither the entries found nor the total says that
-  one matched. The database is given the fields it may match, by form
-  (`FormEntryQuery.searchable`).
-- **An answer whose form or field is gone is withheld** from someone without the permission,
-  whatever it was: nothing says any longer whether it was sensitive. A search passes over it too.
+**An answer is marked as it is stored** (`form_entry_value.sensitive`, migration 159). `checkAnswers` and
+`validateSubmission` say it of each answer they accept, `FormValueToStore.sensitive`, so whatever stores
+what they accepted marks it. An entry outlives its field, its form and its type, and the mark with it.
 
-What anyone who reads entries may see is one function, `openFields`
-(`packages/server/src/forms.ts`): the fields the form has now and does not mark sensitive. A
-sensitive field's file is 404 to someone without the permission, as one that is not there.
-Deleting entries by what a sensitive field holds, or one the form no longer has, is refused
-without it, a dry run too; deleting by id is not. The audit log names no sensitive field's file.
+An answer is held back (`heldBack`, `entry-forms.ts`) where
+
+- it was sensitive as it was stored, whatever its field says now;
+- or its field is sensitive now: one newly marked is held back in the entries from before;
+- or nothing says, its entry being from before 0.109.0, and its field or form is gone.
+
+Every other is shown, those of a deleted form among them. To someone without the permission:
+
+- **an open entry** says *Withheld*;
+- **a search** passes over it and its label, so neither the entries found nor the total says that one
+  matched. The database is given the fields by form (`FormEntryQuery.searchable`) for the answers that
+  nothing is stored of, and those sensitive now;
+- **the CSV** is refused rather than exporting blanks, for a sensitive field or one answer held back;
+- **its file** is 404, as one that is not there;
+- **deleting entries by it** is refused, a dry run too, whether or not one matches; so is by a field the
+  form no longer has. Deleting by id is not.
+
+The audit log names no sensitive field's file. A temporary record and the card say the form's name and no
+answer.
 
 An inbox is outside that permission altogether, so a Send email
 handler leaves sensitive answers out unless it opts in (story `091`, "An e-mail
@@ -864,14 +893,26 @@ Entries are reviewed in the Inbox (docs/workflows.md, "In the backoffice"), besi
 for approval, not in Components with the forms. Its *Form entries* pill lists them from every form:
 those waiting for review under *For you*, all of them under *Everything*, and those decided under
 *Done*. Filters narrow them by form, state, language, Library form and what the answers say; with a
-form chosen, *Export CSV* exports it. Each row has the start of what was sent, never a sensitive answer
-(story 632).
+form chosen, *Export CSV* exports it, unless it is deleted. With every form, each row has the start of what
+was sent, never a sensitive answer (story 632), and the one chosen opens beside the list.
+
+**With one form chosen its entries are a table** (story 744; design board "Forms rework: screens for
+0.109.0"). Its columns are the form's first four short answers, in its own order and words, then *State* and
+*Received*, newest first. Long text, files, hidden inputs and sensitive answers are never columns; a field
+marked since is not one either, and an answer held back in a column reads *Withheld* for everyone. Of a type
+that is not a form's, the columns are of the fields its entries keep. A deleted form's are what every entry
+on the page has marked as not sensitive and is short. The server says which (`entryColumns`), as `columns`
+beside the entries.
+
+A row opens the entry whole, in the form's order and words, on a screen of its own: `item` in the address.
+*Back to the list* returns to the same filters and page. A date reads as a date and a box as *Yes* or *No*;
+the CSV has what was stored.
 
 These are this site's own entries. Where a live site is named, its entries are on the live
 side's Inbox (story 547, below).
 
-An entry shows its answers, its state, its language and Library form, and the files sent with
-it as links. A file is read through `entries/<id>/file?src=`, which serves only a file that
+An entry shows its answers, each by what its form calls it, its state, its language and Library form,
+and the files sent with it as links. A deleted form no longer says which answers were files, so it has none. A file is read through `entries/<id>/file?src=`, which serves only a file that
 entry was sent with, never any other address the media store holds. Approving runs the form's
 approve handlers, as before. Approving, rejecting and reopening are audited (`content`,
 `Approved form entry`, `Rejected form entry`, `Reopened form entry`, entity type
@@ -880,7 +921,8 @@ approve handlers, as before. Approving, rejecting and reopening are audited (`co
 The routes are `<backoffice>/crombolo/api/form-entries/…`
 (`server/src/form-entries-routes.ts`): the overview (`''`: the forms with their counts and
 what the person may do), `review`, `forms/<key>`, `forms/<key>/csv`, `entries/<id>` (read,
-delete), `entries/<id>/state` and `entries/<id>/file`. They always answer this site's own
+delete), `entries/<id>/state` and `entries/<id>/file`, with `entries?show&form&…` for the Inbox's list.
+They always answer this site's own
 entries; `here=true`, from before story 547, is ignored. Old addresses of the Forms place and
 of Components' Entries go to the Inbox.
 
@@ -897,7 +939,8 @@ then on both sides of the back office, each holding what that side received:
   form's entries, approved, rejected, deleted and exported there at once, and the files it
   received (story 548, below). It shows to whoever holds Form entries; Page
   approvals alone don't open it. A live site that stops answering, or runs a release without
-  `form-entries-held`, is said for the whole section, as on the live side's other sections.
+  `form-entries-worded`, one before 0.109.0, is said for the whole section, as on the live side's other
+  sections.
 - **The address says the site:** `…/entries?form=K` is this site's, and
   `live/section/approvals/view/entries?form=K` the live site's. A link from before that meant
   the live site's entries opens this site's of the same form.
@@ -942,24 +985,27 @@ in [backoffice-hosting](backoffice-hosting.md#the-two-sides) and the
 ### From the command line (story 243)
 
 - `crombolo forms list` counts each form's entries where the site has a database.
-- `crombolo forms entries <form> [--library <name>] [--since] [--until] [--state]` lists a
-  form's entries, newest first, as Forms → Entries does, spam left out and sensitive
-  values hidden without the permission to see them.
-- `--csv <file>` writes every matching entry as the back office's CSV, with no limit on
-  how many.
-- `crombolo forms entries delete (<form> | --all-forms) (--id <id>… | --where
-  <field>=<value>…) [--dry-run] [--yes]` deletes entries:
+- `crombolo entries list [<form>] [--state] [--language] [--library <name>] [--search <text>] [--since]
+  [--until] [--spam] [--skip] [--take]` (story 744) lists every form's entries, or one's, newest first.
+  `<form>` is its alias, its key, or the name its entries are listed under. No sensitive answer is in it,
+  whoever asks.
+- `crombolo entries show <id>` shows one in full, in its form's words, a sensitive answer withheld without
+  the permission to see it.
+- `crombolo entries export <form> [--library] [--since] [--until] [--out <file>]` writes every matching
+  entry as the back office's CSV, with no limit on how many.
+- `crombolo entries delete (<form> | --all-forms) (--id <id>… | --where <field>=<value>…) [--dry-run]
+  [--yes]` deletes entries:
   - `--where` matches a field of that alias holding that value, ignoring case and the
     spaces around it, so an e-mail address matches however it was typed;
   - every `--where` must hold;
   - `--all-forms` looks in every form with those fields, for a request to delete someone's
-    data;
-  - a field that a form marks sensitive, or no longer has, needs *See sensitive answers*
-    (story `758`);
+    data, and in the entries no form sent. A deleted form is not among them: name it;
+  - one whose answers are held back needs *See sensitive answers* (story `758`);
   - it lists what it takes first, and without a terminal it needs `--yes`.
-- `crombolo forms entries approve --id <id>…` and `reject --id <id>…` (story 542) decide
-  entries as the Inbox does: approving runs the approve handlers, and each is audited as
-  the person.
+- `crombolo entries approve --id <id>…` and `reject --id <id>…` decide entries as the Inbox does: approving
+  runs the approve handlers, and each is audited as the person.
+- **`crombolo forms entries …`,** what these were called before 0.109.0, works for a release more, `--csv`
+  on it included, and says on standard error what to use.
 
 - `crombolo entries add <type> <field>=<value>… [--file <field>=<path>]… [--fields <field,…>]
   [--name <name>] [--language <iso>]` (story 743) keeps an entry of a type as `site().entries.store`
@@ -969,7 +1015,8 @@ in [backoffice-hosting](backoffice-hosting.md#the-two-sides) and the
 They act as the person signed in, with the Form entries permissions: reading entries,
 reviewing them, and seeing sensitive values. A site's command line never reads entries with
 nobody signed in, and CI is refused. With `--profile` they act on a hosted site, through
-the same routes (`form-entries`, [remote protocol](remote-protocol.md)).
+the same routes (`form-entries`, [remote protocol](remote-protocol.md)); `list`, `show` and `export` need
+a site that offers `form-entry-reads`.
 
 ## What validation refuses
 
@@ -1500,8 +1547,8 @@ Here there is no contract to match, so the API is designed for this CMS.
   the file has it. What it saves goes through the form save, so the same
   validation answers, and a refusal names the handler and the field in words
   ("Tell the team: E-mail design") rather than a path.
-- The **Inbox's form entries** (stories 542, 632), with state filtering, search, a spam toggle,
-  approve/reject/delete, and CSV export of a form
+- The **Inbox's form entries** (stories 542, 632, 744), a table for one form, with state filtering, search,
+  a spam toggle, approve/reject/delete, and CSV export of a form
 
 A read-only schema directory **refuses the save** rather than appearing to take
 it — the same rule the type editors follow, since the write would not survive a
@@ -1514,7 +1561,7 @@ details worth stating:
 
 - A value starting `=`, `+`, `-` or `@` is prefixed with a quote. Without that a
   spreadsheet treats an exported answer as a **formula and runs it**.
-- A form with a sensitive field **refuses the whole export** without
+- A form with a sensitive field, or an answer that was one's, **refuses the whole export** without
   sensitive-data access, rather than exporting blanks. A file that looks
   complete and quietly is not is worse than an error, because somebody will act
   on it.
@@ -1530,7 +1577,7 @@ inventing a parallel one:
 | --- | --- |
 | `Crombolo.FormEntry.Read` | reading submissions |
 | `Crombolo.FormEntry.Manage` | approving, rejecting, deleting them |
-| `Crombolo.FormEntry.Sensitive` | seeing what a definition marks sensitive |
+| `Crombolo.FormEntry.Sensitive` | seeing sensitive answers, in an entry opened |
 
 The group editor shows them under **Inbox**, beside Approvals (the
 `Crombolo.Section.Approvals` grant): **Form entries** is None, Read or Review, with **See

@@ -773,7 +773,8 @@ typed reason, always recorded, and the approvers passed over are told.
 
 - **The Inbox** (story 632) — a section of its own at `section/inbox`, with a header tab after Site:
   a request is made against Main, so it is not under Content. It is one list, newest first, with
-  the chosen item open beside it. Pills narrow it to *Comments*, *Form entries*, *Approvals* or
+  the chosen item open beside it. With one form's entries chosen the list is a table, and a row
+  opens on a screen of its own (story 744, [`forms.md`](forms.md#entries-in-the-inbox-story-542)). Pills narrow it to *Comments*, *Form entries*, *Approvals* or
   *Translations*, each with how many it lists, and beside them are *For you* (what waits on the
   reader), *Everything* (all they may read) and *Done* (decided, or read). Comments are only the
   reader's own ([`comments.md`](comments.md)). Translations are jobs back for review, for whoever
@@ -833,7 +834,7 @@ typed reason, always recorded, and the approvers passed over are told.
   comments and translations to review wait on the reader, from any screen; on the live side, how many entries its site last said wait.
   `packages/server/src/inbox.ts` answers it, the list and `crombolo inbox`, at
   `<backoffice>/crombolo/api/inbox[?skip&take]` (`take=0` only counts; `show`, `kind` and
-  `form` narrow the list, with a count for each kind). Each step of a request
+  `form` narrow the list, with a count for each kind; with `form`, `columns` and each entry's `values`). Each step of a request
   and each entry sent, decided or deleted, and each translation that comes back or leaves review,
   appends an `inbox` cache instruction, so every node
   tells its open back offices (`Crombolo:Inbox`), which read again at most once a second.

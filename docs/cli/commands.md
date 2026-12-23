@@ -1253,7 +1253,7 @@ crombolo languages update <iso> [--name <name>] [--fallback <fallback>] [--manda
 
 ### `crombolo forms entries`
 
-A form's entries, or all of them as CSV. Changes nothing.
+Deprecated: use `crombolo entries list`, or `crombolo entries export` for a CSV. Changes nothing.
 
 ```
 crombolo forms entries <form> [--profile <profile>] [--env <env>] [--library <library>] [--since <since>] [--until <until>] [--state <state>] [--csv <csv>] [--skip <skip>] [--take <take>]
@@ -1284,7 +1284,7 @@ crombolo forms entries <form> [--profile <profile>] [--env <env>] [--library <li
 
 ### `crombolo forms entries approve`
 
-Approve form entries, by id. Safe to run again: a second run changes nothing more.
+Deprecated: use `crombolo entries approve`. Safe to run again: a second run changes nothing more.
 
 ```
 crombolo forms entries approve [--profile <profile>] [--env <env>] [--id <id>]
@@ -1306,7 +1306,7 @@ crombolo forms entries approve [--profile <profile>] [--env <env>] [--id <id>]
 
 ### `crombolo forms entries delete`
 
-Delete form entries: by id, or by what a field holds. Each run acts again.
+Deprecated: use `crombolo entries delete`. Each run acts again.
 
 ```
 crombolo forms entries delete [<form>] [--profile <profile>] [--env <env>] [--id <id>] [--where <where>] [--all-forms] [--dry-run] [--yes]
@@ -1314,7 +1314,7 @@ crombolo forms entries delete [<form>] [--profile <profile>] [--env <env>] [--id
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `form` | string | The form, by its alias; or --all-forms. |
+| `form` | string | The form, by its alias or the name its entries are under; or --all-forms. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--id` | string[] | An entry's id; repeatable. |
@@ -1333,7 +1333,7 @@ crombolo forms entries delete [<form>] [--profile <profile>] [--env <env>] [--id
 
 ### `crombolo forms entries reject`
 
-Reject form entries, by id. Safe to run again: a second run changes nothing more.
+Deprecated: use `crombolo entries reject`. Safe to run again: a second run changes nothing more.
 
 ```
 crombolo forms entries reject [--profile <profile>] [--env <env>] [--id <id>]
@@ -4327,6 +4327,156 @@ crombolo entries add <type> [--profile <profile>] [--env <env>] [--file <file>] 
 - `ignored` (array of string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `io`, `unavailable`.
+
+### `crombolo entries approve`
+
+Approve entries, by id. Safe to run again: a second run changes nothing more.
+
+```
+crombolo entries approve [--profile <profile>] [--env <env>] [--id <id>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--id` | string[] | An entry's id; repeatable. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `decided` (array of object)
+- `missing` (array of string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo entries delete`
+
+Delete entries: by id, or by what a field holds. Each run acts again.
+
+```
+crombolo entries delete [<form>] [--profile <profile>] [--env <env>] [--id <id>] [--where <where>] [--all-forms] [--dry-run] [--yes]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `form` | string | The form, by its alias or the name its entries are under; or --all-forms. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--id` | string[] | An entry's id; repeatable. |
+| `--where` | string[] | Field=value an entry holds; repeatable, all must hold. |
+| `--all-forms` | boolean | Every form with the fields --where names. |
+| `--dry-run` | boolean | List what would be deleted, and delete nothing. |
+| `--yes` | boolean | Don't ask first. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `dryRun` (boolean)
+- `deleted` (array of object)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `confirmation_required`, `unavailable`.
+
+### `crombolo entries export`
+
+Write a form's entries to a CSV file. Safe to run again: a second run changes nothing more.
+
+```
+crombolo entries export <form> [--profile <profile>] [--env <env>] [--library <library>] [--since <since>] [--until <until>] [--out <out>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `form` | string | The form, by its alias or the name its entries are under. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--library` | string | Only the entries that came through this Library form, or none. |
+| `--since` | string | Only entries from this time on. |
+| `--until` | string | Only entries up to this time. |
+| `--out` | string | The file to write; the form's name and entries.csv without it. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `out` (string)
+- `entries` (integer)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `io`, `unavailable`.
+
+### `crombolo entries list`
+
+The entries visitors sent: every form's, or one form's. Changes nothing.
+
+```
+crombolo entries list [<form>] [--profile <profile>] [--env <env>] [--state <state>] [--language <language>] [--library <library>] [--search <search>] [--since <since>] [--until <until>] [--spam] [--skip <skip>] [--take <take>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `form` | string | The form, by its alias or the name its entries are under. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--state` | string | Only entries in this state. One of `submitted`, `approved`, `rejected`. |
+| `--language` | string | Only entries filled in in this language. |
+| `--library` | string | Only the entries that came through this Library form, or none. |
+| `--search` | string | Only entries whose answers say this. |
+| `--since` | string | Only entries from this time on. |
+| `--until` | string | Only entries up to this time. |
+| `--spam` | boolean | Include those marked as spam. |
+| `--skip` | integer | Entries to pass over. Default `0`. |
+| `--take` | integer | Entries to list. Default `100`. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `form` (object)
+- `total` (integer)
+- `items` (array of object)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo entries reject`
+
+Reject entries, by id. Safe to run again: a second run changes nothing more.
+
+```
+crombolo entries reject [--profile <profile>] [--env <env>] [--id <id>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--id` | string[] | An entry's id; repeatable. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `decided` (array of object)
+- `missing` (array of string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo entries show`
+
+One entry in full, in its form's words. Changes nothing.
+
+```
+crombolo entries show <id> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The entry's id, from `crombolo entries list`. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `entry` (object)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
 ### `crombolo media access set`
 

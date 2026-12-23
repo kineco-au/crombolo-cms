@@ -315,7 +315,7 @@ export default class CromboloInboxElement extends UmbLitElement {
         @change=${(event) => this.#go({ includeSpam: event.target.checked ? 'true' : '', page: 1, item: undefined })}></uui-toggle>
       ${
         form && !deleted
-          ? html`<uui-button class="csv" look="secondary" label="Export CSV" @click=${() => this.#csv(form)}></uui-button>`
+          ? html`<uui-button class="csv" look="outline" label="Export CSV" @click=${() => this.#csv(form)}></uui-button>`
           : nothing
       }
     </div>`
@@ -585,6 +585,9 @@ export default class CromboloInboxElement extends UmbLitElement {
     uui-pagination {
       display: block;
       padding: var(--uui-size-space-4);
+    }
+    crombolo-inbox-entries-table + uui-pagination {
+      align-self: center;
     }
     a {
       color: var(--uui-color-interactive-emphasis);
