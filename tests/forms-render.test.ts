@@ -256,7 +256,7 @@ describe('validating a submission', () => {
     // An unticked optional checkbox stores false rather than nothing.
     const optional = form([field({ alias: 'news', type: 'checkbox' })])
     expect(validateSubmission(optional, {}).values).toEqual([
-      { fieldAlias: 'news', values: ['false'] },
+      { fieldAlias: 'news', values: ['false'], sensitive: false },
     ])
   })
 
