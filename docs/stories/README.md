@@ -271,6 +271,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `648` | Server actions run in a worker, swapped when they change | could | L | backlog | 644, 647, 649 |
 | `649` | An action in a worker reaches the site through the server | could | L | ready | 644 |
 | `775` | Tests that only read the source are removed, or run it | should | M | ready | — |
+| `776` | The command line's tests share a start | should | M | ready | — |
 
 ### Epic S — Workspaces and changes
 
