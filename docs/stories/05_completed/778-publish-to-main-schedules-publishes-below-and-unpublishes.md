@@ -66,7 +66,7 @@ Approved 2026-12-23: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboa
 - [x] `crombolo content unpublish <page> --merge`, with `--choice`, does the same, refused and ignored
       where `content publish --merge` is. `content publish --merge` with `--at`, `--until` and
       `--descendants` is held by tests. `cli:spec` updated.
-- [ ] Unit tests of the menu, server tests on SQLite and Postgres, and a browser test of each of the
+- [x] Unit tests of the menu, server tests on SQLite and Postgres, and a browser test of each of the
       three, run in CI.
 - [x] `docs/workspaces.md`, "Publishing to Main in one step", and the release notes.
 

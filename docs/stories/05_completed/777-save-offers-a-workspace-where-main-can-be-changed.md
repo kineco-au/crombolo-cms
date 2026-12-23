@@ -59,7 +59,7 @@ Approved 2026-12-23: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboa
       with what each holds, is read when *Save into workspace* is chosen.
 - [x] No new command: `--workspace <name>` already makes the change in a workspace, and a test holds
       it for an uncovered page.
-- [ ] Unit tests of which buttons show, and a browser test of a page and of a media item, run in CI.
+- [x] Unit tests of which buttons show, and a browser test of a page and of a media item, run in CI.
 - [x] `docs/workflows.md`, `docs/workspaces.md` and the release notes.
 
 ## Notes for the build
