@@ -107,28 +107,6 @@ describe('the colour scheme', () => {
       join(paths.pluginDir, 'branding/theme.css'),
     )
   })
-
-  test('repaints the accent the client routes through the violet-blue palette', async () => {
-    const css = await Bun.file(`${BRANDING_DIR}/theme.css`).text()
-    expect(css).toContain('--uui-palette-violet-blue: var(--crombolo-terracotta)')
-    expect(css).toContain('--crombolo-terracotta: #ad4f2c')
-    // A white header, the accent marking the current section (story 237).
-    expect(css).toContain('--uui-color-header-surface: #fff')
-    expect(css).toContain('--crombolo-header-current: var(--crombolo-terracotta)')
-  })
-
-  test('puts white on the accent, because the accent is deep (237)', async () => {
-    const css = await Bun.file(`${BRANDING_DIR}/theme.css`).text()
-    for (const token of ['--uui-color-default-contrast', '--uui-color-selected-contrast'])
-      expect(css).toContain(`${token}: #fff`)
-  })
-
-  test('leaves the semantic colours alone, so success stays green and danger red', async () => {
-    const css = await Bun.file(`${BRANDING_DIR}/theme.css`).text()
-    for (const token of ['--uui-color-positive', '--uui-color-danger', '--uui-color-warning']) {
-      expect([token, css.includes(`${token}:`)]).toEqual([token, false])
-    }
-  })
 })
 
 describe('the logos', () => {
@@ -143,20 +121,6 @@ describe('the logos', () => {
       // The two blues the marks used before.
       expect([file, /#283a97|#3544b1/i.test(svg)]).toEqual([file, false])
     }
-  })
-
-  test('set the wordmark in cocoa, which reads on the orange header and on white alike', async () => {
-    for (const file of ['logo-header.svg', 'logo-surface.svg']) {
-      const svg = await Bun.file(`${BRANDING_DIR}/${file}`).text()
-      expect([file, svg.includes('fill="#54321f"')]).toEqual([file, true])
-      expect([file, svg.includes('aria-label="crombolo"')]).toEqual([file, true])
-    }
-  })
-
-  test('the favicon is the mark alone, on a square that fits the disc', async () => {
-    const svg = await Bun.file(`${BRANDING_DIR}/favicon.svg`).text()
-    expect(svg).toContain('viewBox="81.25 269.75 237.5 237.5"')
-    expect(svg).not.toContain('<text')
   })
 
   test('draw the wordmark as shapes, so no font decides what it looks like', async () => {
@@ -204,20 +168,6 @@ describe('the section Umbraco calls Packages', () => {
       'packages/backoffice-dist/dist/packages/packages/package-section/manifests.js',
     ).text()
     expect(manifests).toContain("label: '#sections_packages'")
-  })
-
-  test('says bundle in the flow that builds one', async () => {
-    expect(dictionary.packager?.createPackage).toBe('Create bundle')
-    expect(dictionary.packager?.noPackagesCreated).toBe('No bundles have been created yet')
-  })
-
-  test('names its three views for what each one holds, not for the section', async () => {
-    // Umbraco labels its Marketplace view "Packages", which under a section of
-    // the same name said nothing twice. They are the Bundles tool's tabs now (story 238).
-    const tool = await Bun.file('packages/backoffice-host/plugin/bundles-tool.js').text()
-    for (const label of ['Marketplace', 'Installed', 'Created'])
-      expect(tool).toContain(`label: '${label}'`)
-    expect(dictionary.packager?.created).toBeUndefined()
   })
 
   test('a bundle is found on npm by the keyword that names it', async () => {
@@ -378,13 +328,6 @@ describe('the client’s own sign-in screen', () => {
     // endpoint does not know, and would stop the view hiding it when local
     // login is off. Nothing displays it.
     expect(await signIn()).toContain("forProviderName: 'Umbraco'")
-  })
-
-  test('loses the two curves the view draws across its panel', async () => {
-    // Set on `:root`, which is the only way in: the curves are inside a shadow
-    // root and these are the element's own hooks, read off `:host`.
-    const css = await Bun.file(`${BRANDING_DIR}/theme.css`).text()
-    expect(css).toContain('--umb-login-curves-display: none')
   })
 
   test('fills that panel with the backdrop, which nothing used to answer', () => {

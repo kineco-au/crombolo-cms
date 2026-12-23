@@ -1285,6 +1285,24 @@ from the start rather than porting later:
   boot see a node that was not there. Every test now closes the whole server
   (`server.close()`: jobs, poller, watcher, then the database).
 
+## When a test may read source
+
+A test runs what it is about. One that looks for lines in this repository's own source fails when a line is reworded and
+passes when the behaviour breaks (story `775`). Reading source is right for three things:
+
+- **a rule over the whole codebase,** such as no native dialogs in the back office, or no Umbraco name on screen;
+- **what the vendored client has to have,** so that an upgrade of it that moves something fails here;
+- **browser code that guards against an attack,** where the guard has to be there whatever a page does.
+
+For anything else, in this order: call the function, moving it into a module of its own if it is out of reach; start
+it in a process of its own and see what it does, as `shutting-down.test.ts` does with a signal; or open it in the browser
+suite. Break the behaviour by hand once and see the test fail before keeping it. Colours, words and layout are
+looked at, not tested, unless something depends on them.
+
+**Signals.** `shutting-down.test.ts` runs `crombolo start` as a child process, where a signal nothing handles ends it. As
+PID 1 of a container such a signal is dropped instead, and nothing here runs a site that way: the test shows the
+handlers are there and what they do, not `docker stop` itself.
+
 ## The consumer test
 
 The suite runs inside the workspace, where the root depends on every package, so

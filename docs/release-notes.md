@@ -16,6 +16,7 @@ point at `docs/stories/`.
   - `crombolo forms entries …` is gone: use `crombolo entries list`, `show`, `export`, `approve`, `reject` and `delete`.
   - `crombolo jobs drop` takes the site's and its extensions' jobs alone.
   - `crombolo upgrade check -o json` has no `forms.library.forms`.
+- **Tests that only read the source are removed, or run it (775).** Nothing changes on a site.
 
 ### Upgrade notes
 

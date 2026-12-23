@@ -433,41 +433,6 @@ describe('a module in the editor', () => {
 })
 
 describe('the editor configuration', () => {
-  test('is the typescript service on a .tsx file, not a language of its own', async () => {
-    const editors = await source('plugin/tsx-editors.js')
-
-    // The file name is what decides whether TypeScript will read JSX at all.
-    expect(editors).toMatch(
-      /\$\{COMPONENTS}\$\{folderOf\(file\)}\/view-\$\{\+\+opened}\$\{modelExtension\(file\)}/,
-    )
-    expect(editors).toContain("const COMPONENTS = 'file:///components'")
-    // A `tsx` language would tokenise and then be ignored by the worker every
-    // completion comes from, so the mode stays monaco's own.
-    expect(editors).not.toMatch(/setMonarchTokensProvider|languages\.register\(/)
-    expect(editors).toMatch(/createModel\(\s*created\.getValue\(\),\s*'typescript',/)
-  })
-
-  test('mirrors the site tsconfig, so the editor and the typechecker agree', async () => {
-    const editors = await source('plugin/tsx-editors.js')
-    const tsconfig = (await Bun.file('apps/site/tsconfig.json').json()).compilerOptions
-
-    expect(tsconfig.jsx).toBe('react-jsx')
-    expect(editors).toContain('jsx: JsxEmit.ReactJSX')
-    expect(tsconfig.jsxImportSource).toBe('@crombolo/crombolo')
-    // The mode comes from the server, which reads the site's tsconfig; checked as
-    // the default when it does not say.
-    expect(editors).toMatch(/\n\s+jsxImportSource,\n/)
-    expect(editors).toContain(": '@crombolo/crombolo'")
-    expect(tsconfig.strict).toBe(true)
-    expect(editors).toContain('strict: true')
-    expect(tsconfig.allowImportingTsExtensions).toBe(true)
-    expect(editors).toContain('allowImportingTsExtensions: true')
-    // `bundler`, by its number: monaco's editor-side enum predates the option.
-    expect(tsconfig.moduleResolution).toBe('bundler')
-    expect(editors).toContain('moduleResolution: BUNDLER')
-    expect(editors).toContain('const BUNDLER = 100')
-  })
-
   test('is enough to check a view, according to the compiler the repo uses', async () => {
     // The endpoint and the options are only worth having if a view built from
     // them type-checks, so this lays the declarations out the way the editor
@@ -643,14 +608,6 @@ export default function Template({ model }: PageProps) {
     expect(errors.join('\n')).toContain("Property 'nosuchthing' does not exist")
   })
 
-  test('reads Umbraco’s hard-coded Razor as the dialect a view is in', async () => {
-    const editors = await source('plugin/tsx-editors.js')
-    // Umbraco's template and partial view editors both say `language="razor"`,
-    // and the attribute is not ours to change.
-    expect(editors).toContain("language === TSX || language === 'razor'")
-    expect(editors).toContain("export const TSX = 'tsx'")
-  })
-
   test('reaches the TypeScript service where this monaco actually keeps it', async () => {
     // The one thing a source-level guard cannot know, and the one that went
     // wrong: the vendored bundle exports each language service as a top-level
@@ -693,13 +650,5 @@ export default function Template({ model }: PageProps) {
     // resolves, so there is no `JSX.IntrinsicElements` and every tag reds out.
     // Checking is turned off instead, and the dialect itself still works.
     expect(editors).toContain('noSemanticValidation: libs.length === 0')
-  })
-
-  test('does not put monaco in the boot path', async () => {
-    const editors = await source('plugin/tsx-editors.js')
-    // Several megabytes, for a session that may never open a view: imported when
-    // the first editor mounts, which is why this is a dynamic import.
-    expect(editors).toContain("import('@umbraco-cms/backoffice/external/monaco-editor')")
-    expect(editors).not.toMatch(/^import .*monaco-editor/m)
   })
 })
