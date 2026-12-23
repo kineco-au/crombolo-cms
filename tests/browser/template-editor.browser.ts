@@ -65,7 +65,7 @@ test('a template is TSX checked by the site’s types, and what is inserted in i
   await write(
     page,
     `import type { PageProps } from '@crombolo/crombolo'
-import type { homePage } from './content-types/homePage.type.ts'
+import { homePage } from './content-types/homePage.type.ts'
 
 const loud = (words) => words
 
