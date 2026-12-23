@@ -89,8 +89,15 @@ function examples(): Map<string, string> {
 
 let site: LocalSite
 
-beforeAll(() => {
+beforeAll(async () => {
   site = localSite('docs-forms')
+  const own = (await Bun.file(join(ROOT, 'apps/site/tsconfig.json')).json()) as {
+    compilerOptions: Record<string, unknown>
+  }
+  writeFileSync(
+    join(site.dir, 'tsconfig.json'),
+    JSON.stringify({ compilerOptions: own.compilerOptions, include: ['components', 'schema'] }),
+  )
   for (const [file, text] of [
     ...Object.entries(BESIDE),
     ...examples(),

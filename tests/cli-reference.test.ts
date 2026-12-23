@@ -51,6 +51,7 @@ describe('the command line reference', () => {
       const entry = html
         .split('<h2 ')
         .find((part) => part.startsWith(`id="${commandAnchor(name)}"`))
+        ?.split('<p>For example:</p>')[0]
       for (const [flag, options] of Object.entries(command.flags))
         if ('allowNo' in options && options.allowNo && !options.hidden)
           expect(entry?.split(`--no-${flag}`), `${name} --${flag}`).toHaveLength(2)
