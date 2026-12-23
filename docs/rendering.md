@@ -2292,7 +2292,8 @@ crombolo's types bound. A server bundle declares its routes the same way
   handler overruns, and once the answer has been sent: its body read to the
   end, failed or cancelled (reason "The answer has been sent."). A streamed body
   can read from it to its last chunk; work a handler leaves running after it
-  answers, still listening, is stopped then. Ending it lets the server let go
+  answers, still listening, is stopped then: give it to
+  [`after()`](#after-the-answer-is-sent). Ending it lets the server let go
   of what a listener holds (story `224`).
 - **Caching.** Every answer is `private, no-store` unless a `GET` or `HEAD`
   handler sets its own `Cache-Control`.
@@ -2340,6 +2341,53 @@ The pipeline is `packages/server/src/routes.ts`.
 So sending `/crombolo/*` to the `api` node works once `/crombolo/actions/*`
 goes to a `web` node: an `api` node answers a server action, and a site route,
 with 404.
+
+## After the answer is sent
+
+`after(run)`, from `@crombolo/crombolo/server`, runs a few lines once the visitor has their answer
+(story 772): counting a view, or telling another service. It may be called in a middleware, a route
+handler or a server action, and nobody waits for it.
+
+```ts
+import type { Middleware } from '@crombolo/crombolo/middleware'
+import { after } from '@crombolo/crombolo/server'
+
+export const countViews: Middleware = async (_request, next, { page }) => {
+  const answer = await next()
+  if (page && answer.status === 200) after(() => views.add(page.key))
+  return answer
+}
+```
+
+- **When it runs.** Once the answer's body has been sent, has failed or was cancelled by a visitor who
+  left, whatever the status. One request's run one after another, in the order asked for, and different
+  requests' side by side. One called inside another runs after those already waiting.
+- **It is not a job.** It runs once, on the server that answered, and is never tried again. It is lost
+  where it throws or overruns, where too many wait, and where the server stops or dies first. Work that must
+  happen is a [background job](#background-jobs), and an e-mail or a call that must go is sent from the
+  action or the route itself.
+- **What it has.** `site()`, `cookies()` and `headers()` are the request's: the same visitor, in the same
+  workspace or preview. What is wrapped in [`interceptable`](actions.md#performed-only-on-the-live-site) is
+  intercepted there as in the request and logged, and is listed on no page.
+- **What it can't do.** Set a cookie or a header: it throws, saying the answer has gone.
+- **What it sends** with `site().email.send` and `site().http.post` is queued as it finishes and then
+  tried again as any other. Nothing is queued where it throws, overruns or is cut off.
+- **Its time.** `CROMBOLO_AFTER_TIMEOUT_MS` (10 seconds) each, and none of the middleware's or the
+  route's. Past it, it is cut off and its own `signal`, as in `after(async ({ signal }) => …)`, is aborted. A
+  route's `signal` has already ended by then.
+- **How many may wait.** `CROMBOLO_AFTER_LIMIT` (1,000) on each server. Past it the oldest not yet started
+  are dropped.
+- **A server that stops** gives those waiting up to five seconds, before its database closes, then cuts off
+  the rest.
+- **What was lost** is in the log, with the reference the request's other lines and its error page carry, and
+  counted: `crombolo status` (`after` in `-o json`) and the status checks say how many each running server
+  has lost since it started.
+- **Anywhere else it throws,** saying where it may be called. A template can't call it, since a page a browser or
+  a CDN has kept is not drawn again, and neither can a job.
+
+An answer that something waits for is sent in chunks, with no `Content-Length`. The code is
+`packages/server/src/after.ts`; a workspace's own process is in
+[`workspaces.md`](workspaces.md).
 
 ## Server actions
 
