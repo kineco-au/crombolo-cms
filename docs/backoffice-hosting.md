@@ -609,7 +609,7 @@ included, and in Shared components leaves out the definitions listed in their ow
 **Shared components start in `components/shared/` (story 538).** The tree's root is that
 folder: its files at the top, and what is made at the root is written there, the folder made
 if need be. Nothing else under `components/` is listed, so the type folders, and `forms/`
-with each form's template, are edited from their own rows; a form's template from its
+are edited from their own rows; a form from its
 Template tab. The file API's paths stay relative to `components/` (`/shared/layout.tsx`),
 so links, pickers and editors are unchanged; the tree only places what is in `shared/` at
 its root (the `top` argument of `registerFileSystemHandlers`).
@@ -638,8 +638,8 @@ workspace's colour (`stripTint`, from `colourOf`), so it shows what the workspac
 Content's tab marked. Settings has no Build group.
 
 Forms is a node in Components, below Data Types: a `menuItem` whose element is
-`definition-tree.js`, told which tree by `meta.kind`. It lists the forms that are components by their
-files, `?file=forms/tableBookings.tsx`, and those of the designer by their names (story 747). Components' layout routes
+`definition-tree.js`, told which tree by `meta.kind`. It lists the forms by their
+files, `?file=forms/tableBookings.tsx` (story 747). Components' layout routes
 `section/content/structure/forms`, and Content types' list at
 `.../content-types`, so the tree stays on screen. The section's alias is
 `Crombolo.Section.Types` (story 663), and its address is as it was.
@@ -811,7 +811,7 @@ A form's panel (`form-editor.js`) is what the server reads of the file, asked ag
 (`POST …/crombolo/api/site-forms/file`): [`forms.md`](forms.md#new-form-story-747).
 
 Shared code opens in Umbraco's own editor, which fills its column in the fork and has nothing for a
-panel, so it needs no more. A File's body, a workflow's source and the forms designer's tabs are not
+panel, so it needs no more. A File's body and a workflow's source are not
 components' editors, and are as they were.
 
 ### Side panels
@@ -1038,11 +1038,8 @@ critical finding. The last run, for 1.0, also found no moderate or minor ones.
   - In the workflow designer, a focused stage moves with the arrow keys, 10px a step or 50px with
     Shift. Enter or Space chooses a stage, and draws from and to one once Connect stages is pressed.
     A focused arrow is removed with Enter, Space or Delete.
-  - In the form designer, Alt and the up or down arrow move the focused field or page, except in a
-    text box. The focus goes with what moved.
   - Each move is said through a visually hidden `role="status"` line.
-- **Saving:** a refused save names its problems in an alert, and the focus goes to it. A saved form
-  is said by Umbraco's own announcer, and the focus goes to the form's row.
+- **Saving:** a refused save names its problems in an alert. A save is said by Umbraco's own announcer.
 
 - **Every control is reached with Tab** and shows its focus, on every screen
   (`tests/browser/keyboard.sweep.ts`). A code editor keeps Tab for indenting, so a control

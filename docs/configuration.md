@@ -930,7 +930,7 @@ that configures no provider sends no e-mail — which is a supported state, not 
 broken one.
 
 What needs it: inviting backoffice users, resetting a forgotten password,
-Forms' Send email workflow, `site().email.send` from the site's own code, and notifications about page changes. Without a
+`site().email.send` from the site's own code, and notifications about page changes. Without a
 provider those are **unavailable rather than failing**: the backoffice hides
 Invite and offers Create (which shows a generated first password), the sign-in
 screen drops "Forgotten password?", the Notifications dialog says the site

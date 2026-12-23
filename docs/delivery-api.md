@@ -628,10 +628,6 @@ else for (const { field, message } of sent.errors) showAt(field, message)
   form as above, and the answer holding it is `no-store`.
 - **An app hands a form no values,** as a page may (story `749`).
 
-**A form in a `.form.ts` file** is answered as it was until story `752`, with `pages`, `types` and the
-form's words, and its `submit.action` is `/crombolo/forms/<key>` ([`forms.md`](forms.md#submitting)). A key or
-alias names one kind or the other, as no two forms share one.
-
 ## Route lookup
 
 `GET route?path=…&host=…` is a Crombolo addition: what the site would answer at

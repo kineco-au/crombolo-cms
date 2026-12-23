@@ -75,20 +75,52 @@ Settled, told to the maintainer:
 
 ## Acceptance criteria
 
-- [ ] Nothing in `packages` reads a `.form.ts` but `crombolo upgrade check`, takes a post at
+- [x] Nothing in `packages` reads a `.form.ts` but `crombolo upgrade check`, takes a post at
       `/crombolo/forms/`, signs a form's token or runs a handler; `tests/api-surface.test.ts` shows the
       exports gone.
-- [ ] A site with a `.form.ts`, a `handlers/` folder or a bundle declaring the old types is refused at
+- [x] A site with a `.form.ts`, a `handlers/` folder or a bundle declaring the old types is refused at
       start, and `crombolo upgrade check` says what to do.
-- [ ] After the upgrade no table holds a copy of an entry's answers but the entries' own; a test that
+- [x] After the upgrade no table holds a copy of an entry's answers but the entries' own; a test that
       looks for an answer in every table. A row added since by a server on 0.108.0 is run by that server
       and then deleted.
 - [ ] The migration is an expand, names the release it ships in and is undone in every test rewind; the
       release's `migrations` stays `compatible`, and the `beside` jobs pass.
-- [ ] The removed commands are gone from the CLI reference, and one that is asked for says what to use.
+- [x] The removed commands are gone from the CLI reference, and one that is asked for says what to use.
       `crombolo forms entries` works and says its new name.
 - [ ] Entries, the Inbox, the picker, received files and e-mail templates work as before; the full suite
       and the browser suite pass.
-- [ ] No doc at the root of `docs/` describes the old forms; `docs/forms.md` describes what exists.
-- [ ] The release notes list everything removed and what an operator must have done first.
+- [x] No doc at the root of `docs/` describes the old forms; `docs/forms.md` describes what exists.
+- [x] The release notes list everything removed and what an operator must have done first.
 - [ ] Tests on SQLite and Postgres.
+
+Not ticked: the `beside` jobs, the full suite, the browser suite and Postgres run in CI at the release.
+
+## Implementation
+
+**The conversion has a reader of its own.** `packages/cli/src/support/upgrade-forms/` holds what reads and writes a
+`.form.ts` (`form-file.ts`, `parse-form-file.ts`, `read-form-file.ts`, `write-form-file.ts`), and nothing else in
+`packages` does. `crombolo upgrade definitions`, for a site of 0.92, still writes `.form.ts` files, which
+`upgrade check --fix` then converts.
+
+**What a converted form is held to is recorded.** `tests/fixtures/forms-before/*.json` is what 0.108.0's code drew,
+kept, refused and sent for the forms of `upgrade-forms-behaviour` and `upgrade-forms-sends`, taken in the commit before
+it went. The conversion's results are compared with those.
+
+**Migration 160** (`handler-runs-emptied.ts`) deletes the runs that are finished and leaves one waiting or running,
+which only a server on 0.108.0 can have queued since the upgrade was checked, and will run.
+`runHandlerRunsUpkeep` (`jobs.ts`) deletes it once it has: hourly, with the other clean-up, for decision 1's daily pass.
+
+**Kept, that this story says goes:** `POST /crombolo/forms/<key>` answers a page open since before 0.109.0 with story
+`751`'s "This page has changed" (its decision 2), and does nothing else. `crombolo forms remove` stays over the new forms (`747`).
+
+**Removed, that it does not list:**
+
+- `form-files.ts` in `server`, named under "Stays": it wrote `.form.ts` files, and held none of the entries;
+- `ValidateOptions.componentAliases` and the check of a handler's template by it;
+- the merge's *form field with entries* (`form-field-entries-orphaned`): a form's field is a property, and one taken away
+  is accepted by name as any is;
+- `tree-move` for forms and `moveDefinition`, as what draws a form imports its file;
+- the endings the file tree left out, of which `.form.ts` was the only one.
+
+**A bundle's form.** A picked form is carried by a site bundle alone, with the modules it imports, as an extension's
+components are not the site's.

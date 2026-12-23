@@ -2329,7 +2329,7 @@ The pipeline is `packages/server/src/routes.ts`.
 
 | Paths | Sent to |
 | --- | --- |
-| `/crombolo/bundle.js`, `/crombolo/forms.js`, `/crombolo/islands.js`, `/crombolo/islands/*`, `/crombolo/forms/*` (a form posted), the Delivery API under `/crombolo/delivery/api/` | any node |
+| `/crombolo/bundle.js`, `/crombolo/forms.js`, `/crombolo/islands.js`, `/crombolo/islands/*`, `/crombolo/forms/*` (a form drawn before 0.109.0, told that its page has changed), the Delivery API under `/crombolo/delivery/api/` | any node |
 | `/crombolo/actions/*` (server actions), the site's declared routes, its pages, its public files, `/css/`, `/scripts/`, `/sitemap.xml`, `/robots.txt` | a node that serves the site: `web` or `all` |
 | The back office, the Management API and the remote protocol, under the back-office path | a node that serves the back office: `api` or `all` |
 

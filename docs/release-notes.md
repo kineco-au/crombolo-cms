@@ -6,6 +6,34 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **The forms of before are gone (752).** A form is a component over a type and an action, and there is no other kind.
+  Convert the site's forms first (*Upgrade notes*, below): a site with a `.form.ts` file or anything in
+  `handlers/` does not start. What went:
+  - **In a site's code:** `form()` and the `.form.ts` format, with its field types, pages, groups, columns and
+    `stepPages`; `formHandler` and `formValidator`; the built-in handlers `sendEmail`, `sendToUrl` and
+    `saveAsContent`; `<Form>`'s `submission`, `components`, `className`, `layout` and `layoutProps`, and `submission`
+    among a page's props; `FormLayoutProps` and the parts of a form's component; `SchemaForm` and the types beside
+    it; `element(form, …)` in a content file. `formAction` from `@crombolo/crombolo` was a form's address, and code that
+    calls it no longer compiles: `formAction` from `@crombolo/crombolo/server` is another function. `docs/api.md`,
+    "Forms as they were written before", lists every name and what is in its place.
+  - **In the back office:** the forms designer, its Template tab, its handlers with their secret headers, and its
+    *Move to…*. The list of forms has no *Entries* column: they are counted in the Inbox and in a form's own panel.
+  - **On the command line:** `crombolo forms field`, `group`, `page`, `handler`, `workflow` and `update`. Asked for,
+    each says what does its work. `crombolo forms new` without `--type` asks which type, fields and action, and is
+    refused where there is no one to ask. `crombolo components new forms/<name>` is refused in its favour;
+    `forms/default` writes the markup shared by the forms with none of their own. `crombolo forms list -o json` has no
+    `fields`, `handlers` or `libraryForms`, and has `elements`, the Library's elements that show each form.
+  - **Over HTTP:** the Delivery API's older answer for a form, and posts to `/crombolo/forms/<key>`, which only say
+    that the page has changed, until 0.110.0.
+  - **A Library form's type,** made for each form. A Library form is an element of a type of the site's own (751).
+  - **A bundle made in the Bundle Editor** carries a form, with the action and other modules it uses, only as a site
+    bundle, and installing it needs the permission to install code. An extension carries the form's type alone.
+
+  `crombolo forms entries …` still works, and says to use `crombolo entries …`. `crombolo site show` lists the forms
+  there are, and a workspace's merge asks before a form's field is taken away, as before any property is, whether or
+  not an entry holds an answer to it. Migration 160 (`EmptyFormHandlerRuns`) deletes the copies of entries' answers that
+  finished handlers were run with, sensitive ones among them; the entries themselves are untouched.
+
 - **An extension's fields and functions for forms (750).** An installed extension offers fields, drawn and
   checked in its own process: a form's type names one with its settings, `extensionField('acme-forms/postcode',
   { country: 'AU' })`, and the markup draws it as any field. What it stores is a built-in kind, so entries read,
@@ -49,8 +77,7 @@ point at `docs/stories/`.
   `Crombolo-Workspace-Link` header, so an app in a browser can show a workspace. Both Harbourstone apps'
   contact forms are sent this way. `docs/delivery-api.md`, "Forms". No migration.
 
-  Forms in `.form.ts` files are answered as they were. **An app whose form becomes a component has these to
-  change:**
+  **An app that draws a form from before has these to change:**
   - `pages`, groups and columns are gone: draw `fields`, in order;
   - a field's `type` is `input`: `shortAnswer` is `text`, `longAnswer` `textarea`, `singleChoice` `radios`,
     `multipleChoice` `checkboxes`, `dataConsent` `checkbox` and `fileUpload` `upload`; `helpText` is `help`,
@@ -76,7 +103,7 @@ point at `docs/stories/`.
   properties a visitor may fill, with a visitor's words beside them, and over a member type it may ask
   for a password. What a form says is read and never run; `crombolo components check` names what is wrong
   with one at its line, and `crombolo forms list` and `crombolo forms show` say each form's type, fields
-  and action. Forms in `.form.ts` files go on as they are. `docs/forms.md`, "A form as a component". No
+  and action. `docs/forms.md`, "A form as a component". No
   migration.
 
 - **A form is sent to its action, checked first (742).** `formAction`, from
@@ -113,7 +140,7 @@ point at `docs/stories/`.
   again*, and is tagged *Failed* in its form's table. `crombolo entries show` says a failure and `crombolo
   entries retry <id>` tries it again. `crombolo components check` reports one whose type asks for no
   approval, and `crombolo components intercept` tries one. One that registers a member needs
-  `members.actAs`, as any job does. Forms in `.form.ts` files run their approve handlers as before.
+  `members.actAs`, as any job does.
   `docs/forms.md`, "What runs when an entry is decided". No migration.
 
 - **Reviewing the live site's entries from a working copy needs the permission to (745).** On a site with
@@ -132,8 +159,7 @@ point at `docs/stories/`.
   the form's type and action, its entries and its fields, any the markup leaves out marked *Not placed*, which follows
   the file as it is typed. `crombolo forms new <alias> --type <type> [--action <id>] [--field <name>]…` writes the
   same file, and `crombolo forms remove` takes one away unless something draws it. **A form's e-mails are no longer
-  set in the back office:** its action sends them, with `site().email.send`. A form in a `.form.ts` file still opens
-  in the designer, and nothing new is made there; `crombolo forms new` without `--type` still writes one.
+  set in the back office:** its action sends them, with `site().email.send`.
   `docs/forms.md`, "New form". No migration.
 
 - **A form's type is made and edited in the type designer (747).** *New content type…* offers Form: its fields are a
@@ -159,7 +185,7 @@ point at `docs/stories/`.
   are sealed in the form, so an address in one cannot be read in the page or changed. `crombolo forms show`
   says which a form takes, `crombolo content update --set form=contact` picks one by its alias, and `crombolo
   components intercept --given name=value` tries an action with them. A picker's value is typed
-  `SchemaForm | PickedForm | null`. An alias that is no form's is now refused by `crombolo content`. No
+  `PickedForm | null`. An alias that is no form's is now refused by `crombolo content`. No
   Library type is made for a form that is a component. `docs/forms.md`, "A form an editor picks". No migration.
 
 - **Form entries are filtered by the page they were sent from (749),** in the Inbox, where they were filtered by
@@ -205,7 +231,7 @@ point at `docs/stories/`.
   `maxEntries`. It is read and never run, checked by the compiler and `crombolo types check`, listed
   with the content types as a *Form*, held by a workspace and carried by a change.
   `crombolo types new <alias> --kind form` writes one, and `types list --kind form` and `types show`
-  list and show them. Forms in `.form.ts` files go on as they are. `docs/forms.md`, "A form's type". Migration 158 (`AddFormTypes`) adds two columns, null for every type there is.
+  list and show them. `docs/forms.md`, "A form's type". Migration 158 (`AddFormTypes`) adds two columns, null for every type there is.
 
 - **An action stores an entry in one call (743).** `site().entries.store(callbackRequest, form)` takes
   a posted form whole, or values, reads only what the type asks, converts and checks each answer, and
@@ -218,8 +244,8 @@ point at `docs/stories/`.
   record now: a site whose `whenIntercepted` keeps its own under that kind has to name another.
 
 - **Entries are listed and opened in their form's own words (744).** Whichever way a form is made, the
-  Inbox and the new commands know its entries by its name: a form that is a component, two over one type
-  apart, a form's file, and an entry an action stored that no form sent. With one form chosen its entries
+  Inbox and the new commands know its entries by its name: two forms over one type
+  apart, and an entry an action stored that no form sent. With one form chosen its entries
   are a table, of its first four short answers, *State* and *Received*, and a row opens the entry on a
   screen of its own; *Back to the list* keeps the filters and the page. With every form the Inbox is as it
   was. The live side shows the live site's the same way, once that site runs 0.109.0 too: until then it says
@@ -279,6 +305,9 @@ point at `docs/stories/`.
   `crombolo upgrade check`, and `crombolo upgrade check --fix`, where the site's code is kept, on a copy with its
   content, write what it leaves, and deploy that. Where a form has an extension's field, install and grant a release of the
   extension that offers it first. `docs/packaging-and-upgrades.md` walks through it.
+- **Whoever imports what went from `@crombolo/crombolo`** gets a type error naming it (story 752): a bundle or shared code
+  that reads a form's definition, or a script that runs `crombolo forms field` and the like. The conversion changes the
+  site's own code.
 - **Clear a CDN at the upgrade.** A page it kept has a form that is no longer taken.
 - **Stylesheets that name a field by its kind have class names to change:** `crombolo-form__field--shortAnswer` is
   `--text`, `--longAnswer` `--textarea`, `--singleChoice` `--radios`, `--multipleChoice` `--checkboxes`, `--fileUpload`

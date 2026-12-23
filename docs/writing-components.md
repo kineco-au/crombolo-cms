@@ -187,8 +187,6 @@ export function NewsletterForm({ topics }: { topics: string[] }) {
   over a type and an action, drawn as any component, `<TableBookings />`. *New form* in Components, or
   `crombolo forms new <alias> --type <type>`, writes one, each field in place: `{fields.email}` is a whole
   field, and its `label`, `input` and `error` its parts ([`forms.md`](forms.md#new-form-story-747)).
-- A form in a `.form.ts` file, made before that in the form designer, is rendered with `<Form>`
-  ([`forms.md`](forms.md), "A form's component").
 - **A form an editor picks** is drawn by `<Form>`, and handed by name the words written around it
   ([`forms.md`](forms.md#a-form-an-editor-picks-story-749)):
 
@@ -644,12 +642,9 @@ post to ([`changes.md`](changes.md)). `crombolo components list` names each modu
 ## An e-mail
 
 `site().email.send` ([forms](forms.md#an-e-mail)) draws one named as its `template`, given its `props` and an
-entry's answers. A form's Send email workflow can name a component as its e-mail design too, with
-`template: 'emails/receipt'` in its settings or the "E-mail design" picker in
-the forms designer ([`forms.md`](forms.md#an-e-mail-template)). The component
+entry's answers ([`forms.md`](forms.md#an-e-mail-template)). The component
 takes `EmailProps` rather than a page's props: the form, its fields in order,
-`value(alias)`, the entry, the site and the subject. The picker offers the
-components in `components/emails/`, other than layouts.
+`value(alias)`, the entry, the site and the subject.
 
 ```tsx
 // components/emails/receipt.tsx

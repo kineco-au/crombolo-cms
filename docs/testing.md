@@ -858,7 +858,7 @@ packed file.
 | `blocks/single-block.browser.ts` | story 456: a Single Block's one block added, filled, saved, published and rendered, no second offered |
 | `blocks/rich-text-blocks.browser.ts` | story 456: a block inserted in rich text from the toolbar, deleted and brought back by the editor's undo, saved, published and rendered |
 | `blocks/variant-blocks.browser.ts` | story 456: a block that varies by culture edited in English and Danish, published in each, each rendered with its own text under its path-prefix hostname |
-| `keyboard.browser.ts` | story 275: a workflow stage moved with the arrow keys and connected with Enter, a form's field and page moved with Alt and the arrows, each announced and keeping the focus; a refused save announced with the focus on why, a save announced with the focus on the saved form, and a dialog taking the focus and giving it back |
+| `keyboard.browser.ts` | story 275: a workflow stage moved with the arrow keys and connected with Enter, each announced and keeping the focus; a save announced, and a dialog taking the focus and giving it back |
 | `intercepted.browser.ts` | story 728: Actions lists each action with what uses it, what it has intercepted and its rule; a module's panel the same, an operation linked to its file; the tree's mark |
 | `extension-root.browser.ts` | story 459: an extension's root listed in Installed and under Home with its owner line; its Title changed in a workspace and merged into Main; a write to its public route read back from the `web` node; removed in Installed, the dialog naming its root and the page under it, and the root restored from the recycle bin |
 

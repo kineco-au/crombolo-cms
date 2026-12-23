@@ -272,7 +272,7 @@ clients alike. Who is acting decides only whether it applies:
 - **A person, a command-line run or an API client** is refused, administrators included,
   unless they ask to skip it and may (story 671), or an administrator publishes without
   approval, with a reason (story 672): [Publishing without approval](#publishing-without-approval-story-672).
-- **The site itself** — the schedule, an approved request, a form's handler — acts on what was
+- **The site itself** — the schedule, an approved request — acts on what was
   already decided and is not gated.
 - **Not gated:** the recycle bin, kept in Main alone (restoring, emptying, deleting from it), and
   a page's domains. A covered page cannot be branch-published in a workspace either, so that is
@@ -381,8 +381,7 @@ Media, a Library item, and a type, template, file or setting a workflow covers b
   story 501), listed in `KIND_BARS` in `covered-save-model.js`, each taking on the conditions of
   the button it stands in for, with the condition `Crombolo.Condition.CoveredKindSave`. The
   plugin's own screens use `crombolo-covered-save` (`covered-save-button.js`), or `covered` on a
-  `dialog-actions.js` action: *SEO & sharing*, the not-found page, synonyms, who may see media
-  and the form designer.
+  `dialog-actions.js` action: *SEO & sharing*, the not-found page, synonyms and who may see media.
 - **As 716's:** items no workflow covers, and any item in a workspace, keep their buttons; one
   covered while it is open is still caught by the server, with the dialog above. An extension's
   settings, which that dialog does not reach either, keep their *Save*. Tested in
@@ -695,7 +694,7 @@ workflow names a kind of is as it was.
   `kindCoveredInMain` (`packages/server/src/kinds-in-main.ts`), asked by the Management API's
   scope for the type, template, partial, script, stylesheet and redirect writes; by
   `settingsScope` for every Settings card (SEO, synonyms, who may see media, extensions'
-  settings); by the type designer's and form designer's routes, `seo/type` and the
+  settings); by the type designer's routes and those of forms, `seo/type` and the
   schema import; by `schema/edits` on the remote protocol; and by the command line's file
   writes (`packages/cli/src/support/kinds.ts`).
 - **Who is asked.** People, the command line and API clients. The system (schedules, merges,

@@ -110,13 +110,25 @@ dependency in favour of its peer on `@crombolo/crombolo`.
 
 ## `<Form>`'s `components` and `className` (story 096)
 
-Deprecated: each still works and warns once. A form's markup is its component,
-`components/forms/<alias>.tsx`, or `components/forms/default.tsx` for every form
-([`forms.md`](forms.md), "A form's component"), which does what a field-type
-renderer or a class on the form did. The new names are `FormLayoutProps`,
-`FormLayoutComponent`, `FormFieldAlias`, `FormFieldPart`, `FormPagePart`,
-`FormGroupPart`, `FormPage` and `FormGroup`, and `<Form>`'s `layout` and
-`layoutProps`.
+Gone in 0.109.0, with the forms they drew (below). A form's markup is its component,
+`components/forms/<alias>.tsx`, or `components/forms/default.tsx` for every form without its own
+([`forms.md`](forms.md#a-form-as-a-component-story-741)).
+
+## Forms as they were written before (0.109.0)
+
+**An exception to the promise above.** What a `.form.ts` file and its `handlers/` were written with is gone with
+them (story 752), as a site that still has either does not start. `crombolo upgrade check --fix` converts a site's
+forms, and writes none of these names.
+
+| Gone | From | In its place |
+| --- | --- | --- |
+| `form` and the types of its definition | `@crombolo/crombolo/schema` | `formType`, and `defineForm` |
+| `formHandler`, `formValidator`, `FormEntry`, `FormValues`, `FormHandler…`, `FormValidator…` | `@crombolo/crombolo/server` | `formAction`, whose `entry` is typed by the form's type; `onApproved` |
+| `FormLayoutProps`, `FormLayoutComponent`, `FormGroup`, `FormPage`, `FormFieldPart`, `FormGroupPart`, `FormPagePart`, `FormFieldAlias`, `FormFieldComponents`, `FormFieldRenderer`, `FormFieldRenderProps` | `@crombolo/crombolo` | the markup given to `defineForm`, `FormMarkupProps`, `FormStep` |
+| `<Form>`'s `submission`, `components`, `className`, `layout`, `layoutProps`, `token` and `action`; `submission` among a page's props | `@crombolo/crombolo` | nothing: a form is told what was sent from it |
+| `formAction`, a form's address, from this entry alone | `@crombolo/crombolo` | a form's component, posted for you. `formAction` from `/server` is another, and stays |
+| `SchemaForm`, `SchemaFormField`, `SchemaFormGroup`, `SchemaFormPage`, `FormCondition`, `FormFieldType`, `FormSubmissionState`, `SubmittedValues`, `allFormFields`, `formFieldType`, `storingFormFields` | `@crombolo/crombolo` | `EmailForm`, for the `form` an e-mail template is given |
+| `element(form, …)` and `LibraryFormWritten` | `@crombolo/crombolo/content` | `element` of a block type of the site's own |
 
 ## Media read asynchronously (0.35.0)
 

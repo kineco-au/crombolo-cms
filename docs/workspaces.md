@@ -231,7 +231,7 @@ wrote it.
 
 A workspace holds the site's definitions as the site keeps them: `schema/`, and under
 `components/` each page type, block type and composition as its `.type.ts` beside its
-template, each data and media type and each form as its `.form.ts` (story 527). Those are
+template, each data and media type, and each form (story 527). Those are
 code, so the workspace changes them only for someone with Code, and not at all where the code
 is locked. Member types (story 540) and workflows (story 674) are Main's alone: it holds no copy
 of either, and Main's are laid in wherever its definitions are opened (`withMainOnly`).
@@ -556,10 +556,10 @@ approved merge is made as its sender, so *by* is its last approver.
   `components/forms/` as files. With the header (the back office sends it on these calls too), a
   request runs against a folder holding the workspace's copy (`inSchemaPlace`), and
   whatever the request changed there becomes the workspace's files.
-- **What a removal costs is checked against the site.** A language that holds values and a
-  form field that entries hold each become a change that loses something
-  (`language-values-dropped`, `form-field-entries-orphaned`), and each is accepted by
-  name before the merge goes ahead. Without data at stake they merge as they are.
+- **What a removal costs is checked against the site.** A language that holds values becomes a
+  change that loses something (`language-values-dropped`), accepted by name before the merge goes
+  ahead. Without data at stake it merges as it is. A form's field is its type's property, and one
+  taken away is accepted by name as any property is; the entries keep its answers.
 
 ## Workflows are set in Main (story 674)
 

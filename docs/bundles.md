@@ -229,18 +229,19 @@ A pick brings what it needs (`carriedPicks`, `server/src/schema-picks.ts`):
 | Pick | Brings |
 | --- | --- |
 | An approval workflow | the document types it covers, and the groups its stages name |
-| A form | the document type its "save as content" step creates |
+| A form | its type, unless that is a member type |
 
 What a pick brings is ticked on its tab (a document type under **Added for
 forms and workflows** on Types), saying which pick added it. Unticking one
 leaves it out and warns that the pick needs it, which is right when the site
 that installs the bundle already has it; the choice is kept as `excluded`.
 The editor asks `…/bundles/schema/carried` what the current picks bring, so a
-bundle not yet created shows it too. The page a "save as content" step creates
-under is content, so it stays a reference: the step does nothing until that
-page exists where the bundle lands.
+bundle not yet created shows it too.
 
-The build carries the form, workflow and group files as the site holds them;
+The build carries the workflow and group files as the site holds them. **A form is the site's own code, so a site
+bundle alone carries it** (story 752): its file and each module of `components/` it imports, its action among them,
+which the site that takes it installs as code. An extension carries the form's type and leaves the form out, as
+nothing of an extension's is a form of the site's;
 a brought document type goes through the same path as a picked one. Installing
 copies them into `schema/` and syncs them, as any schema file. A site-directory
 bundle (`crombolo site build`) carries every file under `schema/` anyway.
@@ -1394,7 +1395,7 @@ Values are given by property alias, in a shorthand for each editor:
 | Content picker | a content path, `/home/about` | `umb://document/<key>` |
 | Media picker | a media path, or a list of them | the picker's items, with each item's type |
 | Element picker | a Library path, or a list | the element keys |
-| Form picker | a Library form's path, `forms/contact-sales`, or a form's alias | the Library form's key, or the form's |
+| Form picker | a form's alias, or the path of a Library element that shows one, `forms/contact-sales` | the form's key, or its alias where it has none; or the element's key |
 | Multi-URL picker | paths, URLs, or `{ path \| url, name, target }` | the links |
 | Block list and block grid | `[{ type: card, key: '…', values: {…}, settings: { type, key, values } }]`, the element type imported (grid: `columns`, `rows`, and `areas: [{ key: '<area key>', blocks: [ … ] }]`, its blocks written the same way) | layout, content data and settings data; a block's key is derived unless it gives one |
 | Single block | one `{ type: card, key: '…', values: {…}, settings: {…} }`, an object rather than a list; more than one is refused (story 345) | the same, with one layout entry |

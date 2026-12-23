@@ -125,7 +125,7 @@ container count, it is the server's resident memory and that of the processes it
 activity, notifications, uploads and kept analytics figures) and translation services' jobs.
 
 **What never waits:** published pages, which are served from a cache that is kept, and edits.
-Neither do scheduled publishing, approvals, form handlers, webhooks and events, the site's and its
+Neither do scheduled publishing, approvals, webhooks and events, the site's and its
 extensions' own jobs, or an import, install, backup or export somebody asks for.
 
 **Restarting itself.** Still over after five minutes (`CROMBOLO_MEMORY_RESTART_MINUTES`) with

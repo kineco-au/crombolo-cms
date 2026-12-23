@@ -60,7 +60,6 @@ actors and sources as the table below. The router leaves them out too
 | an administrator publishing without approval (story 672) | the administrator | as they came | `Without the approval of "<workflow>": <reason>` |
 | scheduled publishing | `The schedule` | `job` | `Scheduled`, with the culture when it is one |
 | an approved request | the approver | `request` | `Approved through "<workflow>"` |
-| a form's handler | `The form "<name>"` | `job` | `From a submission to "<name>"` |
 | a publisher who skipped a workflow in Main (story 671) | the person | `request` or `cli` | `Skipped "<workflow>"` |
 
 A workspace's skip (story 671) is a `Workspace` entry, `Skipped approval`, *Skipped

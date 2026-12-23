@@ -691,7 +691,8 @@ tree, and nothing above it, `rendering.md`), or when the config's `actions` is n
 ### Forms as they were before
 
 Until 0.109.0 a form was a file of its own, `components/forms/**/<alias>.form.ts`, drawn by a component
-beside it where it had one, and running the code of `handlers/`. A form is a component over a type and an
+beside it where it had one, and running the code of `handlers/`. Nothing but the conversion reads one now
+(story `752`). A form is a component over a type and an
 action now ([`forms.md`](forms.md#a-form-as-a-component-story-741)). From story `751` a site that still has
 a `.form.ts` or a file in `handlers/` does not start: `createServer` throws `FormsBeforeError`
 (`forms-before.ts` in `@crombolo/server`), naming each file, and `crombolo start`'s page says to run
@@ -771,6 +772,11 @@ A site whose code has no such type, but whose database has Library forms, is ref
 naming them: convert the code on a copy that has them.
 
 **Entries stay where they are,** as a form keeps its key.
+
+**What handlers were run with is deleted.** Each run held a copy of the entry's answers, sensitive ones included, in
+`form_handler_run`. Migration 160 deletes those that have finished; one still waiting, or running, is the server's of
+the release before that will run it, and is deleted by the hourly clean-up once it has. The table, `form_handler_secret`
+and `form_entry.library_key` go in 0.110.0 (story `765`), as a server of 0.108.0 beside this one still uses them.
 
 A bundle, a site's export, an extension or a change made on a release before that holds a `.form.ts` or a
 handler is refused by name (`formsBeforeIn`): upgrade the site it came from first. A change that takes one away

@@ -116,10 +116,9 @@ a type or property later (`types rename`, `types property rename
 ## 4. A form and a group
 
 ```sh
-bunx crombolo forms new contact --name "Contact us"
-bunx crombolo forms field add contact message --type long-answer --caption Message --mandatory
-bunx crombolo forms handler add contact --type send-email --name "Tell the team" \
-  --to hello@riverside.example --subject "New enquiry"
+bunx crombolo types new enquiry --kind form --name Enquiry
+bunx crombolo types property add enquiry message --type textarea --name Message --mandatory
+bunx crombolo forms new contact --type enquiry --name "Contact us"
 bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form"
 
 bunx crombolo users groups new editors --name Editors --section site --section media \
@@ -127,7 +126,10 @@ bunx crombolo users groups new editors --name Editors --section site --section m
   --permission pages:publish --language all
 ```
 
-A form picked on a page is rendered with `<Form>` ([`forms.md`](forms.md)).
+A form is over a type, which says what it asks: `types new --kind form` starts one with a name and an email
+address. The form is `components/forms/contact.tsx`, its markup yours to change. It keeps its entries, read in the
+Inbox; to do more with one, such as send an e-mail, write an action and name it with `--action`
+([`forms.md`](forms.md#what-a-submission-does-story-746)). A form picked on a page is drawn with `<Form>`.
 
 `crombolo users groups permissions`, `users groups sections` and
 `webhooks events` list the names these take, each with a line on what it

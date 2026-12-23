@@ -184,7 +184,7 @@ components/content-types/tableBooking.type.ts    a form's type, what a visitor i
 components/data-types/pageBlocks.type.ts       a data type
 components/media-types/diagram.type.ts         a media type
 schema/member-types/subscriber.type.ts         a member type, the site's setting
-components/forms/contact/enquiry.form.ts       a form, in the folder "contact"
+components/forms/contact/enquiries.tsx          a form over a type, in the folder "contact"
 components/workflows/signOff.ts                a workflow
 schema/user-groups/editors.ts                  a user group
 ```
@@ -404,7 +404,7 @@ exported calls, read and never run.
 | The schema's version, URLs, environments | `schema/schema.ts` |
 | Languages | `schema/languages.ts` |
 | A user group | `schema/user-groups/<alias>.ts` |
-| A form, a workflow | `components/forms/**/<alias>.form.ts`, `components/workflows/**/<alias>.ts` (story 527) |
+| A workflow | `components/workflows/**/<alias>.ts` (story 527) |
 | Hostnames | `domains.ts` at the site's root |
 
 ```ts
@@ -542,7 +542,8 @@ it (`packages/cli/src/support/upgrade-layout.ts`):
 - **Each file moves** from `components/pages/`, `blocks/` and `compositions/` to
   `components/content-types/`, and from `schema/data-types/`, `media-types/`,
   `member-types/`, `forms/` and `workflows/` to the same folders under `components/`,
-  sub-folders kept: two of one name become one. A form becomes `<alias>.form.ts`; a data,
+  sub-folders kept: two of one name become one. A form becomes `<alias>.form.ts`, which
+  `crombolo upgrade check --fix` then converts ([packaging and upgrades](packaging-and-upgrades.md#forms-as-they-were-before)); a data,
   media or member type's `folder:` line becomes the folder its file is put in.
 - **Every relative import follows,** as a move in the back office does (`followMoves`,
   `file-moves.ts`): in the site's templates, shared code, definitions and content files.
