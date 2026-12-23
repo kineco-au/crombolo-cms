@@ -790,10 +790,13 @@ export const workspacesApi = {
   /** Story 703: whether Save and publish of a page in Main goes there in one step, `{ direct, page }`. */
   publishToMain: (page) => call(`/publish-to-main/${page}`),
   /**
-   * Story 716: a page's bottom bar in Main, `{ covered, saveInMain, publish, workspaces }`, by
+   * Story 716: a page's bottom bar in Main, `{ covered, saveInMain, publish, offered, into }`, by
    * `{ page }` for a page Main holds or `{ parent, type, name }` for one being made.
    */
   saveChoices: (asked) => call(`/save-choices?${new URLSearchParams(asked)}`),
+  /** Story 777: the same with `workspaces`, those *Save into workspace* offers and what each holds. */
+  saveInto: (asked) =>
+    call(`/save-choices?${new URLSearchParams({ ...asked, workspaces: 'true' })}`),
   /** Story 457: a staged workspace opened to work in, for good. */
   editable: (key) => call(`/${key}/editable`, { method: 'POST' }),
   /** Story 458: a staged workspace rejected, and what goes back as a change bundle to download. */

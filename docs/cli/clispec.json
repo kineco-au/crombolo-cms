@@ -7079,6 +7079,29 @@
           "type": "string",
           "nullable": true,
           "description": "the workspace it is in; null for what the site holds"
+        },
+        {
+          "name": "merged",
+          "type": "object",
+          "nullable": true,
+          "description": "with --merge: the workspace merged into Main, the change it made and its choices",
+          "fields": [
+            {
+              "name": "workspace",
+              "type": "string"
+            },
+            {
+              "name": "changeId",
+              "type": "string"
+            },
+            {
+              "name": "choices",
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          ]
         }
       ],
       "args": [
@@ -7142,6 +7165,16 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--merge",
+          "type": "boolean",
+          "description": "when Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored"
+        },
+        {
+          "name": "--choice",
+          "type": "string[]",
+          "description": "with --merge: a choice for the merge, as <choice>=<option>; repeatable; its default where left out"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -22754,6 +22787,94 @@
             },
             {
               "name": "converted",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        {
+          "name": "routes",
+          "type": "object",
+          "nullable": true,
+          "description": "the routes the config lists: those that move, those left, the site's own files that go with them, and what in components/routes/ stops the site starting (story 768)",
+          "fields": [
+            {
+              "name": "moves",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "route",
+                    "type": "string"
+                  },
+                  {
+                    "name": "file",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "left",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "route",
+                    "type": "string"
+                  },
+                  {
+                    "name": "reason",
+                    "type": "string"
+                  },
+                  {
+                    "name": "write",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "files",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "from",
+                    "type": "string"
+                  },
+                  {
+                    "name": "to",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "rewritten",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "problems",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "moved",
               "type": "array",
               "items": {
                 "type": "string"

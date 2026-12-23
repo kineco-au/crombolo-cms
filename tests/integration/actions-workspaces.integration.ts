@@ -239,10 +239,17 @@ export async function fill(_form: FormData, context: any) {
 }
 `
 
+const ENQUIRY_ROUTE = `import { ok, route } from '@crombolo/crombolo/routes'
+import { sendMail } from '../lib/mail.ts'
+
+export const enquiry = route('/api/enquiry', {
+  POST: async () => ok({ sent: await sendMail('desk@example.test', 'An enquiry') }),
+})
+`
+
 /** The site's config; `rule` is where it intercepts, or the default's without one. */
 const config = (asked: string, rule = '') => `import { appendFileSync } from 'node:fs'
 import { defineConfig } from '@crombolo/crombolo'
-import { ok, route } from '@crombolo/crombolo/routes'
 import { sampleCommerce } from '@crombolo/commerce-sample'
 import { deliver, sendMail } from './components/lib/mail.ts'
 
@@ -290,11 +297,6 @@ export default defineConfig({
       },
     },
   },
-  routes: [
-    route('/api/enquiry', {
-      POST: async () => ok({ sent: await sendMail('desk@example.test', 'An enquiry') }),
-    }),
-  ],
 ${rule ? `  interceptIn: ${rule},\n` : ''}})
 `
 
@@ -352,6 +354,7 @@ beforeAll(async () => {
     'components/content-types/contentPage.tsx': VIEW,
     'components/content-types/commerceCart.tsx': CART_VIEW,
     'components/shared/counter.tsx': COUNTER,
+    'components/routes/enquiry.ts': ENQUIRY_ROUTE,
     'components/actions/notes.ts': NOTES('main'),
     'components/actions/greeting.ts': GREETING('hello from main'),
     'components/actions/account.ts': ACCOUNT,

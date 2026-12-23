@@ -805,6 +805,51 @@ is taken.
 Where it is: `packages/cli/src/support/upgrade-forms/`, `plan.ts` first; `oldFormsHeld` in
 `@crombolo/data`.
 
+### Routes in the config
+
+From story `211` a site listed its route handlers as `routes` in `crombolo.config.ts`. From 0.110.0 they are the
+modules of `components/routes/` ([`rendering.md`](rendering.md#route-handlers), story `767`), and a site whose
+config still lists any does not start (story `768`): `createServer` throws `RoutesBeforeError`
+(`routes-before.ts` in `@crombolo/server`), naming each path, `crombolo install` and `crombolo upgrade` say the
+same, and `crombolo start`'s page says to run `crombolo upgrade check --fix`. An empty list stops nothing.
+
+```sh
+crombolo upgrade check          # each route, the file it becomes, or why it is left; changes nothing
+crombolo upgrade check --fix    # backs up, then writes them
+```
+
+Run it where the site's code is kept, and commit what it writes. What it does:
+
+- **Each route goes to a module of `components/routes/`**, as a named export. A file that held only routes moves
+  whole. One written in the config takes its comment, and the imports it uses, to a file named after its path. A
+  `fromRouteModule` is written in a module of its own.
+- **The site's own code that only routes use goes to `components/shared/`**, with what it imports in turn:
+  `src/records.ts` becomes `components/shared/records.ts`. Every import of a moved file is rewritten, and each
+  file is listed. A route such a file declares is passed on by a module in `components/routes/`.
+- **`routes` is taken out of the config**, with the imports and constants only it used.
+
+The new files are checked as a save is, then every file is written or none. A route that cannot be moved exactly
+is left in the config, the others move, and the command exits 21 until none is left:
+
+| Left because | What to do |
+| --- | --- |
+| it reads something the config declares | write that in a file under `components/shared/`, and import it in both |
+| it needs a file that something else uses too, a job say | move the file to `components/shared/` by hand, and change both imports |
+| the list is built in a way that cannot be read: a condition, a `map` | list each route by name, or write its module by hand |
+| a file is already where it or its code would go | rename one of them |
+| the order of the list gives an address to the less exact of two routes, or neither is more exact | change one path, or answer both from one route |
+| a file reads its own place (`import.meta.dir`), or a save of the module would be refused | what it says |
+
+What moved is now read with the components: a save changes it with no restart, and it is run again with each
+change, so a timer or a connection its top level starts is started again.
+
+`upgrade check` also names what `components/routes/` holds that is no route, as that stops the start as well.
+A bundle, a site's export or a change whose config lists routes is refused by name (`routesBeforeIn`): upgrade the
+site it came from first.
+
+Where it is: `packages/cli/src/support/upgrade-routes/`, `plan.ts` first. The config is read as text
+(`code-tokens.ts` in `@crombolo/core`), and each route in it matched to the one the config gives when it is run.
+
 ## Templates
 
 A template is a `.tsx` file in the site's `components/`, executed by Bun with

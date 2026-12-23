@@ -21,6 +21,7 @@ import { emailScope } from '@crombolo/render'
 import { siteStatus } from '@crombolo/server'
 import { Afters, type AftersOptions, askingAfter } from '../packages/server/src/after.ts'
 import { SENDS_OWNER } from '../packages/server/src/held-sends.ts'
+import { componentRoutes } from './support/component-routes.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -463,7 +464,6 @@ async function aSite(config: Record<string, unknown> = {}) {
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
-      componentsDir: join(root, 'components'),
       componentsCacheDir: join(root, '.cache', 'components'),
       logsDir: join(root, 'logs'),
       sqliteFile: join(root, 'site.sqlite'),
@@ -485,31 +485,34 @@ async function aSite(config: Record<string, unknown> = {}) {
           },
         },
       },
-      routes: [
-        route('/api/slow', {
-          GET: () => {
-            after(async () => {
-              await Bun.sleep(300)
-              said().push('route')
-            })
-            return new Response('quick')
-          },
-        }),
-        route('/api/fails', {
-          GET: () => {
-            after(() => {
-              throw new Error('The view was not counted.')
-            })
-            throw new Error('The route broke.')
-          },
-        }),
-        route('/api/job', {
-          POST: async (_request, { site }) => {
-            after(() => said().push('beside a job'))
-            return ok(await (site as () => SiteServices)().jobs.enqueue('notes.later', {}))
-          },
-        }),
-      ],
+      ...componentRoutes(
+        [
+          route('/api/slow', {
+            GET: () => {
+              after(async () => {
+                await Bun.sleep(300)
+                said().push('route')
+              })
+              return new Response('quick')
+            },
+          }),
+          route('/api/fails', {
+            GET: () => {
+              after(() => {
+                throw new Error('The view was not counted.')
+              })
+              throw new Error('The route broke.')
+            },
+          }),
+          route('/api/job', {
+            POST: async (_request, { site }) => {
+              after(() => said().push('beside a job'))
+              return ok(await (site as () => SiteServices)().jobs.enqueue('notes.later', {}))
+            },
+          }),
+        ],
+        join(root, 'components'),
+      ),
       ...config,
     } as never,
   })

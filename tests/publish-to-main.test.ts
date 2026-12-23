@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { coveredPrompt } from '../packages/backoffice-host/plugin/covered-prompt-model.js'
 import {
+  acceptedBy,
   buttonOf,
   mergeBody,
   PUBLISH_TO_MAIN_ACTION,
@@ -13,6 +14,7 @@ import {
   PUBLISH_TO_MAIN_WORDS,
   publishToMain,
   publishToMainManifests,
+  questionOf,
   reasonOf,
   UMBRACO_SAVE_AND_PUBLISH,
 } from '../packages/backoffice-host/plugin/publish-to-main-model.js'
@@ -51,23 +53,80 @@ describe('the button (story 703)', () => {
   })
 
   test('takes the place of Save and publish, its menu one item per option', () => {
-    const apis = { condition: 'C', action: 'A', option: 'O' }
+    const apis = { condition: 'C', action: 'A', option: 'O', element: 'E' }
     const manifests = publishToMainManifests([RELEASE], apis)
     expect(manifests.map((m) => [m.type, m.alias])).toEqual([
       ['condition', PUBLISH_TO_MAIN_CONDITION],
       ['workspaceAction', PUBLISH_TO_MAIN_ACTION],
       ['workspaceActionMenuItem', `${PUBLISH_TO_MAIN_ACTION}.now`],
       ['workspaceActionMenuItem', `${PUBLISH_TO_MAIN_ACTION}.wait`],
+      ['workspaceActionMenuItem', `${PUBLISH_TO_MAIN_ACTION}:Schedule`],
+      ['workspaceActionMenuItem', `${PUBLISH_TO_MAIN_ACTION}:Descendants`],
+      ['workspaceActionMenuItem', `${PUBLISH_TO_MAIN_ACTION}:Unpublish`],
     ])
     const action = manifests[1] as { overwrites: string[]; meta: { label: string } }
     expect(action.overwrites).toEqual([UMBRACO_SAVE_AND_PUBLISH])
     expect(action.meta.label).toBe('Wait for the next release')
+    // Umbraco's own items, which write to Main, stay out of its menu (story 778).
+    expect(manifests[1]).toMatchObject({ element: 'E' })
     expect(manifests[2]).toMatchObject({
       forWorkspaceActions: PUBLISH_TO_MAIN_ACTION,
       meta: { label: 'Publish now', option: 'now' },
     })
-    expect(publishToMainManifests([], apis)).toHaveLength(2)
+    expect(publishToMainManifests([], apis)).toHaveLength(5)
     expect(publishToMainManifests([RELEASE, RELEASE], apis)).toEqual([])
+  })
+})
+
+describe('the rest of its menu (story 778)', () => {
+  type Item = {
+    type: string
+    weight: number
+    separatorBefore?: boolean
+    forWorkspaceActions: string
+    meta: { label: string; does?: string }
+    conditions?: unknown[]
+  }
+  const menu = (choices: unknown[]) =>
+    (
+      publishToMainManifests(choices, {
+        condition: 'C',
+        action: 'A',
+        option: 'O',
+        element: 'E',
+      }) as Item[]
+    ).filter((m) => m.type === 'workspaceActionMenuItem')
+
+  test('the options, a line, then the three; the three alone with no choice', () => {
+    const items = menu([RELEASE])
+    expect(items.map((i) => i.meta.label)).toEqual([
+      'Publish now',
+      'Wait for the next release',
+      'Schedule publish',
+      'Publish with descendants',
+      'Unpublish',
+    ])
+    const weights = items.map((i) => i.weight)
+    expect(weights).toEqual([...weights].sort((a, b) => b - a))
+    expect(items.map((i) => i.separatorBefore === true)).toEqual([false, false, true, false, false])
+    const alone = menu([])
+    expect(alone.map((i) => i.meta.does)).toEqual(['schedule', 'descendants', 'unpublish'])
+    for (const item of alone) expect(item.forWorkspaceActions).toBe(PUBLISH_TO_MAIN_ACTION)
+    expect(menu([RELEASE, RELEASE])).toEqual([])
+  })
+
+  test('Unpublish shows only where the server says the person may', () => {
+    expect(menu([]).map((i) => i.conditions)).toEqual([
+      undefined,
+      undefined,
+      [{ alias: PUBLISH_TO_MAIN_CONDITION, match: 'unpublish' }],
+    ])
+  })
+
+  test('the schedule dialog asks the one choice, and nothing with none', () => {
+    expect(questionOf([RELEASE])).toBe(RELEASE)
+    expect(questionOf([])).toBeUndefined()
+    expect(questionOf(undefined)).toBeUndefined()
   })
 })
 
@@ -137,6 +196,32 @@ describe('the one step (story 703)', () => {
     const refused = ports({ inWorkspace: async () => ({ wrote: true, failed: true }) })
     expect(await publishToMain(refused.ports)).toBe('kept')
     expect(refused.did.at(-1)).toBe('move to ws')
+  })
+
+  test('the option its dialog asked for goes with the merge (story 778)', async () => {
+    const asked = ports({
+      inWorkspace: async () => ({ wrote: true, saved: true, failed: false, option: 'wait' }),
+    })
+    expect(await publishToMain(asked.ports)).toBe('merged')
+    expect(asked.did).toContain('merge ws {"choices":{"site.release":"wait"}}')
+  })
+
+  test('a save refused leaves nothing behind; one stopped after it is kept, never merged (story 778)', async () => {
+    const unsaved = ports({
+      inWorkspace: async () => ({ wrote: true, saved: false, failed: true }),
+    })
+    expect(await publishToMain(unsaved.ports)).toBe('nothing')
+    expect(unsaved.did.at(-1)).toBe('discard ws')
+    const stopped = ports({
+      inWorkspace: async () => ({ wrote: true, saved: true, failed: false, stopped: true }),
+    })
+    expect(await publishToMain(stopped.ports)).toBe('kept')
+    expect(stopped.did).toEqual(['open Summer opening hours', 'move to ws'])
+  })
+
+  test('only with descendants do drafts held in Main go unasked (story 778)', () => {
+    expect(acceptedBy('descendants')).toEqual(['publishes-shared-draft'])
+    for (const does of ['schedule', 'unpublish', undefined]) expect(acceptedBy(does)).toEqual([])
   })
 
   test('the reason is the refusals or blockers, else the message', () => {

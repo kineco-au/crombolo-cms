@@ -12,9 +12,11 @@ import { join, relative, sep } from 'node:path'
 import {
   formsBeforeIn,
   isMemberTypeBefore,
+  isSiteConfig,
   MEMBER_TYPES_NOW,
   OLD_LAYOUT_BUNDLE_MESSAGE,
   oldLayoutFolder,
+  routesBeforeIn,
 } from '@crombolo/core'
 import { mediaOwnershipProblems } from './blob-keys.ts'
 import {
@@ -668,6 +670,13 @@ export function loadBundle(dir: string): LoadedBundle {
     })
   const formsBefore = formsBeforeIn(Object.values(manifest.carries ?? {}).flat())
   if (formsBefore) problems.push({ file: MANIFEST_FILE, message: formsBefore })
+  // Story 768: a site's config that lists routes is one no site of this release starts with.
+  for (const path of (manifest.carries?.code ?? []).filter(isSiteConfig)) {
+    const routes = existsSync(join(dir, path))
+      ? routesBeforeIn(path, readFileSync(join(dir, path), 'utf8'))
+      : undefined
+    if (routes) problems.push({ file: MANIFEST_FILE, message: routes })
+  }
   // An extension's types, forms and workflows are files under components/ (stories 509, 527);
   // its views are its package's.
   if (

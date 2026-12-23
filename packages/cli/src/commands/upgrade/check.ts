@@ -20,6 +20,13 @@ import {
   renamedNamesLines,
   renamedNamesReport,
 } from '../../support/upgrade-names.ts'
+import {
+  applyRoutes,
+  planRoutes,
+  routesBlock,
+  routesLines,
+  routesReport,
+} from '../../support/upgrade-routes/plan.ts'
 import { unstatedSkipLine, unstatedSkips } from '../../support/upgrade-skips.ts'
 
 export default class UpgradeCheck extends BaseCommand {
@@ -29,6 +36,7 @@ export default class UpgradeCheck extends BaseCommand {
     '--fix backs up, then applies the additive part and every conversion early, so the cut-over is short.',
     'A site keeping server actions in actions/ is named with each module and what imports it; --fix moves them into components/actions/, unless one is already there.',
     "A form in a `.form.ts` file is listed with the files it becomes, or with why it is left and what to write in its place; --fix writes the files, every one of a form's or none. A workspace that changed a form, a Library form of before 0.109 and a handler still waiting to run are named and stop it: --fix then changes nothing, the database included.",
+    "A route in the config's `routes` is listed with the file in components/routes/ it becomes, or with why it is left and what to write; --fix writes the files, the site's own code that only routes use among them, and takes the routes out of the config: every file or none. What components/routes/ holds already that is no route is named too, as it stops the site starting.",
     'A group file or an extension naming an area or permission as it was before 0.105 is named with what each is now; --fix rewrites the group files.',
     "A bundle that still declares `forms`, as before 0.109, is named with what is in it and what to declare in its place. One the site's config imports blocks the upgrade, as the site would not start.",
     'Pages beside another of the same name are listed with where they are, and changed by nothing here: rename one of them, as a change holding both cannot be passed on to another copy of the site.',
@@ -119,6 +127,53 @@ export default class UpgradeCheck extends BaseCommand {
           { name: 'library', type: 'object' },
           { name: 'notes', type: 'array', items: { type: 'string' } },
           { name: 'converted', type: 'array', items: { type: 'string' } },
+        ],
+      },
+      {
+        name: 'routes',
+        type: 'object',
+        nullable: true,
+        description:
+          "the routes the config lists: those that move, those left, the site's own files that go with them, and what in components/routes/ stops the site starting (story 768)",
+        fields: [
+          {
+            name: 'moves',
+            type: 'array',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'route', type: 'string' },
+                { name: 'file', type: 'string' },
+                { name: 'name', type: 'string' },
+              ],
+            },
+          },
+          {
+            name: 'left',
+            type: 'array',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'route', type: 'string' },
+                { name: 'reason', type: 'string' },
+                { name: 'write', type: 'string' },
+              ],
+            },
+          },
+          {
+            name: 'files',
+            type: 'array',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'from', type: 'string' },
+                { name: 'to', type: 'string' },
+              ],
+            },
+          },
+          { name: 'rewritten', type: 'array', items: { type: 'string' } },
+          { name: 'problems', type: 'array', items: { type: 'string' } },
+          { name: 'moved', type: 'array', items: { type: 'string' } },
         ],
       },
       {
@@ -268,6 +323,8 @@ export default class UpgradeCheck extends BaseCommand {
       printActions(this, actions)
       const forms = found
       printForms(this, forms, stopped ? false : undefined)
+      const routes = await planRoutes(config)
+      for (const line of routesLines(routes, stopped ? false : undefined)) this.say(line)
       const renamed = names()
       for (const line of renamedNamesLines(renamed)) this.say(line)
       const report = await upgradeCheck(this, config, set)
@@ -282,6 +339,7 @@ export default class UpgradeCheck extends BaseCommand {
         actions.blocks.length > 0 ||
         forms.left.length > 0 ||
         forms.stops.length > 0 ||
+        routesBlock(routes) ||
         formsBlock
       if (blocking) this.outcome = 'blocked'
       return {
@@ -292,6 +350,7 @@ export default class UpgradeCheck extends BaseCommand {
         backup: null,
         actions: actionsReport(actions),
         forms: formsReport(forms),
+        routes: routesReport(routes),
         renamed: renamedNamesReport(renamed),
         bundleForms,
         deprecated: report.deprecated,
@@ -321,12 +380,19 @@ export default class UpgradeCheck extends BaseCommand {
     const converted = applyForms(config, forms)
     printForms(this, forms, converted)
     if (converted) await raiseVersion(this, config)
+    const routes = await planRoutes(config)
+    const routesMoved = applyRoutes(config, routes)
+    for (const line of routesLines(routes, routesMoved)) this.say(line)
     // After the sync above, which took the files' hash as an earlier release wrote it.
     const renamed = names()
     const written = applyRenamedNames(config, renamed)
     for (const line of renamedNamesLines(renamed, written)) this.say(line)
     const waits =
-      actions.blocks.length > 0 || forms.left.length > 0 || forms.stops.length > 0 || formsBlock
+      actions.blocks.length > 0 ||
+      forms.left.length > 0 ||
+      forms.stops.length > 0 ||
+      routesBlock(routes) ||
+      formsBlock
     const blocking = fix.findings.some((f) => f.kind === 'blocking') || waits
     if (waits) this.outcome = 'blocked'
     return {
@@ -337,6 +403,7 @@ export default class UpgradeCheck extends BaseCommand {
       backup: fix.backup.path ?? null,
       actions: actionsReport(actions, moved),
       forms: formsReport(forms, converted),
+      routes: routesReport(routes, routesMoved),
       renamed: renamedNamesReport(renamed, written),
       bundleForms,
       deprecated: [],

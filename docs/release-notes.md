@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Save offers a workspace where Main can be changed directly (777).** On an item no workflow covers, a menu beside
+  *Save*, and beside *Save and preview* on a page, holds *Save as new workspace* and *Save into workspace*: on pages, new
+  ones too, media, Library items, types and code and settings. A click on *Save* does what it did.
+- ***Publish to Main* schedules, publishes the pages below and unpublishes (778).** Where Main takes changes only by a
+  merge, its menu holds *Schedule publish*, *Publish with descendants* and *Unpublish*, each reaching Main in one step.
+  *Schedule publish* asks the site's merge choice beside the times. `crombolo content unpublish <page> --merge`, with
+  `--choice`, does the same. *Publish with descendants* works in any workspace, where it was refused, and
+  `content publish --merge --descendants` takes the drafts the pages below hold in Main.
 - **The workspaces list is at the workspace you open (762).** Opened by a link, from an approval or with Back, its page of
   the list is shown and it is marked there. One that is not yours turns the list to *All* for that visit, and a search that
   hides it is cleared.
@@ -24,6 +32,10 @@ point at `docs/stories/`.
   off or hides a page asks first. Where two routes match one address the more exact answers, and two where neither is
   are refused. `crombolo components new routes/<name>` writes one, `crombolo components list --routes` lists them, and
   `crombolo components check` names what would be refused. `docs/rendering.md`, "Route handlers". No migration.
+- **A site's routes move out of its config (768).** `routes` in `crombolo.config.ts` is no longer read.
+  `crombolo upgrade check` names the file in `components/routes/` each becomes, or why it is left and what to write;
+  `--fix` moves them, with the code only they use, and rewrites the imports. `docs/packaging-and-upgrades.md`, "Routes in
+  the config". No migration.
 - **A workspace holds and answers its own routes (769).** It takes a copy of `components/routes/`, listed and changed in
   the Routes row with the workspace chosen, and its site and previews answer from it: a route added, changed or taken
   away there is so there alone, and pages a route writes are the workspace's changes. A workspace that cannot answer
@@ -52,12 +64,16 @@ point at `docs/stories/`.
 - A script that runs `crombolo forms entries` uses `crombolo entries`.
 - **Migration 162** (`DropOldForms`), a contract: drops `form_handler_run`, `form_handler_secret` and
   `content_type.form_key`, and retires the content types forms made for their Library forms.
+- **A site with `routes` in `crombolo.config.ts` does not start (768)** until they are moved. Run `crombolo upgrade check`
+  where the site's code is kept, then with `--fix`, write by hand what it leaves, and commit the result before deploying.
+  A bundle, a site's export or a change made before that carries such a config is refused: upgrade the site it came from,
+  and make it again.
 - **Ordinary code in `components/routes/` has to move (767).** Every export of a module there is now a route, so a site
-  with any other export in that folder does not start, and `crombolo components check` names each file. Move that code
+  with any other export in that folder does not start, and `crombolo upgrade check` names each file. Move that code
   elsewhere under `components/`, to `components/shared/` say, and change what imports it.
 - **A route called on a workspace's site writes that workspace's pages (769),** where it wrote Main's.
 - **The more exact of two routes answers (767),** where the first listed did: `/api/records/new` now answers before a
-  `/api/records/:id` listed above it, in a config or an extension.
+  `/api/records/:id` listed above it, in an extension too.
 
 ## v0.109.0 — 2026-12-23
 

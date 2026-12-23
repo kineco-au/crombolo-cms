@@ -432,6 +432,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `646` | Sites move their actions into components | should | S | done | 644 |
 | `772` | `after()` runs code once the answer is sent | should | M | done | — |
 | `767` | A site's routes are kept with its components | should | L | done | — |
+| `768` | Sites move their routes into components | should | M | done | 767 |
 
 ### Epic P — The command line
 
@@ -683,6 +684,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `763` | A workspace command's JSON is only JSON | should | S | done | — |
 | `766` | A page renamed in a workspace is found by its new name | should | S | done | 627 |
 | `762` | The workspaces list shows the workspace that is open | could | S | done | — |
+| `777` | Save offers a workspace where Main can be changed | should | M | done | — |
+| `778` | *Publish to Main* schedules, publishes with descendants and unpublishes | should | M | done | — |
 
 
 ### Epic T — Types and templates

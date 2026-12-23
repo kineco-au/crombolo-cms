@@ -28,6 +28,7 @@ import {
 import type { QueryCaller, SiteServices } from '@crombolo/render'
 import { bootstrapDatabase, loadConfig, siteStatus, VERSION } from '@crombolo/server'
 import { siteDeclaring } from './support/bundles.ts'
+import { componentRoutes } from './support/component-routes.ts'
 import { dialectUnderTest, resetPostgresSchema } from './support/db.ts'
 import { TASKS_ID, tasksBundle } from './support/fixture-bundle.ts'
 import { BACKOFFICE, type Harness, signedInServer } from './support/harness.ts'
@@ -119,10 +120,9 @@ describe(`the site's own tables and named queries (${dialectUnderTest})`, () => 
     const h = await signedInServer({
       config: {
         siteDir: dir,
-        componentsDir: join(dir, 'components'),
         database: { tables: siteTables },
         queries: { species },
-        routes: [speciesRoute],
+        ...componentRoutes([speciesRoute], join(dir, 'components')),
       },
     })
     open.push(h)
@@ -156,10 +156,9 @@ describe(`the site's own tables and named queries (${dialectUnderTest})`, () => 
     const h = await signedInServer({
       config: {
         siteDir: dir,
-        componentsDir: join(dir, 'components'),
         database: { tables: siteTables },
         queries: { species },
-        routes: [failing],
+        ...componentRoutes([failing], join(dir, 'components')),
       },
     })
     open.push(h)

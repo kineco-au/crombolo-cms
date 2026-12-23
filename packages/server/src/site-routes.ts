@@ -17,10 +17,6 @@ import type { ServerBundle } from './bundles.ts'
 import type { CromboloConfig } from './config.ts'
 import { type DeclaredRoute, routeMatcher, SITE_ROUTE_OWNER, siteRouteProblems } from './routes.ts'
 
-/** Story 768 takes these away: the routes a config still lists. */
-export const configRoutes = (config: Pick<CromboloConfig, 'routes'>): DeclaredRoute[] =>
-  (config.routes ?? []).map((route) => ({ route: route as SiteRoute, owner: SITE_ROUTE_OWNER }))
-
 /** The site routes a bundle declares, as they are checked and listed. */
 export const bundleSiteRoutes = (bundle: Pick<ServerBundle, 'id' | 'routes'>): DeclaredRoute[] =>
   (bundle.routes ?? [])
@@ -28,9 +24,8 @@ export const bundleSiteRoutes = (bundle: Pick<ServerBundle, 'id' | 'routes'>): D
     .map((route) => ({ route: route as DeclaredRoute['route'], owner: `the bundle ${bundle.id}` }))
 
 /** What answers beside the site's own route modules. */
-export const routesBeside = (
-  config: Pick<CromboloConfig, 'routes' | 'bundles'>,
-): DeclaredRoute[] => [...configRoutes(config), ...config.bundles.flatMap(bundleSiteRoutes)]
+export const routesBeside = (config: Pick<CromboloConfig, 'bundles'>): DeclaredRoute[] =>
+  config.bundles.flatMap(bundleSiteRoutes)
 
 /** Routes loaded from the components, as the route table has them. */
 const declared = (loaded: GenerationRoutes): DeclaredRoute[] =>
@@ -159,10 +154,7 @@ export interface ListedRoute {
   callers: string
   /** What is turned off, in words. */
   off: string[]
-  from:
-    | { kind: 'site'; module: string; name: string }
-    | { kind: 'config' }
-    | { kind: 'extension'; name: string }
+  from: { kind: 'site'; module: string; name: string } | { kind: 'extension'; name: string }
   hides: HiddenPage[]
 }
 
@@ -221,9 +213,11 @@ export function listedRoutes(
         from:
           extension !== undefined
             ? { kind: 'extension', name: options.nameOf?.(extension) ?? extension }
-            : file
-              ? { kind: 'site', module: file.slice(PREFIX.length), name: name as string }
-              : { kind: 'config' },
+            : {
+                kind: 'site',
+                module: (file as string).slice(PREFIX.length),
+                name: name as string,
+              },
         hides: options.hidden?.get(route) ?? [],
       }
     })

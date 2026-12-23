@@ -17,6 +17,7 @@ import {
   UserRepository,
 } from '@crombolo/data'
 import type { SiteContentEvent, SiteServices } from '@crombolo/render'
+import { componentRoutes } from './support/component-routes.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -131,11 +132,10 @@ export const gated = workflow({
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
-      componentsDir: join(root, 'components'),
       apiClient: CLIENT,
       ...(options.actAs === false ? {} : { content: { actAs: CLIENT.id } }),
       database: { tables },
-      routes: routes as never,
+      ...componentRoutes(routes as never, join(root, 'components')),
       ...(options.events ? { events: options.events as never } : {}),
     },
   })

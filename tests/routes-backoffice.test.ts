@@ -6,7 +6,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ok, route } from '@crombolo/common'
 import { ContentTypeRepository } from '@crombolo/data'
 import { loadRoutes } from '@crombolo/render'
 import { routeScaffold } from '@crombolo/server'
@@ -228,7 +227,7 @@ describe('the Routes row’s words', () => {
 describe('the list', () => {
   test('is every address, with who may call it, what is off, where from and the page it hides', async () => {
     const s = await site(
-      { routes: [route('/api/old', { GET: () => ok(1) })] },
+      {},
       {
         'components/routes/feeds/news.ts': one(
           '/news-feed',
@@ -248,14 +247,6 @@ describe('the list', () => {
       ['records.ts', 2],
     ])
     expect(addresses).toEqual([
-      {
-        address: '/api/old',
-        methods: ['GET'],
-        callers: 'Anyone',
-        off: [],
-        from: { kind: 'config' },
-        hides: [],
-      },
       {
         address: '/api/records',
         methods: ['GET'],

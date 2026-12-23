@@ -327,15 +327,18 @@ workspace, so the dialog above no longer follows a button that promised somethin
   administrator's too, and the publish button is story 703's.
 - **The server's answer.** `GET <backoffice>/crombolo/api/workspaces/save-choices?page=<key>`, or
   `?parent=<key>&type=<key>&name=<name>` for a page being made, answers `{ covered, saveInMain,
-  publish, workspaces }`: `publish` is `keep` (the bar as it is), `skip`, `reason` or `none`, and
-  each workspace `{ key, name, mine, owner, changes, changesThis }`. A save into a workspace from
+  publish, offered, into }`: `publish` is `keep` (the bar as it is), `skip`, `reason` or `none`, and
+  `into` whether there is a workspace to save into. With `&workspaces=true`, asked once *Save into
+  workspace* is chosen, it lists them as `workspaces`, each `{ key, name, mine, owner, changes,
+  changesThis }` (story 777: reading what each holds is too much for every item opened). A save into a workspace from
   Main carries `Crombolo-Saved-From-Main: true`, and the workspace scope refuses it (`409`, titled
   *<workspace> already changes this page.*) where the workspace already changes the page; one
   waiting for approval, or not the person's, is refused as any write to it is.
 - **Asked as the page opens**, a new page beneath a covered one included. A page that becomes
   covered while it is open keeps the bar it opened with, and the server's refusal still opens
-  the dialog above. A page no workflow covers, one whose workflow is turned off, and any page in
-  a workspace keep Umbraco's bar.
+  the dialog above. A page no workflow covers, or one whose workflow is turned off, keeps
+  Umbraco's bar with the two choices added ([below](#save-where-nothing-covers-the-item-story-777));
+  any page in a workspace keeps Umbraco's bar.
 - **Built as story 703's button is:** plugin workspace actions overwriting Umbraco's *Save*,
   *Save and preview* and *Save and publish* while a condition holds, with their own menu items
   and an element that opens the menu on a click (`covered-save.js`); its decisions are in
@@ -367,8 +370,8 @@ Media, a Library item, and a type, template, file or setting a workflow covers b
   header on media, a file or a setting meet the covered refusal.
 - **Which workspaces.** `GET <backoffice>/crombolo/api/workspaces/save-choices?kind=<media |
   library | types | settings>&item=<name>` answers `{ covered, saveInMain, withoutApproval,
-  publish, workspaces }`: covered where any workflow names the kind (or Main is merge-only), and
-  each workspace's `changesThis` read from its marks by the name the item's tree knows it by (a
+  publish, offered, into }`, and `workspaces` as above: covered where any workflow names the kind (or
+  Main is merge-only), and each workspace's `changesThis` read from its marks by the name the item's tree knows it by (a
   key, a file's path as `%2Fsite%dot%css`, `form:<alias>`, and a setting by the file a workspace
   keeps it in, story 544's `settings/seo.jsonl`, `settings/media-access.jsonl` or
   `settings/synonyms.jsonl`: `SETTINGS_FILES` in `covered-save-model.js`). A save into a workspace from Main
@@ -382,11 +385,32 @@ Media, a Library item, and a type, template, file or setting a workflow covers b
   the button it stands in for, with the condition `Crombolo.Condition.CoveredKindSave`. The
   plugin's own screens use `crombolo-covered-save` (`covered-save-button.js`), or `covered` on a
   `dialog-actions.js` action: *SEO & sharing*, the not-found page, synonyms and who may see media.
-- **As 716's:** items no workflow covers, and any item in a workspace, keep their buttons; one
+- **As 716's:** any item in a workspace keeps its buttons, and one no workflow covers has the two
+  choices beside its Save ([below](#save-where-nothing-covers-the-item-story-777)); one
   covered while it is open is still caught by the server, with the dialog above. An extension's
   settings, which that dialog does not reach either, keep their *Save*. Tested in
   `tests/covered-save-kinds.test.ts`, `tests/covered-save-backoffice.test.ts` and
   `tests/browser/covered-save-kinds.browser.ts`.
+
+### Save where nothing covers the item (story 777)
+
+On an item no workflow covers, open in Main where Main can be changed directly, *Save* does what it
+did, and a menu beside it holds *Save as new workspace* and *Save into workspace*, with story 716's
+dialogs and refusals: pages (a new one too, and on *Save and preview*), media, Library items,
+*Types and code* and Settings. *Save and publish* and its menu are as they were.
+
+- **Umbraco's own buttons stay.** The two choices are `workspaceActionMenuItem`s for Umbraco's *Save*
+  and *Save and preview* (and the plugin's type Save), so a click, its permission and its look are
+  untouched, and it sends no `Crombolo-Draft-In-Main`. `crombolo-covered-save` draws the same on the
+  plugin's own screens.
+- **Whether they show:** `save-choices` answers `offered`, false on a site whose content is locked,
+  and `into`, without which *Save into workspace* is left out.
+- **What counts as saved** in a workspace is a write that changes something: an upload or a
+  validation the server took is not one, so a save refused after it leaves the page as typed in Main.
+- ***Open it there*** opens the item at its own address, whatever its kind.
+- Tested in `tests/covered-save.test.ts`, `tests/covered-save-kinds.test.ts`,
+  `tests/covered-save-backoffice.test.ts`, `tests/covered-cli.test.ts` (`--workspace` on such a
+  page) and `tests/browser/save-choices.browser.ts`.
 
 **A merge** that publishes or takes down a covered page without its workspace's approval (a
 staged change applied as it came) is refused, naming the workflow. On a locked site a change a

@@ -52,7 +52,7 @@ import type { CarriedSections } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
 import { syncSchemaDirectory } from './schema.ts'
 import { publishSchema } from './schema-store.ts'
-import { configRoutes, siteRoutesNow } from './site-routes.ts'
+import { siteRoutesNow } from './site-routes.ts'
 
 /** The root page's key: the same on every site that installs the extension. Pure. */
 export const extensionRootKey = (packageName: string): string =>
@@ -116,7 +116,7 @@ async function siteRoutePaths(
   except: string,
 ): Promise<{ path: string; owner: string }[]> {
   return [
-    ...[...configRoutes(config), ...(await siteRoutesNow(config))].map(({ route }) => ({
+    ...(await siteRoutesNow(config)).map(({ route }) => ({
       path: route.path,
       owner: "the site's route",
     })),
