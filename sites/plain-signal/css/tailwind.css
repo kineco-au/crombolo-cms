@@ -89,11 +89,14 @@
   & .crombolo-form label {
     @apply font-medium;
   }
-  & .crombolo-form p {
+  & form.crombolo-form p {
     @apply text-sm text-muted;
   }
   & .crombolo-form :is(:read-write, select) {
     @apply w-full rounded border border-rule px-3 py-2;
+  }
+  & .crombolo-form textarea {
+    @apply min-h-40;
   }
   & .crombolo-form input:not(:read-write) {
     @apply size-4 shrink-0 accent-accent;

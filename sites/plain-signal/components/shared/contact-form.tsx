@@ -29,8 +29,6 @@ interface ApiForm {
 const SEND = 'Send to the desk'
 const THANKS =
   'Thank you. A sub-editor reads every message, and we reply within three working days.'
-/** What a field starts with. */
-const FIRST: Record<string, string> = { reason: 'A question about a story' }
 
 type Errors = Record<string, string>
 
@@ -85,12 +83,7 @@ export default function ContactForm({ alias }: { alias: string }) {
   useEffect(() => {
     fetch(`/umbraco/delivery/api/v2/forms/${encodeURIComponent(alias)}`)
       .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
-      .then((loaded: ApiForm) => {
-        setForm(loaded)
-        const start: Record<string, string> = {}
-        for (const { alias } of loaded.fields) if (FIRST[alias]) start[alias] = FIRST[alias]
-        setAnswers(start)
-      })
+      .then((loaded: ApiForm) => setForm(loaded))
       .catch(() => setFailed(true))
   }, [alias])
 
@@ -228,6 +221,7 @@ function Field({
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >
+        <option value="" />
         {(field.choices ?? []).map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
