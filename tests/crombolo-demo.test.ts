@@ -457,7 +457,7 @@ describe('the Crombolo demo, in English', () => {
       const { status, html } = await page(list)
       expect([list, status]).toEqual([list, 200])
       const topics = linksIn(mainOf(html)).filter((href) => href.startsWith(`${list}/`))
-      expect(topics).toHaveLength(28)
+      expect(topics).toHaveLength(31)
       for (const path of topics) {
         const topic = await page(path)
         expect([path, topic.status]).toEqual([path, 200])
@@ -490,7 +490,7 @@ describe('the Crombolo demo, in English', () => {
       ])
       const under = (part = '') => linksIn(part).filter((href) => href.startsWith(`${list}/`))
       const [byCommand, byHand] = main.slice(main.indexOf(`>${developers}<`)).split(`>${office}<`)
-      expect(under(byCommand)).toHaveLength(19)
+      expect(under(byCommand)).toHaveLength(22)
       expect(under(byCommand).filter((href) => href.endsWith('-in-the-back-office'))).toEqual([])
       expect(under(byHand)).toHaveLength(9)
       expect(under(byHand).every((href) => href.endsWith('-in-the-back-office'))).toBe(true)

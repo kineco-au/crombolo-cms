@@ -399,13 +399,25 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     return harbourstone
   }
 
-  /** `crombolo login` in a site's folder, allowed in the back office of the site running there. */
-  async function loginAs(at: string, server: Serving, username: string, password: string) {
+  /** The back office of a running site, signed in to over HTTP. */
+  async function officeOf(server: Serving, username: string, password: string) {
     const origin = server.url.replace(/\/$/, '')
     const handle = {
       fetch: (request: Request) => fetch(new Request(request.url.replace(ORIGIN, origin), request)),
     } as unknown as ServerHandle
-    const office = await signIn(handle, { username, password })
+    return await signIn(handle, { username, password })
+  }
+
+  /** The administrator the site printed the password of. */
+  function adminOf(server: Serving): [username: string, password: string] {
+    const [, username = '', password = ''] =
+      /username (\S+) password (\S+)/.exec(plain(server.banner)) ?? []
+    return [username, password]
+  }
+
+  /** `crombolo login` in a site's folder, allowed in the back office of the site running there. */
+  async function loginAs(at: string, server: Serving, username: string, password: string) {
+    const office = await officeOf(server, username, password)
     const login = Bun.spawn(['bun', CLI, 'login'], {
       cwd: siteDir(at),
       env: environment(at),
@@ -435,9 +447,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
 
   /** The same, as the administrator the site printed the password of. */
   async function loginAsAdmin(at: string, server: Serving) {
-    const [, username = '', password = ''] =
-      /username (\S+) password (\S+)/.exec(plain(server.banner)) ?? []
-    return await loginAs(at, server, username, password)
+    return await loginAs(at, server, ...adminOf(server))
   }
 
   /** The home page's form, filled in and sent no sooner than a person could. */
@@ -668,13 +678,233 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     await follow('ship-the-site', await bakery('ship'), [home])
   }, 300_000)
 
+  /** Members-only pages, and story 736's three after it, each on a copy of the site before it. */
+  const ANA = 'ana@example.com'
+  let members: Promise<{ site: string; password: string }> | undefined
+  const membersSite = () => {
+    members ??= (async () => {
+      const site = await bakery('members')
+      await follow('members-only-pages', site, [
+        {
+          '/': ['<h1>Home</h1>'],
+          '/members': ['<h1>Sign in</h1>', 'action="/umbraco/members/login"', 'value="/members"'],
+        },
+      ])
+      const made = runs.find((run) => run.args[1] === 'new' && run.args[2] === ANA)
+      const [, password = ''] = /password\s+(\S+)/.exec(made?.out ?? '') ?? []
+      return { site, password }
+    })()
+    return members
+  }
+
+  /** A browser window on a running site: it keeps cookies, and sends the forms its pages draw. */
+  function windowOn(server: Serving) {
+    const cookies = new Map<string, string>()
+    const { origin } = new URL(server.url)
+    async function go(address: URL, init: RequestInit = {}): Promise<string> {
+      const response = await fetch(address, {
+        ...init,
+        redirect: 'manual',
+        headers: { origin, cookie: [...cookies].map((pair) => pair.join('=')).join('; ') },
+      })
+      for (const cookie of response.headers.getSetCookie()) {
+        const [, name = '', value = ''] = /^([^=]*)=([^;]*)/.exec(cookie) ?? []
+        if (value === '' || /max-age=0\b/i.test(cookie)) cookies.delete(name)
+        else cookies.set(name, value)
+      }
+      const next = response.headers.get('location')
+      if (next) return await go(new URL(next, address))
+      const html = await response.text()
+      expect(response.status, `${address}\n${html}`).toBe(200)
+      return html
+    }
+    const open = (path: string) => go(new URL(path, origin))
+    /** Opens a page, fills in its form that posts to `action`, and sends it. */
+    const send = async (path: string, action: string, answers: Record<string, string>) => {
+      const html = await open(path)
+      const form = [...html.matchAll(/<form [^>]*action="([^"]*)"[\s\S]*?<\/form>/g)].find(
+        ([, to]) => to === action,
+      )
+      expect(form, `no form for ${action} in\n${html}`).toBeDefined()
+      const body = new URLSearchParams()
+      for (const [input] of (form?.[0] ?? '').matchAll(/<input [^>]*type="hidden"[^>]*>/g)) {
+        const [, name = ''] = /name="([^"]*)"/.exec(input) ?? []
+        const [, value = ''] = /value="([^"]*)"/.exec(input) ?? []
+        body.set(name, unescapeHtml(value))
+      }
+      for (const [name, value] of Object.entries(answers)) body.set(name, value)
+      return unescapeHtml(await go(new URL(action, origin), { method: 'POST', body }))
+    }
+    return {
+      open,
+      send,
+      signIn: (path: string, username: string, password: string) =>
+        send(path, '/umbraco/members/login', { username, password }),
+      saveNote: (note: string) => send('/members', '/crombolo/actions/notes.save', { note }),
+    }
+  }
+
+  /** Where the address `workspace address` printed leads on a running site, whose port is its own. */
+  const pathOf = (printed: string) => {
+    const [address = ''] = /http:\/\/\S+crombolo-workspace=\S+/.exec(printed) ?? []
+    const { pathname, search } = new URL(address)
+    return `${pathname}${search}`
+  }
+
+  /** A step that changes part of a file: its first code, and its words. */
+  const stepOf = (slug: string, title: string) => {
+    const { children } = docsSections().walkthroughs
+    const steps = children.find((p) => p.slug === slug)?.walkthrough?.stages.flatMap((s) => s.steps)
+    const step = steps?.find((s) => s.title === title)
+    if (!step?.code[0]) throw new Error(`${slug} has no code in a step "${title}"`)
+    return { code: step.code[0].text, see: unescapeHtml(step.see ?? '') }
+  }
+  const changed = (text: string, from: string, to: string) => {
+    expect(text.split(from), from).toHaveLength(2)
+    return text.replace(from, () => to)
+  }
+
+  const SAVED = "Saved. We'll read it before we bake."
+  const MORE = 'Tell us a little more: ten letters at least.'
+  let noted: Promise<string> | undefined
+  const notedSite = () => {
+    noted ??= (async () => {
+      const { site: before, password } = await membersSite()
+      const site = await copyOf(before, 'action')
+      const starts = [{ '/': ['<h1>Home</h1>'], '/members': ['<h1>Sign in</h1>'] }]
+      await follow('your-first-server-action', site, starts, {
+        by: {
+          // The form sent as Ana, empty and then written.
+          'See it saved': async (at) => {
+            const server = await serve(at)
+            const ana = windowOn(server)
+            expect(await ana.signIn('/members', ANA, password)).toContain('A note for the baker')
+            expect(await ana.saveNote('')).toContain('Write a note first.')
+            expect(await ana.saveNote('Seeded rye')).toContain(SAVED)
+            await server.stop()
+          },
+        },
+      })
+      return site
+    })()
+    return noted
+  }
+
+  let merged: Promise<string> | undefined
+  const mergedSite = () => {
+    merged ??= (async () => {
+      const slug = 'change-an-action-in-a-workspace'
+      const { password } = await membersSite()
+      const site = await copyOf(await notedSite(), 'workspace-action')
+      const server = await serve(site)
+      const live = windowOn(server)
+      await live.signIn('/members', ANA, password)
+      const file = join(siteDir(site), 'components/actions/notes.ts')
+      await follow(slug, site, [], {
+        instead: {
+          // Saved with the workspace chosen, as the back office does.
+          'Change the action there': async (at) => {
+            const before = readFileSync(file, 'utf8')
+            const line = "message: 'Write a note first.' }])\n"
+            const { code } = stepOf(slug, 'Change the action there')
+            const { items } = JSON.parse((await ok(at, 'workspace', 'list', '-o', 'json')).out) as {
+              items: Array<{ name: string; key: string }>
+            }
+            const key = items.find((w) => w.name === 'Longer notes')?.key ?? ''
+            const office = await officeOf(server, ...adminOf(server))
+            const saved = await office.call(
+              `${V1}/partial-view/${encodeURIComponent('/actions/notes.ts')}`,
+              {
+                method: 'PUT',
+                headers: { 'content-type': 'application/json', 'crombolo-workspace': key },
+                body: JSON.stringify({ content: changed(before, line, `${line}${code}\n`) }),
+              },
+            )
+            expect(saved.status, await saved.clone().text()).toBe(200)
+            expect(readFileSync(file, 'utf8')).toBe(before)
+            return ''
+          },
+          "On the workspace's site": async (at) => {
+            const { out } = await ok(
+              at,
+              ...['workspace', 'address', 'Longer notes', '--path', '/members'],
+            )
+            const inWorkspace = windowOn(server)
+            await inWorkspace.signIn(pathOf(out), ANA, password)
+            expect(await inWorkspace.saveNote('Rye')).toContain(MORE)
+            return out
+          },
+        },
+        by: {
+          'On the live site': async () => {
+            expect(await live.saveNote('Rye')).toContain(SAVED)
+          },
+        },
+      })
+      // Merged by a process of its own: the running site takes the action a moment later.
+      let answer = await live.saveNote('Rye')
+      for (let i = 0; i < 40 && !answer.includes(MORE); i++) {
+        await Bun.sleep(250)
+        answer = await live.saveNote('Rye')
+      }
+      expect(answer).toContain(MORE)
+      await server.stop()
+      return site
+    })()
+    return merged
+  }
+
   test('Members-only pages: someone not signed in gets the sign-in form at the page', async () => {
-    await follow('members-only-pages', await bakery('members'), [
-      {
-        '/': ['<h1>Home</h1>'],
-        '/members': ['<h1>Sign in</h1>', 'action="/umbraco/members/login"', 'value="/members"'],
+    expect((await membersSite()).password).not.toBe('')
+  }, 300_000)
+
+  test('Your first server action: a member’s note is refused empty, and saved with their account', async () => {
+    const shown = await ok(await notedSite(), 'members', 'show', ANA)
+    expect(shown.out).toContain('"Seeded rye"')
+  }, 300_000)
+
+  test('Change an action in a workspace: tried there, then live once it is merged', async () => {
+    const file = join(siteDir(await mergedSite()), 'components/actions/notes.ts')
+    expect(readFileSync(file, 'utf8')).toContain(MORE)
+  }, 300_000)
+
+  test('Try it without sending anything: a sign-up makes nobody, and what it made is cleared', async () => {
+    const slug = 'try-it-without-sending-anything'
+    const site = await copyOf(await mergedSite(), 'intercepted')
+    const server = await serve(site)
+    const visit = windowOn(server)
+    const ben = { name: 'Ben Ito', email: 'ben@example.com', password: 'a-long-password' }
+    await follow(slug, site, [], {
+      instead: {
+        'Put it on the sign-in page': async (at) => {
+          const { code, see } = stepOf(slug, 'Put it on the sign-in page')
+          const [, imported = ''] = /<code>(import .*?)<\/code>/.exec(see) ?? []
+          const file = join(siteDir(at), 'components/content-types/signInPage.tsx')
+          const view = changed(readFileSync(file, 'utf8'), '        <SignInForm />', code)
+          writeFileSync(file, `${imported}\n${view}`)
+          return ''
+        },
+        'Sign up as somebody new': async (at) => {
+          const opened = await ok(at, 'workspace', 'open', 'Sign-up')
+          const { out } = await ok(at, 'workspace', 'address', 'Sign-up', '--path', '/sign-in')
+          await visit.open(pathOf(out))
+          const answer = await visit.send('/sign-in', '/crombolo/actions/account.register', ben)
+          for (const words of ['Intercepted, not performed', 'Register a member', 'Send an email'])
+            expect(answer).toContain(words)
+          return `${opened.out}${out}`
+        },
       },
-    ])
+      by: {
+        'Carry on as Ben': async () => {
+          await visit.signIn('/sign-in', ben.email, ben.password)
+          expect(await visit.open('/')).toContain('A note for the baker')
+        },
+      },
+    })
+    const listed = runs.findLast((run) => run.args.join(' ') === 'workspace records Sign-up')
+    expect(plain(listed?.out ?? '')).toContain('member Ben Ito ben@example.com')
+    expect((await ok(site, 'members', 'list')).out).not.toContain(ben.email)
+    await server.stop()
   }, 300_000)
 
   // From SQLite onto Postgres: the run on Postgres has the server to move it to, and its
@@ -876,6 +1106,9 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       'harbourstone-with-nextjs',
       'connect-shopify',
       'connect-claude',
+      'your-first-server-action',
+      'change-an-action-in-a-workspace',
+      'try-it-without-sending-anything',
     ])
   })
 
