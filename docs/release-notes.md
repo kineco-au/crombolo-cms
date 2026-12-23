@@ -6,6 +6,13 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Walkthroughs for server actions (736).** Three more for developers on the demo's Walkthroughs page,
+  each going on from the one before, the first from *Members-only pages*. *Your first server action*
+  saves a member's note from a page. *Change an action in a workspace* tries a change to it on the
+  workspace's site, then merges it. *Try it without sending anything* has a sign-up form make nobody
+  and send nothing away from the live site. Each is in Spanish too. `docs/actions.md` has a new
+  opening. No migration.
+
 ## v0.108.0 — 2026-12-23
 
 Tried beside 0.107.0.
