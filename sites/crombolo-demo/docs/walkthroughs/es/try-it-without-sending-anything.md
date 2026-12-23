@@ -3,40 +3,52 @@ title: Probar sin enviar nada
 summary: Prueba un formulario que envía correos y crea cuentas, sin que se envíe nada ni se cree a nadie.
 ---
 
-Fuera del sitio publicado, una acción sigue haciendo lo que hace: guarda y envía. Envuélvela, y una prueba muestra lo que habría hecho en lugar de hacerlo. Lo harás con un formulario de registro.
+Fuera del sitio publicado, un correo se retiene por sí solo, pero una acción sigue guardando lo que guarda. Envuélvela, y una prueba muestra lo que habría hecho en lugar de hacerlo. Lo harás con un formulario de registro.
 
-## Retén un correo
+## Retén lo que hace
 
-### Envuelve el correo
+### Escribe el registro
 
-Crea una sola función para enviar un correo, envuelta en `interceptable`. Pon en ella la dirección y la clave de tu propio servicio de correo.
+Escribe una acción que cree un miembro y le envíe una bienvenida.
 
-```ts components/lib/mail.ts
-import { interceptable } from '@crombolo/crombolo/server'
+```ts components/actions/account.ts
+import { type ActionContext, ok } from '@crombolo/crombolo/routes'
 
-export const sendMail = (to: string, subject: string, text: string) =>
-  interceptable(
-    'Send an email',
-    async () => {
-      await fetch('https://mail.example/send', {
-        method: 'POST',
-        headers: { authorization: `Bearer ${process.env.MAIL_KEY}` },
-        body: JSON.stringify({ to, subject, text }),
-      })
-    },
-    { shows: { to, subject } },
-  )
+export async function register(form: FormData, { site }: ActionContext) {
+  const email = String(form.get('email') ?? '')
+  const made = await site().members.register({
+    email,
+    name: String(form.get('name') ?? ''),
+    password: String(form.get('password') ?? ''),
+  })
+  if (!made.isOk()) return made
+  await site().email.send({
+    to: email,
+    subject: 'Welcome to Riverside Bakery',
+    body: 'Your account is ready.',
+  })
+  return ok({ email })
+}
 ```
 
-> Todavía no verás nada. Se enviará en el sitio publicado, y se retendrá en una vista previa o en el sitio de un espacio de trabajo.
+> Todavía no verás nada: ninguna página usa la acción.
+
+### Mira qué se retiene ya
+
+Muestra las acciones del sitio.
+
+```sh
+bunx crombolo components list --actions
+```
+
+> Verás `account.register`, con *Send an email*: un correo enviado con `site().email` solo sale del sitio publicado. El miembro no aparece, así que una prueba en el sitio de un espacio de trabajo crearía uno de verdad.
 
 ### Retén la acción entera
 
-Escribe el registro, también envuelto, para que se retenga además el miembro que crea.
+Envuelve la acción en `interceptable`, para que se retenga también el miembro que crea.
 
 ```ts components/actions/account.ts
 import { interceptable, ok } from '@crombolo/crombolo/server'
-import { sendMail } from '../lib/mail.ts'
 
 export const register = interceptable(async (form: FormData, { site }) => {
   const email = String(form.get('email') ?? '')
@@ -46,12 +58,18 @@ export const register = interceptable(async (form: FormData, { site }) => {
     password: String(form.get('password') ?? ''),
   })
   if (!made.isOk()) return made
-  await sendMail(email, 'Welcome to Riverside Bakery', 'Your account is ready.')
+  await site().email.send({
+    to: email,
+    subject: 'Welcome to Riverside Bakery',
+    body: 'Your account is ready.',
+  })
   return ok({ email })
 })
 ```
 
 > Todavía no verás nada: ninguna página usa la acción.
+
+> **¿La tuya llama a otro servicio con `fetch`?** Esa llamada sigue siendo real. Envuélvela también, con palabras que digan qué hace: `await interceptable('Tell the courier', async () => { await fetch(url) })`.
 
 ### Mira qué está envuelto
 
@@ -105,7 +123,7 @@ bunx crombolo workspace address "Sign-up" --path /sign-in
 
 Abre la dirección y regístrate como Ben.
 
-> Verás una tarjeta, **Intercepted, not performed**, con "Register a member" y "Send an email". No se ha enviado nada.
+> Verás una tarjeta, **Intercepted, not performed**, con "Register a member" y "Send an email". No se ha enviado nada. **See the email** abre el que habría recibido Ben.
 
 ### Sigue como Ben
 

@@ -231,7 +231,8 @@ point at `docs/stories/`.
 
 - **The forms walkthroughs and guide are written for the new forms (753).** *A contact form* and its pair in the back
   office are rewritten, and *A sign-up form* and *An application form* are new: the second's applicants become
-  members once someone approves them. Each is in English and Spanish, and so is the forms guide. No Spanish
+  members once someone approves them. *Try it without sending anything* sends its e-mail with `site().email.send`, in place
+  of a mail service called by hand. Each is in English and Spanish, and so is the forms guide. No Spanish
   speaker has read the Spanish yet.
 
 - **What runs on a decision can be tried where it reads or changes members (753).** `crombolo components

@@ -76,6 +76,7 @@ bunx crombolo types property rename tableBooking allergies diet
 bunx crombolo types property remove tableBooking diet
 </code></pre>
 <p>Any question takes <code>--mandatory</code>, <code>--autocomplete</code> for what a browser fills in, and <code>--sensitive</code> for an answer only people allowed to see sensitive answers can read. A sensitive answer is in no list, and is left out of e-mails unless the code asks for it. <code>types property update</code> also takes <code>--regex</code> for what an answer must match, and <code>--mandatory-message</code> and <code>--regex-message</code> for your own words. A list&#39;s choices can be a page&#39;s child pages, with <code>--choices-from-page</code>, or a dictionary item&#39;s, with <code>--choices-from-dictionary</code>.</p>
+<p>An installed extension may add kinds of question of its own, each used as any data type is.</p>
 <p><code>types update</code> sets what goes for the whole form:</p>
 <pre><code class="language-sh">bunx crombolo types update tableBooking --minimum-submit-seconds 3 --max-entries 500
 </code></pre>
@@ -284,6 +285,7 @@ bunx crombolo types property rename tableBooking allergies diet
 bunx crombolo types property remove tableBooking diet
 </code></pre>
 <p>Cualquier pregunta admite <code>--mandatory</code>, <code>--autocomplete</code> para lo que rellena el navegador y <code>--sensitive</code> para una respuesta que solo leen las personas autorizadas a ver respuestas sensibles. Una respuesta sensible no aparece en ninguna lista y no va en los correos, salvo que el código lo pida. <code>types property update</code> también admite <code>--regex</code> para lo que debe cumplir una respuesta, y <code>--mandatory-message</code> y <code>--regex-message</code> para decirlo con tus palabras. Las opciones de una lista pueden ser las páginas que hay debajo de otra, con <code>--choices-from-page</code>, o los elementos que hay debajo de uno del diccionario, con <code>--choices-from-dictionary</code>.</p>
+<p>Una extensión instalada puede añadir sus propias clases de pregunta, que se usan como cualquier tipo de datos.</p>
 <p><code>types update</code> ajusta lo que vale para todo el formulario:</p>
 <pre><code class="language-sh">bunx crombolo types update tableBooking --minimum-submit-seconds 3 --max-entries 500
 </code></pre>

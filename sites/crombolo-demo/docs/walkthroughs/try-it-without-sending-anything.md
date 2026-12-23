@@ -7,40 +7,52 @@ feature: workspaces
 way: command-line
 ---
 
-Away from the live site, an action still does what it does: it saves, and it sends. Wrap it, and a test shows what it would have done instead. You will do that for a sign-up form.
+Away from the live site, an e-mail is held back by itself, but an action still saves what it saves. Wrap it, and a test shows what it would have done instead. You will do that for a sign-up form.
 
-## Hold back an e-mail
+## Hold back what it does
 
-### Wrap the e-mail
+### Write the sign-up
 
-Make one function for sending an e-mail, wrapped in `interceptable`. Put your own mail service's address and key in it.
+Write an action that makes a member and sends them a welcome.
 
-```ts components/lib/mail.ts
-import { interceptable } from '@crombolo/crombolo/server'
+```ts components/actions/account.ts
+import { type ActionContext, ok } from '@crombolo/crombolo/routes'
 
-export const sendMail = (to: string, subject: string, text: string) =>
-  interceptable(
-    'Send an email',
-    async () => {
-      await fetch('https://mail.example/send', {
-        method: 'POST',
-        headers: { authorization: `Bearer ${process.env.MAIL_KEY}` },
-        body: JSON.stringify({ to, subject, text }),
-      })
-    },
-    { shows: { to, subject } },
-  )
+export async function register(form: FormData, { site }: ActionContext) {
+  const email = String(form.get('email') ?? '')
+  const made = await site().members.register({
+    email,
+    name: String(form.get('name') ?? ''),
+    password: String(form.get('password') ?? ''),
+  })
+  if (!made.isOk()) return made
+  await site().email.send({
+    to: email,
+    subject: 'Welcome to Riverside Bakery',
+    body: 'Your account is ready.',
+  })
+  return ok({ email })
+}
 ```
 
-> You'll see nothing yet. It will be sent on the live site, and held back in a preview or on a workspace's site.
+> You'll see nothing yet: no page uses the action.
+
+### See what is held back already
+
+List the site's actions.
+
+```sh
+bunx crombolo components list --actions
+```
+
+> You'll see `account.register`, with *Send an email*: an e-mail sent with `site().email` leaves only from the live site. The member isn't listed, so a test on a workspace's site would make a real one.
 
 ### Hold back the whole action
 
-Write the sign-up, wrapped too, so that the member it makes is held back as well.
+Wrap the action in `interceptable`, so that the member it makes is held back as well.
 
 ```ts components/actions/account.ts
 import { interceptable, ok } from '@crombolo/crombolo/server'
-import { sendMail } from '../lib/mail.ts'
 
 export const register = interceptable(async (form: FormData, { site }) => {
   const email = String(form.get('email') ?? '')
@@ -50,12 +62,18 @@ export const register = interceptable(async (form: FormData, { site }) => {
     password: String(form.get('password') ?? ''),
   })
   if (!made.isOk()) return made
-  await sendMail(email, 'Welcome to Riverside Bakery', 'Your account is ready.')
+  await site().email.send({
+    to: email,
+    subject: 'Welcome to Riverside Bakery',
+    body: 'Your account is ready.',
+  })
   return ok({ email })
 })
 ```
 
 > You'll see nothing yet: no page uses the action.
+
+> **Does yours call another service with `fetch`?** That call is still real. Wrap it as well, with words for what it does: `await interceptable('Tell the courier', async () => { await fetch(url) })`.
 
 ### See what is wrapped
 
@@ -109,7 +127,7 @@ bunx crombolo workspace address "Sign-up" --path /sign-in
 
 Open the address, and sign up as Ben.
 
-> You'll see a card, **Intercepted, not performed**, listing "Register a member" and "Send an email". Nothing was sent.
+> You'll see a card, **Intercepted, not performed**, listing "Register a member" and "Send an email". Nothing was sent. **See the email** opens the one Ben would have had.
 
 ### Carry on as Ben
 

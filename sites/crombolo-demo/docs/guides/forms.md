@@ -49,6 +49,8 @@ bunx crombolo types property remove tableBooking diet
 
 Any question takes `--mandatory`, `--autocomplete` for what a browser fills in, and `--sensitive` for an answer only people allowed to see sensitive answers can read. A sensitive answer is in no list, and is left out of e-mails unless the code asks for it. `types property update` also takes `--regex` for what an answer must match, and `--mandatory-message` and `--regex-message` for your own words. A list's choices can be a page's child pages, with `--choices-from-page`, or a dictionary item's, with `--choices-from-dictionary`.
 
+An installed extension may add kinds of question of its own, each used as any data type is.
+
 `types update` sets what goes for the whole form:
 
 ```sh

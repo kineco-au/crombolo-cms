@@ -14,32 +14,41 @@ export default page(walkthroughPage, {
     'en-US': {
       title: 'Try it without sending anything',
       intro: `Test a form that e-mails people and makes accounts, with nothing sent and nobody made.`,
-      body: html`<p>Away from the live site, an action still does what it does: it saves, and it sends. Wrap it, and a test shows what it would have done instead. You will do that for a sign-up form.</p>
-<h2 id="hold-back-an-e-mail">Hold back an e-mail</h2>
-<h3 id="wrap-the-e-mail">Wrap the e-mail</h3>
-<p>Make one function for sending an e-mail, wrapped in <code>interceptable</code>. Put your own mail service&#39;s address and key in it.</p>
-<pre><code class="language-ts">import { interceptable } from &#39;@crombolo/crombolo/server&#39;
+      body: html`<p>Away from the live site, an e-mail is held back by itself, but an action still saves what it saves. Wrap it, and a test shows what it would have done instead. You will do that for a sign-up form.</p>
+<h2 id="hold-back-what-it-does">Hold back what it does</h2>
+<h3 id="write-the-sign-up">Write the sign-up</h3>
+<p>Write an action that makes a member and sends them a welcome.</p>
+<pre><code class="language-ts">import { type ActionContext, ok } from &#39;@crombolo/crombolo/routes&#39;
 
-export const sendMail = (to: string, subject: string, text: string) =&gt;
-  interceptable(
-    &#39;Send an email&#39;,
-    async () =&gt; {
-      await fetch(&#39;https://mail.example/send&#39;, {
-        method: &#39;POST&#39;,
-        headers: { authorization: \`Bearer \${process.env.MAIL_KEY}\` },
-        body: JSON.stringify({ to, subject, text }),
-      })
-    },
-    { shows: { to, subject } },
-  )
+export async function register(form: FormData, { site }: ActionContext) {
+  const email = String(form.get(&#39;email&#39;) ?? &#39;&#39;)
+  const made = await site().members.register({
+    email,
+    name: String(form.get(&#39;name&#39;) ?? &#39;&#39;),
+    password: String(form.get(&#39;password&#39;) ?? &#39;&#39;),
+  })
+  if (!made.isOk()) return made
+  await site().email.send({
+    to: email,
+    subject: &#39;Welcome to Riverside Bakery&#39;,
+    body: &#39;Your account is ready.&#39;,
+  })
+  return ok({ email })
+}
 </code></pre>
 <blockquote>
-<p>You&#39;ll see nothing yet. It will be sent on the live site, and held back in a preview or on a workspace&#39;s site.</p>
+<p>You&#39;ll see nothing yet: no page uses the action.</p>
+</blockquote>
+<h3 id="see-what-is-held-back-already">See what is held back already</h3>
+<p>List the site&#39;s actions.</p>
+<pre><code class="language-sh">bunx crombolo components list --actions
+</code></pre>
+<blockquote>
+<p>You&#39;ll see <code>account.register</code>, with <em>Send an email</em>: an e-mail sent with <code>site().email</code> leaves only from the live site. The member isn&#39;t listed, so a test on a workspace&#39;s site would make a real one.</p>
 </blockquote>
 <h3 id="hold-back-the-whole-action">Hold back the whole action</h3>
-<p>Write the sign-up, wrapped too, so that the member it makes is held back as well.</p>
+<p>Wrap the action in <code>interceptable</code>, so that the member it makes is held back as well.</p>
 <pre><code class="language-ts">import { interceptable, ok } from &#39;@crombolo/crombolo/server&#39;
-import { sendMail } from &#39;../lib/mail.ts&#39;
 
 export const register = interceptable(async (form: FormData, { site }) =&gt; {
   const email = String(form.get(&#39;email&#39;) ?? &#39;&#39;)
@@ -49,12 +58,19 @@ export const register = interceptable(async (form: FormData, { site }) =&gt; {
     password: String(form.get(&#39;password&#39;) ?? &#39;&#39;),
   })
   if (!made.isOk()) return made
-  await sendMail(email, &#39;Welcome to Riverside Bakery&#39;, &#39;Your account is ready.&#39;)
+  await site().email.send({
+    to: email,
+    subject: &#39;Welcome to Riverside Bakery&#39;,
+    body: &#39;Your account is ready.&#39;,
+  })
   return ok({ email })
 })
 </code></pre>
 <blockquote>
 <p>You&#39;ll see nothing yet: no page uses the action.</p>
+</blockquote>
+<blockquote>
+<p><strong>Does yours call another service with <code>fetch</code>?</strong> That call is still real. Wrap it as well, with words for what it does: <code>await interceptable(&#39;Tell the courier&#39;, async () =&gt; { await fetch(url) })</code>.</p>
 </blockquote>
 <h3 id="see-what-is-wrapped">See what is wrapped</h3>
 <p>List the site&#39;s actions.</p>
@@ -93,7 +109,7 @@ bunx crombolo workspace address &quot;Sign-up&quot; --path /sign-in
 </code></pre>
 <p>Open the address, and sign up as Ben.</p>
 <blockquote>
-<p>You&#39;ll see a card, <strong>Intercepted, not performed</strong>, listing &quot;Register a member&quot; and &quot;Send an email&quot;. Nothing was sent.</p>
+<p>You&#39;ll see a card, <strong>Intercepted, not performed</strong>, listing &quot;Register a member&quot; and &quot;Send an email&quot;. Nothing was sent. <strong>See the email</strong> opens the one Ben would have had.</p>
 </blockquote>
 <h3 id="carry-on-as-ben">Carry on as Ben</h3>
 <p>Sign in with the e-mail address and password you gave, then open the home page.</p>
@@ -116,37 +132,46 @@ bunx crombolo workspace address &quot;Sign-up&quot; --path /sign-in
 </blockquote>
 <h3 id="where-next">Where next</h3>
 <p><a href="/documentation/command-line/components">The components commands</a> also try an action as a signed-in member.</p>`,
-      walkthrough: `{"intro":"<p>Away from the live site, an action still does what it does: it saves, and it sends. Wrap it, and a test shows what it would have done instead. You will do that for a sign-up form.</p>","stages":[{"id":"hold-back-an-e-mail","title":"Hold back an e-mail","steps":[{"id":"wrap-the-e-mail","title":"Wrap the e-mail","text":"<p>Make one function for sending an e-mail, wrapped in <code>interceptable</code>. Put your own mail service&#39;s address and key in it.</p>","code":[{"lang":"ts","file":"components/lib/mail.ts","text":"import { interceptable } from '@crombolo/crombolo/server'\\n\\nexport const sendMail = (to: string, subject: string, text: string) =>\\n  interceptable(\\n    'Send an email',\\n    async () => {\\n      await fetch('https://mail.example/send', {\\n        method: 'POST',\\n        headers: { authorization: \`Bearer \${process.env.MAIL_KEY}\` },\\n        body: JSON.stringify({ to, subject, text }),\\n      })\\n    },\\n    { shows: { to, subject } },\\n  )"}],"see":"<p>You&#39;ll see nothing yet. It will be sent on the live site, and held back in a preview or on a workspace&#39;s site.</p>"},{"id":"hold-back-the-whole-action","title":"Hold back the whole action","text":"<p>Write the sign-up, wrapped too, so that the member it makes is held back as well.</p>","code":[{"lang":"ts","file":"components/actions/account.ts","text":"import { interceptable, ok } from '@crombolo/crombolo/server'\\nimport { sendMail } from '../lib/mail.ts'\\n\\nexport const register = interceptable(async (form: FormData, { site }) => {\\n  const email = String(form.get('email') ?? '')\\n  const made = await site().members.register({\\n    email,\\n    name: String(form.get('name') ?? ''),\\n    password: String(form.get('password') ?? ''),\\n  })\\n  if (!made.isOk()) return made\\n  await sendMail(email, 'Welcome to Riverside Bakery', 'Your account is ready.')\\n  return ok({ email })\\n})"}],"see":"<p>You&#39;ll see nothing yet: no page uses the action.</p>"},{"id":"see-what-is-wrapped","title":"See what is wrapped","text":"<p>List the site&#39;s actions.</p>","code":[{"lang":"sh","text":"bunx crombolo components list --actions"}],"see":"<p>You&#39;ll see <code>account.register</code>, with what is intercepted, <em>Site and cart</em> and <em>Send an email</em>. <code>notes.save</code> says <em>Nothing</em>: a test of it is real.</p>"}]},{"id":"try-it-from-the-command-line","title":"Try it from the command line","steps":[{"id":"run-it-once","title":"Run it once","text":"<p>Run the action with the answers a visitor would give.</p>","code":[{"lang":"sh","text":"bunx crombolo components intercept account.register name=\\"Ben Ito\\" email=ben@example.com password=a-long-password"}],"see":"<p>You&#39;ll see &quot;Register a member&quot; and &quot;Send an email&quot;, each with who it&#39;s for, then <code>Nothing intercepted is stored or sent.</code></p>"}]},{"id":"try-it-on-a-site","title":"Try it on a site","steps":[{"id":"put-it-on-the-sign-in-page","title":"Put it on the sign-in page","text":"<p>Add a sign-up form beneath the sign-in form.</p>","code":[{"lang":"tsx","file":"components/content-types/signInPage.tsx","text":"        <SignInForm />\\n        <h2>New here?</h2>\\n        <form action={account.register}>\\n          <label>Name <input name=\\"name\\" /></label>\\n          <label>E-mail <input name=\\"email\\" type=\\"email\\" /></label>\\n          <label>Password <input name=\\"password\\" type=\\"password\\" /></label>\\n          <button>Sign up</button>\\n        </form>"}],"see":"<p>You&#39;ll see nothing yet. Add <code>import * as account from &#39;../actions/account.ts&#39;</code> at the top of the file.</p>"},{"id":"sign-up-as-somebody-new","title":"Sign up as somebody new","text":"<p>Open a workspace, and find its site&#39;s address.</p>\\n<p>Open the address, and sign up as Ben.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace open \\"Sign-up\\"\\nbunx crombolo workspace address \\"Sign-up\\" --path /sign-in"}],"see":"<p>You&#39;ll see a card, <strong>Intercepted, not performed</strong>, listing &quot;Register a member&quot; and &quot;Send an email&quot;. Nothing was sent.</p>"},{"id":"carry-on-as-ben","title":"Carry on as Ben","text":"<p>Sign in with the e-mail address and password you gave, then open the home page.</p>","code":[],"see":"<p>You&#39;ll see the form for a note, as any member does. Ben is a temporary member, there for your visit and nowhere else.</p>"},{"id":"see-what-your-visit-made","title":"See what your visit made","text":"<p>List the workspace&#39;s temporary records.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace records \\"Sign-up\\""}],"see":"<p>You&#39;ll see Ben, as a member. In the back office they are on the workspace&#39;s page, under <strong>Temporary records</strong>.</p>"},{"id":"clear-them","title":"Clear them","text":"<p>Clear what your visit made.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace records \\"Sign-up\\" --clear"}],"see":"<p>You&#39;ll see <code>cleared 1 temporary record</code>. Left alone, they go an hour after your last visit.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/documentation/command-line/components\\">The components commands</a> also try an action as a signed-in member.</p>","code":[]}]}]}`,
+      walkthrough: `{"intro":"<p>Away from the live site, an e-mail is held back by itself, but an action still saves what it saves. Wrap it, and a test shows what it would have done instead. You will do that for a sign-up form.</p>","stages":[{"id":"hold-back-what-it-does","title":"Hold back what it does","steps":[{"id":"write-the-sign-up","title":"Write the sign-up","text":"<p>Write an action that makes a member and sends them a welcome.</p>","code":[{"lang":"ts","file":"components/actions/account.ts","text":"import { type ActionContext, ok } from '@crombolo/crombolo/routes'\\n\\nexport async function register(form: FormData, { site }: ActionContext) {\\n  const email = String(form.get('email') ?? '')\\n  const made = await site().members.register({\\n    email,\\n    name: String(form.get('name') ?? ''),\\n    password: String(form.get('password') ?? ''),\\n  })\\n  if (!made.isOk()) return made\\n  await site().email.send({\\n    to: email,\\n    subject: 'Welcome to Riverside Bakery',\\n    body: 'Your account is ready.',\\n  })\\n  return ok({ email })\\n}"}],"see":"<p>You&#39;ll see nothing yet: no page uses the action.</p>"},{"id":"see-what-is-held-back-already","title":"See what is held back already","text":"<p>List the site&#39;s actions.</p>","code":[{"lang":"sh","text":"bunx crombolo components list --actions"}],"see":"<p>You&#39;ll see <code>account.register</code>, with <em>Send an email</em>: an e-mail sent with <code>site().email</code> leaves only from the live site. The member isn&#39;t listed, so a test on a workspace&#39;s site would make a real one.</p>"},{"id":"hold-back-the-whole-action","title":"Hold back the whole action","text":"<p>Wrap the action in <code>interceptable</code>, so that the member it makes is held back as well.</p>","code":[{"lang":"ts","file":"components/actions/account.ts","text":"import { interceptable, ok } from '@crombolo/crombolo/server'\\n\\nexport const register = interceptable(async (form: FormData, { site }) => {\\n  const email = String(form.get('email') ?? '')\\n  const made = await site().members.register({\\n    email,\\n    name: String(form.get('name') ?? ''),\\n    password: String(form.get('password') ?? ''),\\n  })\\n  if (!made.isOk()) return made\\n  await site().email.send({\\n    to: email,\\n    subject: 'Welcome to Riverside Bakery',\\n    body: 'Your account is ready.',\\n  })\\n  return ok({ email })\\n})"}],"see":"<p>You&#39;ll see nothing yet: no page uses the action.</p>","note":"<p><strong>Does yours call another service with <code>fetch</code>?</strong> That call is still real. Wrap it as well, with words for what it does: <code>await interceptable(&#39;Tell the courier&#39;, async () =&gt; { await fetch(url) })</code>.</p>"},{"id":"see-what-is-wrapped","title":"See what is wrapped","text":"<p>List the site&#39;s actions.</p>","code":[{"lang":"sh","text":"bunx crombolo components list --actions"}],"see":"<p>You&#39;ll see <code>account.register</code>, with what is intercepted, <em>Site and cart</em> and <em>Send an email</em>. <code>notes.save</code> says <em>Nothing</em>: a test of it is real.</p>"}]},{"id":"try-it-from-the-command-line","title":"Try it from the command line","steps":[{"id":"run-it-once","title":"Run it once","text":"<p>Run the action with the answers a visitor would give.</p>","code":[{"lang":"sh","text":"bunx crombolo components intercept account.register name=\\"Ben Ito\\" email=ben@example.com password=a-long-password"}],"see":"<p>You&#39;ll see &quot;Register a member&quot; and &quot;Send an email&quot;, each with who it&#39;s for, then <code>Nothing intercepted is stored or sent.</code></p>"}]},{"id":"try-it-on-a-site","title":"Try it on a site","steps":[{"id":"put-it-on-the-sign-in-page","title":"Put it on the sign-in page","text":"<p>Add a sign-up form beneath the sign-in form.</p>","code":[{"lang":"tsx","file":"components/content-types/signInPage.tsx","text":"        <SignInForm />\\n        <h2>New here?</h2>\\n        <form action={account.register}>\\n          <label>Name <input name=\\"name\\" /></label>\\n          <label>E-mail <input name=\\"email\\" type=\\"email\\" /></label>\\n          <label>Password <input name=\\"password\\" type=\\"password\\" /></label>\\n          <button>Sign up</button>\\n        </form>"}],"see":"<p>You&#39;ll see nothing yet. Add <code>import * as account from &#39;../actions/account.ts&#39;</code> at the top of the file.</p>"},{"id":"sign-up-as-somebody-new","title":"Sign up as somebody new","text":"<p>Open a workspace, and find its site&#39;s address.</p>\\n<p>Open the address, and sign up as Ben.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace open \\"Sign-up\\"\\nbunx crombolo workspace address \\"Sign-up\\" --path /sign-in"}],"see":"<p>You&#39;ll see a card, <strong>Intercepted, not performed</strong>, listing &quot;Register a member&quot; and &quot;Send an email&quot;. Nothing was sent. <strong>See the email</strong> opens the one Ben would have had.</p>"},{"id":"carry-on-as-ben","title":"Carry on as Ben","text":"<p>Sign in with the e-mail address and password you gave, then open the home page.</p>","code":[],"see":"<p>You&#39;ll see the form for a note, as any member does. Ben is a temporary member, there for your visit and nowhere else.</p>"},{"id":"see-what-your-visit-made","title":"See what your visit made","text":"<p>List the workspace&#39;s temporary records.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace records \\"Sign-up\\""}],"see":"<p>You&#39;ll see Ben, as a member. In the back office they are on the workspace&#39;s page, under <strong>Temporary records</strong>.</p>"},{"id":"clear-them","title":"Clear them","text":"<p>Clear what your visit made.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace records \\"Sign-up\\" --clear"}],"see":"<p>You&#39;ll see <code>cleared 1 temporary record</code>. Left alone, they go an hour after your last visit.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/documentation/command-line/components\\">The components commands</a> also try an action as a signed-in member.</p>","code":[]}]}]}`,
     },
     'es-ES': {
       title: 'Probar sin enviar nada',
       intro: `Prueba un formulario que envía correos y crea cuentas, sin que se envíe nada ni se cree a nadie.`,
-      body: html`<p>Fuera del sitio publicado, una acción sigue haciendo lo que hace: guarda y envía. Envuélvela, y una prueba muestra lo que habría hecho en lugar de hacerlo. Lo harás con un formulario de registro.</p>
-<h2 id="reten-un-correo">Retén un correo</h2>
-<h3 id="envuelve-el-correo">Envuelve el correo</h3>
-<p>Crea una sola función para enviar un correo, envuelta en <code>interceptable</code>. Pon en ella la dirección y la clave de tu propio servicio de correo.</p>
-<pre><code class="language-ts">import { interceptable } from &#39;@crombolo/crombolo/server&#39;
+      body: html`<p>Fuera del sitio publicado, un correo se retiene por sí solo, pero una acción sigue guardando lo que guarda. Envuélvela, y una prueba muestra lo que habría hecho en lugar de hacerlo. Lo harás con un formulario de registro.</p>
+<h2 id="reten-lo-que-hace">Retén lo que hace</h2>
+<h3 id="escribe-el-registro">Escribe el registro</h3>
+<p>Escribe una acción que cree un miembro y le envíe una bienvenida.</p>
+<pre><code class="language-ts">import { type ActionContext, ok } from &#39;@crombolo/crombolo/routes&#39;
 
-export const sendMail = (to: string, subject: string, text: string) =&gt;
-  interceptable(
-    &#39;Send an email&#39;,
-    async () =&gt; {
-      await fetch(&#39;https://mail.example/send&#39;, {
-        method: &#39;POST&#39;,
-        headers: { authorization: \`Bearer \${process.env.MAIL_KEY}\` },
-        body: JSON.stringify({ to, subject, text }),
-      })
-    },
-    { shows: { to, subject } },
-  )
+export async function register(form: FormData, { site }: ActionContext) {
+  const email = String(form.get(&#39;email&#39;) ?? &#39;&#39;)
+  const made = await site().members.register({
+    email,
+    name: String(form.get(&#39;name&#39;) ?? &#39;&#39;),
+    password: String(form.get(&#39;password&#39;) ?? &#39;&#39;),
+  })
+  if (!made.isOk()) return made
+  await site().email.send({
+    to: email,
+    subject: &#39;Welcome to Riverside Bakery&#39;,
+    body: &#39;Your account is ready.&#39;,
+  })
+  return ok({ email })
+}
 </code></pre>
 <blockquote>
-<p>Todavía no verás nada. Se enviará en el sitio publicado, y se retendrá en una vista previa o en el sitio de un espacio de trabajo.</p>
+<p>Todavía no verás nada: ninguna página usa la acción.</p>
+</blockquote>
+<h3 id="mira-que-se-retiene-ya">Mira qué se retiene ya</h3>
+<p>Muestra las acciones del sitio.</p>
+<pre><code class="language-sh">bunx crombolo components list --actions
+</code></pre>
+<blockquote>
+<p>Verás <code>account.register</code>, con <em>Send an email</em>: un correo enviado con <code>site().email</code> solo sale del sitio publicado. El miembro no aparece, así que una prueba en el sitio de un espacio de trabajo crearía uno de verdad.</p>
 </blockquote>
 <h3 id="reten-la-accion-entera">Retén la acción entera</h3>
-<p>Escribe el registro, también envuelto, para que se retenga además el miembro que crea.</p>
+<p>Envuelve la acción en <code>interceptable</code>, para que se retenga también el miembro que crea.</p>
 <pre><code class="language-ts">import { interceptable, ok } from &#39;@crombolo/crombolo/server&#39;
-import { sendMail } from &#39;../lib/mail.ts&#39;
 
 export const register = interceptable(async (form: FormData, { site }) =&gt; {
   const email = String(form.get(&#39;email&#39;) ?? &#39;&#39;)
@@ -156,12 +181,19 @@ export const register = interceptable(async (form: FormData, { site }) =&gt; {
     password: String(form.get(&#39;password&#39;) ?? &#39;&#39;),
   })
   if (!made.isOk()) return made
-  await sendMail(email, &#39;Welcome to Riverside Bakery&#39;, &#39;Your account is ready.&#39;)
+  await site().email.send({
+    to: email,
+    subject: &#39;Welcome to Riverside Bakery&#39;,
+    body: &#39;Your account is ready.&#39;,
+  })
   return ok({ email })
 })
 </code></pre>
 <blockquote>
 <p>Todavía no verás nada: ninguna página usa la acción.</p>
+</blockquote>
+<blockquote>
+<p><strong>¿La tuya llama a otro servicio con <code>fetch</code>?</strong> Esa llamada sigue siendo real. Envuélvela también, con palabras que digan qué hace: <code>await interceptable(&#39;Tell the courier&#39;, async () =&gt; { await fetch(url) })</code>.</p>
 </blockquote>
 <h3 id="mira-que-esta-envuelto">Mira qué está envuelto</h3>
 <p>Muestra las acciones del sitio.</p>
@@ -200,7 +232,7 @@ bunx crombolo workspace address &quot;Sign-up&quot; --path /sign-in
 </code></pre>
 <p>Abre la dirección y regístrate como Ben.</p>
 <blockquote>
-<p>Verás una tarjeta, <strong>Intercepted, not performed</strong>, con &quot;Register a member&quot; y &quot;Send an email&quot;. No se ha enviado nada.</p>
+<p>Verás una tarjeta, <strong>Intercepted, not performed</strong>, con &quot;Register a member&quot; y &quot;Send an email&quot;. No se ha enviado nada. <strong>See the email</strong> abre el que habría recibido Ben.</p>
 </blockquote>
 <h3 id="sigue-como-ben">Sigue como Ben</h3>
 <p>Inicia sesión con el correo y la contraseña que has dado, y abre después la página de inicio.</p>
@@ -223,7 +255,7 @@ bunx crombolo workspace address &quot;Sign-up&quot; --path /sign-in
 </blockquote>
 <h3 id="y-ahora-que">Y ahora qué</h3>
 <p><a href="/es/documentacion/linea-de-comandos/components">Los comandos de components</a> también prueban una acción como un miembro con la sesión iniciada.</p>`,
-      walkthrough: `{"intro":"<p>Fuera del sitio publicado, una acción sigue haciendo lo que hace: guarda y envía. Envuélvela, y una prueba muestra lo que habría hecho en lugar de hacerlo. Lo harás con un formulario de registro.</p>","stages":[{"id":"reten-un-correo","title":"Retén un correo","steps":[{"id":"envuelve-el-correo","title":"Envuelve el correo","text":"<p>Crea una sola función para enviar un correo, envuelta en <code>interceptable</code>. Pon en ella la dirección y la clave de tu propio servicio de correo.</p>","code":[{"lang":"ts","file":"components/lib/mail.ts","text":"import { interceptable } from '@crombolo/crombolo/server'\\n\\nexport const sendMail = (to: string, subject: string, text: string) =>\\n  interceptable(\\n    'Send an email',\\n    async () => {\\n      await fetch('https://mail.example/send', {\\n        method: 'POST',\\n        headers: { authorization: \`Bearer \${process.env.MAIL_KEY}\` },\\n        body: JSON.stringify({ to, subject, text }),\\n      })\\n    },\\n    { shows: { to, subject } },\\n  )"}],"see":"<p>Todavía no verás nada. Se enviará en el sitio publicado, y se retendrá en una vista previa o en el sitio de un espacio de trabajo.</p>"},{"id":"reten-la-accion-entera","title":"Retén la acción entera","text":"<p>Escribe el registro, también envuelto, para que se retenga además el miembro que crea.</p>","code":[{"lang":"ts","file":"components/actions/account.ts","text":"import { interceptable, ok } from '@crombolo/crombolo/server'\\nimport { sendMail } from '../lib/mail.ts'\\n\\nexport const register = interceptable(async (form: FormData, { site }) => {\\n  const email = String(form.get('email') ?? '')\\n  const made = await site().members.register({\\n    email,\\n    name: String(form.get('name') ?? ''),\\n    password: String(form.get('password') ?? ''),\\n  })\\n  if (!made.isOk()) return made\\n  await sendMail(email, 'Welcome to Riverside Bakery', 'Your account is ready.')\\n  return ok({ email })\\n})"}],"see":"<p>Todavía no verás nada: ninguna página usa la acción.</p>"},{"id":"mira-que-esta-envuelto","title":"Mira qué está envuelto","text":"<p>Muestra las acciones del sitio.</p>","code":[{"lang":"sh","text":"bunx crombolo components list --actions"}],"see":"<p>Verás <code>account.register</code>, con lo que se intercepta, <em>Site and cart</em> y <em>Send an email</em>. <code>notes.save</code> dice <em>Nothing</em>: una prueba de esa acción es real.</p>"}]},{"id":"pruebala-desde-la-linea-de-comandos","title":"Pruébala desde la línea de comandos","steps":[{"id":"ejecutala-una-vez","title":"Ejecútala una vez","text":"<p>Ejecuta la acción con las respuestas que daría un visitante.</p>","code":[{"lang":"sh","text":"bunx crombolo components intercept account.register name=\\"Ben Ito\\" email=ben@example.com password=a-long-password"}],"see":"<p>Verás &quot;Register a member&quot; y &quot;Send an email&quot;, cada uno con su destinatario, y después <code>Nothing intercepted is stored or sent.</code></p>"}]},{"id":"pruebala-en-un-sitio","title":"Pruébala en un sitio","steps":[{"id":"ponla-en-la-pagina-de-inicio-de-sesion","title":"Ponla en la página de inicio de sesión","text":"<p>Añade un formulario de registro debajo del formulario de inicio de sesión.</p>","code":[{"lang":"tsx","file":"components/content-types/signInPage.tsx","text":"        <SignInForm />\\n        <h2>New here?</h2>\\n        <form action={account.register}>\\n          <label>Name <input name=\\"name\\" /></label>\\n          <label>E-mail <input name=\\"email\\" type=\\"email\\" /></label>\\n          <label>Password <input name=\\"password\\" type=\\"password\\" /></label>\\n          <button>Sign up</button>\\n        </form>"}],"see":"<p>Todavía no verás nada. Añade <code>import * as account from &#39;../actions/account.ts&#39;</code> al principio del archivo.</p>"},{"id":"registrate-como-alguien-nuevo","title":"Regístrate como alguien nuevo","text":"<p>Abre un espacio de trabajo y busca la dirección de su sitio.</p>\\n<p>Abre la dirección y regístrate como Ben.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace open \\"Sign-up\\"\\nbunx crombolo workspace address \\"Sign-up\\" --path /sign-in"}],"see":"<p>Verás una tarjeta, <strong>Intercepted, not performed</strong>, con &quot;Register a member&quot; y &quot;Send an email&quot;. No se ha enviado nada.</p>"},{"id":"sigue-como-ben","title":"Sigue como Ben","text":"<p>Inicia sesión con el correo y la contraseña que has dado, y abre después la página de inicio.</p>","code":[],"see":"<p>Verás el formulario para una nota, como cualquier miembro. Ben es un miembro temporal: existe durante tu visita y en ningún otro sitio.</p>"},{"id":"mira-que-ha-creado-tu-visita","title":"Mira qué ha creado tu visita","text":"<p>Muestra los registros temporales del espacio de trabajo.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace records \\"Sign-up\\""}],"see":"<p>Verás a Ben, como miembro. En el panel están en la página del espacio de trabajo, en <strong>Temporary records</strong>.</p>"},{"id":"borralos","title":"Bórralos","text":"<p>Borra lo que ha creado tu visita.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace records \\"Sign-up\\" --clear"}],"see":"<p>Verás <code>cleared 1 temporary record</code>. Si no los tocas, desaparecen una hora después de tu última visita.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/documentacion/linea-de-comandos/components\\">Los comandos de components</a> también prueban una acción como un miembro con la sesión iniciada.</p>","code":[]}]}]}`,
+      walkthrough: `{"intro":"<p>Fuera del sitio publicado, un correo se retiene por sí solo, pero una acción sigue guardando lo que guarda. Envuélvela, y una prueba muestra lo que habría hecho en lugar de hacerlo. Lo harás con un formulario de registro.</p>","stages":[{"id":"reten-lo-que-hace","title":"Retén lo que hace","steps":[{"id":"escribe-el-registro","title":"Escribe el registro","text":"<p>Escribe una acción que cree un miembro y le envíe una bienvenida.</p>","code":[{"lang":"ts","file":"components/actions/account.ts","text":"import { type ActionContext, ok } from '@crombolo/crombolo/routes'\\n\\nexport async function register(form: FormData, { site }: ActionContext) {\\n  const email = String(form.get('email') ?? '')\\n  const made = await site().members.register({\\n    email,\\n    name: String(form.get('name') ?? ''),\\n    password: String(form.get('password') ?? ''),\\n  })\\n  if (!made.isOk()) return made\\n  await site().email.send({\\n    to: email,\\n    subject: 'Welcome to Riverside Bakery',\\n    body: 'Your account is ready.',\\n  })\\n  return ok({ email })\\n}"}],"see":"<p>Todavía no verás nada: ninguna página usa la acción.</p>"},{"id":"mira-que-se-retiene-ya","title":"Mira qué se retiene ya","text":"<p>Muestra las acciones del sitio.</p>","code":[{"lang":"sh","text":"bunx crombolo components list --actions"}],"see":"<p>Verás <code>account.register</code>, con <em>Send an email</em>: un correo enviado con <code>site().email</code> solo sale del sitio publicado. El miembro no aparece, así que una prueba en el sitio de un espacio de trabajo crearía uno de verdad.</p>"},{"id":"reten-la-accion-entera","title":"Retén la acción entera","text":"<p>Envuelve la acción en <code>interceptable</code>, para que se retenga también el miembro que crea.</p>","code":[{"lang":"ts","file":"components/actions/account.ts","text":"import { interceptable, ok } from '@crombolo/crombolo/server'\\n\\nexport const register = interceptable(async (form: FormData, { site }) => {\\n  const email = String(form.get('email') ?? '')\\n  const made = await site().members.register({\\n    email,\\n    name: String(form.get('name') ?? ''),\\n    password: String(form.get('password') ?? ''),\\n  })\\n  if (!made.isOk()) return made\\n  await site().email.send({\\n    to: email,\\n    subject: 'Welcome to Riverside Bakery',\\n    body: 'Your account is ready.',\\n  })\\n  return ok({ email })\\n})"}],"see":"<p>Todavía no verás nada: ninguna página usa la acción.</p>","note":"<p><strong>¿La tuya llama a otro servicio con <code>fetch</code>?</strong> Esa llamada sigue siendo real. Envuélvela también, con palabras que digan qué hace: <code>await interceptable(&#39;Tell the courier&#39;, async () =&gt; { await fetch(url) })</code>.</p>"},{"id":"mira-que-esta-envuelto","title":"Mira qué está envuelto","text":"<p>Muestra las acciones del sitio.</p>","code":[{"lang":"sh","text":"bunx crombolo components list --actions"}],"see":"<p>Verás <code>account.register</code>, con lo que se intercepta, <em>Site and cart</em> y <em>Send an email</em>. <code>notes.save</code> dice <em>Nothing</em>: una prueba de esa acción es real.</p>"}]},{"id":"pruebala-desde-la-linea-de-comandos","title":"Pruébala desde la línea de comandos","steps":[{"id":"ejecutala-una-vez","title":"Ejecútala una vez","text":"<p>Ejecuta la acción con las respuestas que daría un visitante.</p>","code":[{"lang":"sh","text":"bunx crombolo components intercept account.register name=\\"Ben Ito\\" email=ben@example.com password=a-long-password"}],"see":"<p>Verás &quot;Register a member&quot; y &quot;Send an email&quot;, cada uno con su destinatario, y después <code>Nothing intercepted is stored or sent.</code></p>"}]},{"id":"pruebala-en-un-sitio","title":"Pruébala en un sitio","steps":[{"id":"ponla-en-la-pagina-de-inicio-de-sesion","title":"Ponla en la página de inicio de sesión","text":"<p>Añade un formulario de registro debajo del formulario de inicio de sesión.</p>","code":[{"lang":"tsx","file":"components/content-types/signInPage.tsx","text":"        <SignInForm />\\n        <h2>New here?</h2>\\n        <form action={account.register}>\\n          <label>Name <input name=\\"name\\" /></label>\\n          <label>E-mail <input name=\\"email\\" type=\\"email\\" /></label>\\n          <label>Password <input name=\\"password\\" type=\\"password\\" /></label>\\n          <button>Sign up</button>\\n        </form>"}],"see":"<p>Todavía no verás nada. Añade <code>import * as account from &#39;../actions/account.ts&#39;</code> al principio del archivo.</p>"},{"id":"registrate-como-alguien-nuevo","title":"Regístrate como alguien nuevo","text":"<p>Abre un espacio de trabajo y busca la dirección de su sitio.</p>\\n<p>Abre la dirección y regístrate como Ben.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace open \\"Sign-up\\"\\nbunx crombolo workspace address \\"Sign-up\\" --path /sign-in"}],"see":"<p>Verás una tarjeta, <strong>Intercepted, not performed</strong>, con &quot;Register a member&quot; y &quot;Send an email&quot;. No se ha enviado nada. <strong>See the email</strong> abre el que habría recibido Ben.</p>"},{"id":"sigue-como-ben","title":"Sigue como Ben","text":"<p>Inicia sesión con el correo y la contraseña que has dado, y abre después la página de inicio.</p>","code":[],"see":"<p>Verás el formulario para una nota, como cualquier miembro. Ben es un miembro temporal: existe durante tu visita y en ningún otro sitio.</p>"},{"id":"mira-que-ha-creado-tu-visita","title":"Mira qué ha creado tu visita","text":"<p>Muestra los registros temporales del espacio de trabajo.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace records \\"Sign-up\\""}],"see":"<p>Verás a Ben, como miembro. En el panel están en la página del espacio de trabajo, en <strong>Temporary records</strong>.</p>"},{"id":"borralos","title":"Bórralos","text":"<p>Borra lo que ha creado tu visita.</p>","code":[{"lang":"sh","text":"bunx crombolo workspace records \\"Sign-up\\" --clear"}],"see":"<p>Verás <code>cleared 1 temporary record</code>. Si no los tocas, desaparecen una hora después de tu última visita.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/documentacion/linea-de-comandos/components\\">Los comandos de components</a> también prueban una acción como un miembro con la sesión iniciada.</p>","code":[]}]}]}`,
     },
   },
 })

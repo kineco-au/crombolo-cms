@@ -882,12 +882,24 @@ describe('a site built from the command line, and shipped as a bundle', () => {
           const { out } = await ok(at, 'workspace', 'address', 'Sign-up', '--path', '/sign-in')
           await visit.open(pathOf(out))
           const answer = await visit.send('/sign-in', '/crombolo/actions/account.register', ben)
-          for (const words of ['Intercepted, not performed', 'Register a member', 'Send an email'])
+          for (const words of [
+            ...['Intercepted, not performed', 'Register a member', 'Send an email'],
+            'See the email',
+          ])
             expect(answer).toContain(words)
           return `${opened.out}${out}`
         },
       },
       by: {
+        // `follow` checks a listing against the `code` in its words; these are what else they say.
+        'Hold back the whole action': async (at) => {
+          const { out } = await ok(at, 'components', 'list', '--actions')
+          expect(out).toMatch(/^account\.register +Send an email +Default$/m)
+        },
+        'Run it once': async (at) => {
+          const { out } = await ok(at, 'components', 'list', '--actions')
+          expect(out).toMatch(/^account\.register +Site and cart, Send an email +Default$/m)
+        },
         'Carry on as Ben': async () => {
           await visit.signIn('/sign-in', ben.email, ben.password)
           expect(await visit.open('/')).toContain('A note for the baker')

@@ -76,14 +76,17 @@ Settled, told to the maintainer:
 
 ## Implementation
 
-Built 2026-12-23 with stories `740`–`749` on `main`; the rest waits for `750`, `751`, `752` and `764`.
+Built 2026-12-23 with stories `740`–`750` on `main`; the rest waits for `751`, `752` and `764`.
 
 - **The copy** is `sites/crombolo-demo/docs/walkthroughs/` (`a-contact-form`, its pair in the back office,
   `a-sign-up-form` at order 16 and `an-application-form` at 24, both from *Members-only pages*) and
   `docs/guides/forms.md`, each with its Spanish in `es/`.
+- ***Try it without sending anything*** has a new first stage, approved the same day after the rest: its sign-up sends
+  with `site().email.send`, held back with nothing to wrap, and `interceptable` holds back the member. It no longer
+  makes `components/lib/mail.ts`.
 - **A guide may have Spanish of its own:** `docs/guides/es/<name>.md`, read by `inSpanish` in `scripts/docs-site.ts`, and
   refused with other headings, code or links than the English. The forms guide alone has one.
-- **`tests/integration/cli-site.integration.ts`** follows the three command-line ones, the service account and the
+- **`tests/integration/cli-site.integration.ts`** follows the three new or rewritten command-line ones, and *Try it without sending anything* with its new stage, the service account and the
   approval of *An application form* made over HTTP as the back office makes them.
 - **`tests/integration/forms.integration.ts`** has the journeys of decision 4 but three: an extension's field
   and function (`750`), nothing left of a deleted entry (`764`) and a 0.108.0 site upgraded (`751`). It is in
@@ -114,11 +117,6 @@ Left to do besides the copy below:
 
 Approved 2026-12-23 with the rest of the copy, and left out of the site until the story each waits for is on `main`.
 The guide is `sites/crombolo-demo/docs/guides/forms.md`, and its Spanish `guides/es/forms.md`.
-
-**Story `750`,** the guide, *What it asks* / *Qué pregunta*, a paragraph after the one on `--mandatory`:
-
-- An installed extension may add kinds of question of its own, each used as any data type is.
-- Una extensión instalada puede añadir sus propias clases de pregunta, que se usan como cualquier tipo de datos.
 
 **Story `764`,** the guide, *What people sent* / *Lo que ha enviado la gente*, the last sentence, in place of "`entries delete` without `--dry-run` deletes them: the way to answer …":
 

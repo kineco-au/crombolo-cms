@@ -48,6 +48,8 @@ bunx crombolo types property remove tableBooking diet
 
 Cualquier pregunta admite `--mandatory`, `--autocomplete` para lo que rellena el navegador y `--sensitive` para una respuesta que solo leen las personas autorizadas a ver respuestas sensibles. Una respuesta sensible no aparece en ninguna lista y no va en los correos, salvo que el código lo pida. `types property update` también admite `--regex` para lo que debe cumplir una respuesta, y `--mandatory-message` y `--regex-message` para decirlo con tus palabras. Las opciones de una lista pueden ser las páginas que hay debajo de otra, con `--choices-from-page`, o los elementos que hay debajo de uno del diccionario, con `--choices-from-dictionary`.
 
+Una extensión instalada puede añadir sus propias clases de pregunta, que se usan como cualquier tipo de datos.
+
 `types update` ajusta lo que vale para todo el formulario:
 
 ```sh
