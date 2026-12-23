@@ -28,6 +28,7 @@ import { describeSync, printFindings, printProblems, problemsOf } from './descri
 import { setupFileEdit } from './setup-edit.ts'
 import type { Io } from './site.ts'
 import { withExisting } from './site-definitions.ts'
+import { loadWithFormsBefore } from './upgrade-forms/plan.ts'
 
 export const loadTypes = (config: CromboloConfig) =>
   loadSchemaDirectory(config.schemaDir, {
@@ -202,7 +203,7 @@ export function nextMinor(version: string): string {
  * applied here with others (story 751): a site in production refuses one version of two.
  */
 export async function raiseVersion(io: Io, config: CromboloConfig): Promise<void> {
-  const loaded = loadTypes(config)
+  const loaded = loadWithFormsBefore(config)
   if (loaded.problems.length > 0) return
   const { version } = loaded.set
   const first = await withExisting(config, async (db) =>

@@ -17,6 +17,7 @@ import { dirname, join, posix, relative, sep } from 'node:path'
 import {
   type AskedField,
   allFormFields,
+  extensionFieldName,
   isValidEmail,
   LIBRARY_FORM_BLOCK_KEY,
   libraryFormId,
@@ -48,10 +49,11 @@ import {
 } from '@crombolo/schema'
 import {
   type CromboloConfig,
+  type ExtensionOffer,
+  extensionOffers,
   type FormsBefore,
   type FormsBeforeHeld,
   formsBefore,
-  formTypesFor,
   hasFormsBefore,
 } from '@crombolo/server'
 import { type ActionMade, actionOf, HANDLER_MODULE, type SiteFunction } from './action.ts'
@@ -71,6 +73,13 @@ import {
   withoutUnread,
 } from './code.ts'
 import { componentMarkup, isScaffold } from './component.ts'
+import {
+  ANY_FORM_TYPES,
+  extensionKinds,
+  namesExtensions,
+  offeredFor,
+  withOfferedFields,
+} from './extensions.ts'
 import {
   cannotRun,
   configWithJobs,
@@ -136,15 +145,23 @@ const BY_HAND = 'the form by hand, as docs/forms.md, “A form as a component”
 const pageKeys = (forms: readonly SchemaForm[]) =>
   forms.flatMap((form) => (form.redirectTo ? [form.redirectTo] : []))
 
-const loadedOf = (config: CromboloConfig): LoadedSchema =>
+/** A site's definitions as the upgrade reads them: a form of before with an extension's field or handler too. */
+export const loadWithFormsBefore = (config: CromboloConfig): LoadedSchema =>
   loadSchemaDirectory(config.schemaDir, {
-    formTypes: formTypesFor(config),
+    formTypes: ANY_FORM_TYPES,
     componentsDir: config.componentsDir,
   })
 
 /** The pages a site's forms send a visitor to, whose addresses their actions are written with. */
 export const pagesFormsGoTo = (config: CromboloConfig): string[] =>
-  hasFormsBefore(formsBefore(config)) ? pageKeys(loadedOf(config).set.forms ?? []) : []
+  hasFormsBefore(formsBefore(config)) ? pageKeys(loadWithFormsBefore(config).set.forms ?? []) : []
+
+/** What the site's extensions offer; none is asked where no form has a field or a handler of one. */
+export const offersForForms = async (config: CromboloConfig): Promise<ExtensionOffer[]> =>
+  hasFormsBefore(formsBefore(config)) &&
+  namesExtensions(loadWithFormsBefore(config).set.forms ?? [])
+    ? extensionOffers(config, undefined)
+    : []
 
 /** Everything of one form that is written. */
 interface Written {
@@ -165,6 +182,7 @@ interface Written {
 class Planner {
   readonly #config: CromboloConfig
   readonly #held: FormsBeforeHeld
+  readonly #offers: readonly ExtensionOffer[]
   readonly #loaded: LoadedSchema
   readonly #set: SchemaSet
   readonly #code: SiteFiles
@@ -177,11 +195,12 @@ class Planner {
   readonly #jobsName: string
   readonly #library: boolean
 
-  constructor(config: CromboloConfig, held: FormsBeforeHeld) {
+  constructor(config: CromboloConfig, held: FormsBeforeHeld, offers: readonly ExtensionOffer[]) {
     this.#config = config
     this.#held = held
+    this.#offers = offers
     this.#found = formsBefore(config)
-    this.#loaded = loadedOf(config)
+    this.#loaded = loadWithFormsBefore(config)
     this.#set = this.#loaded.set
     const { code, styles } = siteFiles(config)
     this.#code = code
@@ -393,7 +412,8 @@ class Planner {
     }
   }
 
-  #convert(was: string, form: SchemaForm, taken: ReadonlySet<string>): Written {
+  #convert(was: string, written: SchemaForm, taken: ReadonlySet<string>): Written {
+    const form = withOfferedFields(written, this.#offers)
     const { schemaDir, componentsDir } = this.#config
     const source = readFileSync(join(this.#config.siteDir, was), 'utf8')
     const id = libraryFormId(form)
@@ -443,7 +463,10 @@ class Planner {
       ),
     )
     const writes = new Map([
-      [this.#path(typeFile), printed.replace(/\nexport const /, `\n${above}export const `)],
+      [
+        this.#path(typeFile),
+        withKinds(printed, form).replace(/\nexport const /, `\n${above}export const `),
+      ],
     ])
 
     const item = this.#held.items
@@ -627,6 +650,16 @@ class Planner {
     ]
   }
 
+  /** The kinds of field extensions added to the forms of before, and make for those converted. */
+  #extensionKinds(): string[] {
+    const now = this.#set.contentTypes.flatMap((type) =>
+      type.properties.flatMap(
+        ({ formField }) => extensionFieldName(formField?.extension?.name ?? '')?.field ?? [],
+      ),
+    )
+    return [...new Set([...[...this.#forms.values()].flatMap(extensionKinds), ...now])]
+  }
+
   plan(): FormsPlan {
     const plan: FormsPlan = {
       found: this.#found,
@@ -640,6 +673,7 @@ class Planner {
             ([file, source]) =>
               file.startsWith(`${COMPONENTS}${FORMS_DIR}/`) && source.includes('<FormStep'),
           ),
+        this.#extensionKinds(),
       ),
       library: {
         type: null,
@@ -829,6 +863,20 @@ class Planner {
   }
 }
 
+const STORED = { string: 'string', strings: 'string[]', number: 'number', boolean: 'boolean' }
+
+/** A form's type with each extension's field saying what it holds: `extensionField<number>(…)`. */
+const withKinds = (printed: string, form: SchemaForm): string =>
+  allFormFields(form).reduce((text, field) => {
+    const offered = offeredFor(field)
+    return offered
+      ? text.replaceAll(
+          `extensionField('${offered.name}'`,
+          `extensionField<${STORED[offered.stores]}>('${offered.name}'`,
+        )
+      : text
+  }, printed)
+
 /** A page that drew a form's definition draws the form: `<ContactUs />`. */
 function drawnDirectly(
   file: string,
@@ -896,8 +944,11 @@ function elementText(
 }
 
 /** What converting a site's forms would write, and what it would leave. */
-export const planForms = (config: CromboloConfig, held: FormsBeforeHeld): FormsPlan =>
-  new Planner(config, held).plan()
+export const planForms = (
+  config: CromboloConfig,
+  held: FormsBeforeHeld,
+  offers: readonly ExtensionOffer[] = [],
+): FormsPlan => new Planner(config, held, offers).plan()
 
 /** Whether a plan is written: something is converted, and nothing stops it. */
 export const formsToWrite = (plan: FormsPlan): boolean =>

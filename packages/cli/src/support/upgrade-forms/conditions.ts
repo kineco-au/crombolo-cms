@@ -11,6 +11,7 @@ import type {
   WrittenCondition,
   WrittenRule,
 } from '@crombolo/core'
+import { isBox, isNumber } from './extensions.ts'
 import { FormLeft } from './left.ts'
 
 const RENAMED: Partial<Record<FormConditionOperator, AnswerOperator>> = {
@@ -27,8 +28,6 @@ const OPPOSITE: Partial<Record<AnswerOperator, AnswerOperator>> = {
   isEmpty: 'isNotEmpty',
   isNotEmpty: 'isEmpty',
 }
-
-const BOXES = ['checkbox', 'dataConsent']
 
 /** What a rule compares, before it is written for its field's kind. */
 interface Compared {
@@ -61,7 +60,7 @@ export function writtenRule(
 ): WrittenRule {
   const { field, operator, value } = compared(rule as FormConditionRule)
   const target = fields.find((one) => one.alias === field)
-  if (target && BOXES.includes(target.type)) {
+  if (isBox(target)) {
     const ticked =
       operator === 'isNotEmpty' || (operator === 'equals' && value === 'true')
         ? true
@@ -76,7 +75,7 @@ export function writtenRule(
     return { field, equals: ticked }
   }
   if (operator === 'isEmpty' || operator === 'isNotEmpty') return { field, [operator]: true }
-  const number = target?.type === 'number' && value !== '' && String(Number(value)) === value
+  const number = isNumber(target) && value !== '' && String(Number(value)) === value
   return { field, [operator]: number ? Number(value) : (value ?? '') }
 }
 
@@ -161,7 +160,7 @@ export function shownExpression(
         return `${values}.some(Boolean)`
       default: {
         const mark = operator === 'greaterThan' ? '>' : '<'
-        return target?.type === 'number' && Number.isFinite(Number(value))
+        return isNumber(target) && Number.isFinite(Number(value))
           ? `Number(${answer}) ${mark} ${Number(value)}`
           : `${answer} ${mark} ${quoted(value)}`
       }

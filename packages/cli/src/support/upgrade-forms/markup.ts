@@ -437,7 +437,7 @@ export function Field(props: { part: FormField; class?: string; children?: Child
   const { field, message, shown } = part
   const classes = [
     'crombolo-form__field',
-    \`crombolo-form__field--\${field.input}\`,
+    \`crombolo-form__field--\${field.extension ? 'extension' : field.input}\`,
     props.class,
     message ? 'crombolo-form__field--invalid' : undefined,
   ]

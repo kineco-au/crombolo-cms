@@ -43,23 +43,26 @@ export const offerOf = (bundle: Pick<ServerBundle, 'id' | 'fields' | 'functions'
   functions: Object.keys(bundle.functions ?? {}),
 })
 
+/** Why one that is not granted, or is turned off, cannot be asked. */
+export const NOT_GRANTED = 'it is not granted'
+
 const quiet: BundleLog = { info: () => {}, warn: () => {}, error: () => {} }
 
 /**
- * What the extensions named offer: those the site's config imports as they are, an installed one
+ * What the extensions named offer, or every one of the site's where none are: those the site's config imports as they are, an installed one
  * by starting it as its grant has it. One the site has not got is left out.
  */
 export async function extensionOffers(
   config: CromboloConfig,
-  ids: readonly string[],
+  ids: readonly string[] | undefined,
   options: { recorded?: RecordedExtensions } = {},
 ): Promise<ExtensionOffer[]> {
-  const wanted = [...new Set(ids)]
-  const wired = config.bundles.filter(({ id }) => wanted.includes(id))
+  const wanted = (id: string) => ids?.includes(id) ?? true
+  const wired = config.bundles.filter(({ id }) => wanted(id))
   const packages = createExtensionRegistry(config.siteDir, { cache: false })
     .bundles()
     .bundles.filter(
-      (pkg) => pkg.carries.server && wanted.includes(pkg.id) && !wired.some((b) => b.id === pkg.id),
+      (pkg) => pkg.carries.server && wanted(pkg.id) && !wired.some((b) => b.id === pkg.id),
     )
   if (packages.length === 0) return wired.map(offerOf)
   const recorded = options.recorded ?? (await readRecordedExtensions(config))
@@ -78,7 +81,7 @@ export async function extensionOffers(
           },
           quiet,
         )
-        if (started.status === 'not-granted') return { ...none, unknown: 'it is not granted' }
+        if (started.status === 'not-granted') return { ...none, unknown: NOT_GRANTED }
         if (started.status === 'failed') return { ...none, unknown: started.reason }
         await started.process.stop()
         return offerOf(started.bundle)

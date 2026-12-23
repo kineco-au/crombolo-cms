@@ -2,12 +2,17 @@
 import {
   allFormFields,
   type FormFieldSettings,
-  isBuiltInFieldType,
   type SchemaForm,
   type SchemaFormField,
 } from '@crombolo/core'
-import type { SchemaContentType, SchemaDataType, SchemaProperty } from '@crombolo/schema'
+import {
+  EXTENSION_FIELD_TYPE,
+  type SchemaContentType,
+  type SchemaDataType,
+  type SchemaProperty,
+} from '@crombolo/schema'
 import { whenAll } from './conditions.ts'
+import { offeredFor } from './extensions.ts'
 import { FormLeft } from './left.ts'
 
 /** A number a visitor may give with decimals, which no built-in data type takes. */
@@ -55,7 +60,10 @@ function dateLimit(field: SchemaFormField, limit: 'min' | 'max'): string | undef
 
 function settingsOf(field: SchemaFormField): FormFieldSettings {
   const date = field.type === 'date'
+  const offered = offeredFor(field)
+  const given = Object.keys(field.settings ?? {}).length > 0 ? { settings: field.settings } : {}
   const settings: FormFieldSettings = {
+    ...(offered ? { extension: { name: offered.name, ...given } } : {}),
     autocomplete: field.autocomplete,
     choices: field.values.length > 0 ? field.values : undefined,
     source: field.source,
@@ -79,14 +87,13 @@ export function formTypeOf(form: SchemaForm, alias: string): SchemaContentType {
       group.fields
         .filter((field) => !isWords(field))
         .map((field): SchemaProperty => {
-          if (!isBuiltInFieldType(field.type)) throw extensionsField(field)
           const when = whenAll([page.condition, group.condition, field.condition], fields)
           const formField = { ...settingsOf(field), ...when }
           return {
             alias: field.alias,
             name: field.caption || field.alias,
             ...(field.helpText ? { description: field.helpText } : {}),
-            type: DATA_TYPES[field.type] as string,
+            type: offeredFor(field) ? EXTENSION_FIELD_TYPE : (DATA_TYPES[field.type] as string),
             mandatory: field.mandatory,
             ...(field.mandatoryMessage ? { mandatoryMessage: field.mandatoryMessage } : {}),
             ...(field.pattern ? { regex: field.pattern } : {}),
@@ -123,20 +130,3 @@ export function formTypeOf(form: SchemaForm, alias: string): SchemaContentType {
     },
   }
 }
-
-/**
- * Where story 750's new declaration of an extension's field will be asked for: until then a form
- * with one is left.
- */
-export const extensionsField = (field: SchemaFormField): FormLeft =>
-  new FormLeft(
-    `"${field.alias}" is a field of the kind "${field.type}", which an extension adds`,
-    "the field over the extension's new data type, once a release of the extension has one",
-  )
-
-/** The same for an extension's handler. */
-export const extensionsHandler = (name: string, type: string): FormLeft =>
-  new FormLeft(
-    `its handler "${name}" is of the kind "${type}", which an extension adds`,
-    "a call of the extension's new function in the form's action, once a release of the extension has one",
-  )

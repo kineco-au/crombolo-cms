@@ -595,19 +595,6 @@ export const mail = formHandler(async (_entry, context) => {
       const refused = createServer(local.config)
       return expect(refused).rejects.toThrow('components/forms/odd.form.ts')
     })
-
-  test('an extension’s field and handler', () => {
-    const local = site({
-      'components/forms/odd.form.ts': form('odd', { fields: [field('code', 'postcode')] }),
-      'components/forms/told.form.ts': form('told', {
-        handlers: "{ type: 'crmHandoff', name: 'Hand off', settings: { endpoint: 'x' } }",
-      }),
-    })
-    // Wired or not, its kind is the extension's to say.
-    const planned = plan(local)
-    expect(planned.left.map(({ form: one }) => one)).toEqual(['odd', 'told'])
-    expect(planned.converts.map((one) => one.form)).toEqual(['contactUs'])
-  })
 })
 
 describe('a component as the command first wrote it', () => {

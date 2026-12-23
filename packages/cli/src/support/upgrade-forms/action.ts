@@ -5,15 +5,14 @@
 import { posix } from 'node:path'
 import {
   allFormFields,
-  isBuiltInHandlerType,
   isValidEmail,
   type SchemaForm,
   type SchemaFormField,
   type SchemaFormHandler,
-  SITE_HANDLER_TYPE,
 } from '@crombolo/core'
+import { isBox, isNumber, offeredFor } from './extensions.ts'
 import { FormLeft } from './left.ts'
-import { answered, extensionsHandler } from './type.ts'
+import { answered } from './type.ts'
 import { quoted, template } from './words.ts'
 
 /** A handler's or validator's function in the site's code. */
@@ -127,7 +126,7 @@ class ActionWriter {
 
   #certain(field: SchemaFormField): boolean {
     if (this.#conditional.has(field.alias)) return false
-    return field.mandatory || ['checkbox', 'dataConsent', 'multipleChoice'].includes(field.type)
+    return field.mandatory || isBox(field) || field.type === 'multipleChoice'
   }
 
   /** An answer as text, as an entry shows it. */
@@ -140,9 +139,10 @@ class ActionWriter {
     const upload = field.type === 'fileUpload'
     const value = `${upload ? this.at.kept : this.at.values}.${field.alias}`
     const certain = this.#certain(field)
-    if (field.type === 'multipleChoice' || (upload && field.multiple))
+    const several = field.type === 'multipleChoice' || offeredFor(field)?.stores === 'strings'
+    if (several || (upload && field.multiple))
       return `${certain ? value : `(${value} ?? [])`}.join(', ')`
-    const textual = !['number', 'checkbox', 'dataConsent'].includes(field.type)
+    const textual = !isNumber(field) && !isBox(field)
     const answer = certain ? value : `${value} ?? ''`
     return textual || inTemplate ? answer : `String(${answer})`
   }
@@ -394,12 +394,6 @@ class ActionWriter {
   }
 }
 
-/** Refuses a handler no action's code stands for. */
-function known(handler: SchemaFormHandler) {
-  if (handler.type !== SITE_HANDLER_TYPE && !isBuiltInHandlerType(handler.type))
-    throw extensionsHandler(handler.name, handler.type)
-}
-
 const awaited = (lines: readonly string[], before = 'await ') => [
   `${before}${lines[0]}`,
   ...lines.slice(1),
@@ -408,7 +402,6 @@ const awaited = (lines: readonly string[], before = 'await ') => [
 /** The form's action, or undefined where its entries are kept and nothing else is done. */
 export function actionOf(asked: ActionAsked): ActionMade | undefined {
   const { form, type } = asked
-  for (const handler of form.handlers) known(handler)
   const submitted = form.handlers.filter(({ on }) => on === 'submit')
   const approved = form.handlers.filter(({ on }) => on === 'approve')
   const goesOn = asked.goTo !== undefined || asked.handed

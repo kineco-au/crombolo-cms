@@ -133,7 +133,13 @@ import {
   writeBundle,
   writeBundlePackage,
 } from '@crombolo/transfer'
-import { type FormsPlan, pagesFormsGoTo, planForms } from '../support/upgrade-forms/plan.ts'
+import {
+  type FormsPlan,
+  loadWithFormsBefore,
+  offersForForms,
+  pagesFormsGoTo,
+  planForms,
+} from '../support/upgrade-forms/plan.ts'
 import { stagerServerOf } from './stager-server.ts'
 
 // The installer lives in the server, so the backoffice can run it too; these
@@ -651,7 +657,10 @@ export async function upgradeCheck(
 ) {
   const { db, node, chains } = await upgradeContext(config, input.set ?? {})
   try {
-    const report = await checkSchemaDirectory(db, config, node, { set: input.set ?? {} })
+    const report = await checkSchemaDirectory(db, config, node, {
+      set: input.set ?? {},
+      loaded: loadWithFormsBefore(config),
+    })
     if (report.siteChecked) await writeReport(db, report.findings, { source: 'upgrade' })
     const bundles = await pendingTablesSteps(db, chains)
     // Story 687: workflows off, nothing of them is listed.
@@ -727,13 +736,10 @@ export async function upgradeFix(
   input: { set?: Record<string, unknown>; backupTaken?: boolean } = {},
 ) {
   const backup = await backupBefore(config, { reason: 'fix', backupTaken: input.backupTaken })
-  const { db, loaded, syncNode, checkOptions, chains } = await upgradeContext(
-    config,
-    input.set ?? {},
-  )
+  const { db, syncNode, checkOptions, chains } = await upgradeContext(config, input.set ?? {})
   try {
     await installDatabase(db, config, chains)
-    const fix = await runFix(db, loaded(), syncNode(), {
+    const fix = await runFix(db, loadWithFormsBefore(config), syncNode(), {
       ...(await checkOptions()),
       by: config.nodeId,
     })
@@ -791,7 +797,8 @@ async function formsInTheWay(db: Db, config: CromboloConfig): Promise<string[]> 
 export async function formsPlan(config: CromboloConfig): Promise<FormsPlan> {
   const db = await connect({ file: config.sqliteFile })
   try {
-    return planForms(config, await readFormsBefore(db, pagesFormsGoTo(config)))
+    const held = await readFormsBefore(db, pagesFormsGoTo(config))
+    return planForms(config, held, await offersForForms(config))
   } finally {
     await db.close()
   }

@@ -1,6 +1,7 @@
 /** What a site's own code says of its forms (story 751): who imports a file, and each `<Form>`. */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, posix, relative, resolve, sep } from 'node:path'
+import { INPUT_WORDS } from '@crombolo/core'
 import type { CromboloConfig } from '@crombolo/server'
 
 const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/
@@ -209,14 +210,30 @@ export interface ClassNamed {
   becomes: string
 }
 
-/** Each one, at its line. `steps` is whether a form of the site has any. */
-export function classesNamed(files: Iterable<[string, string]>, steps: boolean): ClassNamed[] {
+/**
+ * Each one, at its line. `steps` is whether a form of the site has any, and `kinds` those of field
+ * that extensions added to its forms.
+ */
+export function classesNamed(
+  files: Iterable<[string, string]>,
+  steps: boolean,
+  kinds: readonly string[] = [],
+): ClassNamed[] {
+  const extensions = Object.fromEntries(
+    kinds
+      .filter((kind) => !Object.hasOwn(INPUT_WORDS, kind))
+      .map((kind) => [`crombolo-form__field--${kind}`, 'crombolo-form__field--extension']),
+  )
   const out: ClassNamed[] = []
   for (const [file, source] of files) {
     if (!source.includes('crombolo-form__')) continue
     // A form's own markup may still have a page's frame, where it has no steps.
     const paged = steps && !file.startsWith('components/forms/')
-    const all: Record<string, string> = { ...FIELD_CLASSES, ...(paged ? STEP_CLASSES : {}) }
+    const all: Record<string, string> = {
+      ...FIELD_CLASSES,
+      ...extensions,
+      ...(paged ? STEP_CLASSES : {}),
+    }
     source.split('\n').forEach((line, n) => {
       const seen = new Set<string>()
       for (const [was] of line.matchAll(/crombolo-form__[\w-]+/g)) {

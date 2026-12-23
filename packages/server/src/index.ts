@@ -130,6 +130,7 @@ export {
   formsInFiles,
   formsStop,
   formsUsing,
+  NOT_GRANTED,
 } from './extension-offers.ts'
 export { denoArguments, netHosts, processReads } from './extension-process.ts'
 export * from './extension-root.ts'
