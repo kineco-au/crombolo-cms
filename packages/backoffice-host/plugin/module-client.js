@@ -1,7 +1,7 @@
 /**
  * How a row of Components whose modules are server code reads and changes them: listed and read
  * from the back office's own API at `<folder>`, saved through the components' file API as any
- * component is. Actions' (story 645) and Routes' (story 767).
+ * component is. Actions' (story 645), Routes' (story 767) and Middleware's (story 770).
  */
 import { tellWorkspacesChanged, workspaceHeaders } from './workspace-client.js'
 
@@ -65,6 +65,8 @@ export function moduleFiles(folder) {
       ),
     rename: (path, name) => send(`${file(path)}/rename`, 'PUT', { name }, NOT_DONE),
     remove: (path) => send(file(path), 'DELETE', undefined, NOT_DONE),
+    /** What only one row does, at `<folder>/<path>`. */
+    act: (path, method, body) => send(api(`/${path}`), method, body, NOT_DONE),
     /** A folder made (`POST`), renamed (`PUT`) or deleted (`DELETE`), as Forms' are. */
     sendFolder: (method, body) => send(api('/folders'), method, body, NOT_DONE),
   }

@@ -3144,7 +3144,15 @@
         {
           "name": "actionWarnings",
           "type": "array",
-          "description": "what a server action or route module starts as it loads, which is never a problem",
+          "description": "what a server action, route or middleware module starts as it loads, which is never a problem",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "middlewareNotRun",
+          "type": "array",
+          "description": "why middleware in components/middleware/ is not run (story 770), which is never a problem",
           "items": {
             "type": "string"
           }
@@ -3272,7 +3280,7 @@
         {
           "name": "kind",
           "type": "string",
-          "enum": ["template", "component", "action", "route"]
+          "enum": ["template", "component", "action", "route", "middleware"]
         },
         {
           "name": "declaredBy",
@@ -3328,7 +3336,7 @@
         {
           "name": "from",
           "type": "string",
-          "description": "with --routes, the module it is in, or the extension that answers"
+          "description": "with --routes or --middleware, the module it is in, or the extension or config it comes from"
         },
         {
           "name": "hides",
@@ -3337,6 +3345,46 @@
           "items": {
             "type": "object"
           }
+        },
+        {
+          "name": "middleware",
+          "type": "array",
+          "description": "a middleware module's names; with --middleware, one item a middleware, in the order they run",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "stage",
+          "type": "string",
+          "enum": ["request", "route", "page"],
+          "description": "with --middleware, the stage it runs in"
+        },
+        {
+          "name": "matcher",
+          "type": "array",
+          "description": "with --middleware, the paths it runs for; empty for every page",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "order",
+          "type": "number",
+          "nullable": true,
+          "description": "with --middleware, the number its file gives it; null for none"
+        },
+        {
+          "name": "on",
+          "type": "boolean",
+          "description": "with --middleware, false where it is turned off by itself"
+        },
+        {
+          "name": "notRun",
+          "type": "string",
+          "nullable": true,
+          "enum": ["stage", "off", "all-off", null],
+          "description": "with --middleware, why it is not run: its stage does not list componentMiddleware(), it is turned off, or CROMBOLO_COMPONENT_MIDDLEWARE is off; null where it runs"
         },
         {
           "name": "usedBy",
@@ -3372,9 +3420,116 @@
           "name": "--routes",
           "type": "boolean",
           "description": "every address the site answers: its own routes, and its extensions’"
+        },
+        {
+          "name": "--middleware",
+          "type": "boolean",
+          "description": "every middleware in the order it runs: the site’s files’, and the config’s"
         }
       ],
       "errors": ["usage", "internal"]
+    },
+    {
+      "name": "components middleware disable",
+      "description": "turn off a middleware kept in components/middleware/",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "on",
+          "type": "boolean"
+        },
+        {
+          "name": "changed",
+          "type": "boolean",
+          "description": "false where it already was"
+        },
+        {
+          "name": "notRun",
+          "type": "string",
+          "nullable": true,
+          "enum": ["stage", "off", "all-off", null],
+          "description": "why it is not run; null where it is"
+        }
+      ],
+      "args": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "the middleware's name"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
+      "name": "components middleware enable",
+      "description": "turn on a middleware that was turned off",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "on",
+          "type": "boolean"
+        },
+        {
+          "name": "changed",
+          "type": "boolean",
+          "description": "false where it already was"
+        },
+        {
+          "name": "notRun",
+          "type": "string",
+          "nullable": true,
+          "enum": ["stage", "off", "all-off", null],
+          "description": "why it is not run; null where it is"
+        }
+      ],
+      "args": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "the middleware's name"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
     },
     {
       "name": "components new",
@@ -3409,6 +3564,10 @@
         {
           "name": "route",
           "type": "boolean"
+        },
+        {
+          "name": "middleware",
+          "type": "boolean"
         }
       ],
       "args": [
@@ -3426,6 +3585,12 @@
           "name": "--folder",
           "type": "boolean",
           "description": "components/<alias>/page.tsx, so the page's own parts can sit beside it"
+        },
+        {
+          "name": "--stage",
+          "type": "string",
+          "enum": ["request", "route", "page"],
+          "description": "a middleware’s stage: before the page is found, once it is, or once it may be seen"
         },
         {
           "name": "--workspace",
@@ -22980,6 +23145,14 @@
                 "type": "string"
               }
             ]
+          }
+        },
+        {
+          "name": "middleware",
+          "type": "array",
+          "description": "each thing in components/middleware/ that would stop the site starting (story 770)",
+          "items": {
+            "type": "string"
           }
         },
         {

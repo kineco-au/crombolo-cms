@@ -1264,6 +1264,7 @@ describe('crombolo components new actions/<name> (story 713)', () => {
       form: false,
       action: true,
       route: false,
+      middleware: false,
     })
     const dir = join(here.dir, 'components', 'actions')
     expect(readFileSync(join(dir, 'shop', 'contact.ts'), 'utf8')).toBe(actionScaffold())

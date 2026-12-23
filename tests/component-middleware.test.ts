@@ -327,6 +327,25 @@ export const slow = defineRequestMiddleware({ name: 'Slow', matcher: '/' }, asyn
     }
   })
 
+  test('after() asked for in one runs once the answer is sent', async () => {
+    const s = await site({
+      'components/middleware/a.ts': `import { defineRequestMiddleware } from '@crombolo/common'
+import { after } from '@crombolo/crombolo/server'
+
+export const counted = defineRequestMiddleware({ name: 'Counted' }, async (_request, next) => {
+  after(() => { globalThis.__afterMiddleware = (globalThis.__afterMiddleware ?? 0) + 1 })
+  return next()
+})
+`,
+    })
+    const ran = () => (globalThis as { __afterMiddleware?: number }).__afterMiddleware
+    const answer = await s.visit()
+    expect(ran()).toBeUndefined()
+    await answer.text()
+    for (let n = 0; n < 100 && ran() === undefined; n++) await Bun.sleep(10)
+    expect(ran()).toBe(1)
+  })
+
   test('dispose() is called as its generation is retired', async () => {
     const root = join(process.cwd(), 'output')
     const said = join(mkdtempSync(join(root, 'disposed-')), 'said.txt')

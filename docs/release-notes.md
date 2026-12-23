@@ -24,6 +24,15 @@ point at `docs/stories/`.
   off or hides a page asks first. Where two routes match one address the more exact answers, and two where neither is
   are refused. `crombolo components new routes/<name>` writes one, `crombolo components list --routes` lists them, and
   `crombolo components check` names what would be refused. `docs/rendering.md`, "Route handlers". No migration.
+- **A site's middleware can be kept in `components/middleware/` (770).** Where the config lists `componentMiddleware()`,
+  every middleware there of that stage runs in its place, lowest `order` first, and a save changes what every node runs
+  with no restart. `defineRequestMiddleware`, `definePageMiddleware` and `defineMiddleware`, from
+  `@crombolo/crombolo/middleware`, make one. Components has a Middleware row that lists what runs, in order, the config's too; the site's own are
+  made, edited, moved, renamed and deleted there with the Code permission. One is turned off and on there or with
+  `crombolo components middleware disable` and `enable`, on every node at once and while code is locked, and
+  `CROMBOLO_COMPONENT_MIDDLEWARE=off` turns all of them off. `crombolo components new middleware/<name>` writes one, and
+  `crombolo components list --middleware` lists them. A new site's config has the entry for `request` and `page`.
+  `docs/rendering.md`, "Middleware kept with the components". No migration.
 - **`after()` runs code once the answer is sent (772).** Called in a middleware, a route handler or a server
   action, `after(run)` from `@crombolo/crombolo/server` runs a few lines when the visitor has their answer, so
   nobody waits for them. It is not a background job: it runs once, and one that throws, overruns, is dropped or is
@@ -47,6 +56,12 @@ point at `docs/stories/`.
 - **Ordinary code in `components/routes/` has to move (767).** Every export of a module there is now a route, so a site
   with any other export in that folder does not start, and `crombolo components check` names each file. Move that code
   elsewhere under `components/`, to `components/shared/` say, and change what imports it.
+- **Ordinary code in `components/middleware/` has to move (770).** Every export of a module there is now a middleware, so
+  a site with any other export in that folder does not start, and `crombolo upgrade check` and `crombolo components check`
+  name each file. Move that code elsewhere under `components/`, to `components/shared/` say, and change what imports it.
+- **To keep middleware in `components/middleware/` (770),** add `componentMiddleware()` to the config's `middleware`, for each
+  stage it may run in: an upgrade does not. A change there clears the pages the site has kept, but not a CDN's, which
+  its operator clears, and a permanent redirect (`301`, `308`) stays in a visitor's browser whatever is done after.
 - **The more exact of two routes answers (767),** where the first listed did: `/api/records/new` now answers before a
   `/api/records/:id` listed above it, in a config or an extension.
 

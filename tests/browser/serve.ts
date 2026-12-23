@@ -19,6 +19,7 @@ import {
   recordExtension,
 } from '@crombolo/backoffice-host'
 import { sampleCommerce } from '@crombolo/commerce-sample'
+import { componentMiddleware } from '@crombolo/common'
 import { COMMERCE_CART_TYPE_KEY } from '@crombolo/core'
 import {
   ContentTypeRepository,
@@ -604,6 +605,8 @@ const server = await createServer(
       allowPasswordReset: true,
       // Story 384: the workspace switch, at the head of Content; Main is as before until one is chosen.
       workspaces: true,
+      // Story 770: middleware.browser.ts makes some.
+      middleware: { request: [componentMiddleware()] },
       // Story 445: members this client creates are kept by it; members-managed.browser.ts makes it.
       // Story 444: the second site below says who acted; members-elsewhere.browser.ts makes its account.
       // Story 733: the page a reset's link opens; scratch-journey.browser.ts makes it.
