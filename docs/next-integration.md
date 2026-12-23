@@ -23,6 +23,7 @@ wraps the typed Delivery API client for server components.
 | What | Gives |
 | --- | --- |
 | `item`, `items`, `content`, `mediaItem`, `media`, `menu`, `search`, `form`, `sitemap` | the client's reads, typed from the site's schema; `content` filters, sorts and pages |
+| `checkForm(form, answers, fields)`, `sendForm(form, answers)` | a form checked in part, and sent, never kept: from a server action or a route handler, where the form's alias does in place of the form when `answers` is the `FormData` the browser posted, signed fields and all. `(await crombolo.member())?.sendForm` sends as the member signed in; in Draft Mode it is a preview's ([`delivery-api.md`](delivery-api.md#forms), story `748`) |
 | `page(path)` | the page at an address, or the redirect or refusal the site would answer, as a `Result` |
 | `resolvePage(path)` | the same, ended with Next's `redirect`, `permanentRedirect`, `notFound`, `unauthorized` or `forbidden` |
 | `notFoundPage()` | the site's not-found page for a hostname |

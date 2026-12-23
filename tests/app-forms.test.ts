@@ -14,6 +14,7 @@ import {
   rmSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { sampleCommerce } from '@crombolo/commerce-sample'
 import { ACTION_FORM_FIELD, ACTION_PLACE_FIELD, ACTION_STEP_FIELD } from '@crombolo/common'
 import {
   ContentTypeRepository,
@@ -1066,6 +1067,7 @@ for (const name of ['harbourstone-next', 'harbourstone-spa'])
         componentsCacheDir: join(root, '.crombolo'),
         stylesheetsDir: join(root, 'css'),
         mediaDir: join(root, 'media'),
+        commerce: sampleCommerce(),
       },
     })
     open.push(h)

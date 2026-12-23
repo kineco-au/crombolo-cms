@@ -166,10 +166,10 @@ listed. Story `051`; `packages/api-delivery/src/cors.ts`.
   Credentials are never allowed: the key and member tokens travel in headers,
   never cookies.
 - A pre-flight (`OPTIONS` with `Access-Control-Request-Method`) answers `204`.
-  For a listed origin it allows `GET, HEAD` on content, media and search, `POST`
-  on `token` and `revoke`, and `GET, POST` on `userinfo`, with the headers the
+  For a listed origin it allows `GET, HEAD` on content, media and search, `POST` as well
+  on a form, `POST` on `token` and `revoke`, and `GET, POST` on `userinfo`, with the headers the
   API reads: `Accept-Language`, `Api-Key`, `Authorization`, `Content-Type`,
-  `Preview`, `Preview-Token` and `Start-Item`, cached for ten minutes. Any other origin gets a
+  `Crombolo-Workspace-Link`, `Preview`, `Preview-Token` and `Start-Item`, cached for ten minutes. Any other origin gets a
   bare `204`, which the browser treats as a refusal.
 - `authorize` and `signout` have no CORS headers: an app navigates to them, it
   never `fetch`es them. The Management API and the backoffice stay same-origin.
@@ -403,8 +403,9 @@ describes it: a content picker as a page reference, the media picker as an array
 with crops, blocks with the element types the data type allows (a Single Block as
 one `ApiBlockListItem`), a multinode tree
 picker narrowed by its start node and `filter`, a member picker as
-`'(unsupported)'`. The form picker is `unknown` in the generated file, though the API answers
-`{ id, alias, name }`, or the form when expanded ([Forms](#forms)).
+`'(unsupported)'`, and the form picker as `ApiPickedForm`, a reference with the form's fields where it was
+expanded ([Forms](#forms)). `forms` has what each form asks, by alias, as `sendForm` takes it: a choice is one
+of its words, and only what is always asked must be there. A form that cannot be read refuses the command.
 
 **References or expanded.** A picker's target carries its properties only when
 `expand` names it, so references are typed with properties that may be empty,
@@ -413,7 +414,8 @@ the `expand` string itself was rejected as too fragile to keep right. A request
 with `fields` types every property as possibly missing.
 
 **The client** has `item`, `items`, `content` (queries), `mediaItem`,
-`mediaItems`, `media`, `search`, `route`, `menu`, `sitemap` and `form`. It sends `Api-Key`, `Accept-Language`,
+`mediaItems`, `media`, `search`, `route`, `menu`, `sitemap` and `form`, with `checkForm` and `sendForm`
+([Forms](#forms)). It sends `Api-Key`, `Accept-Language`,
 `Start-Item` and a member's bearer token from its options, each overridable per
 request; answers `undefined` for an item that is not there; and throws a
 `DeliveryError` carrying the status and body for anything else refused. Story
@@ -566,36 +568,66 @@ are set once, in Settings, Analytics (story `626`; [`analytics.md`](analytics.md
 
 ## Forms
 
-An app draws a form itself from `GET forms/{key}` (its key or alias), and posts
-it to the site as a rendered form does. Story `056`;
-`packages/api-delivery/src/forms.ts`.
+An app on another site draws a form itself from `GET forms/{key}`, by its key or alias, and sends it
+to `POST forms/{key}`, which the form's action runs. Story `748`; `packages/api-delivery/src/forms.ts`,
+`packages/server/src/app-forms.ts`.
 
-- **What it holds:** the form's name, labels and message; its pages, groups and
-  fields with what a visitor needs — caption, help, whether mandatory and the
-  message, pattern, placeholder, default, limits, accepted files, conditions, a
-  bundle type's settings, and `options` with any choice source already resolved
-  in the requested culture; `types`, describing each field type the form uses —
-  label, what it stores, whether it collects anything, and for a bundle's type
-  its bundle and declared settings, so an app can recognise one it does not
-  know; `redirectTo` as an address; and `submit`.
-- **Never** its workflows, notes, storage and approval rules or entry cap: they
-  are the site's, and a workflow can hold addresses and secrets.
-- **`submit`** is `{ action, method, fields, honeypot, page }`: post the answers
-  to `action` (absolute, on the CMS) as multipart or URL-encoded form data with
-  `fields` — a token signed for this form and when it was drawn — and the
-  `honeypot` field empty; with `Accept: application/json` the answer is
-  `200 { ok, message, entryId }` or `422 { ok: false, errors }`
-  ([`forms.md`](forms.md), "Submitting"). A stepped form checks one page by
-  posting `page` with its index. Files go as multipart parts under the field's
-  alias.
-- **Never kept** (`no-store`): the token carries the moment the form was drawn,
-  and a copy kept for an hour would let a bot past the timing guard.
-- **From another origin**, submissions answer with CORS headers on the Delivery
-  API's `cors.allowedOrigins` (story `051`), pre-flight included.
-- **A form picker** is a reference, `{ id, alias, name }`; expanded
-  (`expand=properties[signUp]`) it is the form as above, and the answer holding
-  it is `no-store`. Before this story a form picker wrote out the whole stored
-  definition, workflows and their settings included.
+```ts
+const form = await cms.form('tableBookings')            // its fields, to draw
+await cms.checkForm(form, answers, ['name', 'email'])   // some of them, for a form in steps
+const sent = await cms.sendForm(form, answers)          // or a FormData
+if (sent.ok) show(sent.message ?? 'Thank you')
+else for (const { field, message } of sent.errors) showAt(field, message)
+```
+
+- **What it holds:** `id`, `alias` and `name`; `fields`, in order; and `submit`. A field has its `alias`,
+  the kind of `input` (`text`, `textarea`, `email`, `number`, `date`, `checkbox`, `dropdown`, `radios`,
+  `checkboxes`, `upload`, `password`), `caption`, `help`, whether it is `mandatory`, its messages,
+  `regex`, `choices`, limits, `accept` and `condition`: what its type says, in the form's own words where
+  it gives them ([`forms.md`](forms.md#a-forms-type-story-740)). The words and choices are the request's
+  language's, a choice's source resolved. What is not said is left out.
+- **Never** its action, `maxEntries`, `minimumSubmitSeconds` or which answers are sensitive; and, over a
+  type editors also use, no property the form does not name.
+- **No layout.** The button's words, the thank-you, steps, rows and placeholders are the app's.
+- **Any form.** Whoever may read this API may fetch any form and send it, one shown only on a page that not
+  everyone sees included. An action that is for some people checks who is asking, `await member()`.
+
+**Sending one.** `submit` is `{ action, method, fields, honeypot, check }`. Post the answers to `action`
+(absolute, on the CMS) as multipart or URL-encoded form data, with `fields` as they came and the field
+`honeypot` names empty. Files go as multipart parts under their field's alias.
+
+| Answer | |
+| --- | --- |
+| `200 { ok, entryId, message, redirectTo, intercepted }` | Each but `ok` only where there is one: the entry kept, what `entry.accept({ message, redirectTo })` says, and, off the live site, what was not done |
+| `422 { ok, errors, message }` | What is wrong, `{ field, message }` each. A full form has a `message` and no errors |
+| `403`, `404`, `429` | The signed field is missing, changed or another form's; the form is gone; too many posts. `detail` has the words |
+
+- **It is a page's post.** The same checks, spam guards, cap and upload rules, and the same
+  [action](forms.md#sending-a-form-to-its-action-story-742). One judged spam is answered `{ ok, entryId }`:
+  it cannot have the action's `message` or `redirectTo`, which only the action's code gives.
+- **One step at a time.** `check` names a field to post once for each field to check, by its alias, with
+  every answer so far. It answers `{ ok: true }` or the 422, and stores nothing.
+- **Who is asking** is the member token, `Authorization: Bearer …`, and never a cookie: a browser sends
+  its cookies for any website that asks. Those that come with a post are left out before anything reads them,
+  the action's `cookies` included, and one the action sets is not sent back.
+- **From another origin,** the Delivery API's origins only ("Requests from another origin"). A post from
+  another is refused with 403, as a browser sends a plain form's post without asking first. A server sends no
+  `Origin`, and is let in as any read is.
+- **`fields`** are signed for this form, when it was drawn, its language, and whether it was a preview's or a
+  workspace's. A page's form is not taken here, nor an app's at `/crombolo/actions`.
+- **Never kept** (`no-store`): the signature carries the moment the form was drawn, and a copy kept for an
+  hour would let a robot past the timing guard.
+- **In a preview,** drawn or sent with `Preview: true`, its action is a preview's: the entry is a
+  temporary record and `intercepted` lists what was not done.
+- **On a workspace's site** ("A workspace's site") the form is the workspace's, over its type, and its action
+  is run there. Its post needs the same way in, such as the `Crombolo-Workspace-Link` header.
+- **A form picker** is a reference, `{ id, alias, name }`; expanded (`expand=properties[signUp]`) it is the
+  form as above, and the answer holding it is `no-store`.
+- **An app hands a form no values,** as a page may (story `749`).
+
+**A form in a `.form.ts` file** is answered as it was until story `752`, with `pages`, `types` and the
+form's words, and its `submit.action` is `/crombolo/forms/<key>` ([`forms.md`](forms.md#submitting)). A key or
+alias names one kind or the other, as no two forms share one.
 
 ## Route lookup
 
@@ -735,7 +767,7 @@ my-site/
   `permanentRedirect`, `notFound`, `unauthorized` or `forbidden`.
 - **`metadata(item)`** is Next's `Metadata`, from the page's search and sharing
   details.
-- **The rest:** `item`, `content`, `menu`, `search`, `form`, `sitemap` and
+- **The rest:** `item`, `content`, `menu`, `search`, `form`, `checkForm`, `sendForm`, `sitemap` and
   `notFoundPage()`. The not-found page is `pages.notFound` when it is set, as
   the route lookup's is.
 
@@ -852,7 +884,7 @@ both majors (story `712`):
 - the shop's listings for the address's filters, from `/api/shop`;
 - the search's results, from `/api/search`;
 - the contact form, drawn fresh for its token, from `/api/enquiry-form?path=`, which
-  answers only a form a page places.
+  answers only a form a page places, and sends it on with `crombolo.sendForm`.
 
 The rest of each page stays built ahead.
 

@@ -657,7 +657,7 @@ describe('requests from another origin', () => {
     expect(content.headers.get('access-control-allow-origin')).toBe(APP)
     expect(content.headers.get('access-control-allow-methods')).toBe('GET, HEAD')
     expect(content.headers.get('access-control-allow-headers')).toBe(
-      'Accept-Language, Api-Key, Authorization, Content-Type, Preview, Preview-Token, Start-Item',
+      'Accept-Language, Api-Key, Authorization, Content-Type, Crombolo-Workspace-Link, Preview, Preview-Token, Start-Item',
     )
     const token = await h.server.fetch(preflight(`${SECURITY}/token`))
     expect(token.headers.get('access-control-allow-methods')).toBe('POST')

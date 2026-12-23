@@ -6,6 +6,34 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **An app on another site draws and sends a form (748).** The Delivery API answers a form made by
+  `defineForm` by its key or alias: its fields in order, with their words, choices, limits and conditions in the
+  request's language. `POST forms/{key}` checks what a visitor answered and runs the form's action, as a page's post
+  is, and answers `{ ok, entryId }`, or `422 { errors }`. It is somebody's only by a member token, never by a cookie, and is
+  taken only from the Delivery API's allowed origins. In a preview or a workspace it says what was not done.
+  `crombolo generate --delivery` types each form's answers and the form picker's value, and
+  `@crombolo/delivery-client` and `@crombolo/next-integration` have `checkForm` and `sendForm`. A pre-flight allows the
+  `Crombolo-Workspace-Link` header, so an app in a browser can show a workspace. Both Harbourstone apps'
+  contact forms are sent this way. `docs/delivery-api.md`, "Forms". No migration.
+
+  Forms in `.form.ts` files are answered as they were. **An app whose form becomes a component has these to
+  change:**
+  - `pages`, groups and columns are gone: draw `fields`, in order;
+  - a field's `type` is `input`: `shortAnswer` is `text`, `longAnswer` `textarea`, `singleChoice` `radios`,
+    `multipleChoice` `checkboxes`, `dataConsent` `checkbox` and `fileUpload` `upload`; `helpText` is `help`,
+    `options` `choices`, and `pattern` and `patternMessage` `regex` and `regexMessage`;
+  - a condition's `is`, `isNot` and `doesNotContain` are `equals`, `notEquals` and `notContains`;
+  - `submitLabel`, `messageOnSubmit`, `redirectTo`, `placeholder`, `defaultValue`, `rows`, `types` and a Library
+    form's heading and introduction are gone: the app has words of its own, and the answer to a post has `message` and
+    `redirectTo` where the action gives them;
+  - post to `submit.action`, now the Delivery API, with `submit.fields` as they come. To check a step, send
+    `submit.check` once for each field, by name, in place of `submit.page` with a page's index;
+  - a refusal's words are in `message`, or `detail` where the post was no post of the form, and no longer in
+    `error`. A full form is a 422, no longer a 409.
+
+- **`entry.accept({ message })` (748)** gives a form's thank-you words of its action's, `sent.message` in its markup.
+  No migration.
+
 - **A form is a component over a type and an action (741).** `defineForm`, in a file of
   `components/forms/`: a form names its type and the action it is sent to, and draws its fields with
   markup of its own, `{fields.email}`, whole or in parts, typed from the type. It is exported by name,

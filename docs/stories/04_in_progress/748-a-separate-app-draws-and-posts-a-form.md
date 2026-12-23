@@ -52,23 +52,71 @@ Settled from the code, told to the maintainer:
 
 ## Acceptance criteria
 
-- [ ] The Delivery API answers a form by its key or alias: its fields in order, with their kinds,
+- [x] The Delivery API answers a form by its key or alias: its fields in order, with their kinds,
       labels, help, choices, limits and conditions in the request's language, a visitor's own words
       where the form gives them, and `submit`. It is `no-store`, and says nothing of the action, the
       cap or approval. A choice's source is resolved, as today.
-- [ ] A form over a type editors also use answers only the properties it names.
-- [ ] An app's post is checked in full and run by the form's action, answering as decided; a post from
+- [x] A form over a type editors also use answers only the properties it names.
+- [x] An app's post is checked in full and run by the form's action, answering as decided; a post from
       an origin not allowed is refused, and so is one with no signed token, one for another form and a
       changed one. A cookie sent with it signs nobody in; a member token does.
-- [ ] A check of named fields answers without storing anything.
-- [ ] The spam guards and the upload rules apply to an app's post as to a page's.
-- [ ] A post in a preview and from an app showing a workspace's site says what was intercepted, and
+- [x] A check of named fields answers without storing anything.
+- [x] The spam guards and the upload rules apply to an app's post as to a page's.
+- [x] A post in a preview and from an app showing a workspace's site says what was intercepted, and
       leaves no entry among the live site's.
-- [ ] A form picker's value expanded in the Delivery API is the form as above (story `749`).
-- [ ] `crombolo generate --delivery` writes each form's fields as a type for an app, and
+- [x] A form picker's value expanded in the Delivery API is the form as above (story `749`).
+- [x] `crombolo generate --delivery` writes each form's fields as a type for an app, and
       `@crombolo/delivery-client` and `@crombolo/next-integration` read, check and send one with it.
-- [ ] Both Harbourstone apps' enquiry forms are drawn and sent the new way.
-- [ ] No command beyond `generate`: `crombolo forms show` (story `741`) says what a form asks.
-- [ ] `docs/delivery-api.md`, `docs/forms.md` and the release notes, which list what an app has to
+- [x] Both Harbourstone apps' enquiry forms are drawn and sent the new way.
+- [x] No command beyond `generate`: `crombolo forms show` (story `741`) says what a form asks.
+- [x] `docs/delivery-api.md`, `docs/forms.md` and the release notes, which list what an app has to
       change.
-- [ ] Tests on SQLite and Postgres.
+- [ ] Tests on SQLite and Postgres. (SQLite run; Postgres in CI.)
+
+## Implementation
+
+Described in [`delivery-api.md`](../../delivery-api.md#forms) and
+[`forms.md`](../../forms.md#from-an-app-on-another-site-story-748). Where it is:
+
+- **`packages/server/src/app-forms.ts`**: `createAppForms`, the Delivery API's `forms` port: a form by key or
+  alias, signed for an app, and its post handed to `runPost` (`server.ts`), which is what is left of
+  `postToAction` once it has read where a page's form was drawn. So it is `runPosted`, through the actions'
+  route, in Main, on the node for a workspace or in its process.
+- **`siteFormNamed(forms, keyOrAlias)`** (`packages/core/src/site-forms.ts`): the one function that finds a form
+  by either, for the address and for a picker's value.
+- **`packages/api-delivery/src/forms.ts`**: `apiSiteForm`, the answer, beside `apiForm`, the older forms'.
+  `formValue` in `output.ts` is a picker's. `mayPost` in `cors.ts` refuses another origin's post.
+- **`workspaceSites.formsOf`**: what the forms of a workspace's site say. Where its views are its process's, the
+  process answers with them (`siteForms` on its answer to `views`).
+- **`entry.accept({ message })`** goes with the entry to where it is kept (`PostEntries.keep`), so it comes back
+  from a workspace's process; `entriesOfPost(…).accepted()` has it and the entry's key.
+- **`@crombolo/delivery-client`**: `ApiForm`, `FormResult`, `checkForm`, `sendForm`; `generateDeliveryTypes`' `forms`.
+- **`tests/app-forms.test.ts`**, and more in `delivery-types.test.ts`, `next-integration.test.ts`, `cli.test.ts` and
+  `harbourstone-next-visit-reads.test.ts`. No migration.
+
+What a reader would not expect:
+
+- **An app's signed field says so,** by `instance: 0` (`APP_FORM_INSTANCE`). It is refused at `/crombolo/actions`, which
+  reads cookies, and a page's is refused by the Delivery API. It is also how the actions' route knows to
+  answer with `entryId` and `redirectTo`.
+- **Every cookie is left out,** a tester's visit too, so each entry an app sends off the live site begins a visit
+  of its own, and a cap counts none of the visit's.
+- **One judged spam always has an `entryId`,** as it is kept. An action that accepts nothing answers an app
+  without one, and one with a `message` or `redirectTo` says that it ran, as `redirectTo` did already.
+- **The client posts to the address it reads from,** not to `submit.action`: a form may have come back through a
+  browser, and the API key goes with the post.
+- **`Crombolo-Workspace-Link` is among the headers a pre-flight allows,** and a pre-flight to a workspace's host is
+  answered without its link, which a browser does not send with one. Until now no app in a browser could show a
+  workspace from another origin.
+- **The Delivery API answers a form to a preview token,** which it refused with 401 until now.
+- **A workspace whose views cannot be read has no forms here,** which is logged.
+- **Harbourstone's Next.js app sends its form through its own route handler,** and its single-page app straight to the
+  site. The words each form's file held, its button, placeholder and first choice, are the apps' now.
+
+For the stories after it:
+
+- **`749`**: `formValue` takes a picker's value as text; `siteFormNamed` is what to find its form with. In
+  `sites/harbourstone-next/components/content-types/contactPage.tsx` the form is drawn by name where the
+  picker has a value, as a picker does not hand a component over yet.
+- **`752`**: `older`, `olderNamed` and `types` in `app-forms.ts`, `apiForm`, and `ctx.form` in `output.ts` go.
+- **`754`**: a cookie an action sets does not reach an app, nor whoever a website had send its form.

@@ -252,7 +252,9 @@ alias of a `.form.ts`.
   `choices`, `message` (what was wrong), `shown` and `field` (what the type says) for an input you write
   yourself.
 - **`submit`**, the button: `{submit}`, or `{submit('Send')}` for its words. A `<button>` of your own does.
-- **`sent`**, set on the page a sent form returns to, for the thank-you. Markup that draws its fields again beneath its thanks is a form again.
+- **`sent`**, set on the page a sent form returns to, for the thank-you. `sent.message` is what its action
+  accepted it with, where it said something. One judged spam has none, so give words of its own beside it:
+  `{sent.message ?? 'Thank you'}`. Markup that draws its fields again beneath its thanks is a form again.
 - **`values`**, what the page handed it, of the names it lists and no others.
 - **`dictionary`**, as a page has it: an item's words in the page's language, then its fallbacks', and `''`
   for one there is none of.
@@ -374,7 +376,7 @@ export const book = interceptable(
 | `given` | What the page handed the form, by name: [below](#a-form-an-editor-picks-story-749) |
 | `form` | The form's alias, for an action that several share |
 | `password` | Over a member type, where the form asks for one |
-| `accept()` | Stores the entry and answers with the thank-you, the form's own markup. `accept({ redirectTo: '/thanks' })` sends the visitor on |
+| `accept()` | Stores the entry and answers with the thank-you, the form's own markup. `accept({ message: '…' })` gives the markup words of the action's, as `sent.message`; `accept({ redirectTo: '/thanks' })` sends the visitor on |
 | `refuse(errors)` | Answers with what is wrong: `{ email: '…' }`, a list of `{ field, message }`, or words for the whole form. The page shows it with what was typed |
 
 `accept()` answers a `Result`, the entry's key and values or a refusal, so an action may go on after it.
@@ -410,8 +412,8 @@ In order, all of it before any of the site's code, in whichever process that run
    been accepted, `{ ok: true }` or the form's thank-you.
 
 So that the two answers cannot be told apart, a form's post is answered with no `value`, whatever its action
-answered: `actionState()` of a form's action has none. An action that accepts with `redirectTo`, or answers
-with a `Response` or a cookie of its own, does say that it ran.
+answered: `actionState()` of a form's action has none. An action that accepts with `redirectTo` or a
+`message`, or answers with a `Response` or a cookie of its own, does say that it ran.
 
 ### What is kept, and when
 
@@ -534,6 +536,20 @@ nothing, and the log says so once for each page.
 
 `crombolo forms show <alias>` says which values a form takes, and `crombolo components intercept <action>
 --given <name>=<value>` tries its action with them.
+
+### From an app on another site (story 748)
+
+An app reads a form from the Delivery API, by its key or alias, and posts it back there: the fields, how to
+send it and what comes back are in [`delivery-api.md`](delivery-api.md#forms). The post is run as a page's is,
+as above, with these differences:
+
+- **It is the member's whose token came with it.** Its cookies are left out before anything reads them.
+- **The entry has no page,** unless the app is on this site's own host, and its language is the one the form was
+  drawn in.
+- **A form only apps draw needs no markup.**
+- **Every form can be fetched and sent,** wherever it is shown, so an action that is for some people checks who
+  is asking.
+- **An app hands over no values** (story `749`): an action that reads one has to do without.
 
 ## Storing an entry from an action (story 743)
 
@@ -1687,9 +1703,9 @@ adds conditional logic, inline validation and optional fetch submission on top.
 
 ### Submitting
 
-An app on another site draws a form from the Delivery API's `forms/{key}`, which
-hands it the fields and a fresh token, and posts here the same way
-([`delivery-api.md`](delivery-api.md), "Forms"); this endpoint answers it with
+An app on another site draws one of these forms from the Delivery API's `forms/{key}`, which
+hands it the fields and a fresh token, and posts here the same way; a component's is posted
+to the Delivery API ([`delivery-api.md`](delivery-api.md#forms)). This endpoint answers with
 the Delivery API's CORS origins. Its language for choice labels is the request's
 `Accept-Language` when that is one of the site's, else the page it was posted
 from.
