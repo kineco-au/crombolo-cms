@@ -42,22 +42,21 @@ and an answer can say what it cost and what is left. Past a limit it answers 429
 
 ## Progress
 
-**A test account, 2026-12-21 (parked).** For the one try against a real account:
+**A test account, working since 2026-12-23.** For the one try against a real account:
 
 - **Done:**
   - a Google Cloud project, `cms-analytics-test-1dc54d`, with the Google Analytics Data API turned on;
   - a service account in it, `crombolo-analytics@cms-analytics-test-1dc54d.iam.gserviceaccount.com`, and its JSON key;
   - the key, held as base64 in the maintainer's local `.env` as `GOOGLE_ANALYTICS_KEY`, never in the repository;
-  - a Google Analytics account.
-- **Still to do:**
-  - add the service account to the property as a Viewer. Analytics refused it with *This email doesn't match a Google Account*. Try again once the account is a few minutes old, then look at the domain's sharing limits, or add it through the Analytics Admin API;
-  - make the property's Web data stream for the dev environment's domain;
-  - note the measurement ID (`G-…`) and the property ID.
+  - a Google Analytics account, whose property the service account can read: signed in with the key, the Data API's metadata, a 28-day report and a live report all answered, with no rows while nothing is counted.
+  - the property's Web data stream. A page on `localhost` with Google's tag sent a visit, and the live report gave it back in about 20 seconds: the stream takes visits from any host, whatever its own address.
+- **Still to do:** try the built provider against it.
 
 **Found while setting it up:**
 
 - **New Google Cloud organisations block service account keys by default** (`iam.disableServiceAccountKeyCreation`). It was lifted for the test project alone, by an organisation administrator who first gave themselves Organization Policy Administrator. A site setting this up will meet the same block, so the steps in `docs/analytics.md` give the way round it, and `check` names the block when Google refuses a key.
 - **Google is blocking the `analytics.edit` and `analytics.manage.users` scopes for `gcloud`'s own sign-in.** So the property, its stream and the Viewer are set up in the Analytics web pages, not by script.
+- **Analytics may refuse a new service account** with *This email doesn't match a Google Account*. Two days later it took the same address. `docs/analytics.md` says to try again later.
 - **A key held as base64** survives a host's settings page where the raw JSON may not. Accept both.
 
 ## Acceptance criteria
