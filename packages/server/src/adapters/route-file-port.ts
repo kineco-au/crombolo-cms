@@ -1,9 +1,10 @@
 /**
  * Story 767: Main's components with a change under `routes/` tried before it is kept: refused
  * where the site's routes would not serve after it, and served by every node once it is.
+ * Story 770: and one under `middleware/`.
  */
-import type { FileResult, FileSystemPort } from '@crombolo/api-management/domain'
-import { ROUTES_DIR } from '@crombolo/common'
+import type { FileResult, FileStatus, FileSystemPort } from '@crombolo/api-management/domain'
+import { MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
 
 export interface RouteTrial {
   /** What would stop the site's routes serving were these files changed, by path under `components/`. */
@@ -13,8 +14,12 @@ export interface RouteTrial {
 }
 
 const plain = (path: string | null) => (path ?? '').replace(/^\/+|\/+$/g, '')
-const isRoute = (path: string) =>
-  path.startsWith(`${ROUTES_DIR}/`) && /\.(ts|tsx|js|jsx)$/.test(path)
+
+/** The folders tried, and what a change refused there is answered with. */
+const REFUSED = {
+  [ROUTES_DIR]: 'RouteRefused',
+  [MIDDLEWARE_DIR]: 'MiddlewareRefused',
+} as const satisfies Record<string, FileStatus>
 
 /** What a change breaks: what is said of its own files, and what nothing said before it. */
 export async function newRouteProblems(
@@ -31,14 +36,18 @@ export async function newRouteProblems(
   )
 }
 
-export function routeFilePort(port: FileSystemPort, trial: RouteTrial): FileSystemPort {
+export function routeFilePort(
+  port: FileSystemPort,
+  trial: RouteTrial,
+  top: keyof typeof REFUSED = ROUTES_DIR,
+): FileSystemPort {
+  const isRoute = (path: string) => path.startsWith(`${top}/`) && /\.(ts|tsx|js|jsx)$/.test(path)
   const tried = async (
     changes: ReadonlyMap<string, string | null>,
     write: () => Promise<FileResult>,
   ): Promise<FileResult> => {
     const problems = await newRouteProblems(trial, changes)
-    if (problems.length > 0)
-      return { ok: false, status: 'RouteRefused', detail: problems.join('\n') }
+    if (problems.length > 0) return { ok: false, status: REFUSED[top], detail: problems.join('\n') }
     const result = await write()
     if (result.ok) await trial.changed()
     return result

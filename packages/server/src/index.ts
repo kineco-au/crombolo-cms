@@ -1,4 +1,4 @@
-export { ACTIONS_DIR, ROUTES_DIR } from '@crombolo/common'
+export { ACTIONS_DIR, MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
 export { duplicateTemplates, isInterceptableAction, templatesIn } from '@crombolo/render'
 export { createNodeLookup } from './access.ts'
 export {
@@ -318,6 +318,14 @@ export * from './site-files.ts'
 export * from './site-forms.ts'
 export { createSiteMembers, shapeProblem } from './site-members.ts'
 export { createRemoteSiteMembers } from './site-members-remote.ts'
+export {
+  chainProblems,
+  type ListedMiddleware,
+  listedMiddleware,
+  middlewareModulePaths,
+  middlewareScaffold,
+  notRunWords,
+} from './site-middleware.ts'
 export * from './site-public.ts'
 export * from './site-queries.ts'
 export * from './site-replace.ts'

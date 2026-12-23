@@ -4,7 +4,7 @@
  * first start. The same code a start runs: the views' generation, the site's own
  * back-office modules (story 431) and its Tailwind stylesheet (story 452).
  */
-import { loadActions, ViewSnapshots } from '@crombolo/render'
+import { loadActions, loadMiddleware, ViewSnapshots } from '@crombolo/render'
 import type { CromboloConfig } from './config.ts'
 import { createSiteBackOfficeBuild } from './site-backoffice-build.ts'
 import { checkRoutes, routesBeside } from './site-routes.ts'
@@ -18,10 +18,11 @@ export async function buildAhead(config: CromboloConfig): Promise<string[]> {
     cacheDir: config.componentsCacheDir,
     onProblem: (message) => problems.push(`The views: ${message}`),
     onSwap: () => {},
-    // Stories 644, 767: an action or a route that cannot serve fails the build, as it would the start.
+    // Stories 644, 767, 770: an action, a route or a middleware that cannot serve fails the build, as it would the start.
     check: async ({ dir }) => [
       ...(await loadActions(dir)).problems,
       ...(await checkRoutes(dir, routesBeside(config), config.backOfficePath)).problems,
+      ...(config.componentMiddleware ? (await loadMiddleware(dir)).problems : []),
     ],
   })
   await views.prepare()

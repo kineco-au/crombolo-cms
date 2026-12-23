@@ -4,7 +4,7 @@
  * without a change to code. docs/rendering.md, "Middleware kept with the components".
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import { join } from 'node:path'
 import {
   isComponentMiddleware,
   type Matcher,
@@ -20,10 +20,10 @@ import {
   type GenerationMiddleware,
   type LoadedMiddleware,
   loadMiddleware,
-  modulesIn,
 } from '@crombolo/render'
 import { type AnyMiddleware, MiddlewareError, middlewareName } from './middleware.ts'
 import { withOrder } from './middleware-order.ts'
+import { routeModulePaths } from './site-routes.ts'
 
 /** Any site's chain, whatever its contexts are bound to. */
 type AnyChain = MiddlewareChain<never, never, never>
@@ -73,14 +73,8 @@ export function withComponents(chain: AnyChain | undefined, set: MiddlewareSet):
 }
 
 /** Main's middleware modules, by their path under `components/middleware/`. */
-export function middlewareModulePaths(componentsDir: string): string[] {
-  const root = join(componentsDir, MIDDLEWARE_DIR)
-  return existsSync(root)
-    ? modulesIn(root)
-        .map((file) => relative(root, file).split(sep).join('/'))
-        .sort()
-    : []
-}
+export const middlewareModulePaths = (componentsDir: string): string[] =>
+  routeModulePaths(componentsDir, MIDDLEWARE_DIR).sort()
 
 /** Each generation's middleware, loaded as its views are taken, as `routeGenerations` has its routes. */
 export function middlewareGenerations(options: {

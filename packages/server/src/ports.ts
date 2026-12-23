@@ -32,7 +32,7 @@ import {
   type SectionSide,
   toResponseModels,
 } from '@crombolo/backoffice-host'
-import { ROUTES_DIR } from '@crombolo/common'
+import { MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
 import type { EventSink } from '@crombolo/content'
 import {
   CORE_SECTION_ALIASES,
@@ -522,6 +522,8 @@ export interface DepsOptions {
   onViewsChange?: (alias: string) => void | Promise<void>
   /** Tries a change to the site's routes, and serves it once written (story 767). */
   routeTrial?: RouteTrial
+  /** Tries a change to the site's middleware, and runs it once written (story 770). */
+  middlewareTrial?: RouteTrial
   /** Whether a page type has a template (story 498); the site's own files when not given. */
   hasTemplate?: (typeAlias: string) => boolean
   /** Items were queued for the search index; the indexer can start on them now. */
@@ -640,21 +642,29 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
           ),
         )
       : shared
-  // Story 767: a route is loaded to be checked, so never where the code is locked.
-  const { routeTrial } = options
+  // Stories 767, 770: a route or a middleware is loaded to be checked, so never where the code is locked.
+  const { routeTrial, middlewareTrial } = options
   const triedRoutes = (port: FileSystemPort) =>
     routeTrial && !readOnly ? routeFilePort(port, routeTrial) : port
+  const triedMiddleware = (port: FileSystemPort) =>
+    middlewareTrial && !readOnly ? routeFilePort(port, middlewareTrial, MIDDLEWARE_DIR) : port
   deps.components = workspaceFiles(
     withoutFolder(
       actionFilePort(
         actionFilePort(
-          compilingFilePort(
-            triedRoutes(createComponentsPort(options.config.componentsDir, readOnly)),
+          actionFilePort(
+            compilingFilePort(
+              triedMiddleware(
+                triedRoutes(createComponentsPort(options.config.componentsDir, readOnly)),
+              ),
+            ),
+            options.config.componentsDir,
           ),
           options.config.componentsDir,
+          ROUTES_DIR,
         ),
         options.config.componentsDir,
-        ROUTES_DIR,
+        MIDDLEWARE_DIR,
       ),
       `${WORKFLOWS_DIR}/`,
       workflowInMainDetail,
@@ -668,7 +678,11 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       compiles: true,
       mainOnly: { [`${WORKFLOWS_DIR}/`]: workflowInMainDetail },
     },
-    (port) => workspaceActionFilePort(workspaceActionFilePort(port), ROUTES_DIR),
+    (port) =>
+      workspaceActionFilePort(
+        workspaceActionFilePort(workspaceActionFilePort(port), ROUTES_DIR),
+        MIDDLEWARE_DIR,
+      ),
   )
   deps.componentSnippets = COMPONENT_SNIPPETS
   deps.stylesheets = workspaceFiles(

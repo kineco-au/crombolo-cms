@@ -1055,6 +1055,7 @@ function filePlace(key: string): string {
   // Story 722: an action module is listed in Components' Actions row.
   if (isActionPath(key)) return 'Actions'
   if (key.startsWith('components/routes/')) return 'Routes'
+  if (key.startsWith('components/middleware/')) return 'Middleware'
   if (area === 'code')
     return key.startsWith('stylesheets/')
       ? 'Stylesheets'
