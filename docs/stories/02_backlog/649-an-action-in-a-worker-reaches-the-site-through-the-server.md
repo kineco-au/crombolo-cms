@@ -1,6 +1,6 @@
 # 649 — An action in a worker reaches the site through the server
 
-**Epic:** R — Architecture and reliability · **Priority:** could · **Size:** L
+**Epic:** R — Architecture and reliability · **Priority:** could · **Size:** L · **Release:** after 1.0
 **Depends on:** 644
 
 ## Story

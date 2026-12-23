@@ -4,7 +4,7 @@
 
 [`actions-in-workspaces.md`](actions-in-workspaces.md) would have replaced this with a sandbox. It was
 rewritten without one on 2026-12-22 and leaves this as its open decision 9: do not start `647`–`649`
-until that is settled.
+until that is settled. On 2026-12-23 the maintainer put all three in the backlog, on hold until after 1.0.
 
 Run a site's server actions in a Bun worker rather than in the server's main thread: two slots, one
 serving and one free. When the actions change, the new code starts in the free slot, takes the posts,

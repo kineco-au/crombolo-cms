@@ -1,6 +1,6 @@
 # 647 — Bun workers soak tested for running actions
 
-**Epic:** R — Architecture and reliability · **Priority:** could · **Size:** S
+**Epic:** R — Architecture and reliability · **Priority:** could · **Size:** S · **Release:** after 1.0
 **Depends on:** —
 
 ## Story

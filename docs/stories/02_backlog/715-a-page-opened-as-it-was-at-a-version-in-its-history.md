@@ -1,6 +1,6 @@
 # 715 — A page opened as it was at a version in its history
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** —
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** after 1.0
 **Depends on:** 368, 592, 714
 
 ## Story

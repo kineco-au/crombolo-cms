@@ -268,7 +268,7 @@ implementation; creating them does not settle those architectural choices.
 Every story in this epic is done: see [`completed.md`](completed.md).
 | `647` | Bun workers soak tested for running actions | could | S | backlog | — |
 | `648` | Server actions run in a worker, swapped when they change | could | L | backlog | 644, 647, 649 |
-| `649` | An action in a worker reaches the site through the server | could | L | ready | 644 |
+| `649` | An action in a worker reaches the site through the server | could | L | backlog | 644 |
 | `775` | Tests that only read the source are removed, or run it | should | M | ready | — |
 | `776` | The command line's tests share a start | should | M | ready | — |
 
@@ -302,7 +302,7 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
-| `715` | A page opened as it was at a version in its history | should | M | ready | 368, 592, 714 |
+| `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
 | `762` | The workspaces list shows the workspace that is open | could | S | ready | — |
 | `769` | A workspace holds and answers its own routes | should | L | backlog | 767 |
 | `771` | A workspace tries its own middleware | should | M | backlog | 769, 770 |
