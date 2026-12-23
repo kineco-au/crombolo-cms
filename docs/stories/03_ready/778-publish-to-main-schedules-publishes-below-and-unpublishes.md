@@ -108,4 +108,4 @@ Described in [`docs/workspaces.md`](../../workspaces.md#publishing-to-main-in-on
   at a page holding an unpublished draft in Main, kept in the workspace saying so, as in `703`.
 - **Tests.** `tests/publish-to-main.test.ts`, `tests/main-merge-only.test.ts`,
   `tests/publish-to-main-cli.test.ts` and `tests/browser/publish-to-main.browser.ts`, passed locally on
-  SQLite. The last criterion waits for CI, which runs them on Postgres.
+  SQLite, and the server tests on Postgres. The criterion left open waits for CI to run them.
