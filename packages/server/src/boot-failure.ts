@@ -4,11 +4,12 @@
  * waiting. Nothing here may carry a secret — the database is named by host and
  * database only, never by its URL.
  */
-import { CONVERT_FORMS } from '@crombolo/core'
+import { CONVERT_FORMS, MOVE_ROUTES } from '@crombolo/core'
 import { MigrationStepError, UpgradeRefusedError } from '@crombolo/data'
 import { ActionsBeforeError, actionsBeforeParts } from './actions-before.ts'
 import { DatabaseNotReadyError, UpgradePendingError } from './database.ts'
 import { FormsBeforeError, formsBeforeParts } from './forms-before.ts'
+import { RoutesBeforeError, routesBeforeParts } from './routes-before.ts'
 import { SchemaBootError } from './schema.ts'
 
 export interface BootFailure {
@@ -33,6 +34,12 @@ export function describeBootFailure(error: unknown, database: string): BootFailu
       title: "The site's forms are as they were written before",
       detail: `A form is a component over a type and an action now. This site still has ${formsBeforeParts(error.found).join(', ')}.`,
       remedy: `Run \`${CONVERT_FORMS}\`, which converts them and says what it leaves, then start the site again.`,
+    }
+  if (error instanceof RoutesBeforeError)
+    return {
+      title: "The site's routes are in its config",
+      detail: `Routes are kept in components/routes/ now. crombolo.config.ts still lists ${routesBeforeParts(error.found).join(', ')}.`,
+      remedy: `Run \`${MOVE_ROUTES}\`, which moves them and says what it leaves, then start the site again.`,
     }
   if (error instanceof UpgradePendingError)
     return {

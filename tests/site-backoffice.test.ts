@@ -35,6 +35,7 @@ import {
 } from '../packages/server/src/site-backoffice.ts'
 import { createSiteBackOfficeBuild } from '../packages/server/src/site-backoffice-build.ts'
 import { fixtureDir, siteDeclaring } from './support/bundles.ts'
+import { componentRoutes } from './support/component-routes.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -583,7 +584,6 @@ describe(`on a real server (${dialectUnderTest})`, () => {
     const h = await signedInServer({
       config: {
         siteDir: dir,
-        componentsDir: join(dir, 'components'),
         database: { tables },
         queries: { records },
         backoffice: observations([
@@ -605,14 +605,17 @@ describe(`on a real server (${dialectUnderTest})`, () => {
             },
           }),
         ]),
-        routes: [
-          route('/who', {
-            async GET(_request, { site }) {
-              const asked = await (site() as SiteServices).queries.records?.who?.()
-              return Response.json(asked && isOk(asked) ? asked.value : null)
-            },
-          }),
-        ],
+        ...componentRoutes(
+          [
+            route('/who', {
+              async GET(_request, { site }) {
+                const asked = await (site() as SiteServices).queries.records?.who?.()
+                return Response.json(asked && isOk(asked) ? asked.value : null)
+              },
+            }),
+          ],
+          join(dir, 'components'),
+        ),
         ...config,
       },
     })

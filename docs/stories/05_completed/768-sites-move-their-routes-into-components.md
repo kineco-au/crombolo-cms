@@ -36,24 +36,51 @@ Taken 2026-12-23.
 
 ## Acceptance criteria
 
-- [ ] `crombolo upgrade check` names each route in the config with the file it becomes, or why it is
+- [x] `crombolo upgrade check` names each route in the config with the file it becomes, or why it is
       left and what to write, and changes nothing. It exits as blocked while any is left.
-- [ ] `crombolo upgrade check --fix` writes each into `components/routes/`, with the imports it uses
+- [x] `crombolo upgrade check --fix` writes each into `components/routes/`, with the imports it uses
       rewritten for its new place, and takes `routes` out of the config. Every file is written or
       none.
-- [ ] A file outside `components/` that only routes use, and each it imports, moves to
+- [x] A file outside `components/` that only routes use, and each it imports, moves to
       `components/shared/` with every import of it rewritten, and is listed in the report.
-- [ ] A route is left, with every file as it was, where it cannot be moved exactly: its handler reads
+- [x] A route is left, with every file as it was, where it cannot be moved exactly: its handler reads
       something the config file itself declares, it needs a file of the site's from
       outside `components/` that something else uses too, the config builds its list in a way that cannot be read, a file is already
       at a path it or its code would take, or the list's order gives an address to another route than `767`'s
       decision 8 does. Each has its own reason and what to write.
-- [ ] A site whose config has `routes` is refused at start, naming the fix, on `crombolo start`'s
+- [x] A site whose config has `routes` is refused at start, naming the fix, on `crombolo start`'s
       page too. A site with none is untouched.
-- [ ] A bundle, a site's export or a change made before, whose config carries `routes`, is refused by
+- [x] A bundle, a site's export or a change made before, whose config carries `routes`, is refused by
       name: upgrade the site it came from first.
-- [ ] A moved route answers as it did: its path, methods, options and what it returns, compared
+- [x] A moved route answers as it did: its path, methods, options and what it returns, compared
       before and after on a site with several.
-- [ ] `docs/packaging-and-upgrades.md`, and the release notes' upgrade notes: what an operator runs,
+- [x] `docs/packaging-and-upgrades.md`, and the release notes' upgrade notes: what an operator runs,
       and that a site with routes does not start until it has.
-- [ ] Tests on SQLite and Postgres.
+- [x] Tests on SQLite and Postgres.
+
+## Implementation
+
+- **The plan** is `packages/cli/src/support/upgrade-routes/`, `plan.ts` first. The config and the files it imports are read
+  as text, by a small lexer (`code-tokens.ts` in `@crombolo/core`), as TypeScript 7 has no stable parser to use; each route
+  read is matched to the object the running config gives, so one that does not match is left, never guessed.
+- **Tried as a save is:** the modules are loaded in a temporary snapshot beside the extensions' routes
+  (`tryRoutesOffline`); what is refused is left, with the words of the refusal, and the rest planned again.
+- **All or none:** `support/all-or-none.ts`, taken out of the forms' conversion, which uses it too.
+- **The refusal** is `routes-before.ts` in `@crombolo/server` (`RoutesBeforeError`), at start and in `crombolo install`;
+  `crombolo upgrade` refuses before its backup. `routesBeforeIn` in `@crombolo/core` finds one in a bundle or a change.
+- **Gone:** the config's `routes` type, `configRoutes`, and what listed a route as from the config.
+
+Taken as defaults:
+
+- A file that makes routes and exports something besides goes to `components/shared/`, and a module in
+  `components/routes/` passes its routes on, as every export there must be a route.
+- A file of types alone that only moved files use goes with them.
+- A route the config also exports is left, as what imports it cannot be told. So is every route of a file that holds one
+  that is left.
+- `upgrade check` names code in `components/routes/` that is no route, and moves none of it: which file it belongs in is
+  the site's to say.
+- No site, template or example here listed routes but `docs/examples/crombolo.config.ts`, which no longer does.
+
+Tests: `tests/upgrade-routes.test.ts`: every kind of list moved and compared as answered before and after, each reason a
+route is left, a write and a removal failing half way, the refusals; `tests/bundle-code.test.ts` for a bundle. Tests that
+gave a server `routes` in its config serve them from a module now (`tests/support/component-routes.ts`).

@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { ACTION_PLACE_FIELD, ok, route } from '@crombolo/common'
 import { interceptable } from '@crombolo/crombolo/server'
 import { ContentTypeRepository, JobRepository } from '@crombolo/data'
+import { componentRoutes } from './support/component-routes.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -126,7 +127,6 @@ async function site() {
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
-      componentsDir: join(root, 'components'),
       stylesheetsDir: join(root, 'css'),
       scriptsDir: join(root, 'scripts'),
       componentsCacheDir: join(root, '.cache', 'components'),
@@ -149,17 +149,20 @@ async function site() {
           performed().push(`event ${await wrapped('Tell the newsletter', 'newsletter')}`)
         },
       },
-      routes: [
-        route('/api/mail', {
-          POST: async () => ok({ answer: await wrapped('Send from a route', 'route mail') }),
-        }),
-        route('/api/back', {
-          POST: async () => {
-            await wrapped('Send from a route', 'route back')
-            return new Response(null, { status: 303, headers: { location: '/' } })
-          },
-        }),
-      ],
+      ...componentRoutes(
+        [
+          route('/api/mail', {
+            POST: async () => ok({ answer: await wrapped('Send from a route', 'route mail') }),
+          }),
+          route('/api/back', {
+            POST: async () => {
+              await wrapped('Send from a route', 'route back')
+              return new Response(null, { status: 303, headers: { location: '/' } })
+            },
+          }),
+        ],
+        join(root, 'components'),
+      ),
       middleware: {
         request: [
           {

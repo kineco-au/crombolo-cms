@@ -16,7 +16,6 @@ import {
   resendEmail,
   s3MediaStore,
 } from '@crombolo/crombolo'
-import { route } from '@crombolo/crombolo/routes'
 import { deepl } from '@crombolo/deepl'
 import { plausible } from '@crombolo/plausible'
 import { redirects } from '@crombolo/simple-redirects'
@@ -119,7 +118,6 @@ export default defineConfig({
   },
   middlewareTimeoutMs: 2_000, // CROMBOLO_MIDDLEWARE_TIMEOUT_MS
   componentMiddleware: true, // CROMBOLO_COMPONENT_MIDDLEWARE
-  routes: [route('/api/opening-hours', { GET: () => Response.json({ open: '07:00' }) })],
   routeTimeoutMs: 10_000, // CROMBOLO_ROUTE_TIMEOUT_MS
   afterTimeoutMs: 10_000, // CROMBOLO_AFTER_TIMEOUT_MS
   afterLimit: 1_000, // CROMBOLO_AFTER_LIMIT

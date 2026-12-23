@@ -4,16 +4,8 @@
  * file of it as it was, with the reason. Planned in full before anything is written.
  * docs/packaging-and-upgrades.md, "Forms as they were before".
  */
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmdirSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
-import { dirname, join, posix, relative, sep } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { join, posix, relative, sep } from 'node:path'
 import { type AskedField, extensionFieldName, LIBRARY_FORM_BLOCK_KEY } from '@crombolo/core'
 import { oldHandlerRunSays, oldLibraryFormSays } from '@crombolo/data'
 import {
@@ -45,6 +37,7 @@ import {
   formsBefore,
   hasFormsBefore,
 } from '@crombolo/server'
+import { removeEmptyFolder, writeAllOrNone } from '../all-or-none.ts'
 import { type ActionMade, actionOf, HANDLER_MODULE, type SiteFunction } from './action.ts'
 import {
   type ClassNamed,
@@ -908,41 +901,10 @@ export const formsToWrite = (plan: FormsPlan): boolean =>
 export function applyForms(config: CromboloConfig, plan: FormsPlan): boolean {
   if (!formsToWrite(plan)) return false
   const site = config.siteDir
-  const was = new Map<string, Buffer | undefined>()
-  const remember = (file: string) => {
-    const path = join(site, file)
-    if (!was.has(file)) was.set(file, existsSync(path) ? readFileSync(path) : undefined)
-  }
-  try {
-    for (const [file, text] of plan.writes) {
-      remember(file)
-      mkdirSync(dirname(join(site, file)), { recursive: true })
-      writeFileSync(join(site, file), text)
-    }
-    for (const file of plan.removes) {
-      remember(file)
-      rmSync(join(site, file))
-    }
-  } catch (error) {
-    for (const [file, bytes] of was)
-      if (bytes === undefined) rmSync(join(site, file), { force: true })
-      else writeFileSync(join(site, file), bytes)
-    throw error
-  }
+  writeAllOrNone(site, plan.writes, plan.removes)
   const handlers = join(site, 'handlers')
-  if (plan.removes.some((file) => file.startsWith('handlers/'))) removeEmpty(handlers)
+  if (plan.removes.some((file) => file.startsWith('handlers/'))) removeEmptyFolder(handlers)
   return true
-}
-
-/** Takes a folder away where it holds no file but a `.gitkeep`. */
-function removeEmpty(dir: string): void {
-  if (!existsSync(dir)) return
-  for (const entry of readdirSync(dir, { withFileTypes: true }))
-    if (entry.isDirectory()) removeEmpty(join(dir, entry.name))
-  const left = readdirSync(dir)
-  if (left.some((name) => name !== '.gitkeep' && name !== '.DS_Store')) return
-  for (const name of left) rmSync(join(dir, name))
-  rmdirSync(dir)
 }
 
 /** The report, as `upgrade check` returns it; null for a site with nothing to say of its forms. */

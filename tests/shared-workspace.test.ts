@@ -20,6 +20,7 @@ import {
 import type { CromboloConfig } from '@crombolo/server'
 import { SHARED_COOKIE } from '../packages/server/src/shared-access.ts'
 import { workspaceHeaderOf } from '../packages/server/src/workspaces.ts'
+import { componentRoutes } from './support/component-routes.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -77,23 +78,25 @@ describe(`Main under the workspace routes (${dialectUnderTest})`, () => {
     siteDir: root,
     sqliteFile: join(root, 'site.sqlite'),
     schemaDir: join(root, 'schema'),
-    componentsDir: join(root, 'components'),
     componentsCacheDir: join(root, '.cache', 'components'),
     schemaWritable: true,
     siteAccess: 'users',
     deliveryApi: { enabled: true, apiKey: 'the-front-end-key' },
     workspaces: true,
     links: { maxDays: 7 },
-    routes: [
-      route(
-        '/api/hello',
-        {
-          GET: (request) => ok({ cookie: request.headers.get('cookie') }),
-          POST: () => ok({ posted: true }),
-        },
-        { csrf: false },
-      ),
-    ],
+    ...componentRoutes(
+      [
+        route(
+          '/api/hello',
+          {
+            GET: (request) => ok({ cookie: request.headers.get('cookie') }),
+            POST: () => ok({ posted: true }),
+          },
+          { csrf: false },
+        ),
+      ],
+      join(root, 'components'),
+    ),
   })
 
   beforeAll(async () => {

@@ -213,6 +213,16 @@ describe('a bundle built with code', () => {
     expect(loadBundleCode(bundle).problems).toEqual([])
   })
 
+  test('one whose config lists routes, as before 0.110.0, is refused by name', async () => {
+    const config = (await siteWithCode()).concat('/crombolo.config.ts')
+    writeFileSync(config, readFileSync(config, 'utf8').replace('bundles:', 'routes: [1], bundles:'))
+    const { problems } = loadBundleCode(await built(join(config, '..')))
+    expect(problems).toEqual([
+      expect.stringContaining('code/crombolo.config.ts lists routes, as before 0.110.0'),
+    ])
+    expect(problems[0]).toContain('upgrade the site it came from first')
+  }, 120_000)
+
   test('--code names the files in place of the package.json list', async () => {
     const result = await buildBundleFromDirectory(site, { code: ['src/records.ts'] })
     expect(result.code).toEqual([

@@ -13,6 +13,7 @@ import { contentHash, hashedAddress } from '@crombolo/render'
 import type { CromboloConfig, ServerHandle } from '@crombolo/server'
 import { isReservedPublicPath, PublicFiles, publicClashes } from '@crombolo/server'
 import { scaffoldFiles } from '../packages/cli/src/templates.ts'
+import { componentRoutes } from './support/component-routes.ts'
 import { bootServer, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
@@ -180,7 +181,7 @@ describe.each(['all', 'web'] as const)('a public file on an `%s` node', (role) =
     const seen: string[] = []
     const { visit } = await site({
       role,
-      routes: [route('/empty.txt', { GET: () => ok('the route') })],
+      ...componentRoutes([route('/empty.txt', { GET: () => ok('the route') })]),
       middleware: {
         request: [
           {

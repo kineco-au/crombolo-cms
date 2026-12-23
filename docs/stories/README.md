@@ -205,7 +205,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
-| `768` | Sites move their routes into components | should | M | in progress | 767 |
 | `770` | A site's middleware is kept with its components | should | L | in progress | 767 |
 | `773` | Routes and middleware are followed end to end, documented and walked through | should | M | backlog | 767, 768, 769, 770, 771, 772 |
 
@@ -266,7 +265,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `647` | Bun workers soak tested for running actions | could | S | backlog | — |
 | `648` | Server actions run in a worker, swapped when they change | could | L | backlog | 644, 647, 649 |
 | `649` | An action in a worker reaches the site through the server | could | L | backlog | 644 |
-| `776` | The command line's tests share a start | should | M | ready | — |
+| `776` | The command line's tests share a start | should | M | in progress | — |
 
 ### Epic S — Workspaces and changes
 

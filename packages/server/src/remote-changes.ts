@@ -11,7 +11,13 @@ import { createWriteStream, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
-import { formsBeforeIn, normaliseUuid, RemotePermissions, type RemoteVerb } from '@crombolo/core'
+import {
+  formsBeforeIn,
+  normaliseUuid,
+  RemotePermissions,
+  type RemoteVerb,
+  routesBeforeIn,
+} from '@crombolo/core'
 import { ChangeRepository, type Db, isWorkspaceMember, WorkspaceRepository } from '@crombolo/data'
 import {
   type ChangeBundle,
@@ -130,6 +136,10 @@ export async function unpackChange(file: string) {
       read.change.files.filter(({ after }) => after !== null).map(({ path }) => path),
     )
     if (formsBefore) throw new ChangeBundleError(`It cannot be taken: ${formsBefore}.`)
+    for (const { path, after } of read.change.files) {
+      const routes = after === null ? undefined : routesBeforeIn(path, after)
+      if (routes) throw new ChangeBundleError(`It cannot be taken: ${routes}.`)
+    }
     // Story 481: every file is one a change may carry, or the whole change is refused.
     for (const { path } of read.change.files) {
       const problem = changeFileProblem(path)

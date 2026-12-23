@@ -79,7 +79,6 @@ export default class CromboloRoutesOverviewElement extends UmbLitElement {
   #from({ kind, module, name }) {
     if (kind === 'site')
       return html`<a href=${url(ROUTES.moduleHref(module))}><code>${module}</code></a>`
-    if (kind === 'config') return html`<code>crombolo.config.ts</code>`
     return html`${name}<span class="quiet">Extension</span>`
   }
 

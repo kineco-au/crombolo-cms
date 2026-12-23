@@ -2367,99 +2367,6 @@ words before `:id`, and `:id` before `:rest*`. So `/api/records/new` answers bef
 Two of one extension's own where neither is more exact are not refused: the first it declares
 answers.
 
-**The contract** is `@crombolo/common`'s, re-exported by
-`@crombolo/crombolo/middleware` with crombolo's types bound. Anything that meets
-it can be listed: the site's own code, an npm package's factory, or a server
-bundle's `middleware`. Nothing joins the chain without a line in the config.
-
-```ts
-type MiddlewareHandler = (request: Request, next: (request?: Request) => Promise<Response>, context: MiddlewareContext) => Response | Promise<Response>
-type Middleware = MiddlewareHandler | { name: string; matcher?: Matcher | Matcher[]; handle: MiddlewareHandler }
-// context: url, cookies, site(), page, member, preview, signal, stage
-```
-
-Each stage is an onion, outermost first:
-- **Answer outright:** don't call `next`, for example
-  `Response.redirect(url, 308)` or a `401`.
-- **Change the request:** call `next(changed)`. Changed headers and cookies
-  reach 206's `headers()` and `cookies()`.
-- **Rewrite:** call `next(rewrite(request, '/other'))`.
-- **Change the answer:** return `next()`'s `Response` altered.
-  `withCookie(response, name, value)` sets a cookie.
-
-| Stage | Runs | Sees | May |
-|---|---|---|---|
-| `request` | first, before the redirect tables and content finding | the request | answer, redirect, rewrite, change headers and cookies |
-| `route` | after content finding; an address the redirect tables answer skips it | `context.page` | redirect, rewrite (resolved again from the start), answer |
-| *public access* | *always, on the page that finally renders* | | |
-| `page` | after access, before rendering | `context.page`, `context.member` | change the answer; a rewrite is refused |
-
-- **Site requests only:** pages, the not-found page included, story 211's
-  routes, `/css/`, `/scripts/` and files from `public/`.
-  - **Never** the back office, the APIs, member, form, island and bundle
-    endpoints, `/media/`, the generated `/sitemap.xml` and `/robots.txt`, or
-    `/health`. They are answered before the chain is reached.
-  - **A rewrite into any of them is refused,** as is one to another origin.
-- **Rewrites** are resolved in full at the new path, so redirects and public
-  access apply there too.
-  - **Query:** the page sees the rewritten query, or the original one when the
-    rewrite gives none.
-  - **Address and caching:** the address stays as the visitor asked, and the
-    answer is cached under it. `<SeoHead>`'s canonical names the page that
-    rendered.
-- **Matchers** use the built-in `URLPattern`, with Next.js's syntax:
-  - `'/shop/:path*'`;
-  - `'/((?!api|_next).*)'`;
-  - `{ source, has, missing }` on headers, cookies and the query.
-
-  A middleware that doesn't match costs nothing.
-- **Caching.** Reading `context.cookies`, or a `Set-Cookie` on the answer,
-  makes it `private, no-store`. A redirect or rewrite decided from the path
-  alone stays cacheable. A middleware deciding per visitor from the raw
-  request must say so with `context.cookies` or a `Cache-Control` of its own.
-- **Time limit.** The whole chain shares one,
-  `CROMBOLO_MIDDLEWARE_TIMEOUT_MS` (2 seconds). A middleware's clock stops
-  while it awaits `next()`, so crombolo's own work and the page's rendering
-  never count. A throw, or running past the limit, answers the error page with
-  a reference, and the log names the middleware.
-- **Preview.** The chain runs with the previewing editor as the visitor and
-  `context.preview` true. A redirect shows the editor a notice instead of
-  moving the frame. A browser that used a preview link has `context.preview` true too, and
-  its redirects are followed.
-- **The member's session** is looked up only when it is needed: for the `page`
-  stage, or when `context.site()` reads something personal.
-- **Next.js code.** `fromNextMiddleware(fn, { matcher })` runs a Next.js-style
-  middleware as one link: `NextResponse.next()` carries on (with replaced
-  request headers if given), `rewrite()` renders another site path,
-  `redirect()` and any other response answer, and headers and cookies set on a
-  `NextResponse` reach the final answer. This is unrelated to
-  `@crombolo/next-integration/middleware`, which is a Next.js app's own.
-
-The runner is `packages/server/src/middleware.ts`, and the stages are wired in
-`server.ts` (`siteRequest`, `renderSite`, `pageStage`).
-
-## Route handlers
-
-A site's own endpoints are listed in `crombolo.config.ts` (story 211):
-
-```ts
-import { Outcome, ok, route } from '@crombolo/crombolo/routes'
-
-export default defineConfig({
-  routes: [
-    route('/api/records/:species', {
-      GET: (_request, { params, site }) =>
-        site().queries.observations.forSpecies(Number(params.species)),
-      POST: async (request, { member }) => {
-        const signedIn = await member()
-        if (!signedIn) return Outcome.unauthorized('Sign in to add a record.')
-        return Response.json(await addRecord(signedIn, await request.json()), { status: 201 })
-      },
-    }, { members: true }),
-  ],
-})
-```
-
 **The contract** is `@crombolo/common`'s (`route`, `RouteHandler`,
 `RouteContext`, `SiteRoute`), re-exported by `@crombolo/crombolo/routes` with
 crombolo's types bound. A server bundle declares its routes the same way
@@ -2548,8 +2455,9 @@ nothing. Routes are changed in Main: with a workspace chosen the row is read-onl
 problem a save would be refused for. Both start each granted extension that has a root, apart, to ask
 what it answers.
 
-A site's `routes` in `crombolo.config.ts`, where they were listed before, still answer and are
-listed as from that file.
+A site that still lists `routes` in `crombolo.config.ts`, where they were before 0.110.0, does not start:
+`crombolo upgrade check --fix` moves them
+([`packaging-and-upgrades.md`](packaging-and-upgrades.md#routes-in-the-config)).
 
 The pipeline is `packages/server/src/routes.ts`, which path is more exact `route-paths.ts`, and the
 routes of a snapshot `site-routes.ts` beside it.

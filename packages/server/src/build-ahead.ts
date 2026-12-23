@@ -6,6 +6,7 @@
  */
 import { loadActions, loadMiddleware, ViewSnapshots } from '@crombolo/render'
 import type { CromboloConfig } from './config.ts'
+import { RoutesBeforeError, routesBefore } from './routes-before.ts'
 import { createSiteBackOfficeBuild } from './site-backoffice-build.ts'
 import { checkRoutes, routesBeside } from './site-routes.ts'
 import { describeTailwindProblem, SiteTailwind } from './tailwind.ts'
@@ -13,6 +14,8 @@ import { describeTailwindProblem, SiteTailwind } from './tailwind.ts'
 /** Builds it; answers what could not be built, in words. */
 export async function buildAhead(config: CromboloConfig): Promise<string[]> {
   const problems: string[] = []
+  const listed = routesBefore(config) ?? []
+  if (listed.length > 0) problems.push(new RoutesBeforeError(listed).message)
   const views = new ViewSnapshots({
     sourceDir: config.componentsDir,
     cacheDir: config.componentsCacheDir,

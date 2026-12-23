@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { route, type SiteRoute } from '@crombolo/common'
 import { routesOffline, type ServerHandle } from '@crombolo/server'
 import { siteDeclaring } from './support/bundles.ts'
+import { componentRoutes } from './support/component-routes.ts'
 import { type TreeSite, treeSite, writeTreeSchema } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, bootServer, type Harness, ORIGIN } from './support/harness.ts'
@@ -199,12 +200,16 @@ describe(`an extension granted while the site runs (${dialectUnderTest})`, () =>
 
   test('a route that clashes with one already there refuses the start, naming both', async () => {
     const mine = route('/live/pid', { GET: () => Response.json({ mine: true }) }) as SiteRoute
-    const { h } = await boot(liveSite(), { routes: [mine] })
+    const root = liveSite()
+    componentRoutes([mine as never], join(root, 'components'))
+    const { h } = await boot(root)
     const granted = await grant(h)
     expect(granted.status).toBe(200)
     const answer = (await granted.json()) as { ok: boolean; couldNotStart?: string }
     expect(answer.ok).toBe(true)
-    expect(answer.couldNotStart).toContain('the bundle live and the site both claim the route')
+    expect(answer.couldNotStart).toContain(
+      'the bundle live and components/routes/made-by-the-test.ts both claim the route',
+    )
     expect(await (await h.server.fetch(new Request(`${ORIGIN}/live/pid`))).json()).toEqual({
       mine: true,
     })

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { DeliveryApiOptions } from '@crombolo/api-delivery'
-import type { MiddlewareChain, SiteRoute } from '@crombolo/common'
+import type { MiddlewareChain } from '@crombolo/common'
 import {
   type AnalyticsProvider,
   analyticsProviderProblems,
@@ -547,11 +547,6 @@ export interface CromboloConfig {
   componentMiddleware: boolean
   /** How long the whole middleware chain may take, crombolo's own work aside; 0 for no limit. */
   middlewareTimeoutMs: number
-  /**
-   * The site's own endpoints (story 211), at their paths, ahead of content
-   * finding. docs/rendering.md, "Route handlers".
-   */
-  routes?: SiteRoute<SiteServices, RequestMember>[]
   /**
    * Story 727: where what the site's code wraps in `interceptable` is intercepted, in place
    * of the default, everywhere but the live site. An action's own rule and an operation's win
