@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.109.0 — 2026-12-23
+
+Tried beside 0.108.0.
+
 **Forms are written a new way (stories 740 to 753).** A form is three parts of a site's code: a form's type,
 `formType` in `components/content-types/`, says what it asks; a component in `components/forms/`, made with
 `defineForm`, draws it in the site's own markup; and an action made with `formAction` says what sending it does,
