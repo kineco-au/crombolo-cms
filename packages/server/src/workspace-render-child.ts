@@ -225,6 +225,8 @@ export type ChildAnswer =
       outcome?: { status: number; message?: string; location?: string }
       /** Story 725: what its templates did not perform, for the node to log and list. */
       intercepted?: InterceptedOperation[]
+      /** Story 748: what the forms of its views say, where only they were asked for. */
+      siteForms?: SiteForms
     }
 
 let db: Db | undefined
@@ -436,12 +438,12 @@ async function render(message: ChildRender) {
   }
 }
 
-/** Story 755: its views as its files are now, and nothing drawn. */
+/** Story 755: its views as its files are now, with what their forms say, and nothing drawn. */
 async function bringViews(message: ChildViews) {
   if (!cache || !views || !workspace) return
   const answer = { type: 'rendered', id: message.id } as const
-  await views.rendererFor(workspace, cache).then(
-    () => send({ ...answer, status: 'ok' }),
+  await views.formsFor(workspace, cache).then(
+    (siteForms) => send({ ...answer, status: 'ok', siteForms: siteForms ?? NO_FORMS }),
     (error: unknown) => send({ ...answer, status: 'error', error: String(error) }),
   )
 }

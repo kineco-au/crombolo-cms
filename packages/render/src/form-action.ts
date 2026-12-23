@@ -31,8 +31,14 @@ export interface PostedEntry<Values = Record<string, StoredAnswer>> {
   readonly files: Readonly<Record<string, readonly File[]>>
   /** What the page that drew the form handed it, by name (story 749): the site's words, never the visitor's. */
   readonly given: Readonly<Record<string, FormValue | undefined>>
-  /** Stores the entry and answers with the form's thank-you, or sends the visitor on. */
-  accept(options?: { redirectTo?: string }): Promise<Result<StoredEntry<Values>, 303 | 403 | 422>>
+  /**
+   * Stores the entry and answers with the form's thank-you, or sends the visitor on. `message` is
+   * given to the form's markup as `sent.message`, and to an app that sent it.
+   */
+  accept(options?: {
+    redirectTo?: string
+    message?: string
+  }): Promise<Result<StoredEntry<Values>, 303 | 403 | 422>>
   /** Answers with what is wrong, for the form to show with what was typed. */
   refuse(errors: EntryErrors): Outcome<422>
 }

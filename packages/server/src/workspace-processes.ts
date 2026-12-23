@@ -9,7 +9,13 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { fileURLToPath } from 'node:url'
-import { type FormTypes, Outcome, type OutcomeStatus, type SchemaForm } from '@crombolo/core'
+import {
+  type FormTypes,
+  Outcome,
+  type OutcomeStatus,
+  type SchemaForm,
+  type SiteForms,
+} from '@crombolo/core'
 import {
   type Db,
   type DialectName,
@@ -71,6 +77,12 @@ export class PreviewsPausedError extends Error {
 
 /** Makes one call of the site's services for a page. */
 type Serve = (call: ServiceCall) => Promise<ServiceAnswer>
+/** What answers a process asked for its views alone. */
+const NO_PAGE: Serve = async () => ({
+  kind: 'error',
+  message: 'No page is drawn.',
+  personal: false,
+})
 
 interface Running {
   workspace: WorkspaceScope & { name: string }
@@ -400,11 +412,14 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
 
     /** Its views and islands on this node as its files are now (story 755). */
     async bringViews(workspace: WorkspaceScope & { name: string }): Promise<void> {
-      await render(workspace, undefined, async () => ({
-        kind: 'error',
-        message: 'No page is drawn.',
-        personal: false,
-      }))
+      await render(workspace, undefined, NO_PAGE)
+    },
+
+    /** What the forms of its views say, as its files are now (story 748). */
+    async formsOf(workspace: WorkspaceScope & { name: string }): Promise<SiteForms> {
+      const answer = await render(workspace, undefined, NO_PAGE)
+      if (!answer.siteForms) throw new Error(answer.error ?? 'It stopped.')
+      return answer.siteForms
     },
 
     /**

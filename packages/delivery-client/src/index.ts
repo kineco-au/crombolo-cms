@@ -395,6 +395,8 @@ export interface DeliverySchema {
   media: object
   /** The aliases of the site's settings types (story 058), when it has any. */
   settings?: string
+  /** What each form asks, by its alias (story 748), when the site has any. */
+  forms?: object
 }
 
 type Aliases<Map> = Extract<keyof Map, string>
@@ -448,6 +450,168 @@ export interface ApiMenuItem {
   target: string | null
   children: ApiMenuItem[]
 }
+
+/** The kind of input a form's field is. */
+export type ApiFormInput =
+  | 'text'
+  | 'textarea'
+  | 'email'
+  | 'number'
+  | 'date'
+  | 'checkbox'
+  | 'dropdown'
+  | 'radios'
+  | 'checkboxes'
+  | 'upload'
+  | 'password'
+
+/** When a field is asked, by the answers to those before it. */
+export interface ApiFormCondition {
+  action: 'show' | 'hide'
+  match: 'all' | 'any'
+  rules: Array<{
+    field: string
+    operator:
+      | 'equals'
+      | 'notEquals'
+      | 'contains'
+      | 'notContains'
+      | 'startsWith'
+      | 'endsWith'
+      | 'greaterThan'
+      | 'lessThan'
+      | 'isEmpty'
+      | 'isNotEmpty'
+    /** `true` for a ticked checkbox; none where the answer is only empty or not. */
+    value?: string
+  }>
+}
+
+/** One field of a form (story 748): what is there is what it says, and nothing is null. */
+export interface ApiFormField<Alias extends string = string> {
+  /** The name its answer is sent under. */
+  alias: Alias
+  input: ApiFormInput
+  caption: string
+  help?: string
+  mandatory: boolean
+  mandatoryMessage?: string
+  regex?: string
+  regexMessage?: string
+  /** What HTML's `autocomplete` calls the answer. */
+  autocomplete?: string
+  /** What a dropdown, radio buttons or a checkbox list offers. */
+  choices?: Array<{ value: string; label: string }>
+  /** Several files, or several of a dropdown's choices. */
+  multiple?: boolean
+  maxlength?: number
+  /** A number, or a date as `2026-12-31`. */
+  min?: number | string
+  max?: number | string
+  step?: number
+  /** A number that takes no decimals. */
+  whole?: boolean
+  /** A date with a time. */
+  time?: boolean
+  /** File extensions with their dot. */
+  accept?: string[]
+  maxSizeKb?: number
+  condition?: ApiFormCondition
+}
+
+/** A form as a picker holds it when it is not expanded. */
+export interface ApiFormReference<Alias extends string = string> {
+  /** Its key, or its alias where it has none. */
+  id: string
+  alias: Alias
+  name: string
+}
+
+declare const ANSWERS: unique symbol
+
+/** A form for an app to draw and send (story 748), its answers typed by the generated types. */
+export interface ApiForm<Answers = FormAnswers, Alias extends string = string>
+  extends ApiFormReference<Alias> {
+  /** For the compiler alone: what its answers are. */
+  readonly [ANSWERS]?: Answers
+  fields: Array<ApiFormField<Extract<keyof Answers, string>>>
+  submit: {
+    /** Where it is checked and sent. */
+    action: string
+    method: 'POST'
+    /** Signed as the form was drawn: sent with the answers. */
+    fields: Record<string, string>
+    /** A field sent empty, which only a robot fills in. */
+    honeypot: string
+    /** Sent once for each field to check, by name, in place of sending the form. */
+    check: string
+  }
+}
+
+/** A form picker's value: a reference, with the rest of the form when it was expanded. */
+export type ApiPickedForm = ApiFormReference & Partial<Omit<ApiForm, keyof ApiFormReference>>
+
+type FormAnswerValue = string | number | boolean | Blob | null | undefined
+
+/** What a visitor answered, by field: several for a list, and nothing for one left empty. */
+export type FormAnswers = Record<string, FormAnswerValue | readonly FormAnswerValue[]>
+
+/** What came of checking or sending a form. */
+export type FormSent =
+  | {
+      ok: true
+      /** The entry kept; none for a check, and where the form's action kept none. */
+      entryId?: string
+      /** What to tell the visitor, where the form's action says. */
+      message?: string
+      /** Where to send the visitor, where the form's action says. */
+      redirectTo?: string
+      /** In a preview or a workspace: what was not done, as it would be on the live site. */
+      intercepted?: Array<{ does: string; shows?: string }>
+    }
+  | {
+      ok: false
+      status: number
+      /** What is wrong with the form as a whole. */
+      message?: string
+      errors: Array<{ field: string; message: string }>
+    }
+
+/** What each of a site's forms asks, by alias. */
+type FormsOf<Schema extends DeliverySchema> = Schema extends { forms: infer Forms extends object }
+  ? Forms
+  : Record<never, never>
+
+type SendOptions = Pick<RequestOptions, 'signal'>
+
+/** What sending needs of a form, whatever it asks. */
+type SentForm = Pick<ApiForm, 'alias' | 'submit'>
+
+/** A form's answers as it is posted: the signed fields it was drawn with, and an empty honeypot. */
+function formBody(form: SentForm | string, answers: object): FormData {
+  const body = new FormData()
+  const add = (name: string, value: unknown) => {
+    // A box not ticked is not posted, as in a browser.
+    if (value === null || value === undefined || value === false) return
+    if (value instanceof Blob) body.append(name, value)
+    else body.append(name, String(value))
+  }
+  if (answers instanceof FormData)
+    answers.forEach((value, name) => {
+      add(name, value)
+    })
+  else
+    for (const [name, value] of Object.entries(answers))
+      for (const one of Array.isArray(value) ? value : [value]) add(name, one)
+  if (typeof form !== 'string') {
+    for (const [name, value] of Object.entries(form.submit.fields)) body.set(name, value)
+    if (!body.has(form.submit.honeypot)) body.set(form.submit.honeypot, '')
+  }
+  return body
+}
+
+/** Given once for each field to check. */
+const CHECK_FIELD = '__step'
 
 /** A filter a shop listing offers (story 571), with what is chosen. */
 export interface ApiListingFilter {
@@ -856,11 +1020,46 @@ export interface DeliveryClient<Schema extends DeliverySchema = DeliverySchema> 
     host?: string,
     options?: Pick<RequestOptions, 'signal'>,
   ): Promise<Paged<ApiSitemapItem> | undefined>
-  /** A form to draw, by key or alias (story 056); undefined when there is none. */
+  /**
+   * A form to draw, by key or alias (story 748), its fields in the culture asked for; undefined
+   * when there is none.
+   */
+  form<Alias extends Aliases<FormsOf<Schema>>>(
+    alias: Alias,
+    options?: Pick<RequestOptions, 'culture' | 'signal'>,
+  ): Promise<ApiForm<FormsOf<Schema>[Alias], Alias> | undefined>
   form(
     keyOrAlias: string,
     options?: Pick<RequestOptions, 'culture' | 'signal'>,
-  ): Promise<Record<string, unknown> | undefined>
+  ): Promise<ApiForm | undefined>
+  /**
+   * Checks some of a form's fields, by name, as sending it would, and sends nothing: for a form
+   * drawn in steps. Every answer so far goes with them, as a condition may depend on it.
+   */
+  checkForm<Answers extends object>(
+    form: ApiForm<Answers>,
+    answers: Partial<NoInfer<Answers>> | FormData,
+    fields: ReadonlyArray<Extract<keyof NoInfer<Answers>, string>>,
+    options?: SendOptions,
+  ): Promise<FormSent>
+  /** The same with the form's alias, for `answers` that hold the signed fields it was drawn with. */
+  checkForm(
+    alias: string,
+    answers: FormData | FormAnswers,
+    fields: readonly string[],
+    options?: SendOptions,
+  ): Promise<FormSent>
+  /**
+   * Sends a form to its action, as the member whose token the client has. What is wrong with an
+   * answer comes back in `errors`, by field.
+   */
+  sendForm<Answers extends object>(
+    form: ApiForm<Answers>,
+    answers: NoInfer<Answers> | FormData,
+    options?: SendOptions,
+  ): Promise<FormSent>
+  /** The same with the form's alias, for `answers` that hold the signed fields it was drawn with. */
+  sendForm(alias: string, answers: FormData | FormAnswers, options?: SendOptions): Promise<FormSent>
   /**
    * A collection's products by its handle, filtered, sorted and paged (story 571);
    * undefined for a collection the shop does not have, or a site with no shop.
@@ -982,6 +1181,40 @@ export function createDeliveryClient<Schema extends DeliverySchema = DeliverySch
     throw new DeliveryError(response.status, answer, url)
   }
 
+  /** A form's post, to the address the client reads from and never to one it was handed. */
+  async function postForm(
+    form: SentForm | string,
+    body: FormData,
+    request: SendOptions,
+  ): Promise<FormSent> {
+    const headers: Record<string, string> = { accept: 'application/json', ...options.headers }
+    if (options.apiKey) headers['api-key'] = options.apiKey
+    const token = await options.memberToken?.()
+    if (token) headers.authorization = `Bearer ${token}`
+    await previewing(headers)
+    const alias = typeof form === 'string' ? form : form.alias
+    const url = `${base}/forms/${encodeURIComponent(alias)}`
+    const response = await send(url, { method: 'POST', headers, body, signal: request.signal })
+    const text = await response.text()
+    let answer: Record<string, unknown> | null = null
+    try {
+      answer = text ? JSON.parse(text) : null
+    } catch {
+      // An action may answer with something of its own, which is no answer to a form.
+    }
+    if (response.ok && answer?.ok === true) return answer as unknown as FormSent
+    // What a visitor can be told: a refusal of the action's, or a form gone, changed or sent too often.
+    const told = answer?.ok === false || [403, 404, 429].includes(response.status)
+    if (!answer || !told) throw new DeliveryError(response.status, answer ?? text, url)
+    const message = answer.message ?? answer.detail
+    return {
+      ok: false,
+      status: response.status,
+      ...(message ? { message: String(message) } : {}),
+      errors: (answer.errors ?? []) as Array<{ field: string; message: string }>,
+    }
+  }
+
   const shaping = (request: RequestOptions): Array<[string, string]> => [
     ...(request.expand ? [['expand', request.expand] as [string, string]] : []),
     ...(request.fields ? [['fields', request.fields] as [string, string]] : []),
@@ -1072,8 +1305,20 @@ export function createDeliveryClient<Schema extends DeliverySchema = DeliverySch
       ) as never,
     sitemap: (host, request = {}) =>
       get('sitemap', host ? [['host', host]] : [], request, 'undefined') as never,
-    form: (keyOrAlias, request = {}) =>
+    form: (keyOrAlias: string, request: Pick<RequestOptions, 'culture' | 'signal'> = {}) =>
       get(`forms/${encodeURIComponent(keyOrAlias)}`, [], request, 'undefined') as never,
+    checkForm: (
+      form: SentForm | string,
+      answers: object,
+      fields: readonly string[],
+      request: SendOptions = {},
+    ) => {
+      const body = formBody(form, answers)
+      for (const field of fields) body.append(CHECK_FIELD, field)
+      return postForm(form, body, request)
+    },
+    sendForm: (form: SentForm | string, answers: object, request: SendOptions = {}) =>
+      postForm(form, formBody(form, answers), request),
     listing: (collection, options = {}) =>
       get(
         'commerce/listing',

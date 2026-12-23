@@ -1,10 +1,11 @@
 /**
- * A form as data, for an app that draws it itself (story 056): what a visitor
- * sees and answers, and what a submission must carry. Never its workflows, its
+ * A form as data, for an app that draws it itself (stories 056, 748): what a visitor
+ * sees and answers, and what a submission must carry. Never its action or workflows, its
  * notes or its storage rules, which are the site's business and can hold
  * addresses and secrets. docs/delivery-api.md, "Forms".
  */
 import {
+  type AskedField,
   allFormFields,
   choiceOptions,
   FORM_HONEYPOT_FIELD,
@@ -17,6 +18,7 @@ import {
   type PickedForm,
   type SchemaForm,
   type SchemaFormField,
+  type SiteForm,
 } from '@crombolo/core'
 
 export interface ApiFormContext {
@@ -129,4 +131,62 @@ export function apiForm(form: SchemaForm, context: ApiFormContext): Record<strin
       page: FORM_PAGE_FIELD,
     },
   })
+}
+
+// ------------------------------------------------------------------ a component's
+
+/** One form as a request may be given it: what a picker holds, and the whole of it. */
+export interface NamedForm {
+  reference: ReturnType<typeof apiFormReference>
+  whole(): Promise<Record<string, unknown>>
+}
+
+function askedField(field: AskedField): Record<string, unknown> {
+  return defined({
+    alias: field.alias,
+    input: field.input,
+    caption: field.caption,
+    help: field.help,
+    mandatory: field.mandatory,
+    mandatoryMessage: field.mandatoryMessage,
+    regex: field.regex,
+    regexMessage: field.regexMessage,
+    autocomplete: field.autocomplete,
+    choices: field.choices,
+    multiple: field.multiple,
+    maxlength: field.maxlength,
+    min: field.min,
+    max: field.max,
+    step: field.step,
+    whole: field.whole,
+    time: field.time,
+    accept: field.accept,
+    maxSizeKb: field.maxSizeKb,
+    condition: field.condition,
+  })
+}
+
+/**
+ * A form made by `defineForm` (story 748), its fields in the words and with the choices of the
+ * request's language, and how it is checked and sent. Pure.
+ */
+export function apiSiteForm(
+  form: SiteForm,
+  fields: readonly AskedField[],
+  submit: { action: string; fields: Record<string, string>; check: string },
+): Record<string, unknown> {
+  return {
+    ...apiFormReference(form),
+    fields: fields.map(askedField),
+    submit: {
+      action: submit.action,
+      method: 'POST',
+      // Post these with the answers, as multipart or URL-encoded form data.
+      fields: submit.fields,
+      // Sent empty: a bot fills it.
+      honeypot: FORM_HONEYPOT_FIELD,
+      // Posted once for each field to check, by name: nothing is sent.
+      check: submit.check,
+    },
+  }
 }

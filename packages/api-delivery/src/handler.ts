@@ -46,13 +46,14 @@ import {
   unchanged,
   validatorFor,
 } from '@crombolo/render'
-import { corsPolicy, isPreflight, preflightResponse, withCors } from './cors.ts'
+import { corsPolicy, isPreflight, mayPost, preflightResponse, withCors } from './cors.ts'
 import {
   ALL_FIELDS,
   type ExpansionNode,
   ExpansionSyntaxError,
   parseExpansion,
 } from './expansion.ts'
+import type { NamedForm } from './forms.ts'
 import {
   type ApiRoute,
   apiContentResponse,
@@ -121,15 +122,30 @@ export interface DeliveryApiPorts {
   /** The sitemap's pages for a hostname; undefined when the site serves no sitemap (story 055). */
   sitemap?(request: Request, host: string): Promise<unknown[] | undefined>
   /**
-   * Forms as data (story 056): a definition by key or alias, and, for one
-   * request in one culture, how to draw any form as `v2/forms/{key}` answers it.
+   * Forms as data, as one request in one culture is given them.
    */
   forms?: {
-    byKey(key: string): SchemaForm | undefined
-    shaper(
+    /**
+     * One by key or alias, as `v2/forms/{key}` answers it: a component's (story 748), else
+     * one from before (story 056).
+     */
+    named(
+      keyOrAlias: string,
       culture: string | null,
       request: Request,
-    ): Promise<(form: SchemaForm) => Record<string, unknown>>
+      only?: 'component',
+    ): Promise<NamedForm | undefined>
+    /** One from before as a picker holds it, in its Library form's words. */
+    older(
+      form: SchemaForm,
+      culture: string | null,
+      request: Request,
+    ): Promise<Record<string, unknown>>
+    /**
+     * An app's post of a form, checked and run by the site (story 748). The cookies that came
+     * with it are the port's to leave out. Undefined for no such form.
+     */
+    post(keyOrAlias: string, request: Request): Promise<Response | undefined>
   }
   /**
    * The shop, for a product or collection property named in `expand` (story 567):
@@ -336,6 +352,7 @@ export interface DeliveryApi {
  * browser reaches by navigating (sign-in and sign-out) or that is not the API's. Pure.
  */
 export function corsMethodsFor(rest: string): string | undefined {
+  if (/^v2\/forms\/[^/]+\/?$/.test(rest)) return 'GET, HEAD, POST'
   if (
     /^v2\/(content|media|search|route|sitemap|forms|menus|dictionary|settings|analytics|commerce)(\/.*)?$/.test(
       rest,
@@ -676,15 +693,27 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
     let formDrawn = false
     // Prices change without a publish: an answer holding the shop's is never kept.
     let shopRead = false
-    const shapeForm = ports.forms ? await ports.forms.shaper(culture, request) : undefined
+    const { forms } = ports
 
     const ctx: OutputContext = {
-      form: shapeForm
+      form: forms
         ? (form) => {
             formDrawn = true
-            return shapeForm(form)
+            return forms.older(form, culture, request)
           }
         : undefined,
+      siteForm: async (keyOrAlias) => {
+        const form = await forms?.named(keyOrAlias, culture, request, 'component')
+        return (
+          form && {
+            reference: form.reference,
+            whole: () => {
+              formDrawn = true
+              return form.whole()
+            },
+          }
+        )
+      },
       route,
       content: (key) => nav.byKey(key),
       allowedType: (alias) => isAllowedContentType(settings, alias),
@@ -782,7 +811,6 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
 
     return {
       source,
-      shapeForm,
       formDrawn: () => formDrawn || shopRead,
       culture,
       known,
@@ -1209,15 +1237,24 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
 
     const formMatch = /^v2\/forms\/([^/]+)\/?$/.exec(rest)
     if (formMatch) {
-      if (request.method !== 'GET' && request.method !== 'HEAD') return bare(405)
-      if (!contentAccess(settings, request)) return bare(401)
-      const form = ports.forms?.byKey(decodeURIComponent(formMatch[1] as string))
+      const posted = request.method === 'POST'
+      if (!posted && request.method !== 'GET' && request.method !== 'HEAD') return bare(405)
+      // A browser sends a plain form's post anywhere, and only hides the answer.
+      if (posted && !mayPost(cors, request, url)) return bare(403)
+      const preview = isPreview(request) ? await previewAccess(request) : undefined
+      if (preview === null) return bare(401)
+      if (!preview && !contentAccess(settings, request)) return bare(401)
+      const key = decodeURIComponent(formMatch[1] as string)
+      if (posted) return (await ports.forms?.post(key, request)) ?? bare(404)
+      const asked = requestedCulture(request.headers.get('accept-language'))
+      const culture =
+        asked && (await cache.hasCulture(asked)) ? asked : await cache.defaultCulture()
+      const form = await ports.forms?.named(key, culture, request)
       if (!form) return bare(404)
-      const r = await contentRequest(request)
-      const shaped = r.shapeForm?.(form)
-      if (!shaped) return bare(404)
       // Drawn now, with a token for now: never kept, so the timing guard means what it says.
-      return Response.json(shaped, { headers: { vary: CONTENT_VARY, 'cache-control': 'no-store' } })
+      return Response.json(await form.whole(), {
+        headers: { vary: CONTENT_VARY, 'cache-control': 'no-store' },
+      })
     }
 
     if (/^v2\/sitemap\/?$/.test(rest)) {

@@ -147,6 +147,10 @@ const isPageScript = (path: string) =>
 
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`)
 
+/** Whether a path is the Delivery API's, at either of its addresses. */
+export const isDeliveryPath = (path: string): boolean =>
+  path.startsWith(DELIVERY_API_PREFIX) || under(path, FIXED_DELIVERY_API_PREFIX)
+
 /**
  * Whether a path is the CMS's own and never a workspace's site: the back office and Umbraco's
  * paths. The Delivery API is a workspace's at both its addresses (story 711), and so are its
@@ -155,7 +159,7 @@ const under = (path: string, prefix: string) => path === prefix || path.startsWi
  * for (story 758), under the back office's path where that is `/crombolo`.
  */
 export function besideWorkspaceSites(path: string, backOfficePath: string): boolean {
-  if (path.startsWith(DELIVERY_API_PREFIX) || under(path, FIXED_DELIVERY_API_PREFIX)) return false
+  if (isDeliveryPath(path)) return false
   if (path === PREVIEW_EXIT_PATH) return true
   if (path.startsWith(`${ACTIONS_PATH}/`)) return false
   if (path.startsWith(`${MEMBER_ROUTE_PREFIX}/`) || isScratchPath(path)) return false

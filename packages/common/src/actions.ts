@@ -31,6 +31,8 @@ export const ACTION_FORM_FIELD = '__form'
 export const ACTION_STEP_FIELD = '__step'
 /** Where a form that names no action is sent: no action's id, which always has a dot. */
 export const KEEP_ENTRIES_ACTION = 'keep-entries'
+/** The `instance` of a form an app drew (story 748): it is on no page, and is sent to the Delivery API alone. */
+export const APP_FORM_INSTANCE = 0
 
 /** What a page may hand a form (story 749), and the form its action. */
 export type FormValue = string | number | boolean
@@ -39,7 +41,7 @@ export type FormValue = string | number | boolean
 export interface ActionForm {
   /** The form's alias. */
   form: string
-  /** Which of that form on its page it is, from 1. */
+  /** Which of that form on its page it is, from 1; `APP_FORM_INSTANCE` for one an app drew. */
   instance: number
   /** When it was drawn. */
   at: number

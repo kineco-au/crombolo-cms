@@ -15,7 +15,7 @@ export interface CorsPolicy {
 
 /** The headers the API reads from a caller; a pre-flight allows exactly these. */
 export const CORS_ALLOWED_HEADERS =
-  'Accept-Language, Api-Key, Authorization, Content-Type, Preview, Preview-Token, Start-Item'
+  'Accept-Language, Api-Key, Authorization, Content-Type, Crombolo-Workspace-Link, Preview, Preview-Token, Start-Item'
 
 const MAX_AGE_SECONDS = '600'
 
@@ -63,6 +63,17 @@ export function allowedOrigin(policy: CorsPolicy, request: Request): string | un
   if (!origin) return undefined
   if (policy.origins.has(origin.toLowerCase())) return origin
   return policy.any ? '*' : undefined
+}
+
+/**
+ * Whether a post may be taken from where it came: an allowed origin, this site's own, or a
+ * server, which names none. Pure.
+ */
+export function mayPost(policy: CorsPolicy, request: Request, url: URL): boolean {
+  const origin = request.headers.get('origin')
+  if (!origin || allowedOrigin(policy, request)) return true
+  const host = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim() || url.host
+  return URL.canParse(origin) && new URL(origin).host === host
 }
 
 /** A browser's pre-flight: `OPTIONS` naming the method it means to send. Pure. */

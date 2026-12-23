@@ -11,7 +11,6 @@ import { timingSafeEqual } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import {
-  apiForm,
   corsPolicy,
   createDeliveryApi,
   fillPreviewUrl,
@@ -85,7 +84,6 @@ import {
   FILE_BODY_ALIAS,
   FILE_CONTENT_TYPE_ALIAS,
   fileKindOf,
-  formTokenSubject,
   hasAccessToSensitiveData,
   isFileTreeAlias,
   libraryFormId,
@@ -172,7 +170,6 @@ import {
   FORM_SCRIPT,
   FORM_SCRIPT_PATH,
   FORM_SUBMIT_PATH,
-  formAction,
   hashedAddress,
   ISLAND_LOADER_PATH,
   ISLAND_LOADER_SCRIPT,
@@ -221,6 +218,7 @@ import {
   type ActionRegistry,
   type ActionRun,
   actionRoutes,
+  fromApp,
   PLACE_FIELD,
   postOf,
   readActionPlace,
@@ -247,6 +245,7 @@ import { createPublishedContentSource, loadDraftNode } from './adapters/document
 import { type SchemaFiles, schemaFiles } from './adapters/schema-files.ts'
 import { createTypeTemplateFiles } from './adapters/type-templates.ts'
 import { ANALYTICS, ANALYTICS_SCRIPT_PATH, createAnalytics } from './analytics.ts'
+import { type AppFormsDeps, createAppForms } from './app-forms.ts'
 import type { Approvals } from './approvals.ts'
 import { handleApprovalsApi } from './approvals-api.ts'
 import { BackgroundJobError, listJobs, readJobQuery, retryJob } from './background-jobs.ts'
@@ -340,14 +339,7 @@ import { coerceForm, deleteForm, saveForm } from './form-files.ts'
 import { isSecretHeader, refusedSendAddresses } from './form-handlers.ts'
 import { formsToPick, listedPick } from './form-picks.ts'
 import { siteHandlersIn } from './form-site-code.ts'
-import {
-  FORM_FLASH_COOKIE,
-  readFlash,
-  signFormToken,
-  submitForm,
-  wantsJson,
-  writeFlash,
-} from './form-submit.ts'
+import { FORM_FLASH_COOKIE, readFlash, submitForm, wantsJson, writeFlash } from './form-submit.ts'
 import { describeFormTypes, formTypesFor, formTypesOf } from './form-types.ts'
 import { formDetail, formSummary, formsByKey } from './forms.ts'
 import { mayGrant } from './grant-policy.ts'
@@ -656,6 +648,7 @@ import { tellApprovers } from './without-approval.ts'
 import {
   accessCookie,
   besideWorkspaceSites,
+  isDeliveryPath,
   linkSecretHash,
   readAccess,
   readHandoff,
@@ -2217,28 +2210,28 @@ export async function createServer(
             : {}),
           // Asked only at request time, by which point the SEO host below exists.
           seo: async (content, request) => ({ ...(await seo.details(content, request)) }),
-          forms: {
-            // By key, or by alias, which is what an app is likelier to know.
-            byKey: (key) => forms.byKey(key) ?? forms.all().find((form) => form.alias === key),
-            shaper: async (culture, request) => {
-              const tools = await cache.formTools(culture)
-              const now = Date.now()
-              // Submissions go to the CMS, wherever the app that draws the form is.
-              const origin = originOf(request, config)
-              return (form) =>
-                apiForm(tools.resolve(form), {
-                  types: formTypes.types,
-                  action: `${origin}${formAction(form)}`,
-                  token: signFormToken(
-                    formSecret,
-                    formTokenSubject(form.key ?? form.alias, form.library?.key),
-                    now,
-                  ),
-                  renderedAt: now,
-                  redirectUrl: form.redirectTo ? tools.urlOf(form.redirectTo) : undefined,
-                })
+          forms: createAppForms({
+            older: forms,
+            types: () => formTypes.types,
+            main: core.currentForms,
+            here: async () => {
+              const workspace = servingWorkspace()
+              return workspace ? workspaceSites.formsOf(workspace) : core.currentForms()
             },
-          },
+            cache,
+            secret: formSecret,
+            origin: (request) => originOf(request, config),
+            placeField: async (request) =>
+              actionPlaceField(isPreview(request) || (await requestPlace(request)).preview),
+            previews: isPreview,
+            run: runAppPost,
+            refuse: (request, status, message) =>
+              siteRoutes.problem(
+                new Request(request.url, { headers: { accept: 'application/json' } }),
+                status,
+                { message },
+              ),
+          }),
           sitemap: (request, host) => seo.sitemapItems(request, host),
           // Story 626: a workspace's site counts nothing, as its pages carry no script.
           analytics: (website, request) => {
@@ -3854,7 +3847,8 @@ export async function createServer(
       .catch(() => undefined)
     const named = form && (form.has(ACTION_FORM_FIELD) || form.has(ACTION_STEP_FIELD))
     const post = named ? postOf(formSecret, form) : undefined
-    if (named && !post) return { at: 'forged', step: false }
+    // An app's is sent to the Delivery API, which leaves its cookies out (story 748).
+    if (named && (!post || fromApp(post))) return { at: 'forged', step: false }
     const step = post?.step !== undefined
     const field = form?.get(PLACE_FIELD)
     if (field === null || field === undefined) return { at: 'none', step }
@@ -3869,11 +3863,32 @@ export async function createServer(
    * let into is refused. A workspace that cannot answer says so, naming itself.
    */
   async function postToAction(request: Request, url: URL, id: string): Promise<Response> {
+    const { at, step } = await drawnAt(request)
+    return at === 'forged'
+      ? siteRoutes.problem(request, 403, { message: ACTION_FORGED })
+      : runPost(request, url, id, at, step)
+  }
+
+  /** The same for an app's post, taken by the Delivery API: as it is, less its cookies (story 748). */
+  function runAppPost(
+    from: Request,
+    { request, url, id, at, step }: Parameters<AppFormsDeps['run']>[1],
+  ): Promise<Response> {
+    const peer = peers.get(from)
+    if (peer) peers.set(request, peer)
+    return siteRequestAsked.run(request, () => runPost(request, url, id, at, step))
+  }
+
+  async function runPost(
+    request: Request,
+    url: URL,
+    id: string,
+    drawn: ActionPlace | 'none',
+    step: boolean,
+  ): Promise<Response> {
     const refuse = (status: number, message: string) =>
       siteRoutes.problem(request, status, { message })
     const site = workspaceSiteScope.getStore()
-    const { at: drawn, step } = await drawnAt(request)
-    if (drawn === 'forged') return refuse(403, ACTION_FORGED)
     const served = site?.workspace
     const named = drawn === 'none' ? undefined : drawn.workspace
     if (named !== undefined && (!served || !sameWorkspaceKey(named, served.key)))
@@ -4394,6 +4409,8 @@ export async function createServer(
     if (order) return order
     if (!workspacesOn(config)) return next()
     if (besideWorkspaceSites(path, paths.backOfficePath)) return next()
+    // Asked by a browser before an app's request, with none of what lets that request in.
+    if (isPreflight(request) && isDeliveryPath(path)) return next()
     const hosts = workspaceHostsOf()
     const named = hosts?.parse(url.host)
     // Story 721: a preview in a workspace, at the site's own address, shows its drafts.

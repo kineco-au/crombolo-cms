@@ -50,6 +50,7 @@ export interface FormDefined {
 
 /** That a form was sent, and what its action said. */
 export interface FormSent {
+  /** What the action accepted it with, `entry.accept({ message })`; none for one judged spam. */
   message?: string
 }
 
@@ -465,9 +466,9 @@ const holds = (html: string, alias: string) =>
 
 /** The markup of a form that has none: a field to a row, in order. */
 const plain: FormMarkup = ({ fields, submit, sent }) =>
-  sent ? thanks() : [...Object.values(fields), submit]
+  sent ? thanks(sent) : [...Object.values(fields), submit]
 
-const thanks = () => element('p', { children: 'Thank you' })
+const thanks = ({ message }: FormSent) => element('p', { children: message ?? 'Thank you' })
 
 /** What a form is drawn with, wherever it is: a page, or the check. */
 interface Drawn {
@@ -578,7 +579,7 @@ function drawInPage(
         class: 'crombolo-form crombolo-form--submitted',
         role: 'status',
         // One markup for every form need not say its thanks.
-        children: again ? thanks() : new RawHtml(html),
+        children: again ? thanks(drawn.sent) : new RawHtml(html),
       })
     return formElement(drawn, props, html, {
       id,

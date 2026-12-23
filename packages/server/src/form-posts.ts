@@ -58,7 +58,10 @@ export interface ActionPost {
 // ------------------------------------------------------------------ its entries
 
 /** What one post keeps its entry through: no more once it is answered. */
-export type PostEntries = Pick<FormEntries, 'full' | 'keep'>
+export type PostEntries = Pick<FormEntries, 'full'> & {
+  /** `message` is what its sender is told, wherever the action that says so is running. */
+  keep(entry: FormEntryToKeep & { message?: string }): ReturnType<FormEntries['keep']>
+}
 
 /**
  * One post's way to keep an entry. `settle` ends it: where the post was refused, or failed, what
@@ -67,6 +70,7 @@ export type PostEntries = Pick<FormEntries, 'full' | 'keep'>
 export function entriesOfPost(entries: FormEntries) {
   const asked: Array<ReturnType<FormEntries['keep']>> = []
   let settled: Promise<void> | undefined
+  let accepted: { key: string; message?: string } | undefined
   const end = async (stands: boolean) => {
     for (const one of await Promise.allSettled(asked)) {
       if (stands || one.status === 'rejected' || !one.value.isOk()) continue
@@ -80,11 +84,13 @@ export function entriesOfPost(entries: FormEntries) {
   }
   return {
     full: entries.full,
-    async keep(entry: FormEntryToKeep) {
+    async keep({ message, ...entry }: FormEntryToKeep & { message?: string }) {
       if (settled) throw new Error('This form’s post has been answered, so its entry is not kept.')
       const kept = entries.keep(entry)
       asked.push(kept)
-      return kept
+      const answer = await kept
+      if (answer.isOk()) accepted = { key: answer.value.key, ...(message ? { message } : {}) }
+      return answer
     },
     /** The entry it has kept, if it has. */
     async kept(): Promise<KeptFormEntry | undefined> {
@@ -92,6 +98,8 @@ export function entriesOfPost(entries: FormEntries) {
         if (one.status === 'fulfilled' && one.value.isOk()) return one.value.value
       return undefined
     },
+    /** The entry kept and what its sender is told; undefined where none is. */
+    accepted: () => accepted,
     /** Only the first call counts. */
     settle(stands: boolean): Promise<void> {
       settled ??= end(stands)
@@ -211,7 +219,7 @@ export async function runPosted(
   const sentFiles = files.flatMap(([field, all]) =>
     all.map((file): [string, File] => [field, file]),
   )
-  const keep = (extra: Pick<FormEntryToKeep, 'intercepted' | 'spam'>) =>
+  const keep = (extra: Pick<FormEntryToKeep, 'intercepted' | 'spam'> & { message?: string }) =>
     deps.entries.keep({
       form: { key, alias: form.alias, name: form.name },
       culture: post.form.culture,
@@ -249,7 +257,10 @@ export async function runPosted(
     files: Object.fromEntries(files),
     given: post.form.values ?? {},
     async accept(options = {}) {
-      kept ??= interceptsHere().then((here) => keep({ intercepted: here }))
+      const { message } = options
+      kept ??= interceptsHere().then((here) =>
+        keep({ intercepted: here, ...(message === undefined ? {} : { message: String(message) }) }),
+      )
       const answer = await kept
       if (!answer.isOk()) return answer
       stored = answer.value

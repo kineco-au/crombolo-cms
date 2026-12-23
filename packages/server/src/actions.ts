@@ -14,6 +14,7 @@ import {
   ACTIONS_PATH,
   type ActionContext,
   type ActionState,
+  APP_FORM_INSTANCE,
   isOutcome,
   KEEP_ENTRIES_ACTION,
   Ok,
@@ -139,6 +140,12 @@ function refererPath(request: Request): string | undefined {
   return from.host === new URL(request.url).host ? `${from.pathname}${from.search}` : undefined
 }
 
+/** Where a redirect goes, of an action that answered with a `Response` of its own. */
+const movedTo = (response: Response): string | undefined =>
+  response.status >= 300 && response.status < 400
+    ? (response.headers.get('location') ?? undefined)
+    : undefined
+
 const wantsJson = (request: Request) =>
   (request.headers.get('accept') ?? '').includes('application/json')
 
@@ -149,6 +156,10 @@ function submitted(form: FormData): Record<string, string> {
     if (typeof value === 'string' && !SECRET_FIELD.test(name)) values[name] = value
   return values
 }
+
+/** Whether an app drew the form a post came from, and so sends it to the Delivery API (story 748). */
+export const fromApp = (post: ActionPost | undefined): boolean =>
+  post?.form.instance === APP_FORM_INSTANCE
 
 /** The form a post came from and the step it checks, as its fields say; undefined for any other form's. */
 export function postOf(secret: string, form: FormData): ActionPost | undefined {
@@ -211,8 +222,9 @@ export function actionRoutes(
       form.delete(PLACE_FIELD)
       // The honeypot is left for the post's own judgement, which hands the action none of it.
       if (post) for (const field of [ACTION_FORM_FIELD, ACTION_STEP_FIELD]) form.delete(field)
+      const app = fromApp(post)
       // A step's check says what is wrong and no more: a page never returns to it as sent.
-      if (post?.step) json = true
+      if (post?.step || app) json = true
       const from = post && { form: post.form.form, instance: post.form.instance }
       const { params: _, ...rest } = context as RouteContext & Partial<ActionContext>
       // Story 724: where it was posted from, as the server settled it; the live site by default.
@@ -253,17 +265,32 @@ export function actionRoutes(
         rest.signal.removeEventListener('abort', overran)
       }
       await settle(!refusesPost(answer))
-      if (answer instanceof Response) return answer
+      const accepted = entries.accepted()
+      const kept = app && accepted ? { entryId: accepted.key } : {}
+      const said = accepted?.message === undefined ? {} : { message: accepted.message }
       // Story 725: an island's call is told what was intercepted; a form's page reads its cookie.
       const intercepted = interceptedSoFar()
       const listed = intercepted.length > 0 ? { intercepted: [...intercepted] } : {}
+      if (answer instanceof Response) {
+        // Followed by an app's `fetch`, a redirect would be read as the answer.
+        const redirectTo = app ? movedTo(answer) : undefined
+        return redirectTo
+          ? Response.json({ ok: true, ...kept, ...said, redirectTo, ...listed })
+          : answer
+      }
       if (isOutcome(answer)) {
         if (answer.isRedirect)
           return json
-            ? Response.json({ ok: true, redirect: answer.location, ...listed })
+            ? Response.json({
+                ok: true,
+                ...kept,
+                ...said,
+                [app ? 'redirectTo' : 'redirect']: answer.location,
+                ...listed,
+              })
             : back(answer.location as string, {
                 id,
-                state: { ok: true },
+                state: { ok: true, ...said },
                 ...(from && { form: from }),
               })
         const state: ActionState = {
@@ -289,8 +316,8 @@ export function actionRoutes(
       // A form's is answered with no value, which one judged spam would be without (story 742).
       if (from)
         return json
-          ? Response.json({ ok: true, ...listed })
-          : back(to, { id, state: { ok: true }, form: from })
+          ? Response.json({ ok: true, ...kept, ...said, ...listed })
+          : back(to, { id, state: { ok: true, ...said }, form: from })
       const value = answer instanceof Ok ? answer.value : answer
       return json
         ? Response.json({ ok: true, value, ...listed })

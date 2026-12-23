@@ -51,6 +51,18 @@ export interface SiteForms {
   problems: SiteFormProblem[]
 }
 
+/** The form a key or an alias names: what a form picker stores, and what an app asks for. */
+export function siteFormNamed(
+  { forms }: Pick<SiteForms, 'forms'>,
+  keyOrAlias: string,
+): SiteForm | undefined {
+  const key = keyOrAlias.toLowerCase()
+  return (
+    forms.find((form) => form.key?.toLowerCase() === key) ??
+    forms.find((form) => form.alias === keyOrAlias)
+  )
+}
+
 /** What a member has that is not a property of their type, which a form over it may ask. */
 export const ACCOUNT_FIELDS: readonly AskedField[] = [
   {

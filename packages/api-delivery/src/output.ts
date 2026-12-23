@@ -32,7 +32,7 @@ import {
   richTextSource,
 } from '@crombolo/render'
 import { type ExpansionNode, keeps, nextNode } from './expansion.ts'
-import { apiFormReference } from './forms.ts'
+import { apiFormReference, type NamedForm } from './forms.ts'
 import type { Access } from './protection.ts'
 import { richTextTree } from './rich-text.ts'
 
@@ -54,7 +54,9 @@ export interface OutputContext {
   /** Whether the caller may read a media item; a reference to one they may not is its key and name. */
   mediaAccess?(media: PublishedMedia): Access
   /** An expanded form picker's form, as `v2/forms/{key}` answers it (story 056). */
-  form?(form: SchemaForm): Record<string, unknown>
+  form?(form: SchemaForm): Promise<Record<string, unknown>>
+  /** The form a picker names by key or alias, one made by `defineForm` (story 748). */
+  siteForm?(keyOrAlias: string): Promise<NamedForm | undefined>
   /** Media by key, for the links and images rich text names (story 216). */
   media?(keys: readonly string[]): Promise<PublishedMedia[]>
   /** Where a File's bytes are, by its path (story 450). */
@@ -376,6 +378,26 @@ async function commerceValue(
   return Array.isArray(refs) ? ctx.commerce.products(refs) : ctx.commerce.collection(refs)
 }
 
+/**
+ * A form picker's: the form it names by key or alias, else one from before in its Library
+ * form's words. Never the stored definition, whose workflows hold the site's addresses and settings.
+ */
+async function formValue(
+  { value }: PublishedProperty,
+  converted: unknown,
+  ctx: OutputContext,
+  expand: ExpansionNode | undefined,
+): Promise<unknown> {
+  const named = typeof value === 'string' && value.trim() ? value.trim() : undefined
+  const form = named && (await ctx.siteForm?.(named))
+  if (form) return expand === undefined ? form.reference : form.whole()
+  if (empty(converted)) return null
+  const older = converted as SchemaForm | PickedForm
+  return expand !== undefined && ctx.form && 'pages' in older
+    ? ctx.form(older)
+    : apiFormReference(older)
+}
+
 /** One property's Delivery API value. Empty is `null`, as in Umbraco. */
 export async function deliveryValue(
   property: PublishedProperty,
@@ -385,19 +407,14 @@ export async function deliveryValue(
   include: ExpansionNode | undefined,
 ): Promise<unknown> {
   if (COMMERCE_EDITORS.has(property.editorAlias)) return commerceValue(property, ctx, expand)
+  if (property.editorAlias === 'Crombolo.FormPicker')
+    return formValue(property, converted, ctx, expand)
   if (empty(property.value) || empty(converted)) return null
   const config = property.config ?? {}
   switch (property.editorAlias) {
     case 'Umbraco.MemberPicker':
     case 'Umbraco.MemberPicker.Multiple':
       return '(unsupported)'
-    // Never the stored definition, whose workflows hold the site's addresses and settings.
-    case 'Crombolo.FormPicker': {
-      const form = converted as SchemaForm | PickedForm
-      return expand !== undefined && ctx.form && 'pages' in form
-        ? ctx.form(form)
-        : apiFormReference(form)
-    }
     // Always the tree (story 216): there is no markup form.
     case 'Umbraco.RichText': {
       const items = converted instanceof RichTextValue ? converted.blocks : []

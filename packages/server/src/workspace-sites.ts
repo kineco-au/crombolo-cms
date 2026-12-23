@@ -19,6 +19,7 @@ import {
 import type { ActionRegistry } from './actions.ts'
 import { createPublishedContentSource } from './adapters/documents.ts'
 import { buildWorkspaceIslands } from './island-builds.ts'
+import { logger } from './logging.ts'
 import { siteFormsReader } from './site-forms.ts'
 import type { WorkspaceProcesses } from './workspace-processes.ts'
 import {
@@ -27,6 +28,8 @@ import {
   workspaceGeneration,
   workspaceIslandFile,
 } from './workspace-views.ts'
+
+const log = logger('workspaces')
 
 /** How long a build of a workspace's islands may take where its views render on the node. */
 const BUILD_HERE_MS = 15_000
@@ -227,6 +230,30 @@ export function createWorkspaceSites(options: {
           forms: (await here?.formsFor(workspace, site.cache)) ?? { forms: [], problems: [] },
         }
       return { kind: 'process', revision: sites.get(workspace.key)?.revision ?? '' }
+    },
+
+    /**
+     * What the forms its site shows say (story 748): Main's, or those of its own views. None
+     * where its views cannot be read, which is logged.
+     */
+    async formsOf(workspace: WorkspaceScope & { name?: string }): Promise<SiteForms> {
+      const none: SiteForms = { forms: [], problems: [] }
+      if (!(await changedViews(options.db, workspace.id)))
+        return siteForms(options.snapshots?.directory() ?? options.componentsDir)
+      try {
+        const { cache } = await this.siteFor(workspace)
+        return (
+          (await (options.processes
+            ? options.processes.formsOf(await named(workspace))
+            : here?.formsFor(workspace, cache))) ?? none
+        )
+      } catch (error) {
+        log.error('The forms of the workspace {workspace} could not be read: {error}', {
+          workspace: workspace.key,
+          error: (error as Error).message,
+        })
+        return none
+      }
     },
 
     /**
