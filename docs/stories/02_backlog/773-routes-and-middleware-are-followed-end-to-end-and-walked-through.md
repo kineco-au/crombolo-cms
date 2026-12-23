@@ -1,0 +1,53 @@
+# 773 — Routes and middleware are followed end to end, documented and walked through
+
+**Epic:** O — Building a site · **Priority:** should · **Size:** M · **Release:** 0.110.0
+**Depends on:** 767, 768, 769, 770, 771, 772 · **Ships with:** 767–773, in one release
+
+## Story
+
+As a developer new to Crombolo, I want to be walked through adding an endpoint and a middleware and
+trying them before they are live, so that I know how a site's own server code is kept and changed.
+
+## Context
+
+From the proposal [`routes-in-components.md`](../../proposals/routes-in-components.md), accepted
+2026-12-23. Stories `767`–`772` each test their own part. This one follows the journeys across them
+on a running site, as story `753` does for forms, and writes what a reader is told.
+
+## Decisions
+
+Taken 2026-12-23.
+
+1. **The site's copy is shown and approved before it is written,** in English and Spanish.
+2. **One walkthrough,** *An endpoint of your own*, after *Your first server action*, and a section in
+   the guide for developers. Whether middleware has a walkthrough of its own is decided with the
+   copy.
+
+## Acceptance criteria
+
+- [ ] `tests/integration/routes.integration.ts` follows, on a site started as a reader starts one:
+  - a route made with `crombolo components new routes/<name>`, called, changed, and answering as
+    changed with no restart;
+  - a route and the island that calls it changed in a workspace, tried on its site, sent for
+    approval under a workflow covering *Types and code*, approved and live;
+  - a route taken away in a workspace while a template still names its address: the merge stops,
+    names the file, and goes on with `--accept-lossy route-removed`;
+  - a middleware made in a workspace, redirecting there and not on the live site, merged, then turned
+    off with `crombolo components middleware disable` and no longer run;
+  - a middleware that throws on a workspace's site, the live site untouched;
+  - `after()` in a route, run once the answer has gone;
+  - a site as the release before left it, with routes in its config: refused at start, converted by
+    `crombolo upgrade check --fix`, and answering at the same addresses.
+- [ ] The file is in `test:integration:postgres`, and anything that runs on one database only is
+      listed in `docs/testing.md`.
+- [ ] A browser test of the Routes and Middleware rows: a route made and saved, the question at a
+      protection turned off, a middleware moved up, one turned off; and the accessibility sweep
+      knows the new screens.
+- [ ] The walkthrough, in both languages, followed by `cli-site.integration.ts` as the others are.
+- [ ] `docs/rendering.md` describes routes, middleware and `after()` as they are, with nothing of the
+      config's `routes`; `docs/workspaces.md`, `docs/actions.md`, `docs/permissions.md` and
+      `docs/extension-threat-model.md` say what the Code permission now reaches.
+- [ ] The demo's pages for developers, and the features page, name routes and middleware in the back
+      office, as approved.
+- [ ] The release notes open with what changed for a site that has routes, and what its operator
+      does first.

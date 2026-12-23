@@ -1,6 +1,21 @@
 # Route handlers and middleware: listed in the back office, then kept with the site's components
 
-**Status:** proposed · **Date:** 2026-12-23
+**Status:** accepted, stories `767`–`773`, for 0.110.0 · **Date:** 2026-12-23
+
+**As accepted,** 2026-12-23, it differs from what follows, which is kept as it was argued. Everything
+ships in one release, so nothing here is built in stages or kept for a transition:
+
+- **Routes are read from `components/routes/` alone.** The config's `routes` is moved by
+  `crombolo upgrade check --fix` and then refused (story `768`), so there is no `componentRoutes()`.
+- **Routes and Middleware are rows under Components.** There is no read-only list first, and no screen
+  in Settings.
+- **A protection is turned off with the Code permission, asked first.**
+- **A route taken away is listed with where it is named, and can be forced.**
+- **Middleware's order is a number in each file,** and middleware has no rule of its own for who may
+  change it: it follows the site's rule for other code.
+- **`componentMiddleware()` and `after()`** are as written below.
+
+The decisions are in the stories.
 
 Show every address a site answers in the back office, and then keep a site's own route handlers
 in `components/routes/`, loaded as its actions are, so that one can be changed in the back office,
