@@ -33,6 +33,7 @@ export const writeToTheDesk = formType({
       type: dropdown,
       name: 'What it is about',
       mandatory: true,
+      mandatoryMessage: 'Choose what it is about',
       choices: [
         'A question about a story',
         'A correction',

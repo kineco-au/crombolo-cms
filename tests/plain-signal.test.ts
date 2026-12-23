@@ -161,6 +161,9 @@ describe('Plain Signal', () => {
     expect(await refused.json()).toMatchObject({
       errors: [{ field: 'storyLink', message: 'Tell us which story needs correcting' }],
     })
+    expect(await (await island({ reason: '' })).json()).toMatchObject({
+      errors: [{ field: 'reason', message: 'Choose what it is about' }],
+    })
     expect(await kept()).toEqual([])
     expect(await (await island({ storyLink: 'Antibiotics' })).json()).toMatchObject({ ok: true })
     expect((await kept()).map(({ formAlias }) => formAlias)).toEqual(['writeToTheDesk'])

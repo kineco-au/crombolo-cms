@@ -33,6 +33,7 @@ export const enquiry = formType({
       type: dropdown,
       name: 'Subject',
       mandatory: true,
+      mandatoryMessage: 'Choose a subject',
       choices: ['Book a distillery visit', 'Trade and allocation', 'Press', 'Something else'],
     },
     company: {

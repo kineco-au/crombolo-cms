@@ -117,6 +117,8 @@ describe('its contact form', () => {
       'Tell us what you are after',
       'We cannot store your message without this',
     ])
+    const unchosen = await sendForm('/contact', 'contactEnquiry', {})
+    expect(errorsIn(unchosen.after)).toContain('Choose a subject')
     expect(await keptOf('contactEnquiry')).toEqual([])
 
     const sent = await sendForm('/contact', 'contactEnquiry', {
