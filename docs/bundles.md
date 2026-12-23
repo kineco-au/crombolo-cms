@@ -240,8 +240,8 @@ bundle not yet created shows it too.
 
 The build carries the workflow and group files as the site holds them. **A form is the site's own code, so a site
 bundle alone carries it** (story 752): its file and each module of `components/` it imports, its action among them,
-which the site that takes it installs as code. An extension carries the form's type and leaves the form out, as
-nothing of an extension's is a form of the site's;
+which the site that takes it installs as code. The Forms tab offers the site's forms for a site bundle alone: for an extension it says "Forms go in a site
+bundle.", and one picked before the bundle was made an extension is left out of it, its type carried;
 a brought document type goes through the same path as a picked one. Installing
 copies them into `schema/` and syncs them, as any schema file. A site-directory
 bundle (`crombolo site build`) carries every file under `schema/` anyway.

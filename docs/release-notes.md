@@ -27,7 +27,7 @@ point at `docs/stories/`.
     that the page has changed, until 0.110.0.
   - **A Library form's type,** made for each form. A Library form is an element of a type of the site's own (751).
   - **A bundle made in the Bundle Editor** carries a form, with the action and other modules it uses, only as a site
-    bundle, and installing it needs the permission to install code. An extension carries the form's type alone.
+    bundle, and installing it needs the permission to install code. The Forms tab offers no form for an extension.
 
   `crombolo forms entries …` still works, and says to use `crombolo entries …`. `crombolo site show` lists the forms
   there are, and a workspace's merge asks before a form's field is taken away, as before any property is, whether or

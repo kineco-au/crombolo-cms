@@ -9,7 +9,13 @@ import { UmbContextToken } from '@umbraco-cms/backoffice/context-api'
 import { UmbObjectState } from '@umbraco-cms/backoffice/observable-api'
 import { UmbPackageRepository } from '@umbraco-cms/backoffice/package'
 import { blobDownload } from '@umbraco-cms/backoffice/utils'
-import { carriedSchema, readSchemaPicks, saveSchemaPicks, schemaChoices } from './bundles-client.js'
+import {
+  carriedSchema,
+  readCreatedPackage,
+  readSchemaPicks,
+  saveSchemaPicks,
+  schemaChoices,
+} from './bundles-client.js'
 
 const NO_PICKS = { forms: [], workflows: [], userGroups: [], excluded: [] }
 
@@ -31,6 +37,9 @@ export class CromboloBundleEditorContext extends UmbContextBase {
   #choices = new UmbObjectState({ forms: [], workflows: [], userGroups: [] })
   /** The site's forms, workflows and user groups. */
   choices = this.#choices.asObservable()
+  #made = new UmbObjectState({ kind: 'extension' })
+  /** What the bundle is made as: an extension until it is said to be a site bundle. */
+  made = this.#made.asObservable()
 
   constructor(host) {
     super(host, CROMBOLO_BUNDLE_EDITOR_CONTEXT)
@@ -40,11 +49,13 @@ export class CromboloBundleEditorContext extends UmbContextBase {
   /** Reads a saved definition, or a new one when `unique` is undefined. */
   async load(unique) {
     this.#state.setValue(await this.#repository.getCreatedPackage(unique))
-    const [choices, picks] = await Promise.all([
+    const [choices, picks, made] = await Promise.all([
       schemaChoices().catch(() => undefined),
       unique ? readSchemaPicks(unique).catch(() => undefined) : undefined,
+      unique ? readCreatedPackage(unique).catch(() => undefined) : undefined,
     ])
     if (choices) this.#choices.setValue(choices)
+    this.#made.setValue({ kind: made?.kind === 'site' ? 'site' : 'extension' })
     await this.updatePicks(picks ?? NO_PICKS)
   }
 

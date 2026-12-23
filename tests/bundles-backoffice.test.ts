@@ -216,6 +216,17 @@ describe('the Bundle Editor (story 233)', () => {
     ])
       expect([call, theirs.includes(call), ours.includes(call)]).toEqual([call, true, true])
   })
+
+  test('offers its forms for a site bundle alone (story 752)', async () => {
+    const sections = await Bun.file(`${PLUGIN}/bundle-editor-sections.js`).text()
+    const forms = sections.slice(sections.indexOf('class CromboloBundleFormsView'))
+    expect(forms).toContain("this._made?.kind === 'site' ? super.fields()")
+    expect(forms).toContain('Forms go in a site bundle.')
+    // What it is made as is read with the bundle, and is an extension until said otherwise.
+    const context = await Bun.file(`${PLUGIN}/bundle-editor-context.js`).text()
+    expect(context).toContain('readCreatedPackage(unique)')
+    expect(context).toContain("made?.kind === 'site' ? 'site' : 'extension'")
+  })
 })
 
 describe('migration 026, which re-prefixes the form verbs', () => {

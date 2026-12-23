@@ -240,6 +240,7 @@ class CromboloBundleSchemaView extends CromboloBundleEditorView {
     _picks: { state: true },
     _carried: { state: true },
     _choices: { state: true },
+    _made: { state: true },
   }
 
   /** `form`, `workflow` or `userGroup`. */
@@ -259,6 +260,9 @@ class CromboloBundleSchemaView extends CromboloBundleEditorView {
       })
       this.observe(context.choices, (choices) => {
         this._choices = choices
+      })
+      this.observe(context.made, (made) => {
+        this._made = made
       })
     })
   }
@@ -342,6 +346,11 @@ export class CromboloBundleFormsView extends CromboloBundleSchemaView {
   headline = 'Forms'
   kind = 'form'
   empty = 'This site has no forms.'
+
+  /** A form is the site's own code, which an extension does not carry (story 752). */
+  fields() {
+    return this._made?.kind === 'site' ? super.fields() : html`<p>Forms go in a site bundle.</p>`
+  }
 }
 
 export class CromboloBundleWorkflowsView extends CromboloBundleSchemaView {
