@@ -437,6 +437,11 @@ export class ExtensionProcess {
     const error = new ExtensionStoppedError(
       `The extension ${this.id} stopped before it answered.${this.#stderr.length > 0 ? ` ${this.#stderr.slice(-3).join(' ')}` : ''}`,
     )
+    this.#failInFlight(error)
+  }
+
+  /** Fails whatever waits on a process that has ended. */
+  #failInFlight(error: Error) {
     this.#replies.get(0)?.reject(error)
     for (const [id, call] of this.#pending) {
       clearTimeout(call.timer)
@@ -617,6 +622,12 @@ export class ExtensionProcess {
           id: this.id,
         })
         this.#kill()
+        // `#listen` leaves a process stopped on purpose alone, and others may be waiting on it.
+        this.#failInFlight(
+          new ExtensionStoppedError(
+            `The extension ${this.id} stopped answering, and was restarted.`,
+          ),
+        )
       }
     }, 2000)
     this.#replies.set(id, {

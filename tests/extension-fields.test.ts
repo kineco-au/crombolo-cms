@@ -16,7 +16,7 @@ import {
   typeWith,
   visitor,
 } from './support/forms-extension.ts'
-import { BACKOFFICE, ORIGIN } from './support/harness.ts'
+import { BACKOFFICE, bootServer, ORIGIN } from './support/harness.ts'
 
 setDefaultTimeout(120_000)
 
@@ -356,6 +356,25 @@ test('an app is told the field, what it stores and its settings, and has its che
     // One that cannot be asked is offered to no app either.
     expect((await get('missing')).status).toBe(404)
   } finally {
+    await s.close()
+  }
+})
+
+test('a node that serves the site alone draws it and checks it', async () => {
+  const s = await formsSite(FILES)
+  const web = await bootServer({
+    keepDatabase: true,
+    config: { ...s.config, role: 'web', nodeId: 'web-node' },
+  })
+  try {
+    const b = visitor({ ...s, h: { ...s.h, server: web } as never })
+    expect(await b.form('delivery')).toContain('data-country="AU"')
+    expect(await wrongWith(await b.send('delivery', { ...RIGHT, postcode: '1' }))).toEqual([
+      { field: 'postcode', message: 'That is not a postcode of AU' },
+    ])
+    expect((await b.send('delivery', RIGHT)).status).toBe(200)
+  } finally {
+    await web.close()
     await s.close()
   }
 })

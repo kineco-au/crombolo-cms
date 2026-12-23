@@ -251,6 +251,7 @@ describe('extension disable and enable', () => {
       name: NAME,
       on: false,
       remote: null,
+      forms: [],
     })
   }, 60_000)
 
@@ -329,13 +330,13 @@ describe('extension settings', () => {
 })
 
 describe('extension uninstall', () => {
-  test('asks first, and off a terminal removes nothing without --no-verify', () => {
+  test('asks first, and off a terminal removes nothing without --yes', () => {
     installed(here)
     const asked = run('extension', 'uninstall', NAME)
     expect(asked.code).toBe(ERROR_KINDS.confirmation_required.exitCode)
     expect(asked.out).toContain('removes  its grant, settings, root and build')
     expect(asked.out).toContain('keeps    its data')
-    expect(asked.err).toContain('--no-verify')
+    expect(asked.err).toContain('--yes')
     expect(readRecord(here.dir)[ID]).toBeDefined()
   }, 60_000)
 
@@ -346,7 +347,13 @@ describe('extension uninstall', () => {
     const data = join(here.dir, '.crombolo', 'extensions', ID, 'data')
     mkdirSync(data, { recursive: true })
     const removed = json('extension', 'uninstall', NAME, '--no-verify')
-    expect(removed).toEqual({ name: NAME, restartPending: true, dataKept: true, remote: null })
+    expect(removed).toEqual({
+      name: NAME,
+      restartPending: true,
+      dataKept: true,
+      forms: [],
+      remote: null,
+    })
     expect(readRecord(here.dir)[ID]).toBeUndefined()
     expect(existsSync(join(here.dir, 'extensions', ID))).toBe(false)
     expect(existsSync(data)).toBe(true)

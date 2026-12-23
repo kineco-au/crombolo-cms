@@ -93,6 +93,7 @@ test('everything that ships has a name to import, of the kind the reader takes i
     'mediaType',
     'memberType',
     'dataType',
+    'extensionField',
     ...Object.values(SETUP_HELPERS),
   ]
   const exported = Object.entries(helpers)

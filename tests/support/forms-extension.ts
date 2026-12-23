@@ -176,36 +176,35 @@ export async function formsSite(
   })
   const inbox: EmailMessage[] = []
   const granted = formsGrant(options.crm)
-  const h: Harness = await signedInServer({
-    config: {
-      siteDir: root,
-      schemaDir: join(root, 'schema'),
-      componentsDir: join(root, 'components'),
-      componentsCacheDir: join(root, '.cache', 'components'),
-      logsDir: join(root, 'logs'),
-      mediaDir: join(root, 'media'),
-      ...(options.memory ? {} : { sqliteFile: join(root, 'site.sqlite') }),
-      schemaWritable: true,
-      workspaces: true,
-      workspacesHost: '{workspace}.preview.test',
-      applicationUrl: ORIGIN,
-      runJobs: false,
-      allowPrivateAddresses: true,
-      email: {
-        description: 'the test’s',
-        provider: 'custom',
-        from: { email: 'shop@shop.test' },
-        async send(message) {
-          inbox.push(message)
-          return { ok: true, id: null }
-        },
+  const config: Partial<CromboloConfig> = {
+    siteDir: root,
+    schemaDir: join(root, 'schema'),
+    componentsDir: join(root, 'components'),
+    componentsCacheDir: join(root, '.cache', 'components'),
+    logsDir: join(root, 'logs'),
+    mediaDir: join(root, 'media'),
+    ...(options.memory ? {} : { sqliteFile: join(root, 'site.sqlite') }),
+    schemaWritable: true,
+    workspaces: true,
+    workspacesHost: '{workspace}.preview.test',
+    applicationUrl: ORIGIN,
+    runJobs: false,
+    allowPrivateAddresses: true,
+    email: {
+      description: 'the test’s',
+      provider: 'custom',
+      from: { email: 'shop@shop.test' },
+      async send(message) {
+        inbox.push(message)
+        return { ok: true, id: null }
       },
-      extensions: options.grant
-        ? { [FORMS_EXTENSION]: { ...granted[FORMS_EXTENSION], grant: options.grant } }
-        : granted,
-      ...options.config,
     },
-  })
+    extensions: options.grant
+      ? { [FORMS_EXTENSION]: { ...granted[FORMS_EXTENSION], grant: options.grant } }
+      : granted,
+    ...options.config,
+  }
+  const h: Harness = await signedInServer({ config })
   h.server.jobs.stop()
   const { db } = h.server
   const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
@@ -231,6 +230,7 @@ export async function formsSite(
     h,
     db,
     root,
+    config,
     inbox,
     entries: async () => (await new FormEntryRepository(db).list({ includeSpam: true })).items,
     queued: async () => (await new JobRepository(db).list({ owner: 'crombolo:sends' })).items,
