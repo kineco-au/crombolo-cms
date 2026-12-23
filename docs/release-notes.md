@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **The workspaces list is at the workspace you open (762).** Opened by a link, from an approval or with Back, its page of
+  the list is shown and it is marked there. One that is not yours turns the list to *All* for that visit, and a search that
+  hides it is cleared.
+
 ## v0.109.0 — 2026-12-23
 
 Tried beside 0.108.0.
