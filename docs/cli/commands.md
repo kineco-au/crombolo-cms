@@ -2392,18 +2392,20 @@ crombolo components intercept account.rename name="Ada L" --scratch visit.json -
 What is in components/, and which type declares each. Changes nothing.
 
 ```
-crombolo components list [--actions]
+crombolo components list [--actions] [--routes]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `--actions` | boolean | Each server action: what uses it, and what it has intercepted off the live site. |
+| `--routes` | boolean | Every address the site answers: its own routes, and its extensions’. |
 
 For example:
 
 ```
 crombolo components list
 crombolo components list --actions
+crombolo components list --routes
 ```
 
 **Output** (bounded, with `-o json`):
@@ -2414,6 +2416,12 @@ crombolo components list --actions
 - `declaredBy` (array of string)
 - `actions` (array of string)
 - `decisions` (array of object)
+- `routes` (array of string)
+- `methods` (array of string)
+- `callers` (string)
+- `off` (array of string)
+- `from` (string)
+- `hides` (array of object)
 - `usedBy` (array of string)
 - `intercepted` (array of string)
 - `rule` (string)
@@ -2445,6 +2453,7 @@ crombolo components new --block quote
 crombolo components new forms/default
 crombolo components new --folder shared/my-records
 crombolo components new actions/newsletter
+crombolo components new routes/records
 crombolo components new commerceCart/temporaryOrder
 ```
 
@@ -2456,6 +2465,7 @@ crombolo components new commerceCart/temporaryOrder
 - `block` (boolean)
 - `form` (boolean)
 - `action` (boolean)
+- `route` (boolean)
 
 **Fails with:** `usage`, `internal`, `conflict`, `refused`.
 

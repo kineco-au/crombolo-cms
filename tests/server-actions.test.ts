@@ -23,10 +23,10 @@ import {
   buildIslands,
   checkComponents,
   createServer,
-  serverImportRefusal,
   installBundleContent,
   loadConfig,
   returnPath,
+  serverImportRefusal,
 } from '@crombolo/server'
 import { resetPostgresSchema } from './support/db.ts'
 import { type Harness, ORIGIN, signedInServer } from './support/harness.ts'

@@ -33,11 +33,12 @@ crombolo components intercept trade.applyApproved name=Ada email=ada@example.tes
 crombolo components intercept account.rename name=&quot;Ada L&quot; --scratch visit.json --member ada@example.test</code></pre>
 <h2 id="components-list"><code>crombolo components list</code></h2>
 <p>What is in components/, and which type declares each. Changes nothing.</p>
-<pre><code>crombolo components list [--actions]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--actions</code></td><td>Each server action: what uses it, and what it has intercepted off the live site.</td></tr></tbody></table>
+<pre><code>crombolo components list [--actions] [--routes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--actions</code></td><td>Each server action: what uses it, and what it has intercepted off the live site.</td></tr><tr><td><code>--routes</code></td><td>Every address the site answers: its own routes, and its extensions’.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo components list
-crombolo components list --actions</code></pre>
+crombolo components list --actions
+crombolo components list --routes</code></pre>
 <h2 id="components-new"><code>crombolo components new</code></h2>
 <p>Components/&lt;alias&gt;.tsx; the alias may carry folders. Each run acts again.</p>
 <pre><code>crombolo components new [&lt;alias&gt;] [--block &lt;block&gt;] [--folder] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
@@ -48,6 +49,7 @@ crombolo components new --block quote
 crombolo components new forms/default
 crombolo components new --folder shared/my-records
 crombolo components new actions/newsletter
+crombolo components new routes/records
 crombolo components new commerceCart/temporaryOrder</code></pre>
 <h2 id="assets-list"><code>crombolo assets list</code></h2>
 <p>The stylesheets and scripts this site has. Changes nothing.</p>
@@ -84,11 +86,12 @@ crombolo components intercept trade.applyApproved name=Ada email=ada@example.tes
 crombolo components intercept account.rename name=&quot;Ada L&quot; --scratch visit.json --member ada@example.test</code></pre>
 <h2 id="components-list"><code>crombolo components list</code></h2>
 <p>What is in components/, and which type declares each. Changes nothing.</p>
-<pre><code>crombolo components list [--actions]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--actions</code></td><td>Each server action: what uses it, and what it has intercepted off the live site.</td></tr></tbody></table>
+<pre><code>crombolo components list [--actions] [--routes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--actions</code></td><td>Each server action: what uses it, and what it has intercepted off the live site.</td></tr><tr><td><code>--routes</code></td><td>Every address the site answers: its own routes, and its extensions’.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo components list
-crombolo components list --actions</code></pre>
+crombolo components list --actions
+crombolo components list --routes</code></pre>
 <h2 id="components-new"><code>crombolo components new</code></h2>
 <p>Components/&lt;alias&gt;.tsx; the alias may carry folders. Each run acts again.</p>
 <pre><code>crombolo components new [&lt;alias&gt;] [--block &lt;block&gt;] [--folder] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
@@ -99,6 +102,7 @@ crombolo components new --block quote
 crombolo components new forms/default
 crombolo components new --folder shared/my-records
 crombolo components new actions/newsletter
+crombolo components new routes/records
 crombolo components new commerceCart/temporaryOrder</code></pre>
 <h2 id="assets-list"><code>crombolo assets list</code></h2>
 <p>The stylesheets and scripts this site has. Changes nothing.</p>

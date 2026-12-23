@@ -6,6 +6,22 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A site's routes are kept in `components/routes/` (767).** Each named export made with `route()` is a route, read with
+  the components: a save changes what every node answers, with no restart. Components has a Routes row that lists every
+  address the site answers, an extension's too, with who may call it, what it turns off and the page it hides; the
+  site's own are made, edited, renamed and deleted there with the Code permission, and a save that turns a protection
+  off or hides a page asks first. Where two routes match one address the more exact answers, and two where neither is
+  are refused. `crombolo components new routes/<name>` writes one, `crombolo components list --routes` lists them, and
+  `crombolo components check` names what would be refused. `docs/rendering.md`, "Route handlers". No migration.
+
+### Upgrade notes
+
+- **Ordinary code in `components/routes/` has to move (767).** Every export of a module there is now a route, so a site
+  with any other export in that folder does not start, and `crombolo components check` names each file. Move that code
+  elsewhere under `components/`, to `components/shared/` say, and change what imports it.
+- **The more exact of two routes answers (767),** where the first listed did: `/api/records/new` now answers before a
+  `/api/records/:id` listed above it, in a config or an extension.
+
 ## v0.109.0 — 2026-12-23
 
 Tried beside 0.108.0.

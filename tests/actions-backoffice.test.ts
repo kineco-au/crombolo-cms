@@ -1263,6 +1263,7 @@ describe('crombolo components new actions/<name> (story 713)', () => {
       block: false,
       form: false,
       action: true,
+      route: false,
     })
     const dir = join(here.dir, 'components', 'actions')
     expect(readFileSync(join(dir, 'shop', 'contact.ts'), 'utf8')).toBe(actionScaffold())

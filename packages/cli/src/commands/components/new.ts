@@ -18,6 +18,8 @@ import {
   EMAIL_FOLDER,
   emailScaffold,
   isSafeAlias,
+  ROUTES_DIR,
+  routeScaffold,
   templatesIn,
   temporaryOrderScaffold,
 } from '@crombolo/server'
@@ -36,6 +38,7 @@ export default class ComponentsNew extends BaseCommand {
     '<%= config.bin %> components new forms/default',
     '<%= config.bin %> components new --folder shared/my-records',
     '<%= config.bin %> components new actions/newsletter',
+    '<%= config.bin %> components new routes/records',
     '<%= config.bin %> components new commerceCart/temporaryOrder',
   ]
   static override args = {
@@ -62,6 +65,7 @@ export default class ComponentsNew extends BaseCommand {
       { name: 'block', type: 'boolean' },
       { name: 'form', type: 'boolean' },
       { name: 'action', type: 'boolean' },
+      { name: 'route', type: 'boolean' },
     ],
     errors: ['usage', 'conflict', 'refused'],
   } as const
@@ -81,6 +85,7 @@ export default class ComponentsNew extends BaseCommand {
     if (!isSafeAlias(args.alias))
       this.fail('usage', `"${args.alias}" is not a path inside ${here(config.componentsDir)}.`)
     if (alias.startsWith(`${ACTIONS_DIR}/`)) return this.#action(alias, config, flags)
+    if (alias.startsWith(`${ROUTES_DIR}/`)) return this.#route(alias, config, flags)
     const existing = componentFileFor(config.componentsDir, alias)
     if (existsSync(existing)) this.fail('conflict', `${here(existing)} already exists.`)
     if (order && alias.startsWith(`${CONTENT_TYPES_DIR}/`)) return this.#order(alias, config, flags)
@@ -129,6 +134,7 @@ export default class ComponentsNew extends BaseCommand {
       block: false,
       form: false,
       action: false,
+      route: false,
     }
   }
 
@@ -153,6 +159,7 @@ export default class ComponentsNew extends BaseCommand {
       block: false,
       form: false,
       action: false,
+      route: false,
     }
   }
 
@@ -179,6 +186,32 @@ export default class ComponentsNew extends BaseCommand {
       block: false,
       form: false,
       action: true,
+      route: false,
+    }
+  }
+
+  /** A route's module (story 767): `components/routes/<name>.ts`, answering at `/api/<name>`. */
+  async #route(
+    alias: string,
+    config: Awaited<ReturnType<typeof siteConfig>>,
+    flags: KindFlags & { folder?: boolean },
+  ) {
+    if (flags.folder) this.fail('usage', 'A route module is one file, not a folder.')
+    const name = alias.slice(ROUTES_DIR.length + 1)
+    const problem = actionPathProblem(config.componentsDir, `${name}.ts`, undefined, ROUTES_DIR)
+    if (problem)
+      this.fail(problem.status === 'AlreadyExists' ? 'conflict' : 'usage', problem.detail)
+    const file = join(config.componentsDir, `${alias}.ts`)
+    await writeFileWhere(this, config, file, routeScaffold(name), flags)
+    this.say(`  created  ${here(file)}`)
+    return {
+      created: here(file),
+      template: false,
+      email: false,
+      block: false,
+      form: false,
+      action: false,
+      route: true,
     }
   }
 
@@ -214,6 +247,7 @@ export default class ComponentsNew extends BaseCommand {
       block: true,
       form: false,
       action: false,
+      route: false,
     }
   }
 
@@ -238,6 +272,7 @@ export default class ComponentsNew extends BaseCommand {
       block: false,
       form: true,
       action: false,
+      route: false,
     }
   }
 }

@@ -6,6 +6,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { BundlePackage } from '@crombolo/backoffice-host'
 import { createExtensionRegistry } from '@crombolo/backoffice-host/registry'
 import {
   extensionFieldName,
@@ -48,49 +49,78 @@ export const NOT_GRANTED = 'it is not granted'
 
 const quiet: BundleLog = { info: () => {}, warn: () => {}, error: () => {} }
 
+/** One extension asked something: what it `told`, or `unknown`, why it could not be asked. */
+export interface AskedExtension<T> {
+  id: string
+  name: string
+  told?: T
+  unknown?: string
+}
+
 /**
- * What the extensions named offer, or every one of the site's where none are: those the site's config imports as they are, an installed one
- * by starting it as its grant has it. One the site has not got is left out.
+ * Asks extensions of the site something of their server half: those its config imports as they
+ * are, an installed one by starting it as its grant has it. One the site has not got is left out.
  */
+export async function askExtensions<T>(
+  config: CromboloConfig,
+  wanted: (extension: { id: string; pkg?: BundlePackage }) => boolean,
+  tell: (bundle: ServerBundle) => T,
+  options: { recorded?: RecordedExtensions } = {},
+): Promise<Array<AskedExtension<T>>> {
+  const present = createExtensionRegistry(config.siteDir, { cache: false }).bundles().bundles
+  const wired = config.bundles
+    .filter(({ id }) => wanted({ id }))
+    .map((bundle) => ({
+      id: bundle.id,
+      name: present.find(({ id }) => id === bundle.id)?.name ?? bundle.id,
+      told: tell(bundle),
+    }))
+  const packages = present.filter(
+    (pkg) =>
+      pkg.carries.server &&
+      !config.bundles.some(({ id }) => id === pkg.id) &&
+      wanted({ id: pkg.id, pkg }),
+  )
+  if (packages.length === 0) return wired
+  const recorded = options.recorded ?? (await readRecordedExtensions(config))
+  const home = await mkdtemp(join(tmpdir(), 'crombolo-offers-'))
+  try {
+    const installed = await Promise.all(
+      packages.map(async (pkg): Promise<AskedExtension<T>> => {
+        const { id, name } = pkg
+        const started = await startExtension(
+          config,
+          pkg,
+          {
+            grant: recorded.grants.get(id),
+            settings: recorded.settings.get(id),
+            home: join(home, id),
+          },
+          quiet,
+        )
+        if (started.status === 'not-granted') return { id, name, unknown: NOT_GRANTED }
+        if (started.status === 'failed') return { id, name, unknown: started.reason }
+        await started.process.stop()
+        return { id, name, told: tell(started.bundle) }
+      }),
+    )
+    return [...wired, ...installed]
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+}
+
+/** What the extensions named offer, or every one of the site's where none are. */
 export async function extensionOffers(
   config: CromboloConfig,
   ids: readonly string[] | undefined,
   options: { recorded?: RecordedExtensions } = {},
 ): Promise<ExtensionOffer[]> {
-  const wanted = (id: string) => ids?.includes(id) ?? true
-  const wired = config.bundles.filter(({ id }) => wanted(id))
-  const packages = createExtensionRegistry(config.siteDir, { cache: false })
-    .bundles()
-    .bundles.filter(
-      (pkg) => pkg.carries.server && wanted(pkg.id) && !wired.some((b) => b.id === pkg.id),
-    )
-  if (packages.length === 0) return wired.map(offerOf)
-  const recorded = options.recorded ?? (await readRecordedExtensions(config))
-  const home = await mkdtemp(join(tmpdir(), 'crombolo-offers-'))
-  try {
-    const installed = await Promise.all(
-      packages.map(async (pkg): Promise<ExtensionOffer> => {
-        const none = { id: pkg.id, fields: [], functions: [] }
-        const started = await startExtension(
-          config,
-          pkg,
-          {
-            grant: recorded.grants.get(pkg.id),
-            settings: recorded.settings.get(pkg.id),
-            home: join(home, pkg.id),
-          },
-          quiet,
-        )
-        if (started.status === 'not-granted') return { ...none, unknown: NOT_GRANTED }
-        if (started.status === 'failed') return { ...none, unknown: started.reason }
-        await started.process.stop()
-        return offerOf(started.bundle)
-      }),
-    )
-    return [...wired.map(offerOf), ...installed]
-  } finally {
-    await rm(home, { recursive: true, force: true })
-  }
+  const asked = await askExtensions(config, ({ id }) => ids?.includes(id) ?? true, offerOf, options)
+  return asked.map(
+    ({ id, told, unknown }) =>
+      told ?? { id, fields: [], functions: [], ...(unknown ? { unknown } : {}) },
+  )
 }
 
 /** Why a field a form's type names cannot be used, by what its extension offers. Pure. */

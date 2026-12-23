@@ -987,6 +987,8 @@ bundle is that artifact (story 192).
 - **Server actions are components,** in `components/actions/` (story 644), so every
   bundle carries them with the views that post to them: a site using actions needs no
   code glob for them, and its pages render wherever the bundle is installed.
+- **So are a site's routes,** in `components/routes/` (story 767): a site bundle carries them, and
+  they answer where it is installed.
 - **Where.** The code goes in `code/`, at its site paths. It is a section like
   `schema/` or `components/`: `bundle.json` lists it under `carries.code`, and
   the bundle's one hash covers it. It is read as bytes, because source is not
@@ -1224,7 +1226,8 @@ remote API, `Crombolo.Remote.InstallCode`). `site apply --local`, the site's own
 content files built here, is unaffected.
 
 **Templates are code too** (story `336`): the server imports and runs each one,
-and so is a server action under `components/actions/` (story `644`). An install
+and so are a server action under `components/actions/` (story `644`) and a route under
+`components/routes/` (story `767`). An install
 that would add or change one, in `components/`, is held to the same rule:
 - the site must install code while it runs;
 - whoever installs must be allowed to install code. Over the remote API that is
@@ -2200,7 +2203,7 @@ export const sweeper = (): ServerBundle<'redirects', typeof tables> => ({
 
 A bundle's routes are route handlers, the contract a site's own routes use
 ([`rendering.md`](rendering.md#route-handlers)), declared with `route()`
-(story 211):
+(story 211) in the bundle itself, where a site keeps its own in `components/routes/`:
 
 ```ts
 import { type BundleRouteContext, route, type ServerBundle } from '@crombolo/crombolo/bundle'
