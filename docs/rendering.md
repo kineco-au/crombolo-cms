@@ -1510,7 +1510,9 @@ previous snapshot while a rebuild runs; one that starts a rebuild waits at most
 `fresh()` for the build that holds it, so the editor sees their change; so does
 code that changes content outside a request and reads straight after. On a
 workspace's site every reader waits (`readersWait`): they are the people
-changing it, and a page just made there must be there.
+changing it, and a page just made there must be there. So does every reader while
+the snapshot before holds no page, so that a new site's first visitor is not told
+that nothing is published.
 
 ### The media cache
 

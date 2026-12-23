@@ -140,6 +140,9 @@ point at `docs/stories/`.
   `path` that `content update --name` answers is the new one, in Main as well, and `content sort --dry-run`
   takes a page made in the workspace, as the sort does. No migration.
 
+- **A new site's first visitor sees its pages.** On a busy server, someone who came just as a new site's content
+  was first published could be told *Nothing is published yet*. They now wait for the pages. No migration.
+
 - **A command prints only its answer (763).** `crombolo workspace …`, and every other command that
   works through the site itself, such as `changes`, `inbox`, `search` and `webhooks`, began standard
   output with the site's log, `… INF crombolo·server Crombolo 0.108.0 started on node …`, so what read

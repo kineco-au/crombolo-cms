@@ -17,7 +17,7 @@ import {
   liveNodes,
   waitForCheckpoint,
 } from '@crombolo/data'
-import { PublishedCache, type PublishedContentSource } from '@crombolo/render'
+import { PublishedCache, type PublishedContentSource, type PublishedNode } from '@crombolo/render'
 import { freshnessResults } from '@crombolo/server'
 import { createPage, type TreeSite, treeOps, treeSite } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -118,6 +118,21 @@ describe('the checkpoint follows commit order', () => {
   })
 })
 
+const HOME: PublishedNode = {
+  key: '00000000-0000-4000-8000-000000000001',
+  id: 1,
+  parentId: -1,
+  level: 1,
+  path: '-1,1',
+  sortOrder: 0,
+  name: 'Home',
+  contentTypeAlias: 'page',
+  createDate: new Date('2026-01-01'),
+  updateDate: new Date('2026-01-01'),
+  cultures: [],
+  properties: [],
+}
+
 describe('a snapshot is one consistent state', () => {
   test('a read snapshot does not see what commits after it began', async () => {
     const { db } = await site()
@@ -152,7 +167,7 @@ describe('a snapshot is one consistent state', () => {
     const delays = [120, 0]
     const checkpoints = [5, 6]
     const source: PublishedContentSource = {
-      loadPublished: async () => [],
+      loadPublished: async () => [HOME],
       withSnapshot: async (fn) => {
         const i = next++
         await Bun.sleep(delays[i] ?? 0)
@@ -172,7 +187,7 @@ describe('a snapshot is one consistent state', () => {
     let release = () => {}
     let held: Promise<void> | undefined
     const source: PublishedContentSource = {
-      loadPublished: async () => [],
+      loadPublished: async () => [HOME],
       withSnapshot: async (fn) => {
         const checkpoint = ++builds
         if (held) await held
@@ -204,7 +219,7 @@ describe('a snapshot is one consistent state', () => {
     let release = () => {}
     let held: Promise<void> | undefined
     const source: PublishedContentSource = {
-      loadPublished: async () => [],
+      loadPublished: async () => [HOME],
       withSnapshot: async (fn) => {
         const checkpoint = next++
         if (held) await held
@@ -237,7 +252,7 @@ describe('a snapshot is one consistent state', () => {
   const slowAfterFirst = (ms: number) => {
     let builds = 0
     const source: PublishedContentSource = {
-      loadPublished: async () => [],
+      loadPublished: async () => [HOME],
       withSnapshot: async (fn) => {
         const checkpoint = ++builds
         if (checkpoint > 1) await Bun.sleep(ms)
@@ -298,6 +313,24 @@ describe('a snapshot is one consistent state', () => {
     }
     const cache = new PublishedCache(source, { readerGraceMs: 5 })
     expect((await cache.snapshot()).checkpoint).toBe(1)
+  })
+
+  test('a site that had no page has nothing older to show, so its readers wait for the first ones', async () => {
+    let builds = 0
+    const source: PublishedContentSource = {
+      loadPublished: async () => (builds > 1 ? [HOME] : []),
+      withSnapshot: async (fn) => {
+        const checkpoint = ++builds
+        if (checkpoint > 1) await Bun.sleep(80)
+        return fn(source, checkpoint)
+      },
+    }
+    const cache = new PublishedCache(source, { readerGraceMs: 5 })
+    await cache.snapshot()
+    cache.invalidate()
+    const both = await Promise.all([cache.byRoute('/'), cache.byRoute('/')])
+    expect(both.map((page) => page?.name)).toEqual(['Home', 'Home'])
+    expect(builds).toBe(2)
   })
 })
 

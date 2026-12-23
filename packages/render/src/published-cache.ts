@@ -312,6 +312,9 @@ const EMPTY: CacheSnapshot = {
   settingsFindings: [],
 }
 
+const holdsPages = (snapshot: CacheSnapshot) =>
+  [...snapshot.views.values()].some((view) => view.roots.length > 0)
+
 const isFileNode = (node: { contentTypeAlias: string }) =>
   node.contentTypeAlias === FILE_CONTENT_TYPE_ALIAS
 
@@ -526,14 +529,16 @@ export class PublishedCache {
    * one builds are answered from the previous snapshot (story 175); the reader
    * that starts a build, or queues the one after it, waits for it only for the
    * grace, then is answered from the previous snapshot too (story 230). Before
-   * the first build there is none, so they share the build.
+   * the first build there is none, so they share the build, as they do after one
+   * that found no page: a new site's first visitor sees what was just published.
    */
   async snapshot(): Promise<CacheSnapshot> {
     this.#options.onRead?.(this.#loaded)
     if (this.#loaded) return this.#snapshot
     if (this.#options.readersWait) return this.fresh()
     const generation = this.#generation
-    const previous = this.#snapshotGeneration >= 0 ? this.#snapshot : undefined
+    const previous =
+      this.#snapshotGeneration >= 0 && holdsPages(this.#snapshot) ? this.#snapshot : undefined
     if (this.#building?.generation === generation) return previous ?? this.#building.done
     if (this.#building && this.#next && previous) return previous
     const build = this.#building ? this.#followUp() : this.#start(generation)

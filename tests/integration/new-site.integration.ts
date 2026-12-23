@@ -294,8 +294,8 @@ describe('creating a site, end to end through the CLI', () => {
   test('a path that is not a page on a site that has pages is still a bare 404', async () => {
     const response = await get(demo, '/no-such-page')
     expect(response.status).toBe(404)
-    expect(response.headers.get('content-type')).toContain('text/plain')
     expect(await response.text()).toBe('Not Found')
+    expect(response.headers.get('content-type')).toContain('text/plain')
   })
 
   test('a plain init boots and serves its welcome page, and a second boot imports nothing', async () => {
