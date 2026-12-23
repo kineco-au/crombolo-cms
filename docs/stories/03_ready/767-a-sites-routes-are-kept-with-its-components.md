@@ -51,6 +51,11 @@ Taken 2026-12-23. Those asked on their own are marked.
    page; the route wins there, as today.
 7. **`interceptable` round a whole route is not part of this.** Round an operation it works in a
    route already (story `725`).
+8. **Where two routes match one address, the more exact path answers** (asked, 2026-12-23): fixed words
+   before `:id`, and `:id` before `:rest*`. Where neither is more exact, as `/api/:type/new` and
+   `/api/records/:id`, the save is refused, naming both. The config's list, whose first match answered,
+   gave an order that separate files do not have. A number in each file, and refusing any overlap, were
+   offered and not chosen.
 
 ## Design
 
@@ -68,8 +73,14 @@ a workspace's changes with the question at a merge. Labels are the board's, word
 - [ ] Routes are read with each components snapshot. A save, from the back office or to the file,
       changes what the site answers on every node with no restart, and a request already being
       answered finishes on the code that took it.
+- [ ] A snapshot's routes replace the last one's in one step, with no request between them unanswered. A
+      caller's count towards a rate limit carries over a save.
 - [ ] A snapshot whose routes fail a check is not taken, and the save is refused naming the route: a
-      path of Crombolo's, two routes on one path, an export that is not a route, a default export.
+      path of Crombolo's, two routes on one path, two that match one address with neither more exact, an
+      export that is not a route, a default export.
+- [ ] Of two routes that match an address the more exact answers, whatever their files are named.
+- [ ] The "Routes and pages" status check, an extension's root page and the check as an extension is
+      installed read the routes the site has now.
 - [ ] An island refuses to import a module under `components/routes/`, as one under
       `components/actions/`, and `crombolo components check` says so.
 - [ ] Components has a Routes row with its count. Its list shows each address with its methods, who

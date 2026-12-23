@@ -35,8 +35,9 @@ Taken 2026-12-23.
       none.
 - [ ] A route is left, with every file as it was, where it cannot be moved exactly: its handler reads
       something the config file itself declares, it imports the site's code from outside
-      `components/`, the config builds its list in a way that cannot be read, or a module is already
-      at the path it would take. Each has its own reason and what to write.
+      `components/`, the config builds its list in a way that cannot be read, a module is already
+      at the path it would take, or the list's order gives an address to another route than `767`'s
+      decision 8 does. Each has its own reason and what to write.
 - [ ] A site whose config has `routes` is refused at start, naming the fix, on `crombolo start`'s
       page too. A site with none is untouched.
 - [ ] A bundle, a site's export or a change made before, whose config carries `routes`, is refused by
