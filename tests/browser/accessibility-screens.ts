@@ -481,6 +481,18 @@ export const SCREENS: Screen[] = [
       ),
   },
   {
+    name: 'Routes',
+    covers: [],
+    open: (page) =>
+      at(page, '/crombolo/section/content/structure/routes', 'crombolo-routes-overview'),
+  },
+  {
+    name: 'New route',
+    covers: [],
+    open: (page) =>
+      at(page, '/crombolo/section/content/structure/routes?new=', 'crombolo-route-module'),
+  },
+  {
     name: 'Inbox',
     covers: [
       'Crombolo.Section.Approvals',

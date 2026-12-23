@@ -8,7 +8,11 @@ import {
   interceptedWords,
   listComponents,
   NOTHING_WORDS,
+  ROUTES_DIR,
   RULE_WORDS,
+  routeModulePaths,
+  routesOffline,
+  siteRoutesNow,
 } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -19,9 +23,10 @@ import { siteConfig } from '../../support/site.ts'
 interface Item {
   alias: string
   path: string
-  kind: 'template' | 'component' | 'action'
+  kind: 'template' | 'component' | 'action' | 'route'
   declaredBy: string[]
   actions: string[]
+  routes?: string[]
   decisions?: Array<{ id: string; on: string }>
 }
 
@@ -30,10 +35,15 @@ export default class ComponentsList extends BaseCommand {
   static override examples = [
     '<%= config.bin %> components list',
     '<%= config.bin %> components list --actions',
+    '<%= config.bin %> components list --routes',
   ]
   static override flags = {
     actions: Flags.boolean({
       summary: 'each server action: what uses it, and what it has intercepted off the live site',
+    }),
+    routes: Flags.boolean({
+      summary: 'every address the site answers: its own routes, and its extensions’',
+      exclusive: ['actions'],
     }),
   }
   static override access = 'none' as const
@@ -44,7 +54,7 @@ export default class ComponentsList extends BaseCommand {
     outputFields: [
       { name: 'alias', type: 'string' },
       { name: 'path', type: 'string' },
-      { name: 'kind', type: 'string', enum: ['template', 'component', 'action'] },
+      { name: 'kind', type: 'string', enum: ['template', 'component', 'action', 'route'] },
       { name: 'declaredBy', type: 'array', items: { type: 'string' } },
       // Story 645: an action module's actions by id, each an endpoint anyone can post to.
       { name: 'actions', type: 'array', items: { type: 'string' } },
@@ -54,6 +64,41 @@ export default class ComponentsList extends BaseCommand {
         items: { type: 'object' },
         description:
           'what an action module runs once an entry is decided, which has no address: its id, and on, approved or rejected',
+      },
+      {
+        name: 'routes',
+        type: 'array',
+        items: { type: 'string' },
+        description: "a route module's addresses; with --routes, one item an address",
+      },
+      {
+        name: 'methods',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'with --routes, the methods it answers',
+      },
+      {
+        name: 'callers',
+        type: 'string',
+        description: 'with --routes, who may call it: Anyone, Members, or the member groups',
+      },
+      {
+        name: 'off',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'with --routes, each protection it turns off, in words',
+      },
+      {
+        name: 'from',
+        type: 'string',
+        description: 'with --routes, the module it is in, or the extension that answers',
+      },
+      {
+        name: 'hides',
+        type: 'array',
+        items: { type: 'object' },
+        description:
+          "with --routes, the published pages it answers in place of, read from the site's database when there is one",
       },
       {
         name: 'usedBy',
@@ -81,13 +126,17 @@ export default class ComponentsList extends BaseCommand {
     const { flags } = await this.parse(ComponentsList)
     const config = await siteConfig()
     if (flags.actions) return { items: this.#actions(config) }
+    if (flags.routes) return { items: await this.#routes(config) }
     const templates = typeTemplates(config)
     const actionsDir = join(config.componentsDir, ACTIONS_DIR)
-    const found = listComponents(config.componentsDir).filter(
-      (component) => !component.path.startsWith(`${actionsDir}${sep}`),
+    const routesDir = join(config.componentsDir, ROUTES_DIR)
+    const found = listComponents(config.componentsDir).filter(({ path }) =>
+      [actionsDir, routesDir].every((dir) => !path.startsWith(`${dir}${sep}`)),
     )
+    const routeModules = routeModulePaths(config.componentsDir)
     const modules = actionModules(config.componentsDir).modules
-    if (found.length + modules.length === 0) this.say(`Nothing in ${here(config.componentsDir)}.`)
+    if (found.length + modules.length + routeModules.length === 0)
+      this.say(`Nothing in ${here(config.componentsDir)}.`)
     const items: Item[] = found.map((component) => {
       // A component is a template because a content type names it, not
       // because of where it sits — so the label is read off the schema.
@@ -120,7 +169,81 @@ export default class ComponentsList extends BaseCommand {
         decisions,
       })
     }
+    // Story 767: each route module, with the addresses it answers.
+    const routes = routeModules.length > 0 ? await siteRoutesNow(config) : []
+    for (const module of routeModules) {
+      const path = here(join(routesDir, ...module.split('/')))
+      const its = routes
+        .filter(({ file }) => file === `components/${ROUTES_DIR}/${module}`)
+        .map(({ route }) => route.path)
+      this.say(`  ${'route'.padEnd(9)} ${path}  ${its.join(', ')}`)
+      items.push({
+        alias: `${ROUTES_DIR}/${module.replace(/\.(tsx|ts|jsx|js)$/, '')}`,
+        path,
+        kind: 'route',
+        declaredBy: [],
+        actions: [],
+        routes: its,
+      })
+    }
     return { items }
+  }
+
+  /** Story 767: every address the site answers, as the back office's Routes lists them. */
+  async #routes(config: CromboloConfig) {
+    const { routes, problems, unknown } = await routesOffline(config)
+    for (const problem of problems) this.say(`  [error]  ${problem}`)
+    for (const { name, why } of unknown)
+      this.say(`  [warn]   ${name}'s routes are not known: ${why}`)
+    const items = routes.map((route) => {
+      const own = route.from.kind === 'site' ? route.from.module : undefined
+      return {
+        alias: own ? `${ROUTES_DIR}/${own.replace(/\.(tsx|ts|jsx|js)$/, '')}` : '',
+        path: own ? here(join(config.componentsDir, ROUTES_DIR, ...own.split('/'))) : '',
+        kind: 'route' as const,
+        declaredBy: [],
+        actions: [],
+        routes: [route.address],
+        methods: route.methods,
+        callers: route.callers,
+        off: route.off,
+        from: own ?? (route.from.kind === 'extension' ? route.from.name : 'crombolo.config.ts'),
+        hides: route.hides,
+      }
+    })
+    if (items.length === 0) this.say('This site answers at no routes.')
+    else
+      this.#table([
+        ['ADDRESS', 'METHODS', 'WHO MAY CALL IT', 'FROM', ''],
+        ...items.map((item) => [
+          item.routes.join(),
+          item.methods.join(', '),
+          item.callers,
+          item.from,
+          [
+            ...(item.hides.length > 0
+              ? [
+                  `Hides the ${item.hides.length === 1 ? 'page' : 'pages'} ${item.hides.map(({ name }) => name).join(', ')}`,
+                ]
+              : []),
+            ...item.off,
+          ].join('; '),
+        ]),
+      ])
+    return items
+  }
+
+  #table(rows: string[][]) {
+    const widths = (rows[0] ?? []).map(
+      (_, n) => Math.max(...rows.map((row) => row[n]?.length ?? 0)) + 3,
+    )
+    for (const row of rows)
+      this.say(
+        row
+          .map((cell, n) => cell.padEnd(widths[n] ?? 0))
+          .join('')
+          .trimEnd(),
+      )
   }
 
   /** Story 728: each action, as the back office's Actions lists them. */
@@ -147,7 +270,7 @@ export default class ComponentsList extends BaseCommand {
       this.say(`Nothing in ${here(join(config.componentsDir, ACTIONS_DIR))}.`)
       return items
     }
-    const rows = [
+    this.#table([
       ['ACTION', 'USED BY', 'INTERCEPTED', 'RULE'],
       ...items.map((item) => [
         item.actions.join(),
@@ -155,15 +278,7 @@ export default class ComponentsList extends BaseCommand {
         item.intercepted.join(', ') || NOTHING_WORDS,
         item.rule ? RULE_WORDS[item.rule] : '',
       ]),
-    ]
-    const widths = [0, 1, 2].map((n) => Math.max(...rows.map((row) => row[n]?.length ?? 0)) + 3)
-    for (const row of rows)
-      this.say(
-        row
-          .map((cell, n) => cell.padEnd(widths[n] ?? 0))
-          .join('')
-          .trimEnd(),
-      )
+    ])
     return items
   }
 }

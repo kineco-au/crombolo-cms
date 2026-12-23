@@ -232,6 +232,12 @@ export function servicesScope<T>(
   return store.run({ page: props, request, personal, contexts: new Map(), ids: { next: 0 } }, run)
 }
 
+/** Whether a page's template, or an e-mail's, is being drawn. */
+export function drawingTemplate(): boolean {
+  const scope = store.getStore()
+  return scope?.page !== undefined || scope?.email === true
+}
+
 /** Runs an e-mail template's render: ids and context work, and there is no page. */
 export function emailScope<T>(render: () => T): T {
   return store.run({ page: undefined, email: true, contexts: new Map(), ids: { next: 0 } }, render)

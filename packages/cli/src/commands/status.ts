@@ -61,6 +61,27 @@ export default class Status extends BaseCommand {
           'the memory limit known here, whether a supervisor restarts the site, and how each running server stands against its own limit',
       },
       {
+        name: 'after',
+        type: 'object',
+        description:
+          'how many calls of `after()` the running servers have lost since they started (`lost`), and each server that lost any, with when it started (`servers`)',
+        fields: [
+          { name: 'lost', type: 'integer' },
+          {
+            name: 'servers',
+            type: 'array',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'nodeId', type: 'string' },
+                { name: 'lost', type: 'integer' },
+                { name: 'since', type: 'string' },
+              ],
+            },
+          },
+        ],
+      },
+      {
         name: 'backOffice',
         type: 'object',
         nullable: true,
@@ -172,6 +193,8 @@ export default class Status extends BaseCommand {
       )
     for (const server of servers)
       line('', `${server.nodeId}: ${server.usedMb} of ${server.limitMb} MB in use`)
+    for (const { nodeId, lost, since } of report.after.servers)
+      line('after()', `${nodeId}: ${lost} lost since it started, ${since}`)
     for (const needed of report.attention) line('settings', `${needed.area}: ${needed.reason}`)
     // Story 623: said, never counted as a problem, so the exit is unchanged.
     if (report.backOffice) this.say(`\n  ⚠ ${report.backOffice.warning}`)

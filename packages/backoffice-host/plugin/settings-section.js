@@ -348,6 +348,8 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
               moved('workflows', WORKFLOWS_CARD),
               // Stories 645 and 713: the action modules, and one opened from the Actions row.
               forms('actions', 'crombolo-actions-overview', () => import('./actions-overview.js')),
+              // Story 767: every address the site answers, and a route module.
+              forms('routes', 'crombolo-routes-overview', () => import('./routes-overview.js')),
             ]
           : []),
         ...this.#sectionRoutes,

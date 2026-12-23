@@ -4,7 +4,8 @@
  * queries are written against (story 189). And `interceptable`, an operation performed
  * only on the live site (story 725), or an action whose writes off it are scratch (story 726).
  * And `formAction`, an action a form is sent to (story 742), with `onApproved` and `onRejected`,
- * which run once someone decides an entry (story 745).
+ * which run once someone decides an entry (story 745). And `after`, a few lines run once the
+ * answer has been sent (story 772).
  */
 export {
   assertSafeLocation,
@@ -21,8 +22,10 @@ export {
   Result,
 } from '@crombolo/core'
 export {
+  type AfterContext,
   type AnswerGiven,
   type AnswersGiven,
+  after,
   type CartContext,
   type CartResult,
   cart,

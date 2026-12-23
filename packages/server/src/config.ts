@@ -549,6 +549,10 @@ export interface CromboloConfig {
   interceptIn?: InterceptRule
   /** How long a route handler may take before it answers 504; 0 for no limit. */
   routeTimeoutMs: number
+  /** How long what is given to `after()` may run before it is cut off; 0 for no limit. */
+  afterTimeoutMs: number
+  /** How many given to `after()` may wait on each server before the oldest are dropped; 0 for no limit. */
+  afterLimit: number
   /**
    * The site's own back-office sections (story 431): places, each a menu of screens
    * the site's back-office code draws, and routes given `site()` as the signed-in
@@ -1159,6 +1163,8 @@ export const DEFAULTS = {
   renderTimeoutMs: DEFAULT_RENDER_TIMEOUT_MS,
   middlewareTimeoutMs: 2_000,
   routeTimeoutMs: 10_000,
+  afterTimeoutMs: 10_000,
+  afterLimit: 1_000,
   routeRateLimitPerMinute: 2_000,
   schemaDir: 'schema',
   schemaRevision: '0',
@@ -1379,6 +1385,8 @@ export function loadConfig(
       setting('CROMBOLO_MIDDLEWARE_TIMEOUT_MS') ?? DEFAULTS.middlewareTimeoutMs,
     ),
     routeTimeoutMs: Number(setting('CROMBOLO_ROUTE_TIMEOUT_MS') ?? DEFAULTS.routeTimeoutMs),
+    afterTimeoutMs: Number(setting('CROMBOLO_AFTER_TIMEOUT_MS') ?? DEFAULTS.afterTimeoutMs),
+    afterLimit: Number(setting('CROMBOLO_AFTER_LIMIT') ?? DEFAULTS.afterLimit),
     routeRateLimitPerMinute: Number(
       setting('CROMBOLO_ROUTE_RATE_LIMIT_PER_MINUTE') ?? DEFAULTS.routeRateLimitPerMinute,
     ),

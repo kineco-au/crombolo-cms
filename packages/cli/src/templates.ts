@@ -477,6 +477,8 @@ export default await crombolo(config)
     ...Object.entries(siteMediaTypeFiles()).map(([path, text]) => ({ path, text })),
     // Server actions (stories 219, 644), imported by views as any other component.
     ...(next || spa ? [] : [{ path: 'components/actions/.gitkeep', text: '' }]),
+    // Routes (story 767), each an address of the site's own.
+    ...(next || spa ? [] : [{ path: 'components/routes/.gitkeep', text: '' }]),
     // Story 452: Tailwind's input, so a local editor's Tailwind extension switches on.
     // Not for `--empty`: a bundle started on it brings its own, and would be refused over it.
     ...(next || spa || options.empty

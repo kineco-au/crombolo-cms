@@ -7,7 +7,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, posix, relative, sep } from 'node:path'
-import { ACTIONS_DIR } from '@crombolo/common'
+import { ACTIONS_DIR, ROUTES_DIR } from '@crombolo/common'
 import { type EntryDecision, isActionName } from '@crombolo/render'
 import { type ActionInterception, interceptionReader } from './action-interceptions.ts'
 import { foldersIn } from './definition-folders.ts'
@@ -26,6 +26,11 @@ export const actionModuleKey = (path: string): string =>
     .replace(new RegExp(`^(components/)?${ACTIONS_DIR}/`), '')
     .replace(MODULE, '')
 
+const A_MODULE = { [ACTIONS_DIR]: 'an action', [ROUTES_DIR]: 'a route' }
+
+/** A folder of `components/` whose modules are server code reached by its name or address. */
+export type ModuleFolder = typeof ACTIONS_DIR | typeof ROUTES_DIR
+
 /** What a name no action module or folder can have is told (story 713). */
 export const ACTION_NAME_SAID = 'A name may hold only letters, digits, - and _.'
 
@@ -37,9 +42,11 @@ export function actionPathProblem(
   componentsDir: string,
   path: string,
   but?: string,
+  /** The folder of `components/` it is under: a route module is held to the same (story 767). */
+  folder: ModuleFolder = ACTIONS_DIR,
 ): { status: 'InvalidName' | 'AlreadyExists'; detail: string } | undefined {
-  const dir = join(componentsDir, ACTIONS_DIR, posix.dirname(path))
-  return actionPathProblemAmong(existsSync(dir) ? readdirSync(dir) : [], path, but)
+  const dir = join(componentsDir, folder, posix.dirname(path))
+  return actionPathProblemAmong(existsSync(dir) ? readdirSync(dir) : [], path, but, folder)
 }
 
 /** `actionPathProblem` against the names already in the module's folder: a workspace's (story 722). */
@@ -47,6 +54,7 @@ export function actionPathProblemAmong(
   names: readonly string[],
   path: string,
   but?: string,
+  folder: ModuleFolder = ACTIONS_DIR,
 ): { status: 'InvalidName' | 'AlreadyExists'; detail: string } | undefined {
   if (!path.replace(MODULE, '').split('/').every(isActionName))
     return { status: 'InvalidName', detail: ACTION_NAME_SAID }
@@ -55,7 +63,7 @@ export function actionPathProblemAmong(
     (file) => MODULE.test(file) && file !== but && named(file) === named(posix.basename(path)),
   )
   return taken
-    ? { status: 'AlreadyExists', detail: `There is already an action ${taken}.` }
+    ? { status: 'AlreadyExists', detail: `There is already ${A_MODULE[folder]} ${taken}.` }
     : undefined
 }
 

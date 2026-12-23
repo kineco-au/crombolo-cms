@@ -595,7 +595,7 @@ export default async function Photos({ member, searchParams }: PageProps) {
 | `'use client'` | the same: an island, mounted in the browser with React (story 209) |
 | fetching in a server component | `site()`, the site's services as the visitor, returning `Result`s you `unwrap()` |
 | `middleware.ts` | `middleware` in the config, by stage; `fromNextMiddleware` runs a Next.js one ([`rendering.md`](rendering.md#middleware)) |
-| `app/api/…/route.ts` | `routes` in the config, `route(path, { GET, POST })` from `@crombolo/crombolo/routes`; `fromRouteModule` takes a `route.ts` as it is ([`rendering.md`](rendering.md#route-handlers)) |
+| `app/api/…/route.ts` | a module under `components/routes/`, each export a `route(path, { GET, POST })` from `@crombolo/crombolo/routes`; `fromRouteModule` takes a `route.ts` as it is ([`rendering.md`](rendering.md#route-handlers)) |
 | server actions | modules under `components/actions/`, each export one, as a `'use server'` file's ([`actions.md`](actions.md)) |
 
 A page that awaits `searchParams` or reads `cookies()` or `headers()` is never
@@ -638,6 +638,16 @@ writes one into a workspace. A change that
 adds, changes or removes one lists it apart from its templates, as an endpoint anyone can
 post to ([`changes.md`](changes.md)). `crombolo components list` names each module as
 `action`, with its ids.
+
+### Routes in the back office
+
+The Routes row of Components lists every address the site answers, and opens each module under
+`components/routes/` in the code editor (story 767). A module's exports are its routes, one or more,
+and nothing else goes there: code they share is a module elsewhere, in `components/shared/` say.
+`crombolo components new routes/<name>` writes one, `crombolo components list --routes` prints the
+list, and `crombolo components list` names each module as `route`, with its addresses. What a
+route is, which of two answers, and what a save asks and refuses are in
+[`rendering.md`](rendering.md#route-handlers).
 
 ## An e-mail
 
@@ -749,7 +759,7 @@ export default function Page() {
   `load` for at once.
 - **The boundary:** browser code cannot import
   `@crombolo/crombolo/server`, `/headers` or `/navigation`, a module under
-  `components/actions/`, or anything else that runs only on the server. The build refuses it, naming both files, and
+  `components/actions/` or `components/routes/`, or anything else that runs only on the server. The build refuses it, naming both files, and
   `crombolo components check` says so too.
 
 **Other frameworks.** `<Island name="species-map" props={{ speciesId }} />`

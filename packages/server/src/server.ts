@@ -133,6 +133,7 @@ import {
   searchProvidersOf,
   siteSearch,
   siteSearchState,
+  startAfterStanding,
   TransferRunRepository,
   UserGroupRepository,
   UserRepository,
@@ -146,6 +147,7 @@ import {
   type WritesPaused,
   withAuditContext,
   worstMemoryState,
+  writeAfterStanding,
 } from '@crombolo/data'
 import {
   BUNDLE_SCRIPT,
@@ -172,6 +174,7 @@ import {
   type Lifetime,
   lifetimeFor,
   notModified,
+  outsideAfter,
   outsideInterception,
   type PageOutcome,
   PRIVATE_NO_STORE,
@@ -186,6 +189,7 @@ import {
   readDeferredAddress,
   recordIntercepted,
   rememberedHeaders,
+  requestScope,
   resolveCacheSettings,
   SHOP_NOT_ANSWERING,
   type SiteServices,
@@ -235,6 +239,7 @@ import {
 import { createPublishedContentSource, loadDraftNode } from './adapters/documents.ts'
 import { type SchemaFiles, schemaFiles } from './adapters/schema-files.ts'
 import { createTypeTemplateFiles } from './adapters/type-templates.ts'
+import { type AfterAsker, Afters, askingAfter, requestReference } from './after.ts'
 import { ANALYTICS, ANALYTICS_SCRIPT_PATH, createAnalytics } from './analytics.ts'
 import { type AppFormsDeps, createAppForms } from './app-forms.ts'
 import type { Approvals } from './approvals.ts'
@@ -444,6 +449,7 @@ export { PREVIEW_COOKIE }
 /** The groups a back-office user previews as a member of (story 443). */
 export const PREVIEW_MEMBER_COOKIE = 'crombolo-preview-member'
 
+import { CONTENT_FILES_READ_ONLY } from '@crombolo/api-management/domain'
 import {
   ACTION_FORM_FIELD,
   ACTION_STEP_FIELD,
@@ -454,6 +460,7 @@ import {
   isScratchPath,
   KEEP_ENTRIES_ACTION,
   PREVIEW_EXIT_PATH,
+  ROUTES_DIR,
   SCRATCH_CHECKOUT_PATH,
   SCRATCH_ORDERS_PATH,
   type SiteRoute,
@@ -465,6 +472,7 @@ import {
   WITHOUT_APPROVAL_HEADER,
   WITHOUT_APPROVAL_REASON_HEADER,
 } from '@crombolo/content/rules'
+import type { RouteTrial } from './adapters/route-file-port.ts'
 import { backOfficeUrl } from './back-office-url.ts'
 import { backofficeAudience } from './backoffice-external.ts'
 import { createChangeTransfer } from './change-transfer.ts'
@@ -546,7 +554,8 @@ import { CORE_JOB_OWNER, type JobRunner } from './owner-jobs.ts'
 import { callerAddress, RateLimiter } from './rate-limit.ts'
 import { syncConfiguredRedirects } from './redirects.ts'
 import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
-import { createRoutes, type DeclaredRoute, SITE_ROUTE_OWNER, siteRouteProblems } from './routes.ts'
+import { createRoutes, type DeclaredRoute, siteRouteProblems } from './routes.ts'
+import { changeRouteFolder, checkRouteSave, readRoutes, routeModuleText } from './routes-api.ts'
 import { importSchema, type SchemaBoot, watchSchema } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { carriesVisit } from './scratch.ts'
@@ -602,9 +611,15 @@ import {
   sectionClashes,
 } from './site-backoffice.ts'
 import { createSiteBackOfficeBuild } from './site-backoffice-build.ts'
-import { type ScratchPage, userPrincipalByKey, withWorkspaceContent } from './site-content.ts'
+import {
+  type ScratchPage,
+  userPrincipalByKey,
+  withSiteWrites,
+  withWorkspaceContent,
+} from './site-content.ts'
 import { answerSiteForms, listSiteForms } from './site-forms-api.ts'
 import type { MemoryHooks, SiteMemory } from './site-memory.ts'
+import { configRoutes, pagesHidden, routeScaffold } from './site-routes.ts'
 import { isFiltered, siteSearchFor } from './site-search.ts'
 import {
   createSiteSearches,
@@ -644,6 +659,7 @@ import {
   type WorkspaceAccess,
   workspaceHosts,
 } from './workspace-access.ts'
+import { childAfters } from './workspace-afters.ts'
 import { createWorkspaceChecks, type WorkspaceRendered } from './workspace-checks.ts'
 import { withConflictWatch } from './workspace-conflicts.ts'
 import { createWorkspaceHandover, type WorkspaceHandover } from './workspace-handover.ts'
@@ -665,7 +681,7 @@ import {
 import type { PlainField } from './workspace-render-child.ts'
 import { coveredInMain, workflowApproves } from './workspace-requests.ts'
 import { createWorkspaceSchema } from './workspace-schema.ts'
-import { answerService, queryNames } from './workspace-services.ts'
+import { answerService, queryNames, type ServiceCall } from './workspace-services.ts'
 import { createWorkspaceSites } from './workspace-sites.ts'
 import {
   createWorkspaceScope,
@@ -1506,7 +1522,7 @@ export async function createServer(
   {
     const named = [
       ...bundleRouteGroups(config.bundles),
-      ...(config.routes ?? []).flatMap((route) =>
+      ...[...configRoutes(config), ...core.currentRoutes()].flatMap(({ route }) =>
         typeof route.options.members === 'object' ? route.options.members.groups : [],
       ),
     ]
@@ -2337,13 +2353,11 @@ export async function createServer(
   })
   const seoPath = `${paths.pluginPath}/api/seo`
 
-  // Story 211: the site's routes and its bundles' site routes, at their own
+  // Story 211: the site's routes, from components/routes/ (story 767), and its bundles' site routes, at their own
   // paths, ahead of content finding; one pipeline answers bundles' back-office
   // routes too.
   const declaredRoutes: DeclaredRoute[] = [
-    ...(config.routes ?? []).map(
-      (route): DeclaredRoute => ({ route: route as SiteRoute, owner: SITE_ROUTE_OWNER }),
-    ),
+    ...configRoutes(config),
     ...(bundles?.siteRoutes() ?? []),
   ]
   {
@@ -2351,8 +2365,36 @@ export async function createServer(
     if (problems.length > 0)
       throw new Error(`The site's routes cannot be mounted:\n- ${problems.join('\n- ')}`)
   }
+  const startedAt = new Date()
+  const afters = new Afters({
+    timeoutMs: config.afterTimeoutMs,
+    limit: config.afterLimit,
+    letGo: core.letGo,
+    lost: () => {
+      lossesTold ??= setTimeout(tellLosses, 1_000)
+      lossesTold.unref?.()
+    },
+  })
+  let lossesTold: ReturnType<typeof setTimeout> | undefined
+  let tellingLosses = Promise.resolve()
+  /** Keeps how many `after()` has lost where `crombolo status` reads it. */
+  const tellLosses = (): Promise<void> => {
+    clearTimeout(lossesTold)
+    lossesTold = undefined
+    const standing = {
+      nodeId: core.schema.nodeId,
+      lost: afters.lost,
+      since: startedAt.toISOString(),
+    }
+    tellingLosses = tellingLosses
+      .then(() => (poller.holding ? undefined : writeAfterStanding(db, standing)))
+      .catch(() => {})
+    return tellingLosses
+  }
+  if (!poller.holding) await startAfterStanding(db, core.schema.nodeId, startedAt).catch(() => {})
   const siteRoutes = createRoutes<RequestMember>(declaredRoutes, {
     backOfficePath: config.backOfficePath,
+    current: core.currentRoutes,
     timeoutMs: config.routeTimeoutMs,
     defaultPerMinute: config.routeRateLimitPerMinute,
     siteFor: (member) => siteServicesFor(member),
@@ -2501,6 +2543,16 @@ export async function createServer(
     merge: () => core.operations.merge,
     schema: () => workspaceSchema,
   })
+  // Story 767: a change to the site's routes, tried before it is kept.
+  const routeTrial: RouteTrial = {
+    problems: async (changes) => (await core.tryRoutes(changes)).problems,
+    changed: () => onViewsChange(ROUTES_DIR),
+  }
+  /** The published pages by address, as the routes are matched with them. */
+  const publishedPages = async () => {
+    const { byRoute } = await cache.snapshot()
+    return new Map([...byRoute].map(([url, { key, name }]) => [url, { key, name }]))
+  }
   const managementDeps = createDeps({
     handover: () => (workspacesOn(config) ? workspaceHandover : undefined),
     config,
@@ -2512,20 +2564,17 @@ export async function createServer(
       return core.extensionComponents.layouts().filter((entry) => !layouts.includes(entry.layout))
     },
     hiddenByRoutes: async () => {
-      const snapshot = await cache.snapshot()
-      const hidden: Array<{ route: string; owner: string; page: string; url: string }> = []
-      for (const [url, content] of snapshot.byRoute) {
-        const found = siteRoutes.match(url)
-        if (found)
-          hidden.push({
-            route: found.entry.route.path,
-            owner: found.entry.owner,
-            page: content.name,
-            url,
-          })
-      }
-      return hidden
+      const hidden = pagesHidden(siteRoutes.routes, await publishedPages())
+      return siteRoutes.routes.flatMap(({ route, owner }) =>
+        (hidden.get(route) ?? []).map(({ name, url }) => ({
+          route: route.path,
+          owner,
+          page: name,
+          url,
+        })),
+      )
     },
+    routeTrial,
     // An extension's screens show only while it is on: granted, and not turned off (story 309).
     extensions: { ...extensions, list: onExtensions },
     readyExtensions,
@@ -3328,7 +3377,12 @@ export async function createServer(
    */
   core.setBundleDispatch((request) => fetch(request))
 
-  async function fetch(request: Request): Promise<Response> {
+  /** Story 772: what its code gives `after()` waits for the answer that leaves here. */
+  function fetch(request: Request): Promise<Response> {
+    return afters.answering(request, () => answerRequest(request))
+  }
+
+  async function answerRequest(request: Request): Promise<Response> {
     // Story 636: standing aside for an upgrade, it reads nothing from the database.
     if (poller.holding && new URL(request.url).pathname !== '/health')
       return holdingResponse(holdingCopy, request)
@@ -3968,6 +4022,19 @@ export async function createServer(
         )
       // A call comes back outside the post: made in its context, so in this workspace.
       const inPost = AsyncLocalStorage.snapshot()
+      const serve = (call: ServiceCall) =>
+        answerService(
+          {
+            site: context.site as () => SiteServices,
+            shop: core.commerceCache ?? null,
+            entries,
+            extensionFields: core.extensionFields,
+            culture: null,
+            url: request.url,
+            request: { headers: request.headers },
+          },
+          call,
+        )
       const answer = await processes.act(
         { id: workspace.id, key: workspace.key, name: workspace.name },
         {
@@ -3984,21 +4051,8 @@ export async function createServer(
           workspace: place.workspace,
           revision,
         },
-        (call) =>
-          inPost(() =>
-            answerService(
-              {
-                site: context.site as () => SiteServices,
-                shop: core.commerceCache ?? null,
-                entries,
-                extensionFields: core.extensionFields,
-                culture: null,
-                url: request.url,
-                request: { headers: request.headers },
-              },
-              call,
-            ),
-          ),
+        (call) => inPost(() => serve(call)),
+        childAfters(serve),
       )
       for (const [name, value, options] of answer.type === 'acted' ? (answer.cookies ?? []) : [])
         context.setCookie(name, value, options)
@@ -4815,7 +4869,10 @@ export async function createServer(
 
   /** What a chain is carrying through one request (story 210). */
   interface ChainRun {
+    request: Request
     original: URL
+    /** The site's services for whoever asks. */
+    site: () => SiteServices
     budget: MiddlewareBudget
     /** An editor's preview, in the back office's frame. */
     preview: boolean
@@ -4832,7 +4889,34 @@ export async function createServer(
 
   /** Story 725: a stage's middleware at the request's place; crombolo's own handling outside it. */
   const inMiddleware = (run: ChainRun, work: () => Promise<Response>) =>
-    interceptIn(run.place, 'the middleware', work, run.intercepted, core.interception)
+    interceptIn(
+      run.place,
+      'the middleware',
+      () => askingAfter(work, afterMiddleware(run)),
+      run.intercepted,
+      core.interception,
+    )
+
+  const outsideChain = <T>(work: () => T): T => outsideInterception(() => outsideAfter(work))
+
+  /** Story 772: what a middleware gives `after()` has `site()`, and may send, as an action's has. */
+  const afterMiddleware =
+    ({ request, original, site }: ChainRun): AfterAsker =>
+    (work) =>
+      requestScope(
+        {
+          headers: request.headers,
+          address:
+            callerAddress(peers.get(request), request.headers.get('x-forwarded-for')) ?? 'unknown',
+          host: original.host,
+        },
+        site,
+        () =>
+          withSiteWrites(
+            { via: `middleware ${request.method} ${original.pathname}`, source: 'request' },
+            work,
+          ),
+      )
 
   /**
    * Story 725: where a site request was made: a workspace's site or its preview, Main's preview
@@ -5015,13 +5099,16 @@ export async function createServer(
     const linked = await usePreviewLink(request, url)
     if (linked) return linked
     if (!anyMiddleware()) return siteFiles(request)
+    const preview = Boolean(readCookie(request, PREVIEW_COOKIE) && (await editorOf(request)))
     const run: ChainRun = {
+      request,
       original: url,
+      site: chainSite(request, preview),
       budget: {
         remainingMs:
           config.middlewareTimeoutMs > 0 ? config.middlewareTimeoutMs : Number.POSITIVE_INFINITY,
       },
-      preview: Boolean(readCookie(request, PREVIEW_COOKIE) && (await editorOf(request))),
+      preview,
       linked: Boolean(await mainPreviewLink(request)),
       personal: false,
       routed: false,
@@ -5037,7 +5124,7 @@ export async function createServer(
           budget: run.budget,
           context: (current) => chainContext(current, run, {}),
           inner: (current) =>
-            outsideInterception(() => {
+            outsideChain(() => {
               assertSiteTarget(new URL(current.url), run)
               return siteFiles(current, run)
             }),
@@ -5241,6 +5328,11 @@ export async function createServer(
       )
   }
 
+  const chainSite = (request: Request, preview: boolean): (() => SiteServices) =>
+    siteServicesFor(
+      async () => (preview ? await members.visiting() : await members.session(request))?.member,
+    )
+
   /** What a middleware is given: its cookies mark the answer personal when read. */
   function chainContext(
     request: Request,
@@ -5253,11 +5345,7 @@ export async function createServer(
         run.personal = true
         return requestCookies(request)
       },
-      site: () =>
-        siteServicesFor(
-          async () =>
-            (run.preview ? await members.visiting() : await members.session(request))?.member,
-        )(),
+      site: chainSite(request, run.preview),
       preview: run.preview || run.linked,
       signal: request.signal,
       ...extra,
@@ -5288,7 +5376,7 @@ export async function createServer(
     const name = error instanceof MiddlewareError ? error.middleware : 'the middleware chain'
     const message = error instanceof Error ? error.message : String(error)
     const cause = error instanceof MiddlewareError ? error.cause : error
-    const reference = errorReference()
+    const reference = requestReference()
     renderLog.error('Middleware {name} failed on {path}, reference {reference}: {detail}', {
       name,
       path: url.pathname,
@@ -6816,6 +6904,79 @@ export async function createServer(
       }),
     )
   }
+  // Story 767: the site's route modules and every address it answers, as the actions' are.
+  const apiRoutes: PluginApiHandler = async ({ request, url }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    if (!principal.isAdmin && !hasSection(principal, 'code'))
+      return new Response('Forbidden', { status: 403 })
+    const readOnlyBecause = contentFilesLocked(config)
+      ? ('locked' as const)
+      : workspaceHeaderOf(request)
+        ? ('workspace' as const)
+        : null
+    const headers = { 'cache-control': 'no-store' }
+    const module = url.searchParams.get('module')
+    if (module !== null) {
+      const content = routeModuleText(config.componentsDir, module)
+      if (content === undefined) return new Response('Not Found', { status: 404 })
+      return Response.json({ path: module, content, readOnlyBecause }, { headers })
+    }
+    if (url.searchParams.has('new'))
+      return Response.json({ content: routeScaffold(), readOnlyBecause }, { headers })
+    return Response.json(
+      readRoutes({
+        componentsDir: config.componentsDir,
+        routes: siteRoutes.routes,
+        pages: await publishedPages(),
+        nameOf: (id) =>
+          (
+            extensions.bundles().bundles.find((pkg) => pkg.id === id) ??
+            bundles?.mounted.find((bundle) => bundle.id === id)
+          )?.name,
+        readOnlyBecause,
+      }),
+      { headers },
+    )
+  }
+  /** What is said of a route changed with a workspace chosen: it has no copy of its own yet. */
+  const ROUTES_IN_MAIN = 'Routes are changed in Main.'
+  const apiRouteWrites: PluginApiHandler = async ({ request, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    if (!principal.isAdmin && !hasSection(principal, 'code'))
+      return new Response('Forbidden', { status: 403 })
+    if (workspaceHeaderOf(request))
+      return Response.json({ ok: false, message: ROUTES_IN_MAIN }, { status: 409 })
+    const body = (await request.json().catch(() => null)) ?? {}
+    if (pathname.endsWith('/check')) {
+      if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 })
+      // Checking loads the code, so it is held to what saving it is.
+      if (contentFilesLocked(config))
+        return Response.json({ ok: false, message: CONTENT_FILES_READ_ONLY }, { status: 403 })
+      const gate = await gateFiles(request, principal, [
+        { kind: 'types', key: null, does: 'change' },
+      ])
+      if (gate instanceof Response) return gate
+      const found = await checkRouteSave(body, {
+        tried: core.tryRoutes,
+        routes: siteRoutes.routes,
+        pages: publishedPages,
+      })
+      return found ? Response.json(found) : new Response('Bad Request', { status: 400 })
+    }
+    if (!['POST', 'PUT', 'DELETE'].includes(request.method))
+      return new Response('Method Not Allowed', { status: 405 })
+    return folderResponse(
+      await changeRouteFolder(request.method, body, {
+        db,
+        componentsDir: config.componentsDir,
+        writable: !contentFilesLocked(config),
+        by: principal.id,
+        trial: routeTrial,
+      }),
+    )
+  }
   const formsReadOnlyBecause = (principal: Principal, place: SchemaPlace) =>
     contentFilesLocked(config)
       ? 'locked'
@@ -7381,6 +7542,16 @@ export async function createServer(
       'actions/folders',
       'content',
       kinded((request) => ({ kind: 'types', does: doingOf(request) }), apiActionFolders),
+    ),
+    read('routes', apiRoutes),
+    any(
+      'routes/:does',
+      'content',
+      kinded(
+        (request, rest) =>
+          rest.endsWith('/check') ? undefined : { kind: 'types', does: doingOf(request) },
+        apiRouteWrites,
+      ),
     ),
     read('types/*rest', apiTypes),
     write('POST', 'types/:key/template/check', 'allowed', apiTypes),
@@ -8048,7 +8219,7 @@ export async function createServer(
           budget: run.budget,
           context: (current) => chainContext(current, run, { page: resolved?.content }),
           inner: (current) =>
-            outsideInterception(() => {
+            outsideChain(() => {
               const to = new URL(current.url)
               if (to.pathname === pathname)
                 return pageStage(current, pathname, host, run, resolved?.content)
@@ -8095,7 +8266,7 @@ export async function createServer(
         budget: run.budget,
         context: (current) => chainContext(current, run, { page: shown, member }),
         inner: (current) =>
-          outsideInterception(() => {
+          outsideChain(() => {
             if (new URL(current.url).pathname !== pathname)
               throw new MiddlewareError(
                 'the page stage',
@@ -8745,7 +8916,7 @@ export async function createServer(
         // Through `inSource`, so the file named is the one somebody can open
         // rather than the snapshot generation it was imported from.
         const detail = renderer.inSource(result.error.stack ?? result.error.message)
-        const reference = errorReference()
+        const reference = requestReference()
         renderLog.error(
           'Template error while rendering {name} ({key}), reference {reference}: {detail}',
           {
@@ -8959,6 +9130,7 @@ export async function createServer(
     actions: core.currentActions,
     intercept: createIntercept({
       db,
+      afterTimeoutMs: config.afterTimeoutMs,
       scratch,
       ports: scratchPorts(db, scratch),
       siteFor: siteServicesFor,
@@ -9052,7 +9224,10 @@ export async function createServer(
       diagnostics.stop()
       // A run already going finishes first, or goes back in the queue: closing
       // the database under a job left its locks behind for whatever used it next.
-      await core.stopJobs()
+      // What requests left until after their answers has its five seconds beside the jobs' ten.
+      await Promise.all([afters.stop(), core.stopJobs()])
+      if (lossesTold) await tellLosses()
+      await tellingLosses
       // A dispatch a commit started finishes before the connection goes.
       await dispatcher.settled().catch(() => {})
       await searchCounter.close()
@@ -9082,11 +9257,6 @@ export async function createServer(
 function withQuery(location: string, requestUrl: string): string {
   const query = new URL(requestUrl).search
   return query && !location.includes('?') ? `${location}${query}` : location
-}
-
-/** A short code a visitor can quote, which the log line carries too. */
-function errorReference(): string {
-  return crypto.randomUUID().replaceAll('-', '').slice(0, 10).toUpperCase()
 }
 
 /** A template's `revalidate` as a lifetime: seconds, or false for as long as it is unchanged. */

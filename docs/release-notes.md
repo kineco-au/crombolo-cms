@@ -17,6 +17,20 @@ point at `docs/stories/`.
   - `crombolo jobs drop` takes the site's and its extensions' jobs alone.
   - `crombolo upgrade check -o json` has no `forms.library.forms`.
 - **Tests that only read the source are removed, or run it (775).** Nothing changes on a site.
+- **A site's routes are kept in `components/routes/` (767).** Each named export made with `route()` is a route, read with
+  the components: a save changes what every node answers, with no restart. Components has a Routes row that lists every
+  address the site answers, an extension's too, with who may call it, what it turns off and the page it hides; the
+  site's own are made, edited, renamed and deleted there with the Code permission, and a save that turns a protection
+  off or hides a page asks first. Where two routes match one address the more exact answers, and two where neither is
+  are refused. `crombolo components new routes/<name>` writes one, `crombolo components list --routes` lists them, and
+  `crombolo components check` names what would be refused. `docs/rendering.md`, "Route handlers". No migration.
+- **`after()` runs code once the answer is sent (772).** Called in a middleware, a route handler or a server
+  action, `after(run)` from `@crombolo/crombolo/server` runs a few lines when the visitor has their answer, so
+  nobody waits for them. It is not a background job: it runs once, and one that throws, overruns, is dropped or is
+  cut off as the server stops is logged with the request's reference and counted, in `crombolo status` and the
+  status checks. A stopping server gives them up to five seconds of its ten. `CROMBOLO_AFTER_TIMEOUT_MS`
+  (10,000) and `CROMBOLO_AFTER_LIMIT` (1,000 waiting on each server) set the limits. There is nothing to do on
+  upgrade.
 
 ### Upgrade notes
 
@@ -30,6 +44,11 @@ point at `docs/stories/`.
 - A script that runs `crombolo forms entries` uses `crombolo entries`.
 - **Migration 162** (`DropOldForms`), a contract: drops `form_handler_run`, `form_handler_secret` and
   `content_type.form_key`, and retires the content types forms made for their Library forms.
+- **Ordinary code in `components/routes/` has to move (767).** Every export of a module there is now a route, so a site
+  with any other export in that folder does not start, and `crombolo components check` names each file. Move that code
+  elsewhere under `components/`, to `components/shared/` say, and change what imports it.
+- **The more exact of two routes answers (767),** where the first listed did: `/api/records/new` now answers before a
+  `/api/records/:id` listed above it, in a config or an extension.
 
 ## v0.109.0 — 2026-12-23
 

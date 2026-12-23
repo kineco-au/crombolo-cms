@@ -44,6 +44,15 @@ const treeItem = (entry: FileEntry) => ({
 })
 
 function failure(area: FileArea, status: FileStatus, folder = false, detail?: string): Response {
+  if (status === 'RouteRefused')
+    return problemResponse(
+      problemDetails({
+        title: "The site's routes wouldn't work after this, so it wasn't saved",
+        ...(detail ? { detail } : {}),
+        status: 400,
+        operationStatus: status,
+      }),
+    )
   if (status === 'DoesNotCompile' || status === 'TooLarge')
     return problemResponse(
       problemDetails({

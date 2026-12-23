@@ -14,7 +14,7 @@ import {
   type JobRow,
   type JobState,
 } from '@crombolo/data'
-import { currentInterceptPlace } from '@crombolo/render'
+import { currentInterceptPlace, outsideAfter } from '@crombolo/render'
 import { type Cron, isTimezone, nextOccurrence, parseCron } from './cron.ts'
 import { type EntryWork, keysIn } from './entry-work.ts'
 import { HeldSends, queueSends, type SendToQueue } from './held-sends.ts'
@@ -354,8 +354,10 @@ export function createJobRunner(options: {
           }
           // Story 725: where the post that queued it was made; the live site for any other.
           // Story 733: never the visit of a request that woke it.
-          await outsideVisit(() =>
-            interceptIn(placeOfJob(job), jobWords(job), run, [], options.interception),
+          await outsideAfter(() =>
+            outsideVisit(() =>
+              interceptIn(placeOfJob(job), jobWords(job), run, [], options.interception),
+            ),
           )
         },
       )

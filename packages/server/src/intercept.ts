@@ -13,6 +13,7 @@ import {
   type FormValue,
   type InterceptedOperation,
   isOutcome,
+  refuseAfterAnswer,
   type ServerAction,
 } from '@crombolo/common'
 import {
@@ -37,6 +38,7 @@ import {
   type SiteServices,
   triedScope,
 } from '@crombolo/render'
+import { Afters, askingAfter } from './after.ts'
 import { decidedEntry, type EntryDecisions } from './entry-decisions.ts'
 import { askable, extensionErrors, NOT_OFFERED } from './extension-fields.ts'
 import { entriesOfPost, type FormPostDeps, runPosted, settlingPost } from './form-posts.ts'
@@ -89,6 +91,8 @@ export interface InterceptDeps {
   siteFor(member: RequestMember | undefined): () => SiteServices
   /** Whether another site holds the members, whose writes go there and not to a store. */
   membersElsewhere: boolean
+  /** How long what it gives `after()` may run. */
+  afterTimeoutMs: number
   /** Story 742: what a form's action is tried through, as its post would be. */
   forms: Pick<FormPostDeps, 'cache' | 'extensionFields'> & {
     said(): SiteForms
@@ -113,6 +117,7 @@ async function actionInFiles(componentsDir: string, id: string): Promise<unknown
 
 /** Runs an action as it is tried: nothing it wraps, or writes through `site()`, is real. */
 export function createIntercept(deps: InterceptDeps) {
+  const afters = new Afters({ timeoutMs: deps.afterTimeoutMs, limit: 0, letGo: async () => {} })
   const memberNamed = async (
     named: string,
     store: ScratchStore,
@@ -190,7 +195,7 @@ export function createIntercept(deps: InterceptDeps) {
     const context: ActionContext<SiteServices, RequestMember> = {
       url: new URL(request.url),
       cookies: requestCookies(request),
-      setCookie: () => {},
+      setCookie: () => refuseAfterAnswer('setCookie()'),
       site: () => site,
       member: async () => member,
       signal: new AbortController().signal,
@@ -306,7 +311,10 @@ export function createIntercept(deps: InterceptDeps) {
       )
     let result: unknown
     try {
-      result = await deps.scratch.against(scratch, run)
+      // A decision runs as a job, which answers nobody.
+      result = await deps.scratch.against(scratch, () =>
+        decision ? run() : afters.tried({ method: 'POST', path: name }, () => askingAfter(run)),
+      )
     } catch (error) {
       // `redirect()` and `notFound()` throw their outcome, as in a post.
       if (!refused && !isOutcome(error)) throw error

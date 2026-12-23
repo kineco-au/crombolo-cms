@@ -3144,7 +3144,7 @@
         {
           "name": "actionWarnings",
           "type": "array",
-          "description": "what a server action module starts as it loads, which is never a problem",
+          "description": "what a server action or route module starts as it loads, which is never a problem",
           "items": {
             "type": "string"
           }
@@ -3272,7 +3272,7 @@
         {
           "name": "kind",
           "type": "string",
-          "enum": ["template", "component", "action"]
+          "enum": ["template", "component", "action", "route"]
         },
         {
           "name": "declaredBy",
@@ -3292,6 +3292,48 @@
           "name": "decisions",
           "type": "array",
           "description": "what an action module runs once an entry is decided, which has no address: its id, and on, approved or rejected",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "routes",
+          "type": "array",
+          "description": "a route module's addresses; with --routes, one item an address",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "methods",
+          "type": "array",
+          "description": "with --routes, the methods it answers",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "callers",
+          "type": "string",
+          "description": "with --routes, who may call it: Anyone, Members, or the member groups"
+        },
+        {
+          "name": "off",
+          "type": "array",
+          "description": "with --routes, each protection it turns off, in words",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "description": "with --routes, the module it is in, or the extension that answers"
+        },
+        {
+          "name": "hides",
+          "type": "array",
+          "description": "with --routes, the published pages it answers in place of, read from the site's database when there is one",
           "items": {
             "type": "object"
           }
@@ -3325,6 +3367,11 @@
           "name": "--actions",
           "type": "boolean",
           "description": "each server action: what uses it, and what it has intercepted off the live site"
+        },
+        {
+          "name": "--routes",
+          "type": "boolean",
+          "description": "every address the site answers: its own routes, and its extensions’"
         }
       ],
       "errors": ["usage", "internal"]
@@ -3357,6 +3404,10 @@
         },
         {
           "name": "action",
+          "type": "boolean"
+        },
+        {
+          "name": "route",
           "type": "boolean"
         }
       ],
@@ -17299,6 +17350,38 @@
           "name": "memory",
           "type": "object",
           "description": "the memory limit known here, whether a supervisor restarts the site, and how each running server stands against its own limit"
+        },
+        {
+          "name": "after",
+          "type": "object",
+          "description": "how many calls of `after()` the running servers have lost since they started (`lost`), and each server that lost any, with when it started (`servers`)",
+          "fields": [
+            {
+              "name": "lost",
+              "type": "integer"
+            },
+            {
+              "name": "servers",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "nodeId",
+                    "type": "string"
+                  },
+                  {
+                    "name": "lost",
+                    "type": "integer"
+                  },
+                  {
+                    "name": "since",
+                    "type": "string"
+                  }
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "backOffice",

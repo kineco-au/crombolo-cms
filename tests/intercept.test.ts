@@ -7,8 +7,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { ok } from '@crombolo/common'
 import { MemberRepository } from '@crombolo/data'
-import { cart, interceptable } from '@crombolo/render'
+import { after, cart, interceptable } from '@crombolo/render'
 import { NotTriedError, type ServerHandle, siteToTry } from '@crombolo/server'
 import {
   CART_NOT_TRIED,
@@ -378,6 +379,24 @@ describe('on a site with a database', () => {
     expect(await stored()).toEqual({ member: undefined, scratch: 0, audited: 0 })
   })
 
+  test('what it gives after() runs once it has answered, and is listed (story 772)', async () => {
+    const order: string[] = []
+    const later = async () => {
+      after(() =>
+        interceptable('Tell the newsletter', () => {
+          order.push('performed')
+        }),
+      )
+      after(() => order.push('after'))
+      order.push('answered')
+      return ok('done')
+    }
+    const { result, intercepted } = await site.intercept('later', later, form({}))
+    expect(result).toMatchObject({ value: 'done' })
+    expect(intercepted.map((i) => i.does)).toEqual(['Tell the newsletter'])
+    expect(order).toEqual(['answered', 'after'])
+  })
+
   test('a change to the shop’s cart, or to members another site holds, is refused in words', async () => {
     const asked: string[] = []
     const real = (what: string) => async () => asked.push(what)
@@ -397,6 +416,7 @@ describe('on a site with a database', () => {
       ports: () => async () => undefined,
       siteFor: () => () => services as never,
       membersElsewhere: true,
+      afterTimeoutMs: 0,
       forms: { entries: {} } as never,
     })
     const add = tried(

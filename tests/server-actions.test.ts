@@ -23,10 +23,10 @@ import {
   buildIslands,
   checkComponents,
   createServer,
-  importsAction,
   installBundleContent,
   loadConfig,
   returnPath,
+  serverImportRefusal,
 } from '@crombolo/server'
 import { resetPostgresSchema } from './support/db.ts'
 import { type Harness, ORIGIN, signedInServer } from './support/harness.ts'
@@ -318,18 +318,15 @@ describe('a form posting to an action', () => {
 describe('an action given to an island', () => {
   test('is not imported by browser code: client modules are given it instead', () => {
     const components = '/site/components'
-    expect(importsAction(components, '/site/components/client/map.ts', '../actions/notes.ts')).toBe(
-      true,
+    const refused = (from: string, specifier: string) =>
+      serverImportRefusal(components, `/site/components/${from}`, specifier)
+    expect(refused('client/map.ts', '../actions/notes.ts')).toContain('a server action')
+    expect(refused('actions/shop/a.ts', '../notes.ts')).toContain('a server action')
+    expect(refused('client/map.ts', '../routes/notes.ts')).toBe(
+      'imports ../routes/notes.ts, a route handler. Code that runs in the browser calls its address instead.',
     )
-    expect(importsAction(components, '/site/components/actions/shop/a.ts', '../notes.ts')).toBe(
-      true,
-    )
-    expect(importsAction(components, '/site/components/client/map.ts', '../shared/x.ts')).toBe(
-      false,
-    )
-    expect(importsAction(components, '/site/components/client/map.ts', '@crombolo/common')).toBe(
-      false,
-    )
+    expect(refused('client/map.ts', '../shared/x.ts')).toBeUndefined()
+    expect(refused('client/map.ts', '@crombolo/common')).toBeUndefined()
   })
 
   test('a client module importing one fails the build, and components check names it', async () => {

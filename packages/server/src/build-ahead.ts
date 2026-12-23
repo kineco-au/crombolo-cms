@@ -7,6 +7,7 @@
 import { loadActions, ViewSnapshots } from '@crombolo/render'
 import type { CromboloConfig } from './config.ts'
 import { createSiteBackOfficeBuild } from './site-backoffice-build.ts'
+import { checkRoutes, routesBeside } from './site-routes.ts'
 import { describeTailwindProblem, SiteTailwind } from './tailwind.ts'
 
 /** Builds it; answers what could not be built, in words. */
@@ -17,8 +18,11 @@ export async function buildAhead(config: CromboloConfig): Promise<string[]> {
     cacheDir: config.componentsCacheDir,
     onProblem: (message) => problems.push(`The views: ${message}`),
     onSwap: () => {},
-    // Story 644: a server action that cannot serve fails the build, as it would the start.
-    check: async (generation) => (await loadActions(generation.dir)).problems,
+    // Stories 644, 767: an action or a route that cannot serve fails the build, as it would the start.
+    check: async ({ dir }) => [
+      ...(await loadActions(dir)).problems,
+      ...(await checkRoutes(dir, routesBeside(config), config.backOfficePath)).problems,
+    ],
   })
   await views.prepare()
   if (!views.directory()) problems.push('The views could not be built.')
