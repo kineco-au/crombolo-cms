@@ -313,6 +313,7 @@ async function init(message: ChildInit) {
     db,
     config: {
       componentsCacheDir: message.componentsCacheDir,
+      componentsDir: message.componentsDir,
       schemaDir: message.schemaDir,
       renderTimeoutMs: message.renderTimeoutMs,
     },

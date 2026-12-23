@@ -98,6 +98,7 @@ export function createWorkspaceSites(options: {
         db: options.db,
         config: {
           componentsCacheDir: options.componentsCacheDir,
+          componentsDir: options.componentsDir,
           schemaDir: options.schemaDir,
           renderTimeoutMs: options.renderTimeoutMs,
         },

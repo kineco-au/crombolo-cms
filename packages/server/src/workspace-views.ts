@@ -89,7 +89,9 @@ export const workspaceIslandFile = (
 
 export function createWorkspaceViews(options: {
   db: Db
-  config: Pick<CromboloConfig, 'componentsCacheDir' | 'schemaDir'> & { renderTimeoutMs?: number }
+  config: Pick<CromboloConfig, 'componentsCacheDir' | 'componentsDir' | 'schemaDir'> & {
+    renderTimeoutMs?: number
+  }
   cache: PublishedCache
   /** The stylesheet its pages link (story 452). */
   stylesheet?: () => string | undefined
