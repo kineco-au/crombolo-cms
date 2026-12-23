@@ -11,6 +11,7 @@ import { formTypesFor } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
 import { here } from '../support/describe.ts'
+import { siteForms } from '../support/form-edit.ts'
 import { siteConfig } from '../support/site.ts'
 import { loadTypes, refuseProblems } from '../support/types.ts'
 
@@ -18,7 +19,7 @@ export default class Generate extends BaseCommand {
   static override summary = "TypeScript for the site's content types"
   static override description = [
     "Reads the site's types, from components/ and schema/. A type defined in its own TypeScript file is imported from that file by its template, so there is usually nothing to write; schema/content-types.d.ts is written only for a type that is not.",
-    "With --delivery, writes the Delivery API's JSON instead, for an app using @crombolo/delivery-client, to the file --out names.",
+    "With --delivery, writes the Delivery API's JSON instead, and what each form asks, for an app using @crombolo/delivery-client, to the file --out names.",
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> generate',
@@ -62,9 +63,13 @@ export default class Generate extends BaseCommand {
     )
     const target = flags.out ? resolve(flags.out) : join(config.schemaDir, 'content-types.d.ts')
     const settings = resolveDeliveryApiSettings(config.deliveryApi)
-    const text = flags.delivery
+    const forms = flags.delivery ? siteForms(config) : undefined
+    const [unread] = forms?.problems ?? []
+    if (unread) this.fail('refused', `components/${unread.file}:${unread.line}: ${unread.message}`)
+    const text = forms
       ? generateDeliveryTypes(loaded.set, {
           serves: (alias) => isAllowedContentType(settings, alias),
+          forms: forms.forms,
         })
       : generateTypes(loaded.set, { leaveOut: definedInTypeScript(loaded.files) })
     // Story 499: a template imports its type's own file, so there is nothing to write,

@@ -1,24 +1,20 @@
 import { cms } from '@/lib/cms'
 import { image, type PageOf, richText } from '@/lib/content'
 import { useLoad } from '@/lib/use-load'
-import { EnquiryForm, type FormDefinition } from './enquiry-form'
+import { EnquiryForm } from './enquiry-form'
 import { Picture } from './picture'
 import { RichText } from './rich-text'
 import { Eyebrow, PageHeader } from './section-intro'
 
-/** The form, drawn by the app from the site's own definition (story 056). */
+/** The form, drawn by the app from the site's own definition (story 748). */
 function FreshForm({ id }: { id: string }) {
   const form = useLoad(id, () => cms.form(id))
   if (!form) return <p className="text-muted">Loading the form…</p>
-  return <EnquiryForm form={form as unknown as FormDefinition} />
+  return <EnquiryForm form={form} />
 }
 
-/** The form picker's value: its key, or the form itself when expanded. */
-const formKeyOf = (value: unknown) =>
-  typeof value === 'string' ? value : (value as { id?: string } | null)?.id
-
 export function ContactPage({ page }: { page: PageOf<'contactPage'> }) {
-  const id = formKeyOf(page.properties.enquiryForm)
+  const id = page.properties.enquiryForm?.id
   return (
     <>
       <PageHeader page={page} />

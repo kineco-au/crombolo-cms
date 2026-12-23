@@ -557,7 +557,7 @@ type FormAnswerValue = string | number | boolean | Blob | null | undefined
 export type FormAnswers = Record<string, FormAnswerValue | readonly FormAnswerValue[]>
 
 /** What came of checking or sending a form. */
-export type FormSent =
+export type FormResult =
   | {
       ok: true
       /** The entry kept; none for a check, and where the form's action kept none. */
@@ -585,10 +585,10 @@ type FormsOf<Schema extends DeliverySchema> = Schema extends { forms: infer Form
 type SendOptions = Pick<RequestOptions, 'signal'>
 
 /** What sending needs of a form, whatever it asks. */
-type SentForm = Pick<ApiForm, 'alias' | 'submit'>
+type PostedForm = Pick<ApiForm, 'alias' | 'submit'>
 
 /** A form's answers as it is posted: the signed fields it was drawn with, and an empty honeypot. */
-function formBody(form: SentForm | string, answers: object): FormData {
+function formBody(form: PostedForm | string, answers: object): FormData {
   const body = new FormData()
   const add = (name: string, value: unknown) => {
     // A box not ticked is not posted, as in a browser.
@@ -1041,14 +1041,14 @@ export interface DeliveryClient<Schema extends DeliverySchema = DeliverySchema> 
     answers: Partial<NoInfer<Answers>> | FormData,
     fields: ReadonlyArray<Extract<keyof NoInfer<Answers>, string>>,
     options?: SendOptions,
-  ): Promise<FormSent>
+  ): Promise<FormResult>
   /** The same with the form's alias, for `answers` that hold the signed fields it was drawn with. */
   checkForm(
     alias: string,
     answers: FormData | FormAnswers,
     fields: readonly string[],
     options?: SendOptions,
-  ): Promise<FormSent>
+  ): Promise<FormResult>
   /**
    * Sends a form to its action, as the member whose token the client has. What is wrong with an
    * answer comes back in `errors`, by field.
@@ -1057,9 +1057,13 @@ export interface DeliveryClient<Schema extends DeliverySchema = DeliverySchema> 
     form: ApiForm<Answers>,
     answers: NoInfer<Answers> | FormData,
     options?: SendOptions,
-  ): Promise<FormSent>
+  ): Promise<FormResult>
   /** The same with the form's alias, for `answers` that hold the signed fields it was drawn with. */
-  sendForm(alias: string, answers: FormData | FormAnswers, options?: SendOptions): Promise<FormSent>
+  sendForm(
+    alias: string,
+    answers: FormData | FormAnswers,
+    options?: SendOptions,
+  ): Promise<FormResult>
   /**
    * A collection's products by its handle, filtered, sorted and paged (story 571);
    * undefined for a collection the shop does not have, or a site with no shop.
@@ -1183,10 +1187,10 @@ export function createDeliveryClient<Schema extends DeliverySchema = DeliverySch
 
   /** A form's post, to the address the client reads from and never to one it was handed. */
   async function postForm(
-    form: SentForm | string,
+    form: PostedForm | string,
     body: FormData,
     request: SendOptions,
-  ): Promise<FormSent> {
+  ): Promise<FormResult> {
     const headers: Record<string, string> = { accept: 'application/json', ...options.headers }
     if (options.apiKey) headers['api-key'] = options.apiKey
     const token = await options.memberToken?.()
@@ -1202,7 +1206,7 @@ export function createDeliveryClient<Schema extends DeliverySchema = DeliverySch
     } catch {
       // An action may answer with something of its own, which is no answer to a form.
     }
-    if (response.ok && answer?.ok === true) return answer as unknown as FormSent
+    if (response.ok && answer?.ok === true) return answer as unknown as FormResult
     // What a visitor can be told: a refusal of the action's, or a form gone, changed or sent too often.
     const told = answer?.ok === false || [403, 404, 429].includes(response.status)
     if (!answer || !told) throw new DeliveryError(response.status, answer ?? text, url)
@@ -1308,7 +1312,7 @@ export function createDeliveryClient<Schema extends DeliverySchema = DeliverySch
     form: (keyOrAlias: string, request: Pick<RequestOptions, 'culture' | 'signal'> = {}) =>
       get(`forms/${encodeURIComponent(keyOrAlias)}`, [], request, 'undefined') as never,
     checkForm: (
-      form: SentForm | string,
+      form: PostedForm | string,
       answers: object,
       fields: readonly string[],
       request: SendOptions = {},
@@ -1317,7 +1321,7 @@ export function createDeliveryClient<Schema extends DeliverySchema = DeliverySch
       for (const field of fields) body.append(CHECK_FIELD, field)
       return postForm(form, body, request)
     },
-    sendForm: (form: SentForm | string, answers: object, request: SendOptions = {}) =>
+    sendForm: (form: PostedForm | string, answers: object, request: SendOptions = {}) =>
       postForm(form, formBody(form, answers), request),
     listing: (collection, options = {}) =>
       get(

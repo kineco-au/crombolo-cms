@@ -1,54 +1,34 @@
+import type { ApiForm } from '@crombolo/delivery-client'
 import { type FormEvent, useState } from 'react'
+import { cms } from '@/lib/cms'
 
-interface Rule {
-  field: string
-  operator: string
-  value: string
-}
+type Field = ApiForm['fields'][number]
 
-interface Field {
-  alias: string
-  type: string
-  caption?: string
-  helpText?: string
-  mandatory?: boolean
-  placeholder?: string
-  defaultValue?: string
-  autocomplete?: string
-  rows?: number
-  options?: Array<{ value: string; label: string }>
-  condition?: { action: 'show' | 'hide'; match: 'all' | 'any'; rules: Rule[] }
-}
-
-/** A form as the Delivery API's `forms/{key}` answers it (story 056). */
-export interface FormDefinition {
-  name: string
-  submitLabel?: string
-  messageOnSubmit?: string
-  pages: Array<{ groups: Array<{ caption?: string; fields: Field[] }> }>
-  submit: { action: string; fields: Record<string, string>; honeypot?: string }
+/** The words around the fields, which are this app's own. */
+const TOPIC = 'Book a distillery visit'
+const PLACEHOLDERS: Record<string, string> = {
+  message: 'Preferred dates, party size, or the bottling you are after.',
 }
 
 /** Whether a field's condition lets it show, given the answers so far. */
-function shown(field: Field, answers: Record<string, string>): boolean {
-  const condition = field.condition
-  if (!condition?.rules?.length) return true
-  const results = condition.rules.map((rule) => {
-    const answer = answers[rule.field] ?? ''
-    return rule.operator === 'isNot' ? answer !== rule.value : answer === rule.value
+function shown({ condition }: Field, answers: Record<string, string>): boolean {
+  if (!condition) return true
+  const results = condition.rules.map(({ field, operator, value }) => {
+    const answer = answers[field] ?? ''
+    return operator === 'notEquals' ? answer !== value : answer === value
   })
   const met = condition.match === 'any' ? results.some(Boolean) : results.every(Boolean)
   return condition.action === 'hide' ? !met : met
 }
 
 /**
- * The CMS's form drawn in the app, posted straight to the CMS as JSON so its
- * answer, or what needs correcting, shows here (story 208).
+ * The CMS's form drawn in the app and posted straight to the CMS, so its answer, or what needs
+ * correcting, shows here (stories 208, 748).
  */
-export function EnquiryForm({ form }: { form: FormDefinition }) {
-  const fields = form.pages.flatMap((page) => page.groups.flatMap((group) => group.fields))
+export function EnquiryForm({ form }: { form: ApiForm }) {
+  const { fields } = form
   const [answers, setAnswers] = useState<Record<string, string>>(() =>
-    Object.fromEntries(fields.map((field) => [field.alias, field.defaultValue ?? ''])),
+    Object.fromEntries(fields.map(({ alias }) => [alias, alias === 'topic' ? TOPIC : ''])),
   )
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle')
@@ -59,27 +39,15 @@ export function EnquiryForm({ form }: { form: FormDefinition }) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setState('sending')
-    const body = new FormData(event.currentTarget)
-    for (const [name, value] of Object.entries(form.submit.fields)) body.set(name, value)
     try {
-      const response = await fetch(form.submit.action, {
-        method: 'POST',
-        body,
-        headers: { accept: 'application/json' },
-      })
-      const answer = (await response.json()) as {
-        ok: boolean
-        message?: string
-        error?: string
-        errors?: Array<{ field: string; message: string }>
-      }
+      const answer = await cms.sendForm(form, new FormData(event.currentTarget))
       if (answer.ok) {
         setState('sent')
-        setMessage(answer.message ?? form.messageOnSubmit ?? 'Thank you.')
+        setMessage(answer.message ?? 'Thank you.')
         return
       }
-      setErrors(Object.fromEntries((answer.errors ?? []).map((e) => [e.field, e.message])))
-      setMessage(answer.error ?? 'Some answers need another look.')
+      setErrors(Object.fromEntries(answer.errors.map((e) => [e.field, e.message])))
+      setMessage(answer.message ?? 'Some answers need another look.')
       setState('failed')
     } catch {
       setMessage('The form could not be sent. Please try again.')
@@ -101,7 +69,7 @@ export function EnquiryForm({ form }: { form: FormDefinition }) {
         .map((field) => {
           const id = `field-${field.alias}`
           const error = errors[field.alias]
-          const described = [field.helpText ? `${id}-help` : '', error ? `${id}-error` : '']
+          const described = [field.help ? `${id}-help` : '', error ? `${id}-error` : '']
             .filter(Boolean)
             .join(' ')
           const common = {
@@ -110,30 +78,30 @@ export function EnquiryForm({ form }: { form: FormDefinition }) {
             required: field.mandatory,
             'aria-invalid': error ? true : undefined,
             'aria-describedby': described || undefined,
-            className: field.type === 'dataConsent' ? undefined : 'form-field',
+            className: field.input === 'checkbox' ? undefined : 'form-field',
           }
           const control =
-            field.type === 'longAnswer' ? (
+            field.input === 'textarea' ? (
               <textarea
                 {...common}
-                rows={field.rows ?? 4}
-                placeholder={field.placeholder}
+                rows={5}
+                placeholder={PLACEHOLDERS[field.alias]}
                 value={answers[field.alias]}
                 onChange={(e) => set(field.alias, e.target.value)}
               />
-            ) : field.type === 'dropdown' ? (
+            ) : field.input === 'dropdown' ? (
               <select
                 {...common}
                 value={answers[field.alias]}
                 onChange={(e) => set(field.alias, e.target.value)}
               >
-                {(field.options ?? []).map((option) => (
+                {(field.choices ?? []).map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
                   </option>
                 ))}
               </select>
-            ) : field.type === 'dataConsent' ? (
+            ) : field.input === 'checkbox' ? (
               <input
                 {...common}
                 className="mt-1 size-4 shrink-0 accent-brass-deep"
@@ -145,16 +113,16 @@ export function EnquiryForm({ form }: { form: FormDefinition }) {
             ) : (
               <input
                 {...common}
-                type={field.type === 'email' ? 'email' : 'text'}
+                type={field.input === 'email' ? 'email' : 'text'}
                 autoComplete={field.autocomplete}
-                placeholder={field.placeholder}
+                placeholder={PLACEHOLDERS[field.alias]}
                 value={answers[field.alias]}
                 onChange={(e) => set(field.alias, e.target.value)}
               />
             )
           return (
             <div className="grid gap-2" key={field.alias}>
-              {field.type === 'dataConsent' ? (
+              {field.input === 'checkbox' ? (
                 <label htmlFor={id} className="flex items-start gap-3 text-[0.9375rem] text-ink">
                   {control} {field.caption}
                 </label>
@@ -166,9 +134,9 @@ export function EnquiryForm({ form }: { form: FormDefinition }) {
                   {control}
                 </>
               )}
-              {field.helpText ? (
+              {field.help ? (
                 <p id={`${id}-help`} className="text-sm text-muted">
-                  {field.helpText}
+                  {field.help}
                 </p>
               ) : null}
               {error ? (
@@ -179,9 +147,7 @@ export function EnquiryForm({ form }: { form: FormDefinition }) {
             </div>
           )
         })}
-      {form.submit.honeypot ? (
-        <input type="text" name={form.submit.honeypot} tabIndex={-1} autoComplete="off" hidden />
-      ) : null}
+      <input type="text" name={form.submit.honeypot} tabIndex={-1} autoComplete="off" hidden />
       {state === 'failed' ? (
         <p role="alert" className="border border-wine bg-wine/5 p-4 text-wine">
           {message}
@@ -192,7 +158,7 @@ export function EnquiryForm({ form }: { form: FormDefinition }) {
         type="submit"
         disabled={state === 'sending'}
       >
-        {form.submitLabel ?? 'Send'}
+        Send message
       </button>
     </form>
   )

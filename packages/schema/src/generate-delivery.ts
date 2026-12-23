@@ -6,6 +6,7 @@
  * A sibling of `generateTypes`, which types what a server-rendered view
  * receives; the two describe the same schema in two different shapes.
  */
+import type { AskedField, SiteForm } from '@crombolo/core'
 import { BUILT_IN_MEDIA_TYPES } from '@crombolo/data'
 import { storageTypeFor } from './builtin.ts'
 import { effectiveProperties } from './compositions.ts'
@@ -15,6 +16,32 @@ import type { SchemaContentType, SchemaSet } from './model.ts'
 export interface DeliveryTypesOptions {
   /** Whether the API serves a content type: the site's allow and disallow lists. */
   serves?: (alias: string) => boolean
+  /** The site's forms (story 748), what each asks typed as an app sends it. */
+  forms?: readonly SiteForm[]
+}
+
+/** An answer as an app gives it: a choice from the field's own list is one of its words. */
+function answerType({ input, choices, source, multiple }: AskedField): string {
+  const choice =
+    !source && choices?.length
+      ? choices.map(({ value }) => JSON.stringify(value)).join(' | ')
+      : 'string'
+  switch (input) {
+    case 'number':
+      return 'number'
+    case 'checkbox':
+      return 'boolean'
+    case 'checkboxes':
+      return `Array<${choice}>`
+    case 'dropdown':
+      return multiple ? `Array<${choice}>` : choice
+    case 'radios':
+      return choice
+    case 'upload':
+      return multiple ? 'File[]' : 'File'
+    default:
+      return 'string'
+  }
 }
 
 /** The module the generated file imports its shapes from. */
@@ -40,6 +67,8 @@ export function generateDeliveryTypes(set: SchemaSet, options: DeliveryTypesOpti
   const elements = set.contentTypes.filter((t) => t.isElement).sort(byAlias)
   const settingsTypes = pages.filter((t) => t.siteSettings)
   const media = mediaTypes(set)
+  const forms = [...(options.forms ?? [])].sort(byAlias)
+  const formName = (alias: string) => `${pascal(alias)}Form`
 
   const name = (type: SchemaContentType) => `${pascal(type.alias)}Properties`
   const mediaName = (alias: string) => `${pascal(alias)}MediaProperties`
@@ -64,6 +93,8 @@ export function generateDeliveryTypes(set: SchemaSet, options: DeliveryTypesOpti
     switch (editor) {
       case undefined:
         return 'unknown'
+      case 'Crombolo.FormPicker':
+        return 'ApiPickedForm'
       case 'Umbraco.MemberPicker':
       case 'Umbraco.MemberPicker.Multiple':
         return "'(unsupported)'"
@@ -183,6 +214,9 @@ export function generateDeliveryTypes(set: SchemaSet, options: DeliveryTypesOpti
     ...(settingsTypes.length > 0
       ? [`  settings: ${settingsTypes.map((t) => `'${t.alias}'`).join(' | ')}`]
       : []),
+    ...(forms.length > 0
+      ? ['  forms: {', ...forms.map((f) => `    ${key(f.alias)}: ${formName(f.alias)}`), '  }']
+      : []),
     '}',
     '',
     '/** Any page, as the item, query and search endpoints answer it. */',
@@ -232,6 +266,17 @@ export function generateDeliveryTypes(set: SchemaSet, options: DeliveryTypesOpti
     )
   }
 
+  for (const { alias, name, fields } of forms) {
+    out.push(`/** What the form ${name} asks: only one that is always asked must be answered. */`)
+    out.push(`export interface ${formName(alias)} {`)
+    for (const field of fields) {
+      const always = field.mandatory && !field.condition
+      out.push(`  /** ${field.caption}${field.help ? ` — ${field.help}` : ''} */`)
+      out.push(`  ${key(field.alias)}${always ? '' : '?'}: ${answerType(field)}`)
+    }
+    out.push('}', '')
+  }
+
   const text = out.join('\n')
   const shapes = [
     'ApiBlockGrid',
@@ -245,6 +290,7 @@ export function generateDeliveryTypes(set: SchemaSet, options: DeliveryTypesOpti
     'ApiLink',
     'ApiMediaReference',
     'ApiMediaWithCrops',
+    'ApiPickedForm',
     'ApiProducts',
     'ContentItem',
     'MediaItem',

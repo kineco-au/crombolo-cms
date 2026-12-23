@@ -97,6 +97,13 @@ export interface CromboloReads<Schema extends DeliverySchema = DeliverySchema> {
   settings: DeliveryClient<Schema>['settings']
   search: DeliveryClient<Schema>['search']
   form: DeliveryClient<Schema>['form']
+  /** Checks some of a form's fields, for one drawn in steps, and sends nothing (story 748). */
+  checkForm: DeliveryClient<Schema>['checkForm']
+  /**
+   * Sends a form, never kept: from a server action or a route handler, as nobody, or with
+   * `member()`'s as the member signed in. In Draft Mode it is a preview's.
+   */
+  sendForm: DeliveryClient<Schema>['sendForm']
   sitemap: DeliveryClient<Schema>['sitemap']
 }
 
@@ -177,11 +184,16 @@ export function createCrombolo<Schema extends DeliverySchema = DeliverySchema>(
     })
   }
 
-  const reads = (pick: () => Promise<DeliveryClient<Schema>>, fixed?: DeliveryClient<Schema>) => {
+  const reads = (
+    pick: () => Promise<DeliveryClient<Schema>>,
+    fixed?: DeliveryClient<Schema>,
+    /** What a form is sent through, which keeps nothing. */
+    sends = pick,
+  ) => {
     const call =
-      <K extends Exclude<keyof DeliveryClient<Schema>, 'cart'>>(name: K) =>
+      <K extends Exclude<keyof DeliveryClient<Schema>, 'cart'>>(name: K, by = pick) =>
       async (...args: Parameters<DeliveryClient<Schema>[K]>) => {
-        const client = await pick()
+        const client = await by()
         return (client[name] as (...a: typeof args) => unknown)(...args)
       }
     const page: CromboloReads<Schema>['page'] = async (path, request = {}) => {
@@ -253,20 +265,23 @@ export function createCrombolo<Schema extends DeliverySchema = DeliverySchema>(
       settings: call('settings') as DeliveryClient<Schema>['settings'],
       search: call('search') as DeliveryClient<Schema>['search'],
       form: call('form') as DeliveryClient<Schema>['form'],
+      checkForm: call('checkForm', sends) as DeliveryClient<Schema>['checkForm'],
+      sendForm: call('sendForm', sends) as DeliveryClient<Schema>['sendForm'],
       sitemap: call('sitemap') as DeliveryClient<Schema>['sitemap'],
     } satisfies CromboloReads<Schema>
   }
 
-  const carts = createDeliveryClient<Schema>({ ...base, fetch: uncached }).cart
-  const cart = async () => (await draftClient())?.cart ?? carts
+  const sender = createDeliveryClient<Schema>({ ...base, fetch: uncached })
+  const sending = async () => (await draftClient()) ?? sender
+  const cart = async () => (await sending()).cart
 
   const tagged = options.revalidate === 'etag' ? revalidated : kept
-  const crombolo = reads(async () => (await draftClient()) ?? tagged)
+  const crombolo = reads(async () => (await draftClient()) ?? tagged, undefined, sending)
 
   return {
     ...crombolo,
     options,
-    fresh: reads(async () => (await draftClient()) ?? revalidated, revalidated),
+    fresh: reads(async () => (await draftClient()) ?? revalidated, revalidated, sending),
     cart: {
       read: async (...args) => (await cart()).read(...args),
       add: async (...args) => (await cart()).add(...args),
@@ -355,6 +370,10 @@ export type {
   ApiCrop,
   ApiElement,
   ApiFocalPoint,
+  ApiForm,
+  ApiFormCondition,
+  ApiFormField,
+  ApiFormReference,
   ApiLink,
   ApiListing,
   ApiListingFilter,
@@ -369,6 +388,8 @@ export type {
   ApiSeo,
   CartAnswer,
   DeliveryCarts,
+  FormAnswers,
+  FormResult,
   ListingOptions,
   MediaItem,
   Paged,

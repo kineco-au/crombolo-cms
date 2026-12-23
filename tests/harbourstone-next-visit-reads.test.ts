@@ -27,6 +27,10 @@ mock.module(join(WEB, 'lib/crombolo.ts'), () => ({
       asked.push(['page', path])
       return answers.page
     },
+    sendForm: async (id: string, posted: FormData) => {
+      asked.push(['sendForm', id, Object.fromEntries(posted)])
+      return { ok: true, message: 'Received.' }
+    },
     fresh: {
       form: async (id: string) => {
         asked.push(['form', id])
@@ -51,7 +55,7 @@ mock.module(join(WEB, 'lib/crombolo.ts'), () => ({
   },
 }))
 
-type Route = { GET(request: Request): Promise<Response> }
+type Route = Record<'GET' | 'POST', (request: Request) => Promise<Response>>
 const route = async (path: string): Promise<Route> =>
   (await import(join(WEB, 'app/api', path, 'route.ts'))) as Route
 const get = async (path: string, query: string) =>
@@ -152,6 +156,27 @@ describe('/api/enquiry-form', () => {
     answers.page = { ok: false, status: 404 }
     expect((await get('enquiry-form', '?path=%2Fgone')).status).toBe(404)
     expect(asked.filter(([name]) => name === 'form')).toEqual([])
+  })
+
+  test('sends the form the page places, and says what the site did (story 748)', async () => {
+    const post = async (query: string) => {
+      const body = new FormData()
+      body.set('__form', 'signed')
+      body.set('visitorName', 'Ada')
+      const url = `http://app.example/api/enquiry-form${query}`
+      return (await route('enquiry-form')).POST(new Request(url, { method: 'POST', body }))
+    }
+    answers.page = contact
+    const response = await post('?path=%2Fcontact')
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.json()).toEqual({ ok: true, message: 'Received.' })
+    expect(asked).toEqual([
+      ['page', '/contact'],
+      ['sendForm', 'f1', { __form: 'signed', visitorName: 'Ada' }],
+    ])
+    answers.page = { ok: true, value: { properties: {} } }
+    expect((await post('?path=%2Fabout')).status).toBe(404)
+    expect(asked.filter(([name]) => name === 'sendForm')).toHaveLength(1)
   })
 
   test('only a path on this app is looked up', async () => {

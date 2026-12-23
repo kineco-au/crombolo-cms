@@ -18,7 +18,7 @@ export default defineConfig({
   // The key is CROMBOLO_DELIVERY_API_KEY, in .env.
   deliveryApi: {
     enabled: true,
-    // The contact form posts from the app's pages straight to this site.
+    // No other site's pages may read this site or send its forms from a browser.
     cors: { allowedOrigins: [APP] },
     preview: { url: `${APP}/api/crombolo/preview?path={path}&token={token}` },
     memberAuthorization: {

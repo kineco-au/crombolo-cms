@@ -122,6 +122,18 @@ beforeAll(async () => {
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/contentPage.type.ts': PAGE_TYPE,
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
+    'components/content-types/visit.type.ts': `import { email, formType } from '@crombolo/crombolo/schema'
+
+export const visit = formType({
+  name: 'Visit',
+  properties: { email: { type: email, name: 'Your email', mandatory: true } },
+})
+`,
+    'components/forms/visits.tsx': `import { defineForm } from '@crombolo/crombolo'
+import { visit } from '../content-types/visit.type.ts'
+
+export const Visits = defineForm({ name: 'Visits', type: visit })
+`,
   })
   h = await signedInServer({
     config: {
@@ -310,6 +322,34 @@ describe('the cart', () => {
     const { cart } = crombolo()
     expect(await thrown(() => cart.add(undefined, [line]))).toMatchObject({ status: 401 })
     expect(await thrown(() => cart.read('any'))).toMatchObject({ status: 401 })
+  })
+})
+
+describe('a form (story 748)', () => {
+  test('is read fresh, checked and sent, and in Draft Mode is a preview’s', async () => {
+    const site = crombolo({ apiKey: 'key', cache: cache16 })
+    const answers = { email: 'ada@example.test' }
+    const form = async () => {
+      const drawn = await site.form('visits')
+      if (!drawn) throw new Error('There is no form.')
+      return drawn
+    }
+    const drawn = await form()
+    expect(await site.checkForm(drawn, { email: 'ada' }, ['email'])).toMatchObject({
+      ok: false,
+      errors: [{ field: 'email', message: 'Your email must be an email address' }],
+    })
+    expect(await site.sendForm(drawn, answers)).toEqual({ ok: true, entryId: expect.any(String) })
+    // As a server action has it: what the browser posted, the signed fields among it.
+    const posted = new FormData()
+    for (const [name, value] of Object.entries({ ...drawn.submit.fields, ...answers }))
+      posted.set(name, value)
+    expect(await site.fresh.sendForm('visits', posted)).toMatchObject({ ok: true })
+
+    next.draft = true
+    const intercepted = [{ does: 'Store an entry in Visits' }]
+    expect(await site.sendForm(await form(), answers)).toMatchObject({ ok: true, intercepted })
+    expect(await site.sendForm(drawn, answers)).toMatchObject({ ok: true, intercepted })
   })
 })
 

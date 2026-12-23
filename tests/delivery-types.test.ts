@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { generateDeliveryTypes, loadSchemaDirectory } from '@crombolo/schema'
+import { generateDeliveryTypes, loadSchemaDirectory, siteFormsIn } from '@crombolo/schema'
 import { ROOT } from '../scripts/packages.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -96,6 +96,34 @@ export const mediaTree = dataType({
 `,
 }
 
+const VISITS = {
+  'components/content-types/visit.type.ts': `import {
+  checkboxList, dropdown, email, formType, numeric, textstring, trueFalse, upload,
+} from '@crombolo/crombolo/schema'
+
+export const visit = formType({
+  name: 'Visit',
+  properties: {
+    email: { type: email, name: 'Your email', description: 'Where we write', mandatory: true },
+    day: { type: dropdown, name: 'Day', mandatory: true, choices: ['Thursday', 'Friday'] },
+    party: { type: numeric, name: 'Party' },
+    company: {
+      type: textstring, name: 'Company', mandatory: true, showWhen: { field: 'day', equals: 'Friday' },
+    },
+    diets: { type: checkboxList, name: 'Diets', source: { kind: 'dictionary', parent: 'diets' } },
+    news: { type: trueFalse, name: 'News' },
+    plan: { type: upload, name: 'Plan' },
+    photos: { type: upload, name: 'Photos', multiple: true },
+  },
+})
+`,
+  'components/forms/visits.tsx': `import { defineForm } from '@crombolo/crombolo'
+import { visit } from '../content-types/visit.type.ts'
+
+export const Visits = defineForm({ name: 'Book a visit', type: visit })
+`,
+}
+
 function schemaDir(): string {
   const root = mkdtempSync(join(ROOT, 'output', 'delivery-types-'))
   dirs.push(root)
@@ -107,6 +135,15 @@ function generated(serves?: (alias: string) => boolean): string {
   const loaded = loadSchemaDirectory(schemaDir())
   expect(loaded.problems).toEqual([])
   return generateDeliveryTypes(loaded.set, { serves })
+}
+
+function withForms(): string {
+  const dir = schemaDir()
+  writeFiles(join(dir, '..'), VISITS)
+  const { set } = loadSchemaDirectory(dir)
+  const { forms, problems } = siteFormsIn(join(dir, '..', 'components'), set)
+  expect(problems).toEqual([])
+  return generateDeliveryTypes(set, { forms })
 }
 
 describe('generateDeliveryTypes', () => {
@@ -153,6 +190,31 @@ describe('generateDeliveryTypes', () => {
     const text = generated((alias) => alias !== 'settings')
     expect(text).not.toContain('SettingsProperties')
     expect(text).toContain('ContentPageProperties')
+  })
+
+  test('types what each form asks as an app answers it, by its alias (story 748)', () => {
+    const text = withForms()
+    expect(text).toContain('  forms: {\n    visits: VisitsForm\n  }\n}')
+    expect(/export interface VisitsForm \{\n([^}]*)\}/.exec(text)?.[1]?.split('\n')).toEqual([
+      '  /** Your email — Where we write */',
+      '  email: string',
+      '  /** Day */',
+      '  day: "Thursday" | "Friday"',
+      '  /** Party */',
+      '  party?: number',
+      '  /** Company */',
+      '  company?: string',
+      '  /** Diets */',
+      '  diets?: Array<string>',
+      '  /** News */',
+      '  news?: boolean',
+      '  /** Plan */',
+      '  plan?: File',
+      '  /** Photos */',
+      '  photos?: File[]',
+      '',
+    ])
+    expect(generated()).not.toContain('forms: {')
   })
 
   test('writes the same file from the same schema', () => {
@@ -216,13 +278,34 @@ export async function listed(): Promise<Content[]> {
   if (page.items[0]?.contentType === 'article') return []
   return page.items
 }
+
+export async function visit(typed: FormData): Promise<string> {
+  const form = await cms.form('visits')
+  if (!form) return ''
+  const names: Array<'email' | 'day' | 'party' | 'company' | 'diets' | 'news' | 'plan' | 'photos'> =
+    form.fields.map((field) => field.alias)
+  await cms.checkForm(form, { day: 'Friday' }, ['day'])
+  // @ts-expect-error the form has no such field
+  await cms.checkForm(form, {}, ['shoeSize'])
+  // @ts-expect-error an answer that is always asked
+  await cms.sendForm(form, { day: 'Friday' })
+  // @ts-expect-error not one of its choices
+  await cms.sendForm(form, { email: 'ada@example.test', day: 'Monday' })
+  await cms.sendForm(form, typed)
+  await cms.sendForm('visits', typed)
+  const sent = await cms.sendForm(form, { email: 'ada@example.test', day: 'Friday', party: 2 })
+  if (!sent.ok) return sent.errors[0]?.message ?? names.join()
+  const another = await cms.form('5b0c7a1e-0748-4b2a-9f31-6d8e2c5a7b48')
+  if (another) await cms.sendForm(another, { anything: ['a', 2, true] })
+  return sent.entryId ?? sent.message ?? ''
+}
 `
 
 describe('an app using the generated types', () => {
   test('type-checks, and refuses what the API would not send', () => {
     const app = mkdtempSync(join(ROOT, 'output', 'delivery-app-'))
     dirs.push(app)
-    writeFileSync(join(app, 'cms-types.ts'), generated())
+    writeFileSync(join(app, 'cms-types.ts'), withForms())
     writeFileSync(join(app, 'app.ts'), APP)
     const check = Bun.spawnSync(
       [

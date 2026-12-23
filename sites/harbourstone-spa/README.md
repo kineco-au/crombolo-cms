@@ -30,7 +30,8 @@ To host the app, `cd web && bun run build` writes it to `web/out`, for any stati
 ├── components/         the types of page and block, and their views
 │   ├── content-types/  each type of page and block, beside its view
 │   ├── data-types/     the editors fields use
-│   ├── forms/          forms and their fields, beside their views
+│   ├── actions/        what a form is sent to
+│   ├── forms/          forms, each over a type in content-types/
 │   ├── media-types/    types of media
 │   ├── shared/         the view every page but the login page is sent to the app by
 │   └── workflows/      approvals

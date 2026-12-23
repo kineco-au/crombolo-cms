@@ -769,6 +769,33 @@ describe('generate --delivery (story 052)', () => {
     const written = readFileSync(join(dir, 'app/cms-types.ts'), 'utf8')
     expect(written).toContain('export interface DeliveryTypes {')
     expect(written).toContain("from '@crombolo/delivery-client'")
+    expect(written).not.toContain('forms: {')
+  })
+
+  test('and what each form asks, as the single-page Harbourstone keeps them (story 748)', () => {
+    const site = join(ROOT, 'sites/harbourstone-spa')
+    const schema = join(site, 'schema')
+    const result = run(['generate', '--delivery', '--schema', schema, '--out', 'app/cms-types.ts'])
+    expect(result.code, result.err).toBe(0)
+    const written = readFileSync(join(dir, 'app/cms-types.ts'), 'utf8')
+    expect(written).toContain('contactEnquiry: ContactEnquiryForm')
+    expect(written).toBe(readFileSync(join(site, 'web/lib/cms-types.gen.ts'), 'utf8'))
+  })
+
+  test('is refused, naming the line, where a form cannot be read', () => {
+    const type =
+      "import { formType, textstring } from '@crombolo/crombolo/schema'\nexport const visit = formType({ name: 'Visit', properties: { a: { type: textstring, name: 'A' } } })\n"
+    const form =
+      "import { defineForm } from '@crombolo/crombolo'\nimport { visit } from '../content-types/visit.type.ts'\nexport const Visits = defineForm({ name: 'Vis'.concat('its'), type: visit })\n"
+    writeFiles(dir, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/content-types/visit.type.ts': type,
+      'components/forms/visits.tsx': form,
+    })
+    const result = run(['generate', '--delivery', '--schema', join(dir, 'schema'), '--out', 'x.ts'])
+    expect(result.code).toBe(ERROR_KINDS.refused.exitCode)
+    expect(result.err).toContain('components/forms/visits.tsx:3')
+    expect(existsSync(join(dir, 'x.ts'))).toBe(false)
   })
 })
 

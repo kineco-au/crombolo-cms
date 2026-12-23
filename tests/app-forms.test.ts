@@ -4,7 +4,15 @@
  * token that comes with it: a browser sends its cookies for any website that asks.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { ACTION_FORM_FIELD, ACTION_PLACE_FIELD, ACTION_STEP_FIELD } from '@crombolo/common'
 import {
@@ -15,7 +23,13 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { type ApiForm, createDeliveryClient } from '@crombolo/delivery-client'
-import { formSigningSecret, signActionForm } from '@crombolo/server'
+import {
+  compileSeed,
+  formSigningSecret,
+  installBundleContent,
+  signActionForm,
+} from '@crombolo/server'
+import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
 import type { HeldEntry } from '../packages/server/src/site-entries.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
@@ -139,7 +153,7 @@ export const book = formAction(booking, async (entry, { cookies, member, preview
   called({
     values: entry.values,
     member: (await member())?.username ?? null,
-    site: (await site().member())?.username ?? null,
+    site: await site().members.me().then((me) => (me.isOk() ? me.value.username : null)),
     cookies: cookies.getAll().map((one) => one.name),
     preview,
     workspace: workspace ?? null,
@@ -392,6 +406,13 @@ describe(`an app's form on the live site (story 748, ${dialectUnderTest})`, () =
     const headers = { authorization: `Bearer ${access_token}` }
     expect((await s.send(form, ADA, { headers })).status).toBe(200)
     expect(s.calls().at(-1)).toMatchObject({ member: 'ada', site: 'ada' })
+    const cms = createDeliveryClient({
+      baseUrl: ORIGIN,
+      memberToken: () => access_token,
+      fetch: async (url, init) => s.h.server.fetch(new Request(url, init)),
+    })
+    expect(await cms.sendForm(form, ADA)).toMatchObject({ ok: true })
+    expect(s.calls().at(-1)).toMatchObject({ member: 'ada' })
     // A token that is nobody's, beside a cookie that is somebody's.
     await s.send(form, ADA, { headers: { cookie, authorization: 'Bearer nonsense' } })
     expect(s.calls().at(-1)).toMatchObject({ member: null, site: null })
@@ -1028,3 +1049,78 @@ describe(`an app's form off the live site (story 748, ${dialectUnderTest})`, () 
       expect(asked.headers.get('access-control-allow-headers')).toContain('Crombolo-Workspace-Link')
     })
 })
+
+/** The two sites whose own apps draw the form, with the content they start with. */
+for (const name of ['harbourstone-next', 'harbourstone-spa'])
+  test(`${name}'s contact page names its enquiry form, and an app sends it`, async () => {
+    const site = join(import.meta.dir, '..', 'sites', name)
+    const root = mkdtempSync(join(process.cwd(), 'output', `${name}-`))
+    dirs.push(root)
+    for (const part of ['schema', 'components', 'css', 'content', 'package.json'])
+      cpSync(join(site, part), join(root, part), { recursive: true })
+    const h = await signedInServer({
+      config: {
+        siteDir: root,
+        schemaDir: join(root, 'schema'),
+        componentsDir: join(root, 'components'),
+        componentsCacheDir: join(root, '.crombolo'),
+        stylesheetsDir: join(root, 'css'),
+        mediaDir: join(root, 'media'),
+      },
+    })
+    open.push(h)
+    const build = await compileSeed(h.server.db, h.server.config)
+    expect(build.findings).toEqual([])
+    writeSeedPackage(build, join(root, 'seed-package'))
+    await installBundleContent(h.server.db, h.server.config, {
+      bundle: join(root, 'seed-package'),
+      withoutSchema: true,
+      withoutFiles: true,
+      backupTaken: true,
+      publish: true,
+    })
+    h.server.cache.invalidate()
+    const cms = createDeliveryClient({
+      baseUrl: ORIGIN,
+      fetch: async (url, init) => h.server.fetch(new Request(url, init)),
+    })
+    const page = await cms.item('/contact')
+    const picked = page?.properties.enquiryForm as { id: string }
+    expect(picked).toMatchObject({ alias: 'contactEnquiry', name: 'Write to the cove' })
+    const form = (await cms.form(picked.id)) as ApiForm
+    expect(form.fields.map((field) => field.alias)).toEqual([
+      'visitorName',
+      'visitorEmail',
+      'topic',
+      'company',
+      'phone',
+      'message',
+      'consent',
+    ])
+    form.submit.fields[ACTION_FORM_FIELD] = signActionForm(await formSigningSecret(h.server.db), {
+      form: form.alias,
+      instance: 0,
+      at: 1,
+      culture: null,
+    })
+    const answers = {
+      visitorName: 'Ada',
+      visitorEmail: 'ada@example.test',
+      topic: 'Trade and allocation',
+      message: 'A bottle of Haar, please.',
+      consent: true,
+    }
+    expect(await cms.sendForm(form, answers)).toMatchObject({
+      errors: [{ field: 'company', message: 'We need the company name for a trade enquiry' }],
+    })
+    expect(await cms.sendForm(form, { ...answers, company: 'Haar & Co' })).toMatchObject({
+      ok: true,
+      message: 'Received. We answer from the stillhouse office within two working days.',
+    })
+    if (name === 'harbourstone-next') {
+      const drawn = await (await h.server.fetch(new Request(`${ORIGIN}/contact`))).text()
+      expect(drawn).toContain('data-form="contactEnquiry"')
+      expect(drawn).toContain('>Send message</button>')
+    }
+    await closeAll()
+  })
