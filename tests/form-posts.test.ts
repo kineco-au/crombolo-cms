@@ -50,7 +50,7 @@ export const enquiry = formType({
     },
     guests: { type: numeric, name: 'Guests', max: 12 },
     news: { type: trueFalse, name: 'News' },
-    notes: { type: textarea, name: 'Notes' },
+    notes: { type: textarea, name: 'Notes', sensitive: true },
     menu: { type: upload, name: 'Menu', accept: ['.txt', '.aspx'], maxSizeKb: 1 },
   },
 })
@@ -549,6 +549,16 @@ describe(`a form's post on the live site (story 742, ${dialectUnderTest})`, () =
     expect(await asked.json()).toEqual({ ok: true, redirect: '/contact' })
   })
 
+  test('a sensitive answer is kept with its mark, spam or not (story 744)', async () => {
+    await b.send('enquiries', { ...ADA, notes: 'Allergic to nuts' })
+    await b.send('enquiries', { ...ADA, notes: 'Buy now' }, { hidden: { [HONEYPOT]: 'x' } })
+    const kept = await s.kept()
+    expect(kept).toHaveLength(2)
+    for (const entry of kept)
+      expect(entry.values.filter((one) => one.sensitive).map((one) => one.fieldAlias)).toEqual([
+        'notes',
+      ])
+  })
   test('a form that names no action keeps its entries, and one action serves two types', async () => {
     const raffle = await b.send('raffles', { ticket: '7' }, { json: false })
     expect(raffle.status).toBe(303)
