@@ -27,8 +27,9 @@ test('Create offers the site element types, not just Folder, and one saves and p
   // type flagged for the library.
   await expect(dialog).toContainText('Folder')
   await expect(dialog).toContainText('Quote')
-  // And each of the site's forms (story 239), as a Library form's type.
-  await expect(dialog).toContainText('Write to the cove')
+  // A form is shown by an element that picks it (story 751), and is no type of its own.
+  await expect(dialog).toContainText('Form block')
+  await expect(dialog).not.toContainText('Write to the cove')
 
   // The option's own element, not the button inside it: the wrapper intercepts
   // pointer events, which is why the content suite clicks it the same way.

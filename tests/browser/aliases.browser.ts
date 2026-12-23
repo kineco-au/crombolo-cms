@@ -5,57 +5,11 @@
  */
 import { expect, signIn, test } from './fixtures.ts'
 
-const CONTACT = '7b1f4c20-9a63-4e18-8d25-3c6f5a1e9b04'
-
 const aliasOf = (host: import('@playwright/test').Locator) => host.locator('uui-input').first()
 
-test("a form's new field takes its alias from its caption", async ({ page }) => {
-  await signIn(page)
-  await page.goto(`/crombolo/section/content/forms/view/forms?form=${CONTACT}`)
-  const editor = page.locator('crombolo-forms-overview')
-  await editor.getByRole('button', { name: 'Add a field' }).first().click()
-  const caption = editor.locator('crombolo-form-word-input[label="Caption"] input').last()
-  await caption.fill('Your phone number')
-  const fieldAlias = editor.locator('uui-table-row crombolo-alias-input').last()
-  await expect(aliasOf(fieldAlias)).toHaveJSProperty('value', 'yourPhoneNumber')
-
-  // Written by hand, the alias stays when the caption changes.
-  await fieldAlias.getByRole('button', { name: /^Unlock/ }).click()
-  await fieldAlias.locator('uui-input input').fill('phone')
-  await fieldAlias.locator('uui-input input').blur()
-  await caption.fill('Your mobile number')
-  await expect(aliasOf(fieldAlias)).toHaveJSProperty('value', 'phone')
-  // New, so unlocking it warns of nothing.
-  await expect(fieldAlias.getByRole('status')).toHaveCount(0)
-})
-
-test('a saved form keeps its alias, and unlocking it says what that changes', async ({ page }) => {
-  const unlabelled: string[] = []
-  page.on('console', async (message) => {
-    if (!message.text().includes('needs a `label`')) return
-    const node = message.args()[1]
-    const html = node
-      ? await node.evaluate((el) => (el as Element).outerHTML.slice(0, 160)).catch(() => '')
-      : ''
-    unlabelled.push(`${message.text().split(' JSHandle')[0]} ${html}`)
-  })
-  await signIn(page)
-  await page.goto(`/crombolo/section/content/forms/view/forms?form=${CONTACT}`)
-  const editor = page.locator('crombolo-forms-overview')
-  const formAlias = editor.locator('crombolo-alias-input').first()
-  await expect(formAlias).toBeVisible({ timeout: 30_000 })
-  const before = await aliasOf(formAlias).evaluate((el) => (el as HTMLInputElement).value)
-  await editor.getByRole('textbox', { name: 'Name', exact: true }).fill('A new name')
-  await expect(aliasOf(formAlias)).toHaveJSProperty('value', before)
-  await formAlias.getByRole('button', { name: /^Unlock/ }).click()
-  await expect(formAlias.getByRole('status')).toContainText('stops finding this')
-
-  // Every box in the editor is named, so none warns that it needs a label.
-  for (const tab of ['Template', 'Design']) await editor.getByRole('tab', { name: tab }).click()
-  expect(unlabelled).toEqual([])
-})
-
-test('a new workflow and its stages take aliases from their names', async ({ page }) => {
+test('a new workflow and its stages take aliases from their names, or keep one written', async ({
+  page,
+}) => {
   await signIn(page)
   await page.goto('/crombolo/section/settings/dashboard/workflows?new=')
   const designer = page.locator('crombolo-workflow-designer')
@@ -72,4 +26,16 @@ test('a new workflow and its stages take aliases from their names', async ({ pag
     .fill('Legal review')
   const stageAlias = designer.locator('crombolo-alias-input')
   await expect(aliasOf(stageAlias)).toHaveJSProperty('value', 'legal-review')
+
+  // Written by hand, the alias stays when the name changes.
+  await stageAlias.getByRole('button', { name: /^Unlock/ }).click()
+  await stageAlias.locator('uui-input input').fill('legal')
+  await stageAlias.locator('uui-input input').blur()
+  await designer
+    .locator('uui-box.stage')
+    .getByRole('textbox', { name: 'Name', exact: true })
+    .fill('Legal check')
+  await expect(aliasOf(stageAlias)).toHaveJSProperty('value', 'legal')
+  // New, so unlocking it warns of nothing.
+  await expect(stageAlias.getByRole('status')).toHaveCount(0)
 })

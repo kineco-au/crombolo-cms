@@ -384,45 +384,17 @@ test('forms sit in folders in the tree, and the root lists every entry', async (
   await expect(page).toHaveURL(/\/structure\/forms$/)
 })
 
-test('a form is opened from the tree, its Entries tab opening them in Approvals', async ({
-  page,
-}) => {
-  const alias = `tree${Math.random().toString(36).slice(2, 7)}`
-  await page.route('**/crombolo/api/forms', async (route) => {
-    if (route.request().method() !== 'GET') return route.fallback()
-    const response = await route.fetch()
-    const body = await response.json()
-    body.items.push({ key: alias, alias, name: 'From the tree', folder: '' })
-    await route.fulfill({ response, json: body })
-  })
-  await page.route(`**/crombolo/api/forms/${alias}`, (route) =>
-    route.fulfill({
-      json: {
-        definition: {
-          key: alias,
-          alias,
-          name: 'From the tree',
-          storeEntries: true,
-          pages: [{ groups: [{ columns: 1, fields: [] }] }],
-          workflows: [],
-        },
-      },
-    }),
-  )
+test('a form is opened from the tree, in the code editor', async ({ page }) => {
   await signIn(page)
   // The retired Forms place's address opens Components' forms (story 542).
   await page.goto('/crombolo/section/content/forms')
   await expect(page).toHaveURL(/\/section\/content\/structure\/forms$/)
   await page
     .locator('crombolo-definition-tree')
-    .getByRole('link', { name: 'From the tree' })
+    .getByRole('link', { name: 'Table reservations' })
     .click()
-  const form = page.locator('crombolo-forms-overview')
-  await expect(form.getByRole('tab', { name: 'Design' })).toBeVisible()
-  await expect(form.getByRole('tab', { name: 'Entries' })).toHaveAttribute(
-    'href',
-    new RegExp(`/section/inbox/view/items\\?kind=entry&show=everything&form=${alias}$`),
-  )
+  await expect(page).toHaveURL(/\/structure\/forms\?file=forms%2FtableReservations\.tsx$/)
+  await expect(page.locator('crombolo-forms-overview crombolo-form-editor')).toBeVisible()
 })
 
 test('a site that cannot change them says so, and offers no way to', async ({ page }) => {
@@ -434,7 +406,7 @@ test('a site that cannot change them says so, and offers no way to', async ({ pa
   await page.goto('/crombolo/section/content/forms')
   const list = page.locator('crombolo-forms-overview')
   await expect(list.getByRole('status')).toContainText("can't be changed here")
-  await expect(list.getByRole('button', { name: 'Create' })).toHaveCount(0)
+  await expect(list.getByRole('button', { name: 'New form' })).toHaveCount(0)
   const tree = page.locator('crombolo-definition-tree')
   await expect(tree.getByRole('status')).toContainText("can't be changed here")
   await expect(tree.getByRole('button', { name: 'Actions for Forms' })).toHaveCount(0)

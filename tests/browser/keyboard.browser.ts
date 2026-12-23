@@ -1,8 +1,7 @@
 /**
  * Story 275: Crombolo's own screens used from the keyboard, and what a screen reader is told.
- * The workflow designer's stages move with the arrow keys and connect with Enter; a form's
- * fields and pages move with Alt and the arrows; a save, an error and a dialog each put the
- * focus somewhere sensible and say what happened.
+ * The workflow designer's stages move with the arrow keys and connect with Enter; a save
+ * is said, and a dialog takes the focus and gives it back.
  */
 import type { Locator, Page } from '@playwright/test'
 import { expect, signIn, test } from './fixtures.ts'
@@ -51,30 +50,6 @@ const WORKFLOW = {
 
 const said = (host: Locator) => host.locator('.said')
 
-const FORMS = '/crombolo/crombolo/api/forms'
-const KEYBOARD_FORM = '4c1d7b52-6f0e-4a39-9b8d-2e5a7c913f60'
-
-/** A form of the designer's, asking nothing yet, saved and opened. */
-async function newForm(page: Page): Promise<Locator> {
-  const saved = await page.request.put(FORMS, {
-    data: {
-      key: KEYBOARD_FORM,
-      alias: 'keyboardForm',
-      name: 'Keyboard form',
-      storeEntries: true,
-      requiresApproval: false,
-      honeypot: true,
-      pages: [{ groups: [{ columns: 1, fields: [] }] }],
-      handlers: [],
-    },
-  })
-  expect(saved.status(), await saved.text()).toBe(200)
-  await page.goto(`/crombolo/section/content/forms/view/forms?form=${KEYBOARD_FORM}`)
-  const editor = page.locator('crombolo-forms-overview')
-  await expect(editor.getByRole('textbox', { name: 'Name', exact: true })).toBeVisible()
-  return editor
-}
-
 test('a workflow stage moves with the arrow keys and connects with Enter, each said', async ({
   page,
 }) => {
@@ -111,95 +86,52 @@ test('a workflow stage moves with the arrow keys and connects with Enter, each s
   }
 })
 
-test("a form's field and page move with Alt and the arrows, the focus going with them", async ({
+test('a save is said, and a dialog gives the focus back where it was asked from', async ({
   page,
 }) => {
   await signIn(page)
-  const editor = await newForm(page)
-  for (const caption of ['First', 'Second']) {
-    await editor.getByRole('button', { name: 'Add a field' }).first().click()
-    await editor.locator('crombolo-form-word-input[label="Caption"] input').last().fill(caption)
+  const made = await page.request.put(`${WORKFLOWS}/${WORKFLOW.alias}`, {
+    data: { workflow: WORKFLOW },
+  })
+  expect(made.status(), await made.text()).toBe(200)
+  try {
+    await page.goto(`/crombolo/section/settings/dashboard/workflows?workflow=${WORKFLOW.alias}`)
+    const designer = page.locator('crombolo-workflow-designer')
+    await designer
+      .locator('umb-input-with-alias')
+      .getByRole('textbox', { name: 'Name', exact: true })
+      .fill('Keyboard check again')
+    await page.evaluate(() => {
+      const heard: string[] = []
+      ;(window as unknown as Said).said = heard
+      new MutationObserver((changes) => {
+        for (const change of changes)
+          for (const node of change.addedNodes)
+            if (node instanceof HTMLElement && node.getAttribute('role') === 'alert')
+              heard.push(node.textContent ?? '')
+      }).observe(document.body, { childList: true, subtree: true })
+    })
+    await designer.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as Said).said))
+      .toContain('Workflow saved')
+  } finally {
+    await page.request.delete(`${WORKFLOWS}/${WORKFLOW.alias}`)
   }
 
-  await editor
-    .locator('uui-table-row[data-at="0-0-0"] uui-button[label="Move field down"] button')
-    .focus()
-  await page.keyboard.press('Alt+ArrowDown')
-  await expect(said(editor)).toHaveText('First moved down')
-  await expect(
-    editor.locator('uui-table-row[data-at="0-0-1"] uui-button[label="Move field down"]'),
-  ).toBeFocused()
-  await expect(
-    editor.locator(
-      'uui-table-row[data-at="0-0-1"] crombolo-form-word-input[label="Caption"] input',
-    ),
-  ).toHaveValue('First')
-
-  // In a text box Alt and the arrows are left to it.
-  await editor
-    .locator('uui-table-row[data-at="0-0-1"] crombolo-form-word-input[label="Caption"] input')
-    .press('Alt+ArrowUp')
-  await expect(
-    editor.locator(
-      'uui-table-row[data-at="0-0-1"] crombolo-form-word-input[label="Caption"] input',
-    ),
-  ).toHaveValue('First')
-
-  await editor.getByRole('button', { name: 'Add a page' }).click()
-  await editor
-    .locator('section.page[data-at="0"] uui-button[label="Move page down"] button')
-    .focus()
-  await page.keyboard.press('Alt+ArrowDown')
-  await expect(said(editor)).toHaveText(/moved down$/)
-  await expect(
-    editor.locator('section.page[data-at="1"] uui-button[label="Move page up"]'),
-  ).toBeFocused()
-})
-
-test('a save is said and leaves the focus on what was saved; a refusal is said and focused', async ({
-  page,
-  diagnostics,
-}) => {
-  diagnostics.allowed.push('/crombolo/api/forms')
-  await signIn(page)
-  const editor = await newForm(page)
-  await editor.getByRole('button', { name: 'Add a field' }).first().click()
-  await editor.locator('crombolo-form-word-input[label="Caption"] input').last().fill('Your name')
-
-  // An alias that cannot be: the save is refused, said at once, and the focus goes to why.
-  const alias = editor.locator('crombolo-alias-input').first()
-  await alias.getByRole('button', { name: /^Unlock/ }).click()
-  await alias.locator('uui-input input').fill('9lives')
-  await editor.getByRole('button', { name: 'Save', exact: true }).click()
-  const problems = editor.locator('crombolo-callout.problems')
-  await expect(problems).toHaveAttribute('role', 'alert')
-  await expect(problems).toContainText('cannot name a form')
-  await expect(problems).toBeFocused()
-
-  await page.evaluate(() => {
-    const heard: string[] = []
-    ;(window as unknown as Said).said = heard
-    new MutationObserver((changes) => {
-      for (const change of changes)
-        for (const node of change.addedNodes)
-          if (node instanceof HTMLElement && node.getAttribute('role') === 'alert')
-            heard.push(node.textContent ?? '')
-    }).observe(document.body, { childList: true, subtree: true })
+  // One of its own on every try.
+  const alias = `keyboard${crypto.randomUUID().replace(/[^a-z]/g, '')}`
+  const form = await page.request.post('/crombolo/crombolo/api/site-forms/new', {
+    data: { alias, name: 'Keyboard form', type: 'steppedBooking' },
   })
-  await alias.locator('uui-input input').fill('keyboardForm')
-  await editor.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect
-    .poll(() => page.evaluate(() => (window as unknown as Said).said))
-    .toContain('Form saved')
-  const row = editor.locator('uui-table-row[data-alias="keyboardForm"]')
-  await expect(row.getByRole('button', { name: 'Edit' })).toBeFocused()
-
-  // A dialog takes the focus, and gives it back where it was asked from.
+  expect(form.status(), await form.text()).toBe(201)
+  await page.goto('/crombolo/section/content/structure/forms')
+  const row = page.locator(`crombolo-forms-overview uui-table-row[data-alias="${alias}"]`)
   const remove = row.getByRole('button', { name: 'Delete' })
   await remove.focus()
   await page.keyboard.press('Enter')
   const dialog = page.locator('umb-confirm-modal')
-  await expect(dialog).toContainText('Delete the form "Keyboard form"?')
+  await expect(dialog).toContainText(`Delete "${alias}.tsx"?`)
   expect(await insideDialog(page)).toBe(true)
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)

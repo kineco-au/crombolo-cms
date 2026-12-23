@@ -87,6 +87,9 @@ export const EXTENSION_ROOT_CHILD = 'Delivery'
 /** An element type `serve.ts` writes with no library flag, for the workspace hint. */
 export const BLOCK_ONLY_ELEMENT_TYPE = '7c4b1f0e-2a5d-4e8b-9f31-6d2c8a0b5e17'
 
+/** The key of the suite's site's *Write to the cove* form. */
+export const CONTACT_FORM = '7b1f4c20-9a63-4e18-8d25-3c6f5a1e9b04'
+
 /** Who made the approved bookings whose next step has failed (story 745). */
 export const FAILED_BOOKINGS = ['Ada Overbooked', 'Bea Overbooked', 'Cy Overbooked']
 

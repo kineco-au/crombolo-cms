@@ -29,7 +29,7 @@ import {
   UserGroupRepository,
 } from '@crombolo/data'
 import { plausible } from '@crombolo/plausible'
-import { setActionFormSigner, setFormTokenSigner } from '@crombolo/render'
+import { setActionFormSigner } from '@crombolo/render'
 import {
   createServer,
   extensionRootKey,
@@ -40,17 +40,20 @@ import {
 } from '@crombolo/server'
 import { writeKit } from '../../packages/cli/src/support/commerce-kit.ts'
 import { decisionCarried, ENTRY_DECIDED_JOB } from '../../packages/server/src/entry-decisions.ts'
-import { formSigningSecret, signFormToken } from '../../packages/server/src/form-submit.ts'
+import { formSigningSecret } from '../../packages/server/src/signing.ts'
 import { signActionForm } from '../../packages/server/src/site-forms.ts'
 import { addFixture, packDirectory } from '../support/bundles.ts'
 import { formsExtension, formsGrant } from '../support/forms-extension.ts'
 import { signIn, V1 } from '../support/harness.ts'
+import { writeFiles } from '../support/schema-files.ts'
+import { formFiles } from '../support/site-forms.ts'
 import { seedBlockProblem } from './blocks/seed.ts'
 import { writeBlockSite } from './blocks/site.ts'
 import {
   BLOCK_ONLY_ELEMENT_TYPE,
   BROWSER_ADMIN,
   CLOSED_SITE_HOME,
+  CONTACT_FORM,
   EXTENSION_ROOT_CHILD,
   EXTENSION_SITE_NAME,
   FAILED_BOOKINGS,
@@ -111,14 +114,49 @@ export const booked = onApproved(steppedBooking, () => {})
 `,
 )
 
-// A form as it was before 0.109.0, for the designer until story 752, and the form picker.
-process.env.CROMBOLO_FORMS_BEFORE = 'allowed'
 mkdirSync(join(root, 'components', 'forms'), { recursive: true })
 mkdirSync(join(root, 'schema'), { recursive: true })
-cpSync(
-  join(repo, 'tests/fixtures/forms-before/contactEnquiry.form.ts'),
-  join(root, 'components/forms/contactEnquiry.form.ts'),
-)
+writeFiles(root, {
+  // One for the form picker, and one that waits for approval, for the Inbox.
+  ...formFiles('contactEnquiry', {
+    key: CONTACT_FORM,
+    name: 'Write to the cove',
+    fields: [
+      ['visitorName', 'textstring', 'Name', 'mandatory: true'],
+      ['visitorEmail', 'email', 'Email', 'mandatory: true'],
+      ['topic', 'dropdown', 'Subject', "choices: ['Your order', 'Trade and allocation']"],
+      ['company', 'textstring', 'Company'],
+      ['phone', 'textstring', 'Phone'],
+      ['message', 'textarea', 'Message', 'mandatory: true'],
+      ['consent', 'trueFalse', 'You may keep this'],
+    ],
+  }),
+  ...formFiles('tableReservations', {
+    name: 'Table reservations',
+    reviewed: true,
+    fields: [
+      ['notes', 'textarea', 'Anything else?'],
+      ['guest', 'textstring', 'Your name'],
+      ['phone', 'textstring', 'Telephone', 'sensitive: true'],
+    ],
+  }),
+  // What a Library form is since 0.109.0 (story 751): an element that shows a form.
+  'components/content-types/formBlock.type.ts': `import { blockType, formPicker, textstring } from '${SCHEMA}'
+
+export const formBlock = blockType({
+  name: 'Form block',
+  allowInLibrary: true,
+  properties: {
+    form: { type: formPicker, name: 'Form' },
+    heading: { type: textstring, name: 'Heading' },
+  },
+})
+`,
+  'components/content-types/formBlock.tsx': `import { Form } from '@crombolo/crombolo'
+
+export default ({ content }) => <section><h2>{content.text('heading')}</h2><Form form={content.value('form')} /></section>
+`,
+})
 writeFileSync(
   join(pages, 'contactFormTest.type.ts'),
   `import { formPicker, pageType } from '${SCHEMA}'
@@ -134,9 +172,9 @@ writeFileSync(
   join(pages, 'contactFormTest.tsx'),
   `import { Form } from '@crombolo/crombolo'
 
-export default function ContactFormTest({ model, submission }) {
+export default function ContactFormTest({ model }) {
   const form = model.value('enquiryForm')
-  return <main>{form ? <Form form={form} submission={submission} /> : null}</main>
+  return <main>{form ? <Form form={form} /> : null}</main>
 }
 `,
 )
@@ -227,7 +265,7 @@ writeFileSync(
 `,
 )
 
-// An e-mail template, for the forms designer's "E-mail design" picker
+// An e-mail template
 mkdirSync(join(root, 'components', 'emails'), { recursive: true })
 writeFileSync(
   join(root, 'components', 'emails', 'receipt.tsx'),
@@ -1095,7 +1133,6 @@ const mergeOnlySites = await Promise.all(
 
 // A process signs its forms with one key, which is that of the last site to start here: the suite's own is put back.
 const formKey = await formSigningSecret(server.db)
-setFormTokenSigner((key, renderedAt) => signFormToken(formKey, key, renderedAt))
 setActionFormSigner((form, place) => signActionForm(formKey, form, place))
 
 const stop = async () => {

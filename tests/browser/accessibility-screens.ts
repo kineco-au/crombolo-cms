@@ -446,7 +446,7 @@ export const SCREENS: Screen[] = [
     open: (page) => at(page, '/crombolo/section/content/forms', 'crombolo-forms-overview'),
   },
   {
-    name: 'Form designer',
+    name: 'Form editor',
     covers: [],
     open: async (page) => {
       await page.goto('/crombolo/section/content/forms')
