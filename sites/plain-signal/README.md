@@ -30,7 +30,6 @@ The back office is at <http://localhost:8080/crombolo>, and the start prints how
 │   ├── data-types/     the editors fields use
 │   ├── forms/          forms, each over a type in content-types/
 │   ├── media-types/    types of media
-│   ├── middleware/     code that runs around the site's pages
 │   ├── routes/         addresses the site answers with code of its own
 │   ├── shared/         the parts pages share
 │   └── workflows/      approvals

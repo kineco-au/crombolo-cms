@@ -654,10 +654,12 @@ export default defineConfig({
           new Request(`http://localhost:${listening.port}${pathname}${search}`, request),
         )
         if (pathname !== '/.well-known/crombolo-remote') return answer
-        const found = (await answer.json()) as { capabilities: string[]; api: string }
+        // Every address it names is its own.
+        const found = JSON.parse(
+          (await answer.text()).replaceAll(`:${listening.port}`, `:${old.port}`),
+        ) as { capabilities: string[] }
         return Response.json({
           ...found,
-          api: `http://localhost:${old.port}${new URL(found.api).pathname}`,
           capabilities: found.capabilities.filter((one) => one !== 'component-middleware'),
         })
       },
