@@ -186,7 +186,7 @@ export function actionRoutes(
   flashSecret: string,
   secureCookies: boolean,
   /** What a form's post is held to and kept in (story 742). */
-  forms: Pick<FormPostDeps, 'cache' | 'uploads'> & {
+  forms: Pick<FormPostDeps, 'cache' | 'uploads' | 'extensionFields'> & {
     /** What the forms of the generation serving now say. */
     current(): SiteForms
     entries: FormEntries
@@ -341,7 +341,13 @@ export function actionRoutes(
     if (!action && id !== KEEP_ENTRIES_ACTION) return undefined
     return declare(id, (form, context, post, entries) =>
       runPosted(
-        { said: said(), cache: forms.cache, uploads: forms.uploads, entries },
+        {
+          said: said(),
+          cache: forms.cache,
+          uploads: forms.uploads,
+          entries,
+          extensionFields: forms.extensionFields,
+        },
         { id, action, form, context, ...(post ? { post } : {}) },
       ),
     )

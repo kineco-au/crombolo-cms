@@ -46,6 +46,12 @@ const INPUTS: Readonly<Record<string, FormInput>> = {
 
 const SEVERAL = 'Umbraco.DropDown.Flexible'
 
+/**
+ * The data type a field an extension makes is kept as: what it stores is the extension's to
+ * say, and nothing reads this but a listing of the type's properties.
+ */
+export const EXTENSION_FIELD_TYPE = 'textstring'
+
 const KINDS: Readonly<Record<FormInput, AnswerKind>> = {
   text: 'string',
   textarea: 'string',
@@ -127,10 +133,8 @@ export function askedField(
   const input = dataType && INPUTS[dataType.editor]
   if (!dataType || !input) return undefined
   const own = property.formField ?? {}
-  const { choices, showWhen, hideWhen, autocomplete, source, ...limits }: FormFieldSettings = {
-    ...said(fromDataType(dataType, input)),
-    ...said(own),
-  }
+  const { choices, showWhen, hideWhen, autocomplete, source, ...limits }: FormFieldSettings =
+    own.extension ? said(own) : { ...said(fromDataType(dataType, input)), ...said(own) }
   const several = dataType.editor === SEVERAL
   const chosen = INPUT_SETTINGS[input].includes('choices')
   const condition = showWhen
@@ -290,14 +294,21 @@ const isDate = (value: unknown): value is string =>
 
 type Problem = { path: string; message: string }
 
+const LIMITS = FORM_FIELD_SETTINGS.filter(
+  (setting) => !['autocomplete', 'showWhen', 'hideWhen'].includes(setting),
+)
+
 function limitProblems(input: FormInput, own: FormFieldSettings): Problem[] {
   const out: Problem[] = []
   const add = (path: string, message: string) => out.push({ path, message })
+  if (own.extension) {
+    for (const setting of LIMITS)
+      if (own[setting] !== undefined)
+        add(setting, `an extension's field takes no \`${setting}\` but its own settings`)
+    return out
+  }
   const takes = INPUT_SETTINGS[input] as readonly string[]
-  const limits = FORM_FIELD_SETTINGS.filter(
-    (setting) => !['autocomplete', 'showWhen', 'hideWhen'].includes(setting),
-  )
-  for (const setting of limits)
+  for (const setting of LIMITS)
     if (own[setting] !== undefined && !takes.includes(setting))
       add(setting, `${INPUT_WORDS[input]} takes no \`${setting}\``)
   if (out.length > 0) return out

@@ -18,7 +18,6 @@
  */
 import {
   allFormFields,
-  BUILT_IN_FORM_TYPES,
   type BuiltInFormFieldType,
   choiceOptions,
   FORM_HONEYPOT_FIELD,
@@ -28,7 +27,6 @@ import {
   type FormFieldError,
   type FormFieldType,
   type FormSubmissionState,
-  type FormTypes,
   formFieldType,
   formTokenSubject,
   isBuiltInFieldType,
@@ -63,23 +61,6 @@ export function setFormTokenSigner(
   sign: ((formKey: string, renderedAt: number) => string) | undefined,
 ): void {
   signer = sign
-}
-
-/**
- * The field types a wired bundle adds, and how each draws itself. Process-wide
- * for the reason the signer is: bundles are wired once per process, at boot.
- * A site's own `components` still wins over a bundle's renderer.
- */
-let registered: { types: FormTypes; renderers: ReadonlyMap<string, FormFieldRenderer> } = {
-  types: BUILT_IN_FORM_TYPES,
-  renderers: new Map(),
-}
-
-export function setFormFieldTypes(
-  types: FormTypes,
-  renderers: ReadonlyMap<string, FormFieldRenderer>,
-): void {
-  registered = { types, renderers }
 }
 
 export const formAction = (form: SchemaForm): string =>
@@ -373,11 +354,7 @@ export function rendererFor(
   type: FormFieldType,
   components: FormFieldComponents | undefined,
 ): FormFieldRenderer | undefined {
-  return (
-    components?.[type] ??
-    registered.renderers.get(type) ??
-    (isBuiltInFieldType(type) ? DEFAULTS[type] : undefined)
-  )
+  return components?.[type] ?? (isBuiltInFieldType(type) ? DEFAULTS[type] : undefined)
 }
 
 interface DrawOptions {
@@ -442,8 +419,7 @@ export class FormFieldPart extends RawHtml {
 
 function fieldPart(field: SchemaFormField, options: DrawOptions): FormFieldPart | null {
   const info =
-    formFieldType(field.type, registered.types) ??
-    (options.anyType ? { presentational: false } : undefined)
+    formFieldType(field.type) ?? (options.anyType ? { presentational: false } : undefined)
   if (!info) return null
   const renderer =
     rendererFor(field.type, options.components) ?? (options.anyType ? textInput : undefined)

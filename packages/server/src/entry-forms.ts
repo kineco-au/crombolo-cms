@@ -13,7 +13,9 @@ import {
   type SchemaForm,
   type SchemaFormField,
   type SiteForm,
+  type StoresOf,
   storingFormFields,
+  withExtensionStores,
 } from '@crombolo/core'
 import type { FormEntry, FormEntryQuery, FormEntryRepository, FormEntryValue } from '@crombolo/data'
 import {
@@ -157,6 +159,7 @@ function typeEntryForm(
   set: SchemaSet,
   entry: Pick<FormEntry, 'formKey' | 'formAlias'>,
   word: (text: string) => string,
+  storesOf: StoresOf,
 ): EntryForm | undefined {
   const typeKey = entryTypeKey(entry.formKey)
   if (!typeKey) return undefined
@@ -174,7 +177,7 @@ function typeEntryForm(
       name: entry.formKey === typeKey ? type.name : entry.formAlias,
       fields: [
         ...(member ? ACCOUNT_FIELDS.filter((field) => field.input !== 'password') : []),
-        ...asked,
+        ...withExtensionStores(asked, storesOf),
       ].map((field) => ofAsked(field, word)),
       ...(type.formType ? {} : { some: true as const }),
       reviewed: type.formType?.requiresApproval === true,
@@ -200,6 +203,8 @@ export interface EntryFormsSource {
   /** The forms that are components. */
   components(): readonly SiteForm[]
   definitions(): SchemaSet
+  /** What an extension's field stores, its extension here or gone (story 750). */
+  storesOf: StoresOf
   /** A text with its dictionary words, in the site's own language. */
   word(): Promise<(text: string) => string>
 }
@@ -218,9 +223,16 @@ export async function entryForms(source: EntryFormsSource): Promise<EntryForms> 
   return entryFormsOf(
     [
       ...source.written().map((form) => writtenEntryForm(form, types, written)),
-      ...source.components().map((form) => componentEntryForm(form, word)),
+      ...source
+        .components()
+        .map((form) =>
+          componentEntryForm(
+            { ...form, fields: withExtensionStores(form.fields, source.storesOf) },
+            word,
+          ),
+        ),
     ],
-    (entry) => typeEntryForm(source.definitions(), entry, word),
+    (entry) => typeEntryForm(source.definitions(), entry, word, source.storesOf),
     source.definitions().contentTypes.some((type) => type.formType?.requiresApproval),
   )
 }

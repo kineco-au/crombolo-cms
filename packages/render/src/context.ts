@@ -21,6 +21,7 @@ import type {
 import { knownActionId } from './action-ids.ts'
 import type { DeferredScope } from './deferred.ts'
 import { decisionOf, noActionSaid } from './entry-decisions.ts'
+import type { ExtensionFieldsPort } from './extension-fields.ts'
 import type { Child } from './jsx-runtime.ts'
 import type { PageProps } from './model.ts'
 import type { SiteSearchPort } from './search.ts'
@@ -117,6 +118,8 @@ export interface FormsInScope {
   choices(source: ChoiceSource): ChoiceOption[]
   /** A dictionary item's words in it, as the page is given them. */
   dictionary(key: string): string
+  /** What draws the fields an extension makes, and whether who asks is signed in to the back office. */
+  extensionFields: ExtensionFieldsPort & { staff(): Promise<boolean> }
   /** The component of the form in a file, for one an editor picked. */
   component(file: string): unknown
   /** How many of each the page has drawn, by alias. */

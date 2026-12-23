@@ -54,7 +54,6 @@ import {
   Renderer,
   recordIntercepted,
   setActionFormSigner,
-  setFormFieldTypes,
   setFormTokenSigner,
   ViewSnapshots,
 } from '@crombolo/render'
@@ -81,6 +80,7 @@ import {
   resolveBundleMediaFolders,
 } from './bundle-media.ts'
 import {
+  type BundleFetch,
   bundleSettingsPlace,
   createBundleRedirects,
   createServerBundles,
@@ -123,10 +123,16 @@ import {
   startExtension,
   startExtensions,
 } from './extension-discovery.ts'
+import {
+  createExtensionFields,
+  offeredFields,
+  rememberedStores,
+  rememberStores,
+} from './extension-fields.ts'
 import type { ExtensionProcess } from './extension-process.ts'
 import { createHandlerRunner } from './form-handlers.ts'
 import { createFormRegistry, formSigningSecret, signFormToken } from './form-submit.ts'
-import { formTypesOf } from './form-types.ts'
+import { formTypesFor } from './form-types.ts'
 import { switchOffUntrusted } from './grant-trust.ts'
 import { type LetGo, queueSends } from './held-sends.ts'
 import {
@@ -342,11 +348,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   const failedExtensions = extensionsStarted.failed
   // In place: the caller's config is the server's, and later steps set it too.
   config.bundles = [...config.bundles, ...extensionsStarted.bundles]
-  const formTypes = formTypesOf(config)
+  const formTypes = formTypesFor(config)
   {
     const problems = [
       ...validateServerBundles(config.bundles, bundlePackages, VERSION),
-      ...formTypes.problems,
       ...bundleEventProblems(config.bundles),
     ]
     if (problems.length > 0)
@@ -367,7 +372,6 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     if (choices.length > 0)
       throw new Error(`The site's merge choices cannot be asked:\n- ${choices.join('\n- ')}`)
   }
-  setFormFieldTypes(formTypes.types, formTypes.renderers)
   let chains = tablesChains(config, config.bundles, bundlePackages)
   // Every node opens every owner's tables: a `web` node answers extensions' public routes
   // and their writes to their own tables too (story 459). Only an owner migrates them.
@@ -425,6 +429,40 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     packages: () => new Map(extensions.bundles().bundles.map((pkg) => [pkg.id, pkg])),
   })
   await bundleGrants.refresh()
+  /** An extension's requests out, held to the origins its grant names and the address rule. */
+  const extensionFetch =
+    (id: string, person = personOf(undefined)): BundleFetch['fetch'] =>
+    async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input))
+      const origins = declaredOrigins(bundlePackages.find((candidate) => candidate.id === id))
+      const event = {
+        extensionId: id,
+        ...person,
+        kind: 'request' as const,
+        area: url.host,
+        verb: (init?.method ?? 'GET').toUpperCase(),
+      }
+      if (!origins.includes(url.origin)) {
+        activity.record({ ...event, kind: 'refused', outcome: 'refused' })
+        throw new OutboundRefused(
+          `${id} may not reach ${url.origin}: its http.outbound names ${origins.join(', ') || 'nothing'}.`,
+        )
+      }
+      return timed(activity, event, () =>
+        pinnedFetch(input, init, { allowPrivateAddresses: config.allowPrivateAddresses }),
+      )
+    }
+  // Story 750: what the extensions add to the site's forms, as they are now.
+  const extensionStores = await rememberedStores(db)
+  const extensionFields = createExtensionFields({
+    bundles: () => config.bundles,
+    isOn: (id) => bundleGrants.isOn(id),
+    granted: (id) => bundleGrants.granted(id),
+    ownCode: (id) => wiredByImport.has(id),
+    log: bundleLog,
+    remembered: extensionStores,
+  })
+  if (owns) await rememberStores(db, extensionStores, config.bundles.flatMap(offeredFields))
   // Story 187: the site's and its bundles' background jobs, on one queue. The
   // owners are read when the runner asks, once everything below is built.
   const interception = siteInterception(config.interceptIn)
@@ -528,7 +566,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // content: nothing about a publish tells this node that a form changed.
   const forms = createFormRegistry(config.schemaDir, {
     componentsDir: config.componentsDir,
-    formTypes: formTypes.types,
+    formTypes,
   })
   // Every form this node renders carries a token signed with the site's key, so
   // the timing guard cannot be bypassed by posting a made-up render time.
@@ -665,6 +703,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   const renderer = new Renderer({
     cache,
     siteForms,
+    extensionFields,
     componentsDir: config.componentsDir,
     stylesheet: () => hooks.pageStylesheet?.(),
     extensionComponents,
@@ -968,33 +1007,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
           },
         })
       },
-      fetch: (_caller, bundle) => {
-        const pkg = bundlePackages.find((candidate) => candidate.id === bundle.id)
-        return {
-          fetch: async (input, init) => {
-            const url = new URL(input instanceof Request ? input.url : String(input))
-            const origins = declaredOrigins(pkg)
-            const event = {
-              extensionId: bundle.id,
-              ...personOf(_caller),
-              kind: 'request' as const,
-              area: url.host,
-              verb: (init?.method ?? 'GET').toUpperCase(),
-            }
-            if (!origins.includes(url.origin)) {
-              activity.record({ ...event, kind: 'refused', outcome: 'refused' })
-              throw new OutboundRefused(
-                `${bundle.id} may not reach ${url.origin}: its http.outbound names ${origins.join(', ') || 'nothing'}.`,
-              )
-            }
-            return timed(activity, event, () =>
-              pinnedFetch(input, init, {
-                allowPrivateAddresses: config.allowPrivateAddresses,
-              }),
-            )
-          },
-        }
-      },
+      fetch: (caller, bundle) => ({ fetch: extensionFetch(bundle.id, personOf(caller)) }),
       media: (caller, bundle) => {
         bundleMedia ??= createBundleMedia({
           db,
@@ -1147,6 +1160,13 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       extensionProcesses.push(process)
       extensionComponents.add(componentSource(process))
       setFailed(pkg.id)
+      if (owns)
+        await rememberStores(db, extensionStores, offeredFields(bundle)).catch((error: unknown) =>
+          log.error('What the fields of {id} store could not be kept: {error}', {
+            id: pkg.id,
+            error: String(error),
+          }),
+        )
       bundleLog(pkg.id).info('{package} started, with no restart', { package: pkg.packageName })
       return { running: true }
     } catch (error) {
@@ -1411,9 +1431,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   let cacheHere = (): PublishedCache => cache
   const definitionsHere = async () => {
     const workspace = workspaceInScope()
-    return workspace
-      ? workspaceDefinitions(db, workspace, config, formTypes.types)
-      : forms.definitions()
+    return workspace ? workspaceDefinitions(db, workspace, config, formTypes) : forms.definitions()
   }
   const storeEntry = createSiteEntries({
     db,
@@ -1426,6 +1444,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     mediaFiles,
     secret: formSecret,
     scratch,
+    extensionFields,
     development: config.development,
   })
   // Story 746: a workspace's views draw its own action's e-mails, which the server knows.
@@ -1440,6 +1459,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     }),
     scratch,
     secretKey: config.secretKey,
+    extensions: { function: extensionFields.function, fetch: extensionFetch, log: bundleLog },
   }
   const sending = sendsOwner(sendsDeps)
   const letGo: LetGo = async (sends) => {
@@ -1517,6 +1537,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     definitions: () => forms.definitions(),
     functions: () => currentActions()?.decisions ?? [],
     cache,
+    storesOf: extensionFields.storesOf,
     wake: () => wake('jobs'),
   })
   const siteJobs = siteJobHandlers(config.jobs)
@@ -1586,7 +1607,6 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       mediaFiles,
       resolveForm: (form) => cache.resolveForm(form),
       operations: operations.documents,
-      bundleHandlers: formTypes.handlers,
       handlersDir: join(config.siteDir, 'handlers'),
       outbound: { allowPrivateAddresses: config.allowPrivateAddresses },
       secretKey: config.secretKey,
@@ -1807,6 +1827,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     failedExtensions,
     /** The extensions' components, which render in their processes (story 312). */
     extensionComponents,
+    extensionFields,
   }
 }
 

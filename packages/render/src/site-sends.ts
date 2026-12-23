@@ -1,6 +1,7 @@
 /**
- * `site().email` and `site().http` (story 746): an e-mail or a post to an address asked for in
- * one call from an action, a route, a job or an event handler, and sent once that has finished.
+ * `site().email`, `site().http` (story 746) and `site().extension()` (story 750): an e-mail, a post
+ * to an address or an extension's function, asked for in one call from an action, a route, a job or
+ * an event handler, and sent or run once that has finished.
  * This is the side the site's code calls: it checks what it was given, lays an entry out, draws
  * an e-mail's template and settles whether to intercept, wherever the code runs; a port sends.
  * docs/forms.md, "What a submission does".
@@ -70,6 +71,20 @@ export interface SiteHttp {
     body: unknown,
     options?: { headers?: Readonly<Record<string, string>>; includeSensitive?: boolean },
   ): SendAnswer
+}
+
+/**
+ * A function an extension offers: given plain data, or an entry, and run in the background once
+ * the work that asked has finished. `notFound` for one it cannot call.
+ */
+export type ExtensionFunction = (
+  given?: unknown,
+  options?: { includeSensitive?: boolean },
+) => Promise<Result<undefined, 400 | 403 | 404 | 422>>
+
+/** An extension's functions, by name: `site().extension('acme-crm').handoff({ … })`. */
+export interface SiteExtension {
+  readonly [name: string]: ExtensionFunction
 }
 
 /** One field of an entry, as it may be sent. */
@@ -149,11 +164,21 @@ export type SendAsked =
       json?: string
       entry?: EntrySent
     }
+  | {
+      kind: 'call'
+      intercepted: boolean
+      extension: string
+      name: string
+      /** What it is given, as JSON, with each entry in it a mark: `{ [mark]: 0 }`. */
+      json: string
+      mark: string
+      entries: EntrySent[]
+    }
 
 /** Takes what is asked for: here, or on the node a workspace's process belongs to. */
 export type SendsPort = (
   asked: SendAsked,
-) => Promise<Result<{ site?: { name: string; url: string } }, 403 | 422>>
+) => Promise<Result<{ site?: { name: string; url: string } }, 403 | 404 | 422>>
 
 /** Draws an e-mail's template in the views the calling code is of. */
 export type DrawEmail = (
@@ -286,8 +311,38 @@ function addresses(name: string, given: unknown): string[] | Outcome<422> {
     : Outcome.unprocessableContent([], `An e-mail's "${name}" is an address, or a list of them.`)
 }
 
-/** `site().email` and `site().http` over what sends. */
-export function siteSends(port: SendsPort, draw?: DrawEmail): { email: SiteEmail; http: SiteHttp } {
+/** What is read of any object, and so is no function's name. */
+const NO_FUNCTION = new Set(['then', 'toJSON', 'constructor', 'toString', 'valueOf'])
+
+/**
+ * What a function is given, as JSON: an entry anywhere in it stands as a mark, for what may be
+ * sent of it to take its place; undefined for what is no plain data.
+ */
+function givenJson(given: unknown, includeSensitive: boolean) {
+  const mark = crypto.randomUUID()
+  const entries: EntrySent[] = []
+  try {
+    const json = JSON.stringify(
+      given ?? null,
+      function (this: Record<string, unknown>, key, value) {
+        const raw = this[key]
+        if (raw instanceof Blob || raw instanceof FormData || raw instanceof ReadableStream)
+          throw new TypeError('no plain data')
+        const said = saidOf(raw)
+        return said ? { [mark]: entries.push(sendable(said, includeSensitive)) - 1 } : value
+      },
+    )
+    return json === undefined ? undefined : { json, mark, entries }
+  } catch {
+    return undefined
+  }
+}
+
+/** `site().email`, `site().http` and `site().extension()` over what sends. */
+export function siteSends(
+  port: SendsPort,
+  draw?: DrawEmail,
+): { email: SiteEmail; http: SiteHttp; extension: (id: string) => SiteExtension } {
   /** The template drawn as the call is made, so that its props may be anything. */
   const drawn = async (
     template: string,
@@ -349,7 +404,7 @@ export function siteSends(port: SendsPort, draw?: DrawEmail): { email: SiteEmail
 
     const intercepted = await interceptsHere()
     const ready = await port({ kind: 'ready', intercepted })
-    if (!ready.isOk()) return ready
+    if (!ready.isOk()) return ready as Outcome<403 | 422>
     const entry = said && sendable(said, message.includeSensitive === true)
     let html: string | undefined
     if (template !== undefined) {
@@ -377,7 +432,7 @@ export function siteSends(port: SendsPort, draw?: DrawEmail): { email: SiteEmail
       ...(entry ? { entry } : {}),
       ...(attach.length > 0 ? { attach } : {}),
     })
-    return taken.isOk() ? ok(undefined) : taken
+    return taken.isOk() ? ok(undefined) : (taken as Outcome<403 | 422>)
   }
 
   const post: SiteHttp['post'] = async (url, body, options = {}) => {
@@ -409,11 +464,36 @@ export function siteSends(port: SendsPort, draw?: DrawEmail): { email: SiteEmail
       ...(json === undefined ? {} : { json }),
       ...(said ? { entry: sendable(said, options.includeSensitive === true) } : {}),
     })
-    return taken.isOk() ? ok(undefined) : taken
+    return taken.isOk() ? ok(undefined) : (taken as Outcome<403 | 422>)
   }
+
+  const extension = (id: string): SiteExtension =>
+    new Proxy({} as Record<string, ExtensionFunction>, {
+      get(_target, name) {
+        if (typeof name !== 'string' || NO_FUNCTION.has(name)) return undefined
+        const call: ExtensionFunction = async (given, options = {}) => {
+          const plain = givenJson(given, options.includeSensitive === true)
+          if (!plain)
+            return Outcome.badRequest(
+              `\`site().extension('${id}').${name}\` is given an entry or plain data, and was given neither.`,
+            )
+          const intercepted = await interceptsHere()
+          const taken = await port({
+            kind: 'call',
+            intercepted,
+            extension: String(id),
+            name,
+            ...plain,
+          })
+          return taken.isOk() ? ok(undefined) : taken
+        }
+        return call
+      },
+    })
 
   return {
     email: Object.defineProperty({ send } as SiteEmail, PORT, { value: port }),
     http: { post },
+    extension,
   }
 }

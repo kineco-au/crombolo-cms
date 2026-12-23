@@ -94,6 +94,7 @@ function writeProperty(
   line(out, 'multiple', true, field.multiple === true)
   line(out, 'show-when', field.showWhen)
   line(out, 'hide-when', field.hideWhen)
+  line(out, 'extension', field.extension)
   line(out, 'default', p.default)
   line(out, 'since', p.since)
 }

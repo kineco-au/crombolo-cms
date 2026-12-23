@@ -9,7 +9,6 @@ import { join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { siteDeclaring } from './support/bundles.ts'
-import { FORMS_PACKAGE, formsBundle } from './support/form-types-bundle.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -44,13 +43,7 @@ export const signUp = form({
           columns: 1,
           fields: [
             { alias: 'email', type: 'email', caption: 'Email', mandatory: true },
-            {
-              alias: 'postcode',
-              type: 'postcode',
-              caption: 'Postcode',
-              mandatory: true,
-              settings: { country: 'AU', lookup: true },
-            },
+            { alias: 'postcode', type: 'shortAnswer', caption: 'Postcode', mandatory: true },
             { alias: 'plan', type: 'dropdown', caption: 'Plan', values: ['Free', 'Paid'] },
             { alias: 'cv', type: 'fileUpload', caption: 'CV', accept: ['.pdf', '.txt'] },
           ],
@@ -61,9 +54,9 @@ export const signUp = form({
   get handlers() {
     return [
       {
-        type: 'crmHandoff',
+        type: 'sendToUrl',
         name: 'To the CRM',
-        settings: { endpoint: 'https://crm.internal.example/secret-hook', list: 'newsletter' },
+        settings: { url: 'https://crm.internal.example/secret-hook' },
       },
     ]
   },
@@ -95,7 +88,7 @@ type ApiForm = {
 }
 
 async function site() {
-  const root = siteDeclaring('delivery-forms', FORMS_PACKAGE)
+  const root = siteDeclaring('delivery-forms', {})
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
@@ -109,7 +102,6 @@ async function site() {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
       mediaDir: join(root, 'media'),
-      bundles: [formsBundle()],
       deliveryApi: { enabled: true, cors: { allowedOrigins: [APP] } },
     },
   })
@@ -159,8 +151,6 @@ describe('a form as data', () => {
       { value: 'Free', label: 'Free' },
       { value: 'Paid', label: 'Paid' },
     ])
-    expect(fields[1]?.settings).toEqual({ country: 'AU', lookup: true })
-    expect(form.types.postcode).toMatchObject({ label: 'Postcode', bundle: 'acme-forms' })
     expect(form.types.email?.bundle).toBeUndefined()
     expect(form.submit.action).toBe(`${ORIGIN}/crombolo/forms/${FORM_KEY}`)
     expect(form.submit.honeypot).toBe('_crombolo_hp')

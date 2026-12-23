@@ -5,6 +5,7 @@
  * discarded. `docs/forms.md`, "A form's type".
  */
 import { dictionaryWordNames } from './dictionary-words.ts'
+import type { NamedExtensionField } from './extension-fields.ts'
 import type { ChoiceOption, ChoiceSource } from './form-choices.ts'
 import {
   type AnswerCondition,
@@ -61,6 +62,8 @@ export interface AnswerRules {
   password?: boolean
   /** Given for a field answered from a list, however short. */
   choices?: readonly ChoiceOption[]
+  /** An extension's own field, whose list is the extension's to check (story 750). */
+  unlisted?: boolean
 }
 
 export interface CheckedAnswer {
@@ -187,6 +190,7 @@ export function checkAnswer(
     case 'number':
       return { values: [value], problems: numberProblems(rules, value) }
     case 'strings': {
+      if (rules.unlisted) return { values: present, problems: [] }
       const allowed = new Set((rules.choices ?? []).map((choice) => choice.value))
       return {
         values: present.filter((one) => allowed.has(one)),
@@ -232,6 +236,8 @@ export interface FormFieldSettings {
   multiple?: boolean
   showWhen?: WrittenCondition
   hideWhen?: WrittenCondition
+  /** The field is an extension's, which draws and checks it (story 750). */
+  extension?: NamedExtensionField
 }
 
 export const FORM_FIELD_SETTINGS = [
@@ -327,6 +333,8 @@ export interface AskedField {
   /** A date that has a time too. */
   time?: boolean
   condition?: AnswerCondition
+  /** The extension's field it is; `input` and `kind` are then of what it stores, once known. */
+  extension?: NamedExtensionField
 }
 
 /** The fields with each source's options filled in by `resolve`. */
@@ -380,6 +388,7 @@ const rulesOf = (field: AskedField): AnswerRules => ({
   date: field.input === 'date',
   password: field.input === 'password',
   choices: field.choices,
+  unlisted: field.extension !== undefined,
 })
 
 /** The fields that apply, given what was answered, in their order. */

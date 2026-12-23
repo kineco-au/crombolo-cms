@@ -64,6 +64,13 @@ export interface ObjectNode extends NodeBase {
   inner: Comment[]
 }
 
+/** `extensionField('acme-forms/postcode', { … })`: the one call a definition holds (story 750). */
+export interface ExtensionFieldNode extends NodeBase {
+  kind: 'extensionField'
+  name: StringNode
+  settings?: ObjectNode
+}
+
 export type ValueNode =
   | StringNode
   | NumberNode
@@ -72,6 +79,7 @@ export type ValueNode =
   | NameNode
   | ArrayNode
   | ObjectNode
+  | ExtensionFieldNode
 
 export interface ImportNode extends Span {
   typeOnly: boolean
@@ -127,6 +135,9 @@ export interface ContentModule {
   leading: Comment[]
   trailing: Comment[]
 }
+
+/** What makes a form's field an extension's, in place of a data type. */
+export const EXTENSION_FIELD_HELPER = 'extensionField'
 
 /** What a definition's file is named after its alias: beside `blogPost.tsx`, `blogPost.type.ts`. */
 export const DEFINITION_EXTENSION = '.type.ts'
@@ -487,13 +498,7 @@ class Parser {
     if (this.is('<')) {
       if (helper.text !== 'dataType')
         this.fail(`\`${helper.text}\` takes no type: only \`dataType<Value>({ … })\` does`)
-      let depth = 0
-      do {
-        if (this.is('<')) depth += 1
-        else if (this.is('>')) depth -= 1
-        else if (this.token.kind === 'end') this.fail('the type after `dataType` is not closed')
-        this.advance()
-      } while (depth > 0)
+      this.typeArgument(helper.text)
     }
     if (!this.is('('))
       this.fail(
@@ -516,6 +521,39 @@ class Parser {
       statement: { start, end },
       leading,
     }
+  }
+
+  /** Passes over `<Value>`. */
+  private typeArgument(helper: string): void {
+    let depth = 0
+    do {
+      if (this.is('<')) depth += 1
+      else if (this.is('>')) depth -= 1
+      else if (this.token.kind === 'end') this.fail(`the type after \`${helper}\` is not closed`)
+      this.advance()
+    } while (depth > 0)
+  }
+
+  /** What follows `extensionField`: `('acme-forms/postcode', { … })`. */
+  private extensionField(base: NodeBase): ExtensionFieldNode {
+    const form = `a field from an extension is written \`${EXTENSION_FIELD_HELPER}('acme-forms/postcode', { … })\``
+    if (this.is('<')) this.typeArgument(EXTENSION_FIELD_HELPER)
+    if (!this.is('(')) this.fail(`expected \`(\`, found ${this.shown()}: ${form}`)
+    this.advance()
+    if (this.token.kind !== 'string')
+      this.fail(`expected the field's name, found ${this.shown()}: ${form}`)
+    const name = this.value([]) as StringNode
+    let settings: ObjectNode | undefined
+    if (this.is(',')) {
+      this.advance()
+      if (this.is('{')) {
+        settings = this.object()
+        if (this.is(',')) this.advance()
+      } else if (!this.is(')'))
+        this.fail(`expected its settings, \`{ … }\`, found ${this.shown()}: ${form}`)
+    }
+    const { end } = this.expect(')')
+    return { ...base, end, kind: 'extensionField', name, ...(settings ? { settings } : {}) }
   }
 
   private importStatement(leading: Comment[]): ImportNode {
@@ -587,6 +625,8 @@ class Parser {
       if (t.text === 'undefined') this.fail('leave the line out instead of saying `undefined`', t)
       if (t.text === 'function' || t.text === 'async' || t.text === 'new' || t.text === 'class')
         this.fail(`\`${t.text}\` is not allowed: a value is ${VALUE}`, t)
+      if (t.text === EXTENSION_FIELD_HELPER && (this.is('(') || this.is('<')))
+        return this.extensionField(base)
       if (this.is('(')) this.fail(`a call is not allowed: a value is ${VALUE}`, t)
       if (this.members && this.is('.')) {
         this.advance()

@@ -1,17 +1,25 @@
 /**
- * What `site().email.send` and `site().http.post` ask for (story 746), on the node: held until
- * the work that asked stands, then queued and sent in the background, or, off the live site,
- * listed to whoever posted. docs/forms.md, "What a submission does".
+ * What `site().email.send` and `site().http.post` ask for (story 746), and the functions of
+ * extensions an action calls (story 750), on the node: held until the work that asked stands, then
+ * queued and sent or run in the background, or, off the live site, listed to whoever posted. docs/forms.md, "What a submission does".
  */
 import { Outcome, ok } from '@crombolo/core'
 import { type Db, keepScratchRecord } from '@crombolo/data'
 import { type EntrySent, listIntercepted, type SendAsked, type SendsPort } from '@crombolo/render'
+import {
+  type BundleFunction,
+  type BundleFunctionContext,
+  type BundleFunctionResult,
+  FUNCTION_TIMEOUT_MS,
+} from './bundle-fields.ts'
+import type { BundleLog } from './bundles.ts'
 import { type EmailAttachment, type EmailPort, emailReady } from './email.ts'
 import { htmlToText } from './email-text.ts'
+import { inTime } from './extension-fields.ts'
 import { heldSends, SENDS_OWNER, type SendToQueue } from './held-sends.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
-import { JobGivenUpError, type JobHandler, type JobOwner } from './owner-jobs.ts'
+import { JobGivenUpError, type JobHandler, type JobInfo, type JobOwner } from './owner-jobs.ts'
 import type { Scratch } from './scratch.ts'
 import { type HeldEmail, SCRATCH_EMAIL_WORDS, senderWords } from './scratch-members.ts'
 import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
@@ -22,6 +30,7 @@ const log = logger('sends')
 
 export const EMAIL_JOB = 'email.send'
 export const POST_JOB = 'http.post'
+export const EXTENSION_JOB = 'extension.call'
 
 /** How long after each failed try to try again. */
 const RETRY_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000]
@@ -34,6 +43,7 @@ const NO_PROVIDER =
 
 type EmailAsked = Extract<SendAsked, { kind: 'email' }>
 type PostAsked = Extract<SendAsked, { kind: 'post' }>
+type CallAsked = Extract<SendAsked, { kind: 'call' }>
 
 /** An upload to attach: where the site keeps it, or its bytes where it keeps none. */
 type Attached = { name: string } & ({ src: string } | { type: string; data: string })
@@ -57,6 +67,13 @@ interface PostCarried {
   to: string
   sealed: boolean
   body: string
+}
+
+/** What a call of an extension's function carries. */
+interface CallCarried {
+  extension: string
+  name: string
+  given: unknown
 }
 
 /** An entry's plain list: each caption with what was answered. Pure. */
@@ -100,6 +117,15 @@ function asKept(entry: EntrySent, kept: KeptFormEntry | undefined): EntrySent {
   }
 }
 
+/** The extensions whose functions an action may call. */
+export interface CalledExtensions {
+  /** A function that can be called now, or why it cannot. */
+  function(extension: string, name: string): BundleFunction | string
+  /** An extension's `fetch`, held to the origins it was granted. */
+  fetch(extension: string): BundleFunctionContext['fetch']
+  log(extension: string): BundleLog
+}
+
 export interface SiteSendsDeps {
   db: Db
   /** Absent where the site has no e-mail. */
@@ -110,6 +136,8 @@ export interface SiteSendsDeps {
   scratch: Pick<Scratch, 'here'>
   /** Seals the headers a post carries, which may hold a token. */
   secretKey?: string
+  /** Absent where none runs. */
+  extensions?: CalledExtensions
 }
 
 /** Takes what the site's code asks to send, and holds it until the work that asked stands. */
@@ -209,6 +237,24 @@ export function createSendsPort(deps: SiteSendsDeps): SendsPort {
       return { name: POST_JOB, payload, queuedBy }
     }
 
+  const settleCall =
+    (asked: CallAsked, queuedBy: string) =>
+    async (kept: KeptFormEntry | undefined): Promise<SendToQueue | undefined> => {
+      const its = kept?.intercepted === asked.intercepted ? kept : undefined
+      const { extension, name, mark, entries } = asked
+      const given: unknown = JSON.parse(asked.json, (_key, value) => {
+        const entry = entries[(value as Record<string, number> | null)?.[mark] ?? -1]
+        return entry ? JSON.parse(entryJson(asKept(entry, its))) : value
+      })
+      if (asked.intercepted)
+        return void listIntercepted({
+          does: `${extension}.${name}`,
+          shows: JSON.stringify(given),
+        })
+      const payload: CallCarried = { extension, name, given }
+      return { name: EXTENSION_JOB, payload, queuedBy }
+    }
+
   return async (asked) => {
     const scope = siteWriteScope()
     const held = heldSends()
@@ -220,12 +266,28 @@ export function createSendsPort(deps: SiteSendsDeps): SendsPort {
       })
       return ok({})
     }
+    if (asked.kind === 'call') {
+      const found = deps.extensions?.function(asked.extension, asked.name)
+      if (typeof found !== 'function')
+        return Outcome.notFound(
+          `\`${asked.extension}.${asked.name}\` cannot be called: ${found ?? 'no extension runs here'}.`,
+        )
+    }
     // One tried from a test or the command line sends nothing, so needs no provider.
-    if (asked.kind !== 'post' && !emailReady(deps.email) && !scratch.here(false)?.held)
+    if (
+      asked.kind !== 'call' &&
+      asked.kind !== 'post' &&
+      !emailReady(deps.email) &&
+      !scratch.here(false)?.held
+    )
       return Outcome.unprocessableContent([], NO_PROVIDER)
     if (asked.kind === 'ready') return ok({ site: await deps.site() })
     const added = held.add(
-      asked.kind === 'email' ? settleEmail(asked, scope.via) : settlePost(asked, scope.via),
+      asked.kind === 'email'
+        ? settleEmail(asked, scope.via)
+        : asked.kind === 'call'
+          ? settleCall(asked, scope.via)
+          : settlePost(asked, scope.via),
     )
     if (added) return ok({})
     log.warning('The {by} asked to send something after it had been answered, so it is not sent', {
@@ -318,6 +380,47 @@ async function sendPost(carried: PostCarried, deps: SiteSendsDeps): Promise<void
     : new Error(answered(host, status))
 }
 
+const MOST_SAID = 300
+
+/** Runs an extension's function, given what a handler of a form was. */
+async function callExtension(
+  { extension, name, given }: CallCarried,
+  deps: SiteSendsDeps,
+  job: JobInfo,
+): Promise<void> {
+  const found = deps.extensions?.function(extension, name) ?? 'no extension runs here'
+  // Off for now, or being upgraded, as well as gone: worth trying again.
+  if (typeof found === 'string') throw new Error(`Not called: ${found}.`)
+  const { fetch: out, log: logOf } = deps.extensions as CalledExtensions
+  const stop = new AbortController()
+  const abort = () => stop.abort()
+  const timer = setTimeout(abort, FUNCTION_TIMEOUT_MS)
+  job.signal.addEventListener('abort', abort, { once: true })
+  let result: BundleFunctionResult
+  try {
+    const { info, warn, error } = logOf(extension)
+    const reach = out(extension)
+    result = await inTime(FUNCTION_TIMEOUT_MS + 5_000, () =>
+      found(given, {
+        fetch: (input, init) => reach(input, { signal: stop.signal, ...init }),
+        sendEmail: async (message) =>
+          emailReady(deps.email)
+            ? deps.email.send(message)
+            : { ok: false, error: 'This site has no e-mail set up.' },
+        log: { info, warn, error },
+        signal: stop.signal,
+        attempt: job.attempt,
+      }),
+    )
+  } finally {
+    clearTimeout(timer)
+    job.signal.removeEventListener('abort', abort)
+  }
+  if (result?.ok !== false) return
+  const said = String(result.error).slice(0, MOST_SAID)
+  throw result.retry === false ? new JobGivenUpError(said) : new Error(said)
+}
+
 /** The jobs that send, tried five times, 1, 5, 15 and 60 minutes apart. */
 export function sendsOwner(deps: SiteSendsDeps): JobOwner {
   return {
@@ -325,6 +428,10 @@ export function sendsOwner(deps: SiteSendsDeps): JobOwner {
     handlers: new Map<string, JobHandler>([
       [EMAIL_JOB, (carried: EmailCarried) => sendEmail(carried, deps)],
       [POST_JOB, (carried: PostCarried) => sendPost(carried, deps)],
+      [
+        EXTENSION_JOB,
+        (carried: CallCarried, { job }: { job: JobInfo }) => callExtension(carried, deps, job),
+      ],
     ]),
     schedules: [],
     context: () => ({}),

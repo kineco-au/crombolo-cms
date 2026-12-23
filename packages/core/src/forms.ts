@@ -5,13 +5,12 @@
  * renderer need it, and `render` depends on `core` alone. What a form *is* is
  * domain knowledge; how it is written to a file is not.
  *
- * The built-in field and handler types are fixed here. A server bundle adds
- * its own through `FormTypes`, which is passed to whatever parses, validates or
- * renders a form rather than held globally (`docs/forms.md`, "Types from a
- * bundle").
+ * The field and handler types are fixed here, and handed over as `FormTypes` to
+ * whatever parses, validates or renders a form.
  */
 
 import { bareDictionaryWord, dictionaryWord, dictionaryWordNames } from './dictionary-words.ts'
+import type { FormSettingDeclaration, FormSettingValue } from './extension-fields.ts'
 import type { AnswerKind } from './form-answers.ts'
 import type { ChoiceOption, ChoiceSource } from './form-choices.ts'
 
@@ -36,23 +35,6 @@ export type BuiltInFormFieldType =
 
 /** How a submitted value is stored, which decides how an entry reads it back. */
 export type FormValueKind = AnswerKind | 'none'
-
-/** What a declared setting holds, which is also the editor the designer draws for it. */
-export type FormSettingKind = 'text' | 'number' | 'boolean' | 'list'
-
-export type FormSettingValue = string | number | boolean | string[]
-
-/**
- * One setting a type accepts. For a built-in type `key` is the field's own
- * property; for a bundle's type the value lives in the field's `settings`.
- */
-export interface FormSettingDeclaration {
-  key: string
-  label: string
-  kind: FormSettingKind
-  required?: boolean
-  description?: string
-}
 
 export interface FormFieldTypeInfo {
   type: FormFieldType
@@ -520,113 +502,6 @@ export function formFieldType(
   types: FormTypes = BUILT_IN_FORM_TYPES,
 ): FormFieldTypeInfo | undefined {
   return types.fields.get(type)
-}
-
-const TYPE_NAME = /^[a-z][A-Za-z0-9]{1,31}$/
-
-/**
- * The built-ins plus a bundle's types, or why they cannot be added: a name that
- * is not camelCase, one already taken, or a setting declared twice. Pure.
- */
-export function formTypesWith(
-  base: FormTypes,
-  bundle: string,
-  added: {
-    fields?: readonly Omit<FormFieldTypeInfo, 'bundle' | 'settings'>[]
-    handlers?: readonly Omit<FormHandlerTypeInfo, 'bundle'>[]
-  },
-): { types: FormTypes; problems: string[] } {
-  const problems: string[] = []
-  const fields = new Map(base.fields)
-  const handlers = new Map(base.handlers)
-  const check = (
-    kind: 'field' | 'handler',
-    type: string,
-    taken: ReadonlyMap<string, { bundle?: string }>,
-    declared: readonly FormSettingDeclaration[],
-  ): boolean => {
-    const owner = taken.get(type)
-    if (!TYPE_NAME.test(type)) {
-      problems.push(
-        `The bundle "${bundle}" names a ${kind} type "${type}", which is not a camelCase name of 2–32 letters and digits.`,
-      )
-      return false
-    }
-    if (kind === 'handler' && type === SITE_HANDLER_TYPE) {
-      problems.push(
-        `The bundle "${bundle}" adds the handler type "${type}", which is the site's own handlers' (story 503).`,
-      )
-      return false
-    }
-    if (owner) {
-      problems.push(
-        `The bundle "${bundle}" adds the ${kind} type "${type}", which ${owner.bundle ? `the bundle "${owner.bundle}" already provides` : 'is built in'}.`,
-      )
-      return false
-    }
-    const keys = new Set<string>()
-    for (const setting of declared) {
-      if (keys.has(setting.key))
-        problems.push(
-          `The bundle "${bundle}"'s ${kind} type "${type}" declares the setting "${setting.key}" twice.`,
-        )
-      keys.add(setting.key)
-    }
-    return true
-  }
-  for (const field of added.fields ?? [])
-    if (check('field', field.type, fields, field.declared))
-      fields.set(field.type, { ...field, settings: [], bundle })
-  for (const handler of added.handlers ?? [])
-    if (check('handler', handler.type, handlers, handler.declared))
-      handlers.set(handler.type, { ...handler, bundle })
-  return { types: { fields, handlers }, problems }
-}
-
-/**
- * Why `settings` does not satisfy `declared`: a setting it does not declare, a
- * required one missing, or a value of the wrong kind. Pure; `where` prefixes
- * each message.
- */
-export function settingsProblems(
-  declared: readonly FormSettingDeclaration[],
-  settings: Readonly<Record<string, unknown>>,
-  where: string,
-): string[] {
-  const problems: string[] = []
-  const known = new Map(declared.map((setting) => [setting.key, setting]))
-  for (const key of Object.keys(settings))
-    if (!known.has(key))
-      problems.push(
-        `${where} has the setting "${key}", which it does not take${known.size > 0 ? `; it takes ${[...known.keys()].join(', ')}` : ''}.`,
-      )
-  for (const setting of declared) {
-    const value = settings[setting.key]
-    if (value === undefined || value === '') {
-      if (setting.required) problems.push(`${where} needs the setting "${setting.key}".`)
-      continue
-    }
-    const fits =
-      setting.kind === 'text'
-        ? typeof value === 'string'
-        : setting.kind === 'number'
-          ? typeof value === 'number' && Number.isFinite(value)
-          : setting.kind === 'boolean'
-            ? typeof value === 'boolean'
-            : Array.isArray(value) && value.every((item) => typeof item === 'string')
-    if (!fits)
-      problems.push(
-        `${where} has the setting "${setting.key}" as ${JSON.stringify(value)}, which is not ${KIND_WORDS[setting.kind]}.`,
-      )
-  }
-  return problems
-}
-
-const KIND_WORDS: Record<FormSettingKind, string> = {
-  text: 'text',
-  number: 'a number',
-  boolean: 'true or false',
-  list: 'a list of text',
 }
 
 /** The state transition a handler runs on. */

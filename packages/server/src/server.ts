@@ -347,7 +347,7 @@ import { isSecretHeader, refusedSendAddresses } from './form-handlers.ts'
 import { formsToPick, listedPick } from './form-picks.ts'
 import { siteHandlersIn } from './form-site-code.ts'
 import { FORM_FLASH_COOKIE, readFlash, submitForm, wantsJson, writeFlash } from './form-submit.ts'
-import { describeFormTypes, formTypesFor, formTypesOf } from './form-types.ts'
+import { describeFormTypes, formTypesFor } from './form-types.ts'
 import { formDetail, formSummary, formsByKey } from './forms.ts'
 import { mayGrant } from './grant-policy.ts'
 import { HOST_TOKEN_SECONDS, issueHostToken, reusedHostTokens } from './host-token.ts'
@@ -1723,9 +1723,10 @@ export async function createServer(
     entryForms: () =>
       entryForms({
         written: () => forms.all(),
-        types: () => formTypes.types,
+        types: () => formTypes,
         components: () => core.currentForms().forms,
         definitions: () => forms.definitions(),
+        storesOf: core.extensionFields.storesOf,
         word: async () => (await cache.fieldTools()).word,
       }),
     libraryRecipients: async (libraryKey: string) =>
@@ -2221,7 +2222,7 @@ export async function createServer(
           seo: async (content, request) => ({ ...(await seo.details(content, request)) }),
           forms: createAppForms({
             older: forms,
-            types: () => formTypes.types,
+            types: () => formTypes,
             main: core.currentForms,
             here: async () => {
               const workspace = servingWorkspace()
@@ -2420,6 +2421,7 @@ export async function createServer(
     entries: core.formEntries,
     letGo: core.letGo,
     cache,
+    extensionFields: core.extensionFields,
   })
 
   const notImplementedLog = logger('not-implemented')
@@ -2973,8 +2975,7 @@ export async function createServer(
         },
         shop: core.commerceCache,
         forms: () => core.forms.all(),
-        formFields: formTypesOf(config).renderers,
-        formTypes: formTypesOf(config).types,
+        extensionFields: core.extensionFields,
         reports: processReports,
       })
     : undefined
@@ -3258,6 +3259,7 @@ export async function createServer(
     componentsDir: config.componentsDir,
     schemaDir: config.schemaDir,
     snapshots,
+    extensionFields: core.extensionFields,
     renderTimeoutMs: config.renderTimeoutMs,
     stylesheet: pageStylesheet,
     development: config.development,
@@ -4026,6 +4028,7 @@ export async function createServer(
                 site: context.site as () => SiteServices,
                 shop: core.commerceCache ?? null,
                 entries,
+                extensionFields: core.extensionFields,
                 culture: null,
                 url: request.url,
                 request: { headers: request.headers },
@@ -6887,7 +6890,7 @@ export async function createServer(
         place: {
           loaded: loadSchemaDirectory(place.schemaDir, {
             componentsDir: place.componentsDir,
-            formTypes: formTypes.types,
+            formTypes,
           }),
           componentsDir: place.componentsDir,
           files: await componentFilesOf(place),
@@ -6940,7 +6943,7 @@ export async function createServer(
         const definitions = place.inWorkspace
           ? (loadSchemaDirectory(place.schemaDir, {
               componentsDir: place.componentsDir,
-              formTypes: formTypes.types,
+              formTypes,
             }).set.forms ?? [])
           : forms.all()
 
@@ -6949,12 +6952,12 @@ export async function createServer(
         if (action === '' && request.method === 'GET') {
           const { files, set } = loadSchemaDirectory(place.schemaDir, {
             componentsDir: place.componentsDir,
-            formTypes: formTypes.types,
+            formTypes,
           })
           const file = (alias: string) => files.get(`form:${alias}`)
           return Response.json({
             items: definitions.map((form) => ({
-              ...formSummary(form, formTypes.types),
+              ...formSummary(form, formTypes),
               folder: file(form.alias)
                 ? folderOf(place.componentsDir, 'forms', file(form.alias) as string)
                 : '',
@@ -6968,7 +6971,7 @@ export async function createServer(
         // Hyphenated, so no form alias (letters and digits) can be mistaken for it.
         if (action === 'available-types' && request.method === 'GET')
           return Response.json({
-            ...describeFormTypes(formTypes.types),
+            ...describeFormTypes(formTypes),
             // The site's own handlers, which a form in TypeScript may name (story 503).
             siteHandlers: siteHandlersIn(join(config.siteDir, 'handlers')),
           })
@@ -6986,7 +6989,7 @@ export async function createServer(
         // The forms that are components (story 749), for a page's form picker.
         if (action === 'made-forms' && request.method === 'GET') {
           const made = place.inWorkspace
-            ? (await formsToPick(db, config, currentWorkspace(), formTypes.types)).made
+            ? (await formsToPick(db, config, currentWorkspace(), formTypes)).made
             : core.currentForms().forms
           const { word } = await cache.fieldTools()
           return Response.json({ items: made.map((form) => listedPick(form, word)) })
@@ -7017,7 +7020,7 @@ export async function createServer(
           schemaDir: place.schemaDir,
           componentsDir: place.componentsDir,
           writable: place.writable,
-          formTypes: formTypes.types,
+          formTypes,
           componentAliases: () => componentAliasesIn(config.componentsDir, config.siteDir),
           componentPlaces: async (form: SchemaForm) =>
             (
@@ -7033,7 +7036,7 @@ export async function createServer(
         const loadForms = () =>
           loadSchemaDirectory(place.schemaDir, {
             componentsDir: place.componentsDir,
-            formTypes: formTypes.types,
+            formTypes,
           })
         // The form's Template tab: its component (story 096), as a type's template is.
         const templateOf = /^([^/]+)\/(template|template\/new|template\/check)$/.exec(action)
@@ -7097,7 +7100,7 @@ export async function createServer(
             check: (loaded) =>
               validateForms(loaded.set.forms ?? [], {
                 contentTypeAliases: new Set(loaded.set.contentTypes.map((type) => type.alias)),
-                types: formTypes.types,
+                types: formTypes,
                 componentAliases: formFiles.componentAliases(),
               })[0]?.message,
             apply: async () => {
@@ -7231,7 +7234,7 @@ export async function createServer(
             file: (alias) =>
               loadSchemaDirectory(place.schemaDir, {
                 componentsDir: place.componentsDir,
-                formTypes: formTypes.types,
+                formTypes,
               }).files.get(`form:${alias}`),
           })
           if (response) return response
@@ -8378,6 +8381,7 @@ export async function createServer(
       headers: withoutBackOfficeCookies(request.headers, names),
       seo: await seo.siteDefaults(),
       signal: request.signal,
+      staff: async () => (await editorOf(request)) !== undefined,
       // Story 570: an address beneath a catalogue that no page answers.
       ...(core.commerceHandles
         ? {
@@ -9469,6 +9473,7 @@ export async function createServer(
         said: core.currentForms,
         cache: sharedCache,
         entries: core.formEntries,
+        extensionFields: core.extensionFields,
         componentsDir: config.componentsDir,
         decisions: core.entryDecisions,
       },

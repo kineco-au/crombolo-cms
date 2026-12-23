@@ -23,7 +23,7 @@ import { currentSite, siteInScope } from './context.ts'
 import type { PublishedMedia } from './media.ts'
 import type { RequestMember } from './model.ts'
 import type { SiteEntries } from './site-entries.ts'
-import type { SiteEmail, SiteHttp } from './site-sends.ts'
+import type { SiteEmail, SiteExtension, SiteHttp } from './site-sends.ts'
 import type { CommerceLookup } from './values.ts'
 
 /** Media this visitor may read; anything else answers `notFound`, as `/media/` does. */
@@ -335,6 +335,8 @@ export interface SiteServices {
   entries: SiteEntries
   email: SiteEmail
   http: SiteHttp
+  /** An extension's functions (story 750), by its id. */
+  extension(id: string): SiteExtension
 }
 
 /** The site's services as the visitor; only while a page renders. */

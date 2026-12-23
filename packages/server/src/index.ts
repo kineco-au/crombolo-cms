@@ -56,6 +56,7 @@ export {
 } from './bundle-api.ts'
 export * from './bundle-build.ts'
 export * from './bundle-code.ts'
+export * from './bundle-fields.ts'
 export { type BundleFiles, createBundleFiles, extensionDataDir } from './bundle-files.ts'
 export * from './bundle-grants.ts'
 export * from './bundle-install.ts'

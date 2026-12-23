@@ -2,7 +2,9 @@
 import {
   ANSWER_OPERATORS,
   type ChoiceSourceKind,
+  extensionFieldName,
   type FormFieldSettings,
+  type FormSettingValue,
   type FormTypeSettings,
   type WrittenCondition,
   type WrittenRule,
@@ -29,6 +31,7 @@ export const FORM_FIELD_KEYS = [
   'multiple',
   'show-when',
   'hide-when',
+  'extension',
 ] as const
 
 function rule(r: Reader, value: unknown, path: string): WrittenRule | undefined {
@@ -82,6 +85,30 @@ function source(r: Reader, t: Table, path: string): FormFieldSettings['source'] 
   }
 }
 
+const isSetting = (value: unknown): value is FormSettingValue =>
+  ['string', 'number', 'boolean'].includes(typeof value) ||
+  (Array.isArray(value) && value.every((item) => typeof item === 'string'))
+
+function extension(r: Reader, t: Table, path: string): FormFieldSettings['extension'] {
+  if (t.extension === undefined) return undefined
+  const at = `${path}.extension`
+  const written = r.table(t.extension, at)
+  if (!written) return undefined
+  r.unknown(written, ['name', 'settings'], at)
+  const name = r.str(written, 'name', at, true) ?? ''
+  if (name && !extensionFieldName(name))
+    r.problem(
+      at,
+      `"${name}" does not name an extension's field, which is written \`acme-forms/postcode\``,
+    )
+  const given = written.settings === undefined ? undefined : r.table(written.settings, at)
+  const settings: Record<string, FormSettingValue> = {}
+  for (const [key, value] of Object.entries(given ?? {}))
+    if (isSetting(value)) settings[key] = value
+    else r.problem(at, `"${key}" is not text, a number, true or false, or a list of text`)
+  return { name, ...(Object.keys(settings).length > 0 ? { settings } : {}) }
+}
+
 /** A property's settings as a form's field; undefined where it says none. */
 export function formFieldFromTable(
   r: Reader,
@@ -102,6 +129,7 @@ export function formFieldFromTable(
     multiple: t.multiple === undefined ? undefined : r.bool(t, 'multiple', path, false),
     showWhen: condition(r, t, 'show-when', path),
     hideWhen: condition(r, t, 'hide-when', path),
+    extension: extension(r, t, path),
   }
   return Object.fromEntries(
     Object.entries(settings).filter(([, value]) => value !== undefined),

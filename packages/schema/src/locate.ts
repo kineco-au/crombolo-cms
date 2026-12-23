@@ -118,6 +118,8 @@ function plain(node: ValueNode): unknown {
       return node.name
     case 'null':
       return null
+    case 'extensionField':
+      return node.name.value
     default:
       return node.value
   }

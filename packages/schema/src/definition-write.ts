@@ -5,7 +5,7 @@
  * docs/schema-as-code.md, "What a save keeps".
  */
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { SEO_MAPPING_FIELDS } from '@crombolo/core'
+import { type NamedExtensionField, SEO_MAPPING_FIELDS } from '@crombolo/core'
 import {
   DEFINITION_HELPERS,
   DEFINITIONS_MODULE,
@@ -21,7 +21,7 @@ import type {
   Span,
   ValueNode,
 } from './definition-parse.ts'
-import { DEFINITION_EXTENSION } from './definition-parse.ts'
+import { DEFINITION_EXTENSION, EXTENSION_FIELD_HELPER } from './definition-parse.ts'
 import { notForField, notForForms } from './form-types.ts'
 import {
   dataTypeKeyFor,
@@ -74,6 +74,8 @@ export type Desired =
       match?: (item: Desired) => string[]
     }
   | { kind: 'object'; entries: DesiredEntry[]; ordered?: true }
+  /** `extensionField('acme-forms/postcode', { … })` (story 750). */
+  | { kind: 'extensionField'; name: Desired; settings?: Desired & { kind: 'object' } }
   /** Written as it is: a content file's `` html`…` `` or backtick text (story 504). */
   | { kind: 'text'; text: string }
 
@@ -145,12 +147,20 @@ interface Owner {
   shipped: ReadonlyMap<string, string>
 }
 
+const extensionField = ({ name, settings }: NamedExtensionField): Desired => ({
+  kind: 'extensionField',
+  name: value(name),
+  ...(settings && Object.keys(settings).length > 0
+    ? { settings: plain(settings) as Desired & { kind: 'object' } }
+    : {}),
+})
+
 function property(p: SchemaProperty, owner: Owner): Desired {
   const field = p.formField ?? {}
   const derived = propertyKeyFor(owner.typeKey, p.alias, owner.shipped)
   return new Entries()
     .set('key', isDerived(p.key, derived) ? undefined : p.key)
-    .add('type', name(p.type, 'data'))
+    .add('type', field.extension ? extensionField(field.extension) : name(p.type, 'data'))
     .set('name', p.name)
     .set('description', p.description)
     .set('notes', p.notes)
@@ -471,6 +481,9 @@ function quoted(text: string): string {
 
 const said = (entries: readonly DesiredEntry[]) => entries.filter((e) => !e.implied)
 
+const called = (d: Desired & { kind: 'extensionField' }, settings: string | undefined) =>
+  `${EXTENSION_FIELD_HELPER}(${[inline(d.name), ...(settings ? [settings] : [])].join(', ')})`
+
 /** On one line, or undefined where it cannot be. */
 function inline(d: Desired): string | undefined {
   switch (d.kind) {
@@ -480,6 +493,10 @@ function inline(d: Desired): string | undefined {
       return d.name
     case 'text':
       return d.text.includes('\n') ? undefined : d.text
+    case 'extensionField': {
+      const settings = d.settings && inline(d.settings)
+      return d.settings && settings === undefined ? undefined : called(d, settings)
+    }
     case 'list': {
       // The formatter gives each of several objects a line of its own.
       const objects = d.items.every((i) => i.kind === 'object' && said(i.entries).length > 1)
@@ -525,6 +542,8 @@ function print(d: Desired, indent: string, before = 0, expand = false): string {
       .map((e) => `${inner}${printEntry(e, inner)},\n`)
       .join('')}${indent}}`
   if (d.kind === 'text') return d.text
+  if (d.kind === 'extensionField')
+    return called(d, d.settings && print(d.settings, indent, before, true))
   return flat as string
 }
 
@@ -537,10 +556,11 @@ function importPath(from: string, to: string): string {
   return path.startsWith('.') ? path : `./${path}`
 }
 
-function references(d: Desired, into: Map<string, DefinedKind>): void {
+function references(d: Desired, into: Map<string, DefinedKind | 'helper'>): void {
   if (d.kind === 'name') {
     if (d.takes) into.set(d.name, d.takes)
-  } else if (d.kind === 'list') for (const item of d.items) references(item, into)
+  } else if (d.kind === 'extensionField') into.set(EXTENSION_FIELD_HELPER, 'helper')
+  else if (d.kind === 'list') for (const item of d.items) references(item, into)
   else if (d.kind === 'object') for (const e of said(d.entries)) references(e.value, into)
 }
 
@@ -551,11 +571,15 @@ function sources(
   desired: Desired,
   places: DefinitionPlaces,
 ): Map<string, string> {
-  const used = new Map<string, DefinedKind>()
+  const used = new Map<string, DefinedKind | 'helper'>()
   references(desired, used)
   const out = new Map<string, string>([[helper, DEFINITIONS_MODULE]])
   for (const [reference, takes] of used) {
     if (reference === alias) continue
+    if (takes === 'helper') {
+      out.set(reference, DEFINITIONS_MODULE)
+      continue
+    }
     const file = places.fileOf(takes, reference)
     if (file) out.set(reference, file)
     else if (places.builtIns.get(reference) === takes) out.set(reference, DEFINITIONS_MODULE)
@@ -711,6 +735,14 @@ class Patcher {
         return node.kind === 'name' && node.name === d.name
       case 'text':
         return false
+      case 'extensionField':
+        return (
+          node.kind === 'extensionField' &&
+          this.same(node.name, d.name) &&
+          (node.settings && d.settings
+            ? this.same(node.settings, d.settings)
+            : (node.settings?.entries.length ?? 0) === 0 && !d.settings)
+        )
       case 'list':
         return (
           node.kind === 'array' &&

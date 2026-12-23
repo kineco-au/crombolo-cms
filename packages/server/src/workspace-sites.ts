@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto'
 import type { SiteForms } from '@crombolo/core'
 import type { Db, NodeSchemaState, WorkspaceScope } from '@crombolo/data'
 import {
+  type ExtensionFieldsPort,
   PublishedCache,
   type PublishedCacheOptions,
   Renderer,
@@ -90,6 +91,8 @@ export function createWorkspaceSites(options: {
   development?: boolean
   /** The manifest Main's pages name where Vite builds its islands. */
   viteIslands?: string
+  /** What draws and checks the fields its forms have from extensions (story 750). */
+  extensionFields?: ExtensionFieldsPort
   /** How many a node keeps. */
   limit: number
   /** How long one is kept unused. */
@@ -180,6 +183,7 @@ export function createWorkspaceSites(options: {
             componentsDir: options.componentsDir,
             snapshots: options.snapshots,
             siteForms,
+            ...(options.extensionFields ? { extensionFields: options.extensionFields } : {}),
             renderTimeoutMs: options.renderTimeoutMs,
             ...(options.stylesheet ? { stylesheet: options.stylesheet } : {}),
             ...(options.viteIslands ? { islandsManifest: () => options.viteIslands } : {}),

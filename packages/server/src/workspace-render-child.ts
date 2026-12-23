@@ -26,13 +26,7 @@ import {
   Ok,
   type RefusalStatus,
 } from '@crombolo/common'
-import {
-  BUILT_IN_FORM_TYPES,
-  type FormFieldTypeInfo,
-  type FormTypes,
-  type SchemaForm,
-  type SiteForms,
-} from '@crombolo/core'
+import type { SchemaForm, SiteForms } from '@crombolo/core'
 import {
   connect,
   type Db,
@@ -43,18 +37,15 @@ import {
 import {
   contentForNode,
   type DrawEmail,
-  type FormFieldRenderer,
   interceptionScope,
   MediaCache,
   type PageActions,
   PublishedCache,
   type PublishedNode,
-  RawHtml,
   type RenderRequest,
   type RequestMember,
   requestScope,
   setActionFormSigner,
-  setFormFieldTypes,
   setFormTokenSigner,
 } from '@crombolo/render'
 import {
@@ -70,7 +61,9 @@ import { signActionForm } from './site-forms.ts'
 import { siteSearchFor } from './site-search.ts'
 import { FormPostRefused } from './workspace-posts.ts'
 import {
+  askStaff,
   createProcessServices,
+  processExtensionFields,
   processInterceptionScope,
   processPostEntries,
   type ServiceAnswer,
@@ -98,8 +91,6 @@ export interface ChildInit {
   schemaDir: string
   renderTimeoutMs: number
   services: ServicesInit
-  /** The field types the site's bundles add (story 719): the node draws them. */
-  formFields: FormFieldTypeInfo[]
   /** Story 727: the site's config gives a rule for where to intercept, which the node asks. */
   siteRule?: boolean
   /** The manifest Main's pages name where Vite builds its islands (story 755). */
@@ -262,33 +253,10 @@ function ask(id: number, call: ServiceCall): Promise<ServiceAnswer> {
   })
 }
 
-/** The bundles' fields a page rendering holds, each a mark until the node has drawn it. */
-const drawing = new AsyncLocalStorage<{ id: number; fields: Map<string, Promise<string>> }>()
+/** The page rendering, for what its forms' fields ask of the node. */
+const drawing = new AsyncLocalStorage<number>()
 
-/** Field types drawn by the node: a field is drawn at once, so what it draws goes in after. */
-function useFormFields(added: readonly FormFieldTypeInfo[]) {
-  const draws = (type: string): FormFieldRenderer => {
-    return (props) => {
-      const page = drawing.getStore()
-      if (!page) return null
-      const mark = `<!--field:${crypto.randomUUID()}-->`
-      const drawn = ask(page.id, { path: ['fields', type], args: [props] }).then((answer) => {
-        if (answer.kind === 'value') return String(answer.value)
-        throw new Error(
-          answer.kind === 'error' ? answer.message : `The ${type} field was not drawn.`,
-        )
-      })
-      drawn.catch(() => {})
-      page.fields.set(mark, drawn)
-      return new RawHtml(mark)
-    }
-  }
-  const types: FormTypes = {
-    ...BUILT_IN_FORM_TYPES,
-    fields: new Map([...BUILT_IN_FORM_TYPES.fields, ...added.map((f) => [f.type, f] as const)]),
-  }
-  setFormFieldTypes(types, new Map(added.map((f) => [f.type, draws(f.type)])))
-}
+const extensionFields = processExtensionFields((call) => ask(drawing.getStore() ?? 0, call))
 
 async function init(message: ChildInit) {
   db = await connect({ dialect: message.dialect, file: message.sqliteFile, poolSize: 2 })
@@ -318,7 +286,6 @@ async function init(message: ChildInit) {
   const secret = await formSigningSecret(db)
   setFormTokenSigner((formKey, renderedAt) => signFormToken(secret, formKey, renderedAt))
   setActionFormSigner((form, place) => signActionForm(secret, form, place))
-  useFormFields(message.formFields)
   services = createProcessServices({ db, cache, init: message.services })
   views = createWorkspaceViews({
     db,
@@ -329,6 +296,7 @@ async function init(message: ChildInit) {
       renderTimeoutMs: message.renderTimeoutMs,
     },
     cache,
+    extensionFields,
     ...(message.viteIslands ? { viteIslands: message.viteIslands } : {}),
     buildIslands: (_workspace, hash) =>
       new Promise((resolve) => {
@@ -384,7 +352,6 @@ async function render(message: ChildRender) {
       return
     }
     const { headers, flash, place, ...plain } = message.request
-    const fields = new Map<string, Promise<string>>()
     const request: RenderRequest = {
       ...plain,
       ...(flash || place
@@ -392,15 +359,14 @@ async function render(message: ChildRender) {
         : {}),
       ...(headers ? { headers: new Headers(headers) } : {}),
       search: siteSearchFor(db, cache, plain.member),
+      staff: () => askStaff((call) => ask(message.id, call)),
       ...(message.site && services
         ? { site: services(plain.member, (call) => ask(message.id, call)) }
         : {}),
     }
     const intercepted: InterceptedOperation[] = []
     const draw = () =>
-      drawing.run({ id: message.id, fields }, () =>
-        renderer.renderModel(content, message.culture, request),
-      )
+      drawing.run(message.id, () => renderer.renderModel(content, message.culture, request))
     const result = await (message.place
       ? interceptionScope(
           processInterceptionScope(placeHere(message.place), intercepted, siteRule, (call) =>
@@ -415,14 +381,7 @@ async function render(message: ChildRender) {
       if (result.revalidate !== undefined) answer.revalidate = result.revalidate
       if (result.memberFiles) answer.memberFiles = result.memberFiles
     }
-    if (result.status === 'ok') {
-      let html = result.html
-      for (const [mark, drawn] of fields) {
-        const field = await drawn
-        html = html.replaceAll(mark, () => field)
-      }
-      answer.html = html
-    }
+    if (result.status === 'ok') answer.html = result.html
     if (intercepted.length > 0) answer.intercepted = intercepted
     if (result.status === 'error') answer.error = result.error.message
     if (result.status === 'redirect') answer.location = result.location
@@ -496,7 +455,12 @@ async function act(message: ChildAct) {
     if (!action && message.action !== KEEP_ENTRIES_ACTION) return answer({ status: 'missing' })
     // Story 742: checked against its own forms, and its entry kept by the node that took the post.
     const said = (message.post && (await views.formsFor(workspace, cache))) ?? NO_FORMS
-    const posts = { said, cache, entries: processPostEntries((call) => ask(message.id, call)) }
+    const posts = {
+      said,
+      cache,
+      entries: processPostEntries((call) => ask(message.id, call)),
+      extensionFields: processExtensionFields((call) => ask(message.id, call)),
+    }
     const headers = new Headers(message.request.headers)
     const drawEmail: DrawEmail = async (alias, props) =>
       (await (

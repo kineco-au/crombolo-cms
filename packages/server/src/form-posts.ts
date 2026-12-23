@@ -23,6 +23,7 @@ import {
   withFieldWords,
 } from '@crombolo/core'
 import {
+  type ExtensionFieldsPort,
   formActionProblem,
   handEntry,
   interceptsFor,
@@ -33,6 +34,7 @@ import {
   refusalOf,
   sayEntry,
 } from '@crombolo/render'
+import { askable, extensionErrors, NOT_OFFERED } from './extension-fields.ts'
 import type { HeldSends, LetGo } from './held-sends.ts'
 import { logger } from './logging.ts'
 import {
@@ -145,6 +147,8 @@ export interface FormPostDeps {
   cache: PublishedCache
   entries: PostEntries
   uploads?: UploadSettings
+  /** What checks the fields an extension makes (story 750). */
+  extensionFields: ExtensionFieldsPort
 }
 
 /** One post to an action, as it arrived: its form, where a form drew it, held to its signature. */
@@ -195,10 +199,16 @@ export async function runPosted(
     return action(data, context)
   }
   const form = formOfPost(deps.said, posted)
-  const fields = await asked(deps, form, post)
+  const { extensionFields } = deps
+  const fields = await askable(extensionFields, await asked(deps, form, post))
+  if (!fields) return Outcome.unprocessableContent([], NOT_OFFERED)
   const sent = { answers: [...data.entries()], from: 'form' as const }
   if (post.step) {
-    const { errors } = checkSent(fields, sent, { uploads: deps.uploads, only: post.step })
+    const checked = checkSent(fields, sent, { uploads: deps.uploads, only: post.step })
+    const errors = [
+      ...checked.errors,
+      ...(await extensionErrors(extensionFields, fields, checked, post.step)),
+    ]
     return errors.length > 0 ? Outcome.unprocessableContent(errors) : ok(undefined)
   }
 
@@ -212,7 +222,8 @@ export async function runPosted(
     return Outcome.unprocessableContent([], FULL)
 
   const checked = checkSent(fields, sent, { uploads: deps.uploads })
-  if (checked.errors.length > 0) return Outcome.unprocessableContent(checked.errors)
+  const errors = [...checked.errors, ...(await extensionErrors(extensionFields, fields, checked))]
+  if (errors.length > 0) return Outcome.unprocessableContent(errors)
 
   const { applies, values } = checked
   const files = lists(checked.files, applies)

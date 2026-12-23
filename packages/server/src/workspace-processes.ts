@@ -9,13 +9,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { fileURLToPath } from 'node:url'
-import {
-  type FormTypes,
-  Outcome,
-  type OutcomeStatus,
-  type SchemaForm,
-  type SiteForms,
-} from '@crombolo/core'
+import { Outcome, type OutcomeStatus, type SchemaForm, type SiteForms } from '@crombolo/core'
 import {
   type Db,
   type DialectName,
@@ -25,7 +19,7 @@ import {
   type WorkspaceScope,
 } from '@crombolo/data'
 import type {
-  FormFieldRenderer,
+  ExtensionFieldsPort,
   PublishedContent,
   Renderer,
   RenderRequest,
@@ -123,10 +117,10 @@ export interface WorkspaceProcessOptions {
   /** What its pages may ask of the site (story 717), and the shop's reads. */
   services?: ServicesInit
   shop?: CommerceCache | null
-  /** The site's forms as they are now, and how its bundles' field types draw (story 719). */
+  /** The site's forms as they are now. */
   forms?: () => readonly SchemaForm[]
-  formFields?: ReadonlyMap<string, FormFieldRenderer>
-  formTypes?: FormTypes
+  /** What draws and checks the fields its forms have from extensions (story 750). */
+  extensionFields?: ExtensionFieldsPort
   /** Story 396: told of each process started and stopped, and of each that failed. */
   reports?: WorkspaceProcessReports
   /** Story 727: the site's config gives a rule for where to intercept. */
@@ -292,10 +286,6 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       schemaDir: options.schemaDir,
       renderTimeoutMs: options.renderMs,
       services: options.services ?? { queries: {} },
-      // Their checks are the node's, which takes the submission; a function cannot cross.
-      formFields: [...(options.formTypes?.fields.values() ?? [])]
-        .filter((field) => options.formFields?.has(field.type))
-        .map(({ validate: _validate, ...field }) => field),
       ...(options.siteRule ? { siteRule: true } : {}),
       ...(options.viteIslands ? { viteIslands: options.viteIslands } : {}),
     }
@@ -463,7 +453,9 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
               answerService(
                 {
                   site,
-                  fields: options.formFields,
+                  ...(options.extensionFields
+                    ? { extensionFields: options.extensionFields, staff: request.staff }
+                    : {}),
                   shop: options.shop ?? null,
                   culture,
                   url: request.url ?? '/',

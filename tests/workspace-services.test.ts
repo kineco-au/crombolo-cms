@@ -19,7 +19,6 @@ import type { QueryCaller } from '@crombolo/render'
 import type { CromboloConfig } from '@crombolo/server'
 import { type FixturePackage, siteDeclaring } from './support/bundles.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { FORMS_PACKAGE, formsBundle } from './support/form-types-bundle.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -315,11 +314,9 @@ const FORM = '00000000-0000-4000-8000-000000000719'
 
 /** Story 719: what else a page there was without. */
 describe(`a page in a workspace's own process (${dialectUnderTest})`, () => {
-  test("shows a picked form, with a field a bundle's type draws, and takes what it sends", async () => {
+  test('shows a picked form, and takes what it sends', async () => {
     const s = await services('return null', {
       values: [{ alias: 'form', value: FORM }],
-      packages: FORMS_PACKAGE,
-      config: { bundles: [formsBundle()] },
       files: {
         'components/content-types/contentPage.type.ts': `import { formPicker, pageType } from '@crombolo/crombolo/schema'
 
@@ -343,17 +340,16 @@ export const signUp = form({
   messageOnSubmit: 'Thanks.',
   pages: [{ groups: [{ fields: [
     { alias: 'email', type: 'email', caption: 'Email', mandatory: true },
-    { alias: 'postcode', type: 'postcode', caption: 'Postcode', settings: { country: 'AU' } },
+    { alias: 'postcode', type: 'shortAnswer', caption: 'Postcode' },
   ] }] }],
 })
 `,
       },
     })
     const main = await (await s.main()).text()
-    expect(main).toContain('data-country="AU"')
+    expect(main).toContain('name="postcode"')
     const html = await (await s.visit()).text()
     expect(html).toContain('<h1>Sale ')
-    expect(html).not.toContain('<!--field:')
     expect(same(html)).toBe(same(main))
     const value = (name: string) =>
       new RegExp(`name="${name}"[^>]*value="([^"]+)"|value="([^"]+)"[^>]*name="${name}"`)

@@ -38,6 +38,7 @@ import {
   isDeferredSource,
 } from './deferred.ts'
 import type { EmailProps, EmailRenderResult } from './email.ts'
+import { type ExtensionFieldsPort, NO_EXTENSION_FIELDS } from './extension-fields.ts'
 import { formsScope, rememberFormFile } from './form-component.ts'
 import { RawHtml } from './html.ts'
 import { beforeBodyEnd, ISLANDS_PATH, withIslandTags } from './islands.ts'
@@ -109,6 +110,8 @@ export interface RenderOptions {
   stylesheet?: () => string | undefined
   /** What the forms under a folder of components say (story 741): read there, and not run. */
   siteForms?: (componentsDir: string) => SiteForms
+  /** What draws and checks the fields of a form an extension makes (story 750). */
+  extensionFields?: ExtensionFieldsPort
 }
 
 export const DEFAULT_RENDER_TIMEOUT_MS = 10_000
@@ -167,6 +170,8 @@ export type AccessDecision = { status: 'allowed' } | { status: 'substitute'; con
 /** Per-request context: who is asking, and what they are allowed to see. */
 export interface RenderRequest {
   member?: RequestMember
+  /** Whether whoever asks is signed in to the back office (story 750). */
+  staff?: () => Promise<boolean>
   /**
    * The product a handle names in the shop's index (story 570), for an address beneath
    * a Product catalogue that no page answers; undefined when it names none.
@@ -287,6 +292,7 @@ export class Renderer {
   #extensionComponents: RenderOptions['extensionComponents']
   #stylesheet: RenderOptions['stylesheet']
   #siteForms: RenderOptions['siteForms']
+  #extensionFields: ExtensionFieldsPort
 
   constructor(options: RenderOptions) {
     this.#cache = options.cache
@@ -298,6 +304,7 @@ export class Renderer {
     this.#extensionComponents = options.extensionComponents
     this.#stylesheet = options.stylesheet
     this.#siteForms = options.siteForms
+    this.#extensionFields = options.extensionFields ?? NO_EXTENSION_FIELDS
     this.#islandsManifest =
       options.islandsManifest ??
       ((generation) => (generation ? `${ISLANDS_PATH}/${generation}/manifest.json` : undefined))
@@ -680,6 +687,10 @@ export class Renderer {
             {
               ...(await this.#cache.fieldTools(culture)),
               dictionary,
+              extensionFields: {
+                ...this.#extensionFields,
+                staff: async () => (await request.staff?.()) === true,
+              },
               component: (file) => {
                 const found = drawnBy.get(file)
                 if (found) used.add(found.path)

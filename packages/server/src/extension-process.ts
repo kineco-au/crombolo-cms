@@ -34,6 +34,14 @@ import {
 import type { ExtensionDescription } from '@crombolo/extension/runner'
 import { RawHtml } from '@crombolo/render'
 import type { Kysely } from 'kysely'
+import {
+  type BundleField,
+  type BundleFunction,
+  type BundleFunctionResult,
+  FIELD_TIMEOUT_MS,
+  FUNCTION_TIMEOUT_MS,
+  formsRetired,
+} from './bundle-fields.ts'
 import type { BundleCaller, BundleLog, ServerBundle } from './bundles.ts'
 import { type ActivityRecorder, personOf, timed } from './extension-activity.ts'
 import { extensionSqlProblem } from './extension-sql.ts'
@@ -246,7 +254,7 @@ export interface ExtensionProcessOptions {
   /** More to read, from the config's `dev` on a developer's machine. */
   reads?: readonly string[]
   log: BundleLog
-  /** How long a route, event or workflow may take before it fails. */
+  /** How long a route or a screen may take before it fails. */
   timeoutMs?: number
   /** Stopped after this long without a call, unless it serves routes. */
   idleMs?: number
@@ -988,21 +996,45 @@ export function isolatedBundle(process: ExtensionProcess): ServerBundle {
           ) as ServerBundle['liveSite'],
         }
       : {}),
-    ...(d.handlers.length > 0
+    ...(d.fields.length > 0
       ? {
-          forms: {
-            handlers: d.handlers.map((handler) => ({
-              type: handler.type,
-              label: handler.label,
-              settings: handler.settings as never,
-              run: async (context: unknown) =>
+          fields: Object.fromEntries(
+            d.fields.map(({ name, label, stores, settings, checks }) => {
+              const ask = async (kind: string, context: unknown) =>
+                (await process.call(kind, { name }, context, { timeoutMs: FIELD_TIMEOUT_MS })).value
+              const field: BundleField = {
+                name: label,
+                stores: stores as BundleField['stores'],
+                settings: settings as BundleField['settings'],
+                input: (props) => ask('fieldInput', props),
+                ...(checks
+                  ? {
+                      validate: (value, settings) =>
+                        ask('fieldCheck', { value, settings }) as Promise<string | undefined>,
+                    }
+                  : {}),
+              }
+              return [name, field]
+            }),
+          ),
+        }
+      : {}),
+    ...(d.functions.length > 0
+      ? {
+          functions: Object.fromEntries(
+            d.functions.map((name): [string, BundleFunction] => [
+              name,
+              async (given, context) =>
                 (
-                  await process.call('handler', { name: handler.type }, context, {
-                    timeoutMs: null,
-                  })
-                ).value as never,
-            })),
-          },
+                  await process.call(
+                    'function',
+                    { name },
+                    { ...context, given },
+                    { timeoutMs: FUNCTION_TIMEOUT_MS + 5_000 },
+                  )
+                ).value as BundleFunctionResult,
+            ]),
+          ),
         }
       : {}),
   }
@@ -1033,8 +1065,7 @@ export function isolationProblems(description: ExtensionDescription, root?: stri
     problems.push(
       "it offers middleware, which only the site's own code may: middleware runs on every request",
     )
-  if (description.fields > 0)
-    problems.push('it adds form field types, which an extension cannot add until story 312')
+  if (description.forms) problems.push(formsRetired(description.forms))
   return problems
 }
 

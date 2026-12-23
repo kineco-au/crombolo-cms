@@ -38,6 +38,7 @@ import {
   type EntryAsked,
   type EntryKept,
   type EntrySent,
+  type ExtensionFieldsPort,
   isCarriedFile,
   listIntercepted,
   type PublishedCache,
@@ -53,6 +54,7 @@ import {
   type SchemaTypeKind,
   typeKeyFor,
 } from '@crombolo/schema'
+import { askable, extensionErrors, NOT_OFFERED } from './extension-fields.ts'
 import { hashIp } from './form-submit.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
@@ -223,6 +225,8 @@ export interface SiteEntriesDeps {
     here(start: boolean): ScratchPlace | undefined
     visiting(): ScratchPlace | undefined
   }
+  /** What checks the fields an extension makes (story 750). */
+  extensionFields: ExtensionFieldsPort
   /** Whether to say which posted fields were left out: a site in development. */
   development: boolean
 }
@@ -606,7 +610,8 @@ export function createSiteEntries(deps: SiteEntriesDeps): StoreEntry {
 
     const from = await sentFrom(scope.sent)
     const culture = extras?.culture ?? from.culture
-    const fields = await asAsked(chosen, culture)
+    const fields = await askable(deps.extensionFields, await asAsked(chosen, culture))
+    if (!fields) return Outcome.unprocessableContent([], NOT_OFFERED)
     const known = new Set([...fields.map((field) => field.alias), ...(asked.fields ?? [])])
     const given = [...asked.answers.map(([alias]) => alias), ...(asked.unusable ?? [])]
     const ignored = [...new Set(given)].filter((alias) => !known.has(alias) && !isCrombolos(alias))
@@ -625,7 +630,9 @@ export function createSiteEntries(deps: SiteEntriesDeps): StoreEntry {
     if (most !== undefined && (await full(formKey, most, asked.intercepted === true)))
       return Outcome.unprocessableContent([], FULL)
 
-    const { errors, values, files } = checkSent(fields, asked, { uploads: deps.uploads })
+    const checked = checkSent(fields, asked, { uploads: deps.uploads })
+    const { errors, values, files } = checked
+    errors.push(...(await extensionErrors(deps.extensionFields, fields, checked)))
     if (!asked.intercepted) errors.push(...(await namesTemporary(values)))
     if (errors.length > 0) return Outcome.unprocessableContent(errors, NOT_ACCEPTED)
 

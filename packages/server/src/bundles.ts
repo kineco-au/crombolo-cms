@@ -91,6 +91,13 @@ import {
 } from '@crombolo/render'
 import { anonymiseProblems } from './anonymise-rules.ts'
 import type { BundleApi } from './bundle-api.ts'
+import {
+  type BundleField,
+  type BundleFunction,
+  bundleFieldProblems,
+  formsRetired,
+  retiredFormsOf,
+} from './bundle-fields.ts'
 import type { BundleFiles } from './bundle-files.ts'
 import {
   declaredPermissions,
@@ -104,7 +111,6 @@ import {
 import type { BundleMedia, BundleMediaDeclaration } from './bundle-media.ts'
 import { type ActivityRecorder, personOf } from './extension-activity.ts'
 import { normaliseScreenResult } from './extension-screens.ts'
-import type { BundleForms } from './form-types.ts'
 import type { BundleIdentityProviders } from './identity-provider-overrides.ts'
 import { type KeyedItem, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
 import { type LiveSiteAnswers, type LiveSiteHandlers, liveSiteAnswersOf } from './live-site.ts'
@@ -360,10 +366,12 @@ export interface ServerBundle<
   /** Tables the bundle owns, from `defineBundleTables`, under its own id. */
   tables?: T
   /**
-   * Form field and workflow types it adds. Unlike its routes and tables these
-   * are honoured on every node, because forms render and submit on `web` nodes.
+   * Fields the site's forms' types may name (story 750), by name: each the kind it stores, its
+   * settings, its check and its input. Honoured on every node, as a form is drawn on `web` nodes.
    */
-  forms?: BundleForms
+  fields?: Readonly<Record<string, BundleField>>
+  /** Functions the site's actions may call (story 750), run in the background. */
+  functions?: Readonly<Record<string, BundleFunction>>
   /** The media folders it uses, by path, and what it accepts: needed for the `media` capability. */
   media?: BundleMediaDeclaration
   /**
@@ -558,6 +566,10 @@ export function validateServerBundles(
       problems.push(`Bundle "${label}" liveSite: ${problem}.`)
     for (const problem of choiceProblems(bundle.mergeChoices))
       problems.push(`Bundle "${label}" mergeChoices: ${problem}.`)
+    const retired = retiredFormsOf(bundle)
+    if (retired) problems.push(`Bundle "${label}" cannot run here: ${formsRetired(retired)}.`)
+    for (const problem of bundleFieldProblems(bundle))
+      problems.push(`Bundle "${label}": ${problem}.`)
     if (bundle.tables) {
       if (bundle.tables.id !== bundle.id)
         problems.push(
@@ -594,6 +606,7 @@ export function validateServerBundles(
         problems.push(
           ...permissionProblems(label, bundle.capabilities, declared, pkg.carries.extensions, {
             events: Object.keys(bundle.events ?? {}).length > 0,
+            functions: Object.keys(bundle.functions ?? {}).length > 0,
           }),
         )
         // Schema 4 asks for what it does as well as what it calls (story 308).

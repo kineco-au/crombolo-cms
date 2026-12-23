@@ -15,8 +15,8 @@ import {
 } from '@crombolo/core'
 import type { FormHandlerRunContext, FormHandlerRunResult } from './form-types.ts'
 
-/** What a site handler is given beside its entry: what a bundle's handler is, less settings. */
-export type FormHandlerContext = Omit<FormHandlerRunContext, 'values' | 'labels' | 'settings'>
+/** What a site handler is given beside its entry. */
+export type FormHandlerContext = FormHandlerRunContext
 
 type FieldList = readonly {
   alias: string

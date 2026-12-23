@@ -42,6 +42,15 @@ export interface DataType<Value = unknown, Written = unknown, Editor = unknown> 
   readonly [EDITOR]?: Editor
 }
 
+/** What an extension's field may hold; which of them, `extensionField<number>(…)` says. */
+export type ExtensionFieldValue = string | number | boolean | string[]
+
+/** A form's field an extension makes (story 750), in place of a data type. */
+export interface ExtensionField<Value = ExtensionFieldValue> {
+  readonly kind: 'extension'
+  readonly [VALUE]?: Value
+}
+
 /**
  * A page type, block type, composition, form's type, media type or member type. `Properties`
  * is what a template reads from one: each property's alias and the value it holds.
@@ -142,8 +151,9 @@ export interface PropertyDefinition extends EveryPropertyDefinition, NotAForms {
 
 /** A field of a form's type: the answer's kind of input, its words and its limits. */
 export interface FormPropertyDefinition
-  extends EveryPropertyDefinition,
+  extends Omit<EveryPropertyDefinition, 'type'>,
     FormFieldSettingsDefinition {
+  type: DataType | ExtensionField
   /** Held back from anyone without the sensitive-data permission. */
   sensitive?: boolean
 }
@@ -298,7 +308,9 @@ export interface DataTypeDefinition {
 type Intersect<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void
   ? I
   : never
-type ValueOfProperty<P> = P extends { readonly type: DataType<infer V> } ? V : unknown
+type ValueOfProperty<P> = P extends { readonly type: DataType<infer V> | ExtensionField<infer V> }
+  ? V
+  : unknown
 type MandatoryIn<Ps> = {
   [K in keyof Ps]: Ps[K] extends { readonly mandatory: true } ? K : never
 }[keyof Ps]
@@ -357,7 +369,13 @@ interface InputSettings {
   'Umbraco.CheckBoxList': 'choices' | 'source'
   'Umbraco.UploadField': 'accept' | 'maxSizeKb' | 'multiple'
 }
-type EditorOf<P> = P extends { readonly type: DataType<infer _V, infer _W, infer E> } ? E : unknown
+/** An extension's field takes its settings and none of an input's. */
+type AnExtensions = 'an extension’s'
+type EditorOf<P> = P extends { readonly type: { readonly kind: 'extension' } }
+  ? AnExtensions
+  : P extends { readonly type: DataType<infer _V, infer _W, infer E> }
+    ? E
+    : unknown
 type LimitSetting = InputSettings[keyof InputSettings]
 /** Where the editor is not known, as for a data type typed by hand, the check says instead. */
 type LimitsOf<P> =
@@ -383,7 +401,7 @@ type Askable<P> = {
     : unknown) &
   (unknown extends EditorOf<P>
     ? unknown
-    : EditorOf<P> extends keyof InputSettings
+    : EditorOf<P> extends keyof InputSettings | AnExtensions
       ? unknown
       : { readonly type: never })
 type AskableProperties<D> = D extends { readonly properties: infer Ps }
@@ -660,6 +678,18 @@ export function dataType<Value = never, const D extends DataTypeDefinition = Dat
   D['editor']
 > {
   return made(definition)
+}
+
+/**
+ * A form's field that an extension draws and checks, by the extension's id and the field's name,
+ * with the settings it takes: `extensionField('acme-forms/postcode', { country: 'AU' })`.
+ * See docs/forms.md, "A field from an extension".
+ */
+export function extensionField<Value extends ExtensionFieldValue = ExtensionFieldValue>(
+  _name: `${string}/${string}`,
+  _settings?: Readonly<Record<string, string | number | boolean | readonly string[]>>,
+): ExtensionField<Value> {
+  return { kind: 'extension' }
 }
 
 const builtIn = <Value = unknown, Editor extends string = 'not asked'>() =>

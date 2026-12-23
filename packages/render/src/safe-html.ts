@@ -167,7 +167,22 @@ function elementEnd(html: string, from: number, name: string): number {
   return html.length
 }
 
-export function sanitiseHtml(html: string, report: SafeHtmlReport = () => {}): string {
+/** What sends a form elsewhere, or puts an input in another form. */
+const SENDING = new Set(['form', 'formaction', 'formenctype', 'formmethod', 'formtarget'])
+
+/**
+ * One field's input as an extension draws it inside a form of the site's (story 750): the same,
+ * with no form of its own, nothing that sends the form elsewhere, and no answer under another
+ * field's name.
+ */
+export const sanitiseFieldHtml = (html: string, name: string, report?: SafeHtmlReport): string =>
+  sanitiseHtml(html, report, name)
+
+export function sanitiseHtml(
+  html: string,
+  report: SafeHtmlReport = () => {},
+  field?: string,
+): string {
   let out = ''
   let i = 0
   /** Foreign content, innermost last: SVG and MathML change what a name means. */
@@ -201,6 +216,11 @@ export function sanitiseHtml(html: string, report: SafeHtmlReport = () => {}): s
       i += 1
       continue
     }
+    if (field !== undefined && tag.name === 'form') {
+      report('element', tag.name)
+      i = tag.end
+      continue
+    }
     const ns = tag.name === 'svg' ? SVG_NS : tag.name === 'math' ? MATHML_NS : namespace()
     if (tag.closing) {
       if ((tag.name === 'svg' || tag.name === 'math') && foreign.at(-1) === tag.name) foreign.pop()
@@ -223,6 +243,9 @@ export function sanitiseHtml(html: string, report: SafeHtmlReport = () => {}): s
       const value = attribute.value ?? ''
       const dropped =
         HANDLERS.has(attribute.name) ||
+        (field !== undefined &&
+          (SENDING.has(attribute.name) ||
+            (attribute.name === 'name' && decodeReferences(value) !== field))) ||
         (NAVIGATING.has(`${ns} ${tag.name} ${attribute.name}`) && isJavascriptUrl(value)) ||
         (ns === MATHML_NS &&
           (attribute.name === 'href' || attribute.name === 'xlink:href') &&

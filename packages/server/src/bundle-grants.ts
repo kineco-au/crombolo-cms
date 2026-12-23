@@ -106,8 +106,8 @@ export function permissionProblems(
   declared: readonly string[],
   /** It has back-office screens, which `http.outbound` lets reach its origins too (story 313). */
   screens = false,
-  /** It handles events, whose `fetch` `http.outbound` is for too (story 301). */
-  options: { events?: boolean } = {},
+  /** It handles events, or an action calls it, whose `fetch` `http.outbound` is for too. */
+  options: { events?: boolean; functions?: boolean } = {},
 ): string[] {
   const problems: string[] = []
   const has = new Set(declared)
@@ -128,7 +128,7 @@ export function permissionProblems(
   }
   for (const permission of declared) {
     if (DECLARATION_PERMISSIONS.has(permission)) continue
-    if (permission === 'http.outbound' && (screens || options.events)) continue
+    if (permission === 'http.outbound' && (screens || options.events || options.functions)) continue
     const used = capabilities.some((c) => CAPABILITY_PERMISSIONS[c]?.includes(permission as never))
     if (!used)
       problems.push(

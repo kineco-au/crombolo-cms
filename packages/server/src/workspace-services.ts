@@ -16,16 +16,14 @@ import {
   carriedSend,
   type DrawEmail,
   type EntriesPort,
+  type ExtensionFieldsPort,
   entriesPortOf,
-  type FormFieldRenderer,
-  type FormFieldRenderProps,
   type InterceptionAsk,
   inScratch,
   markPersonal,
   type PublishedCache,
   type RequestMember,
   type RequestValues,
-  renderToString,
   type SendsPort,
   type SiteCarts,
   type SiteCommerce,
@@ -117,15 +115,10 @@ type Call = (...args: any[]) => unknown
 
 function methodOf(
   services: SiteServices | undefined,
-  fields: ReadonlyMap<string, FormFieldRenderer> | undefined,
   shop: ShopReads | null,
   path: readonly string[],
 ): Call | undefined {
   const [service = '', name = '', query = ''] = path
-  if (service === 'fields') {
-    const draw = fields?.get(name)
-    return draw && ((props: FormFieldRenderProps) => renderToString(draw(props)))
-  }
   if (!services) return undefined
   if (service === ENTRIES_SERVICE)
     return name === 'store' ? entriesPortOf(services.entries) : undefined
@@ -155,6 +148,36 @@ const postEntryCall = (
     ? entries[name]
     : undefined
 
+const EXTENSION_FIELDS_SERVICE = 'crombolo:extension-fields'
+
+const extensionFieldCall = (
+  { extensionFields, staff }: { extensionFields?: ExtensionFieldsPort; staff?: () => unknown },
+  [service, name]: readonly string[],
+): Call | undefined => {
+  if (service !== EXTENSION_FIELDS_SERVICE) return undefined
+  if (name === 'staff') return () => staff?.() ?? false
+  return name === 'ready' || name === 'draw' || name === 'check'
+    ? extensionFields?.[name]
+    : undefined
+}
+
+/** The extensions' fields for a process, which runs no extension: the node draws and checks each. */
+export function processExtensionFields(
+  ask: (call: ServiceCall) => Promise<ServiceAnswer>,
+): ExtensionFieldsPort {
+  const call =
+    (name: keyof ExtensionFieldsPort) =>
+    async (...args: unknown[]) =>
+      read(await ask({ path: [EXTENSION_FIELDS_SERVICE, name], args })) as never
+  return { ready: call('ready'), draw: call('draw'), check: call('check') }
+}
+
+/** Whether whoever asks for the page is signed in to the back office, which the node knows. */
+export const askStaff = async (
+  ask: (call: ServiceCall) => Promise<ServiceAnswer>,
+): Promise<boolean> =>
+  read(await ask({ path: [EXTENSION_FIELDS_SERVICE, 'staff'], args: [] })) === true
+
 /** What an action's post in a process keeps its entry through: the node that took the post. */
 export const processPostEntries = (
   ask: (call: ServiceCall) => Promise<ServiceAnswer>,
@@ -172,8 +195,9 @@ export async function answerService(
   options: {
     /** The request's own services; none for a page rendered without them. */
     site: (() => SiteServices) | undefined
-    /** How the bundles' form fields draw (story 719). */
-    fields?: ReadonlyMap<string, FormFieldRenderer>
+    /** What draws and checks the fields of forms its extensions make (story 750). */
+    extensionFields?: ExtensionFieldsPort
+    staff?: () => Promise<boolean>
     shop: ShopReads | null
     /** Story 742: what the entry of the post being run is kept through. */
     entries?: PostEntries
@@ -204,7 +228,8 @@ export async function answerService(
     const value = await servicesScope({ culture, url, request, personal }, async () => {
       const method =
         postEntryCall(options.entries, call.path) ??
-        methodOf(options.site?.(), options.fields, options.shop, call.path)
+        extensionFieldCall(options, call.path) ??
+        methodOf(options.site?.(), options.shop, call.path)
       if (!method) throw new Error(`site().${call.path.join('.')} is not one of its services.`)
       return call.scratch ? scratchScope(() => method(...call.args)) : method(...call.args)
     })

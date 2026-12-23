@@ -1,11 +1,9 @@
 /**
- * Story 511: a form's workflows are its handlers. Bundles and queued runs from before
- * the rename still work.
+ * Story 511: a form's workflows are its handlers. Runs queued before the rename still work.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { BUILT_IN_FORM_TYPES } from '@crombolo/core'
 import {
   cromboloPlan,
   type Db,
@@ -16,7 +14,6 @@ import {
   STATE_SITE_FILES,
 } from '@crombolo/data'
 import { loadSchemaDirectory } from '@crombolo/schema'
-import { collectFormTypes, type FormHandlerTypeDefinition } from '@crombolo/server'
 import {
   canConnect,
   dialectUnderTest,
@@ -62,25 +59,6 @@ describe('a form file', () => {
   test('one saying workflows is refused, naming the key', () => {
     const loaded = load(FORM('workflows'))
     expect(loaded.problems.map((p) => `${p.path}: ${p.message}`).join('\n')).toContain('workflows')
-  })
-})
-
-describe("a bundle's handler types", () => {
-  const crm = (type: string): FormHandlerTypeDefinition => ({
-    type,
-    label: 'Hand off to the CRM',
-    run: () => ({ ok: true }),
-  })
-
-  test('are read from forms.handlers, and from forms.workflows as before', () => {
-    const collected = collectFormTypes([
-      { id: 'new-names', forms: { handlers: [crm('crmHandoff')] } },
-      { id: 'old-names', forms: { workflows: [crm('crmLegacy')] } },
-    ])
-    expect(collected.problems).toEqual([])
-    expect([...collected.handlers.keys()].sort()).toEqual(['crmHandoff', 'crmLegacy'])
-    expect(collected.types.handlers.get('crmLegacy')?.bundle).toBe('old-names')
-    expect(BUILT_IN_FORM_TYPES.handlers.has('sendEmail')).toBe(true)
   })
 })
 

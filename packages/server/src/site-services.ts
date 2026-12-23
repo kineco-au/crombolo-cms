@@ -29,6 +29,7 @@ import {
   type SiteContent,
   type SiteEmail,
   type SiteEntries,
+  type SiteExtension,
   type SiteHttp,
   type SiteJobs,
   type SiteMembers,
@@ -78,13 +79,14 @@ export function createSiteServices(deps: SiteServicesDeps) {
   const entries = deps.entries
     ? siteEntries(deps.entries)
     : unavailableServices<SiteEntries>('entries')
-  const { email, http } = deps.sends
+  const { email, http, extension } = deps.sends
     ? siteSends(deps.sends, deps.drawEmail)
     : {
         email: unavailableServices<SiteEmail>('email'),
         http: unavailableServices<SiteHttp>('http'),
+        extension: () => unavailableServices<SiteExtension>('extension'),
       }
-  const shared = { entries, email, http }
+  const shared = { entries, email, http, extension }
   const forMember = memberServices(deps, shared)
   const asUser = (principal: Principal): (() => SiteServices) => {
     const user: QueryUser = {
@@ -113,7 +115,7 @@ export function createSiteServices(deps: SiteServicesDeps) {
 
 function memberServices(
   deps: SiteServicesDeps,
-  shared: Pick<SiteServices, 'entries' | 'email' | 'http'>,
+  shared: Pick<SiteServices, 'entries' | 'email' | 'http' | 'extension'>,
 ) {
   const { db, cache } = deps
   const access = new MediaAccessRepository(db)

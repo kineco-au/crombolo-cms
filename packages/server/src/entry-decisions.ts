@@ -10,7 +10,9 @@ import {
   isOutcome,
   type SiteForm,
   type SiteForms,
+  type StoresOf,
   typedAnswers,
+  withExtensionStores,
   withFieldWords,
 } from '@crombolo/core'
 import { type Db, type FormEntry, FormEntryRepository, JobRepository } from '@crombolo/data'
@@ -109,6 +111,8 @@ export interface EntryDecisionsDeps {
   /** What the actions' modules of that generation give to run. */
   functions(): readonly DecisionFunction[]
   cache: Pick<PublishedCache, 'fieldTools'>
+  /** What an extension's field stores, its extension here or gone (story 750). */
+  storesOf: StoresOf
   /** Has the site's jobs looked at now. */
   wake(): void
 }
@@ -153,13 +157,25 @@ export function createEntryDecisions(deps: EntryDecisionsDeps): EntryDecisions {
   const { db } = deps
 
   const ofForm = ({ alias, name, type, fields }: SiteForm): EntryType | undefined =>
-    type.kind === 'form' ? { alias: type.alias, form: alias, formName: name, fields } : undefined
+    type.kind === 'form'
+      ? {
+          alias: type.alias,
+          form: alias,
+          formName: name,
+          fields: withExtensionStores(fields, deps.storesOf),
+        }
+      : undefined
 
   const ofType = (found: FoundType | undefined, named?: string): EntryType | undefined => {
     const fields = found?.type.formType && entryFields(deps.definitions(), found, undefined)
     if (!found || typeof fields !== 'object') return undefined
     const { alias, name } = found.type
-    return { alias, form: named ?? alias, formName: named ?? name, fields }
+    return {
+      alias,
+      form: named ?? alias,
+      formName: named ?? name,
+      fields: withExtensionStores(fields, deps.storesOf),
+    }
   }
 
   function typeOf(entry: Pick<FormEntry, 'formKey' | 'formAlias'>): EntryType | undefined {

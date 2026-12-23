@@ -36,7 +36,6 @@ import {
   type HandlerRun,
   loadFormCode,
 } from './form-site-code.ts'
-import type { FormHandlerTypeDefinition } from './form-types.ts'
 import { openFields } from './forms.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
@@ -70,8 +69,8 @@ export interface HandlerContext {
 /** What an e-mail template is rendered from: its props, less the signal the renderer adds. */
 export type EmailTemplateProps = Omit<EmailProps, 'signal'>
 
-/** How long a bundle's handler may run before its signal aborts. */
-const BUNDLE_HANDLER_TIMEOUT_MS = 60_000
+/** How long a site's handler may run before its signal aborts. */
+const SITE_HANDLER_TIMEOUT_MS = 60_000
 
 export interface HandlerDeps {
   db: Db
@@ -88,8 +87,6 @@ export interface HandlerDeps {
    * as any page made in the backoffice is. Without them a submission cannot be saved as one.
    */
   operations?: DocumentOperations
-  /** The handler types wired bundles add, by type. */
-  bundleHandlers?: ReadonlyMap<string, FormHandlerTypeDefinition>
   /** `handlers/`, where the site's own handlers are (story 503). */
   handlersDir?: string
   /** Renders a `template` component to HTML; absent, a handler naming one cannot send. */
@@ -581,24 +578,21 @@ export async function runHandler(
     case SITE_HANDLER_TYPE:
       return runSiteHandler(handler, context, deps)
   }
-  const bundled = deps.bundleHandlers?.get(handler.type)
-  if (!bundled)
-    return {
-      ok: false,
-      retry: false,
-      error: `No wired bundle provides the handler type "${handler.type}".`,
-    }
-  return runBundleHandler(bundled, handler, context, deps)
+  return {
+    ok: false,
+    retry: false,
+    error: `There is no handler type "${handler.type}".`,
+  }
 }
 
-/** What a bundle's handler and a site's are given: narrow capabilities rather than the deps. */
+/** What a site's handler is given: narrow capabilities rather than the deps. */
 function handlerCapabilities(
   handler: SchemaFormHandler,
   context: HandlerContext,
   deps: HandlerDeps,
 ): FormHandlerContext {
   const named = logger('forms', handler.run ? handler.name : handler.type)
-  const signal = AbortSignal.timeout(BUNDLE_HANDLER_TIMEOUT_MS)
+  const signal = AbortSignal.timeout(SITE_HANDLER_TIMEOUT_MS)
   return {
     form: {
       key: context.form.key ?? context.form.alias,
@@ -619,27 +613,6 @@ function handlerCapabilities(
     },
     signal,
   }
-}
-
-/** A bundle's handler, given the submission and narrow capabilities rather than the deps. */
-async function runBundleHandler(
-  definition: FormHandlerTypeDefinition,
-  handler: SchemaFormHandler,
-  context: HandlerContext,
-  deps: HandlerDeps,
-): Promise<HandlerResult> {
-  const values: Record<string, readonly string[]> = {}
-  const labels: Record<string, readonly string[]> = {}
-  for (const value of context.values) {
-    values[value.fieldAlias] = value.values
-    if (value.labels) labels[value.fieldAlias] = value.labels
-  }
-  return definition.run({
-    ...handlerCapabilities(handler, context, deps),
-    values,
-    labels,
-    settings: handler.settings,
-  })
 }
 
 /** The site's own handler (story 503), given its entry typed by the form's fields. */

@@ -8,6 +8,8 @@ import {
   DEFINITION_EXTENSION,
   type DefinitionSyntax,
   DefinitionSyntaxError,
+  EXTENSION_FIELD_HELPER,
+  type ExtensionFieldNode,
   type ImportNode,
   type ObjectNode,
   parseDefinition,
@@ -15,7 +17,7 @@ import {
   type Span,
   type ValueNode,
 } from './definition-parse.ts'
-import { NOT_FOR_FIELDS } from './form-types.ts'
+import { EXTENSION_FIELD_TYPE, NOT_FOR_FIELDS } from './form-types.ts'
 import type { SchemaContentType, SchemaDataType, SchemaProblem, SchemaTypeKind } from './model.ts'
 import { TYPE_KIND_FILES } from './model.ts'
 import {
@@ -134,7 +136,8 @@ const TYPE_KEYS_FOR: Record<Exclude<DefinedKind, 'data'>, string[]> = {
   member: [...written(MEMBER_TYPE_KEYS, [...DROPPED, 'folder']), ...SHAPE],
 }
 const PROPERTY = written(PROPERTY_KEYS, ['alias'])
-const FORM_FIELD = written(FORM_FIELD_KEYS)
+/** `extension` is said by the field's `type`. */
+const FORM_FIELD = written(FORM_FIELD_KEYS, ['extension'])
 /** What a property may say, and why each thing it may not is refused. */
 const PROPERTY_FOR = {
   form: {
@@ -377,6 +380,9 @@ export class TableShaper {
           `\`${node.name}\` is a name, and this takes a value: a name stands only where a type is referred to`,
         )
         return undefined
+      case 'extensionField':
+        this.problem(node, shown, `\`${EXTENSION_FIELD_HELPER}\` is a form's field's \`type\``)
+        return undefined
       case 'array':
         return node.items.map((item, i) => this.plain(item, `${shown}[${i}]`))
       case 'object':
@@ -536,17 +542,47 @@ class Shaper extends TableShaper {
       const body = this.object(entry.value, at)
       if (!body) return []
       const to = `${path}[${i}]`
+      let extension: Table | undefined
       const table = this.table(
         body,
         allowed,
         to,
         at,
-        { type: (value, where) => this.reference(value, where, 'data') },
+        {
+          type: (value, where) => {
+            if (value.kind !== 'extensionField') return this.reference(value, where, 'data')
+            extension = this.extensionField(value, `${to}.extension`, where)
+            return extension && EXTENSION_FIELD_TYPE
+          },
+        },
         { alias: "a property's alias is the key it is written under", ...said },
       )
       this.place(`${to}.alias`, entry.keySpan, at)
-      return [{ alias: entry.key, ...table }]
+      return [{ alias: entry.key, ...table, ...(extension ? { extension } : {}) }]
     })
+  }
+
+  /** A field an extension makes (story 750), which only a form's type has. */
+  private extensionField(node: ExtensionFieldNode, path: string, shown: string): Table | undefined {
+    const helper = `\`${EXTENSION_FIELD_HELPER}\``
+    if (this.type.kind !== 'form') {
+      this.problem(
+        node,
+        shown,
+        `${helper} is for a form's type, made with \`formType\`: ${NOUN[this.type.kind].one}'s property is edited in the back office, which an extension brings no editor to`,
+      )
+      return undefined
+    }
+    if (this.imports.get(EXTENSION_FIELD_HELPER) !== DEFINITIONS_MODULE) {
+      this.problem(node, shown, `${helper} is imported from '${DEFINITIONS_MODULE}'`)
+      return undefined
+    }
+    this.place(path, node, shown)
+    const { settings } = node
+    return {
+      name: node.name.value,
+      ...(settings ? { settings: this.plain(settings, shown) as Table } : {}),
+    }
   }
 
   group = (node: ObjectNode, path: string, shown: string): Table =>

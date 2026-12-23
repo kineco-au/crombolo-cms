@@ -2,7 +2,7 @@
  * The extension's end of the channel (story 311), run under Deno. The CMS
  * builds an entry that imports the extension and calls `run` with it: this
  * builds the extension from its factory, describes it to the CMS, then answers
- * routes, screens, components, workflows and backfills as the CMS sends them.
+ * routes, screens, components, a form's fields, functions and backfills as the CMS sends them.
  *
  * Everything the extension does to the site goes back over the channel: each
  * capability is a function the CMS lent for this one call, and its tables are a
@@ -67,8 +67,12 @@ export interface ExtensionDescription {
   events: string[]
   jobs: string[]
   schedules?: unknown
-  handlers: { type: string; label: string; settings?: unknown }[]
-  fields: number
+  /** Named only so the CMS can refuse them (story 750): what is in the `forms` of before. */
+  forms?: { fields: string[]; handlers: string[] }
+  /** Its fields for the site's forms (story 750), and whether each checks its answers. */
+  fields: { name: string; label: string; stores: string; settings?: unknown; checks: boolean }[]
+  /** The functions the site's actions may call (story 750). */
+  functions: string[]
   middleware: boolean
   /** Its components (story 312), each with the layout alias it suggests. */
   components: { name: string; layout?: string }[]
@@ -92,12 +96,14 @@ const renderOf = (component: DeclaredComponent | undefined) =>
       ? component.default
       : undefined
 
-/** A bundle's form handler types, under either name (`workflows` before story 511). */
 // biome-ignore lint/suspicious/noExplicitAny: a bundle is read as it was written
-const handlersOf = (bundle: Bundle): any[] => [
-  ...(bundle.forms?.handlers ?? []),
-  ...(bundle.forms?.workflows ?? []),
-]
+const typesIn = (list: any): string[] =>
+  Array.isArray(list) ? list.map((one) => String(one?.type)) : []
+
+/** One of a bundle's own by its name, never what every object has. */
+// biome-ignore lint/suspicious/noExplicitAny: a bundle is read as it was written
+const own = (of: any, name: unknown) =>
+  typeof name === 'string' && Object.hasOwn(of ?? {}, name) ? of[name] : undefined
 
 function describe(bundle: Bundle): ExtensionDescription {
   return {
@@ -131,14 +137,26 @@ function describe(bundle: Bundle): ExtensionDescription {
     events: Object.keys(bundle.events ?? {}),
     jobs: Object.keys(bundle.jobs ?? {}),
     schedules: bundle.schedules,
-    handlers: handlersOf(bundle).map(
-      (handler: { type: string; label: string; settings?: unknown }) => ({
-        type: handler.type,
-        label: handler.label,
-        settings: handler.settings,
-      }),
-    ),
-    fields: (bundle.forms?.fields ?? []).length,
+    ...(bundle.forms
+      ? {
+          forms: {
+            fields: typesIn(bundle.forms.fields),
+            handlers: [...typesIn(bundle.forms.handlers), ...typesIn(bundle.forms.workflows)],
+          },
+        }
+      : {}),
+    fields: Object.entries((bundle.fields ?? {}) as Record<string, Bundle>)
+      .filter(([, field]) => typeof field?.input === 'function')
+      .map(([name, field]) => ({
+        name,
+        label: field.name,
+        stores: field.stores,
+        settings: field.settings,
+        checks: field.validate !== undefined,
+      })),
+    functions: Object.entries(bundle.functions ?? {})
+      .filter(([, fn]) => typeof fn === 'function')
+      .map(([name]) => name),
     middleware: bundle.middleware !== undefined,
     components: Object.entries((bundle.components ?? {}) as Record<string, DeclaredComponent>)
       .filter(([, component]) => renderOf(component))
@@ -394,12 +412,22 @@ export async function run(module: Record<string, unknown>, exportName: string): 
         context.site = noSite
         return handler(requestFor(id, frame.request as never), context)
       }
-      case 'handler': {
-        const handler = handlersOf(bundle).find(
-          (candidate: { type: string }) => candidate.type === frame.name,
-        )
-        if (!handler) throw new Error(`No form handler type "${frame.name}".`)
-        return handler.run(context)
+      case 'fieldInput': {
+        const field = own(bundle.fields, frame.name)
+        if (typeof field?.input !== 'function') throw new Error(`No field "${frame.name}".`)
+        return renderToString((await field.input(context)) as Child)
+      }
+      case 'fieldCheck': {
+        const field = own(bundle.fields, frame.name)
+        if (typeof field?.validate !== 'function')
+          throw new Error(`The field "${frame.name}" checks nothing.`)
+        return field.validate(context.value, context.settings)
+      }
+      case 'function': {
+        const fn = own(bundle.functions, frame.name)
+        if (typeof fn !== 'function') throw new Error(`No function "${frame.name}".`)
+        const { given, ...rest } = context
+        return fn(given, rest)
       }
       case 'render': {
         const render = renderOf(bundle.components?.[frame.name as string])

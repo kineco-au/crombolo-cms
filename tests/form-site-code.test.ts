@@ -10,7 +10,6 @@ import {
   FORM_RENDERED_FIELD,
   FORM_TOKEN_FIELD,
   formTokenSubject,
-  formTypesWith,
   type SchemaForm,
 } from '@crombolo/core'
 import type { Db } from '@crombolo/data'
@@ -329,16 +328,5 @@ describe('the designer', () => {
       on: 'submit',
       settings: {},
     })
-  })
-})
-
-describe('a bundle', () => {
-  test("cannot add a handler type named for the site's own", () => {
-    const { problems } = formTypesWith(BUILT_IN_FORM_TYPES, 'crm', {
-      handlers: [{ type: 'site', label: 'Site', declared: [] }],
-    })
-    expect(problems).toEqual([
-      'The bundle "crm" adds the handler type "site", which is the site\'s own handlers\' (story 503).',
-    ])
   })
 })

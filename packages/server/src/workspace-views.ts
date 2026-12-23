@@ -19,6 +19,7 @@ import {
   type WorkspaceScope,
 } from '@crombolo/data'
 import {
+  type ExtensionFieldsPort,
   ISLANDS_PATH,
   islandTransform,
   type PublishedCache,
@@ -99,6 +100,8 @@ export function createWorkspaceViews(options: {
   viteIslands?: string
   /** Builds the islands of a generation of a workspace's; it reports its own failures. */
   buildIslands: (workspace: WorkspaceScope, hash: string) => Promise<void>
+  /** What draws and checks the fields its forms have from extensions (story 750). */
+  extensionFields?: ExtensionFieldsPort
 }) {
   const trees = new Map<string, Tree>()
   // Story 724: each generation's actions, kept as its check loads them, for a post to run.
@@ -172,6 +175,7 @@ export function createWorkspaceViews(options: {
         componentsDir: src,
         snapshots,
         siteForms,
+        ...(options.extensionFields ? { extensionFields: options.extensionFields } : {}),
         ...(options.stylesheet ? { stylesheet: options.stylesheet } : {}),
         renderTimeoutMs: options.config.renderTimeoutMs,
         islandsManifest: (generation) =>

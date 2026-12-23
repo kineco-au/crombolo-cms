@@ -16,6 +16,8 @@ import {
 import {
   type AskedField,
   type ChoiceOption,
+  type ExtensionFieldStores,
+  extensionFieldValue,
   FORM_HONEYPOT_FIELD,
   type FormInput,
   fieldsThatApply,
@@ -24,20 +26,24 @@ import {
   type SiteForm,
   type SiteForms,
   type SubmittedValues,
+  withExtensionStores,
   withFieldChoices,
   withFieldWords,
 } from '@crombolo/core'
 import {
   actionFormFields,
   actionIdFor,
+  commerceReads,
   currentCulture,
   currentPagePath,
   type FormsInScope,
   formComponentLoader,
   formsInScope,
+  markPersonal,
   OutsidePageError,
   warnOnce,
 } from './context.ts'
+import { NO_EXTENSION_FIELDS } from './extension-fields.ts'
 import { formActionProblem } from './form-action.ts'
 import { RawHtml } from './html.ts'
 import { type Child, element, Fragment, type Html, isPromise, jsx } from './jsx-runtime.ts'
@@ -158,9 +164,15 @@ interface Drawing {
   shown: boolean
   /** On the input itself where it is drawn apart from its field, so that a condition still holds. */
   own: Record<string, unknown>
+  /** The input an extension drew, or what stands in for one it could not. */
+  drawn?: RawHtml
 }
 
-const described = ({ field, id, message }: Drawing): string | undefined =>
+const describes = ({
+  field,
+  id,
+  message,
+}: Pick<Drawing, 'field' | 'id' | 'message'>): string | undefined =>
   [field.help ? `${id}-help` : '', message ? `${id}-error` : ''].filter(Boolean).join(' ') ||
   undefined
 
@@ -170,7 +182,7 @@ const common = (one: Drawing): Record<string, unknown> => ({
   required: one.field.mandatory && one.shown,
   autocomplete: one.field.autocomplete,
   'aria-invalid': one.message ? 'true' : undefined,
-  'aria-describedby': described(one),
+  'aria-describedby': describes(one),
   ...one.own,
 })
 
@@ -191,7 +203,7 @@ const options = (one: Drawing, type: 'radio' | 'checkbox'): RawHtml =>
       id: one.id,
       role: type === 'radio' ? 'radiogroup' : 'group',
       'aria-labelledby': `${one.id}-label`,
-      'aria-describedby': described(one),
+      'aria-describedby': describes(one),
       ...one.own,
       children: (one.field.choices ?? []).map((option, index) =>
         element('label', {
@@ -282,6 +294,14 @@ const typed = (one: Drawing, more: Record<string, unknown> = {}): RawHtml =>
     ...more,
   })
 
+/** An extension's input, whose markup is its own, held in an element of the form's for its condition. */
+const inputOf = (one: Drawing): RawHtml =>
+  one.drawn === undefined
+    ? INPUTS[one.field.input](one)
+    : Object.keys(one.own).length === 0
+      ? one.drawn
+      : element('div', attrs({ ...one.own, children: one.drawn }))
+
 /** One field, as a form's markup is given it: `{fields.email}` whole, or its parts. */
 export class FormField extends RawHtml {
   /** The field as its type says it, in the words the form gives it. */
@@ -306,7 +326,13 @@ export class FormField extends RawHtml {
 
   constructor(
     field: AskedField,
-    options: { id: string; values: readonly string[]; message: string | undefined; shown: boolean },
+    options: {
+      id: string
+      values: readonly string[]
+      message: string | undefined
+      shown: boolean
+      drawn?: RawHtml
+    },
   ) {
     const values = field.input === 'password' ? [] : options.values
     const one = { ...options, values, field }
@@ -340,7 +366,7 @@ const follows = (field: AskedField, shown: boolean): Record<string, unknown> =>
 
 function partsOf(one: Drawing) {
   const { field, id, message, own } = one
-  const grouped = field.input === 'radios' || field.input === 'checkboxes'
+  const grouped = !one.drawn && (field.input === 'radios' || field.input === 'checkboxes')
   const { 'data-required': _, ...condition } = own
   return {
     label: element(
@@ -373,7 +399,7 @@ function partsOf(one: Drawing) {
           }),
         )
       : null,
-    input: INPUTS[field.input](one),
+    input: inputOf(one),
     error: message
       ? element(
           'p',
@@ -392,7 +418,8 @@ function partsOf(one: Drawing) {
 function whole(one: Omit<Drawing, 'own'>): RawHtml {
   const { field, message, shown } = one
   const parts = partsOf({ ...one, own: {} })
-  const classes = ['crombolo-form__field', `crombolo-form__field--${field.input}`]
+  const kind = field.extension ? 'extension' : field.input
+  const classes = ['crombolo-form__field', `crombolo-form__field--${kind}`]
   if (message) classes.push('crombolo-form__field--invalid')
   return element(
     'div',
@@ -480,6 +507,8 @@ interface Drawn {
   sent: FormSent | undefined
   given: Readonly<Record<string, FormValue>>
   dictionary: (key: string) => string
+  /** The input of each field an extension makes, by alias. */
+  inputs: ReadonlyMap<string, RawHtml>
 }
 
 function propsOf(drawn: Drawn): FormMarkupProps {
@@ -492,6 +521,7 @@ function propsOf(drawn: Drawn): FormMarkupProps {
         values: drawn.values[field.alias] ?? [],
         message: drawn.errors.find((error) => error.field === field.alias)?.message,
         shown: applies.has(field.alias),
+        drawn: drawn.inputs.get(field.alias),
       }),
     ]),
   )
@@ -568,27 +598,100 @@ function drawInPage(
     sent: state?.ok ? { ...(state.message ? { message: state.message } : {}) } : undefined,
     given: givenTo(said, handed),
     dictionary: scope.dictionary,
+    inputs: new Map(),
   }
-  const props = propsOf(drawn)
-  const shared = markup ? undefined : (formComponentLoader()?.('default') as FormMarkup | undefined)
-  const asked = drawn.fields.map((field) => field.alias)
-  const frame = (html: string): RawHtml => {
-    const again = SENDS.test(html) || asked.some((alias) => holds(html, alias))
-    if (drawn.sent && (!again || shared))
-      return element('div', {
-        class: 'crombolo-form crombolo-form--submitted',
-        role: 'status',
-        // One markup for every form need not say its thanks.
-        children: again ? thanks() : new RawHtml(html),
+  const draw = (drawn: Drawn): Html => {
+    const props = propsOf(drawn)
+    const shared = markup
+      ? undefined
+      : (formComponentLoader()?.('default') as FormMarkup | undefined)
+    const asked = drawn.fields.map((field) => field.alias)
+    const frame = (html: string): RawHtml => {
+      const again = SENDS.test(html) || asked.some((alias) => holds(html, alias))
+      if (drawn.sent && (!again || shared))
+        return element('div', {
+          class: 'crombolo-form crombolo-form--submitted',
+          role: 'status',
+          // One markup for every form need not say its thanks.
+          children: again ? thanks() : new RawHtml(html),
+        })
+      return formElement(drawn, props, html, {
+        id,
+        instance,
+        message: state?.ok === false ? state.message : undefined,
       })
-    return formElement(drawn, props, html, {
-      id,
-      instance,
-      message: state?.ok === false ? state.message : undefined,
-    })
+    }
+    return inHtml((markup ?? shared ?? plain)(props), frame) as Html
   }
-  return inHtml((markup ?? shared ?? plain)(props), frame) as Html
+  if (!drawn.fields.some((field) => field.extension)) return draw(drawn)
+  return withExtensionInputs(drawn, scope.extensionFields).then((ready) =>
+    ready ? draw(ready) : state?.ok === false ? notTaken(state.message) : new RawHtml(''),
+  )
 }
+
+/**
+ * The form with the inputs its extensions draw; undefined where one cannot be asked, for whoever
+ * is not signed in to the back office: to them the form is not offered. Such a page is kept
+ * nowhere, so that the form is there again with its extension.
+ */
+async function withExtensionInputs(
+  drawn: Drawn,
+  port: FormsInScope['extensionFields'],
+): Promise<Drawn | undefined> {
+  const its = drawn.fields.flatMap((field) =>
+    field.extension ? [{ field, extension: field.extension }] : [],
+  )
+  const ready = await port.ready(its.map(({ extension }) => extension))
+  const stores = new Map<string, ExtensionFieldStores>()
+  for (const [at, { extension }] of its.entries()) {
+    const one = ready[at]
+    if (one && 'stores' in one && one.stores) stores.set(extension.name, one.stores)
+  }
+  const fields = withExtensionStores(drawn.fields, (name) => stores.get(name))
+  const applies = new Set(fieldsThatApply(fields, drawn.values).map((field) => field.alias))
+  let unavailable = false
+  const inputs = await Promise.all(
+    its.map(async ({ field, extension }, at): Promise<[string, RawHtml]> => {
+      const { alias } = field
+      const one = ready[at]
+      const kind = stores.get(extension.name)
+      if (kind && one?.unavailable === undefined)
+        try {
+          const id = `${drawn.idPrefix}-${alias}`
+          const message = drawn.errors.find((error) => error.field === alias)?.message
+          const describedBy = describes({ field, id, message })
+          const html = await port.draw(extension, {
+            name: alias,
+            id,
+            value: extensionFieldValue(kind, drawn.values[alias] ?? []),
+            required: field.mandatory && applies.has(alias),
+            invalid: message !== undefined,
+            ...(describedBy ? { describedBy } : {}),
+            ...(field.autocomplete ? { autocomplete: field.autocomplete } : {}),
+          })
+          return [alias, new RawHtml(html)]
+        } catch {
+          // The port has said why in the log.
+        }
+      unavailable = true
+      return [alias, element('p', { class: 'crombolo-form__unavailable', children: UNAVAILABLE })]
+    }),
+  )
+  if (unavailable) {
+    // Neither a shared page nor a static one is kept without the form.
+    markPersonal()
+    const reads = commerceReads()
+    if (reads) reads.incomplete = true
+    if (!(await port.staff())) return undefined
+  }
+  return { ...drawn, fields, inputs: new Map(inputs) }
+}
+
+const UNAVAILABLE = 'This field is unavailable.'
+
+/** In place of a form sent as its extension went, which is no longer offered. */
+const notTaken = (message: string | undefined) =>
+  element('div', { class: 'crombolo-form', role: 'alert', children: message ?? '' })
 
 function formElement(
   { said, fields, errors, given }: Drawn,
@@ -665,9 +768,16 @@ function formElement(
 /** The forms a page may draw, from what the server read of the views it is drawn with. */
 export const formsScope = (
   said: SiteForms,
-  tools: Pick<FormsInScope, 'word' | 'choices' | 'dictionary' | 'component'>,
+  tools: Pick<FormsInScope, 'word' | 'choices' | 'dictionary' | 'component'> &
+    Partial<Pick<FormsInScope, 'extensionFields'>>,
   answered: FormsInScope['answered'],
-): FormsInScope => ({ said, ...tools, drawn: new Map(), answered })
+): FormsInScope => ({
+  said,
+  extensionFields: { ...NO_EXTENSION_FIELDS, staff: async () => false },
+  ...tools,
+  drawn: new Map(),
+  answered,
+})
 
 /**
  * What a form's markup leaves out or gets wrong (story 741), drawn as a visitor first sees
@@ -696,6 +806,12 @@ export async function formMarkupProblems(
     sent: undefined,
     given: {},
     dictionary: (key) => key,
+    // An extension's input is drawn as a page is, and one stands for it here.
+    inputs: new Map(
+      said.fields.flatMap(({ alias, extension }) =>
+        extension ? [[alias, element('input', { name: alias })] as const] : [],
+      ),
+    ),
   }
   const props = propsOf(drawn)
   const watched = <T extends object>(has: T, asked: Set<string>): T =>

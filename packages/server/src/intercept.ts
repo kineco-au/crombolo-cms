@@ -38,6 +38,7 @@ import {
   triedScope,
 } from '@crombolo/render'
 import { decidedEntry, type EntryDecisions } from './entry-decisions.ts'
+import { askable, extensionErrors, NOT_OFFERED } from './extension-fields.ts'
 import { entriesOfPost, type FormPostDeps, runPosted, settlingPost } from './form-posts.ts'
 import { HeldSends } from './held-sends.ts'
 import { requestCookies } from './middleware.ts'
@@ -89,7 +90,7 @@ export interface InterceptDeps {
   /** Whether another site holds the members, whose writes go there and not to a store. */
   membersElsewhere: boolean
   /** Story 742: what a form's action is tried through, as its post would be. */
-  forms: Pick<FormPostDeps, 'cache'> & {
+  forms: Pick<FormPostDeps, 'cache' | 'extensionFields'> & {
     said(): SiteForms
     entries: FormEntries
     /** Where a test imports the site's actions from. */
@@ -220,8 +221,15 @@ export function createIntercept(deps: InterceptDeps) {
             : `The form "${options.form}" is not over "${type.name}".`,
         )
       const { word } = await deps.forms.cache.fieldTools()
-      const fields = withFieldWords(found.fields, word)
-      const { errors, values } = checkSent(fields, { answers: [...form.entries()], from: 'form' })
+      const { extensionFields } = deps.forms
+      const fields = await askable(extensionFields, withFieldWords(found.fields, word))
+      if (!fields) return Outcome.unprocessableContent([], NOT_OFFERED)
+      const checked = checkSent(fields, { answers: [...form.entries()], from: 'form' })
+      const { values } = checked
+      const errors = [
+        ...checked.errors,
+        ...(await extensionErrors(extensionFields, fields, checked)),
+      ]
       if (errors.length > 0) return Outcome.unprocessableContent(errors)
       const key = crypto.randomUUID()
       const its = { key, form: found.form, formName: found.formName }
@@ -238,7 +246,12 @@ export function createIntercept(deps: InterceptDeps) {
       if (decision) return decided(decision.type)
       if (!its?.action) return action(form, context)
       return runPosted(
-        { said: deps.forms.said(), cache: deps.forms.cache, entries },
+        {
+          said: deps.forms.said(),
+          cache: deps.forms.cache,
+          entries,
+          extensionFields: deps.forms.extensionFields,
+        },
         {
           id: its.action,
           action: action as ServerAction,
