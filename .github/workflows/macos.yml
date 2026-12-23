@@ -1,0 +1,30 @@
+# The extension tests on macOS, apart from CI: GitHub often has no macOS machine free, and drops
+# a job that has waited 15 minutes for one. Nothing waits for this workflow, a release included
+# (`release:verify-ci` reads ci.yml alone).
+name: macOS
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+    workflow_dispatch:
+
+concurrency:
+    group: macos-${{ github.ref }}
+    cancel-in-progress: true
+
+env:
+    BUN_VERSION: "1.4.4"
+
+jobs:
+    extensions:
+        name: extensions (macos-latest)
+        runs-on: macos-latest
+        steps:
+            - uses: actions/checkout@v5
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: ${{ env.BUN_VERSION }}
+            - run: bun install --frozen-lockfile
+            - run: bun run generate:types
+            - run: bun run test tests/extension-isolation.test.ts tests/extension-discovery.test.ts tests/simple-redirects.test.ts tests/entra-bundle.test.ts

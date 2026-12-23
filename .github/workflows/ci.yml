@@ -358,16 +358,13 @@ jobs:
             - run: bun run release:beside --against ${{ matrix.against }} --check-notes
 
     # Story 311: an extension is confined by Deno's own permissions, which must
-    # hold on every platform a site runs on, with no Docker. The extension tests,
-    # on macOS and Windows; Linux runs them with the rest of the suite.
+    # hold on every platform a site runs on, with no Docker. The extension tests on
+    # Windows; Linux runs them with the rest of the suite, and macOS in macos.yml,
+    # which nothing waits for.
     extensions:
-        name: extensions (${{ matrix.os }})
+        name: extensions (windows-latest)
         needs: [check]
-        strategy:
-            fail-fast: false
-            matrix:
-                os: [macos-latest, windows-latest]
-        runs-on: ${{ matrix.os }}
+        runs-on: windows-latest
         steps:
             - uses: actions/checkout@v5
             - uses: oven-sh/setup-bun@v2

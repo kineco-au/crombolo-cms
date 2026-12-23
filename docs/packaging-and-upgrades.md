@@ -995,7 +995,7 @@ only a commit it passed on `main`:
 | `test`    | the suite in shards: SQLite and Postgres side by side on `main` (story 085), SQLite alone on a pull request |
 | `integration`, `integration-postgres` | the CLI end to end: creating a site, content transfer, the server roles and the upgrade; on Postgres, the files where the database matters |
 | `image`   | builds the container image |
-| `extensions` | an extension built and checked on macOS and Windows |
+| `extensions` | an extension built and checked on Windows; on macOS in a workflow of its own, `macos.yml`, which no release waits for, since GitHub often has no macOS machine free |
 | `windows` | line endings, the compose file, the hooks and the checks, natively on Windows |
 | `next`, `spa` | the Next.js front ends (15 and 16) and the single-page app, built against the CMS |
 | `browser` | the Playwright suite — opt-in on `main`, always on a release commit (see below) |

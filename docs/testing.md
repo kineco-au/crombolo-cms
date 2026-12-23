@@ -919,7 +919,8 @@ in a few minutes on every push: the checkout's line endings, the frozen install,
 runs the gate in the SQLite test container, which the job checks with
 `CROMBOLO_HOOK_DRY_RUN`), and `bun run check` natively, which passes on Windows. Windows runners cannot run Linux containers,
 so the containers themselves are not tried there. The `extensions` job runs the
-extension tests on macOS and Windows too.
+extension tests on Windows too, and `macos.yml` runs them on macOS, apart from CI: a
+release does not wait for it.
 
 The large fixtures stay whole: 25,000 pages in three cultures, a million media
 items, 10,000 uploads and 1,500 concurrent-edit operations. Sharding removes

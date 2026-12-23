@@ -655,5 +655,6 @@ Measured on macOS, arm64, Deno 2.9.6, with Simple Redirects (2026-11-09):
   ships, and removing it.
 - `tests/extension-discovery.test.ts`, `tests/simple-redirects.test.ts` and
   `tests/entra-bundle.test.ts` run their extensions in Deno.
-- CI runs these on macOS and Windows as well as Linux (`extensions` in
-  `.github/workflows/ci.yml`).
+- CI runs these on Windows as well as Linux (`extensions` in
+  `.github/workflows/ci.yml`), and on macOS in `.github/workflows/macos.yml`, which no
+  release waits for.
