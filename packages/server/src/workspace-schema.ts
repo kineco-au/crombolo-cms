@@ -21,7 +21,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { ACTIONS_DIR } from '@crombolo/common'
 import type { MergeUndo } from '@crombolo/content'
 import { costlier, isMemberTypeBefore, oldLayoutFolder } from '@crombolo/core'
@@ -490,6 +490,10 @@ export function createWorkspaceSchema(
       const components = join(dir, 'components')
       if (existsSync(area.dir)) cpSync(area.dir, components, { recursive: true })
       else mkdirSync(components, { recursive: true })
+      // A sign-up form and its action import a member type, which is beside the components.
+      const beside = relative(dirname(resolve(area.dir)), resolve(config.schemaDir))
+      if (!beside.startsWith('..') && !isAbsolute(beside) && existsSync(config.schemaDir))
+        cpSync(config.schemaDir, join(dir, beside), { recursive: true })
       for (const [key, text] of own) {
         const target = join(components, ...key.slice(area.prefix.length).split('/'))
         if (text === null) rmSync(target, { force: true })

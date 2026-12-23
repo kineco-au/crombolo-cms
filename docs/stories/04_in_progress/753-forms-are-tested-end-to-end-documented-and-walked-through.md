@@ -66,13 +66,49 @@ Settled, told to the maintainer:
       `docs/extensions.md`, `docs/schema-as-code.md`, `docs/building-a-site-from-the-cli.md`,
       `docs/features.md`, `docs/operations.md` and the Delivery API's.
 - [x] The copy of decision 2 is approved before it is written. (2026-12-23.)
-- [ ] The four walkthroughs, in both languages, follow it, are followed step by step on a new site, and
+- [x] The four walkthroughs, in both languages, follow it, are followed step by step on a new site, and
       pass the walkthroughs' own checks; the command-line ones are run by `cli-site.integration.ts`.
 - [ ] The demo site's own forms are the new kind, and its forms guide and pages say nothing of the old.
       `crombolo upgrade check` finds nothing in it.
 - [ ] Every command the stories added is in the CLI reference with an example.
 - [ ] The release notes for 0.109.0 open with what changed for forms, and what to do before upgrading.
 - [ ] Tests on SQLite and Postgres.
+
+## Implementation
+
+Built 2026-12-23 with stories `740`–`749` on `main`; the rest waits for `750`, `751`, `752` and `764`.
+
+- **The copy** is `sites/crombolo-demo/docs/walkthroughs/` (`a-contact-form`, its pair in the back office,
+  `a-sign-up-form` at order 16 and `an-application-form` at 24, both from *Members-only pages*) and
+  `docs/guides/forms.md`, each with its Spanish in `es/`.
+- **A guide may have Spanish of its own:** `docs/guides/es/<name>.md`, read by `inSpanish` in `scripts/docs-site.ts`, and
+  refused with other headings, code or links than the English. The forms guide alone has one.
+- **`tests/integration/cli-site.integration.ts`** follows the three command-line ones, the service account and the
+  approval of *An application form* made over HTTP as the back office makes them.
+- **`tests/integration/forms.integration.ts`** has the journeys of decision 4 but three: an extension's field
+  and function (`750`), nothing left of a deleted entry (`764`) and a 0.108.0 site upgraded (`751`). It is in
+  `test:integration:postgres`.
+- **Faults found by following the copy,** each fixed with a test: `components intercept` and `intercept()` run
+  what runs on a decision as its job does, so with `members.actAs`; `members show` says "no password yet" of a
+  member no provider has signed in; `logEmail` prints a message in full in development and leaves its text
+  out of the log in production, as does a member's reset; the name box in `tests/browser/new-form.browser.ts`; the
+  password page in `docs/rendering.md`; and a workspace's merge, refused for any component where a form or an action
+  imports a member type (`componentProblems`, `workspace-schema.ts`).
+
+What a reader would not expect:
+
+- **The view needs `/crombolo/forms.js`** for steps and conditions, which nothing adds or asks for: the walkthrough
+  and the guide say so.
+- **The sign-up form keeps no entry,** as its action answers what `register` did and never accepts.
+- **An approved entry whose next step fails takes five tries over minutes,** so the journey brings its last try
+  forward in the `job` table.
+
+Left to do besides the copy below:
+
+- The journeys above, `docs/forms.md` and the other docs without the old forms, the demo's own contact form (its
+  *E-mail entries to* reaches no action), and the release notes' opening.
+- `crombolo site show` lists the forms of `.form.ts` files and none that is a component (`packages/cli/src/commands/site/show.ts`,
+  `set.forms`): for story `752`.
 
 ## Still to write
 

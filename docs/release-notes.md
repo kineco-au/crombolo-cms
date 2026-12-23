@@ -229,10 +229,19 @@ point at `docs/stories/`.
 - **`sensitive` on a page's or block's property no longer compiles (740).** `crombolo types check`
   refused it already.
 
+- **The forms walkthroughs and guide are written for the new forms (753).** *A contact form* and its pair in the back
+  office are rewritten, and *A sign-up form* and *An application form* are new: the second's applicants become
+  members once someone approves them. Each is in English and Spanish, and so is the forms guide. No Spanish
+  speaker has read the Spanish yet.
+
 - **What runs on a decision can be tried where it reads or changes members (753).** `crombolo components
   intercept` and `intercept()` ran an `onApproved` or `onRejected` as a visitor's post, so `site().members`
   answered "Nobody is signed in." They run it as its job does, as the API user `members.actAs` names, and
   refuse it, saying so, where there is none. Nothing is stored. No migration.
+
+- **A workspace merges on a site with a sign-up form (753).** Where a form or an action imported a member type, a
+  merge that changed any component was refused, "A component would break", as the member type's file was
+  not found. No migration.
 
 - **A member with no password is said to have none (753).** `crombolo members list` and `members show` said
   that they sign in through a provider. `show` says so only of one whom a provider has signed in, and

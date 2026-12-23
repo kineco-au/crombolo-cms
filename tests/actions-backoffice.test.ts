@@ -1115,6 +1115,33 @@ describe('a workspace’s actions merge with it (story 723)', () => {
     expect(MAIN_CART()).toBe(theirs)
   })
 
+  test('merged on a site with a sign-up form, whose member type is not among the components (story 753)', async () => {
+    const { send, save, opened } = await opening()
+    writeFiles(siteRoot, {
+      'schema/member-types/trader.type.ts': `import { memberType } from '@crombolo/crombolo/schema'
+
+export const trader = memberType({ name: 'Trader' })
+`,
+      'components/actions/account.ts': `import { formAction } from '@crombolo/crombolo/server'
+import { trader } from '../../schema/member-types/trader.type.ts'
+
+export const signUp = formAction(trader, (entry) => entry.accept())
+`,
+      'components/forms/signUp.tsx': `import { defineForm } from '@crombolo/crombolo'
+import { trader } from '../../schema/member-types/trader.type.ts'
+import { signUp } from '../actions/account.ts'
+
+export const SignUp = defineForm({ name: 'Sign up', type: trader, fields: ['name'], action: signUp })
+`,
+    })
+    const sale = await opened('Spring sale')
+    const button = BUTTON.replace('Add<', 'Add one<')
+    expect((await save('/parts/add-button.tsx', button, sale.key)).status).toBe(200)
+    expect((await merging(send, sale.key)).files.problems).toEqual([])
+    const merged = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    expect(merged.status, await merged.clone().text()).toBe(200)
+  })
+
   test('refused, naming the file, where Main’s actions would not load after; nothing is written', async () => {
     const { h, send, save, opened } = await opening()
     const store = new WorkspaceFileRepository(h.server.db)
