@@ -776,6 +776,39 @@ A dashboard element must extend **`UmbLitElement`**, not Lit's `LitElement`.
 Umbraco uses a dashboard as a controller host; a plain element renders nothing
 and the console reports `controllerHost.provideContext is not a function`.
 
+### A component's code editor
+
+Every kind of component opens its code the same way (story 759): the name above, the editor
+edge to edge in its column, one panel at its right, and Save below. An action module, and a
+type's Template and Source, put theirs in one element, `crombolo-code-layout` (`code-layout.js`):
+
+```js
+html`<crombolo-code-layout .heading=${'Form'}>
+  <div slot="panel">…</div>
+  <umb-footer-layout slot="foot">…</umb-footer-layout>
+  <crombolo-type-file-editor …></crombolo-type-file-editor>
+</crombolo-code-layout>`
+```
+
+- **`heading`** names the panel, and its button: "Hide the form panel", "Show the form panel". With
+  none there is no panel: a type's Source, a new action, a template whose type has no properties and
+  which uses no action.
+- **`foot`** is for a screen with no footer of its own. In a workspace view, Umbraco's is below.
+- **The order in the page** is the panel, the foot, then the editor, which keeps Tab for indenting.
+- **Its height** is its place's, which must have one. The editor takes it through
+  `--crombolo-code-height`; without the layout an editor keeps the height it had.
+- **Open or closed** is one answer for every kind, kept in the browser (`crombolo.codePanel`,
+  `code-panel.js`). Until someone has chosen, it is open where it fits. In a column narrower than
+  760px it opens over the editor, which keeps its width.
+
+An action module's panel follows its code as it is typed (`actionsAsEdited`): an action taken out
+goes and one added is listed by its id. What uses it and what it has intercepted are the server's to
+say, and come once it is saved.
+
+Shared code opens in Umbraco's own editor, which fills its column in the fork and has nothing for a
+panel, so it needs no more. A File's body, a workflow's source and the forms designer's tabs are not
+components' editors, and are as they were.
+
 ### Side panels
 
 Umbraco's shell has no slot beside main, so the fork of Umbraco's client (story
@@ -1008,7 +1041,7 @@ critical finding. The last run, for 1.0, also found no moderate or minor ones.
 
 - **Every control is reached with Tab** and shows its focus, on every screen
   (`tests/browser/keyboard.sweep.ts`). A code editor keeps Tab for indenting, so a control
-  beside one comes before it in the page, though drawn after it: the template's Properties.
+  beside or below one comes before it in the page, though drawn after it: a component's panel.
 
 ### Findings not fixed
 

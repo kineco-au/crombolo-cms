@@ -47,15 +47,40 @@ story `747`.
 
 ## Acceptance criteria
 
-- [ ] An action module, a type's Template and Source tabs, and shared code open with the editor edge
+- [x] An action module, a type's Template and Source tabs, and shared code open with the editor edge
       to edge in the column, at any width of the window, with the panel open and closed.
-- [ ] One layout is used by them all, a form's editor included, whichever of the two stories is built
-      first.
-- [ ] Each panel holds what it does today, its links working, and follows the file as it is changed.
-- [ ] The panel opens and closes by its button and from the keyboard, focus staying on the button, and
+- [x] One layout is used by them all, a form's editor included, whichever of the two stories is built
+      first: `crombolo-code-layout`, which story `747` puts a form's in. Shared code looks the same from
+      Umbraco's own element, having no panel.
+- [x] Each panel holds what it does today, its links working, and follows the file as it is changed.
+- [x] The panel opens and closes by its button and from the keyboard, focus staying on the button, and
       is as it was left on the next component and the next visit.
-- [ ] On a narrow window the panel opens over the editor and not beside it.
-- [ ] Read only, a refusal marked at its line, and an unsaved change asked about are as today.
-- [ ] No command: it is a layout.
-- [ ] A browser test of the panel closed on one kind and still closed on another.
-- [ ] The release notes, and any screenshot in the docs or the demo site that shows an editor.
+- [x] On a narrow window the panel opens over the editor and not beside it.
+- [x] Read only, a refusal marked at its line, and an unsaved change asked about are as today.
+- [x] No command: it is a layout.
+- [x] A browser test of the panel closed on one kind and still closed on another.
+- [x] The release notes, and any screenshot in the docs or the demo site that shows an editor.
+
+## Implementation
+
+- **The layout** is `crombolo-code-layout` (`code-layout.js`): the editor, a `panel` slot under its
+  `heading`, and a `foot` slot for a screen with no footer of its own. What is remembered is in
+  `code-panel.js`. `docs/backoffice-hosting.md`, "A component's code editor".
+- **An action module** (`action-module.js`) has the panel *Actions* and its Save in `foot`. A new action has
+  no panel, as before.
+- **A type's Template** (`type-template-view.js`) has the panel *Properties*, with *Actions it uses* below them.
+  A type with no properties whose template uses no action has none. **Source** has the layout with no
+  panel, a media, member or data type's too.
+- **Shared code needed nothing in the fork.** Its editors have filled their column since the fork's
+  `23e14ce03`, with Insert and Query builder in a bar above. Nothing stands beside them, so there is no panel.
+- **A File's body, a workflow's source and the old forms designer's tabs** are as they were: the first is
+  a field in a page's editor, the second is outside Components, the third goes with story `752`. An
+  editor outside the layout keeps the height it had.
+- **Remembered in the browser,** as the back office's other choices of view are, not on the person's
+  account. Until someone chooses, it is open, or closed where the column is narrower than 760px.
+- **Narrow is the column's width, not the window's,** as the tree and the side panels take from it.
+- ***Actions* follows the code as it is typed** (`actionsAsEdited`), where it waited for a save. An action
+  just written shows its id alone: what uses it and what it has intercepted come from the server.
+- **What a panel holds is slotted,** so a browser test finds it by `[slot="panel"]`, not inside the
+  `complementary` region.
+- No screenshot in the docs or the demo site shows a code editor.

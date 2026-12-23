@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Every component's code opens the same way (759).** An action module, a type's Template and its
+  Source fill their column edge to edge, as shared code does, with the name above and Save below. What
+  stood beside the code is in one panel at the right: an action module's *Actions*, and a template's
+  *Properties* with *Actions it uses* below them. It opens and closes, from the keyboard too, and stays
+  as it was left in that browser, whichever component is opened next. On a narrow window it opens
+  over the code. *Actions* follows the code as it is typed. No migration, and no command: it is a
+  layout.
+
 - **Walkthroughs for server actions (736).** Three more for developers on the demo's Walkthroughs page,
   each going on from the one before, the first from *Members-only pages*. *Your first server action*
   saves a member's note from a page. *Change an action in a workspace* tries a change to it on the

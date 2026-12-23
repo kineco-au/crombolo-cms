@@ -605,9 +605,10 @@ actions/<name>` writes the same. A name holds only letters, digits, `-` and `_`,
 of one folder cannot share it (`cart.ts` and `cart.tsx`). Renaming or deleting one that a
 template or component uses first names what uses it: its imports are not rewritten, so the
 views before it keep serving until they are. A module opens in the
-code editor and is saved with the Code permission, never while `CROMBOLO_CODE=locked`; the
+code editor, with its actions in a panel at the right that opens and closes, and is saved with
+the Code permission, never while `CROMBOLO_CODE=locked`; the
 save is audited and recorded as a change, as a template's is. A type's Template tab lists
-"Actions it uses", each linked to its module, and the same names in the code are links
+"Actions it uses" in its panel, below the type's properties, each linked to its module, and the same names in the code are links
 (Ctrl or Cmd and click). The links follow the template's imports from `actions/`: a
 namespace import's `cart.add`, or a name imported by itself.
 
