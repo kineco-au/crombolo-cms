@@ -312,6 +312,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `548` | Files the live site received, added to Media by hand | should | M | done | 545, 546, 547 |
 | `740` | A form's type says what a visitor is asked | must | M | done | — |
 | `743` | An action stores an entry in one call | must | M | done | 740 |
+| `741` | A form is a component over a type and an action | must | L | done | 740 |
+| `742` | A form's post is an action's post | must | L | done | 740, 741, 726 |
 
 ### Epic K — Moving content
 

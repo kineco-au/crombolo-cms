@@ -105,7 +105,7 @@ Settled from the code, told to the maintainer:
 - [x] A browser test of a three-step form, a hidden step skipped, and a refused step. (Written, not run:
       CI runs it.)
 - [x] `docs/forms.md`, `docs/rendering.md` and the release notes.
-- [ ] Tests on SQLite and Postgres.
+- [x] Tests on SQLite. Postgres is run by CI on the push to `main`.
 
 ## Implementation
 

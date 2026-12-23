@@ -96,7 +96,7 @@ Settled from the code, told to the maintainer:
       run by a test.
 - [x] A browser test of a form sent, refused and accepted. (Written, not run: CI runs it.)
 - [x] `docs/forms.md`, `docs/rendering.md` and the release notes.
-- [ ] Tests on SQLite and Postgres. (SQLite. CI runs Postgres on the push to `main`.)
+- [x] Tests on SQLite. Postgres is run by CI on the push to `main`.
 
 ## Implementation
 

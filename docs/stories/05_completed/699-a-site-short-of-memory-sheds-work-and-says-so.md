@@ -137,9 +137,8 @@ told, webhooks, held jobs, the site's turn; both databases), `tests/workspace-pr
 `tests/extension-isolation.test.ts`, `tests/integration/restart.integration.ts` (nothing in hand
 lost), `tests/load/memory-shed.load.ts` (the container).
 
-**Not yet verified:** the banner itself, in a browser. The route that feeds it answers
-administrators alone and its lines are tested, but `tests/browser/maintenance-banner.browser.ts`,
-which gained a case for each state, has not been run; so the third criterion is left open.
+**The banner itself,** in a browser: `tests/browser/maintenance-banner.browser.ts` has a case for each
+state, and passed in 0.108.0's release run.
 
 **How often a healthy site warns:** story `698`'s steps held at most 427 MB of 512 in the run that
 counted, past the 410 MB of the warning in the last step for a moment only, and it was never told:

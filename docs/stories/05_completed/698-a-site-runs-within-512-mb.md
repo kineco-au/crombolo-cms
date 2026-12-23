@@ -128,6 +128,5 @@ render."). Every page of Harbourstone does, for its cart link, so the test's wor
 component to a plain link. Fixed in story `717`, and the test's workspace now changes the footer
 instead.
 
-**Not run:** the test on a GitHub runner (x64), so the third criterion is open: it is wired into
-CI's release run and works locally, and first runs there with the next `--release` push; its figures
-here are from arm64.
+**On a GitHub runner (x64):** first run 2026-12-22, and passed in 0.108.0's release run. Its figures are in
+`docs/testing.md`.
