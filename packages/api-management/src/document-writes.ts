@@ -128,6 +128,7 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   'PostDocumentCreateAndPublish',
   'PutDocumentByIdUpdateAndPublish',
   'PutDocumentByIdPublish',
+  'PutDocumentByIdPublishWithDescendants',
   'PutDocumentByIdUnpublish',
   'PutDocumentByIdMoveToRecycleBin',
   'DeleteDocumentById',
@@ -351,10 +352,6 @@ export const WORKSPACE_REFUSALS: ReadonlyMap<string, string> = new Map([
     'DeleteElementFolderById',
   ].map((id) => [id, 'The Library’s folders are the site’s, and are changed in Main.'] as const),
   ['PostElementByIdCopy', 'Copying a Library item is done in Main only, for now.'],
-  [
-    'PutDocumentByIdPublishWithDescendants',
-    'Publish each page in a workspace; a whole branch is published in Main.',
-  ],
   ['PutRecycleBinDocumentByIdRestore', 'The recycle bin is Main’s: restore a page there.'],
   ['DeleteRecycleBinDocumentById', 'The recycle bin is Main’s: empty it there.'],
   ['DeleteRecycleBinDocument', 'The recycle bin is Main’s: empty it there.'],

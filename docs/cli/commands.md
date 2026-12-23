@@ -3975,7 +3975,7 @@ crombolo content sort / Home Blog --dry-run
 Take a page down; --descendants for the branch below it. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content unpublish <page> [--descendants] [--culture <culture>] [--at <at>] [--until <until>] [--skip-approval] [--without-approval] [--reason <reason>] [--for-approval] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+crombolo content unpublish <page> [--descendants] [--culture <culture>] [--at <at>] [--until <until>] [--skip-approval] [--without-approval] [--reason <reason>] [--for-approval] [--workspace <workspace>] [--profile <profile>] [--env <env>] [--merge] [--choice <choice>]
 ```
 
 | Argument | Type | What it is |
@@ -3992,6 +3992,15 @@ crombolo content unpublish <page> [--descendants] [--culture <culture>] [--at <a
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--merge` | boolean | When Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored. |
+| `--choice` | string[] | With --merge: a choice for the merge, as <choice>=<option>; repeatable; its default where left out. |
+
+For example:
+
+```
+crombolo content unpublish "/Home/Visit us"
+crombolo content unpublish "/Home/Visit us" --merge --choice site.release=wait
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -4002,6 +4011,10 @@ crombolo content unpublish <page> [--descendants] [--culture <culture>] [--at <a
 - `scheduled` (boolean)
 - `cultures` (array of string)
 - `workspace` (string)
+- `merged` (object)
+  - `workspace` (string)
+  - `changeId` (string)
+  - `choices` (array of object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 

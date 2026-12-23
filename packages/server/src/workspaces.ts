@@ -2656,7 +2656,8 @@ export function createWorkspacesApi(
 
     // Story 703: whether Save and publish of this page in Main goes there in one step: Main
     // takes changes only by a merge, no workflow covers it, the person could publish it
-    // directly, and no more than one choice is asked. With its name, for its workspace.
+    // directly, and no more than one choice is asked. With its name, for its workspace, and
+    // (story 778) whether they may take it down too.
     read(
       'publish-to-main/*page',
       guarded(async ({ principal, parts }) => {
@@ -2671,7 +2672,11 @@ export function createWorkspacesApi(
           declared().length <= 1 &&
           mayChangeAt(principal, 'document', chain, ['update', 'publish']) &&
           !(await coveredInMain(db, [{ key: node.key, does: 'publish' }]))
-        return json({ direct, page: node.text ?? node.key })
+        return json({
+          direct,
+          unpublish: direct && mayChangeAt(principal, 'document', chain, ['unpublish']),
+          page: node.text ?? node.key,
+        })
       }),
     ),
 

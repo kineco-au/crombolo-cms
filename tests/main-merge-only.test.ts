@@ -15,9 +15,11 @@ import {
 import { listOperations, loadSpec } from '@crombolo/contracts'
 import { SYSTEM_CONTENT_TYPE_KEYS, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
+  ChangeRepository,
   ContentTypeRepository,
   connect,
   type Db,
+  DocumentRepository,
   UserGroupRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
@@ -118,7 +120,9 @@ async function site(options: { mergeOnly: boolean; workflow?: boolean; choices?:
     'css/site.css': 'body { color: black; }\n',
     'components/content-types/policy.type.ts': pageType('policy', 'Policy'),
     'components/content-types/policy.tsx': 'export default () => <main />\n',
-    'components/content-types/note.type.ts': pageType('note', 'Note'),
+    'components/content-types/note.type.ts': pageType('note', 'Note')
+      .replace('return [note]', 'return [note, policy]')
+      .replace('\n\n', "\nimport { policy } from './policy.type.ts'\n\n"),
     'components/content-types/note.tsx': 'export default () => <main />\n',
     ...(options.workflow ? { 'components/workflows/signOff.ts': WORKFLOW } : {}),
   })
@@ -649,7 +653,9 @@ const RELEASE: MergeChoice = {
 
 describe(`Publish to Main in one step (${dialectUnderTest}, story 703)`, () => {
   const direct = (who: Harness, key: string) =>
-    who.json<{ direct: boolean; page?: string }>(`${WORKSPACES}/publish-to-main/${key}`)
+    who.json<{ direct: boolean; unpublish?: boolean; page?: string }>(
+      `${WORKSPACES}/publish-to-main/${key}`,
+    )
 
   test('a page no workflow covers that the person could publish goes; the rest fall back', async () => {
     const s = await site({ mergeOnly: true, workflow: true, choices: [RELEASE] })
@@ -661,7 +667,11 @@ describe(`Publish to Main in one step (${dialectUnderTest}, story 703)`, () => {
       (await editor.json<{ mainMergeOnly: boolean }>(`${WORKSPACES}/mine`)).mainMergeOnly,
     ).toBe(true)
     const [hours] = (await s.merged({ name: 'Hours' })) as [string]
-    expect(await direct(editor, hours)).toEqual({ direct: true, page: 'Hours' })
+    expect(await direct(editor, hours)).toEqual({
+      direct: true,
+      unpublish: true,
+      page: 'Hours',
+    })
     // Not theirs to merge: a writer may not publish it.
     expect((await direct(writer, hours)).direct).toBe(false)
 
@@ -737,6 +747,170 @@ describe(`Publish to Main in one step (${dialectUnderTest}, story 703)`, () => {
     const key = made.headers.get('umb-generated-resource') as string
     expect((await direct(off.admin, key)).direct).toBe(false)
   })
+})
+
+describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
+  const published = async (s: Awaited<ReturnType<typeof site>>, key: string) =>
+    (await new DocumentRepository(s.admin.server.db).byKey(key))?.published === true
+  const work = async (
+    s: Awaited<ReturnType<typeof site>>,
+    space: string,
+    path: string,
+    body: unknown,
+  ) => {
+    const answer = await s.call(s.admin, 'PUT', `${V1}/document/${path}`, body, s.inside(space))
+    expect(answer.status, await answer.clone().text()).toBe(200)
+    return answer
+  }
+
+  test('a schedule merged into Main publishes and takes down there, recorded with its answer', async () => {
+    const s = await site({ mergeOnly: true, choices: [RELEASE] })
+    const [hours] = (await s.merged({ name: 'Hours' })) as [string]
+    const space = await s.workspace('Hours')
+    const soon = new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_000)
+    const later = new Date(soon.getTime() + 3_600_000)
+    await work(s, space, hours, {
+      template: null,
+      values: s.values('Mon–Fri 8:00–20:00'),
+      variants: [{ culture: null, segment: null, name: 'Hours' }],
+    })
+    await work(s, space, `${hours}/publish`, {
+      publishSchedules: [
+        {
+          culture: null,
+          schedule: { publishTime: soon.toISOString(), unpublishTime: later.toISOString() },
+        },
+      ],
+    })
+    const docs = new DocumentRepository(s.admin.server.db)
+    expect(await docs.scheduleEntries(hours)).toEqual([])
+    const merged = await s.call(s.admin, 'POST', `${WORKSPACES}/${space}/merge`, {
+      accept: [],
+      choices: { 'site.release': 'wait' },
+    })
+    expect(merged.status, await merged.clone().text()).toBe(200)
+    const done = (await merged.json()) as { changeId: string }
+    expect(await docs.scheduleEntries(hours)).toEqual([
+      { culture: null, publishTime: soon.toISOString(), unpublishTime: later.toISOString() },
+    ])
+
+    // Recorded as a merge made by hand is.
+    const change = await new ChangeRepository(s.admin.server.db).byId(done.changeId)
+    expect(change?.choices).toEqual([expect.objectContaining({ option: 'wait', default: false })])
+    const audited = await s.admin.server.db.q
+      .selectFrom('audit_entry')
+      .select('action')
+      .where('entity_key', '=', space)
+      .where('action', '=', 'Merge')
+      .execute()
+    expect(audited).toHaveLength(1)
+    const events = await s.admin.server.db.q
+      .selectFrom('content_event')
+      .select('facts')
+      .where('entity_type', '=', 'Workspace')
+      .execute()
+    expect(
+      events
+        .map(
+          (e) =>
+            (JSON.parse(String(e.facts)) as { webhook: { alias: string; key: string } }).webhook,
+        )
+        .filter((e) => e.alias === 'Crombolo.WorkspaceMerged' && e.key === space),
+    ).toHaveLength(1)
+
+    await s.admin.server.jobs.runScheduledPublishing(new Date(soon.getTime() + 1000))
+    expect(await published(s, hours)).toBe(true)
+    await s.admin.server.jobs.runScheduledPublishing(new Date(later.getTime() + 1000))
+    expect(await published(s, hours)).toBe(false)
+  }, 60_000)
+
+  test('unpublish reaches Main in one merge at the choice’s default; who may not is told so', async () => {
+    const s = await site({ mergeOnly: true, choices: [RELEASE] })
+    const [hours] = (await s.merged({ name: 'Hours' })) as [string]
+    const groups = new UserGroupRepository(s.admin.server.db)
+    const editors = (await groups.byAlias('editor')) as NonNullable<
+      Awaited<ReturnType<typeof groups.byAlias>>
+    >
+    expect(
+      await groups.save({
+        ...editors,
+        key: crypto.randomUUID(),
+        alias: 'publishers',
+        name: 'publishers',
+        permissions: editors.permissions.filter((p) => p !== 'Umb.Document.Unpublish'),
+      }),
+    ).toBe('saved')
+    const publisher = await signInAsGroup(s.admin, 'publishers')
+    open.push(publisher)
+    expect(
+      await publisher.json<Record<string, unknown>>(`${WORKSPACES}/publish-to-main/${hours}`),
+    ).toMatchObject({ direct: true, unpublish: false })
+
+    const space = await s.workspace('Hours')
+    await work(s, space, `${hours}/unpublish`, { cultures: null })
+    expect(await published(s, hours)).toBe(true)
+    const merged = await s.merge(space)
+    expect(merged.status, await merged.clone().text()).toBe(200)
+    expect(((await merged.json()) as { choices: unknown[] }).choices).toEqual([
+      expect.objectContaining({ option: RELEASE.default, default: true }),
+    ])
+    expect(await published(s, hours)).toBe(false)
+  }, 60_000)
+
+  test('the pages below go too; one a workflow covers refuses the merge, the change kept', async () => {
+    const s = await site({ mergeOnly: true, workflow: true })
+    const [top] = (await s.merged({ name: 'Top' })) as [string]
+    const [below] = (await s.merged({ name: 'Below', parent: top })) as [string]
+    const branch = async (name: string) => {
+      const space = await s.workspace(name)
+      const answer = await work(s, space, `${top}/publish-with-descendants`, {
+        cultures: [],
+        includeUnpublishedDescendants: true,
+      })
+      expect(((await answer.json()) as { isComplete: boolean }).isComplete).toBe(true)
+      return space
+    }
+    // A draft below, held in Main.
+    const drafted = await s.workspace('Draft')
+    await work(s, drafted, below, {
+      template: null,
+      values: s.values('New below'),
+      variants: [{ culture: null, segment: null, name: 'Below' }],
+    })
+    expect((await s.merge(drafted)).status).toBe(200)
+    const branched = await branch('Top')
+    const asked = await s.merge(branched)
+    expect(asked.status).toBe(409)
+    const { findings } = (await asked.json()) as { findings: Array<{ id: string }> }
+    expect(findings.map((f) => f.id)).toEqual([`publishes-shared-draft:${below}`])
+    const first = await s.call(s.admin, 'POST', `${WORKSPACES}/${branched}/merge`, {
+      accept: ['publishes-shared-draft'],
+    })
+    expect(first.status, await first.clone().text()).toBe(200)
+    expect(await s.body(below)).toBe('New below')
+    expect(await published(s, below)).toBe(true)
+
+    // A page a workflow covers, below it.
+    const covered = await s.workspace('Covered')
+    const made = await s.call(
+      s.admin,
+      'POST',
+      `${V1}/document`,
+      s.newPage('Privacy', s.policyType, top),
+      s.inside(covered),
+    )
+    expect(made.status, await made.clone().text()).toBe(201)
+    const privacy = made.headers.get('umb-generated-resource') as string
+    await work(s, covered, `${top}/publish-with-descendants`, {
+      cultures: [],
+      includeUnpublishedDescendants: true,
+    })
+    const refused = await s.merge(covered)
+    expect(refused.status).toBeGreaterThanOrEqual(400)
+    expect(await refused.text()).toContain('workflow covers')
+    expect(await s.inMain(privacy)).toBe(false)
+    expect((await s.admin.json<{ state: string }>(`${WORKSPACES}/${covered}`)).state).toBe('open')
+  }, 60_000)
 })
 
 describe(`with the setting off (${dialectUnderTest})`, () => {

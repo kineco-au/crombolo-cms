@@ -9,6 +9,11 @@ point at `docs/stories/`.
 - **Save offers a workspace where Main can be changed directly (777).** On an item no workflow covers, a menu beside
   *Save*, and beside *Save and preview* on a page, holds *Save as new workspace* and *Save into workspace*: on pages, new
   ones too, media, Library items, types and code and settings. A click on *Save* does what it did.
+- ***Publish to Main* schedules, publishes the pages below and unpublishes (778).** Where Main takes changes only by a
+  merge, its menu holds *Schedule publish*, *Publish with descendants* and *Unpublish*, each reaching Main in one step.
+  *Schedule publish* asks the site's merge choice beside the times. `crombolo content unpublish <page> --merge`, with
+  `--choice`, does the same. *Publish with descendants* works in any workspace, where it was refused, and
+  `content publish --merge --descendants` takes the drafts the pages below hold in Main.
 
 ## v0.109.0 — 2026-12-23
 

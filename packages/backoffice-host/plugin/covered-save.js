@@ -453,7 +453,8 @@ export class CromboloPublishWithoutApprovalAction extends UmbWorkspaceActionBase
   }
 }
 
-const PUBLISHING = {
+/** What each publishing item of a menu runs, on Umbraco's own publishing context. */
+export const PUBLISHING = {
   schedule: { label: W.schedule, run: (publishing) => publishing.schedule() },
   descendants: { label: W.descendants, run: (publishing) => publishing.publishWithDescendants() },
   unpublish: { label: W.unpublish, run: (publishing) => publishing.unpublish() },
