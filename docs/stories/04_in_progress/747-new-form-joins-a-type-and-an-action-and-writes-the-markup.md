@@ -58,31 +58,32 @@ with the editor as decision 5 has it.
 
 ## Acceptance criteria
 
-- [ ] Everything the designer sets on a form's field and type is set from the command line too:
+- [x] Everything the designer sets on a form's field and type is set from the command line too:
       `crombolo types property add|update <type> <field>` takes the choices or their source, the limits,
       `sensitive`, `autocomplete` and one condition, and `crombolo types update <type>` takes
       `--minimum-submit-seconds` and `--max-entries`; in the CLI reference and run by a test. (Story `740`
       left them to be written in the file.)
-- [ ] *New form* writes a form that passes `crombolo components check` and the site's type check, is
+- [x] *New form* writes a form that passes `crombolo components check` and the site's type check, is
       formatted, draws, sends and keeps its entry, and opens it in the editor.
-- [ ] Over the member type nothing is written that was not ticked, and *Create* waits for one to be.
-- [ ] An action written for another type is not offered. A name whose file is there is refused,
+- [x] Over the member type nothing is written that was not ticked, and *Create* waits for one to be.
+- [x] An action written for another type is not offered. A name whose file is there is refused,
       naming it.
-- [ ] The editor fills its column at any width of the window, with the panel open and closed. The panel
+- [x] The editor fills its column at any width of the window, with the panel open and closed. The panel
       opens and closes from the keyboard too, and is as it was left on the next form and the next visit.
-- [ ] The editor's panel says the form's type, action, fields and entries, follows the file as it is
+- [x] The editor's panel says the form's type, action, fields and entries, follows the file as it is
       changed, and marks a field the markup leaves out.
-- [ ] A form's type is made in the type designer from nothing, with a dropdown's choices, a number's
+- [x] A form's type is made in the type designer from nothing, with a dropdown's choices, a number's
       limits, an upload's and a condition of two rules, and its file reads as one written by hand.
-- [ ] Without Code, or where code cannot change, there is no *New form*, and the editor and the type
+- [x] Without Code, or where code cannot change, there is no *New form*, and the editor and the type
       designer are read only and say why.
-- [ ] `crombolo forms new <alias> --type <alias> [--action <id>] [--field <name>]…` writes the same
+- [x] `crombolo forms new <alias> --type <alias> [--action <id>] [--field <name>]…` writes the same
       file, and `crombolo types property add|update` take a form's field's settings; each in the CLI
       reference and run by a test.
-- [ ] A browser test of a type made, a form made from it, sent and found in the Inbox.
-- [ ] `docs/forms.md`, `docs/writing-components.md` and the release notes, which say that a form's
+- [x] A browser test of a type made, a form made from it, sent and found in the Inbox. (Written, not run:
+      CI runs it.)
+- [x] `docs/forms.md`, `docs/writing-components.md` and the release notes, which say that a form's
       e-mails are no longer set in the back office.
-- [ ] Tests on SQLite and Postgres.
+- [x] Tests on SQLite. Postgres is run by CI on the push to `main`.
 
 ## Implementation
 

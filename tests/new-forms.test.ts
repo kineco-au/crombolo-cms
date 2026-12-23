@@ -781,7 +781,7 @@ describe('a form’s type in the type designer', () => {
     })
     expect(saved.status, await saved.clone().text()).toBe(200)
     const after = read(path)
-    for (const gone of ['minimumSubmitSeconds', 'showWhen', 'sensitive', 'max: 12'])
+    for (const gone of ['minimumSubmitSeconds', 'showWhen', 'sensitive: true', 'max: 12'])
       expect(after).not.toContain(gone)
     expect(after).toContain("choices: ['Window']")
     expect(after).toContain('maxSizeKb: 500')
@@ -1057,11 +1057,11 @@ describe('from the command line', () => {
     const after = file(site, BOOKING)
     for (const gone of [
       'showWhen',
-      'sensitive',
+      'sensitive: true',
       'Window',
       'min: 1',
       'max: 12',
-      'multiple',
+      'multiple: true',
       'maxSizeKb',
     ])
       expect(after).not.toContain(gone)

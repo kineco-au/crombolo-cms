@@ -78,6 +78,7 @@ test('a type, a form made from it, sent, and its entry in the Inbox', async ({ p
   await expect(page.getByRole('list', { name: 'Fields' }).getByRole('listitem')).toHaveCount(3)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page).toHaveURL(/\/document-type\/edit\//)
+  await page.reload()
   await page.getByRole('button', { name: 'Source', exact: true }).click()
   await expect(page.locator('crombolo-type-source-view')).toContainText('greaterThan: 1')
 

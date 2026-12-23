@@ -64,6 +64,8 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
   #files = []
 
   #follow = () => {
+    // The row of what the address opens is marked.
+    this.requestUpdate()
     const kind = this.kind ?? this.manifest?.meta?.kind ?? 'Forms'
     if (kind === this._kind) return
     this._kind = kind
