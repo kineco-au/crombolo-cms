@@ -22,8 +22,8 @@ Removed, with their tests, docs and words:
   form's token and signed cookie, `submitForm`, and `<Form>`'s `layout`, `layoutProps`, `components`
   and `className`. `<Form form>` stays, for a picked form (story `749`).
 - **Handlers:** `sendEmail`, `sendToUrl` and `saveAsContent` as handlers, `formHandler`,
-  `formValidator`, the `handlers/` folder and its checks, the handlers' queue, handler secrets, and
-  the deprecated workflow names.
+  `formValidator`, the `handlers/` folder and its checks, the handlers' queue, handler secrets, a
+  bundle's `forms` (story `750`), and the deprecated workflow names.
 - **The back office:** the forms designer, its Template tab, its handlers tree and editor, the forms
   overview. *New form* and the code editor take their place (story `747`).
 - **Templates found by a form's alias** (`FormLayoutProps`, story `096`), which are forms now.

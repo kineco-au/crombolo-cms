@@ -174,7 +174,7 @@ requests, only server-side and build-time front ends can call it.
 | `747` | New form joins a type and an action, and writes the markup | must | M | backlog | 740, 741, 742 |
 | `748` | A separate app draws and posts a form | should | M | backlog | 742 |
 | `749` | A page shows the form an editor picked, with their words around it | must | M | backlog | 741, 742 |
-| `750` | A bundle's fields and steps under the new forms | should | M | backlog | 740, 746 |
+| `750` | A bundle's fields and steps under the new forms | should | L | backlog | 740, 741, 746 |
 | `751` | Existing forms are converted at the upgrade | must | L | backlog | 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750 |
 | `752` | The forms of before are removed | must | L | backlog | 751 |
 | `753` | Forms are tested end to end, documented and walked through | must | M | backlog | 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750, 751, 752 |

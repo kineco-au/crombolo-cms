@@ -313,8 +313,9 @@ Each is asked when its story is planned.
    the action the form names (story `748`).
 5. **Library forms:** taken 2026-12-23. An element type of the site's own, whose component hands the
    form each value by name (story `749`).
-6. **A bundle's field and handler types:** property editors with a public side, and functions an
-   action calls (proposed).
+6. **A bundle's field and handler types:** taken 2026-12-23. A field is a kind of property for a form's
+   type, with its input and its check run by the extension; a handler is a function an action calls,
+   run in the background (story `750`).
 7. **Spam:** taken 2026-12-22, judged before the developer's code, a flagged entry stored as today
    (story `742`).
 8. **A page left open across the upgrade:** the old address answers for one release, handing the
