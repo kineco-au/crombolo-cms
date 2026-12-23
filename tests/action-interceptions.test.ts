@@ -129,6 +129,41 @@ export const other = async (form) => { shop.accept(form); return cart.store(form
     expect(read('other', path)).toEqual(NONE)
   })
 
+  test('an e-mail it sends and a post to an address, through site() and nothing else’s', () => {
+    const read = reading({
+      'lib/told.ts': `import { site } from '@crombolo/crombolo/server'
+export const tell = (entry) => site().http.post('https://crm.test/', entry)`,
+      'actions/enquiries.ts': `import { formAction, ok, site } from '@crombolo/crombolo/server'
+import { resend } from 'resend'
+import http from 'our-http'
+import { tell } from '../lib/told.ts'
+
+export const send = formAction(async (entry, { site }) => {
+  await site().email.send({ to: 'a@shop.test', subject: 'Hello', entry })
+  return ok()
+})
+export const told = async (form) => { await tell(form); return ok() }
+export const apart = async (form, context) => {
+  const { email } = context.site()
+  await email.send({ to: 'a@shop.test', subject: 'Hello', body: 'Hello' })
+}
+export const others = async (form) => {
+  await resend.email.send({}); await http.post('/x'); await client().http.post('/x')
+}
+`,
+    })
+    const path = 'actions/enquiries.ts'
+    const mail = { does: 'Send an email', path }
+    const one = { whole: false, operations: [mail], rule: 'default' as const }
+    expect(read('send', path)).toEqual(one)
+    expect(read('apart', path)).toEqual(one)
+    expect(read('told', path)).toEqual({
+      ...one,
+      operations: [{ does: 'Post to an address', path: 'lib/told.ts' }],
+    })
+    expect(read('others', path)).toEqual(NONE)
+  })
+
   test('an operation not described by a plain string is one, unnamed', () => {
     const read = reading({
       'actions/account.ts': `import { interceptable } from '@crombolo/crombolo/server'

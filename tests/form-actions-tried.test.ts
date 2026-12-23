@@ -39,6 +39,16 @@ export const send = formAction(enquiry, async (entry) => {
 export const shared = formAction(async (entry) => entry.accept())
 export const alone = formAction(enquiry, async (entry) => entry.accept())
 export const callback = (form: FormData) => site().entries.store(enquiry, form)
+export const tell = async (form: FormData) => {
+  const kept = await site().entries.store(enquiry, form)
+  if (!kept.isOk()) return kept
+  const entry = kept.value
+  const sent = await site().email.send({ to: 'team@shop.test', subject: 'An enquiry', entry })
+  if (!sent.isOk()) return sent
+  return site().http.post('https://crm.test/leads', { name: entry.values.name }, {
+    headers: { authorization: 'Bearer a-token-nobody-is-shown' },
+  })
+}
 `,
   'components/forms/enquiries.tsx': FORM('Enquiries', 'send'),
   'components/forms/one.tsx': FORM('One', 'shared'),
@@ -116,6 +126,32 @@ test('`components intercept` tries it with its fields, as its form checks them',
   expect(existsSync(here.config.sqliteFile)).toBe(false)
 }, 120_000)
 
+test('`components intercept` lists what it would send, and sends none of it', () => {
+  const tried = run('enquiries.tell', 'name=Ada', 'guests=4')
+  expect(tried.code, tried.err).toBe(0)
+  expect(tried.out).toBe(`Store an entry in Enquiry
+Send an email                To team@shop.test, An enquiry
+  Enquiry
+
+  Your name: Ada
+  Guests: 4
+Post to crm.test             {"name":"Ada"}
+Nothing intercepted is stored or sent.
+`)
+  const json = JSON.parse(run('enquiries.tell', 'name=Ada', '-o', 'json').out)
+  expect(json.intercepted).toMatchObject([
+    { does: 'Store an entry in Enquiry' },
+    { does: 'Send an email', email: { to: 'team@shop.test', subject: 'An enquiry' } },
+    { does: 'Post to crm.test', shows: '{"name":"Ada"}' },
+  ])
+  expect(json.intercepted[1].email.text).toContain('Your name: Ada')
+  expect(tried.out + JSON.stringify(json)).not.toContain('nobody-is-shown')
+  expect(run('enquiries.tell', 'name=').out).toBe(
+    'Refused 422 Some answers are missing or not valid.\n  name: Your name is required\nNothing intercepted is stored or sent.\n',
+  )
+  expect(existsSync(here.config.sqliteFile)).toBe(false)
+}, 120_000)
+
 test('it refuses one no form is sent to, one of several, and a form of another', () => {
   for (const [args, says] of [
     [['enquiries.alone'], 'No form is sent to enquiries.alone, which runs only for a form'],
@@ -128,7 +164,7 @@ test('it refuses one no form is sent to, one of several, and a form of another',
   }
 }, 120_000)
 
-test('`components list --actions` says each stores an entry', () => {
+test('`components list --actions` says each stores an entry, and what one sends', () => {
   const { items } = JSON.parse(cli(here, ['components', 'list', '--actions', '--json']).out)
   expect(
     items.map((item: { actions: string[]; intercepted: string[]; rule: string }) => [
@@ -137,9 +173,11 @@ test('`components list --actions` says each stores an entry', () => {
       item.rule,
     ]),
   ).toEqual(
-    ['alone', 'callback', 'send', 'shared'].map((name) => [
+    ['alone', 'callback', 'send', 'shared', 'tell'].map((name) => [
       `enquiries.${name}`,
-      ['Store an entry'],
+      name === 'tell'
+        ? ['Store an entry', 'Send an email', 'Post to an address']
+        : ['Store an entry'],
       'default',
     ]),
   )
