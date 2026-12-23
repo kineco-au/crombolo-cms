@@ -36,6 +36,12 @@ point at `docs/stories/`.
   { tradingName } }`, those the type lets a member edit, so a sign-up form registers a member in one call.
   No migration.
 
+- **The code editor knows every type a component may import (760).** `Product`, `Money`, `Customer` and the
+  others only `@crombolo/core` held are typed, and so are the parameters they type, where each was
+  underlined in red. In a form's file `fields.` completes with its type's fields, and one it does not have
+  is underlined. A React island's markup is checked too. An editor's first opening fetches 404 KB gzipped,
+  113 KB more than before, and keeps it until it changes. No migration.
+
 - **A page renamed in a workspace is found by its new name (766).** With `--workspace`, a path was read by
   the names pages have in Main, so `crombolo content update /Two` said nothing was named "Two" just after
   the page was renamed that. Every `content` command now reads the workspace's names, those above a page

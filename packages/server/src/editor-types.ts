@@ -108,6 +108,7 @@ function moduleLibs(): Promise<EditorTypeLib[]> {
       ...(await sources(dirname(beside.resolve('@crombolo/common')), 'common')),
       await declaration(reactDir, 'index.d.ts', REACT_TYPES_DIR),
       await declaration(reactDir, 'global.d.ts', REACT_TYPES_DIR),
+      await declaration(reactDir, 'jsx-runtime.d.ts', REACT_TYPES_DIR),
       await declaration(cssDir, 'index.d.ts', CSSTYPE_DIR),
     ]
   })()

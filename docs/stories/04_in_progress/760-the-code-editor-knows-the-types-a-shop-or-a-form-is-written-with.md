@@ -39,9 +39,22 @@ Settled from the code:
 
 ## Acceptance criteria
 
-- [ ] No component of the Harbourstone or the demo site is underlined for a type `@crombolo/crombolo`
+- [x] No component of the Harbourstone or the demo site is underlined for a type `@crombolo/crombolo`
       exports, checked by the editor's own type check.
-- [ ] In a form's file `fields.` completes with its type's fields, and one it does not have is underlined.
-- [ ] What it adds to the page is measured, before and after, and in the docs.
-- [ ] No command: `crombolo types check` checks the same files.
-- [ ] The release notes.
+- [x] In a form's file `fields.` completes with its type's fields, and one it does not have is underlined.
+- [x] What it adds to the page is measured, before and after, and in the docs.
+- [x] No command: `crombolo types check` checks the same files.
+- [x] The release notes.
+
+## Implementation
+
+Described in [`backoffice-hosting.md`](../../backoffice-hosting.md), "The types are served, not guessed".
+
+- `moduleLibs` in `packages/server/src/editor-types.ts` serves `crombolo`, `render`, `core` and `common`,
+  every source of each, and no longer writes entries of its own or rewrites imports.
+- `@crombolo/crombolo` depends on `@crombolo/server` and not the reverse, so it is found where the site
+  installed it. Where it cannot be, its entries are stand-ins over `render`, and a form's fields are any name.
+- React's `jsx-runtime` types are served for an island that sets its own `jsxImportSource`.
+- Measured as the endpoint answers: 1.72 MB, 291 KB gzipped, before; 2.13 MB, 404 KB, after.
+- `tests/editor-types.test.ts` lays out what is served for Harbourstone and the demo and compiles their
+  components. One underline kind is left, Node's `process`, in Harbourstone's `customer-accounts.ts`.

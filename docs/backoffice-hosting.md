@@ -744,18 +744,19 @@ editor asks as it opens. In three parts:
   disk so that a view's import of its type's file resolves in the editor the way it
   resolves for `tsc`.
 - **The types are served, not guessed.** `GET
-  <backoffice>/crombolo/api/editor-types` (signed in) returns
-  `@crombolo/render`'s own sources — the package ships them, and they are what
-  `@crombolo/crombolo` re-exports to a view, so they cannot drift from it — plus
-  `@crombolo/crombolo`'s other entries a site's code imports (`/schema`, `/routes`, `/server`,
-  `/client` and `/testing`, beside `/headers` and `/navigation`), `@crombolo/common`'s
-  sources, which an action's types are made of, and the
-  site's type files, read fresh on every request. What only `@crombolo/server` or
-  `@crombolo/core` holds is not served, and is untyped in the editor. monaco
-  holds them as extra libs under `file:///node_modules/@crombolo/crombolo/`, which is where
-  TypeScript's own directory-index lookup arrives from a bare
-  `import … from '@crombolo/crombolo'`: no import map, and no `paths` entry, because the
+  <backoffice>/crombolo/api/editor-types` (signed in) returns the sources of
+  `@crombolo/crombolo` and of the three packages it re-exports to a site's code, `render`, `core` and
+  `common` (story 760), with React's and CSS's types under them, and the site's type files, read fresh
+  on every request. The packages ship their sources, so they cannot drift. Each is laid out as it is
+  installed, `file:///node_modules/@crombolo/<name>/`, which is where TypeScript's own
+  directory-index lookup arrives from a bare `import … from '@crombolo/crombolo'` or
+  `'@crombolo/crombolo/server'`: no import map, and no `paths` entry, because the
   editor has neither a base URL nor a working directory to resolve one against.
+  - **Untyped still:** what only `@crombolo/server` or `@crombolo/data` holds, such as `JobInfo`, as jobs
+    and events are written in the site's configuration, which this editor does not open. Node's own
+    globals, such as `process`, are underlined.
+  - **Its size:** 2.13 MB, 404 KB gzipped, fetched as the first editor opens and again only when it
+    changes, by its ETag. Before story 760 it was 1.72 MB and 291 KB.
 
 The compiler options are `apps/site/tsconfig.json`'s — `jsx: react-jsx`,
 `jsxImportSource: '@crombolo/crombolo'`, `strict`, `allowImportingTsExtensions`,

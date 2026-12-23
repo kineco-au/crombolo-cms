@@ -76,21 +76,17 @@ async function site() {
 
 const source = (file: string) => Bun.file(`packages/backoffice-host/${file}`).text()
 
-/**
- * Lays the served declarations out as the editor's virtual file system does, and
- * type-checks `view` in it with the repo's own compiler.
- *
- * Run through bun rather than the `tsc` shim, which wants a node on the PATH
- * that the test image does not have.
- */
-async function typecheck(view: string, jsxImportSource = '@crombolo/crombolo'): Promise<string[]> {
+/** A compiler run over the served declarations, laid out as the editor's virtual file system. */
+async function checkedAsServed(
+  libs: readonly Lib[],
+  files: Record<string, string>,
+  jsxImportSource = '@crombolo/crombolo',
+): Promise<string[]> {
   // Outside the repo, whose own packages would answer for one the editor is not served.
   const root = mkdtempSync(join(tmpdir(), 'editor-tsc-'))
   dirs.push(root)
-  const libs = await editorTypeLibs({ schemaDir: schemaFiles() })
   for (const lib of libs) await Bun.write(join(root, lib.path.replace('file:///', '')), lib.content)
-  await Bun.write(join(root, 'components', 'homePage.type.ts'), HOME)
-  await Bun.write(join(root, 'components', 'view.tsx'), view)
+  for (const [file, content] of Object.entries(files)) await Bun.write(join(root, file), content)
   await Bun.write(
     join(root, 'tsconfig.json'),
     JSON.stringify({
@@ -103,11 +99,13 @@ async function typecheck(view: string, jsxImportSource = '@crombolo/crombolo'): 
         allowImportingTsExtensions: true,
         noEmit: true,
         strict: true,
-        lib: ['ESNext', 'DOM'],
+        lib: ['ESNext', 'DOM', 'DOM.Iterable'],
       },
       include: ['components/**/*'],
     }),
   )
+  // Run through bun rather than the `tsc` shim, which wants a node on the PATH
+  // that the test image does not have.
   const tsc = Bun.spawn(['bun', 'node_modules/typescript/bin/tsc', '-p', root], {
     cwd: process.cwd(),
     stdout: 'pipe',
@@ -115,13 +113,22 @@ async function typecheck(view: string, jsxImportSource = '@crombolo/crombolo'): 
   })
   const out = `${await new Response(tsc.stdout).text()}${await new Response(tsc.stderr).text()}`
   await tsc.exited
-  // Only what is wrong with the view. `node:fs` and friends are unresolved
-  // inside the served sources, which in the editor are libraries whose
-  // diagnostics are never shown against the file being edited.
+  // Only what is wrong with the site's files: what the served sources import and are not
+  // served is, in the editor, in libraries whose diagnostics are never shown.
   return out
     .split('\n')
-    .filter((line) => line.includes('components/view.tsx'))
-    .map((line) => line.slice(line.indexOf('components/view.tsx')))
+    .filter((line) => /(^|\/)components\/\S+\(\d+,\d+\): error/.test(line))
+    .map((line) => line.slice(line.indexOf('components/')))
+}
+
+/** Type-checks one view as the editor does. */
+async function typecheck(view: string, jsxImportSource = '@crombolo/crombolo'): Promise<string[]> {
+  const found = await checkedAsServed(
+    await editorTypeLibs({ schemaDir: schemaFiles() }),
+    { 'components/homePage.type.ts': HOME, 'components/view.tsx': view },
+    jsxImportSource,
+  )
+  return found.filter((line) => line.startsWith('components/view.tsx'))
 }
 
 describe('the declarations the view editor checks a view against', () => {
@@ -188,6 +195,8 @@ describe('the declarations the view editor checks a view against', () => {
       'interface IntrinsicElements',
     )
     expect(at('file:///node_modules/@types/react/global.d.ts')).toBeDefined()
+    // An island's own `jsxImportSource`.
+    expect(at('file:///node_modules/@types/react/jsx-runtime.d.ts')).toBeDefined()
     expect(at('file:///node_modules/csstype/index.d.ts')).toContain('StandardLonghandProperties')
   })
 
@@ -247,38 +256,13 @@ export default function BlogPost({ model }: PageProps<typeof blogPost>) {
   return <h1>{model.value('${reads}')}</h1>
 }
 `
-    const checked = async (reads: string) => {
-      const root = mkdtempSync(join(process.cwd(), 'output', 'editor-tsc-'))
-      dirs.push(root)
-      for (const lib of await editorTypeLibs({ schemaDir: schemaFiles() }))
-        await Bun.write(join(root, lib.path.replace('file:///', '')), lib.content)
-      await Bun.write(join(root, 'components', 'blogPost.type.ts'), definition)
-      await Bun.write(join(root, 'components', 'view.tsx'), template(reads))
-      await Bun.write(
-        join(root, 'tsconfig.json'),
-        JSON.stringify({
-          compilerOptions: {
-            target: 'ESNext',
-            module: 'ESNext',
-            moduleResolution: 'bundler',
-            jsx: 'react-jsx',
-            jsxImportSource: '@crombolo/crombolo',
-            allowImportingTsExtensions: true,
-            noEmit: true,
-            strict: true,
-            lib: ['ESNext', 'DOM'],
-          },
-          include: ['components/**/*'],
-        }),
-      )
-      const tsc = Bun.spawn(['bun', 'node_modules/typescript/bin/tsc', '-p', root], {
-        stdout: 'pipe',
-        stderr: 'pipe',
-      })
-      const out = await new Response(tsc.stdout).text()
-      await tsc.exited
-      return out.split('\n').filter((line) => /components\/(view|blogPost\.type)/.test(line))
-    }
+    const checked = async (reads: string) =>
+      (
+        await checkedAsServed(await editorTypeLibs({ schemaDir: schemaFiles() }), {
+          'components/blogPost.type.ts': definition,
+          'components/view.tsx': template(reads),
+        })
+      ).filter((line) => /components\/(view|blogPost\.type)/.test(line))
     expect(await checked('title')).toEqual([])
     const wrong = await checked('subtitle')
     expect(wrong).toHaveLength(1)
@@ -336,6 +320,49 @@ export const charge = () => interceptable('Charge a card', async () => ({ id: 'c
 `)
     expect(refused).toHaveLength(1)
   }, 60_000)
+})
+
+describe('what a shop or a form is written with (story 760)', () => {
+  test.each(['harbourstone', 'crombolo-demo'])(
+    'nothing the %s site imports from this CMS is underlined in its components',
+    async (name) => {
+      const site = join(process.cwd(), 'sites', name)
+      const libs = await editorTypeLibs({
+        schemaDir: join(site, 'schema'),
+        componentsDir: join(site, 'components'),
+      })
+      const found = await checkedAsServed(libs, {}, siteJsxImportSource(site))
+      // Node's own globals are not the editor's to know.
+      expect(found.filter((line) => !line.includes("Cannot find name 'process'"))).toEqual([])
+    },
+    120_000,
+  )
+
+  test('a form’s fields are its type’s, and one it does not have is underlined', async () => {
+    const libs = await editorTypeLibs({ schemaDir: schemaFiles() })
+    const form = (field: string) => ({
+      'components/tableBooking.type.ts': `import { formType, textstring } from '@crombolo/crombolo/schema'
+export const tableBooking = formType({
+  name: 'Table booking',
+  properties: { name: { type: textstring, name: 'Name' }, guests: { type: textstring, name: 'Guests' } },
+})
+`,
+      'components/view.tsx': `import { defineForm } from '@crombolo/crombolo'
+import { tableBooking } from './tableBooking.type.ts'
+export const TableBookings = defineForm(
+  { name: 'Table bookings', type: tableBooking },
+  ({ fields, submit, sent }) => {
+    const known: 'name' | 'guests' = null as unknown as keyof typeof fields
+    return sent ? <p>Thank you, {known}</p> : <>{fields.name}{fields.${field}}{submit('Book')}</>
+  },
+)
+`,
+    })
+    expect(await checkedAsServed(libs, form('guests'))).toEqual([])
+    const wrong = await checkedAsServed(libs, form('gusets'))
+    expect(wrong).toHaveLength(1)
+    expect(wrong[0]).toContain("'gusets' does not exist on type")
+  }, 120_000)
 })
 
 describe('a view’s relative imports', () => {
