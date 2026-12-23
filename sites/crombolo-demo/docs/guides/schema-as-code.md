@@ -182,8 +182,7 @@ components/
 ├── data-types/
 ├── media-types/
 ├── forms/
-│   ├── contact.form.ts      a form
-│   └── contact.tsx          its view
+│   └── contact.tsx          a form
 └── workflows/
 schema/
 ├── schema.ts                the definitions' version, and how page addresses are built

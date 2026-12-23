@@ -290,6 +290,8 @@ export const TableBookings = defineForm(
           {fields.email}
         </div>
         {fields.guests}
+        {fields.occasion}
+        {fields.company}
         {submit('Book')}
       </>
     ),
@@ -587,6 +589,8 @@ form by name. No type is made for each form, and none is built in.
 
 ```ts
 // components/content-types/formBlock.type.ts
+import { blockType, formPicker, textstring } from '@crombolo/crombolo/schema'
+
 export const formBlock = blockType({
   name: 'Form',
   properties: {
@@ -600,6 +604,9 @@ export const formBlock = blockType({
 
 ```tsx
 // components/content-types/formBlock.tsx
+import { type BlockProps, Form } from '@crombolo/crombolo'
+import type { formBlock } from './formBlock.type.ts'
+
 export default function FormBlock({ content }: BlockProps<typeof formBlock>) {
   return (
     <section>
@@ -617,8 +624,12 @@ The form lists what it takes, and says what to use where an editor leaves a fiel
 
 ```tsx
 // components/forms/contact.tsx
+import { defineForm } from '@crombolo/crombolo'
+import { send } from '../actions/messages.ts'
+import { contactMessage } from '../content-types/contactMessage.type.ts'
+
 export const Contact = defineForm(
-  { name: 'Contact', type: contactMessage, action: tell, values: ['button', 'recipients'] },
+  { name: 'Contact', type: contactMessage, action: send, values: ['button', 'recipients'] },
   ({ fields, submit, values, dictionary }) => (
     <>
       {fields.email}
@@ -1349,8 +1360,8 @@ a site that offers `form-entry-reads`.
 
 ## An e-mail template
 
-**Built** (story `091`). `template` names a component under `components/`, by
-its path there: `template: 'emails/receipt'` is
+**Built** (story `091`). `site().email.send({ template, props })` ([An e-mail](#an-e-mail)) names a
+component under `components/`, by its path there: `template: 'emails/receipt'` is
 `components/emails/receipt.tsx`. It is rendered to HTML, and sent with a
 plain-text part derived from that HTML beside it, so the template is the only
 thing anybody writes. [`writing-components.md`](writing-components.md#an-e-mail)
@@ -1368,12 +1379,13 @@ export default function Receipt({ form, fields, value, site }: EmailProps) { …
 
 | Prop | What it holds |
 | --- | --- |
-| `form` | the form's `alias` and `name`, and its fields as `pages[].groups[].fields[]`, as templates have always had them |
+| `form` | the form's `alias` and `name`, and its fields as `pages[].groups[].fields[]`, all on one page in one group, for a template written before 0.109.0 |
 | `fields` | every field that is stored, in the form's order: `alias`, `caption`, `type`, `values` (a choice's label before its stored value), `answered`, `sensitive`, `leftOut` |
 | `value(alias)` | what was entered, joined; empty for nothing or a field left out |
 | `entry` | `id` (null for an entry not accepted) and `submittedAt` |
 | `site` | `name` (the SEO site name, else `siteName`) and `url` (`applicationUrl`) |
 | `subject` | the subject line |
+| *its own* | what the call gave in `props`, each by its own name, beside these |
 | `signal` | aborts when the render runs out of time |
 
 - **A layout** — `export const layout` works as it does for a page. The layout
@@ -1423,8 +1435,8 @@ time between render and submit. Both are free, invisible, and need no third part
 `marked-as-spam` entries are stored and flagged rather than dropped, because a
 false positive that silently discards an enquiry is worse than one to review.
 
-Turnstile is the pluggable escalation when that is not enough. reCAPTCHA is
-deliberately not built in — three variants of it is Umbraco carrying history, and
+A challenge such as Turnstile, for when that is not enough, is not built. reCAPTCHA is
+deliberately not built in either — three variants of it is Umbraco carrying history, and
 sending every visitor to Google is a decision a site should take knowingly.
 
 ## Backoffice

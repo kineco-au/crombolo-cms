@@ -60,7 +60,7 @@ Settled, told to the maintainer:
 
 - [ ] `tests/integration/forms.integration.ts` holds the journeys of decision 4, run in CI on both
       databases.
-- [ ] `docs/forms.md` is rewritten for what exists, each code example taken from a test or the demo.
+- [x] `docs/forms.md` is rewritten for what exists, each code example taken from a test or the demo.
       Every other doc that names the old forms agrees with it: `docs/rendering.md`,
       `docs/workspaces.md`, `docs/writing-components.md`, `docs/actions.md`, `docs/bundles.md`,
       `docs/extensions.md`, `docs/schema-as-code.md`, `docs/building-a-site-from-the-cli.md`,
@@ -68,15 +68,16 @@ Settled, told to the maintainer:
 - [x] The copy of decision 2 is approved before it is written. (2026-12-23.)
 - [x] The four walkthroughs, in both languages, follow it, are followed step by step on a new site, and
       pass the walkthroughs' own checks; the command-line ones are run by `cli-site.integration.ts`.
-- [ ] The demo site's own forms are the new kind, and its forms guide and pages say nothing of the old.
-      `crombolo upgrade check` finds nothing in it.
-- [ ] Every command the stories added is in the CLI reference with an example.
-- [ ] The release notes for 0.109.0 open with what changed for forms, and what to do before upgrading.
+- [x] The demo site's own forms are the new kind, and its forms guide and pages say nothing of the old.
+      `crombolo upgrade check` finds nothing in it. (The dated blog post on forms, and its picture, stay, by
+      decision 2.)
+- [x] Every command the stories added is in the CLI reference with an example.
+- [x] The release notes for 0.109.0 open with what changed for forms, and what to do before upgrading.
 - [ ] Tests on SQLite and Postgres.
 
 ## Implementation
 
-Built 2026-12-23 with stories `740`–`751` on `main`; the rest waits for `752` and `764`.
+Built 2026-12-23 with stories `740`–`752` on `main`; the rest waits for `764`.
 
 - **The copy** is `sites/crombolo-demo/docs/walkthroughs/` (`a-contact-form`, its pair in the back office,
   `a-sign-up-form` at order 16 and `an-application-form` at 24, both from *Members-only pages*) and
@@ -101,6 +102,15 @@ Built 2026-12-23 with stories `740`–`751` on `main`; the rest waits for `752` 
   password page in `docs/rendering.md`; and a workspace's merge, refused for any component where a form or an action
   imports a member type (`componentProblems`, `workspace-schema.ts`).
 
+- **`docs/forms.md`** keeps what 752 left and is made true where it was not: an e-mail template is named by
+  `site().email.send`, a challenge such as Turnstile is said to be not built, and the examples that name their file are
+  whole files. **`tests/docs-forms.test.ts`** writes those into a site with the few files they import and checks them as
+  `crombolo types check` and `components check` do; it found the booking form's markup leaving out a mandatory field.
+- **The CLI reference shows each command's examples,** those of its `--help` (`examplesOf`, `packages/cli/src/reference.ts`),
+  in `docs/cli/commands.md` and on the demo's command line pages. `components check` and `upgrade check` had none, and have.
+  `tests/cli-reference.test.ts` names the commands of these stories that must have one.
+- **The release notes** open with what changed for forms and the five things to do before upgrading.
+
 What a reader would not expect:
 
 - **The view needs `/crombolo/forms.js`** for steps and conditions, which nothing adds or asks for: the walkthrough
@@ -111,13 +121,7 @@ What a reader would not expect:
 
 Left to do besides the copy below:
 
-- The journey of story `764`, `docs/forms.md` and the other docs without the old forms, and the release notes'
-  opening.
-- The demo's own form is the new kind and sends its e-mail (`components/actions/messages.ts`), and `crombolo upgrade
-  check` finds no form of before in it. Its content types guide still names `contact.form.ts`, below, so the
-  criterion waits for that line.
-- `crombolo site show` lists the forms of `.form.ts` files and none that is a component (`packages/cli/src/commands/site/show.ts`,
-  `set.forms`): for story `752`.
+- The journey of story `764`, and Postgres, which CI runs.
 
 ## Still to write
 
@@ -128,9 +132,3 @@ The guide is `sites/crombolo-demo/docs/guides/forms.md`, and its Spanish `guides
 
 - `entries delete` without `--dry-run` deletes them, with every copy of their answers: the way to answer someone who asks for their details to be erased.
 - `entries delete` sin `--dry-run` las borra, con todas las copias de lo que contienen: es la forma de atender a quien pide que se borren sus datos.
-
-**Story `752`:**
-
-- `sites/crombolo-demo/docs/guides/schema-as-code.md`, *The files*, the tree: its two lines on `contact.form.ts` and `contact.tsx` become `│   └── contact.tsx          a form`.
-- `packages/server/src/settings.ts`, `CROMBOLO_ALLOW_PRIVATE_ADDRESSES`: "Lets webhooks and an identity provider's test reach loopback, private and link-local addresses, for an intranet."
-- The command line pages lose the removed commands by themselves, with `bun run build:template`.

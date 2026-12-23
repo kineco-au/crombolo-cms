@@ -57,6 +57,29 @@ describe('the command line reference', () => {
     }
   })
 
+  test('shows each command with its examples, and every command the forms stories added has one (story 753)', async () => {
+    const manifest = await buildManifest()
+    const pages = cliReferencePages(manifest)
+    const entryOf = (name: string) =>
+      pages
+        .find((p) => p.commands.includes(name))
+        ?.html.split('<h2 ')
+        .find((part) => part.startsWith(`id="${commandAnchor(name)}"`)) ?? ''
+    expect(entryOf('forms new')).toContain(
+      'crombolo forms new tableBookings --type tableBooking --action bookings.book',
+    )
+    expect(entryOf('forms new')).not.toContain('config.bin')
+    const added = [
+      ...['forms new', 'forms list', 'forms show', 'forms remove'],
+      ...['entries list', 'entries show', 'entries add', 'entries approve', 'entries reject'],
+      ...['entries delete', 'entries export', 'entries retry', 'jobs drop', 'upgrade check'],
+      ...['types new', 'types update', 'types property add', 'types property update'],
+      ...['components check', 'components intercept', 'components list'],
+      ...['extension show', 'extension disable', 'extension enable', 'extension check'],
+    ]
+    for (const name of added) expect(entryOf(name), name).toContain('<p>For example:</p>')
+  })
+
   test('the index links every command to its anchor', async () => {
     const pages = cliReferencePages(await buildManifest())
     const index = cliIndexHtml(pages, '/docs/reference/command-line/')

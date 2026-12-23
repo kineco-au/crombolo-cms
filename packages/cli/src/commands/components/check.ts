@@ -18,6 +18,10 @@ import { siteConfig } from '../../support/site.ts'
 export default class ComponentsCheck extends BaseCommand {
   static override summary = 'compile every component, and report a template that draws no page type'
   static override description = 'Exits 20 when a component does not compile or type-check.'
+  static override examples = [
+    '<%= config.bin %> components check',
+    '<%= config.bin %> components check -o json',
+  ]
   static override access = 'none' as const
   static override spec = {
     effects: 'read_only',

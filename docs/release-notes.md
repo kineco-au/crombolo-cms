@@ -6,6 +6,30 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+**Forms are written a new way (stories 740 to 753).** A form is three parts of a site's code: a form's type,
+`formType` in `components/content-types/`, says what it asks; a component in `components/forms/`, made with
+`defineForm`, draws it in the site's own markup; and an action made with `formAction` says what sending it does,
+or, without one, its entries are kept. E-mails, posts to another service and pages made from an entry are calls in
+that action (`site().email.send`, `site().http.post`, `site().content.create`), and what approving or rejecting an entry
+does is `onApproved` and `onRejected`. *New form* in Components and `crombolo forms new --type` write the component; the
+type designer and `crombolo types property` make the type. Entries are read in the Inbox, a table for each form, and
+with `crombolo entries`. An editor picks a form with a form picker and writes the words around it in an element of the
+site's own. The forms designer, its handlers, Library forms' own types and `.form.ts` files are gone.
+
+**Before upgrading:**
+
+1. Let the forms' handlers finish: a run still waiting stops the conversion (`crombolo jobs drop <id>` takes one out).
+2. Merge or discard every workspace that changed a form, its component or a handler.
+3. Where a form has an extension's field, install and grant a release of the extension made for 0.109.0. An extension
+   that still declares `forms` is not started, and a site whose config imports one does not start.
+4. Install 0.109.0 where the site's code is kept, on a copy with its content, and run `crombolo upgrade check`, then
+   `crombolo upgrade check --fix`. Write what it leaves, and run it again until nothing is left: a site with a
+   `.form.ts` file or anything in `handlers/` does not start.
+5. Deploy, run `crombolo upgrade`, and clear a CDN: a page left open since before is told to load the form again.
+
+*Upgrade notes*, below, say what a converted form does differently, and `docs/packaging-and-upgrades.md`, "Forms as
+they were before", walks through it.
+
 - **The forms of before are gone (752).** A form is a component over a type and an action, and there is no other kind.
   Convert the site's forms first (*Upgrade notes*, below): a site with a `.form.ts` file or anything in
   `handlers/` does not start. What went:
@@ -284,6 +308,9 @@ point at `docs/stories/`.
 - **A workspace merges on a site with a sign-up form (753).** Where a form or an action imported a member type, a
   merge that changed any component was refused, "A component would break", as the member type's file was
   not found. No migration.
+
+- **The command line reference shows each command's examples (753),** as its `--help` does, in `docs/cli/commands.md`
+  and on the Crombolo demo's command line pages.
 
 - **A member with no password is said to have none (753).** `crombolo members list` and `members show` said
   that they sign in through a provider. `show` says so only of one whom a provider has signed in, and

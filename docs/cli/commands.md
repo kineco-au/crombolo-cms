@@ -32,6 +32,15 @@ crombolo init [--empty] [--force] [--name <name>] [--next] [--agents] [--postgre
 | `--template` | string | A starter template, or `list`. |
 | `--verbose` | boolean | List every file it writes. |
 
+For example:
+
+```
+crombolo init
+crombolo init --empty
+crombolo init --template list
+crombolo init --template next
+```
+
 **Output** (bounded, with `-o json`):
 
 - `created` (array of string)
@@ -50,6 +59,13 @@ crombolo install [--production]
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `--production` | boolean | Leave the development dependencies out. |
+
+For example:
+
+```
+crombolo install
+crombolo install --production
+```
 
 **Output** (single, with `-o json`):
 
@@ -147,6 +163,15 @@ crombolo start [--keep-admin] [--bundle <bundle>] [--from <from>] [--postgres] [
 | `--editable` | boolean | Open the workspace the import goes into to work in, rather than locked. |
 | `--choice` | string[] | An extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out. |
 
+For example:
+
+```
+crombolo start
+crombolo start --bundle . --publish
+crombolo start --bundle ./bundles/demo --publish
+crombolo start --from site-2026-10-01.tgz
+```
+
 **Output:** stream.
 
 **Fails with:** `usage`, `internal`, `not_found`, `conflict`, `refused`, `unavailable`, `auth`.
@@ -229,6 +254,13 @@ crombolo generate [--delivery] [--out <out>] [--schema <schema>]
 | `--out` | string | The file to write. |
 | `--schema` | string | Another site’s schema directory, read with the components folder beside it. |
 
+For example:
+
+```
+crombolo generate
+crombolo generate --delivery --out ../app/src/cms-types.ts
+```
+
 **Output** (single, with `-o json`):
 
 - `wrote` (string)
@@ -241,6 +273,13 @@ This CLI described for machines, as a clispec v0.3 document. Changes nothing.
 
 ```
 crombolo schema
+```
+
+For example:
+
+```
+crombolo schema
+crombolo schema site apply
 ```
 
 **Output** (single, with `-o json`): a JSON document.
@@ -260,6 +299,14 @@ crombolo schema check [--static] [--against <against>] [--env <env>]
 | `--static` | boolean | Validate the files only, no database. |
 | `--against` | string | List where a hosted site's definitions differ from the files, changing neither. |
 | `--env` | string | The --against site's environment. |
+
+For example:
+
+```
+crombolo types check
+crombolo types check --static
+crombolo types check --against production
+```
 
 **Output** (single, with `-o json`):
 
@@ -293,6 +340,14 @@ crombolo schema export [--from <from>] [--env <env>] [--yes] [--dry-run]
 | `--env` | string | The --from site's environment. |
 | `--yes` | boolean | With --from: change the files without asking. |
 | `--dry-run` | boolean | With --from: say what would change, and change nothing. |
+
+For example:
+
+```
+crombolo types export
+crombolo types export --from production
+crombolo types export --from production --env staging --yes
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -365,6 +420,17 @@ crombolo schema new <kind> <alias> [--kind <kind>] [--name <name>] [--descriptio
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
 
+For example:
+
+```
+crombolo types new content-type article --at-root
+crombolo types new content-type blog --at-root --allow-child article --list-view
+crombolo types new tableBooking --kind form --name "Table booking"
+crombolo types new data-type pageBlocks --editor block-list --block feature --block quote
+crombolo types new data-type rating --editor slider --min 0 --max 5 --step 0.5
+crombolo types new data-type brandColour --editor Umbraco.ColorPicker --color "#1b264f=Navy"
+```
+
 **Output** (single, with `-o json`):
 
 - `created` (array of string)
@@ -433,6 +499,14 @@ crombolo types check [--static] [--against <against>] [--env <env>]
 | `--against` | string | List where a hosted site's definitions differ from the files, changing neither. |
 | `--env` | string | The --against site's environment. |
 
+For example:
+
+```
+crombolo types check
+crombolo types check --static
+crombolo types check --against production
+```
+
 **Output** (single, with `-o json`):
 
 - `version` (string)
@@ -464,6 +538,15 @@ crombolo types editors [<editor>] [--all]
 | `editor` | string | One editor, by a name `types new data-type --editor` takes. |
 | `--all` | boolean | Every editor the back office offers, with its full name and settings. |
 
+For example:
+
+```
+crombolo types editors
+crombolo types editors media-picker
+crombolo types editors Umbraco.ColorPicker
+crombolo types editors --all
+```
+
 **Output** (bounded, with `-o json`):
 
 - `items` (array of object)
@@ -491,6 +574,14 @@ crombolo types export [--from <from>] [--env <env>] [--yes] [--dry-run]
 | `--yes` | boolean | With --from: change the files without asking. |
 | `--dry-run` | boolean | With --from: say what would change, and change nothing. |
 
+For example:
+
+```
+crombolo types export
+crombolo types export --from production
+crombolo types export --from production --env staging --yes
+```
+
 **Output** (bounded, with `-o json`):
 
 - `wrote` (array of string)
@@ -512,6 +603,14 @@ crombolo types list [--kind <kind>] [--own] [--from-database]
 | `--kind` | string | Only this kind. One of `content`, `element`, `form`, `media`, `member`, `data`. |
 | `--own` | boolean | Leave out the data types every site has built in. |
 | `--from-database` | boolean | What the database has applied, not what the site defines. |
+
+For example:
+
+```
+crombolo types list
+crombolo types list --kind data --own
+crombolo types list --kind form
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -592,6 +691,17 @@ crombolo types new <kind> <alias> [--kind <kind>] [--name <name>] [--description
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
 
+For example:
+
+```
+crombolo types new content-type article --at-root
+crombolo types new content-type blog --at-root --allow-child article --list-view
+crombolo types new tableBooking --kind form --name "Table booking"
+crombolo types new data-type pageBlocks --editor block-list --block feature --block quote
+crombolo types new data-type rating --editor slider --min 0 --max 5 --step 0.5
+crombolo types new data-type brandColour --editor Umbraco.ColorPicker --color "#1b264f=Navy"
+```
+
 **Output** (single, with `-o json`):
 
 - `created` (array of string)
@@ -645,6 +755,15 @@ crombolo types property add <type> <alias> --type <type> [--name <name>] [--desc
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
+For example:
+
+```
+crombolo types property add article summary --type textarea --mandatory
+crombolo types property add article heroImage --type imageMediaPicker --tab Media
+crombolo types property add delivery postcode --type acme-forms/postcode --set country=AU
+crombolo types property add tableBooking seat --type dropdown --choice Window --choice Bar --show-when "guests>1"
+```
+
 **Output** (single, with `-o json`):
 
 - `type` (string)
@@ -683,6 +802,12 @@ crombolo types property move <type> <property> [--tab <tab>] [--before <before>]
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
+For example:
+
+```
+crombolo types property move article summary --tab Content --before body
+```
+
 **Output** (single, with `-o json`):
 
 - `type` (string)
@@ -717,6 +842,12 @@ crombolo types property remove <type> <property> [--kind <kind>] [--dry-run] [--
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
+
+For example:
+
+```
+crombolo types property remove article subtitle
+```
 
 **Output** (single, with `-o json`):
 
@@ -754,6 +885,13 @@ crombolo types property rename <type> <property> <to> [--kind <kind>] [--dry-run
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 | `--everywhere` | boolean | Rename it wherever the site names it too: definitions, content files and views. |
+
+For example:
+
+```
+crombolo types property rename article subtitle standfirst
+crombolo types property rename article subtitle standfirst --everywhere
+```
 
 **Output** (single, with `-o json`):
 
@@ -820,6 +958,16 @@ crombolo types property update <type> <property> [--name <name>] [--description 
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
+For example:
+
+```
+crombolo types property update article title --name Headline --mandatory
+crombolo types property update article summary --type richtext --dry-run
+crombolo types property update tableBooking guests --min 1 --max 12
+crombolo types property update tableBooking company --show-always
+crombolo types property update delivery postcode --set country=GB
+```
+
 **Output** (single, with `-o json`):
 
 - `type` (string)
@@ -876,6 +1024,14 @@ crombolo types remove <alias> [--retire] [--kind <kind>] [--dry-run] [--no-apply
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
+For example:
+
+```
+crombolo types remove oldBanner
+crombolo types remove event --retire
+crombolo types remove shortText
+```
+
 **Output** (single, with `-o json`):
 
 - `type` (string)
@@ -912,6 +1068,14 @@ crombolo types rename <alias> <to> [--kind <kind>] [--dry-run] [--no-apply] [--t
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 | `--everywhere` | boolean | Rename it wherever the site names it too: definitions, content files and views. |
 
+For example:
+
+```
+crombolo types rename newsItem article
+crombolo types rename newsItem article --everywhere
+crombolo types rename shortText headline --kind data
+```
+
 **Output** (single, with `-o json`):
 
 - `type` (string)
@@ -937,6 +1101,13 @@ crombolo types show <alias> [--kind <kind>] [--from-database]
 | `alias` | string | The type's or data type's alias. Required. |
 | `--kind` | string | The kind, when two share the alias. One of `content`, `element`, `form`, `media`, `member`, `data`. |
 | `--from-database` | boolean | What the database has applied, not what the site defines. |
+
+For example:
+
+```
+crombolo types show article
+crombolo types show image --kind media
+```
 
 **Output** (single, with `-o json`): a JSON document.
 
@@ -989,6 +1160,12 @@ crombolo types tab add <type> <name> [--before <before>] [--after <after>] [--ki
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
+For example:
+
+```
+crombolo types tab add article SEO --after Content
+```
+
 **Output** (single, with `-o json`):
 
 - `type` (string)
@@ -1026,6 +1203,12 @@ crombolo types tab move <type> <name> [--before <before>] [--after <after>] [--k
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
+For example:
+
+```
+crombolo types tab move article SEO --before Content
+```
+
 **Output** (single, with `-o json`):
 
 - `type` (string)
@@ -1062,6 +1245,12 @@ crombolo types tab remove <type> <name> [--move-to <move-to>] [--kind <kind>] [-
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
+For example:
+
+```
+crombolo types tab remove article Extras --move-to Content
+```
+
 **Output** (single, with `-o json`):
 
 - `type` (string)
@@ -1097,6 +1286,12 @@ crombolo types tab rename <type> <name> <to> [--kind <kind>] [--dry-run] [--no-a
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
+
+For example:
+
+```
+crombolo types tab rename article Content Story
+```
 
 **Output** (single, with `-o json`):
 
@@ -1179,6 +1374,17 @@ crombolo types update <alias> [--name <name>] [--description <description>] [--i
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
+For example:
+
+```
+crombolo types update article --name "News story" --allow-child quote
+crombolo types update tableBooking --minimum-submit-seconds 3 --max-entries 500
+crombolo types update shortText --max-chars 80
+crombolo types update gallery --set multiple=true --set 'validationLimit={"max":12}'
+crombolo types update pageBlocks --add-block quote --block-label Quote
+crombolo types update articlePicker --allow article --start-at /Home/News
+```
+
 **Output** (single, with `-o json`):
 
 - `type` (string)
@@ -1205,6 +1411,13 @@ crombolo languages add <iso> [--name <name>] [--default] [--mandatory] [--fallba
 | `--default` | boolean | Make it the default language. |
 | `--mandatory` | boolean | A page must be filled in this language to publish. |
 | `--fallback` | string | The language shown when this one is empty. |
+
+For example:
+
+```
+crombolo languages add fr-FR --fallback en-US
+crombolo languages add en-GB --default
+```
 
 **Output** (single, with `-o json`):
 
@@ -1247,6 +1460,12 @@ crombolo languages remove <iso> [--dry-run] [--no-apply]
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave the database as it is. |
 
+For example:
+
+```
+crombolo languages remove de-DE
+```
+
 **Output** (single, with `-o json`):
 
 - `type` (string)
@@ -1275,6 +1494,13 @@ crombolo languages update <iso> [--name <name>] [--fallback <fallback>] [--manda
 | `--default` | boolean | Make it the default language. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+
+For example:
+
+```
+crombolo languages update fr-FR --fallback en-US --mandatory
+crombolo languages update en-GB --default
+```
 
 **Output** (single, with `-o json`):
 
@@ -1307,6 +1533,14 @@ crombolo forms entries <form> [--profile <profile>] [--env <env>] [--library <li
 | `--csv` | string | Write them as CSV to this file instead. |
 | `--skip` | integer | Entries to pass over. Default `0`. |
 | `--take` | integer | Entries to list. Default `100`. |
+
+For example:
+
+```
+crombolo forms entries contact
+crombolo forms entries contact --since 2026-11-01 --csv contact.csv
+crombolo forms entries contact --library "Contact us" --profile riverside --env production
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -1397,6 +1631,12 @@ The site's forms. Changes nothing.
 crombolo forms list
 ```
 
+For example:
+
+```
+crombolo forms list
+```
+
 **Output** (bounded, with `-o json`):
 
 - `items` (array of object)
@@ -1432,6 +1672,13 @@ crombolo forms new <alias> [--name <name>] [--type <type>] [--field <field>] [--
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
+For example:
+
+```
+crombolo forms new tableBookings --type tableBooking --action bookings.book
+crombolo forms new signUp --type member --field name --field email --field password
+```
+
 **Output** (single, with `-o json`):
 
 - `created` (array of string)
@@ -1456,6 +1703,12 @@ crombolo forms remove <alias> [--dry-run] [--no-apply] [--workspace <workspace>]
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
+For example:
+
+```
+crombolo forms remove oldSurvey
+```
+
 **Output** (single, with `-o json`):
 
 - `type` (string)
@@ -1478,6 +1731,12 @@ crombolo forms show <alias>
 | --- | --- | --- |
 | `alias` | string | The form's alias. Required. |
 
+For example:
+
+```
+crombolo forms show contact
+```
+
 **Output** (single, with `-o json`): a JSON document.
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
@@ -1485,6 +1744,12 @@ crombolo forms show <alias>
 ### `crombolo workflows check`
 
 Name each workflow stage nobody could approve. Changes nothing.
+
+```
+crombolo workflows check
+```
+
+For example:
 
 ```
 crombolo workflows check
@@ -1509,6 +1774,12 @@ crombolo workflows check
 ### `crombolo workflows list`
 
 The site's approval workflows. Changes nothing.
+
+```
+crombolo workflows list
+```
+
+For example:
 
 ```
 crombolo workflows list
@@ -1544,6 +1815,13 @@ crombolo workflows new <alias> [--name <name>] [--content-type <content-type>] [
 | `--kind` | string[] | A kind it covers everything of. One of `media`, `library`, `types`, `settings`. |
 | `--approver` | string[] | A user group who approve; editors when absent. |
 
+For example:
+
+```
+crombolo workflows new article-sign-off --content-type article --approver editor
+crombolo workflows new media-review --kind media --approver media-team
+```
+
 **Output** (single, with `-o json`):
 
 - `created` (array of string)
@@ -1570,6 +1848,13 @@ crombolo workflows off [<workflow>] [--profile <profile>] [--env <env>] [--inclu
 | `--keep` | boolean | All of them: the workflow configuration stays, for when they are turned on again. |
 | `--remove` | boolean | All of them: the workflow configuration is removed. |
 
+For example:
+
+```
+crombolo workflows off --accept "Spring campaign" --reject "Gift cards" --keep
+crombolo workflows off legalReview --accept "Menu photos"
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -1595,6 +1880,13 @@ crombolo workflows on [<workflow>] [--profile <profile>] [--env <env>] [--includ
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 
+For example:
+
+```
+crombolo workflows on
+crombolo workflows on legalReview
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -1615,6 +1907,12 @@ crombolo workflows remove <alias> [--dry-run] [--no-apply]
 | `alias` | string | The workflow's alias. Required. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
+
+For example:
+
+```
+crombolo workflows remove article-sign-off --dry-run
+```
 
 **Output** (single, with `-o json`):
 
@@ -1638,6 +1936,12 @@ crombolo workflows show <alias>
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `alias` | string | The workflow's alias. Required. |
+
+For example:
+
+```
+crombolo workflows show article-sign-off
+```
 
 **Output** (single, with `-o json`): a JSON document.
 
@@ -1664,6 +1968,12 @@ crombolo workflows stage add <workflow> <stage> [--name <name>] --approver <appr
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
 
+For example:
+
+```
+crombolo workflows stage add article-sign-off legal --approver legal --required all
+```
+
 **Output** (single, with `-o json`):
 
 - `type` (string)
@@ -1689,6 +1999,12 @@ crombolo workflows stage remove <workflow> <stage> [--dry-run] [--no-apply]
 | `stage` | string | The stage's alias. Required. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
+
+For example:
+
+```
+crombolo workflows stage remove article-sign-off legal
+```
 
 **Output** (single, with `-o json`):
 
@@ -1722,6 +2038,12 @@ crombolo workflows stage update <workflow> <stage> [--name <name>] [--approver <
 | `--send-back` | string | Where it sends back to: editor, or a stage before it. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
+
+For example:
+
+```
+crombolo workflows stage update article-sign-off review --add-approver editor --required majority
+```
 
 **Output** (single, with `-o json`):
 
@@ -1761,6 +2083,12 @@ crombolo workflows update <alias> [--name <name>] [--content-type <content-type>
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
 
+For example:
+
+```
+crombolo workflows update article-sign-off --content-type news --self-approval refused
+```
+
 **Output** (single, with `-o json`):
 
 - `type` (string)
@@ -1775,6 +2103,12 @@ crombolo workflows update <alias> [--name <name>] [--content-type <content-type>
 ### `crombolo webhooks events`
 
 The events a webhook can be sent on. Changes nothing.
+
+```
+crombolo webhooks events
+```
+
+For example:
 
 ```
 crombolo webhooks events
@@ -1802,6 +2136,13 @@ crombolo webhooks list [--profile <profile>] [--env <env>]
 | --- | --- | --- |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo webhooks list
+crombolo webhooks list --profile production
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -1839,6 +2180,13 @@ crombolo webhooks new <name> --url <url> --event <event> [--content-type <conten
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo webhooks new "Search index" --url https://search.example/hook --event content-published --content-type article --header Authorization=env:CROMBOLO_WEBHOOK_SEARCH_TOKEN
+printf "%s\n" "$TOKEN" | crombolo webhooks new Purge --url https://cdn.example/purge --event content-published --secret-header Authorization --profile production
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -1863,6 +2211,13 @@ crombolo webhooks remove <webhook> [--dry-run] [--profile <profile>] [--env <env
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo webhooks remove "Search index" --dry-run
+crombolo webhooks remove "Search index" --profile production
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -1885,6 +2240,13 @@ crombolo webhooks show <webhook> [--profile <profile>] [--env <env>]
 | `webhook` | string | The webhook, by its name or key. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo webhooks show "Search index"
+crombolo webhooks show "Search index" --profile production
+```
 
 **Output** (single, with `-o json`): a JSON document.
 
@@ -1920,6 +2282,13 @@ crombolo webhooks update <webhook> [--name <name>] [--description <description>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo webhooks update "Search index" --event content-unpublished --header Authorization=env:CROMBOLO_WEBHOOK_SEARCH_TOKEN
+crombolo webhooks update "Search index" --no-enabled --profile production
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -1939,6 +2308,13 @@ Compile every component, and report a template that draws no page type. Changes 
 
 ```
 crombolo components check
+```
+
+For example:
+
+```
+crombolo components check
+crombolo components check -o json
 ```
 
 **Output** (single, with `-o json`):
@@ -1992,6 +2368,17 @@ crombolo components intercept <action> [--scratch <scratch>] [--form <form>] [--
 | `--given` | string[] | A value the page would hand that form, which the action reads as entry.given. |
 | `--member` | string | Who is signed in: a member the store holds, or the site's, by e-mail or key. |
 
+For example:
+
+```
+crombolo components intercept account.register email=ada@example.test name=Ada
+crombolo components intercept account.register email=ada@example.test --scratch visit.json
+crombolo components intercept enquiries.send --form contactUs name=Ada email=ada@example.test
+crombolo components intercept enquiries.send name=Ada --given recipients=team@example.test
+crombolo components intercept trade.applyApproved name=Ada email=ada@example.test
+crombolo components intercept account.rename name="Ada L" --scratch visit.json --member ada@example.test
+```
+
 **Output** (single, with `-o json`):
 
 - `action` (string)
@@ -2011,6 +2398,13 @@ crombolo components list [--actions]
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `--actions` | boolean | Each server action: what uses it, and what it has intercepted off the live site. |
+
+For example:
+
+```
+crombolo components list
+crombolo components list --actions
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -2042,6 +2436,17 @@ crombolo components new [<alias>] [--block <block>] [--folder] [--workspace <wor
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
+
+For example:
+
+```
+crombolo components new pages/article
+crombolo components new --block quote
+crombolo components new forms/default
+crombolo components new --folder shared/my-records
+crombolo components new actions/newsletter
+crombolo components new commerceCart/temporaryOrder
+```
 
 **Output** (single, with `-o json`):
 
@@ -2085,6 +2490,12 @@ crombolo assets new <kind> <name> [--workspace <workspace>] [--without-approval]
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
+For example:
+
+```
+crombolo assets new stylesheet site.css
+```
+
 **Output** (single, with `-o json`):
 
 - `created` (string)
@@ -2116,6 +2527,14 @@ crombolo search <query> [--type <type>] [--tag <tag>] [--from <from>] [--to <to>
 | `--take` | integer | Results to list. Default `10`. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo search "harbour lights"
+crombolo search harbour --type newsPage --tag topics=Ferries --from 2026-10-01
+crombolo search harbour --profile production -o json
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -2186,6 +2605,14 @@ crombolo content access set <page> [--group <group>] [--member <member>] [--logi
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo content access set /Members --group Subscribers --login-page "/Sign in" --no-access-page /Subscribe
+crombolo content access set /Members --member ana@example.com
+crombolo content access set /Members --group Subscribers --workspace members-area
+```
+
 **Output** (single, with `-o json`):
 
 - `page` (object)
@@ -2219,6 +2646,12 @@ crombolo content access show <page> [--profile <profile>] [--env <env>]
 | `page` | string | The page: a path or a uuid; a uuid on a hosted site. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo content access show /Members
+```
 
 **Output** (single, with `-o json`):
 
@@ -2268,6 +2701,13 @@ crombolo content block add <page> <property> --type <type> [--alias <alias>] [--
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 
+For example:
+
+```
+crombolo content block add /Home blocks --type highlight --alias sourdough --set heading=Sourdough --set detail="Three days from starter to loaf."
+crombolo content block add /Home blocks --type highlight --set heading=Rye --after sourdough
+```
+
 **Output** (single, with `-o json`):
 
 - `key` (string)
@@ -2302,6 +2742,13 @@ crombolo content block move <page> <property> <block> [--before <before>] [--aft
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 
+For example:
+
+```
+crombolo content block move /Home blocks rye --before sourdough
+crombolo content block move /Home blocks rye --last
+```
+
 **Output** (single, with `-o json`):
 
 - `key` (string)
@@ -2331,6 +2778,12 @@ crombolo content block remove <page> <property> <block> [--culture <culture>] [-
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+
+For example:
+
+```
+crombolo content block remove /Home blocks rye
+```
 
 **Output** (single, with `-o json`):
 
@@ -2366,6 +2819,13 @@ crombolo content block update <page> <property> <block> [--set <set>] [--unset <
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 
+For example:
+
+```
+crombolo content block update /Home blocks sourdough --set heading="Sourdough loaf"
+crombolo content block update /Home blocks 3f1c…e2 --alias rye
+```
+
 **Output** (single, with `-o json`):
 
 - `key` (string)
@@ -2386,6 +2846,13 @@ crombolo content blueprint list [--type <type>]
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `--type` | string | Only this page type's. |
+
+For example:
+
+```
+crombolo content blueprint list
+crombolo content blueprint list --type contentPage
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -2409,6 +2876,12 @@ crombolo content blueprint new <name> --from <from>
 | --- | --- | --- |
 | `name` | string | The blueprint's name. Required. |
 | `--from` | string | The page whose values it keeps, by path or key. Required. |
+
+For example:
+
+```
+crombolo content blueprint new "Landing page" --from /About
+```
 
 **Output** (single, with `-o json`):
 
@@ -2434,6 +2907,12 @@ crombolo content blueprint remove <name> [--type <type>] [--yes]
 | `--type` | string | The page type it is for. |
 | `--yes` | boolean | Don't ask. |
 
+For example:
+
+```
+crombolo content blueprint remove "Landing page" --type contentPage --yes
+```
+
 **Output** (single, with `-o json`):
 
 - `key` (string)
@@ -2448,6 +2927,13 @@ List the pages whose blocks their next save would refuse. Changes nothing.
 
 ```
 crombolo content check
+```
+
+For example:
+
+```
+crombolo content check
+crombolo content check -o json
 ```
 
 **Output** (bounded, with `-o json`):
@@ -2485,6 +2971,14 @@ crombolo content comment [<page>] [--profile <profile>] [--env <env>] [--workspa
 | `--culture` | string | The language, for a property with a value in each. |
 | `--mention` | string[] | Someone it is for, by e-mail, sign-in name or key. |
 | `--reply` | string | The thread it answers. |
+
+For example:
+
+```
+crombolo content comment /Home --text "Ready for a look"
+crombolo content comment /Home --property title --culture en-US --text "Shorter?" --mention sam@example.com
+crombolo content comment --reply 3f2a… --text "Done"
+```
 
 **Output** (single, with `-o json`):
 
@@ -2528,6 +3022,12 @@ crombolo content comment delete <id> [--profile <profile>] [--env <env>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo content comment delete 3f2a…
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -2550,6 +3050,12 @@ crombolo content comment edit <comment> [--profile <profile>] [--env <env>] --te
 | `--env` | string | A hosted site's environment. |
 | `--text` | string | What it says now. Required. |
 | `--mention` | string[] | Everyone it mentions now, by e-mail, sign-in name or key; left out, as before. |
+
+For example:
+
+```
+crombolo content comment edit 3f2a… --text "Shorter, please"
+```
 
 **Output** (single, with `-o json`):
 
@@ -2593,6 +3099,12 @@ crombolo content comment reopen <thread> [--profile <profile>] [--env <env>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo content comment reopen 3f2a…
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -2634,6 +3146,12 @@ crombolo content comment resolve <thread> [--profile <profile>] [--env <env>]
 | `thread` | string | The thread, by its id. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo content comment resolve 3f2a…
+```
 
 **Output** (single, with `-o json`):
 
@@ -2682,6 +3200,14 @@ crombolo content comments <page> [--profile <profile>] [--env <env>] [--workspac
 | `--merged` | boolean | The threads of the workspaces merged into the page, read only. |
 | `--limit` | integer | With --merged: how many to list. Default `50`. |
 | `--offset` | integer | With --merged: how many to skip first. Default `0`. |
+
+For example:
+
+```
+crombolo content comments /Home --open
+crombolo content comments /Home --workspace "Spring sale" -o json
+crombolo content comments /Home --merged --limit 20
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -2734,6 +3260,13 @@ crombolo content copy <page> --to <to> [--descendants] [--dry-run] [--workspace 
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 
+For example:
+
+```
+crombolo content copy /Campaigns/Spring --to /Campaigns --descendants
+crombolo content copy library:/Menus/Main --to library:/Archive
+```
+
 **Output** (single, with `-o json`):
 
 - `key` (string)
@@ -2760,6 +3293,14 @@ crombolo content delete <page> [--dry-run] [--workspace <workspace>]
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 
+For example:
+
+```
+crombolo content delete "/News/Old post"
+crombolo content delete /Campaigns/Spring /Campaigns/Summer --dry-run
+crombolo content delete library:/Menus/Old
+```
+
 **Output** (bounded, with `-o json`):
 
 - `items` (array of object)
@@ -2783,6 +3324,13 @@ crombolo content export [--root <root>] [--all]
 | --- | --- | --- |
 | `--root` | string[] | A subtree to write; repeatable. |
 | `--all` | boolean | Every page, Library element and media item, with its file. |
+
+For example:
+
+```
+crombolo content export --root /blog
+crombolo content export --all
+```
 
 **Output** (single, with `-o json`):
 
@@ -2821,6 +3369,15 @@ crombolo content find [--type <type>] [--name <name>] [--name-match <name-match>
 | `--profile` | string | Search the site this profile names; a hosted one as you, signed in. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo content find --type newsPage --updated-from 2026-10-01 --where "summary empty"
+crombolo content find --under /Products --where "price gte 10" --sort updateDate --desc
+crombolo content find --text harbour --state changed --profile production -o json
+crombolo content find --under library:/Menus --type menu
+```
+
 **Output** (bounded, with `-o json`):
 
 - `total` (integer)
@@ -2855,6 +3412,16 @@ crombolo content history <page> [--culture <culture>] [--workspace <workspace>] 
 | `--workspace` | string | In this open workspace, by its name or key. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo content history /Home
+crombolo content history /Home --culture fr-FR
+crombolo content history library:/Menus/Main
+crombolo content history /Policies/Terms --workspace "Undo terms"
+crombolo content history 3f2a…  --profile production -o json
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -2937,6 +3504,13 @@ crombolo content history compare <page> <from> [<to>] [--culture <culture>] [--a
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo content history compare /Home previous
+crombolo content history compare /Home 1040 1042 --culture fr-FR
+```
+
 **Output** (single, with `-o json`):
 
 - `page` (object)
@@ -2969,6 +3543,13 @@ crombolo content history keep <page> <version> [--off] [--profile <profile>] [--
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo content history keep /Home latest-published
+crombolo content history keep /Home 1042 --off
+```
+
 **Output** (single, with `-o json`):
 
 - `page` (object)
@@ -2996,6 +3577,13 @@ crombolo content history show <page> <version> [--diff] [--profile <profile>] [-
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo content history show /Home previous
+crombolo content history show /Home 1042 --diff
+```
+
 **Output** (single, with `-o json`): a JSON document.
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
@@ -3020,6 +3608,15 @@ crombolo content menu add <alias> [<link>] [--label <label>] [--target <target>]
 | `--after` | string | Put it after this item. |
 | `--publish` | boolean | Publish the menu too, so templates and the Delivery API follow. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
+
+For example:
+
+```
+crombolo content menu add main /Home/About --label "About us"
+crombolo content menu add main "/Home/About/Our team" --under "About us" --publish
+crombolo content menu add footer https://example.org/shop --label Shop --target _blank
+crombolo content menu add main --label More --before Contact
+```
 
 **Output** (single, with `-o json`):
 
@@ -3052,6 +3649,13 @@ crombolo content menu move <alias> <item> [--under <under>] [--first] [--before 
 | `--publish` | boolean | Publish the menu too, so templates and the Delivery API follow. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 
+For example:
+
+```
+crombolo content menu move main "About us/Our team" --top --after "About us"
+crombolo content menu move main Contact --first --publish
+```
+
 **Output** (single, with `-o json`):
 
 - `key` (string)
@@ -3078,6 +3682,13 @@ crombolo content menu remove <alias> <item> [--publish] [--dry-run]
 | `--publish` | boolean | Publish the menu too, so templates and the Delivery API follow. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 
+For example:
+
+```
+crombolo content menu remove main "About us/Our team"
+crombolo content menu remove footer Shop --publish
+```
+
 **Output** (single, with `-o json`):
 
 - `key` (string)
@@ -3102,6 +3713,13 @@ crombolo content menu show <alias>
 | --- | --- | --- |
 | `alias` | string | The menu, by the alias templates use. Required. |
 
+For example:
+
+```
+crombolo content menu show main
+crombolo content menu show footer -o json
+```
+
 **Output** (single, with `-o json`): a JSON document.
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
@@ -3120,6 +3738,14 @@ crombolo content move <page> --to <to> [--dry-run] [--workspace <workspace>]
 | `--to` | string | The page to move them under; / for the top level; a Library folder for Library items. Required. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+
+For example:
+
+```
+crombolo content move /Blog/Archive --to /Company
+crombolo content move "/News/Old post" "/News/Older post" --to /Archive --dry-run
+crombolo content move library:/Footer --to library:/Menus
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -3158,6 +3784,16 @@ crombolo content new <path> [--type <type>] [--blueprint <blueprint>] [--set <se
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 
+For example:
+
+```
+crombolo content new "/Home/Visit us" --type contentPage --set title="Visit us" --set body="Open every day from **7am**."
+crombolo content new /About --type contentPage --set-file body=about.md --publish
+crombolo content new "/Home/Spring sale" --blueprint "Landing page" --set title="Spring sale"
+crombolo content new "/Home/Spring sale" --type contentPage --workspace "Spring" --publish
+crombolo content new library:/Menus/Footer --type menu --set alias=footer
+```
+
 **Output** (single, with `-o json`):
 
 - `key` (string)
@@ -3193,6 +3829,13 @@ crombolo content publish <page> [--descendants] [--culture <culture>] [--at <at>
 | `--env` | string | A hosted site's environment. |
 | `--merge` | boolean | When Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored. |
 | `--choice` | string[] | With --merge: a choice for the merge, as <choice>=<option>; repeatable; its default where left out. |
+
+For example:
+
+```
+crombolo content publish "/Home/Visit us"
+crombolo content publish "/Home/Visit us" --merge --choice site.release=wait
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -3231,6 +3874,18 @@ crombolo content rollback <page> <version> [--culture <culture>] [--property <pr
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo content rollback /Home previous
+crombolo content rollback /Home 1040 --dry-run
+crombolo content rollback /Home 1040 --culture fr-FR
+crombolo content rollback /Home 1040 --property hero
+crombolo content rollback /Home 1040 --property title --culture fr-FR
+crombolo content rollback /Home latest-published --publish
+crombolo content rollback /Policies/Terms 1040 --workspace "Undo terms"
+```
+
 **Output** (single, with `-o json`):
 
 - `page` (object)
@@ -3268,6 +3923,14 @@ crombolo content show <page> [--references] [--skip <skip>] [--take <take>] [--w
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo content show "/Home/Visit us"
+crombolo content show "/Home/Visit us" --references --profile production
+crombolo content show library:/Menus/Footer
+```
+
 **Output** (single, with `-o json`): a JSON document.
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
@@ -3286,6 +3949,13 @@ crombolo content sort <parent> <child> [--dry-run] [--workspace <workspace>]
 | `child` | string | A page under it, by name, path or uuid; name more after it. Required. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+
+For example:
+
+```
+crombolo content sort /About Team History Contact
+crombolo content sort / Home Blog --dry-run
+```
 
 **Output** (single, with `-o json`):
 
@@ -3357,6 +4027,14 @@ crombolo content unschedule <page> [--descendants] [--culture <culture>] [--only
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo content unschedule /Home/Offers
+crombolo content unschedule /Home/Offers --culture fr-FR --only unpublish
+crombolo content unschedule /News --descendants --dry-run
+```
+
 **Output** (bounded, with `-o json`):
 
 - `pages` (array of object)
@@ -3396,6 +4074,17 @@ crombolo content update <page> [--set <set>] [--set-file <set-file>] [--culture 
 | `--merge` | boolean | When Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored. |
 | `--choice` | string[] | With --merge: a choice for the merge, as <choice>=<option>; repeatable; its default where left out. |
 
+For example:
+
+```
+crombolo content update "/Home/Visit us" --set title="Find us" --publish
+crombolo content update /Home --set-file body=home.md --unset intro
+crombolo content update /Home --culture fr-FR --name Accueil --set title=Bienvenue
+crombolo content update /Home --set title="Spring sale" --workspace "Spring" --publish
+crombolo content update library:/Menus/Footer --set alias=footer --publish
+crombolo content update "/Home/Visit us" --set title="Find us" --publish --merge
+```
+
 **Output** (single, with `-o json`):
 
 - `key` (string)
@@ -3428,6 +4117,13 @@ crombolo approvals approve <workspace> [--profile <profile>] [--env <env>] [--wo
 | `--stage` | string | The stage, where you can decide several. |
 | `--note` | string | What you say with it. |
 
+For example:
+
+```
+crombolo approvals approve "Spring sale"
+crombolo approvals approve "Spring sale" --workflow "Legal review" --note "Looks right"
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -3452,6 +4148,12 @@ crombolo approvals choose <workspace> [--profile <profile>] [--env <env>] --choi
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--choice` | string[] | An extension's choice for the merge, as <choice>=<option>; repeatable. Required. |
+
+For example:
+
+```
+crombolo approvals choose "Spring campaign" --choice releases.release=wait
+```
 
 **Output** (single, with `-o json`):
 
@@ -3490,6 +4192,14 @@ crombolo approvals list [--profile <profile>] [--env <env>] [--waiting-for-me] [
 | `--skip` | integer | Requests to pass over. Default `0`. |
 | `--take` | integer | Requests to list. Default `100`. |
 
+For example:
+
+```
+crombolo approvals list
+crombolo approvals list --waiting-for-me
+crombolo approvals list --history --profile riverside --env production
+```
+
 **Output** (bounded, with `-o json`):
 
 - `where` (string)
@@ -3526,6 +4236,13 @@ crombolo approvals mark <workspace> <item> [--profile <profile>] [--env <env>] [
 | `--reject` | boolean | Reject it. |
 | `--note` | string | Why it is rejected. |
 | `--workflow` | string | The workflow you decide the item in, where you decide it in several. |
+
+For example:
+
+```
+crombolo approvals mark "Spring campaign" "Summer opening hours" --accept
+crombolo approvals mark "Spring campaign" "Our story" --reject --note "The opening year is 1987."
+```
 
 **Output** (single, with `-o json`):
 
@@ -3564,6 +4281,12 @@ crombolo approvals send-back <workspace> [--profile <profile>] [--env <env>] [--
 | `--stage` | string | The stage, where you can decide several. |
 | `--note` | string | What you say with it. |
 
+For example:
+
+```
+crombolo approvals send-back "Spring sale" --note "The banner is wrong"
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -3587,6 +4310,13 @@ crombolo approvals show <workspace> [--profile <profile>] [--env <env>]
 | `workspace` | string | The workspace sent for approval, by its name or key. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo approvals show "Spring campaign"
+crombolo approvals show "Spring campaign" -o json
+```
 
 **Output** (single, with `-o json`):
 
@@ -3622,6 +4352,12 @@ crombolo approvals withdraw <workspace> [--profile <profile>] [--env <env>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo approvals withdraw "Spring sale"
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -3650,6 +4386,14 @@ crombolo inbox [--profile <profile>] [--env <env>] [--kind <kind>] [--show <show
 | `--skip` | integer | Items to pass over. Default `0`. |
 | `--take` | integer | Items to list. Default `100`. |
 
+For example:
+
+```
+crombolo inbox
+crombolo inbox --kind entry --form contact --show everything
+crombolo inbox --profile riverside --env production
+```
+
 **Output** (bounded, with `-o json`):
 
 - `where` (string)
@@ -3676,6 +4420,13 @@ crombolo inbox email [<state>] [--profile <profile>] [--env <env>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo inbox email
+crombolo inbox email on
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -3696,6 +4447,13 @@ crombolo inbox read [<thread>] [--profile <profile>] [--env <env>]
 | `thread` | string | Only this thread, by its id. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo inbox read
+crombolo inbox read 3f2a…
+```
 
 **Output** (single, with `-o json`):
 
@@ -3722,6 +4480,14 @@ crombolo entries add <type> [--profile <profile>] [--env <env>] [--file <file>] 
 | `--name` | string | What its entries are listed under, in place of the type's name. |
 | `--language` | string | The language it was filled in. |
 
+For example:
+
+```
+crombolo entries add callbackRequest name=Ada phone="020 7946 0000"
+crombolo entries add jobApplication name=Ada --file cv=./ada.pdf
+crombolo entries add subscriber email=ada@example.com --fields email --name "Trade sign-up"
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -3743,6 +4509,12 @@ crombolo entries approve [--profile <profile>] [--env <env>] [--id <id>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--id` | string[] | An entry's id; repeatable. |
+
+For example:
+
+```
+crombolo entries approve --id 2c9f…
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -3771,6 +4543,13 @@ crombolo entries delete [<form>] [--profile <profile>] [--env <env>] [--id <id>]
 | `--dry-run` | boolean | List what would be deleted, and delete nothing. |
 | `--yes` | boolean | Don't ask first. |
 
+For example:
+
+```
+crombolo entries delete contact --id 2c9f…
+crombolo entries delete --all-forms --where email=jo@example.com --dry-run
+```
+
 **Output** (bounded, with `-o json`):
 
 - `where` (string)
@@ -3797,6 +4576,13 @@ crombolo entries export <form> [--profile <profile>] [--env <env>] [--page <page
 | `--since` | string | Only entries from this time on. |
 | `--until` | string | Only entries up to this time. |
 | `--out` | string | The file to write; the form's name and entries.csv without it. |
+
+For example:
+
+```
+crombolo entries export tableBookings
+crombolo entries export "Trade sign-up" --since 2026-12-01 --out trade.csv
+```
 
 **Output** (single, with `-o json`):
 
@@ -3830,6 +4616,15 @@ crombolo entries list [<form>] [--profile <profile>] [--env <env>] [--state <sta
 | `--skip` | integer | Entries to pass over. Default `0`. |
 | `--take` | integer | Entries to list. Default `100`. |
 
+For example:
+
+```
+crombolo entries list
+crombolo entries list tableBookings --state submitted
+crombolo entries list tableBookings --page /Home/Contact
+crombolo entries list "Trade sign-up" --search lovelace --profile riverside --env production
+```
+
 **Output** (bounded, with `-o json`):
 
 - `where` (string)
@@ -3853,6 +4648,12 @@ crombolo entries reject [--profile <profile>] [--env <env>] [--id <id>]
 | `--env` | string | A hosted site's environment. |
 | `--id` | string[] | An entry's id; repeatable. |
 
+For example:
+
+```
+crombolo entries reject --id 2c9f…
+```
+
 **Output** (bounded, with `-o json`):
 
 - `where` (string)
@@ -3875,6 +4676,12 @@ crombolo entries retry <id> [--profile <profile>] [--env <env>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo entries retry 2c9f…
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -3895,6 +4702,12 @@ crombolo entries show <id> [--profile <profile>] [--env <env>]
 | `id` | string | The entry's id, from `crombolo entries list`. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo entries show 2c9f…
+```
 
 **Output** (single, with `-o json`):
 
@@ -3927,6 +4740,15 @@ crombolo media access set <item> [--anyone] [--back-office-only] [--group <group
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
+For example:
+
+```
+crombolo media access set /Members --group Gold --group Silver --read
+crombolo media access set /Members --group Editors --change
+crombolo media access set /Members/Old --inherit
+crombolo media access set /Press --anyone
+```
+
 **Output** (single, with `-o json`):
 
 - `key` (string)
@@ -3951,6 +4773,12 @@ crombolo media access show <item> [--profile <profile>] [--env <env>]
 | `item` | string | The folder or item: a path or a uuid. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo media access show /Members
+```
 
 **Output** (single, with `-o json`):
 
@@ -3977,6 +4805,13 @@ crombolo media delete <item> [--dry-run] [--workspace <workspace>]
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 
+For example:
+
+```
+crombolo media delete /Uploads/old-logo.png
+crombolo media delete /Uploads/a.jpg /Uploads/b.jpg --dry-run
+```
+
 **Output** (bounded, with `-o json`):
 
 - `items` (array of object)
@@ -3999,6 +4834,12 @@ crombolo media export [<folder>] --out <out>
 | --- | --- | --- |
 | `folder` | string | A media folder, as a path or uuid; everything when not given. |
 | `--out` | string | The folder to write into. Required. |
+
+For example:
+
+```
+crombolo media export /Gallery --out ./gallery
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -4045,6 +4886,13 @@ crombolo media find --name <name> [--under <under>] [--type <type>] [--skip <ski
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo media find --name hero
+crombolo media find --name logo --under /Brand --type Image -o json
+```
+
 **Output** (bounded, with `-o json`):
 
 - `items` (array of object)
@@ -4075,6 +4923,12 @@ crombolo media folder new <path> [--profile <profile>] [--env <env>] [--workspac
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
+For example:
+
+```
+crombolo media folder new /Gallery/2026/Spring
+```
+
 **Output** (single, with `-o json`):
 
 - `key` (string)
@@ -4102,6 +4956,13 @@ crombolo media import <path> [--under <under>] [--name <name>] [--alt <alt>] [--
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
+
+For example:
+
+```
+crombolo media import ./photos --under /Gallery --dry-run
+crombolo media import ./hero.jpg --under /Gallery --alt "The harbour at dawn" --focal 0.4,0.6
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -4132,6 +4993,13 @@ crombolo media list [--under <under>] [--type <type>] [--skip <skip>] [--take <t
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo media list --under /Gallery
+crombolo media list --type Image --skip 25 --profile production
+```
+
 **Output** (bounded, with `-o json`):
 
 - `items` (array of object)
@@ -4159,6 +5027,13 @@ crombolo media move <item> --to <to> [--dry-run] [--workspace <workspace>]
 | `--to` | string | The folder to move them into; / for the top level. Required. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+
+For example:
+
+```
+crombolo media move /Images/Logo.png --to /Brand
+crombolo media move /Uploads/a.jpg /Uploads/b.jpg --to /Gallery --dry-run
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -4189,6 +5064,13 @@ crombolo media show <item> [--references] [--skip <skip>] [--take <take>] [--pro
 | `--take` | integer | With --references: how many to show. Default `25`. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo media show /Gallery/hero.jpg
+crombolo media show /Gallery/hero.jpg --references --profile production
+```
 
 **Output** (single, with `-o json`):
 
@@ -4247,6 +5129,13 @@ crombolo media update <item> [--name <name>] [--alt <alt>] [--focal <focal>] [--
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
+For example:
+
+```
+crombolo media update /Gallery/hero.jpg --alt "The harbour at dawn" --focal 0.4,0.6
+crombolo media update /Gallery/hero.jpg --file ./hero-2026.jpg --profile production
+```
+
 **Output** (single, with `-o json`):
 
 - `key` (string)
@@ -4290,6 +5179,12 @@ crombolo dictionary import <file> [--dry-run]
 | `file` | string | The .udt or .ts file. Required. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 
+For example:
+
+```
+crombolo dictionary import dictionary.ts --dry-run
+```
+
 **Output** (single, with `-o json`):
 
 - `imported` (integer)
@@ -4312,6 +5207,12 @@ crombolo dictionary list [--missing <missing>]
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `--missing` | string | Only the items not translated into this language. |
+
+For example:
+
+```
+crombolo dictionary list --missing fr-FR
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -4337,6 +5238,13 @@ crombolo dictionary move <name> [--parent <parent>] [--top] [--dry-run]
 | `--top` | boolean | To the top of the dictionary. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 
+For example:
+
+```
+crombolo dictionary move Nav.Start --parent Nav
+crombolo dictionary move Footer --top
+```
+
 **Output** (single, with `-o json`):
 
 - `key` (string)
@@ -4359,6 +5267,13 @@ crombolo dictionary remove <name> [--children] [--dry-run]
 | `--children` | boolean | Remove the items below it too. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 
+For example:
+
+```
+crombolo dictionary remove Nav.Old
+crombolo dictionary remove Footer --children --dry-run
+```
+
 **Output** (bounded, with `-o json`):
 
 - `removed` (array of string)
@@ -4379,6 +5294,12 @@ crombolo dictionary rename <name> <new-name> [--dry-run]
 | `name` | string | The item's name. Required. |
 | `new-name` | string | What it is called from now on. Required. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
+
+For example:
+
+```
+crombolo dictionary rename Nav.Home Nav.Start
+```
 
 **Output** (single, with `-o json`):
 
@@ -4404,6 +5325,12 @@ crombolo dictionary set <key> <value> --culture <culture> [--parent <parent>] [-
 | `--parent` | string | The item a new item goes under. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 
+For example:
+
+```
+crombolo dictionary set Nav.Home --culture fr-FR Accueil --parent Nav
+```
+
 **Output** (single, with `-o json`):
 
 - `key` (string)
@@ -4426,6 +5353,13 @@ crombolo translation cancel <job> [--profile <profile>] [--env <env>] [--to <to>
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--to` | string | The language of the job, when it is named by its page. |
+
+For example:
+
+```
+crombolo translation cancel /about --to fr-FR
+crombolo translation cancel 3f2a…
+```
 
 **Output** (single, with `-o json`):
 
@@ -4485,6 +5419,13 @@ crombolo translation collect <job> [--profile <profile>] [--env <env>] [--to <to
 | `--env` | string | A hosted site's environment. |
 | `--to` | string | The language of the job, when it is named by its page. |
 
+For example:
+
+```
+crombolo translation collect /about --to fr-FR
+crombolo translation collect 3f2a…
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -4541,6 +5482,12 @@ crombolo translation connector [--profile <profile>] [--env <env>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo translation connector
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -4575,6 +5522,13 @@ crombolo translation export <job> [--profile <profile>] [--env <env>] [--to <to>
 | `--to` | string | The language of the job, when it is named by its page. |
 | `--out` | string | The file to write. Required. |
 
+For example:
+
+```
+crombolo translation export /about --to fr-FR --out about-fr.xlf
+crombolo translation export 3f2a… --out about-fr.xlf
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -4597,6 +5551,14 @@ crombolo translation import [<job>] [<file>] [--profile <profile>] [--env <env>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--to` | string | The language of the job, when it is named by its page. |
+
+For example:
+
+```
+crombolo translation import about-fr.xlf
+crombolo translation import /about about-fr.xlf --to fr-FR
+crombolo translation import 3f2a… about-fr.xlf
+```
 
 **Output** (single, with `-o json`):
 
@@ -4655,6 +5617,13 @@ crombolo translation list [--profile <profile>] [--env <env>] [--open]
 | `--env` | string | A hosted site's environment. |
 | `--open` | boolean | Only jobs not done or cancelled. |
 
+For example:
+
+```
+crombolo translation list
+crombolo translation list --open -o json
+```
+
 **Output** (bounded, with `-o json`):
 
 - `where` (string)
@@ -4707,6 +5676,12 @@ crombolo translation mark <page> [--profile <profile>] [--env <env>] --language 
 | `--env` | string | A hosted site's environment. |
 | `--language` | string | The language to mark. Required. |
 
+For example:
+
+```
+crombolo translation mark /about --language fr-FR
+```
+
 **Output** (bounded, with `-o json`):
 
 - `where` (string)
@@ -4752,6 +5727,14 @@ crombolo translation merge <job> [--profile <profile>] [--env <env>] [--to <to>]
 | `--accept-lossy` | string[] | A change that loses data, removes or renames, by its id or kind; repeatable. |
 | `--choice` | string[] | An extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out. |
 
+For example:
+
+```
+crombolo translation merge /about --to fr-FR
+crombolo translation merge /about --to fr-FR --yes
+crombolo translation merge 3f2a… --yes
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -4788,6 +5771,17 @@ crombolo translation send [<page>] [--profile <profile>] [--env <env>] --to <to>
 | `--out` | string | Write the job as an XLIFF file at once; for one language. |
 | `--via` | string | How it goes: as a file, or to the translation service the site names. One of `file`, `service`. Default `file`. |
 | `--share` | string[] | A person (e-mail, username or name) or user group (alias) to share it with; left out, those it was last shared with in its language. |
+
+For example:
+
+```
+crombolo translation send /about --to fr-FR --to de-DE
+crombolo translation send /about --to fr-FR --out about-fr.xlf
+crombolo translation send /news --descendants --to fr-FR --name News
+crombolo translation send --dictionary greeting --to fr-FR
+crombolo translation send /about --to de-DE --via service
+crombolo translation send /about --to de-DE --share grace@example.com --share german-editors
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -4844,6 +5838,13 @@ crombolo translation set [--key <key>] [--stdin]
 | `--key` | string | The DeepL API key. |
 | `--stdin` | boolean | Read the key from stdin. |
 
+For example:
+
+```
+crombolo translation set --key <key>
+printf "%s\n" "$DEEPL_KEY" | crombolo translation set --stdin
+```
+
 **Output** (single, with `-o json`):
 
 - `file` (string)
@@ -4866,6 +5867,13 @@ crombolo translation show <job> [--profile <profile>] [--env <env>] [--to <to>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--to` | string | The language of the job, when it is named by its page. |
+
+For example:
+
+```
+crombolo translation show /about --to fr-FR
+crombolo translation show 3f2a…
+```
 
 **Output** (single, with `-o json`):
 
@@ -4923,6 +5931,13 @@ crombolo translation status <page> [--profile <profile>] [--env <env>]
 | `page` | string | The page: a path or a uuid. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo translation status /about
+crombolo translation status /about --profile production -o json
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -5022,6 +6037,12 @@ crombolo domains set <page> [--host <host>] [--default-culture <default-culture>
 | `--host` | string[] | A hostname, with its culture after =; repeatable. |
 | `--default-culture` | string | The page's fallback culture. |
 
+For example:
+
+```
+crombolo domains set / --host example.com --host fr.example.com=fr-FR
+```
+
 **Output** (bounded, with `-o json`):
 
 - `wrote` (string)
@@ -5063,6 +6084,17 @@ crombolo seo set <field> [<value>] [--file <file>] [--workspace <workspace>] [--
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
+For example:
+
+```
+crombolo seo set titleSuffix " | Acme"
+crombolo seo set indexable off
+crombolo seo set default-image /Images/share.png
+crombolo seo set notFoundPage /Home/Not-found
+crombolo seo set holdingPage /Home/Back-soon
+crombolo seo set robotsTxt --file robots.txt
+```
+
 **Output** (single, with `-o json`): a JSON document.
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `io`, `unavailable`.
@@ -5073,6 +6105,13 @@ The values every page falls back to, the robots file and the not-found page. Cha
 
 ```
 crombolo seo show
+```
+
+For example:
+
+```
+crombolo seo show
+crombolo seo show -o json
 ```
 
 **Output** (single, with `-o json`):
@@ -5112,6 +6151,12 @@ crombolo seo unset <field> [--workspace <workspace>] [--without-approval] [--rea
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
+For example:
+
+```
+crombolo seo unset titleSuffix
+```
+
 **Output** (single, with `-o json`): a JSON document.
 
 **Fails with:** `usage`, `internal`, `refused`, `unavailable`.
@@ -5129,6 +6174,13 @@ crombolo site-searches clear [--yes] [--profile <profile>] [--env <env>]
 | `--yes` | boolean | Don't ask. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo site-searches clear
+crombolo site-searches clear --profile production --env production --yes
+```
 
 **Output** (single, with `-o json`):
 
@@ -5156,6 +6208,14 @@ crombolo site-searches list [--nothing-found] [--from <from>] [--to <to>] [--cul
 | `--take` | integer | Phrases to list. Default `50`. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo site-searches list
+crombolo site-searches list --nothing-found --from 2026-10-01
+crombolo site-searches list --culture da-DK --profile production -o json
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -5190,6 +6250,14 @@ crombolo site-searches settings [--count <count>] [--keep-months <keep-months>] 
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo site-searches settings
+crombolo site-searches settings --count off
+crombolo site-searches settings --keep-months 6
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -5214,6 +6282,13 @@ crombolo analytics check [--tool <tool>] [--profile <profile>] [--env <env>]
 | `--tool` | string | The tool, by its name: plausible; the one counting when left out. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo analytics check
+crombolo analytics check --tool plausible --profile production
+```
 
 **Output** (single, with `-o json`):
 
@@ -5242,6 +6317,13 @@ crombolo analytics clear [--tool <tool>] [--yes] [--profile <profile>] [--env <e
 | `--yes` | boolean | Don't ask. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo analytics clear
+crombolo analytics clear --tool plausible --yes
+```
 
 **Output** (single, with `-o json`):
 
@@ -5280,6 +6362,13 @@ crombolo analytics count <tool> [--profile <profile>] [--env <env>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo analytics count plausible
+crombolo analytics count plausible --profile production -o json
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -5316,6 +6405,13 @@ crombolo analytics leave-out <website> [--profile <profile>] [--env <env>]
 | `website` | string | The website, by its domain, name or key. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo analytics leave-out shop.example
+crombolo analytics leave-out shop.example --profile production -o json
+```
 
 **Output** (single, with `-o json`):
 
@@ -5356,6 +6452,13 @@ crombolo analytics page <page> [--days <days>] [--culture <culture>] [--profile 
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo analytics page /bottlings/neap-tide
+crombolo analytics page 7d9c…-uuid --days 90 --culture es -o json
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -5387,6 +6490,13 @@ crombolo analytics put-back <website> [--profile <profile>] [--env <env>]
 | `website` | string | The website, by its domain, name or key. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo analytics put-back shop.example
+crombolo analytics put-back shop.example --profile production -o json
+```
 
 **Output** (single, with `-o json`):
 
@@ -5426,6 +6536,13 @@ crombolo analytics set [--tool <tool>] --value <value> [--profile <profile>] [--
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo analytics set --tool plausible --value site=harbourstone.example
+crombolo analytics set --value site=harbourstone.example --profile production
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -5461,6 +6578,13 @@ crombolo analytics show [--profile <profile>] [--env <env>]
 | --- | --- | --- |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo analytics show
+crombolo analytics show --profile production -o json
+```
 
 **Output** (single, with `-o json`):
 
@@ -5501,6 +6625,13 @@ crombolo analytics top [--days <days>] [--take <take>] [--website <website>] [--
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo analytics top
+crombolo analytics top --days 7 --website shop.example --profile production -o json
+```
+
 **Output** (bounded, with `-o json`):
 
 - `where` (string)
@@ -5535,6 +6666,13 @@ crombolo synonyms add <words> [--culture <culture>] [--workspace <workspace>] [-
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo synonyms add delivery shipping postage
+crombolo synonyms add "gift card" voucher --culture en-GB
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -5556,6 +6694,12 @@ crombolo synonyms check [--profile <profile>] [--env <env>]
 | --- | --- | --- |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo synonyms check --profile production
+```
 
 **Output** (single, with `-o json`):
 
@@ -5586,6 +6730,13 @@ crombolo synonyms list [--workspace <workspace>] [--profile <profile>] [--env <e
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo synonyms list
+crombolo synonyms list --profile production -o json
+```
+
 **Output** (bounded, with `-o json`):
 
 - `where` (string)
@@ -5611,6 +6762,12 @@ crombolo synonyms remove <word> [--yes] [--workspace <workspace>] [--profile <pr
 | `--workspace` | string | The workspace to work in, by name or key. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo synonyms remove delivery --yes
+```
 
 **Output** (single, with `-o json`):
 
@@ -5638,6 +6795,13 @@ crombolo synonyms update <word> [--add <add>] [--take-out <take-out>] [--culture
 | `--workspace` | string | The workspace to work in, by name or key. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo synonyms update delivery --add courier
+crombolo synonyms update delivery --take-out postage --culture all
+```
 
 **Output** (single, with `-o json`):
 
@@ -5692,6 +6856,13 @@ crombolo recycle-bin list [--content] [--media] [--older-than <older-than>] [--p
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo recycle-bin list
+crombolo recycle-bin list --media --older-than 30 --profile production
+```
+
 **Output** (bounded, with `-o json`):
 
 - `items` (array of object)
@@ -5725,6 +6896,13 @@ crombolo recycle-bin restore <item> [--to <to>] [--content] [--media] [--profile
 | `--media` | boolean | Only look among media. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo recycle-bin restore "/Home/Visit us"
+crombolo recycle-bin restore cover.png --to /Images
+```
 
 **Output** (single, with `-o json`):
 
@@ -5775,6 +6953,14 @@ crombolo site apply [<bundle>] [--under <under>] [--resolve <resolve>] [--resolv
 | `--env` | string | A hosted site's environment. |
 | `--structure` | boolean | To a hosted site, from a site directory: send its schema, views, styles and code too, not its content alone. |
 
+For example:
+
+```
+crombolo site apply --publish
+crombolo site apply ./acme-bundle --dry-run
+crombolo site apply --profile production --publish
+```
+
 **Output** (single, with `-o json`):
 
 - `runId` (string)
@@ -5822,6 +7008,13 @@ crombolo site build [<dir>] [--template <template>] [--out <out>] [--check] [--p
 | `--name` | string | The site package's name. |
 | `--with-media` | boolean | The media files too; left out unless asked. |
 | `--code` | string[] | The site's own code, as globs; in place of crombolo.code in its package.json. |
+
+For example:
+
+```
+crombolo site build sites/harbourstone --out ./harbourstone-bundle
+crombolo site build --template demo/harbourstone --out ./harbourstone-bundle
+```
 
 **Output** (single, with `-o json`):
 
@@ -5877,6 +7070,13 @@ crombolo site check [<bundle>] [--under <under>] [--resolve <resolve>] [--resolv
 | `--env` | string | A hosted site's environment. |
 | `--structure` | boolean | To a hosted site, from a site directory: send its schema, views, styles and code too, not its content alone. |
 
+For example:
+
+```
+crombolo site check ./acme-site
+crombolo site check ./acme-site --profile production
+```
+
 **Output** (single, with `-o json`):
 
 - `runId` (string)
@@ -5916,6 +7116,12 @@ crombolo site check-code <bundle>
 | --- | --- | --- |
 | `bundle` | string | The site package's directory. Required. |
 
+For example:
+
+```
+crombolo site check-code ./acme-site-bundle
+```
+
 **Output** (single, with `-o json`):
 
 - `bundle` (string)
@@ -5945,6 +7151,13 @@ crombolo site deploy [<dir>] [--profile <profile>] [--env <env>] [--publish] [--
 | `--public-log` | boolean | Sign from a private repository anyway: Sigstore's public log records its name, workflow, ref and commit. |
 | `--sign-with` | string | Sign it with this user key, rather than the site's own. |
 | `--sign` | boolean | Sign it before sending, in GitHub Actions, for a remote that takes only signed bundles. |
+
+For example:
+
+```
+crombolo site deploy --profile production
+crombolo site deploy --yes --publish
+```
 
 **Output** (single, with `-o json`):
 
@@ -5979,6 +7192,13 @@ crombolo site export [--out <out>] [--subtree <subtree>] [--only] [--with-bluepr
 | `--package-version` | string | The package's version. |
 | `--include-content` | boolean | Bring property values and media files, encrypted under a passphrase. |
 | `--allow-content-unencrypted` | boolean | With --include-content: write them readable. |
+
+For example:
+
+```
+crombolo site export --out site.tgz
+crombolo site export --subtree /blog --out ./packages/blog
+```
 
 **Output** (single, with `-o json`):
 
@@ -6019,6 +7239,13 @@ crombolo site import <file> [--replace] [--replace-all] [--yes] [--allow-missing
 | `--choice` | string[] | An extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out. |
 | `--merge` | boolean | When Main takes changes only by a merge and no workflow covers the import, merge it into Main at once. |
 
+For example:
+
+```
+crombolo site import site.tgz
+crombolo site import site.tgz --replace
+```
+
 **Output** (single, with `-o json`):
 
 - `bundle` (object)
@@ -6046,6 +7273,12 @@ crombolo site import <file> [--replace] [--replace-all] [--yes] [--allow-missing
 ### `crombolo site key`
 
 This site's public key, which signs the site bundles it makes. Safe to run again: a second run changes nothing more.
+
+```
+crombolo site key
+```
+
+For example:
 
 ```
 crombolo site key
@@ -6126,6 +7359,13 @@ What this site is: its languages, addresses, types, forms, workflows, groups and
 crombolo site show
 ```
 
+For example:
+
+```
+crombolo site show
+crombolo site show -o json
+```
+
 **Output** (single, with `-o json`):
 
 - `name` (string)
@@ -6154,6 +7394,13 @@ crombolo site urls [--hide-top-level] [--show-top-level] [--dry-run] [--no-apply
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
 
+For example:
+
+```
+crombolo site urls --show-top-level
+crombolo site urls --hide-top-level
+```
+
 **Output** (single, with `-o json`):
 
 - `type` (string)
@@ -6180,6 +7427,13 @@ crombolo profile add <name> [<url>] [--path <path>] [--answers-as <answers-as>] 
 | `--path` | string | A site folder on this machine, instead of an address. |
 | `--answers-as` | string | The other host this address answers as, which you have checked is this site. |
 | `--force` | boolean | Replace a profile of the same name. |
+
+For example:
+
+```
+crombolo profile add riverside https://riverside.example
+crombolo profile add riverside-copy --path ~/dev/riverside-copy
+```
 
 **Output** (single, with `-o json`):
 
@@ -6245,6 +7499,13 @@ crombolo login [--profile <profile>] [--no-browser]
 | `--profile` | string | A hosted site, by its profile, rather than this one. |
 | `--no-browser` | boolean | Don't open the approval page. |
 
+For example:
+
+```
+crombolo login
+crombolo login --profile staging
+```
+
 **Output** (single, with `-o json`):
 
 - `remote` (string)
@@ -6265,6 +7526,13 @@ crombolo logout [--profile <profile>]
 | --- | --- | --- |
 | `--profile` | string | A hosted site, by its profile, rather than this one. |
 
+For example:
+
+```
+crombolo logout
+crombolo logout --profile staging
+```
+
 **Output** (single, with `-o json`):
 
 - `remote` (string)
@@ -6283,6 +7551,13 @@ crombolo whoami [--profile <profile>]
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `--profile` | string | A hosted site, by its profile, rather than this one. |
+
+For example:
+
+```
+crombolo whoami
+crombolo whoami --profile staging
+```
 
 **Output** (single, with `-o json`):
 
@@ -6308,6 +7583,12 @@ crombolo remote approve <id> [--profile <profile>] [--comment <comment>]
 | `--profile` | string | The hosted site, by its profile; the default profile when left out. |
 | `--comment` | string | What you say with it. |
 
+For example:
+
+```
+crombolo remote approve 3f2a… --comment "Checked the release notes"
+```
+
 **Output** (single, with `-o json`):
 
 - `id` (string)
@@ -6330,6 +7611,12 @@ crombolo remote decline <id> [--profile <profile>] [--comment <comment>]
 | `id` | string | The job id the push printed. Required. |
 | `--profile` | string | The hosted site, by its profile; the default profile when left out. |
 | `--comment` | string | What you say with it. |
+
+For example:
+
+```
+crombolo remote decline 3f2a… --comment "Not before Monday"
+```
 
 **Output** (single, with `-o json`):
 
@@ -6384,6 +7671,14 @@ crombolo remote trust add [--profile <profile>] --name <name> --provider <provid
 | `--environment` | string | The CI environment the job must run in. |
 | `--may` | string[] | What it may do; repeat for each. One of `pull`, `push`, `push-protected`, `apply-types`, `install-code`, `apply-changes`, `import-members`. Required. |
 | `--group` | string[] | A user group it acts as, by alias; repeat for each. |
+
+For example:
+
+```
+crombolo remote trust add --profile production --name "Deploys" --provider github --repository acme/site --branch main --may push --may push-protected
+crombolo remote trust add --profile production --name "Deploys with code" --provider github --repository acme/site --environment production --may push --may push-protected --may apply-types --may install-code
+crombolo remote trust add --profile production --name "Content changes" --provider github --repository acme/site --branch main --may apply-changes --group deploys
+```
 
 **Output** (single, with `-o json`):
 
@@ -6446,6 +7741,12 @@ crombolo remote trust groups <rule> [--profile <profile>] --group <group>
 | `rule` | string | The rule's key, or the start of it. Required. |
 | `--profile` | string | The hosted site, by its profile; the default profile when left out. |
 | `--group` | string[] | A user group it acts as, by alias; repeat for each. Required. |
+
+For example:
+
+```
+crombolo remote trust groups 4b19 --profile production --group deploys
+```
 
 **Output** (single, with `-o json`):
 
@@ -6530,6 +7831,13 @@ crombolo pull [--from <from>] [--to <to>] [--from-env <from-env>] [--to-env <to-
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
 | `--agents` | boolean | In an empty folder: write AGENTS.md, with crombolo's guide and the remote's; --no-agents for the opposite. |
 
+For example:
+
+```
+crombolo pull --from production --env staging --yes
+crombolo pull --from production --to riverside-copy
+```
+
 **Output** (single, with `-o json`):
 
 - `from` (object)
@@ -6577,6 +7885,14 @@ crombolo push [--from <from>] [--to <to>] [--from-env <from-env>] [--to-env <to-
 | `--no-browser` | boolean | Don't open an approval page. |
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
 
+For example:
+
+```
+crombolo push --to staging --dry-run
+crombolo push --to production --env live --force --auto-approve
+crombolo push --from riverside-copy --to staging
+```
+
 **Output** (single, with `-o json`):
 
 - `from` (object)
@@ -6618,6 +7934,14 @@ crombolo extension activity <extension> [--kind <kind>] [--user <user>] [--since
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo extension activity crm --kind refused
+crombolo extension activity @acme/crm --user ada@example.com --since 2026-11-01
+crombolo extension activity crm --csv --file crm-activity.csv --profile production
+```
+
 **Output** (bounded, with `-o json`):
 
 - `summary` (object)
@@ -6644,6 +7968,13 @@ crombolo extension build <name> [--out <out>] [--with-media] [--check]
 | `--with-media` | boolean | The media files its picks name. |
 | `--check` | boolean | Build it and say what it holds, writing nothing. |
 
+For example:
+
+```
+crombolo extension build "Brochure kit"
+crombolo extension build "Brochure kit" --with-media --out ./brochure-kit.tgz
+```
+
 **Output** (single, with `-o json`):
 
 - `out` (string)
@@ -6663,6 +7994,13 @@ crombolo extension check <bundle>
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `bundle` | string | The package directory or .tgz. Required. |
+
+For example:
+
+```
+crombolo extension check ./acme-kit
+crombolo extension check ./acme-kit-1.0.0.tgz
+```
 
 **Output** (single, with `-o json`):
 
@@ -6685,6 +8023,13 @@ crombolo extension disable <name> [--profile <profile>] [--env <env>] [--yes]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--yes` | boolean | Go ahead without being asked, where the site's forms use it. |
+
+For example:
+
+```
+crombolo extension disable redirects
+crombolo extension disable redirects --profile production
+```
 
 **Output** (single, with `-o json`):
 
@@ -6709,6 +8054,13 @@ crombolo extension enable <name> [--profile <profile>] [--env <env>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo extension enable redirects
+crombolo extension enable redirects --profile production
+```
+
 **Output** (single, with `-o json`):
 
 - `name` (string)
@@ -6732,6 +8084,13 @@ crombolo extension grant <name> [--grant <grant>] [--delegate-to <delegate-to>] 
 | `--delegate-to` | string | With user.delegate: the user a job or an event acts for when nobody is using it. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo extension grant @acme/crm --grant content.read --grant members.read
+crombolo extension grant @acme/bulk-editor --grant user.delegate --delegate-to 1e5b…-key --profile production
+```
 
 **Output** (single, with `-o json`):
 
@@ -6761,6 +8120,14 @@ crombolo extension install <bundle> [--grant <grant>] [--delegate-to <delegate-t
 | `--env` | string | A hosted site's environment. |
 | `--dry-run` | boolean | Say what it would install and grant; install nothing. |
 
+For example:
+
+```
+crombolo extension install @acme/crm --grant content.read --grant members.read
+crombolo extension install @acme/crm@2.1.0 --grant documents.read --profile production
+crombolo extension install ./acme-site-bundle --code-into /srv/sites/acme
+```
+
 **Output** (single, with `-o json`):
 
 - `name` (string)
@@ -6786,6 +8153,13 @@ crombolo extension list [--profile <profile>] [--env <env>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo extension list
+crombolo extension list --profile production
+```
+
 **Output** (single, with `-o json`):
 
 - `restartPending` (object)
@@ -6805,6 +8179,13 @@ crombolo extension migrate <dir> [--dry-run]
 | --- | --- | --- |
 | `dir` | string | The extension's package directory. Required. |
 | `--dry-run` | boolean | Say what would move, and write nothing. |
+
+For example:
+
+```
+crombolo extension migrate ./acme-seo --dry-run
+crombolo extension migrate ./acme-seo
+```
 
 **Output** (single, with `-o json`):
 
@@ -6852,6 +8233,14 @@ crombolo extension root <name> [--check] [--remove]
 | `--check` | boolean | Only say why it could not be placed. |
 | `--remove` | boolean | Send the root of an extension no longer installed to the recycle bin. |
 
+For example:
+
+```
+crombolo extension root @acme/shop
+crombolo extension root @acme/shop --check
+crombolo extension root acme-shop --remove
+```
+
 **Output** (single, with `-o json`):
 
 - `name` (string)
@@ -6877,6 +8266,14 @@ crombolo extension settings <name> [--profile <profile>] [--env <env>] [--worksp
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
+For example:
+
+```
+crombolo extension settings @crombolo/simple-redirects
+crombolo extension settings @crombolo/simple-redirects section=content
+crombolo extension settings @acme/crm apiKey=… --profile production
+```
+
 **Output** (single, with `-o json`):
 
 - `settings` (array of object)
@@ -6896,6 +8293,13 @@ crombolo extension show <name> [--profile <profile>] [--env <env>]
 | `name` | string | The bundle id or its package name. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo extension show acme-forms
+crombolo extension show acme-forms --profile production
+```
 
 **Output** (single, with `-o json`):
 
@@ -6930,6 +8334,14 @@ crombolo extension uninstall <name> [--profile <profile>] [--env <env>] [--drop-
 | `--yes` | boolean | Go ahead without being asked. |
 | `--no-verify` | boolean | --yes, as it was called before 0.109. |
 
+For example:
+
+```
+crombolo extension uninstall @acme/crm
+crombolo extension uninstall @acme/crm --profile production
+crombolo extension uninstall @acme/crm --drop-data --drop-content --yes
+```
+
 **Output** (single, with `-o json`):
 
 - `name` (string)
@@ -6956,6 +8368,14 @@ crombolo extension upgrade <name> [--version <version>] [--yes] [--profile <prof
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo extension upgrade @acme/shop
+crombolo extension upgrade @acme/shop --version 2.1.0 --yes
+crombolo extension upgrade @acme/shop --profile production
+```
+
 **Output** (single, with `-o json`):
 
 - `name` (string)
@@ -6978,6 +8398,12 @@ crombolo bundle digest <bundle>
 | --- | --- | --- |
 | `bundle` | string | A package directory, a .tgz, a URL, or name@version on the registry. Required. |
 
+For example:
+
+```
+crombolo bundle digest ./acme-bundle-1.2.0.tgz
+```
+
 **Output** (single, with `-o json`):
 
 - `digest` (string)
@@ -6997,6 +8423,14 @@ crombolo bundle sign <bundle> [--public-log] [--key <key>]
 | `bundle` | string | The package directory or .tgz. Required. |
 | `--public-log` | boolean | Sign from a private repository anyway: Sigstore's public log records its name, workflow, ref and commit. |
 | `--key` | string | Sign it with this key of yours (`crombolo keys`), rather than with Sigstore. |
+
+For example:
+
+```
+crombolo bundle sign ./dist/acme-bundle
+crombolo bundle sign ./acme-bundle-1.2.0.tgz
+crombolo bundle sign ./dist/acme-bundle --key release
+```
 
 **Output** (single, with `-o json`):
 
@@ -7022,6 +8456,13 @@ crombolo bundle verify <bundle> [--require] [--source <source>]
 | `--require` | boolean | Refuse an unsigned bundle. |
 | `--source` | string[] | Refuse a signed bundle built anywhere but here: org/*, org/repo or org/repo@<tags>. |
 
+For example:
+
+```
+crombolo bundle verify ./acme-bundle-1.2.0.tgz
+crombolo bundle verify @crombolo/simple-redirects@0.45.0 --require --source "kineco-au/crombolo-cms@v*"
+```
+
 **Output** (single, with `-o json`):
 
 - `state` (string)
@@ -7046,6 +8487,13 @@ crombolo keys create <name> [--comment <comment>]
 | `name` | string | What to call it here: lowercase, digits and hyphens. Required. |
 | `--comment` | string | The name sites see beside it; its name by default. |
 
+For example:
+
+```
+crombolo keys create laptop
+crombolo keys create ci --comment "Acme CI"
+```
+
 **Output** (single, with `-o json`):
 
 - `name` (string)
@@ -7058,6 +8506,12 @@ crombolo keys create <name> [--comment <comment>]
 ### `crombolo keys list`
 
 The keys of your own on this machine, with their public lines. Changes nothing.
+
+```
+crombolo keys list
+```
+
+For example:
 
 ```
 crombolo keys list
@@ -7087,6 +8541,15 @@ crombolo keys trust <name> [<publicKey>] [--site] [--source <source>] [--bundle 
 | `--source` | string | Trust builds of this repository instead: owner/repo, owner/*, or @ a tag pattern. |
 | `--bundle` | string | Trust the key that signed this bundle, once its signature checks out. |
 
+For example:
+
+```
+crombolo keys trust "Adam's laptop" "crombolo-ed25519 AAAA… laptop"
+crombolo keys trust Staging "crombolo-ed25519 AAAA… Staging" --site
+crombolo keys trust Releases --source acme/site@v*
+crombolo keys trust "Riverside Bakery" --bundle ../bakery-bundle --site
+```
+
 **Output** (single, with `-o json`):
 
 - `name` (string)
@@ -7098,6 +8561,12 @@ crombolo keys trust <name> [<publicKey>] [--site] [--source <source>] [--bundle 
 ### `crombolo keys trusted`
 
 The keys and CI builds this site trusts to sign the site bundles it applies. Changes nothing.
+
+```
+crombolo keys trusted
+```
+
+For example:
 
 ```
 crombolo keys trusted
@@ -7126,6 +8595,13 @@ crombolo keys untrust <signer>
 | --- | --- | --- |
 | `signer` | string | Its fingerprint, its repository, or its name on the list. Required. |
 
+For example:
+
+```
+crombolo keys untrust SHA256:Zm9v…
+crombolo keys untrust acme/site@v*
+```
+
 **Output** (single, with `-o json`):
 
 - `removed` (string)
@@ -7153,6 +8629,12 @@ crombolo workspace address <workspace> [--profile <profile>] [--env <env>] [--in
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--path` | string | A page on it. Default `/`. |
 
+For example:
+
+```
+crombolo workspace address "Spring sale"
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -7175,6 +8657,13 @@ crombolo workspace check <workspace> [--profile <profile>] [--env <env>] [--incl
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--all` | boolean | Render every affected page, not a sample. |
+
+For example:
+
+```
+crombolo workspace check "Spring sale"
+crombolo workspace check "Spring sale" --all
+```
 
 **Output** (single, with `-o json`):
 
@@ -7203,6 +8692,12 @@ crombolo workspace conflicts <workspace> [--profile <profile>] [--env <env>] [--
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 
+For example:
+
+```
+crombolo workspace conflicts "Spring sale" -o json
+```
+
 **Output** (bounded, with `-o json`):
 
 - `where` (string)
@@ -7230,6 +8725,13 @@ crombolo workspace copy <from> <to> <item> [--profile <profile>] [--env <env>] [
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--move` | boolean | Undo it in the first workspace once it is in the second. |
 | `--yes` | boolean | Go ahead when something comes along, or a change there is replaced. |
+
+For example:
+
+```
+crombolo workspace copy "Spring sale" "Summer events" /Home/Visit
+crombolo workspace copy "Spring sale" "Summer events" stylesheets/site.css --move --yes
+```
 
 **Output** (single, with `-o json`):
 
@@ -7262,6 +8764,14 @@ crombolo workspace diff <workspace> [--profile <profile>] [--env <env>] [--inclu
 | `--against` | string | Main, base, or an environment of the site --to names. Default `main`. |
 | `--to` | string | The profile of the site --against <env> is on. |
 
+For example:
+
+```
+crombolo workspace diff "Spring sale"
+crombolo workspace diff "Spring sale" --against base
+crombolo workspace diff "Spring sale" --against production --to riverside
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -7289,6 +8799,12 @@ crombolo workspace discard <workspace> [--profile <profile>] [--env <env>] [--in
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--yes` | boolean | Discard it, rather than only saying what would go. |
 
+For example:
+
+```
+crombolo workspace discard "Spring sale" --yes
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -7312,6 +8828,12 @@ crombolo workspace errors <workspace> [--profile <profile>] [--env <env>] [--inc
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--since` | string | Only those since this time. |
 
+For example:
+
+```
+crombolo workspace errors "Spring sale" --since 2026-11-21T09:00
+```
+
 **Output** (bounded, with `-o json`):
 
 - `where` (string)
@@ -7333,6 +8855,13 @@ crombolo workspace list [--profile <profile>] [--env <env>] [--include-private] 
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--all` | boolean | Every one, for an administrator. |
+
+For example:
+
+```
+crombolo workspace list
+crombolo workspace list --all
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -7361,6 +8890,16 @@ crombolo workspace merge <workspaces> [--profile <profile>] [--env <env>] [--inc
 | `--without-approval` | boolean | An administrator merges it without the approval it waits for; needs --reason. |
 | `--reason` | string | Why it is merged without approval; recorded, and told to its approvers. |
 | `--choice` | string[] | An extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out. |
+
+For example:
+
+```
+crombolo workspace merge "Spring sale" --dry-run
+crombolo workspace merge "Spring sale" --yes --accept-lossy property-retired
+crombolo workspace merge "Spring sale,Footer" --yes
+crombolo workspace merge "Recall notice" --without-approval --reason "Product recall" --yes
+crombolo workspace merge "Spring sale" --choice releases.release=wait --yes
+```
 
 **Output** (single, with `-o json`):
 
@@ -7393,6 +8932,14 @@ crombolo workspace open <name> [--profile <profile>] [--env <env>] [--include-pr
 | `--from` | string | The site to start from, by its profile: its merged changes are brought first, and the two workspaces are linked. |
 | `--from-env` | string | Its environment. |
 | `--yes` | boolean | With --from: bring them and open it, rather than only saying what would come. |
+
+For example:
+
+```
+crombolo workspace open "Spring sale"
+crombolo workspace open "Spring sale" --profile riverside --env production
+crombolo workspace open "Spring sale" --from riverside --from-env production --yes
+```
 
 **Output** (single, with `-o json`):
 
@@ -7428,6 +8975,12 @@ crombolo workspace pages <workspace> [--profile <profile>] [--env <env>] [--incl
 | `--failing` | boolean | Only those that did not render. |
 | `--all` | boolean | Every affected page, not a sample per type and template. |
 
+For example:
+
+```
+crombolo workspace pages "Spring sale" --failing
+```
+
 **Output** (bounded, with `-o json`):
 
 - `where` (string)
@@ -7452,6 +9005,14 @@ crombolo workspace pull [<workspace>] [--profile <profile>] [--env <env>] [--inc
 | `--from` | string | The site it comes from, by its profile; not needed for a workspace linked to one. |
 | `--from-env` | string | Its environment. |
 | `--yes` | boolean | Bring it, rather than only saying what would come. |
+
+For example:
+
+```
+crombolo workspace pull --from riverside --from-env production --yes
+crombolo workspace pull "Spring sale" --from riverside --from-env production --yes
+crombolo workspace pull "Spring sale" --yes
+```
 
 **Output** (single, with `-o json`):
 
@@ -7487,6 +9048,14 @@ crombolo workspace push <workspace> [--profile <profile>] [--env <env>] [--inclu
 | `--editable` | boolean | Land it open to work in there, rather than locked until someone opens it. |
 | `--yes` | boolean | Send it, rather than only saying what it holds. |
 
+For example:
+
+```
+crombolo workspace push "Spring sale" --to riverside --to-env production --yes
+crombolo workspace push "Spring sale" --to riverside --editable --yes
+crombolo workspace push "Spring sale" --yes
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -7521,6 +9090,14 @@ crombolo workspace records <workspace> [--profile <profile>] [--env <env>] [--in
 | `--kind` | string | Only records of this kind: entry, member, page, order on a site with a shop, or one of the site's own code. |
 | `--clear` | boolean | Destroy them, every kind. |
 
+For example:
+
+```
+crombolo workspace records "Spring sale"
+crombolo workspace records "Spring sale" --kind member -o json
+crombolo workspace records "Spring sale" --clear
+```
+
 **Output** (bounded, with `-o json`):
 
 - `where` (string)
@@ -7545,6 +9122,13 @@ crombolo workspace rename <workspace> <name> [--profile <profile>] [--env <env>]
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+
+For example:
+
+```
+crombolo workspace rename "Spring sale" "Spring sale 2"
+crombolo workspace rename "Spring sale" "Spring sale 2" --profile riverside --env production
+```
 
 **Output** (single, with `-o json`):
 
@@ -7571,6 +9155,12 @@ crombolo workspace render <workspace> <path> [--profile <profile>] [--env <env>]
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--html` | boolean | Print the page too. |
+
+For example:
+
+```
+crombolo workspace render "Spring sale" /offers
+```
 
 **Output** (single, with `-o json`):
 
@@ -7603,6 +9193,14 @@ crombolo workspace resolve <workspace> <item> [--profile <profile>] [--env <env>
 | `--file` | string | A file’s merged text, from this file. |
 | `--value` | string | A file’s merged text, given here. |
 
+For example:
+
+```
+crombolo workspace resolve "Spring sale" 2f6c…#title|| --mine
+crombolo workspace resolve "Spring sale" components/banner.tsx --file banner.tsx
+crombolo workspace resolve "Spring sale" linked:components/banner.tsx --theirs
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -7631,6 +9229,16 @@ crombolo workspace send <workspace> [--profile <profile>] [--env <env>] [--inclu
 | `--without-approval` | string[] | A workflow to skip, by its name or alias, where it lets you; repeatable. |
 | `--accept-lossy` | string[] | A change that loses data, removes or renames, by its id or kind; repeatable. |
 | `--choice` | string[] | An extension's choice for the merge, as <choice>=<option>; repeatable; its default where left out. |
+
+For example:
+
+```
+crombolo workspace send "Spring sale" --note "Ready for launch"
+crombolo workspace send "Spring sale" --at 2027-03-01T09:00:00Z
+crombolo workspace send "Spring sale" --dry-run
+crombolo workspace send "Spring sale" --without-approval "Editorial review"
+crombolo workspace send "Spring sale" --choice releases.release=wait
+```
 
 **Output** (single, with `-o json`):
 
@@ -7664,6 +9272,12 @@ crombolo workspace share <workspace> <people> [--profile <profile>] [--env <env>
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 
+For example:
+
+```
+crombolo workspace share "Spring sale" ada@example.com
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -7685,6 +9299,12 @@ crombolo workspace status <workspace> [--profile <profile>] [--env <env>] [--inc
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+
+For example:
+
+```
+crombolo workspace status "Spring sale"
+```
 
 **Output** (single, with `-o json`):
 
@@ -7714,6 +9334,12 @@ crombolo workspace sync <workspace> [--profile <profile>] [--env <env>] [--inclu
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 
+For example:
+
+```
+crombolo workspace sync "Spring sale"
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -7736,6 +9362,13 @@ crombolo workspace undo <workspace> <item> [--profile <profile>] [--env <env>] [
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+
+For example:
+
+```
+crombolo workspace undo "Spring sale" /Home/Visit
+crombolo workspace undo "Spring sale" stylesheets/site.css --json
+```
 
 **Output** (single, with `-o json`):
 
@@ -7762,6 +9395,12 @@ crombolo workspace unshare <workspace> <people> [--profile <profile>] [--env <en
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 
+For example:
+
+```
+crombolo workspace unshare "Spring sale" ada@example.com
+```
+
 **Output** (single, with `-o json`):
 
 - `where` (string)
@@ -7785,6 +9424,13 @@ crombolo workspace update <workspace> <item> [--profile <profile>] [--env <env>]
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--keep` | string | Where both changed the same field or lines, keep the workspace’s or Main’s, for all. One of `mine`, `main`. |
+
+For example:
+
+```
+crombolo workspace update "Spring sale" /Home/Visit
+crombolo workspace update "Spring sale" stylesheets/site.css --keep mine --json
+```
 
 **Output** (single, with `-o json`):
 
@@ -7810,6 +9456,12 @@ crombolo workspace withdraw <workspace> [--profile <profile>] [--env <env>] [--i
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+
+For example:
+
+```
+crombolo workspace withdraw "Spring sale"
+```
 
 **Output** (single, with `-o json`):
 
@@ -7842,6 +9494,13 @@ crombolo workspaces [--profile <profile>] [--env <env>] [--include-private] [--a
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--all` | boolean | Every one, for an administrator. |
 
+For example:
+
+```
+crombolo workspaces
+crombolo workspaces --profile riverside --env production
+```
+
 **Output** (bounded, with `-o json`):
 
 - `where` (string)
@@ -7864,6 +9523,13 @@ crombolo changes [<change>] [--profile <profile>] [--env <env>] [--include-priva
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--take` | integer | How many. Default `20`. |
+
+For example:
+
+```
+crombolo changes
+crombolo changes 6f1c… --profile riverside --env production
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -7888,6 +9554,13 @@ crombolo changes check [--profile <profile>] [--env <env>] [--include-private] [
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--since` | string | The change to check from, by its id. |
 | `--all` | boolean | Render every published page. |
+
+For example:
+
+```
+crombolo changes check --since 6f1c… --profile riverside --env staging
+crombolo changes check --all
+```
 
 **Output** (single, with `-o json`):
 
@@ -7919,6 +9592,14 @@ crombolo changes expect [<bundle>] [--profile <profile>] [--env <env>] [--cancel
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--cancel` | boolean | The import expected is not coming. |
 
+For example:
+
+```
+crombolo changes expect site.tgz
+crombolo changes expect site.tgz --profile riverside --env production
+crombolo changes expect --cancel
+```
+
 **Output** (single, with `-o json`):
 
 - `bundle` (string)
@@ -7942,6 +9623,12 @@ crombolo changes send-back <workspace> [--profile <profile>] [--env <env>] [--in
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--out` | string | The file to write the change to. Required. |
+
+For example:
+
+```
+crombolo changes send-back "Change: Spring sale" --out sent-back.tgz --profile riverside --env production
+```
 
 **Output** (single, with `-o json`):
 
@@ -7970,6 +9657,13 @@ crombolo changes stage <path> [--profile <profile>] [--env <env>] [--include-pri
 | `--base` | string | What it is measured from the first time: now, or a change's key. |
 | `--prune` | boolean | Delete what the base had and it lacks, each accepted by name at the merge. |
 | `--dry-run` | boolean | Say what staging it would do, and stage nothing. |
+
+For example:
+
+```
+crombolo changes stage ./site --into "CI" --source ci/main --base now --profile riverside --env staging
+crombolo changes stage site.tgz --into "CI" --source ci/main --dry-run
+```
 
 **Output** (single, with `-o json`):
 
@@ -8004,6 +9698,13 @@ crombolo revert <change> [--profile <profile>] [--env <env>] [--include-private]
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--to-workspace` | string | Reopen its work in a workspace of this name. |
 | `--yes` | boolean | Revert it, rather than only saying so. |
+
+For example:
+
+```
+crombolo revert 6f1c… --yes
+crombolo revert 6f1c… --to-workspace "Spring sale, again" --yes
+```
 
 **Output** (single, with `-o json`):
 
@@ -8077,6 +9778,13 @@ crombolo users export [--out <out>] [--group <group>] [--with-passwords] [--anon
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo users export --out users.tgz
+crombolo users export --group editor --anonymise --out test-users.tgz
+```
+
 **Output** (single, with `-o json`):
 
 - `out` (string)
@@ -8101,6 +9809,12 @@ crombolo users groups export <alias> [--dry-run] [--no-apply]
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
 
+For example:
+
+```
+crombolo users groups export reviewers
+```
+
 **Output** (single, with `-o json`):
 
 - `type` (string)
@@ -8115,6 +9829,12 @@ crombolo users groups export <alias> [--dry-run] [--no-apply]
 ### `crombolo users groups list`
 
 The user groups: the site's own, and those made in the back office. Changes nothing.
+
+```
+crombolo users groups list
+```
+
+For example:
 
 ```
 crombolo users groups list
@@ -8156,6 +9876,13 @@ crombolo users groups new <alias> --name <name> [--description <description>] [-
 | `--remove-owner` | string[] | A group that no longer owns this one. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+
+For example:
+
+```
+crombolo users groups new reviewers --name Reviewers --section site --permission pages:read --language all
+crombolo users groups new bloggers --name Bloggers --section site --start-at /Home/Blog --owner editor
+```
 
 **Output** (single, with `-o json`):
 
@@ -8202,6 +9929,13 @@ crombolo users groups permissions [--verbs]
 | --- | --- | --- |
 | `--verbs` | boolean | Show the name each is kept under as well. |
 
+For example:
+
+```
+crombolo users groups permissions
+crombolo users groups permissions --verbs
+```
+
 **Output** (bounded, with `-o json`):
 
 - `items` (array of object)
@@ -8228,6 +9962,12 @@ crombolo users groups remove <alias> [--move-users-to <move-users-to>] [--new-ow
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave the database as it is. |
 
+For example:
+
+```
+crombolo users groups remove reviewers --move-users-to editors
+```
+
 **Output** (single, with `-o json`):
 
 - `type` (string)
@@ -8242,6 +9982,12 @@ crombolo users groups remove <alias> [--move-users-to <move-users-to>] [--new-ow
 ### `crombolo users groups sections`
 
 The sections a user group may open, and what each holds. Changes nothing.
+
+```
+crombolo users groups sections
+```
+
+For example:
 
 ```
 crombolo users groups sections
@@ -8266,6 +10012,12 @@ crombolo users groups show <alias>
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `alias` | string | The group's alias. Required. |
+
+For example:
+
+```
+crombolo users groups show editors
+```
 
 **Output** (single, with `-o json`): a JSON document.
 
@@ -8304,6 +10056,15 @@ crombolo users groups update <alias> [--name <name>] [--description <description
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo users groups update editors --section media --permission pages:publish
+crombolo users groups update translators --no-all-languages --language fr-FR
+crombolo users groups update translators --no-shared-fields --blueprints-start-at none
+crombolo users groups update writers --start-at /Home/Blog --media-start-at root --owner editors
+```
 
 **Output** (single, with `-o json`):
 
@@ -8356,6 +10117,13 @@ crombolo users import <file> [--update] [--dry-run] [--resolve <resolve>] [--res
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo users import users.tgz --dry-run
+crombolo users import users.tgz --update --profile production
+```
+
 **Output** (single, with `-o json`):
 
 - `runId` (string)
@@ -8380,6 +10148,12 @@ crombolo users invite <email> [--group <group>] [--name <name>]
 | `email` | string | Their e-mail address. Required. |
 | `--group` | string[] | A user group, by alias; repeatable. |
 | `--name` | string | Their name; the address when not given. |
+
+For example:
+
+```
+crombolo users invite editor@example.com --group editor --name "Ada Lovelace"
+```
 
 **Output** (single, with `-o json`):
 
@@ -8409,6 +10183,13 @@ crombolo users list [--group <group>] [--find <find>] [--state <state>] [--limit
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo users list --group editor
+crombolo users list --state LockedOut --profile production
+```
+
 **Output** (unbounded, with `-o json`):
 
 - `id` (string)
@@ -8436,6 +10217,12 @@ crombolo users remove <user> [--profile <profile>] [--env <env>]
 | `user` | string | Their e-mail address, username or key. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo users remove ada@example.com
+```
 
 **Output** (single, with `-o json`):
 
@@ -8483,6 +10270,13 @@ crombolo users reset-password <user> [--stdin]
 | --- | --- | --- |
 | `user` | string | Their e-mail address or username. Required. |
 | `--stdin` | boolean | Read the new password from stdin. |
+
+For example:
+
+```
+crombolo users reset-password editor@example.com
+printf %s "$PASSWORD" | crombolo users reset-password editor@example.com --stdin
+```
 
 **Output** (single, with `-o json`):
 
@@ -8556,6 +10350,13 @@ crombolo users sessions [<user>] [--profile <profile>] [--env <env>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo users sessions
+crombolo users sessions ada@example.com --profile production
+```
+
 **Output** (bounded, with `-o json`):
 
 - `items` (array of object)
@@ -8586,6 +10387,12 @@ crombolo users sessions end <id> [--profile <profile>] [--env <env>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo users sessions end 3f2a9c1d
+```
+
 **Output** (single, with `-o json`):
 
 - `id` (string)
@@ -8614,6 +10421,13 @@ crombolo users show <user> [--profile <profile>] [--env <env>]
 | `user` | string | Their e-mail address, username or key. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo users show ana@example.com
+crombolo users show ana --profile production
+```
 
 **Output** (single, with `-o json`):
 
@@ -8669,6 +10483,14 @@ crombolo users update <user> [--name <name>] [--email <email>] [--group <group>]
 | `--new-owner` | string | Who takes the open workspaces of anyone the change takes rights from. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo users update ada@example.com --name "Ada King"
+crombolo users update ada@example.com --group editor --remove-group writer
+crombolo users update ada@example.com --remove-group writer --new-owner jonas@example.com
+```
 
 **Output** (single, with `-o json`):
 
@@ -8730,6 +10552,13 @@ crombolo members export [--out <out>] [--group <group>] [--with-passwords] [--an
 | `--anonymise` | boolean | Replace e-mail, username and name, and clear sensitive values. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo members export --out members.tgz
+crombolo members export --group Subscribers --anonymise --out test-members.tgz
+```
 
 **Output** (single, with `-o json`):
 
@@ -8894,6 +10723,13 @@ crombolo members import <file> [--update] [--dry-run] [--send-reset] [--resolve 
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo members import members.tgz --dry-run
+crombolo members import members.tgz --update --send-reset
+```
+
 **Output** (single, with `-o json`):
 
 - `runId` (string)
@@ -8918,6 +10754,13 @@ crombolo members link --provider <provider> --property <property> [--dry-run]
 | `--provider` | string | The member identity provider's id in crombolo.config.ts. Required. |
 | `--property` | string | The member property holding their id there. Required. |
 | `--dry-run` | boolean | Say what it would link, and write nothing. |
+
+For example:
+
+```
+crombolo members link --provider b2c --property aDObjectID --dry-run
+crombolo members link --provider b2c --property aDObjectID
+```
 
 **Output** (single, with `-o json`):
 
@@ -8947,6 +10790,13 @@ crombolo members list [--group <group>] [--type <type>] [--find <find>] [--limit
 | `--fields` | string | Only these fields of each item, comma-separated. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo members list --group Subscribers
+crombolo members list --find ana --profile production
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -9019,6 +10869,14 @@ crombolo members new <email> --type <type> [--login <login>] [--name <name>] [--
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo members new ana@example.com --type member --name "Ana Lee" --group Subscribers
+crombolo members new ana@example.com --type member --password
+printf %s "$PASSWORD" | crombolo members new ana@example.com --type member --stdin
+```
+
 **Output** (single, with `-o json`):
 
 - `key` (string)
@@ -9050,6 +10908,12 @@ crombolo members remove <member> [--yes] [--profile <profile>] [--env <env>]
 | `--yes` | boolean | Don't ask. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo members remove ana@example.com --yes
+```
 
 **Output** (single, with `-o json`):
 
@@ -9104,6 +10968,14 @@ crombolo members reset-password <member> [--password] [--stdin] [--profile <prof
 | `--stdin` | boolean | Read the new password from stdin. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo members reset-password ana@example.com
+crombolo members reset-password ana@example.com --password
+printf %s "$PASSWORD" | crombolo members reset-password ana@example.com --password --stdin
+```
 
 **Output** (single, with `-o json`):
 
@@ -9179,6 +11051,12 @@ crombolo members show <member> [--profile <profile>] [--env <env>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo members show ana@example.com
+```
+
 **Output** (single, with `-o json`): a JSON document.
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
@@ -9235,6 +11113,13 @@ crombolo members update <member> [--email <email>] [--login <login>] [--name <na
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo members update ana@example.com --name "Ana Lee-Park" --set phone=0400111222
+crombolo members update ana@example.com --group Staff --remove-group Subscribers
+```
+
 **Output** (single, with `-o json`):
 
 - `key` (string)
@@ -9262,6 +11147,13 @@ crombolo admin reset-password [--stdin]
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `--stdin` | boolean | Read the new password from stdin. |
+
+For example:
+
+```
+crombolo admin reset-password
+printf %s "$PASSWORD" | crombolo admin reset-password --stdin
+```
 
 **Output** (single, with `-o json`):
 
@@ -9303,6 +11195,13 @@ crombolo tokens list [--user <user>] [--profile <profile>]
 | `--user` | string | Someone else's, by e-mail, login or key: for administrators. |
 | `--profile` | string | The site this profile names, rather than this one; a hosted one as you, signed in. |
 
+For example:
+
+```
+crombolo tokens list
+crombolo tokens list --user ada@example.com --profile production
+```
+
 **Output** (bounded, with `-o json`):
 
 - `items` (array of object)
@@ -9327,6 +11226,13 @@ crombolo tokens new --name <name> [--expires <expires>] [--profile <profile>]
 | `--name` | string | What it is for, so you know it again. Required. |
 | `--expires` | string | How many days it lasts: 30 unless given, and no more than the site allows. |
 | `--profile` | string | The site this profile names, rather than this one; a hosted one as you, signed in. |
+
+For example:
+
+```
+crombolo tokens new --name deploy
+crombolo tokens new --name nightly --expires 7 --profile production -o json
+```
 
 **Output** (single, with `-o json`):
 
@@ -9353,6 +11259,13 @@ crombolo tokens revoke <name> [--user <user>] [--profile <profile>]
 | `--user` | string | Someone else's, by e-mail, login or key: for administrators. |
 | `--profile` | string | The site this profile names, rather than this one; a hosted one as you, signed in. |
 
+For example:
+
+```
+crombolo tokens revoke deploy
+crombolo tokens revoke nightly --user ada@example.com
+```
+
 **Output** (single, with `-o json`):
 
 - `key` (string)
@@ -9376,6 +11289,14 @@ crombolo mcp [--tools <tools>] [--profile <profile>] [--env <env>]
 | `--tools` | string | What it offers: read, content (pages, media, translation and the like) or all. One of `read`, `content`, `all`. Default `content`. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo mcp
+crombolo mcp --tools read
+crombolo mcp --profile live
+```
 
 **Output:** stream.
 
@@ -9401,6 +11322,14 @@ crombolo audit list [--since <since>] [--until <until>] [--user <user>] [--categ
 | `--env` | string | A hosted site's environment. |
 | `--limit` | integer | How many on a page. Default `50`. |
 | `--before` | string | The page after this cursor. |
+
+For example:
+
+```
+crombolo audit list --since 2026-10-01 --category sign-in
+crombolo audit list --user ada@example.com -o json
+crombolo audit list --profile production --limit 100
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -9450,6 +11379,13 @@ crombolo audit stream [--since <since>] [--until <until>] [--user <user>] [--cat
 | `--follow` | boolean | Keep reading new entries until stopped. |
 | `--interval` | integer | Seconds between reads with --follow. Default `5`. |
 
+For example:
+
+```
+crombolo audit stream --since 2026-10-01 > audit.ndjson
+crombolo audit stream --follow --after 41812 | vector --config ship.yaml
+```
+
 **Output:** stream.
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
@@ -9470,6 +11406,13 @@ crombolo backup [--note <note>] [--keep <keep>]
 | --- | --- | --- |
 | `--note` | string | What it is for, as `backup list` shows it. |
 | `--keep` | string | How many backups to keep, this one included (10). |
+
+For example:
+
+```
+crombolo backup --note "before the redesign"
+crombolo backup list
+```
 
 **Output** (single, with `-o json`):
 
@@ -9520,6 +11463,13 @@ crombolo restore [<backup>] [--last] [--yes] [--keep <keep>]
 | `--yes` | boolean | Don't ask: replace the site. |
 | `--keep` | string | How many backups to keep, the one taken first included. |
 
+For example:
+
+```
+crombolo restore --last
+crombolo backup list
+```
+
 **Output** (single, with `-o json`):
 
 - `restored` (string)
@@ -9545,6 +11495,13 @@ crombolo database move --to <to> [--url <url>] [--dry-run] [--yes]
 | `--url` | string | The Postgres database's address; CROMBOLO_POSTGRES_URL when not given. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 | `--yes` | boolean | Don't ask: move it. |
+
+For example:
+
+```
+crombolo database move --to postgres --url postgres://crombolo:crombolo@localhost:5432/riverside-bakery
+crombolo database move --to postgres --dry-run
+```
 
 **Output** (single, with `-o json`):
 
@@ -9612,6 +11569,13 @@ crombolo index list [--profile <profile>] [--env <env>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo index list
+crombolo index list --profile production -o json
+```
+
 **Output** (bounded, with `-o json`):
 
 - `where` (string)
@@ -9658,6 +11622,12 @@ crombolo jobs drop <id> [--profile <profile>] [--env <env>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo jobs drop 1a2b3c4d --profile production
+```
+
 **Output** (single, with `-o json`):
 
 - `id` (string)
@@ -9683,6 +11653,13 @@ crombolo jobs list [--state <state>] [--owner <owner>] [--limit <limit>] [--offs
 | `--fields` | string | Only these fields of each item, comma-separated. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo jobs list --state failed
+crombolo jobs list --owner site --profile production
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -9723,6 +11700,12 @@ crombolo jobs retry <id> [--profile <profile>] [--env <env>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
+For example:
+
+```
+crombolo jobs retry 1a2b3c4d --profile production
+```
+
 **Output** (single, with `-o json`):
 
 - `id` (string)
@@ -9756,6 +11739,12 @@ crombolo jobs show <id> [--profile <profile>] [--env <env>]
 | `id` | string | Its id, or at least the first 8 characters of it. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo jobs show 1a2b3c4d
+```
 
 **Output** (single, with `-o json`):
 
@@ -9948,6 +11937,13 @@ crombolo commerce match --by <by> --property <property> --into <into> [--type <t
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 
+For example:
+
+```
+crombolo commerce match --by sku --property sku --into products --dry-run
+crombolo commerce match --by sku --property sku --into products --workspace "Imported shop"
+```
+
 **Output** (bounded, with `-o json`):
 
 - `key` (string)
@@ -9975,6 +11971,13 @@ crombolo commerce set --store <store> [--storefront-token <storefront-token>] --
 | `--client-id` | string | The reading app's client ID. Required. |
 | `--client-secret` | string | The reading app's client secret. |
 | `--stdin` | boolean | Read the storefront token, then the client secret, from stdin, one per line. |
+
+For example:
+
+```
+crombolo commerce set --store my-shop --storefront-token <token> --client-id <id> --client-secret <secret>
+printf "%s\n%s\n" "$TOKEN" "$SECRET" | crombolo commerce set --store my-shop --client-id <id> --stdin
+```
 
 **Output** (single, with `-o json`):
 
@@ -10021,6 +12024,14 @@ crombolo commerce stock <file> [--dry-run] [--reset-stock] [--token <token>] [--
 | `--token` | string | The token to write with. |
 | `--client-id` | string | The app to write with, in place of a token. |
 | `--client-secret` | string | That app's secret; better in the environment than on the command line. |
+
+For example:
+
+```
+crombolo commerce stock catalogue.ts --dry-run
+crombolo commerce stock catalogue.ts
+crombolo commerce stock catalogue.ts --reset-stock
+```
 
 **Output** (bounded, with `-o json`):
 
@@ -10081,6 +12092,14 @@ crombolo upgrade check [--fix] [--set <set>] [--backup-taken]
 | `--fix` | boolean | Back up, then apply the additive part and every conversion early. |
 | `--set` | string[] | A value for a new mandatory property: <type>.<property>=<value>. |
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
+
+For example:
+
+```
+crombolo upgrade check
+crombolo upgrade check --fix
+crombolo upgrade check --set article.subtitle=None
+```
 
 **Output** (single, with `-o json`):
 
@@ -10173,6 +12192,13 @@ crombolo upgrade definitions [--dry-run] [--discard-workspace <discard-workspace
 | `--discard-workspace` | string[] | Discard this open workspace, by its name, rather than convert it. |
 | `--no-workspaces` | boolean | Convert the files only, leaving the database's workspaces as they are. |
 
+For example:
+
+```
+crombolo upgrade definitions --dry-run
+crombolo upgrade definitions
+```
+
 **Output** (single, with `-o json`):
 
 - `written` (boolean)
@@ -10201,6 +12227,13 @@ crombolo upgrade holding-page [--profile <profile>] [--env <env>] [--to <to>]
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--to` | string | Write each copy to this folder. |
+
+For example:
+
+```
+crombolo upgrade holding-page
+crombolo upgrade holding-page --to holding-copy
+```
 
 **Output** (single, with `-o json`):
 
@@ -10258,6 +12291,13 @@ crombolo restart [--profile <profile>] [--env <env>]
 | --- | --- | --- |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo restart
+crombolo restart --profile production
+```
 
 **Output** (single, with `-o json`):
 

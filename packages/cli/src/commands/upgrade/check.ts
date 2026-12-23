@@ -33,6 +33,11 @@ export default class UpgradeCheck extends BaseCommand {
     "A bundle that still declares `forms`, as before 0.109, is named with what is in it and what to declare in its place. One the site's config imports blocks the upgrade, as the site would not start.",
     'Pages beside another of the same name are listed with where they are, and changed by nothing here: rename one of them, as a change holding both cannot be passed on to another copy of the site.',
   ].join('\n\n')
+  static override examples = [
+    '<%= config.bin %> upgrade check',
+    '<%= config.bin %> upgrade check --fix',
+    '<%= config.bin %> upgrade check --set article.subtitle=None',
+  ]
   static override flags = {
     fix: Flags.boolean({
       summary: 'back up, then apply the additive part and every conversion early',

@@ -15,6 +15,10 @@ export default page(contentPage, {
 <p>Search the published site, as a visitor who is not signed in does. Changes nothing.</p>
 <pre><code>crombolo search &lt;query&gt; [--type &lt;type&gt;] [--tag &lt;tag&gt;] [--from &lt;from&gt;] [--to &lt;to&gt;] [--count &lt;count&gt;] [--culture &lt;culture&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>query</code></td><td>The words to search for. Required.</td></tr><tr><td><code>--type</code></td><td>Only pages of this type, by alias.</td></tr><tr><td><code>--tag</code></td><td>Only pages with this tag; any of several for one property, and one for each property.</td></tr><tr><td><code>--from</code></td><td>Last published on or after.</td></tr><tr><td><code>--to</code></td><td>Last published on or before.</td></tr><tr><td><code>--count</code></td><td>Count the matches by \`type\`, a Tags property, or publish dates as \`published:2026-01-01..2026-03-31\`, where the search provider can.</td></tr><tr><td><code>--culture</code></td><td>The language searched; the default one when not given.</td></tr><tr><td><code>--skip</code></td><td>Results to pass over. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>Results to list. Default <code>10</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo search &quot;harbour lights&quot;
+crombolo search harbour --type newsPage --tag topics=Ferries --from 2026-10-01
+crombolo search harbour --profile production -o json</code></pre>
 <h2 id="content-access-clear"><code>crombolo content access clear</code></h2>
 <p>Remove a page's own rule, so it is open as the pages above it are. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content access clear &lt;page&gt; [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -23,137 +27,252 @@ export default page(contentPage, {
 <p>Make a page, and the pages below it, for some member groups or members. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content access set &lt;page&gt; [--group &lt;group&gt;] [--member &lt;member&gt;] [--login-page &lt;login-page&gt;] [--no-access-page &lt;no-access-page&gt;] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; a uuid on a hosted site. Required.</td></tr><tr><td><code>--group</code></td><td>A member group it is for.</td></tr><tr><td><code>--member</code></td><td>A member it is for, by login or e-mail address.</td></tr><tr><td><code>--login-page</code></td><td>Where someone not signed in is sent; needed unless the page has a rule already.</td></tr><tr><td><code>--no-access-page</code></td><td>Where a member it is not for is sent; needed unless the page has a rule already.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content access set /Members --group Subscribers --login-page &quot;/Sign in&quot; --no-access-page /Subscribe
+crombolo content access set /Members --member ana@example.com
+crombolo content access set /Members --group Subscribers --workspace members-area</code></pre>
 <h2 id="content-access-show"><code>crombolo content access show</code></h2>
 <p>Who may see a page: the member groups or members, and its sign-in page. Changes nothing.</p>
 <pre><code>crombolo content access show &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; a uuid on a hosted site. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content access show /Members</code></pre>
 <h2 id="content-block-add"><code>crombolo content block add</code></h2>
 <p>Add a block to a page's block list. Each run acts again.</p>
 <pre><code>crombolo content block add &lt;page&gt; &lt;property&gt; --type &lt;type&gt; [--alias &lt;alias&gt;] [--set &lt;set&gt;] [--settings-set &lt;settings-set&gt;] [--before &lt;before&gt;] [--after &lt;after&gt;] [--first] [--last] [--culture &lt;culture&gt;] [--publish] [--skip-approval] [--without-approval] [--reason &lt;reason&gt;] [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>property</code></td><td>Its block list or grid property. Required.</td></tr><tr><td><code>--type</code></td><td>The block's element type. Required.</td></tr><tr><td><code>--alias</code></td><td>A name to pick the block out by.</td></tr><tr><td><code>--set</code></td><td>A value of the block.</td></tr><tr><td><code>--settings-set</code></td><td>A value of the block's settings.</td></tr><tr><td><code>--before</code></td><td>Put it before this block.</td></tr><tr><td><code>--after</code></td><td>Put it after this block.</td></tr><tr><td><code>--first</code></td><td>Put it first.</td></tr><tr><td><code>--last</code></td><td>Put it last.</td></tr><tr><td><code>--culture</code></td><td>The language the values and name are in, for a page that varies by language.</td></tr><tr><td><code>--publish</code></td><td>Publish it too, as \`content publish\` would.</td></tr><tr><td><code>--skip-approval</code></td><td>Retired: an administrator uses --without-approval --reason &lt;text&gt;.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content block add /Home blocks --type highlight --alias sourdough --set heading=Sourdough --set detail=&quot;Three days from starter to loaf.&quot;
+crombolo content block add /Home blocks --type highlight --set heading=Rye --after sourdough</code></pre>
 <h2 id="content-block-move"><code>crombolo content block move</code></h2>
 <p>Move a block within its list. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content block move &lt;page&gt; &lt;property&gt; &lt;block&gt; [--before &lt;before&gt;] [--after &lt;after&gt;] [--first] [--last] [--culture &lt;culture&gt;] [--publish] [--skip-approval] [--without-approval] [--reason &lt;reason&gt;] [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>property</code></td><td>Its block list or grid property. Required.</td></tr><tr><td><code>block</code></td><td>The block: its alias or its key. Required.</td></tr><tr><td><code>--before</code></td><td>Put it before this block.</td></tr><tr><td><code>--after</code></td><td>Put it after this block.</td></tr><tr><td><code>--first</code></td><td>Put it first.</td></tr><tr><td><code>--last</code></td><td>Put it last.</td></tr><tr><td><code>--culture</code></td><td>The language the values and name are in, for a page that varies by language.</td></tr><tr><td><code>--publish</code></td><td>Publish it too, as \`content publish\` would.</td></tr><tr><td><code>--skip-approval</code></td><td>Retired: an administrator uses --without-approval --reason &lt;text&gt;.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content block move /Home blocks rye --before sourdough
+crombolo content block move /Home blocks rye --last</code></pre>
 <h2 id="content-block-remove"><code>crombolo content block remove</code></h2>
 <p>Take a block off a page's block list. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content block remove &lt;page&gt; &lt;property&gt; &lt;block&gt; [--culture &lt;culture&gt;] [--publish] [--skip-approval] [--without-approval] [--reason &lt;reason&gt;] [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>property</code></td><td>Its block list or grid property. Required.</td></tr><tr><td><code>block</code></td><td>The block: its alias or its key. Required.</td></tr><tr><td><code>--culture</code></td><td>The language the values and name are in, for a page that varies by language.</td></tr><tr><td><code>--publish</code></td><td>Publish it too, as \`content publish\` would.</td></tr><tr><td><code>--skip-approval</code></td><td>Retired: an administrator uses --without-approval --reason &lt;text&gt;.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content block remove /Home blocks rye</code></pre>
 <h2 id="content-block-update"><code>crombolo content block update</code></h2>
 <p>Change a block's values, its settings or its alias. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content block update &lt;page&gt; &lt;property&gt; &lt;block&gt; [--set &lt;set&gt;] [--unset &lt;unset&gt;] [--settings-set &lt;settings-set&gt;] [--alias &lt;alias&gt;] [--culture &lt;culture&gt;] [--publish] [--skip-approval] [--without-approval] [--reason &lt;reason&gt;] [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>property</code></td><td>Its block list or grid property. Required.</td></tr><tr><td><code>block</code></td><td>The block: its alias or its key. Required.</td></tr><tr><td><code>--set</code></td><td>A value of the block.</td></tr><tr><td><code>--unset</code></td><td>Take a value away.</td></tr><tr><td><code>--settings-set</code></td><td>A value of the block's settings.</td></tr><tr><td><code>--alias</code></td><td>Its alias; &quot;&quot; for none.</td></tr><tr><td><code>--culture</code></td><td>The language the values and name are in, for a page that varies by language.</td></tr><tr><td><code>--publish</code></td><td>Publish it too, as \`content publish\` would.</td></tr><tr><td><code>--skip-approval</code></td><td>Retired: an administrator uses --without-approval --reason &lt;text&gt;.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content block update /Home blocks sourdough --set heading=&quot;Sourdough loaf&quot;
+crombolo content block update /Home blocks 3f1c…e2 --alias rye</code></pre>
 <h2 id="content-blueprint-list"><code>crombolo content blueprint list</code></h2>
 <p>List the blueprints new pages can start from: name, type and folder. Changes nothing.</p>
 <pre><code>crombolo content blueprint list [--type &lt;type&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--type</code></td><td>Only this page type's.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content blueprint list
+crombolo content blueprint list --type contentPage</code></pre>
 <h2 id="content-blueprint-new"><code>crombolo content blueprint new</code></h2>
 <p>Save a page's values as a blueprint of its type. Each run acts again.</p>
 <pre><code>crombolo content blueprint new &lt;name&gt; --from &lt;from&gt;</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The blueprint's name. Required.</td></tr><tr><td><code>--from</code></td><td>The page whose values it keeps, by path or key. Required.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content blueprint new &quot;Landing page&quot; --from /About</code></pre>
 <h2 id="content-blueprint-remove"><code>crombolo content blueprint remove</code></h2>
 <p>Delete a blueprint, for good. Each run acts again.</p>
 <pre><code>crombolo content blueprint remove &lt;name&gt; [--type &lt;type&gt;] [--yes]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The blueprint's name or key. Required.</td></tr><tr><td><code>--type</code></td><td>The page type it is for.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content blueprint remove &quot;Landing page&quot; --type contentPage --yes</code></pre>
 <h2 id="content-check"><code>crombolo content check</code></h2>
 <p>List the pages whose blocks their next save would refuse. Changes nothing.</p>
 <pre><code>crombolo content check</code></pre>
+<p>For example:</p>
+<pre><code>crombolo content check
+crombolo content check -o json</code></pre>
 <h2 id="content-comment"><code>crombolo content comment</code></h2>
 <p>Comment on a page or one of its properties, or answer a thread. Each run acts again.</p>
 <pre><code>crombolo content comment [&lt;page&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] --text &lt;text&gt; [--property &lt;property&gt;] [--culture &lt;culture&gt;] [--mention &lt;mention&gt;] [--reply &lt;reply&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; left out with --reply.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>The workspace to say it in, by name or key.</td></tr><tr><td><code>--text</code></td><td>What to say. Required.</td></tr><tr><td><code>--property</code></td><td>The property it is about, by its alias.</td></tr><tr><td><code>--culture</code></td><td>The language, for a property with a value in each.</td></tr><tr><td><code>--mention</code></td><td>Someone it is for, by e-mail, sign-in name or key.</td></tr><tr><td><code>--reply</code></td><td>The thread it answers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content comment /Home --text &quot;Ready for a look&quot;
+crombolo content comment /Home --property title --culture en-US --text &quot;Shorter?&quot; --mention sam@example.com
+crombolo content comment --reply 3f2a… --text &quot;Done&quot;</code></pre>
 <h2 id="content-comment-delete"><code>crombolo content comment delete</code></h2>
 <p>Delete a comment, or a whole thread. Each run acts again.</p>
 <pre><code>crombolo content comment delete &lt;id&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>id</code></td><td>The comment or the thread, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content comment delete 3f2a…</code></pre>
 <h2 id="content-comment-edit"><code>crombolo content comment edit</code></h2>
 <p>Change what one of your comments says. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content comment edit &lt;comment&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] --text &lt;text&gt; [--mention &lt;mention&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>comment</code></td><td>The comment, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--text</code></td><td>What it says now. Required.</td></tr><tr><td><code>--mention</code></td><td>Everyone it mentions now, by e-mail, sign-in name or key; left out, as before.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content comment edit 3f2a… --text &quot;Shorter, please&quot;</code></pre>
 <h2 id="content-comment-reopen"><code>crombolo content comment reopen</code></h2>
 <p>Open a resolved thread again. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content comment reopen &lt;thread&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>thread</code></td><td>The thread, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content comment reopen 3f2a…</code></pre>
 <h2 id="content-comment-resolve"><code>crombolo content comment resolve</code></h2>
 <p>Mark a thread resolved. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content comment resolve &lt;thread&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>thread</code></td><td>The thread, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content comment resolve 3f2a…</code></pre>
 <h2 id="content-comments"><code>crombolo content comments</code></h2>
 <p>The comments on a page, by thread. Changes nothing.</p>
 <pre><code>crombolo content comments &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--open] [--property &lt;property&gt;] [--merged] [--limit &lt;limit&gt;] [--offset &lt;offset&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>The workspace they were written in, by name or key.</td></tr><tr><td><code>--open</code></td><td>Only threads not resolved.</td></tr><tr><td><code>--property</code></td><td>Only threads on this property, by its alias.</td></tr><tr><td><code>--merged</code></td><td>The threads of the workspaces merged into the page, read only.</td></tr><tr><td><code>--limit</code></td><td>With --merged: how many to list. Default <code>50</code>.</td></tr><tr><td><code>--offset</code></td><td>With --merged: how many to skip first. Default <code>0</code>.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content comments /Home --open
+crombolo content comments /Home --workspace &quot;Spring sale&quot; -o json
+crombolo content comments /Home --merged --limit 20</code></pre>
 <h2 id="content-copy"><code>crombolo content copy</code></h2>
 <p>Copy a page under another page; --descendants for the branch below it. Each run acts again.</p>
 <pre><code>crombolo content copy &lt;page&gt; --to &lt;to&gt; [--descendants] [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; library:/… for a Library element. Required.</td></tr><tr><td><code>--to</code></td><td>The page to copy it under; / for the top level. Required.</td></tr><tr><td><code>--descendants</code></td><td>The pages below it too.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content copy /Campaigns/Spring --to /Campaigns --descendants
+crombolo content copy library:/Menus/Main --to library:/Archive</code></pre>
 <h2 id="content-delete"><code>crombolo content delete</code></h2>
 <p>Move pages, and the pages below them, to the recycle bin. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content delete &lt;page&gt; [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; name more after it. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content delete &quot;/News/Old post&quot;
+crombolo content delete /Campaigns/Spring /Campaigns/Summer --dry-run
+crombolo content delete library:/Menus/Old</code></pre>
 <h2 id="content-export"><code>crombolo content export</code></h2>
 <p>Write this site's content as content files, to edit and apply again. Each run acts again.</p>
 <pre><code>crombolo content export [--root &lt;root&gt;] [--all]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--root</code></td><td>A subtree to write; repeatable.</td></tr><tr><td><code>--all</code></td><td>Every page, Library element and media item, with its file.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content export --root /blog
+crombolo content export --all</code></pre>
 <h2 id="content-find"><code>crombolo content find</code></h2>
 <p>Find pages by their type, place, dates, state, name, text and values. Changes nothing.</p>
 <pre><code>crombolo content find [--type &lt;type&gt;] [--name &lt;name&gt;] [--name-match &lt;name-match&gt;] [--text &lt;text&gt;] [--under &lt;under&gt;] [--parent &lt;parent&gt;] [--max-depth &lt;max-depth&gt;] [--created-from &lt;created-from&gt;] [--created-to &lt;created-to&gt;] [--updated-from &lt;updated-from&gt;] [--updated-to &lt;updated-to&gt;] [--state &lt;state&gt;] [--culture &lt;culture&gt;] [--where &lt;where&gt;] [--sort &lt;sort&gt;] [--desc] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--type</code></td><td>A content type, by alias or key.</td></tr><tr><td><code>--name</code></td><td>The page name to match.</td></tr><tr><td><code>--name-match</code></td><td>How --name matches. One of <code>contains</code>, <code>startsWith</code>, <code>equals</code>. Default <code>contains</code>.</td></tr><tr><td><code>--text</code></td><td>Words in the page, through the search index.</td></tr><tr><td><code>--under</code></td><td>Only pages below this one; library:/… for the Library, or a folder in it.</td></tr><tr><td><code>--parent</code></td><td>Only the children of this page, or of a Library folder.</td></tr><tr><td><code>--max-depth</code></td><td>How many levels below --under or --parent.</td></tr><tr><td><code>--created-from</code></td><td>Created on or after.</td></tr><tr><td><code>--created-to</code></td><td>Created on or before.</td></tr><tr><td><code>--updated-from</code></td><td>Last saved on or after.</td></tr><tr><td><code>--updated-to</code></td><td>Last saved on or before.</td></tr><tr><td><code>--state</code></td><td>Published, draft, changed (published with unpublished changes) or trashed. One of <code>published</code>, <code>draft</code>, <code>changed</code>, <code>trashed</code>.</td></tr><tr><td><code>--culture</code></td><td>Names, states and values in this language.</td></tr><tr><td><code>--where</code></td><td>A value test: &quot;&lt;alias&gt; &lt;op&gt; [value]&quot;, up to five.</td></tr><tr><td><code>--sort</code></td><td>What to order by. One of <code>name</code>, <code>createDate</code>, <code>updateDate</code>, <code>path</code>, <code>sortOrder</code>. Default <code>name</code>.</td></tr><tr><td><code>--desc</code></td><td>Newest, last or Z first.</td></tr><tr><td><code>--skip</code></td><td>How many to skip. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>How many to return. Default <code>25</code>.</td></tr><tr><td><code>--profile</code></td><td>Search the site this profile names; a hosted one as you, signed in.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content find --type newsPage --updated-from 2026-10-01 --where &quot;summary empty&quot;
+crombolo content find --under /Products --where &quot;price gte 10&quot; --sort updateDate --desc
+crombolo content find --text harbour --state changed --profile production -o json
+crombolo content find --under library:/Menus --type menu</code></pre>
 <h2 id="content-history"><code>crombolo content history</code></h2>
 <p>A page's or Library item's versions, newest first: when, who, what each changed, and what is live. Changes nothing.</p>
 <pre><code>crombolo content history &lt;page&gt; [--culture &lt;culture&gt;] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid, or a Library item as library:/…; a uuid on a hosted site. Required.</td></tr><tr><td><code>--culture</code></td><td>Follow one language by its code, or \`shared\` for what every language shares.</td></tr><tr><td><code>--workspace</code></td><td>In this open workspace, by its name or key.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content history /Home
+crombolo content history /Home --culture fr-FR
+crombolo content history library:/Menus/Main
+crombolo content history /Policies/Terms --workspace &quot;Undo terms&quot;
+crombolo content history 3f2a…  --profile production -o json</code></pre>
 <h2 id="content-history-compare"><code>crombolo content history compare</code></h2>
 <p>Two of a page's versions compared, property by property, or one with the draft. Changes nothing.</p>
 <pre><code>crombolo content history compare &lt;page&gt; &lt;from&gt; [&lt;to&gt;] [--culture &lt;culture&gt;] [--all] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid, or a Library item as library:/…; a uuid on a hosted site. Required.</td></tr><tr><td><code>from</code></td><td>The earlier version: its key, \`previous\` or \`latest-published\`. Required.</td></tr><tr><td><code>to</code></td><td>The later version; the draft when left out.</td></tr><tr><td><code>--culture</code></td><td>One language by its code, or \`shared\` for what every language shares.</td></tr><tr><td><code>--all</code></td><td>List what is the same too, not only what differs.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content history compare /Home previous
+crombolo content history compare /Home 1040 1042 --culture fr-FR</code></pre>
 <h2 id="content-history-keep"><code>crombolo content history keep</code></h2>
 <p>Keep a version from cleanup, or with --off stop keeping it. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content history keep &lt;page&gt; &lt;version&gt; [--off] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; a uuid on a hosted site. Required.</td></tr><tr><td><code>version</code></td><td>The version: its key, \`previous\` or \`latest-published\`. Required.</td></tr><tr><td><code>--off</code></td><td>Stop keeping it.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content history keep /Home latest-published
+crombolo content history keep /Home 1042 --off</code></pre>
 <h2 id="content-history-show"><code>crombolo content history show</code></h2>
 <p>One of a page's versions: its values and blocks, or with --diff what differs from the draft. Changes nothing.</p>
 <pre><code>crombolo content history show &lt;page&gt; &lt;version&gt; [--diff] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; a uuid on a hosted site. Required.</td></tr><tr><td><code>version</code></td><td>The version: its key, \`previous\` or \`latest-published\`. Required.</td></tr><tr><td><code>--diff</code></td><td>Only what differs from the current draft.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content history show /Home previous
+crombolo content history show /Home 1042 --diff</code></pre>
 <h2 id="content-menu-add"><code>crombolo content menu add</code></h2>
 <p>Add an item to a menu: a page, a media item, an address, or a heading. Each run acts again.</p>
 <pre><code>crombolo content menu add &lt;alias&gt; [&lt;link&gt;] [--label &lt;label&gt;] [--target &lt;target&gt;] [--under &lt;under&gt;] [--first] [--before &lt;before&gt;] [--after &lt;after&gt;] [--publish] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The menu, by the alias templates use. Required.</td></tr><tr><td><code>link</code></td><td>What it links to: a page path, a media path or an address; none for a heading.</td></tr><tr><td><code>--label</code></td><td>What it says, instead of the page's name.</td></tr><tr><td><code>--target</code></td><td>Where the link opens: _blank for a new tab.</td></tr><tr><td><code>--under</code></td><td>Put it under this item.</td></tr><tr><td><code>--first</code></td><td>Put it first in its list.</td></tr><tr><td><code>--before</code></td><td>Put it before this item.</td></tr><tr><td><code>--after</code></td><td>Put it after this item.</td></tr><tr><td><code>--publish</code></td><td>Publish the menu too, so templates and the Delivery API follow.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content menu add main /Home/About --label &quot;About us&quot;
+crombolo content menu add main &quot;/Home/About/Our team&quot; --under &quot;About us&quot; --publish
+crombolo content menu add footer https://example.org/shop --label Shop --target _blank
+crombolo content menu add main --label More --before Contact</code></pre>
 <h2 id="content-menu-move"><code>crombolo content menu move</code></h2>
 <p>Move a menu item, with the items below it. Each run acts again.</p>
 <pre><code>crombolo content menu move &lt;alias&gt; &lt;item&gt; [--under &lt;under&gt;] [--first] [--before &lt;before&gt;] [--after &lt;after&gt;] [--top] [--publish] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The menu, by the alias templates use. Required.</td></tr><tr><td><code>item</code></td><td>The item: its labels from the top, or its key. Required.</td></tr><tr><td><code>--under</code></td><td>Put it under this item.</td></tr><tr><td><code>--first</code></td><td>Put it first in its list.</td></tr><tr><td><code>--before</code></td><td>Put it before this item.</td></tr><tr><td><code>--after</code></td><td>Put it after this item.</td></tr><tr><td><code>--top</code></td><td>Put it at the top of the menu.</td></tr><tr><td><code>--publish</code></td><td>Publish the menu too, so templates and the Delivery API follow.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content menu move main &quot;About us/Our team&quot; --top --after &quot;About us&quot;
+crombolo content menu move main Contact --first --publish</code></pre>
 <h2 id="content-menu-remove"><code>crombolo content menu remove</code></h2>
 <p>Remove a menu item, and the items below it. Each run acts again.</p>
 <pre><code>crombolo content menu remove &lt;alias&gt; &lt;item&gt; [--publish] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The menu, by the alias templates use. Required.</td></tr><tr><td><code>item</code></td><td>The item: its labels from the top, or its key. Required.</td></tr><tr><td><code>--publish</code></td><td>Publish the menu too, so templates and the Delivery API follow.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content menu remove main &quot;About us/Our team&quot;
+crombolo content menu remove footer Shop --publish</code></pre>
 <h2 id="content-menu-show"><code>crombolo content menu show</code></h2>
 <p>A menu's items: each one's label and what it links to. Changes nothing.</p>
 <pre><code>crombolo content menu show &lt;alias&gt;</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The menu, by the alias templates use. Required.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content menu show main
+crombolo content menu show footer -o json</code></pre>
 <h2 id="content-move"><code>crombolo content move</code></h2>
 <p>Move pages, and the pages below them, under another page; or Library items into a Library folder. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content move &lt;page&gt; --to &lt;to&gt; [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; name more after it. Required.</td></tr><tr><td><code>--to</code></td><td>The page to move them under; / for the top level; a Library folder for Library items. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content move /Blog/Archive --to /Company
+crombolo content move &quot;/News/Old post&quot; &quot;/News/Older post&quot; --to /Archive --dry-run
+crombolo content move library:/Footer --to library:/Menus</code></pre>
 <h2 id="content-new"><code>crombolo content new</code></h2>
 <p>Make a page, with its values, under the page its path names; or a Library element. Each run acts again.</p>
 <pre><code>crombolo content new &lt;path&gt; [--type &lt;type&gt;] [--blueprint &lt;blueprint&gt;] [--set &lt;set&gt;] [--set-file &lt;set-file&gt;] [--culture &lt;culture&gt;] [--publish] [--skip-approval] [--without-approval] [--reason &lt;reason&gt;] [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>path</code></td><td>The new page's path, ending in its name; library:/… for a Library element. Required.</td></tr><tr><td><code>--type</code></td><td>The page's content type; a blueprint's, when --blueprint is given.</td></tr><tr><td><code>--blueprint</code></td><td>The blueprint it starts from, by name or key.</td></tr><tr><td><code>--set</code></td><td>A value, in the shorthand content files use; JSON for a toggle, number or list.</td></tr><tr><td><code>--set-file</code></td><td>A value read from a file: Markdown for rich text, say.</td></tr><tr><td><code>--culture</code></td><td>The language the values and name are in, for a page that varies by language.</td></tr><tr><td><code>--publish</code></td><td>Publish it too, as \`content publish\` would.</td></tr><tr><td><code>--skip-approval</code></td><td>Retired: an administrator uses --without-approval --reason &lt;text&gt;.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content new &quot;/Home/Visit us&quot; --type contentPage --set title=&quot;Visit us&quot; --set body=&quot;Open every day from **7am**.&quot;
+crombolo content new /About --type contentPage --set-file body=about.md --publish
+crombolo content new &quot;/Home/Spring sale&quot; --blueprint &quot;Landing page&quot; --set title=&quot;Spring sale&quot;
+crombolo content new &quot;/Home/Spring sale&quot; --type contentPage --workspace &quot;Spring&quot; --publish
+crombolo content new library:/Menus/Footer --type menu --set alias=footer</code></pre>
 <h2 id="content-publish"><code>crombolo content publish</code></h2>
 <p>Take a page live; --descendants for the branch below it. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content publish &lt;page&gt; [--descendants] [--culture &lt;culture&gt;] [--at &lt;at&gt;] [--until &lt;until&gt;] [--skip-approval] [--without-approval] [--reason &lt;reason&gt;] [--for-approval] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--merge] [--choice &lt;choice&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--descendants</code></td><td>The branch below it too.</td></tr><tr><td><code>--culture</code></td><td>Only this culture; repeatable.</td></tr><tr><td><code>--at</code></td><td>Schedule it for this time instead.</td></tr><tr><td><code>--until</code></td><td>Schedule the opposite for this time.</td></tr><tr><td><code>--skip-approval</code></td><td>Retired: an administrator uses --without-approval --reason &lt;text&gt;.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr><tr><td><code>--for-approval</code></td><td>Retired: make the change with --workspace, then \`crombolo workspace send\` it.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--merge</code></td><td>When Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored.</td></tr><tr><td><code>--choice</code></td><td>With --merge: a choice for the merge, as &lt;choice&gt;=&lt;option&gt;; repeatable; its default where left out.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content publish &quot;/Home/Visit us&quot;
+crombolo content publish &quot;/Home/Visit us&quot; --merge --choice site.release=wait</code></pre>
 <h2 id="content-rollback"><code>crombolo content rollback</code></h2>
 <p>Restore one of a page's versions as its draft, whole, in a language, or some properties. Each run acts again.</p>
 <pre><code>crombolo content rollback &lt;page&gt; &lt;version&gt; [--culture &lt;culture&gt;] [--property &lt;property&gt;] [--dry-run] [--publish] [--workspace &lt;workspace&gt;] [--skip-approval] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid, or a Library item as library:/…; a uuid on a hosted site. Required.</td></tr><tr><td><code>version</code></td><td>The version: its key, \`previous\` or \`latest-published\`. Required.</td></tr><tr><td><code>--culture</code></td><td>Restore this language alone.</td></tr><tr><td><code>--property</code></td><td>Restore this property alone: in --culture, or a shared one.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--publish</code></td><td>Publish it too, as \`content publish\` would.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--skip-approval</code></td><td>Retired.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content rollback /Home previous
+crombolo content rollback /Home 1040 --dry-run
+crombolo content rollback /Home 1040 --culture fr-FR
+crombolo content rollback /Home 1040 --property hero
+crombolo content rollback /Home 1040 --property title --culture fr-FR
+crombolo content rollback /Home latest-published --publish
+crombolo content rollback /Policies/Terms 1040 --workspace &quot;Undo terms&quot;</code></pre>
 <h2 id="content-show"><code>crombolo content show</code></h2>
 <p>One page or Library item: its type, state, values and blocks. Changes nothing.</p>
 <pre><code>crombolo content show &lt;page&gt; [--references] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; library:/… for a Library item. Required.</td></tr><tr><td><code>--references</code></td><td>List what uses the page.</td></tr><tr><td><code>--skip</code></td><td>With --references: how many to skip. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>With --references: how many to show. Default <code>25</code>.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content show &quot;/Home/Visit us&quot;
+crombolo content show &quot;/Home/Visit us&quot; --references --profile production
+crombolo content show library:/Menus/Footer</code></pre>
 <h2 id="content-sort"><code>crombolo content sort</code></h2>
 <p>Put the pages under a page in order. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content sort &lt;parent&gt; &lt;child&gt; [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>parent</code></td><td>The page whose children to sort; / for the top level. Required.</td></tr><tr><td><code>child</code></td><td>A page under it, by name, path or uuid; name more after it. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content sort /About Team History Contact
+crombolo content sort / Home Blog --dry-run</code></pre>
 <h2 id="content-unpublish"><code>crombolo content unpublish</code></h2>
 <p>Take a page down; --descendants for the branch below it. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content unpublish &lt;page&gt; [--descendants] [--culture &lt;culture&gt;] [--at &lt;at&gt;] [--until &lt;until&gt;] [--skip-approval] [--without-approval] [--reason &lt;reason&gt;] [--for-approval] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -162,98 +281,173 @@ export default page(contentPage, {
 <p>Clear a page's scheduled publish and unpublish. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content unschedule &lt;page&gt; [--descendants] [--culture &lt;culture&gt;] [--only &lt;only&gt;] [--skip-approval] [--without-approval] [--reason &lt;reason&gt;] [--dry-run] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--descendants</code></td><td>The branch below it too.</td></tr><tr><td><code>--culture</code></td><td>Only this culture; repeatable.</td></tr><tr><td><code>--only</code></td><td>Clear only this one of the two times. One of <code>publish</code>, <code>unpublish</code>.</td></tr><tr><td><code>--skip-approval</code></td><td>Retired: an administrator uses --without-approval --reason &lt;text&gt;.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would be cleared, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content unschedule /Home/Offers
+crombolo content unschedule /Home/Offers --culture fr-FR --only unpublish
+crombolo content unschedule /News --descendants --dry-run</code></pre>
 <h2 id="content-update"><code>crombolo content update</code></h2>
 <p>Change a page's or a Library element's values or its name. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content update &lt;page&gt; [--set &lt;set&gt;] [--set-file &lt;set-file&gt;] [--culture &lt;culture&gt;] [--publish] [--skip-approval] [--without-approval] [--reason &lt;reason&gt;] [--dry-run] [--workspace &lt;workspace&gt;] [--unset &lt;unset&gt;] [--name &lt;name&gt;] [--merge] [--choice &lt;choice&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; library:/… for a Library item. Required.</td></tr><tr><td><code>--set</code></td><td>A value, in the shorthand content files use; JSON for a toggle, number or list.</td></tr><tr><td><code>--set-file</code></td><td>A value read from a file: Markdown for rich text, say.</td></tr><tr><td><code>--culture</code></td><td>The language the values and name are in, for a page that varies by language.</td></tr><tr><td><code>--publish</code></td><td>Publish it too, as \`content publish\` would.</td></tr><tr><td><code>--skip-approval</code></td><td>Retired: an administrator uses --without-approval --reason &lt;text&gt;.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--unset</code></td><td>Take a value away.</td></tr><tr><td><code>--name</code></td><td>The page's name.</td></tr><tr><td><code>--merge</code></td><td>When Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored.</td></tr><tr><td><code>--choice</code></td><td>With --merge: a choice for the merge, as &lt;choice&gt;=&lt;option&gt;; repeatable; its default where left out.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content update &quot;/Home/Visit us&quot; --set title=&quot;Find us&quot; --publish
+crombolo content update /Home --set-file body=home.md --unset intro
+crombolo content update /Home --culture fr-FR --name Accueil --set title=Bienvenue
+crombolo content update /Home --set title=&quot;Spring sale&quot; --workspace &quot;Spring&quot; --publish
+crombolo content update library:/Menus/Footer --set alias=footer --publish
+crombolo content update &quot;/Home/Visit us&quot; --set title=&quot;Find us&quot; --publish --merge</code></pre>
 <h2 id="approvals-approve"><code>crombolo approvals approve</code></h2>
 <p>Approve a workspace's request at a stage you can approve. Each run acts again.</p>
 <pre><code>crombolo approvals approve &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workflow &lt;workflow&gt;] [--stage &lt;stage&gt;] [--note &lt;note&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace sent for approval, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workflow</code></td><td>The workflow you decide it in, where you may decide several.</td></tr><tr><td><code>--stage</code></td><td>The stage, where you can decide several.</td></tr><tr><td><code>--note</code></td><td>What you say with it.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo approvals approve &quot;Spring sale&quot;
+crombolo approvals approve &quot;Spring sale&quot; --workflow &quot;Legal review&quot; --note &quot;Looks right&quot;</code></pre>
 <h2 id="approvals-choose"><code>crombolo approvals choose</code></h2>
 <p>Change an extension's choice for a waiting workspace's merge. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo approvals choose &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] --choice &lt;choice&gt;</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace sent for approval, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--choice</code></td><td>An extension's choice for the merge, as &lt;choice&gt;=&lt;option&gt;; repeatable. Required.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo approvals choose &quot;Spring campaign&quot; --choice releases.release=wait</code></pre>
 <h2 id="approvals-list"><code>crombolo approvals list</code></h2>
 <p>The workspaces waiting for approval. Changes nothing.</p>
 <pre><code>crombolo approvals list [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--waiting-for-me] [--history] [--skip &lt;skip&gt;] [--take &lt;take&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--waiting-for-me</code></td><td>Only requests on a stage you can approve.</td></tr><tr><td><code>--history</code></td><td>The decided requests, newest first.</td></tr><tr><td><code>--skip</code></td><td>Requests to pass over. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>Requests to list. Default <code>100</code>.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo approvals list
+crombolo approvals list --waiting-for-me
+crombolo approvals list --history --profile riverside --env production</code></pre>
 <h2 id="approvals-mark"><code>crombolo approvals mark</code></h2>
 <p>Accept or reject one item of a workspace waiting for approval. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo approvals mark &lt;workspace&gt; &lt;item&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--accept] [--reject] [--note &lt;note&gt;] [--workflow &lt;workflow&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace sent for approval, by its name or key. Required.</td></tr><tr><td><code>item</code></td><td>The item, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--accept</code></td><td>Accept it.</td></tr><tr><td><code>--reject</code></td><td>Reject it.</td></tr><tr><td><code>--note</code></td><td>Why it is rejected.</td></tr><tr><td><code>--workflow</code></td><td>The workflow you decide the item in, where you decide it in several.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo approvals mark &quot;Spring campaign&quot; &quot;Summer opening hours&quot; --accept
+crombolo approvals mark &quot;Spring campaign&quot; &quot;Our story&quot; --reject --note &quot;The opening year is 1987.&quot;</code></pre>
 <h2 id="approvals-send-back"><code>crombolo approvals send-back</code></h2>
 <p>Send a workspace back from approval to whoever sent it. Each run acts again.</p>
 <pre><code>crombolo approvals send-back &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workflow &lt;workflow&gt;] [--stage &lt;stage&gt;] [--note &lt;note&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace sent for approval, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workflow</code></td><td>The workflow you decide it in, where you may decide several.</td></tr><tr><td><code>--stage</code></td><td>The stage, where you can decide several.</td></tr><tr><td><code>--note</code></td><td>What you say with it.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo approvals send-back &quot;Spring sale&quot; --note &quot;The banner is wrong&quot;</code></pre>
 <h2 id="approvals-show"><code>crombolo approvals show</code></h2>
 <p>A workspace waiting for approval, with each item and its mark. Changes nothing.</p>
 <pre><code>crombolo approvals show &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace sent for approval, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo approvals show &quot;Spring campaign&quot;
+crombolo approvals show &quot;Spring campaign&quot; -o json</code></pre>
 <h2 id="approvals-withdraw"><code>crombolo approvals withdraw</code></h2>
 <p>Withdraw a workspace's request for approval. Each run acts again.</p>
 <pre><code>crombolo approvals withdraw &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace sent for approval, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo approvals withdraw &quot;Spring sale&quot;</code></pre>
 <h2 id="inbox"><code>crombolo inbox</code></h2>
 <p>What is waiting for you: approvals, form entries, comments and translations to review. Changes nothing.</p>
 <pre><code>crombolo inbox [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--kind &lt;kind&gt;] [--show &lt;show&gt;] [--form &lt;form&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--kind</code></td><td>Only approvals, form entries, comments, translations, workspaces handed to you, or what was published without approval. One of <code>approval</code>, <code>entry</code>, <code>comment</code>, <code>translation</code>, <code>handover</code>, <code>not-approved</code>.</td></tr><tr><td><code>--show</code></td><td>What waits for you, everything you may read, or what is done. One of <code>you</code>, <code>everything</code>, <code>done</code>. Default <code>you</code>.</td></tr><tr><td><code>--form</code></td><td>Only the entries of this form, by its alias or key.</td></tr><tr><td><code>--skip</code></td><td>Items to pass over. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>Items to list. Default <code>100</code>.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo inbox
+crombolo inbox --kind entry --form contact --show everything
+crombolo inbox --profile riverside --env production</code></pre>
 <h2 id="inbox-email"><code>crombolo inbox email</code></h2>
 <p>Whether mentions and replies are e-mailed to you, and turning it on or off. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo inbox email [&lt;state&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>state</code></td><td>Left out, says which it is. One of <code>on</code>, <code>off</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo inbox email
+crombolo inbox email on</code></pre>
 <h2 id="inbox-read"><code>crombolo inbox read</code></h2>
 <p>Mark the comments in your Inbox as read, all or one thread’s. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo inbox read [&lt;thread&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>thread</code></td><td>Only this thread, by its id.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo inbox read
+crombolo inbox read 3f2a…</code></pre>
 <h2 id="entries-add"><code>crombolo entries add</code></h2>
 <p>Add an entry of a form's type. Each run acts again.</p>
 <pre><code>crombolo entries add &lt;type&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--file &lt;file&gt;] [--fields &lt;fields&gt;] [--name &lt;name&gt;] [--language &lt;language&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>type</code></td><td>The type, by its alias, then its fields as field=value. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--file</code></td><td>A file for an upload field, as field=path; repeatable.</td></tr><tr><td><code>--fields</code></td><td>The fields to keep, of a type that is not a form's.</td></tr><tr><td><code>--name</code></td><td>What its entries are listed under, in place of the type's name.</td></tr><tr><td><code>--language</code></td><td>The language it was filled in.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo entries add callbackRequest name=Ada phone=&quot;020 7946 0000&quot;
+crombolo entries add jobApplication name=Ada --file cv=./ada.pdf
+crombolo entries add subscriber email=ada@example.com --fields email --name &quot;Trade sign-up&quot;</code></pre>
 <h2 id="entries-approve"><code>crombolo entries approve</code></h2>
 <p>Approve entries, by id. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo entries approve [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--id &lt;id&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--id</code></td><td>An entry's id; repeatable.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo entries approve --id 2c9f…</code></pre>
 <h2 id="entries-delete"><code>crombolo entries delete</code></h2>
 <p>Delete entries: by id, or by what a field holds. Each run acts again.</p>
 <pre><code>crombolo entries delete [&lt;form&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--id &lt;id&gt;] [--where &lt;where&gt;] [--all-forms] [--dry-run] [--yes]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>form</code></td><td>The form, by its alias or the name its entries are under; or --all-forms.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--id</code></td><td>An entry's id; repeatable.</td></tr><tr><td><code>--where</code></td><td>Field=value an entry holds; repeatable, all must hold.</td></tr><tr><td><code>--all-forms</code></td><td>Every form with the fields --where names.</td></tr><tr><td><code>--dry-run</code></td><td>List what would be deleted, and delete nothing.</td></tr><tr><td><code>--yes</code></td><td>Don't ask first.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo entries delete contact --id 2c9f…
+crombolo entries delete --all-forms --where email=jo@example.com --dry-run</code></pre>
 <h2 id="entries-export"><code>crombolo entries export</code></h2>
 <p>Write a form's entries to a CSV file. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo entries export &lt;form&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--page &lt;page&gt;] [--library &lt;library&gt;] [--since &lt;since&gt;] [--until &lt;until&gt;] [--out &lt;out&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>form</code></td><td>The form, by its alias or the name its entries are under. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--page</code></td><td>Only the entries sent from this page, or none.</td></tr><tr><td><code>--library</code></td><td>Only the entries that came through this Library form, or none.</td></tr><tr><td><code>--since</code></td><td>Only entries from this time on.</td></tr><tr><td><code>--until</code></td><td>Only entries up to this time.</td></tr><tr><td><code>--out</code></td><td>The file to write; the form's name and entries.csv without it.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo entries export tableBookings
+crombolo entries export &quot;Trade sign-up&quot; --since 2026-12-01 --out trade.csv</code></pre>
 <h2 id="entries-list"><code>crombolo entries list</code></h2>
 <p>The entries visitors sent: every form's, or one form's. Changes nothing.</p>
 <pre><code>crombolo entries list [&lt;form&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--state &lt;state&gt;] [--language &lt;language&gt;] [--page &lt;page&gt;] [--library &lt;library&gt;] [--search &lt;search&gt;] [--since &lt;since&gt;] [--until &lt;until&gt;] [--spam] [--skip &lt;skip&gt;] [--take &lt;take&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>form</code></td><td>The form, by its alias or the name its entries are under.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--state</code></td><td>Only entries in this state. One of <code>submitted</code>, <code>approved</code>, <code>rejected</code>.</td></tr><tr><td><code>--language</code></td><td>Only entries filled in in this language.</td></tr><tr><td><code>--page</code></td><td>Only the entries sent from this page, or none.</td></tr><tr><td><code>--library</code></td><td>Only the entries that came through this Library form, or none.</td></tr><tr><td><code>--search</code></td><td>Only entries whose answers say this.</td></tr><tr><td><code>--since</code></td><td>Only entries from this time on.</td></tr><tr><td><code>--until</code></td><td>Only entries up to this time.</td></tr><tr><td><code>--spam</code></td><td>Include those marked as spam.</td></tr><tr><td><code>--skip</code></td><td>Entries to pass over. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>Entries to list. Default <code>100</code>.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo entries list
+crombolo entries list tableBookings --state submitted
+crombolo entries list tableBookings --page /Home/Contact
+crombolo entries list &quot;Trade sign-up&quot; --search lovelace --profile riverside --env production</code></pre>
 <h2 id="entries-reject"><code>crombolo entries reject</code></h2>
 <p>Reject entries, by id. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo entries reject [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--id &lt;id&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--id</code></td><td>An entry's id; repeatable.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo entries reject --id 2c9f…</code></pre>
 <h2 id="entries-retry"><code>crombolo entries retry</code></h2>
 <p>Try again what failed once an entry was approved or rejected. Each run acts again.</p>
 <pre><code>crombolo entries retry &lt;id&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>id</code></td><td>The entry's id, from \`crombolo entries list\`. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo entries retry 2c9f…</code></pre>
 <h2 id="entries-show"><code>crombolo entries show</code></h2>
 <p>One entry in full, in its form's words. Changes nothing.</p>
 <pre><code>crombolo entries show &lt;id&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>id</code></td><td>The entry's id, from \`crombolo entries list\`. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo entries show 2c9f…</code></pre>
 <h2 id="media-access-set"><code>crombolo media access set</code></h2>
 <p>Set who can see and change a media folder or item. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media access set &lt;item&gt; [--anyone] [--back-office-only] [--group &lt;group&gt;] [--read] [--change] [--none] [--inherit] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The folder or item: a path or a uuid. Required.</td></tr><tr><td><code>--anyone</code></td><td>Anyone with the link can see it.</td></tr><tr><td><code>--back-office-only</code></td><td>Only back-office users can see it.</td></tr><tr><td><code>--group</code></td><td>A member group, by name; repeat it for more.</td></tr><tr><td><code>--read</code></td><td>The groups' members can see it.</td></tr><tr><td><code>--change</code></td><td>The groups' members can see and change it.</td></tr><tr><td><code>--none</code></td><td>The groups' members can neither see nor change it.</td></tr><tr><td><code>--inherit</code></td><td>Follow the folder above; --no-inherit for settings of its own.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media access set /Members --group Gold --group Silver --read
+crombolo media access set /Members --group Editors --change
+crombolo media access set /Members/Old --inherit
+crombolo media access set /Press --anyone</code></pre>
 <h2 id="media-access-show"><code>crombolo media access show</code></h2>
 <p>Who can see and change a media folder or item. Changes nothing.</p>
 <pre><code>crombolo media access show &lt;item&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The folder or item: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media access show /Members</code></pre>
 <h2 id="media-delete"><code>crombolo media delete</code></h2>
 <p>Move media items, and what is inside them, to the recycle bin. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media delete &lt;item&gt; [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The media item: a path or a uuid; name more after it. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media delete /Uploads/old-logo.png
+crombolo media delete /Uploads/a.jpg /Uploads/b.jpg --dry-run</code></pre>
 <h2 id="media-export"><code>crombolo media export</code></h2>
 <p>Write media files back out as a folder tree. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media export [&lt;folder&gt;] --out &lt;out&gt;</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>folder</code></td><td>A media folder, as a path or uuid; everything when not given.</td></tr><tr><td><code>--out</code></td><td>The folder to write into. Required.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media export /Gallery --out ./gallery</code></pre>
 <h2 id="media-fetch"><code>crombolo media fetch</code></h2>
 <p>A lazily pulled site's media files, all of them now. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media fetch</code></pre>
@@ -261,30 +455,50 @@ export default page(contentPage, {
 <p>Find media items whose names hold some text, a page at a time. Changes nothing.</p>
 <pre><code>crombolo media find --name &lt;name&gt; [--under &lt;under&gt;] [--type &lt;type&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--name</code></td><td>Text the name holds. Required.</td></tr><tr><td><code>--under</code></td><td>Only items below this folder.</td></tr><tr><td><code>--type</code></td><td>Only items of this media type.</td></tr><tr><td><code>--skip</code></td><td>How many to skip. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>How many to show. Default <code>25</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media find --name hero
+crombolo media find --name logo --under /Brand --type Image -o json</code></pre>
 <h2 id="media-folder-new"><code>crombolo media folder new</code></h2>
 <p>Make a media folder, and any folders above it that are missing. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media folder new &lt;path&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>path</code></td><td>The folder, as /Gallery/2026. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media folder new /Gallery/2026/Spring</code></pre>
 <h2 id="media-import"><code>crombolo media import</code></h2>
 <p>Import a file, or a folder of files keeping its folders, into the media library. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media import &lt;path&gt; [--under &lt;under&gt;] [--name &lt;name&gt;] [--alt &lt;alt&gt;] [--focal &lt;focal&gt;] [--dry-run] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>path</code></td><td>The file or folder to import. Required.</td></tr><tr><td><code>--under</code></td><td>The media folder to import into; the root when not given.</td></tr><tr><td><code>--name</code></td><td>One file: its name in the library.</td></tr><tr><td><code>--alt</code></td><td>One file: its alternative text.</td></tr><tr><td><code>--focal</code></td><td>One image: the point a crop keeps, each from 0 to 1.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media import ./photos --under /Gallery --dry-run
+crombolo media import ./hero.jpg --under /Gallery --alt &quot;The harbour at dawn&quot; --focal 0.4,0.6</code></pre>
 <h2 id="media-list"><code>crombolo media list</code></h2>
 <p>The items in a media folder, or at the top of the library, by name. Changes nothing.</p>
 <pre><code>crombolo media list [--under &lt;under&gt;] [--type &lt;type&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--under</code></td><td>The folder to list; the top of the library when not given.</td></tr><tr><td><code>--type</code></td><td>Only items of this media type.</td></tr><tr><td><code>--skip</code></td><td>How many to skip. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>How many to show. Default <code>25</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media list --under /Gallery
+crombolo media list --type Image --skip 25 --profile production</code></pre>
 <h2 id="media-move"><code>crombolo media move</code></h2>
 <p>Move media items, and what is inside them, into another folder. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media move &lt;item&gt; --to &lt;to&gt; [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The media item: a path or a uuid; name more after it. Required.</td></tr><tr><td><code>--to</code></td><td>The folder to move them into; / for the top level. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media move /Images/Logo.png --to /Brand
+crombolo media move /Uploads/a.jpg /Uploads/b.jpg --to /Gallery --dry-run</code></pre>
 <h2 id="media-show"><code>crombolo media show</code></h2>
 <p>One media item: its type, folder, file, size, alternative text, focal point and who can see it. Changes nothing.</p>
 <pre><code>crombolo media show &lt;item&gt; [--references] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The media item: a path or a uuid. Required.</td></tr><tr><td><code>--references</code></td><td>List the pages and media that use it.</td></tr><tr><td><code>--skip</code></td><td>With --references: how many to skip. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>With --references: how many to show. Default <code>25</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media show /Gallery/hero.jpg
+crombolo media show /Gallery/hero.jpg --references --profile production</code></pre>
 <h2 id="media-update"><code>crombolo media update</code></h2>
 <p>Change a media item's name, alternative text, focal point or file, keeping what uses it working. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media update &lt;item&gt; [--name &lt;name&gt;] [--alt &lt;alt&gt;] [--focal &lt;focal&gt;] [--file &lt;file&gt;] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The media item: a path or a uuid. Required.</td></tr><tr><td><code>--name</code></td><td>Its name in the library.</td></tr><tr><td><code>--alt</code></td><td>Its alternative text.</td></tr><tr><td><code>--focal</code></td><td>The point a crop keeps, each from 0 to 1.</td></tr><tr><td><code>--file</code></td><td>A new file for it, from here.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media update /Gallery/hero.jpg --alt &quot;The harbour at dawn&quot; --focal 0.4,0.6
+crombolo media update /Gallery/hero.jpg --file ./hero-2026.jpg --profile production</code></pre>
 <h2 id="dictionary-export"><code>crombolo dictionary export</code></h2>
 <p>The dictionary as Umbraco's .udt or a readable .ts, to fill another environment. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo dictionary export --out &lt;out&gt; [--key &lt;key&gt;]</code></pre>
@@ -293,74 +507,128 @@ export default page(contentPage, {
 <p>Apply a .udt or .ts file: items upsert, and none is deleted. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo dictionary import &lt;file&gt; [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>file</code></td><td>The .udt or .ts file. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo dictionary import dictionary.ts --dry-run</code></pre>
 <h2 id="dictionary-list"><code>crombolo dictionary list</code></h2>
 <p>The dictionary's items and the languages each is in. Changes nothing.</p>
 <pre><code>crombolo dictionary list [--missing &lt;missing&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--missing</code></td><td>Only the items not translated into this language.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo dictionary list --missing fr-FR</code></pre>
 <h2 id="dictionary-move"><code>crombolo dictionary move</code></h2>
 <p>Move a dictionary item, with the items below it. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo dictionary move &lt;name&gt; [--parent &lt;parent&gt;] [--top] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The item's name. Required.</td></tr><tr><td><code>--parent</code></td><td>The item it goes under.</td></tr><tr><td><code>--top</code></td><td>To the top of the dictionary.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo dictionary move Nav.Start --parent Nav
+crombolo dictionary move Footer --top</code></pre>
 <h2 id="dictionary-remove"><code>crombolo dictionary remove</code></h2>
 <p>Remove a dictionary item and its translations. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo dictionary remove &lt;name&gt; [--children] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The item's name. Required.</td></tr><tr><td><code>--children</code></td><td>Remove the items below it too.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo dictionary remove Nav.Old
+crombolo dictionary remove Footer --children --dry-run</code></pre>
 <h2 id="dictionary-rename"><code>crombolo dictionary rename</code></h2>
 <p>Rename a dictionary item, keeping its translations. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo dictionary rename &lt;name&gt; &lt;new-name&gt; [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The item's name. Required.</td></tr><tr><td><code>new-name</code></td><td>What it is called from now on. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo dictionary rename Nav.Home Nav.Start</code></pre>
 <h2 id="dictionary-set"><code>crombolo dictionary set</code></h2>
 <p>One translation of a dictionary item, making the item if it is new. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo dictionary set &lt;key&gt; &lt;value&gt; --culture &lt;culture&gt; [--parent &lt;parent&gt;] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>key</code></td><td>The item's name. Required.</td></tr><tr><td><code>value</code></td><td>The translation. Required.</td></tr><tr><td><code>--culture</code></td><td>The language of the translation. Required.</td></tr><tr><td><code>--parent</code></td><td>The item a new item goes under.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo dictionary set Nav.Home --culture fr-FR Accueil --parent Nav</code></pre>
 <h2 id="translation-cancel"><code>crombolo translation cancel</code></h2>
 <p>Cancel a job that has not come back. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo translation cancel &lt;job&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--to &lt;to&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job: its id, or a page (a path or a uuid) with --to. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--to</code></td><td>The language of the job, when it is named by its page.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation cancel /about --to fr-FR
+crombolo translation cancel 3f2a…</code></pre>
 <h2 id="translation-collect"><code>crombolo translation collect</code></h2>
 <p>Ask the translation service for a job now. Each run acts again.</p>
 <pre><code>crombolo translation collect &lt;job&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--to &lt;to&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job: its id, or a page (a path or a uuid) with --to. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--to</code></td><td>The language of the job, when it is named by its page.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation collect /about --to fr-FR
+crombolo translation collect 3f2a…</code></pre>
 <h2 id="translation-connector"><code>crombolo translation connector</code></h2>
 <p>The translation service jobs can be sent to, and its languages. Changes nothing.</p>
 <pre><code>crombolo translation connector [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation connector</code></pre>
 <h2 id="translation-export"><code>crombolo translation export</code></h2>
 <p>A job as an XLIFF file, for a translator or their tool. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo translation export &lt;job&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--to &lt;to&gt;] --out &lt;out&gt;</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job: its id, or a page (a path or a uuid) with --to. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--to</code></td><td>The language of the job, when it is named by its page.</td></tr><tr><td><code>--out</code></td><td>The file to write. Required.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation export /about --to fr-FR --out about-fr.xlf
+crombolo translation export 3f2a… --out about-fr.xlf</code></pre>
 <h2 id="translation-import"><code>crombolo translation import</code></h2>
 <p>Take a translated file back, into a workspace for review. Each run acts again.</p>
 <pre><code>crombolo translation import [&lt;job&gt;] [&lt;file&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--to &lt;to&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job: its id, or a page (a path or a uuid) with --to.</td></tr><tr><td><code>file</code></td><td>The translated XLIFF file.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--to</code></td><td>The language of the job, when it is named by its page.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation import about-fr.xlf
+crombolo translation import /about about-fr.xlf --to fr-FR
+crombolo translation import 3f2a… about-fr.xlf</code></pre>
 <h2 id="translation-list"><code>crombolo translation list</code></h2>
 <p>The translation jobs you may open, newest first. Changes nothing.</p>
 <pre><code>crombolo translation list [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--open]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--open</code></td><td>Only jobs not done or cancelled.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation list
+crombolo translation list --open -o json</code></pre>
 <h2 id="translation-mark"><code>crombolo translation mark</code></h2>
 <p>Say that a language of a page is up to date with its source. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo translation mark &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] --language &lt;language&gt;</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--language</code></td><td>The language to mark. Required.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation mark /about --language fr-FR</code></pre>
 <h2 id="translation-merge"><code>crombolo translation merge</code></h2>
 <p>Merge a job’s translation into Main: a dry run says what it would do and runs the checks. Each run acts again.</p>
 <pre><code>crombolo translation merge &lt;job&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--to &lt;to&gt;] [--dry-run] [--yes] [--accept-lossy &lt;accept-lossy&gt;] [--choice &lt;choice&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job: its id, or a page (a path or a uuid) with --to. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--to</code></td><td>The language of the job, when it is named by its page.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, changing nothing.</td></tr><tr><td><code>--yes</code></td><td>Merge, rather than only saying what would.</td></tr><tr><td><code>--accept-lossy</code></td><td>A change that loses data, removes or renames, by its id or kind; repeatable.</td></tr><tr><td><code>--choice</code></td><td>An extension's choice for the merge, as &lt;choice&gt;=&lt;option&gt;; repeatable; its default where left out.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation merge /about --to fr-FR
+crombolo translation merge /about --to fr-FR --yes
+crombolo translation merge 3f2a… --yes</code></pre>
 <h2 id="translation-send"><code>crombolo translation send</code></h2>
 <p>Send pages or dictionary items to be translated, as a job for each language. Each run acts again.</p>
 <pre><code>crombolo translation send [&lt;page&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] --to &lt;to&gt; [--from &lt;from&gt;] [--descendants] [--dictionary &lt;dictionary&gt;] [--all-dictionary] [--all] [--name &lt;name&gt;] [--out &lt;out&gt;] [--via &lt;via&gt;] [--share &lt;share&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>A page: a path or a uuid; name several, separated by spaces.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--to</code></td><td>A language to translate into; each makes a job. Required.</td></tr><tr><td><code>--from</code></td><td>The language to translate from; the default one when not given.</td></tr><tr><td><code>--descendants</code></td><td>Every page below them too.</td></tr><tr><td><code>--dictionary</code></td><td>A dictionary item, by its name.</td></tr><tr><td><code>--all-dictionary</code></td><td>Every dictionary item.</td></tr><tr><td><code>--all</code></td><td>Every text, not only those new or changed since they were last translated.</td></tr><tr><td><code>--name</code></td><td>What to call the job.</td></tr><tr><td><code>--out</code></td><td>Write the job as an XLIFF file at once; for one language.</td></tr><tr><td><code>--via</code></td><td>How it goes: as a file, or to the translation service the site names. One of <code>file</code>, <code>service</code>. Default <code>file</code>.</td></tr><tr><td><code>--share</code></td><td>A person (e-mail, username or name) or user group (alias) to share it with; left out, those it was last shared with in its language.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation send /about --to fr-FR --to de-DE
+crombolo translation send /about --to fr-FR --out about-fr.xlf
+crombolo translation send /news --descendants --to fr-FR --name News
+crombolo translation send --dictionary greeting --to fr-FR
+crombolo translation send /about --to de-DE --via service
+crombolo translation send /about --to de-DE --share grace@example.com --share german-editors</code></pre>
 <h2 id="translation-set"><code>crombolo translation set</code></h2>
 <p>Write a DeepL key into the site's .env. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo translation set [--key &lt;key&gt;] [--stdin]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--key</code></td><td>The DeepL API key.</td></tr><tr><td><code>--stdin</code></td><td>Read the key from stdin.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation set --key &lt;key&gt;
+printf &quot;%s\\n&quot; &quot;$DEEPL_KEY&quot; | crombolo translation set --stdin</code></pre>
 <h2 id="translation-show"><code>crombolo translation show</code></h2>
 <p>A translation job, and what came back. Changes nothing.</p>
 <pre><code>crombolo translation show &lt;job&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--to &lt;to&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job: its id, or a page (a path or a uuid) with --to. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--to</code></td><td>The language of the job, when it is named by its page.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation show /about --to fr-FR
+crombolo translation show 3f2a…</code></pre>
 <h2 id="translation-status"><code>crombolo translation status</code></h2>
 <p>Which languages of a page are behind the one it was written in. Changes nothing.</p>
 <pre><code>crombolo translation status &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation status /about
+crombolo translation status /about --profile production -o json</code></pre>
 <h2 id="domains-apply"><code>crombolo domains apply</code></h2>
 <p>Apply domains.ts here, as a boot does. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo domains apply</code></pre>
@@ -375,6 +643,8 @@ export default page(contentPage, {
 <p>Write a page's hostnames to domains.ts and apply it. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo domains set &lt;page&gt; [--host &lt;host&gt;] [--default-culture &lt;default-culture&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>A path, a uuid, or / for the root page. Required.</td></tr><tr><td><code>--host</code></td><td>A hostname, with its culture after =; repeatable.</td></tr><tr><td><code>--default-culture</code></td><td>The page's fallback culture.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo domains set / --host example.com --host fr.example.com=fr-FR</code></pre>
 <h2 id="domains-undo"><code>crombolo domains undo</code></h2>
 <p>Put back the file the last write replaced, and apply it. Each run acts again.</p>
 <pre><code>crombolo domains undo</code></pre>
@@ -382,81 +652,144 @@ export default page(contentPage, {
 <p>Save a search and sharing value on this site. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo seo set &lt;field&gt; [&lt;value&gt;] [--file &lt;file&gt;] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>field</code></td><td>One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case. Required.</td></tr><tr><td><code>value</code></td><td>Its value.</td></tr><tr><td><code>--file</code></td><td>Read the robots file from this file.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo seo set titleSuffix &quot; | Acme&quot;
+crombolo seo set indexable off
+crombolo seo set default-image /Images/share.png
+crombolo seo set notFoundPage /Home/Not-found
+crombolo seo set holdingPage /Home/Back-soon
+crombolo seo set robotsTxt --file robots.txt</code></pre>
 <h2 id="seo-show"><code>crombolo seo show</code></h2>
 <p>The values every page falls back to, the robots file and the not-found page. Changes nothing.</p>
 <pre><code>crombolo seo show</code></pre>
+<p>For example:</p>
+<pre><code>crombolo seo show
+crombolo seo show -o json</code></pre>
 <h2 id="seo-unset"><code>crombolo seo unset</code></h2>
 <p>Remove a value saved on this site, so the configuration or the default applies. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo seo unset &lt;field&gt; [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>field</code></td><td>One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case. Required.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo seo unset titleSuffix</code></pre>
 <h2 id="site-searches-clear"><code>crombolo site-searches clear</code></h2>
 <p>Delete the counts of what visitors searched for. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo site-searches clear [--yes] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo site-searches clear
+crombolo site-searches clear --profile production --env production --yes</code></pre>
 <h2 id="site-searches-list"><code>crombolo site-searches list</code></h2>
 <p>What visitors search the site for, most first. Changes nothing.</p>
 <pre><code>crombolo site-searches list [--nothing-found] [--from &lt;from&gt;] [--to &lt;to&gt;] [--culture &lt;culture&gt;] [--text &lt;text&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--nothing-found</code></td><td>Only those that last found nothing.</td></tr><tr><td><code>--from</code></td><td>The first day; 30 days up to the last when not given.</td></tr><tr><td><code>--to</code></td><td>The last day; today when not given.</td></tr><tr><td><code>--culture</code></td><td>Only searches in this language.</td></tr><tr><td><code>--text</code></td><td>Only those with these words in them.</td></tr><tr><td><code>--skip</code></td><td>Phrases to pass over. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>Phrases to list. Default <code>50</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo site-searches list
+crombolo site-searches list --nothing-found --from 2026-10-01
+crombolo site-searches list --culture da-DK --profile production -o json</code></pre>
 <h2 id="site-searches-settings"><code>crombolo site-searches settings</code></h2>
 <p>Whether visitors’ searches are counted, and how long they are kept. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo site-searches settings [--count &lt;count&gt;] [--keep-months &lt;keep-months&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--count</code></td><td>Count them. One of <code>on</code>, <code>off</code>, <code>default</code>.</td></tr><tr><td><code>--keep-months</code></td><td>Months to keep them, 0 for always, or default.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo site-searches settings
+crombolo site-searches settings --count off
+crombolo site-searches settings --keep-months 6</code></pre>
 <h2 id="analytics-check"><code>crombolo analytics check</code></h2>
 <p>Ask an analytics tool whether its connection works. Changes nothing.</p>
 <pre><code>crombolo analytics check [--tool &lt;tool&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible; the one counting when left out.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo analytics check
+crombolo analytics check --tool plausible --profile production</code></pre>
 <h2 id="analytics-clear"><code>crombolo analytics clear</code></h2>
 <p>Remove an analytics tool’s IDs, so it is no longer connected. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo analytics clear [--tool &lt;tool&gt;] [--yes] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible; the only one when left out.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo analytics clear
+crombolo analytics clear --tool plausible --yes</code></pre>
 <h2 id="analytics-count"><code>crombolo analytics count</code></h2>
 <p>Choose the analytics tool that counts visits for every website. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo analytics count &lt;tool&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>tool</code></td><td>The tool, by its name: plausible. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo analytics count plausible
+crombolo analytics count plausible --profile production -o json</code></pre>
 <h2 id="analytics-leave-out"><code>crombolo analytics leave-out</code></h2>
 <p>Leave a website out, so none of its pages count visits. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo analytics leave-out &lt;website&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>website</code></td><td>The website, by its domain, name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo analytics leave-out shop.example
+crombolo analytics leave-out shop.example --profile production -o json</code></pre>
 <h2 id="analytics-page"><code>crombolo analytics page</code></h2>
 <p>A page's views and visitors, against the period before. Changes nothing.</p>
 <pre><code>crombolo analytics page &lt;page&gt; [--days &lt;days&gt;] [--culture &lt;culture&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: the path it is published at, or its uuid. Required.</td></tr><tr><td><code>--days</code></td><td>The days, up to yesterday. One of <code>7</code>, <code>30</code>, <code>90</code>. Default <code>30</code>.</td></tr><tr><td><code>--culture</code></td><td>One language, by its code.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo analytics page /bottlings/neap-tide
+crombolo analytics page 7d9c…-uuid --days 90 --culture es -o json</code></pre>
 <h2 id="analytics-put-back"><code>crombolo analytics put-back</code></h2>
 <p>Count a website left out again. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo analytics put-back &lt;website&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>website</code></td><td>The website, by its domain, name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo analytics put-back shop.example
+crombolo analytics put-back shop.example --profile production -o json</code></pre>
 <h2 id="analytics-set"><code>crombolo analytics set</code></h2>
 <p>Connect an analytics tool, by the IDs it asks for. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo analytics set [--tool &lt;tool&gt;] --value &lt;value&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible; the only one when left out.</td></tr><tr><td><code>--value</code></td><td>One ID the tool asks for, as name=value. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo analytics set --tool plausible --value site=harbourstone.example
+crombolo analytics set --value site=harbourstone.example --profile production</code></pre>
 <h2 id="analytics-show"><code>crombolo analytics show</code></h2>
 <p>The analytics tools this site has, and the one that counts visits. Changes nothing.</p>
 <pre><code>crombolo analytics show [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo analytics show
+crombolo analytics show --profile production -o json</code></pre>
 <h2 id="analytics-top"><code>crombolo analytics top</code></h2>
 <p>The most viewed pages for a period. Changes nothing.</p>
 <pre><code>crombolo analytics top [--days &lt;days&gt;] [--take &lt;take&gt;] [--website &lt;website&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--days</code></td><td>The days, up to yesterday. One of <code>7</code>, <code>30</code>, <code>90</code>. Default <code>30</code>.</td></tr><tr><td><code>--take</code></td><td>Pages to list. Default <code>25</code>.</td></tr><tr><td><code>--website</code></td><td>One website, by its domain, name or key; every website when left out.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo analytics top
+crombolo analytics top --days 7 --website shop.example --profile production -o json</code></pre>
 <h2 id="synonyms-add"><code>crombolo synonyms add</code></h2>
 <p>Add words that mean the same in site search. Each run acts again.</p>
 <pre><code>crombolo synonyms add &lt;words&gt; [--culture &lt;culture&gt;] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>words</code></td><td>The words and phrases. Required.</td></tr><tr><td><code>--culture</code></td><td>The one language they are in; every language when not given.</td></tr><tr><td><code>--workspace</code></td><td>The workspace to work in, by name or key.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo synonyms add delivery shipping postage
+crombolo synonyms add &quot;gift card&quot; voucher --culture en-GB</code></pre>
 <h2 id="synonyms-check"><code>crombolo synonyms check</code></h2>
 <p>Whether the search service holds the site’s synonyms. Changes nothing.</p>
 <pre><code>crombolo synonyms check [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo synonyms check --profile production</code></pre>
 <h2 id="synonyms-list"><code>crombolo synonyms list</code></h2>
 <p>The words that mean the same in site search. Changes nothing.</p>
 <pre><code>crombolo synonyms list [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--workspace</code></td><td>The workspace to work in, by name or key.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo synonyms list
+crombolo synonyms list --profile production -o json</code></pre>
 <h2 id="synonyms-remove"><code>crombolo synonyms remove</code></h2>
 <p>Remove words that mean the same in site search. Each run acts again.</p>
 <pre><code>crombolo synonyms remove &lt;word&gt; [--yes] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>word</code></td><td>Any word in the group, or its id. Required.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--workspace</code></td><td>The workspace to work in, by name or key.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo synonyms remove delivery --yes</code></pre>
 <h2 id="synonyms-update"><code>crombolo synonyms update</code></h2>
 <p>Change words that mean the same in site search. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo synonyms update &lt;word&gt; [--add &lt;add&gt;] [--take-out &lt;take-out&gt;] [--culture &lt;culture&gt;] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>word</code></td><td>Any word in the group, or its id. Required.</td></tr><tr><td><code>--add</code></td><td>A word or phrase to add.</td></tr><tr><td><code>--take-out</code></td><td>A word or phrase to take out.</td></tr><tr><td><code>--culture</code></td><td>The one language they are in, or all.</td></tr><tr><td><code>--workspace</code></td><td>The workspace to work in, by name or key.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo synonyms update delivery --add courier
+crombolo synonyms update delivery --take-out postage --culture all</code></pre>
 <h2 id="recycle-bin-empty"><code>crombolo recycle-bin empty</code></h2>
 <p>Delete what is in the recycle bin, for good. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo recycle-bin empty [--content] [--media] [--older-than &lt;older-than&gt;] [--yes] [--dry-run]</code></pre>
@@ -465,10 +798,16 @@ export default page(contentPage, {
 <p>List what is in the recycle bin: name, when, by whom, and where it came from. Changes nothing.</p>
 <pre><code>crombolo recycle-bin list [--content] [--media] [--older-than &lt;older-than&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--content</code></td><td>Only pages.</td></tr><tr><td><code>--media</code></td><td>Only media.</td></tr><tr><td><code>--older-than</code></td><td>Only what was trashed more than this many days ago.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo recycle-bin list
+crombolo recycle-bin list --media --older-than 30 --profile production</code></pre>
 <h2 id="recycle-bin-restore"><code>crombolo recycle-bin restore</code></h2>
 <p>Put a page or media item back where it came from, with what was below it. Each run acts again.</p>
 <pre><code>crombolo recycle-bin restore &lt;item&gt; [--to &lt;to&gt;] [--content] [--media] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The item: a key, the path it was at, or its name. Required.</td></tr><tr><td><code>--to</code></td><td>Restore it here instead: a path or uuid, or / for the top level; a uuid on a hosted site.</td></tr><tr><td><code>--content</code></td><td>Only look among pages.</td></tr><tr><td><code>--media</code></td><td>Only look among media.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>`,
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The item: a key, the path it was at, or its name. Required.</td></tr><tr><td><code>--to</code></td><td>Restore it here instead: a path or uuid, or / for the top level; a uuid on a hosted site.</td></tr><tr><td><code>--content</code></td><td>Only look among pages.</td></tr><tr><td><code>--media</code></td><td>Only look among media.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo recycle-bin restore &quot;/Home/Visit us&quot;
+crombolo recycle-bin restore cover.png --to /Images</code></pre>`,
     },
     'es-ES': {
       title: 'Content and media',
@@ -477,6 +816,10 @@ export default page(contentPage, {
 <p>Search the published site, as a visitor who is not signed in does. Changes nothing.</p>
 <pre><code>crombolo search &lt;query&gt; [--type &lt;type&gt;] [--tag &lt;tag&gt;] [--from &lt;from&gt;] [--to &lt;to&gt;] [--count &lt;count&gt;] [--culture &lt;culture&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>query</code></td><td>The words to search for. Required.</td></tr><tr><td><code>--type</code></td><td>Only pages of this type, by alias.</td></tr><tr><td><code>--tag</code></td><td>Only pages with this tag; any of several for one property, and one for each property.</td></tr><tr><td><code>--from</code></td><td>Last published on or after.</td></tr><tr><td><code>--to</code></td><td>Last published on or before.</td></tr><tr><td><code>--count</code></td><td>Count the matches by \`type\`, a Tags property, or publish dates as \`published:2026-01-01..2026-03-31\`, where the search provider can.</td></tr><tr><td><code>--culture</code></td><td>The language searched; the default one when not given.</td></tr><tr><td><code>--skip</code></td><td>Results to pass over. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>Results to list. Default <code>10</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo search &quot;harbour lights&quot;
+crombolo search harbour --type newsPage --tag topics=Ferries --from 2026-10-01
+crombolo search harbour --profile production -o json</code></pre>
 <h2 id="content-access-clear"><code>crombolo content access clear</code></h2>
 <p>Remove a page's own rule, so it is open as the pages above it are. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content access clear &lt;page&gt; [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -485,137 +828,252 @@ export default page(contentPage, {
 <p>Make a page, and the pages below it, for some member groups or members. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content access set &lt;page&gt; [--group &lt;group&gt;] [--member &lt;member&gt;] [--login-page &lt;login-page&gt;] [--no-access-page &lt;no-access-page&gt;] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; a uuid on a hosted site. Required.</td></tr><tr><td><code>--group</code></td><td>A member group it is for.</td></tr><tr><td><code>--member</code></td><td>A member it is for, by login or e-mail address.</td></tr><tr><td><code>--login-page</code></td><td>Where someone not signed in is sent; needed unless the page has a rule already.</td></tr><tr><td><code>--no-access-page</code></td><td>Where a member it is not for is sent; needed unless the page has a rule already.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content access set /Members --group Subscribers --login-page &quot;/Sign in&quot; --no-access-page /Subscribe
+crombolo content access set /Members --member ana@example.com
+crombolo content access set /Members --group Subscribers --workspace members-area</code></pre>
 <h2 id="content-access-show"><code>crombolo content access show</code></h2>
 <p>Who may see a page: the member groups or members, and its sign-in page. Changes nothing.</p>
 <pre><code>crombolo content access show &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; a uuid on a hosted site. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content access show /Members</code></pre>
 <h2 id="content-block-add"><code>crombolo content block add</code></h2>
 <p>Add a block to a page's block list. Each run acts again.</p>
 <pre><code>crombolo content block add &lt;page&gt; &lt;property&gt; --type &lt;type&gt; [--alias &lt;alias&gt;] [--set &lt;set&gt;] [--settings-set &lt;settings-set&gt;] [--before &lt;before&gt;] [--after &lt;after&gt;] [--first] [--last] [--culture &lt;culture&gt;] [--publish] [--skip-approval] [--without-approval] [--reason &lt;reason&gt;] [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>property</code></td><td>Its block list or grid property. Required.</td></tr><tr><td><code>--type</code></td><td>The block's element type. Required.</td></tr><tr><td><code>--alias</code></td><td>A name to pick the block out by.</td></tr><tr><td><code>--set</code></td><td>A value of the block.</td></tr><tr><td><code>--settings-set</code></td><td>A value of the block's settings.</td></tr><tr><td><code>--before</code></td><td>Put it before this block.</td></tr><tr><td><code>--after</code></td><td>Put it after this block.</td></tr><tr><td><code>--first</code></td><td>Put it first.</td></tr><tr><td><code>--last</code></td><td>Put it last.</td></tr><tr><td><code>--culture</code></td><td>The language the values and name are in, for a page that varies by language.</td></tr><tr><td><code>--publish</code></td><td>Publish it too, as \`content publish\` would.</td></tr><tr><td><code>--skip-approval</code></td><td>Retired: an administrator uses --without-approval --reason &lt;text&gt;.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content block add /Home blocks --type highlight --alias sourdough --set heading=Sourdough --set detail=&quot;Three days from starter to loaf.&quot;
+crombolo content block add /Home blocks --type highlight --set heading=Rye --after sourdough</code></pre>
 <h2 id="content-block-move"><code>crombolo content block move</code></h2>
 <p>Move a block within its list. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content block move &lt;page&gt; &lt;property&gt; &lt;block&gt; [--before &lt;before&gt;] [--after &lt;after&gt;] [--first] [--last] [--culture &lt;culture&gt;] [--publish] [--skip-approval] [--without-approval] [--reason &lt;reason&gt;] [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>property</code></td><td>Its block list or grid property. Required.</td></tr><tr><td><code>block</code></td><td>The block: its alias or its key. Required.</td></tr><tr><td><code>--before</code></td><td>Put it before this block.</td></tr><tr><td><code>--after</code></td><td>Put it after this block.</td></tr><tr><td><code>--first</code></td><td>Put it first.</td></tr><tr><td><code>--last</code></td><td>Put it last.</td></tr><tr><td><code>--culture</code></td><td>The language the values and name are in, for a page that varies by language.</td></tr><tr><td><code>--publish</code></td><td>Publish it too, as \`content publish\` would.</td></tr><tr><td><code>--skip-approval</code></td><td>Retired: an administrator uses --without-approval --reason &lt;text&gt;.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content block move /Home blocks rye --before sourdough
+crombolo content block move /Home blocks rye --last</code></pre>
 <h2 id="content-block-remove"><code>crombolo content block remove</code></h2>
 <p>Take a block off a page's block list. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content block remove &lt;page&gt; &lt;property&gt; &lt;block&gt; [--culture &lt;culture&gt;] [--publish] [--skip-approval] [--without-approval] [--reason &lt;reason&gt;] [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>property</code></td><td>Its block list or grid property. Required.</td></tr><tr><td><code>block</code></td><td>The block: its alias or its key. Required.</td></tr><tr><td><code>--culture</code></td><td>The language the values and name are in, for a page that varies by language.</td></tr><tr><td><code>--publish</code></td><td>Publish it too, as \`content publish\` would.</td></tr><tr><td><code>--skip-approval</code></td><td>Retired: an administrator uses --without-approval --reason &lt;text&gt;.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content block remove /Home blocks rye</code></pre>
 <h2 id="content-block-update"><code>crombolo content block update</code></h2>
 <p>Change a block's values, its settings or its alias. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content block update &lt;page&gt; &lt;property&gt; &lt;block&gt; [--set &lt;set&gt;] [--unset &lt;unset&gt;] [--settings-set &lt;settings-set&gt;] [--alias &lt;alias&gt;] [--culture &lt;culture&gt;] [--publish] [--skip-approval] [--without-approval] [--reason &lt;reason&gt;] [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>property</code></td><td>Its block list or grid property. Required.</td></tr><tr><td><code>block</code></td><td>The block: its alias or its key. Required.</td></tr><tr><td><code>--set</code></td><td>A value of the block.</td></tr><tr><td><code>--unset</code></td><td>Take a value away.</td></tr><tr><td><code>--settings-set</code></td><td>A value of the block's settings.</td></tr><tr><td><code>--alias</code></td><td>Its alias; &quot;&quot; for none.</td></tr><tr><td><code>--culture</code></td><td>The language the values and name are in, for a page that varies by language.</td></tr><tr><td><code>--publish</code></td><td>Publish it too, as \`content publish\` would.</td></tr><tr><td><code>--skip-approval</code></td><td>Retired: an administrator uses --without-approval --reason &lt;text&gt;.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content block update /Home blocks sourdough --set heading=&quot;Sourdough loaf&quot;
+crombolo content block update /Home blocks 3f1c…e2 --alias rye</code></pre>
 <h2 id="content-blueprint-list"><code>crombolo content blueprint list</code></h2>
 <p>List the blueprints new pages can start from: name, type and folder. Changes nothing.</p>
 <pre><code>crombolo content blueprint list [--type &lt;type&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--type</code></td><td>Only this page type's.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content blueprint list
+crombolo content blueprint list --type contentPage</code></pre>
 <h2 id="content-blueprint-new"><code>crombolo content blueprint new</code></h2>
 <p>Save a page's values as a blueprint of its type. Each run acts again.</p>
 <pre><code>crombolo content blueprint new &lt;name&gt; --from &lt;from&gt;</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The blueprint's name. Required.</td></tr><tr><td><code>--from</code></td><td>The page whose values it keeps, by path or key. Required.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content blueprint new &quot;Landing page&quot; --from /About</code></pre>
 <h2 id="content-blueprint-remove"><code>crombolo content blueprint remove</code></h2>
 <p>Delete a blueprint, for good. Each run acts again.</p>
 <pre><code>crombolo content blueprint remove &lt;name&gt; [--type &lt;type&gt;] [--yes]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The blueprint's name or key. Required.</td></tr><tr><td><code>--type</code></td><td>The page type it is for.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content blueprint remove &quot;Landing page&quot; --type contentPage --yes</code></pre>
 <h2 id="content-check"><code>crombolo content check</code></h2>
 <p>List the pages whose blocks their next save would refuse. Changes nothing.</p>
 <pre><code>crombolo content check</code></pre>
+<p>For example:</p>
+<pre><code>crombolo content check
+crombolo content check -o json</code></pre>
 <h2 id="content-comment"><code>crombolo content comment</code></h2>
 <p>Comment on a page or one of its properties, or answer a thread. Each run acts again.</p>
 <pre><code>crombolo content comment [&lt;page&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] --text &lt;text&gt; [--property &lt;property&gt;] [--culture &lt;culture&gt;] [--mention &lt;mention&gt;] [--reply &lt;reply&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; left out with --reply.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>The workspace to say it in, by name or key.</td></tr><tr><td><code>--text</code></td><td>What to say. Required.</td></tr><tr><td><code>--property</code></td><td>The property it is about, by its alias.</td></tr><tr><td><code>--culture</code></td><td>The language, for a property with a value in each.</td></tr><tr><td><code>--mention</code></td><td>Someone it is for, by e-mail, sign-in name or key.</td></tr><tr><td><code>--reply</code></td><td>The thread it answers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content comment /Home --text &quot;Ready for a look&quot;
+crombolo content comment /Home --property title --culture en-US --text &quot;Shorter?&quot; --mention sam@example.com
+crombolo content comment --reply 3f2a… --text &quot;Done&quot;</code></pre>
 <h2 id="content-comment-delete"><code>crombolo content comment delete</code></h2>
 <p>Delete a comment, or a whole thread. Each run acts again.</p>
 <pre><code>crombolo content comment delete &lt;id&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>id</code></td><td>The comment or the thread, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content comment delete 3f2a…</code></pre>
 <h2 id="content-comment-edit"><code>crombolo content comment edit</code></h2>
 <p>Change what one of your comments says. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content comment edit &lt;comment&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] --text &lt;text&gt; [--mention &lt;mention&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>comment</code></td><td>The comment, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--text</code></td><td>What it says now. Required.</td></tr><tr><td><code>--mention</code></td><td>Everyone it mentions now, by e-mail, sign-in name or key; left out, as before.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content comment edit 3f2a… --text &quot;Shorter, please&quot;</code></pre>
 <h2 id="content-comment-reopen"><code>crombolo content comment reopen</code></h2>
 <p>Open a resolved thread again. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content comment reopen &lt;thread&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>thread</code></td><td>The thread, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content comment reopen 3f2a…</code></pre>
 <h2 id="content-comment-resolve"><code>crombolo content comment resolve</code></h2>
 <p>Mark a thread resolved. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content comment resolve &lt;thread&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>thread</code></td><td>The thread, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content comment resolve 3f2a…</code></pre>
 <h2 id="content-comments"><code>crombolo content comments</code></h2>
 <p>The comments on a page, by thread. Changes nothing.</p>
 <pre><code>crombolo content comments &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--open] [--property &lt;property&gt;] [--merged] [--limit &lt;limit&gt;] [--offset &lt;offset&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>The workspace they were written in, by name or key.</td></tr><tr><td><code>--open</code></td><td>Only threads not resolved.</td></tr><tr><td><code>--property</code></td><td>Only threads on this property, by its alias.</td></tr><tr><td><code>--merged</code></td><td>The threads of the workspaces merged into the page, read only.</td></tr><tr><td><code>--limit</code></td><td>With --merged: how many to list. Default <code>50</code>.</td></tr><tr><td><code>--offset</code></td><td>With --merged: how many to skip first. Default <code>0</code>.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content comments /Home --open
+crombolo content comments /Home --workspace &quot;Spring sale&quot; -o json
+crombolo content comments /Home --merged --limit 20</code></pre>
 <h2 id="content-copy"><code>crombolo content copy</code></h2>
 <p>Copy a page under another page; --descendants for the branch below it. Each run acts again.</p>
 <pre><code>crombolo content copy &lt;page&gt; --to &lt;to&gt; [--descendants] [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; library:/… for a Library element. Required.</td></tr><tr><td><code>--to</code></td><td>The page to copy it under; / for the top level. Required.</td></tr><tr><td><code>--descendants</code></td><td>The pages below it too.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content copy /Campaigns/Spring --to /Campaigns --descendants
+crombolo content copy library:/Menus/Main --to library:/Archive</code></pre>
 <h2 id="content-delete"><code>crombolo content delete</code></h2>
 <p>Move pages, and the pages below them, to the recycle bin. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content delete &lt;page&gt; [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; name more after it. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content delete &quot;/News/Old post&quot;
+crombolo content delete /Campaigns/Spring /Campaigns/Summer --dry-run
+crombolo content delete library:/Menus/Old</code></pre>
 <h2 id="content-export"><code>crombolo content export</code></h2>
 <p>Write this site's content as content files, to edit and apply again. Each run acts again.</p>
 <pre><code>crombolo content export [--root &lt;root&gt;] [--all]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--root</code></td><td>A subtree to write; repeatable.</td></tr><tr><td><code>--all</code></td><td>Every page, Library element and media item, with its file.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content export --root /blog
+crombolo content export --all</code></pre>
 <h2 id="content-find"><code>crombolo content find</code></h2>
 <p>Find pages by their type, place, dates, state, name, text and values. Changes nothing.</p>
 <pre><code>crombolo content find [--type &lt;type&gt;] [--name &lt;name&gt;] [--name-match &lt;name-match&gt;] [--text &lt;text&gt;] [--under &lt;under&gt;] [--parent &lt;parent&gt;] [--max-depth &lt;max-depth&gt;] [--created-from &lt;created-from&gt;] [--created-to &lt;created-to&gt;] [--updated-from &lt;updated-from&gt;] [--updated-to &lt;updated-to&gt;] [--state &lt;state&gt;] [--culture &lt;culture&gt;] [--where &lt;where&gt;] [--sort &lt;sort&gt;] [--desc] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--type</code></td><td>A content type, by alias or key.</td></tr><tr><td><code>--name</code></td><td>The page name to match.</td></tr><tr><td><code>--name-match</code></td><td>How --name matches. One of <code>contains</code>, <code>startsWith</code>, <code>equals</code>. Default <code>contains</code>.</td></tr><tr><td><code>--text</code></td><td>Words in the page, through the search index.</td></tr><tr><td><code>--under</code></td><td>Only pages below this one; library:/… for the Library, or a folder in it.</td></tr><tr><td><code>--parent</code></td><td>Only the children of this page, or of a Library folder.</td></tr><tr><td><code>--max-depth</code></td><td>How many levels below --under or --parent.</td></tr><tr><td><code>--created-from</code></td><td>Created on or after.</td></tr><tr><td><code>--created-to</code></td><td>Created on or before.</td></tr><tr><td><code>--updated-from</code></td><td>Last saved on or after.</td></tr><tr><td><code>--updated-to</code></td><td>Last saved on or before.</td></tr><tr><td><code>--state</code></td><td>Published, draft, changed (published with unpublished changes) or trashed. One of <code>published</code>, <code>draft</code>, <code>changed</code>, <code>trashed</code>.</td></tr><tr><td><code>--culture</code></td><td>Names, states and values in this language.</td></tr><tr><td><code>--where</code></td><td>A value test: &quot;&lt;alias&gt; &lt;op&gt; [value]&quot;, up to five.</td></tr><tr><td><code>--sort</code></td><td>What to order by. One of <code>name</code>, <code>createDate</code>, <code>updateDate</code>, <code>path</code>, <code>sortOrder</code>. Default <code>name</code>.</td></tr><tr><td><code>--desc</code></td><td>Newest, last or Z first.</td></tr><tr><td><code>--skip</code></td><td>How many to skip. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>How many to return. Default <code>25</code>.</td></tr><tr><td><code>--profile</code></td><td>Search the site this profile names; a hosted one as you, signed in.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content find --type newsPage --updated-from 2026-10-01 --where &quot;summary empty&quot;
+crombolo content find --under /Products --where &quot;price gte 10&quot; --sort updateDate --desc
+crombolo content find --text harbour --state changed --profile production -o json
+crombolo content find --under library:/Menus --type menu</code></pre>
 <h2 id="content-history"><code>crombolo content history</code></h2>
 <p>A page's or Library item's versions, newest first: when, who, what each changed, and what is live. Changes nothing.</p>
 <pre><code>crombolo content history &lt;page&gt; [--culture &lt;culture&gt;] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid, or a Library item as library:/…; a uuid on a hosted site. Required.</td></tr><tr><td><code>--culture</code></td><td>Follow one language by its code, or \`shared\` for what every language shares.</td></tr><tr><td><code>--workspace</code></td><td>In this open workspace, by its name or key.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content history /Home
+crombolo content history /Home --culture fr-FR
+crombolo content history library:/Menus/Main
+crombolo content history /Policies/Terms --workspace &quot;Undo terms&quot;
+crombolo content history 3f2a…  --profile production -o json</code></pre>
 <h2 id="content-history-compare"><code>crombolo content history compare</code></h2>
 <p>Two of a page's versions compared, property by property, or one with the draft. Changes nothing.</p>
 <pre><code>crombolo content history compare &lt;page&gt; &lt;from&gt; [&lt;to&gt;] [--culture &lt;culture&gt;] [--all] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid, or a Library item as library:/…; a uuid on a hosted site. Required.</td></tr><tr><td><code>from</code></td><td>The earlier version: its key, \`previous\` or \`latest-published\`. Required.</td></tr><tr><td><code>to</code></td><td>The later version; the draft when left out.</td></tr><tr><td><code>--culture</code></td><td>One language by its code, or \`shared\` for what every language shares.</td></tr><tr><td><code>--all</code></td><td>List what is the same too, not only what differs.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content history compare /Home previous
+crombolo content history compare /Home 1040 1042 --culture fr-FR</code></pre>
 <h2 id="content-history-keep"><code>crombolo content history keep</code></h2>
 <p>Keep a version from cleanup, or with --off stop keeping it. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content history keep &lt;page&gt; &lt;version&gt; [--off] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; a uuid on a hosted site. Required.</td></tr><tr><td><code>version</code></td><td>The version: its key, \`previous\` or \`latest-published\`. Required.</td></tr><tr><td><code>--off</code></td><td>Stop keeping it.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content history keep /Home latest-published
+crombolo content history keep /Home 1042 --off</code></pre>
 <h2 id="content-history-show"><code>crombolo content history show</code></h2>
 <p>One of a page's versions: its values and blocks, or with --diff what differs from the draft. Changes nothing.</p>
 <pre><code>crombolo content history show &lt;page&gt; &lt;version&gt; [--diff] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; a uuid on a hosted site. Required.</td></tr><tr><td><code>version</code></td><td>The version: its key, \`previous\` or \`latest-published\`. Required.</td></tr><tr><td><code>--diff</code></td><td>Only what differs from the current draft.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content history show /Home previous
+crombolo content history show /Home 1042 --diff</code></pre>
 <h2 id="content-menu-add"><code>crombolo content menu add</code></h2>
 <p>Add an item to a menu: a page, a media item, an address, or a heading. Each run acts again.</p>
 <pre><code>crombolo content menu add &lt;alias&gt; [&lt;link&gt;] [--label &lt;label&gt;] [--target &lt;target&gt;] [--under &lt;under&gt;] [--first] [--before &lt;before&gt;] [--after &lt;after&gt;] [--publish] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The menu, by the alias templates use. Required.</td></tr><tr><td><code>link</code></td><td>What it links to: a page path, a media path or an address; none for a heading.</td></tr><tr><td><code>--label</code></td><td>What it says, instead of the page's name.</td></tr><tr><td><code>--target</code></td><td>Where the link opens: _blank for a new tab.</td></tr><tr><td><code>--under</code></td><td>Put it under this item.</td></tr><tr><td><code>--first</code></td><td>Put it first in its list.</td></tr><tr><td><code>--before</code></td><td>Put it before this item.</td></tr><tr><td><code>--after</code></td><td>Put it after this item.</td></tr><tr><td><code>--publish</code></td><td>Publish the menu too, so templates and the Delivery API follow.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content menu add main /Home/About --label &quot;About us&quot;
+crombolo content menu add main &quot;/Home/About/Our team&quot; --under &quot;About us&quot; --publish
+crombolo content menu add footer https://example.org/shop --label Shop --target _blank
+crombolo content menu add main --label More --before Contact</code></pre>
 <h2 id="content-menu-move"><code>crombolo content menu move</code></h2>
 <p>Move a menu item, with the items below it. Each run acts again.</p>
 <pre><code>crombolo content menu move &lt;alias&gt; &lt;item&gt; [--under &lt;under&gt;] [--first] [--before &lt;before&gt;] [--after &lt;after&gt;] [--top] [--publish] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The menu, by the alias templates use. Required.</td></tr><tr><td><code>item</code></td><td>The item: its labels from the top, or its key. Required.</td></tr><tr><td><code>--under</code></td><td>Put it under this item.</td></tr><tr><td><code>--first</code></td><td>Put it first in its list.</td></tr><tr><td><code>--before</code></td><td>Put it before this item.</td></tr><tr><td><code>--after</code></td><td>Put it after this item.</td></tr><tr><td><code>--top</code></td><td>Put it at the top of the menu.</td></tr><tr><td><code>--publish</code></td><td>Publish the menu too, so templates and the Delivery API follow.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content menu move main &quot;About us/Our team&quot; --top --after &quot;About us&quot;
+crombolo content menu move main Contact --first --publish</code></pre>
 <h2 id="content-menu-remove"><code>crombolo content menu remove</code></h2>
 <p>Remove a menu item, and the items below it. Each run acts again.</p>
 <pre><code>crombolo content menu remove &lt;alias&gt; &lt;item&gt; [--publish] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The menu, by the alias templates use. Required.</td></tr><tr><td><code>item</code></td><td>The item: its labels from the top, or its key. Required.</td></tr><tr><td><code>--publish</code></td><td>Publish the menu too, so templates and the Delivery API follow.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content menu remove main &quot;About us/Our team&quot;
+crombolo content menu remove footer Shop --publish</code></pre>
 <h2 id="content-menu-show"><code>crombolo content menu show</code></h2>
 <p>A menu's items: each one's label and what it links to. Changes nothing.</p>
 <pre><code>crombolo content menu show &lt;alias&gt;</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The menu, by the alias templates use. Required.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content menu show main
+crombolo content menu show footer -o json</code></pre>
 <h2 id="content-move"><code>crombolo content move</code></h2>
 <p>Move pages, and the pages below them, under another page; or Library items into a Library folder. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content move &lt;page&gt; --to &lt;to&gt; [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; name more after it. Required.</td></tr><tr><td><code>--to</code></td><td>The page to move them under; / for the top level; a Library folder for Library items. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content move /Blog/Archive --to /Company
+crombolo content move &quot;/News/Old post&quot; &quot;/News/Older post&quot; --to /Archive --dry-run
+crombolo content move library:/Footer --to library:/Menus</code></pre>
 <h2 id="content-new"><code>crombolo content new</code></h2>
 <p>Make a page, with its values, under the page its path names; or a Library element. Each run acts again.</p>
 <pre><code>crombolo content new &lt;path&gt; [--type &lt;type&gt;] [--blueprint &lt;blueprint&gt;] [--set &lt;set&gt;] [--set-file &lt;set-file&gt;] [--culture &lt;culture&gt;] [--publish] [--skip-approval] [--without-approval] [--reason &lt;reason&gt;] [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>path</code></td><td>The new page's path, ending in its name; library:/… for a Library element. Required.</td></tr><tr><td><code>--type</code></td><td>The page's content type; a blueprint's, when --blueprint is given.</td></tr><tr><td><code>--blueprint</code></td><td>The blueprint it starts from, by name or key.</td></tr><tr><td><code>--set</code></td><td>A value, in the shorthand content files use; JSON for a toggle, number or list.</td></tr><tr><td><code>--set-file</code></td><td>A value read from a file: Markdown for rich text, say.</td></tr><tr><td><code>--culture</code></td><td>The language the values and name are in, for a page that varies by language.</td></tr><tr><td><code>--publish</code></td><td>Publish it too, as \`content publish\` would.</td></tr><tr><td><code>--skip-approval</code></td><td>Retired: an administrator uses --without-approval --reason &lt;text&gt;.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content new &quot;/Home/Visit us&quot; --type contentPage --set title=&quot;Visit us&quot; --set body=&quot;Open every day from **7am**.&quot;
+crombolo content new /About --type contentPage --set-file body=about.md --publish
+crombolo content new &quot;/Home/Spring sale&quot; --blueprint &quot;Landing page&quot; --set title=&quot;Spring sale&quot;
+crombolo content new &quot;/Home/Spring sale&quot; --type contentPage --workspace &quot;Spring&quot; --publish
+crombolo content new library:/Menus/Footer --type menu --set alias=footer</code></pre>
 <h2 id="content-publish"><code>crombolo content publish</code></h2>
 <p>Take a page live; --descendants for the branch below it. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content publish &lt;page&gt; [--descendants] [--culture &lt;culture&gt;] [--at &lt;at&gt;] [--until &lt;until&gt;] [--skip-approval] [--without-approval] [--reason &lt;reason&gt;] [--for-approval] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--merge] [--choice &lt;choice&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--descendants</code></td><td>The branch below it too.</td></tr><tr><td><code>--culture</code></td><td>Only this culture; repeatable.</td></tr><tr><td><code>--at</code></td><td>Schedule it for this time instead.</td></tr><tr><td><code>--until</code></td><td>Schedule the opposite for this time.</td></tr><tr><td><code>--skip-approval</code></td><td>Retired: an administrator uses --without-approval --reason &lt;text&gt;.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr><tr><td><code>--for-approval</code></td><td>Retired: make the change with --workspace, then \`crombolo workspace send\` it.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--merge</code></td><td>When Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored.</td></tr><tr><td><code>--choice</code></td><td>With --merge: a choice for the merge, as &lt;choice&gt;=&lt;option&gt;; repeatable; its default where left out.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content publish &quot;/Home/Visit us&quot;
+crombolo content publish &quot;/Home/Visit us&quot; --merge --choice site.release=wait</code></pre>
 <h2 id="content-rollback"><code>crombolo content rollback</code></h2>
 <p>Restore one of a page's versions as its draft, whole, in a language, or some properties. Each run acts again.</p>
 <pre><code>crombolo content rollback &lt;page&gt; &lt;version&gt; [--culture &lt;culture&gt;] [--property &lt;property&gt;] [--dry-run] [--publish] [--workspace &lt;workspace&gt;] [--skip-approval] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid, or a Library item as library:/…; a uuid on a hosted site. Required.</td></tr><tr><td><code>version</code></td><td>The version: its key, \`previous\` or \`latest-published\`. Required.</td></tr><tr><td><code>--culture</code></td><td>Restore this language alone.</td></tr><tr><td><code>--property</code></td><td>Restore this property alone: in --culture, or a shared one.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--publish</code></td><td>Publish it too, as \`content publish\` would.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--skip-approval</code></td><td>Retired.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content rollback /Home previous
+crombolo content rollback /Home 1040 --dry-run
+crombolo content rollback /Home 1040 --culture fr-FR
+crombolo content rollback /Home 1040 --property hero
+crombolo content rollback /Home 1040 --property title --culture fr-FR
+crombolo content rollback /Home latest-published --publish
+crombolo content rollback /Policies/Terms 1040 --workspace &quot;Undo terms&quot;</code></pre>
 <h2 id="content-show"><code>crombolo content show</code></h2>
 <p>One page or Library item: its type, state, values and blocks. Changes nothing.</p>
 <pre><code>crombolo content show &lt;page&gt; [--references] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; library:/… for a Library item. Required.</td></tr><tr><td><code>--references</code></td><td>List what uses the page.</td></tr><tr><td><code>--skip</code></td><td>With --references: how many to skip. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>With --references: how many to show. Default <code>25</code>.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content show &quot;/Home/Visit us&quot;
+crombolo content show &quot;/Home/Visit us&quot; --references --profile production
+crombolo content show library:/Menus/Footer</code></pre>
 <h2 id="content-sort"><code>crombolo content sort</code></h2>
 <p>Put the pages under a page in order. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content sort &lt;parent&gt; &lt;child&gt; [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>parent</code></td><td>The page whose children to sort; / for the top level. Required.</td></tr><tr><td><code>child</code></td><td>A page under it, by name, path or uuid; name more after it. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content sort /About Team History Contact
+crombolo content sort / Home Blog --dry-run</code></pre>
 <h2 id="content-unpublish"><code>crombolo content unpublish</code></h2>
 <p>Take a page down; --descendants for the branch below it. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content unpublish &lt;page&gt; [--descendants] [--culture &lt;culture&gt;] [--at &lt;at&gt;] [--until &lt;until&gt;] [--skip-approval] [--without-approval] [--reason &lt;reason&gt;] [--for-approval] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -624,98 +1082,173 @@ export default page(contentPage, {
 <p>Clear a page's scheduled publish and unpublish. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content unschedule &lt;page&gt; [--descendants] [--culture &lt;culture&gt;] [--only &lt;only&gt;] [--skip-approval] [--without-approval] [--reason &lt;reason&gt;] [--dry-run] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--descendants</code></td><td>The branch below it too.</td></tr><tr><td><code>--culture</code></td><td>Only this culture; repeatable.</td></tr><tr><td><code>--only</code></td><td>Clear only this one of the two times. One of <code>publish</code>, <code>unpublish</code>.</td></tr><tr><td><code>--skip-approval</code></td><td>Retired: an administrator uses --without-approval --reason &lt;text&gt;.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would be cleared, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content unschedule /Home/Offers
+crombolo content unschedule /Home/Offers --culture fr-FR --only unpublish
+crombolo content unschedule /News --descendants --dry-run</code></pre>
 <h2 id="content-update"><code>crombolo content update</code></h2>
 <p>Change a page's or a Library element's values or its name. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content update &lt;page&gt; [--set &lt;set&gt;] [--set-file &lt;set-file&gt;] [--culture &lt;culture&gt;] [--publish] [--skip-approval] [--without-approval] [--reason &lt;reason&gt;] [--dry-run] [--workspace &lt;workspace&gt;] [--unset &lt;unset&gt;] [--name &lt;name&gt;] [--merge] [--choice &lt;choice&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; library:/… for a Library item. Required.</td></tr><tr><td><code>--set</code></td><td>A value, in the shorthand content files use; JSON for a toggle, number or list.</td></tr><tr><td><code>--set-file</code></td><td>A value read from a file: Markdown for rich text, say.</td></tr><tr><td><code>--culture</code></td><td>The language the values and name are in, for a page that varies by language.</td></tr><tr><td><code>--publish</code></td><td>Publish it too, as \`content publish\` would.</td></tr><tr><td><code>--skip-approval</code></td><td>Retired: an administrator uses --without-approval --reason &lt;text&gt;.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--unset</code></td><td>Take a value away.</td></tr><tr><td><code>--name</code></td><td>The page's name.</td></tr><tr><td><code>--merge</code></td><td>When Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored.</td></tr><tr><td><code>--choice</code></td><td>With --merge: a choice for the merge, as &lt;choice&gt;=&lt;option&gt;; repeatable; its default where left out.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content update &quot;/Home/Visit us&quot; --set title=&quot;Find us&quot; --publish
+crombolo content update /Home --set-file body=home.md --unset intro
+crombolo content update /Home --culture fr-FR --name Accueil --set title=Bienvenue
+crombolo content update /Home --set title=&quot;Spring sale&quot; --workspace &quot;Spring&quot; --publish
+crombolo content update library:/Menus/Footer --set alias=footer --publish
+crombolo content update &quot;/Home/Visit us&quot; --set title=&quot;Find us&quot; --publish --merge</code></pre>
 <h2 id="approvals-approve"><code>crombolo approvals approve</code></h2>
 <p>Approve a workspace's request at a stage you can approve. Each run acts again.</p>
 <pre><code>crombolo approvals approve &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workflow &lt;workflow&gt;] [--stage &lt;stage&gt;] [--note &lt;note&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace sent for approval, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workflow</code></td><td>The workflow you decide it in, where you may decide several.</td></tr><tr><td><code>--stage</code></td><td>The stage, where you can decide several.</td></tr><tr><td><code>--note</code></td><td>What you say with it.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo approvals approve &quot;Spring sale&quot;
+crombolo approvals approve &quot;Spring sale&quot; --workflow &quot;Legal review&quot; --note &quot;Looks right&quot;</code></pre>
 <h2 id="approvals-choose"><code>crombolo approvals choose</code></h2>
 <p>Change an extension's choice for a waiting workspace's merge. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo approvals choose &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] --choice &lt;choice&gt;</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace sent for approval, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--choice</code></td><td>An extension's choice for the merge, as &lt;choice&gt;=&lt;option&gt;; repeatable. Required.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo approvals choose &quot;Spring campaign&quot; --choice releases.release=wait</code></pre>
 <h2 id="approvals-list"><code>crombolo approvals list</code></h2>
 <p>The workspaces waiting for approval. Changes nothing.</p>
 <pre><code>crombolo approvals list [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--waiting-for-me] [--history] [--skip &lt;skip&gt;] [--take &lt;take&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--waiting-for-me</code></td><td>Only requests on a stage you can approve.</td></tr><tr><td><code>--history</code></td><td>The decided requests, newest first.</td></tr><tr><td><code>--skip</code></td><td>Requests to pass over. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>Requests to list. Default <code>100</code>.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo approvals list
+crombolo approvals list --waiting-for-me
+crombolo approvals list --history --profile riverside --env production</code></pre>
 <h2 id="approvals-mark"><code>crombolo approvals mark</code></h2>
 <p>Accept or reject one item of a workspace waiting for approval. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo approvals mark &lt;workspace&gt; &lt;item&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--accept] [--reject] [--note &lt;note&gt;] [--workflow &lt;workflow&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace sent for approval, by its name or key. Required.</td></tr><tr><td><code>item</code></td><td>The item, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--accept</code></td><td>Accept it.</td></tr><tr><td><code>--reject</code></td><td>Reject it.</td></tr><tr><td><code>--note</code></td><td>Why it is rejected.</td></tr><tr><td><code>--workflow</code></td><td>The workflow you decide the item in, where you decide it in several.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo approvals mark &quot;Spring campaign&quot; &quot;Summer opening hours&quot; --accept
+crombolo approvals mark &quot;Spring campaign&quot; &quot;Our story&quot; --reject --note &quot;The opening year is 1987.&quot;</code></pre>
 <h2 id="approvals-send-back"><code>crombolo approvals send-back</code></h2>
 <p>Send a workspace back from approval to whoever sent it. Each run acts again.</p>
 <pre><code>crombolo approvals send-back &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workflow &lt;workflow&gt;] [--stage &lt;stage&gt;] [--note &lt;note&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace sent for approval, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workflow</code></td><td>The workflow you decide it in, where you may decide several.</td></tr><tr><td><code>--stage</code></td><td>The stage, where you can decide several.</td></tr><tr><td><code>--note</code></td><td>What you say with it.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo approvals send-back &quot;Spring sale&quot; --note &quot;The banner is wrong&quot;</code></pre>
 <h2 id="approvals-show"><code>crombolo approvals show</code></h2>
 <p>A workspace waiting for approval, with each item and its mark. Changes nothing.</p>
 <pre><code>crombolo approvals show &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace sent for approval, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo approvals show &quot;Spring campaign&quot;
+crombolo approvals show &quot;Spring campaign&quot; -o json</code></pre>
 <h2 id="approvals-withdraw"><code>crombolo approvals withdraw</code></h2>
 <p>Withdraw a workspace's request for approval. Each run acts again.</p>
 <pre><code>crombolo approvals withdraw &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace sent for approval, by its name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo approvals withdraw &quot;Spring sale&quot;</code></pre>
 <h2 id="inbox"><code>crombolo inbox</code></h2>
 <p>What is waiting for you: approvals, form entries, comments and translations to review. Changes nothing.</p>
 <pre><code>crombolo inbox [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--kind &lt;kind&gt;] [--show &lt;show&gt;] [--form &lt;form&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--kind</code></td><td>Only approvals, form entries, comments, translations, workspaces handed to you, or what was published without approval. One of <code>approval</code>, <code>entry</code>, <code>comment</code>, <code>translation</code>, <code>handover</code>, <code>not-approved</code>.</td></tr><tr><td><code>--show</code></td><td>What waits for you, everything you may read, or what is done. One of <code>you</code>, <code>everything</code>, <code>done</code>. Default <code>you</code>.</td></tr><tr><td><code>--form</code></td><td>Only the entries of this form, by its alias or key.</td></tr><tr><td><code>--skip</code></td><td>Items to pass over. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>Items to list. Default <code>100</code>.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo inbox
+crombolo inbox --kind entry --form contact --show everything
+crombolo inbox --profile riverside --env production</code></pre>
 <h2 id="inbox-email"><code>crombolo inbox email</code></h2>
 <p>Whether mentions and replies are e-mailed to you, and turning it on or off. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo inbox email [&lt;state&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>state</code></td><td>Left out, says which it is. One of <code>on</code>, <code>off</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo inbox email
+crombolo inbox email on</code></pre>
 <h2 id="inbox-read"><code>crombolo inbox read</code></h2>
 <p>Mark the comments in your Inbox as read, all or one thread’s. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo inbox read [&lt;thread&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>thread</code></td><td>Only this thread, by its id.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo inbox read
+crombolo inbox read 3f2a…</code></pre>
 <h2 id="entries-add"><code>crombolo entries add</code></h2>
 <p>Add an entry of a form's type. Each run acts again.</p>
 <pre><code>crombolo entries add &lt;type&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--file &lt;file&gt;] [--fields &lt;fields&gt;] [--name &lt;name&gt;] [--language &lt;language&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>type</code></td><td>The type, by its alias, then its fields as field=value. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--file</code></td><td>A file for an upload field, as field=path; repeatable.</td></tr><tr><td><code>--fields</code></td><td>The fields to keep, of a type that is not a form's.</td></tr><tr><td><code>--name</code></td><td>What its entries are listed under, in place of the type's name.</td></tr><tr><td><code>--language</code></td><td>The language it was filled in.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo entries add callbackRequest name=Ada phone=&quot;020 7946 0000&quot;
+crombolo entries add jobApplication name=Ada --file cv=./ada.pdf
+crombolo entries add subscriber email=ada@example.com --fields email --name &quot;Trade sign-up&quot;</code></pre>
 <h2 id="entries-approve"><code>crombolo entries approve</code></h2>
 <p>Approve entries, by id. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo entries approve [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--id &lt;id&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--id</code></td><td>An entry's id; repeatable.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo entries approve --id 2c9f…</code></pre>
 <h2 id="entries-delete"><code>crombolo entries delete</code></h2>
 <p>Delete entries: by id, or by what a field holds. Each run acts again.</p>
 <pre><code>crombolo entries delete [&lt;form&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--id &lt;id&gt;] [--where &lt;where&gt;] [--all-forms] [--dry-run] [--yes]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>form</code></td><td>The form, by its alias or the name its entries are under; or --all-forms.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--id</code></td><td>An entry's id; repeatable.</td></tr><tr><td><code>--where</code></td><td>Field=value an entry holds; repeatable, all must hold.</td></tr><tr><td><code>--all-forms</code></td><td>Every form with the fields --where names.</td></tr><tr><td><code>--dry-run</code></td><td>List what would be deleted, and delete nothing.</td></tr><tr><td><code>--yes</code></td><td>Don't ask first.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo entries delete contact --id 2c9f…
+crombolo entries delete --all-forms --where email=jo@example.com --dry-run</code></pre>
 <h2 id="entries-export"><code>crombolo entries export</code></h2>
 <p>Write a form's entries to a CSV file. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo entries export &lt;form&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--page &lt;page&gt;] [--library &lt;library&gt;] [--since &lt;since&gt;] [--until &lt;until&gt;] [--out &lt;out&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>form</code></td><td>The form, by its alias or the name its entries are under. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--page</code></td><td>Only the entries sent from this page, or none.</td></tr><tr><td><code>--library</code></td><td>Only the entries that came through this Library form, or none.</td></tr><tr><td><code>--since</code></td><td>Only entries from this time on.</td></tr><tr><td><code>--until</code></td><td>Only entries up to this time.</td></tr><tr><td><code>--out</code></td><td>The file to write; the form's name and entries.csv without it.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo entries export tableBookings
+crombolo entries export &quot;Trade sign-up&quot; --since 2026-12-01 --out trade.csv</code></pre>
 <h2 id="entries-list"><code>crombolo entries list</code></h2>
 <p>The entries visitors sent: every form's, or one form's. Changes nothing.</p>
 <pre><code>crombolo entries list [&lt;form&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--state &lt;state&gt;] [--language &lt;language&gt;] [--page &lt;page&gt;] [--library &lt;library&gt;] [--search &lt;search&gt;] [--since &lt;since&gt;] [--until &lt;until&gt;] [--spam] [--skip &lt;skip&gt;] [--take &lt;take&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>form</code></td><td>The form, by its alias or the name its entries are under.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--state</code></td><td>Only entries in this state. One of <code>submitted</code>, <code>approved</code>, <code>rejected</code>.</td></tr><tr><td><code>--language</code></td><td>Only entries filled in in this language.</td></tr><tr><td><code>--page</code></td><td>Only the entries sent from this page, or none.</td></tr><tr><td><code>--library</code></td><td>Only the entries that came through this Library form, or none.</td></tr><tr><td><code>--search</code></td><td>Only entries whose answers say this.</td></tr><tr><td><code>--since</code></td><td>Only entries from this time on.</td></tr><tr><td><code>--until</code></td><td>Only entries up to this time.</td></tr><tr><td><code>--spam</code></td><td>Include those marked as spam.</td></tr><tr><td><code>--skip</code></td><td>Entries to pass over. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>Entries to list. Default <code>100</code>.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo entries list
+crombolo entries list tableBookings --state submitted
+crombolo entries list tableBookings --page /Home/Contact
+crombolo entries list &quot;Trade sign-up&quot; --search lovelace --profile riverside --env production</code></pre>
 <h2 id="entries-reject"><code>crombolo entries reject</code></h2>
 <p>Reject entries, by id. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo entries reject [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--id &lt;id&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--id</code></td><td>An entry's id; repeatable.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo entries reject --id 2c9f…</code></pre>
 <h2 id="entries-retry"><code>crombolo entries retry</code></h2>
 <p>Try again what failed once an entry was approved or rejected. Each run acts again.</p>
 <pre><code>crombolo entries retry &lt;id&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>id</code></td><td>The entry's id, from \`crombolo entries list\`. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo entries retry 2c9f…</code></pre>
 <h2 id="entries-show"><code>crombolo entries show</code></h2>
 <p>One entry in full, in its form's words. Changes nothing.</p>
 <pre><code>crombolo entries show &lt;id&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>id</code></td><td>The entry's id, from \`crombolo entries list\`. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo entries show 2c9f…</code></pre>
 <h2 id="media-access-set"><code>crombolo media access set</code></h2>
 <p>Set who can see and change a media folder or item. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media access set &lt;item&gt; [--anyone] [--back-office-only] [--group &lt;group&gt;] [--read] [--change] [--none] [--inherit] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The folder or item: a path or a uuid. Required.</td></tr><tr><td><code>--anyone</code></td><td>Anyone with the link can see it.</td></tr><tr><td><code>--back-office-only</code></td><td>Only back-office users can see it.</td></tr><tr><td><code>--group</code></td><td>A member group, by name; repeat it for more.</td></tr><tr><td><code>--read</code></td><td>The groups' members can see it.</td></tr><tr><td><code>--change</code></td><td>The groups' members can see and change it.</td></tr><tr><td><code>--none</code></td><td>The groups' members can neither see nor change it.</td></tr><tr><td><code>--inherit</code></td><td>Follow the folder above; --no-inherit for settings of its own.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media access set /Members --group Gold --group Silver --read
+crombolo media access set /Members --group Editors --change
+crombolo media access set /Members/Old --inherit
+crombolo media access set /Press --anyone</code></pre>
 <h2 id="media-access-show"><code>crombolo media access show</code></h2>
 <p>Who can see and change a media folder or item. Changes nothing.</p>
 <pre><code>crombolo media access show &lt;item&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The folder or item: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media access show /Members</code></pre>
 <h2 id="media-delete"><code>crombolo media delete</code></h2>
 <p>Move media items, and what is inside them, to the recycle bin. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media delete &lt;item&gt; [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The media item: a path or a uuid; name more after it. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media delete /Uploads/old-logo.png
+crombolo media delete /Uploads/a.jpg /Uploads/b.jpg --dry-run</code></pre>
 <h2 id="media-export"><code>crombolo media export</code></h2>
 <p>Write media files back out as a folder tree. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media export [&lt;folder&gt;] --out &lt;out&gt;</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>folder</code></td><td>A media folder, as a path or uuid; everything when not given.</td></tr><tr><td><code>--out</code></td><td>The folder to write into. Required.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media export /Gallery --out ./gallery</code></pre>
 <h2 id="media-fetch"><code>crombolo media fetch</code></h2>
 <p>A lazily pulled site's media files, all of them now. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media fetch</code></pre>
@@ -723,30 +1256,50 @@ export default page(contentPage, {
 <p>Find media items whose names hold some text, a page at a time. Changes nothing.</p>
 <pre><code>crombolo media find --name &lt;name&gt; [--under &lt;under&gt;] [--type &lt;type&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--name</code></td><td>Text the name holds. Required.</td></tr><tr><td><code>--under</code></td><td>Only items below this folder.</td></tr><tr><td><code>--type</code></td><td>Only items of this media type.</td></tr><tr><td><code>--skip</code></td><td>How many to skip. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>How many to show. Default <code>25</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media find --name hero
+crombolo media find --name logo --under /Brand --type Image -o json</code></pre>
 <h2 id="media-folder-new"><code>crombolo media folder new</code></h2>
 <p>Make a media folder, and any folders above it that are missing. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media folder new &lt;path&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>path</code></td><td>The folder, as /Gallery/2026. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media folder new /Gallery/2026/Spring</code></pre>
 <h2 id="media-import"><code>crombolo media import</code></h2>
 <p>Import a file, or a folder of files keeping its folders, into the media library. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media import &lt;path&gt; [--under &lt;under&gt;] [--name &lt;name&gt;] [--alt &lt;alt&gt;] [--focal &lt;focal&gt;] [--dry-run] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>path</code></td><td>The file or folder to import. Required.</td></tr><tr><td><code>--under</code></td><td>The media folder to import into; the root when not given.</td></tr><tr><td><code>--name</code></td><td>One file: its name in the library.</td></tr><tr><td><code>--alt</code></td><td>One file: its alternative text.</td></tr><tr><td><code>--focal</code></td><td>One image: the point a crop keeps, each from 0 to 1.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media import ./photos --under /Gallery --dry-run
+crombolo media import ./hero.jpg --under /Gallery --alt &quot;The harbour at dawn&quot; --focal 0.4,0.6</code></pre>
 <h2 id="media-list"><code>crombolo media list</code></h2>
 <p>The items in a media folder, or at the top of the library, by name. Changes nothing.</p>
 <pre><code>crombolo media list [--under &lt;under&gt;] [--type &lt;type&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--under</code></td><td>The folder to list; the top of the library when not given.</td></tr><tr><td><code>--type</code></td><td>Only items of this media type.</td></tr><tr><td><code>--skip</code></td><td>How many to skip. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>How many to show. Default <code>25</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media list --under /Gallery
+crombolo media list --type Image --skip 25 --profile production</code></pre>
 <h2 id="media-move"><code>crombolo media move</code></h2>
 <p>Move media items, and what is inside them, into another folder. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media move &lt;item&gt; --to &lt;to&gt; [--dry-run] [--workspace &lt;workspace&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The media item: a path or a uuid; name more after it. Required.</td></tr><tr><td><code>--to</code></td><td>The folder to move them into; / for the top level. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media move /Images/Logo.png --to /Brand
+crombolo media move /Uploads/a.jpg /Uploads/b.jpg --to /Gallery --dry-run</code></pre>
 <h2 id="media-show"><code>crombolo media show</code></h2>
 <p>One media item: its type, folder, file, size, alternative text, focal point and who can see it. Changes nothing.</p>
 <pre><code>crombolo media show &lt;item&gt; [--references] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The media item: a path or a uuid. Required.</td></tr><tr><td><code>--references</code></td><td>List the pages and media that use it.</td></tr><tr><td><code>--skip</code></td><td>With --references: how many to skip. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>With --references: how many to show. Default <code>25</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media show /Gallery/hero.jpg
+crombolo media show /Gallery/hero.jpg --references --profile production</code></pre>
 <h2 id="media-update"><code>crombolo media update</code></h2>
 <p>Change a media item's name, alternative text, focal point or file, keeping what uses it working. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media update &lt;item&gt; [--name &lt;name&gt;] [--alt &lt;alt&gt;] [--focal &lt;focal&gt;] [--file &lt;file&gt;] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The media item: a path or a uuid. Required.</td></tr><tr><td><code>--name</code></td><td>Its name in the library.</td></tr><tr><td><code>--alt</code></td><td>Its alternative text.</td></tr><tr><td><code>--focal</code></td><td>The point a crop keeps, each from 0 to 1.</td></tr><tr><td><code>--file</code></td><td>A new file for it, from here.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo media update /Gallery/hero.jpg --alt &quot;The harbour at dawn&quot; --focal 0.4,0.6
+crombolo media update /Gallery/hero.jpg --file ./hero-2026.jpg --profile production</code></pre>
 <h2 id="dictionary-export"><code>crombolo dictionary export</code></h2>
 <p>The dictionary as Umbraco's .udt or a readable .ts, to fill another environment. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo dictionary export --out &lt;out&gt; [--key &lt;key&gt;]</code></pre>
@@ -755,74 +1308,128 @@ export default page(contentPage, {
 <p>Apply a .udt or .ts file: items upsert, and none is deleted. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo dictionary import &lt;file&gt; [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>file</code></td><td>The .udt or .ts file. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo dictionary import dictionary.ts --dry-run</code></pre>
 <h2 id="dictionary-list"><code>crombolo dictionary list</code></h2>
 <p>The dictionary's items and the languages each is in. Changes nothing.</p>
 <pre><code>crombolo dictionary list [--missing &lt;missing&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--missing</code></td><td>Only the items not translated into this language.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo dictionary list --missing fr-FR</code></pre>
 <h2 id="dictionary-move"><code>crombolo dictionary move</code></h2>
 <p>Move a dictionary item, with the items below it. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo dictionary move &lt;name&gt; [--parent &lt;parent&gt;] [--top] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The item's name. Required.</td></tr><tr><td><code>--parent</code></td><td>The item it goes under.</td></tr><tr><td><code>--top</code></td><td>To the top of the dictionary.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo dictionary move Nav.Start --parent Nav
+crombolo dictionary move Footer --top</code></pre>
 <h2 id="dictionary-remove"><code>crombolo dictionary remove</code></h2>
 <p>Remove a dictionary item and its translations. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo dictionary remove &lt;name&gt; [--children] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The item's name. Required.</td></tr><tr><td><code>--children</code></td><td>Remove the items below it too.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo dictionary remove Nav.Old
+crombolo dictionary remove Footer --children --dry-run</code></pre>
 <h2 id="dictionary-rename"><code>crombolo dictionary rename</code></h2>
 <p>Rename a dictionary item, keeping its translations. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo dictionary rename &lt;name&gt; &lt;new-name&gt; [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The item's name. Required.</td></tr><tr><td><code>new-name</code></td><td>What it is called from now on. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo dictionary rename Nav.Home Nav.Start</code></pre>
 <h2 id="dictionary-set"><code>crombolo dictionary set</code></h2>
 <p>One translation of a dictionary item, making the item if it is new. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo dictionary set &lt;key&gt; &lt;value&gt; --culture &lt;culture&gt; [--parent &lt;parent&gt;] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>key</code></td><td>The item's name. Required.</td></tr><tr><td><code>value</code></td><td>The translation. Required.</td></tr><tr><td><code>--culture</code></td><td>The language of the translation. Required.</td></tr><tr><td><code>--parent</code></td><td>The item a new item goes under.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo dictionary set Nav.Home --culture fr-FR Accueil --parent Nav</code></pre>
 <h2 id="translation-cancel"><code>crombolo translation cancel</code></h2>
 <p>Cancel a job that has not come back. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo translation cancel &lt;job&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--to &lt;to&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job: its id, or a page (a path or a uuid) with --to. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--to</code></td><td>The language of the job, when it is named by its page.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation cancel /about --to fr-FR
+crombolo translation cancel 3f2a…</code></pre>
 <h2 id="translation-collect"><code>crombolo translation collect</code></h2>
 <p>Ask the translation service for a job now. Each run acts again.</p>
 <pre><code>crombolo translation collect &lt;job&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--to &lt;to&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job: its id, or a page (a path or a uuid) with --to. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--to</code></td><td>The language of the job, when it is named by its page.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation collect /about --to fr-FR
+crombolo translation collect 3f2a…</code></pre>
 <h2 id="translation-connector"><code>crombolo translation connector</code></h2>
 <p>The translation service jobs can be sent to, and its languages. Changes nothing.</p>
 <pre><code>crombolo translation connector [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation connector</code></pre>
 <h2 id="translation-export"><code>crombolo translation export</code></h2>
 <p>A job as an XLIFF file, for a translator or their tool. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo translation export &lt;job&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--to &lt;to&gt;] --out &lt;out&gt;</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job: its id, or a page (a path or a uuid) with --to. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--to</code></td><td>The language of the job, when it is named by its page.</td></tr><tr><td><code>--out</code></td><td>The file to write. Required.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation export /about --to fr-FR --out about-fr.xlf
+crombolo translation export 3f2a… --out about-fr.xlf</code></pre>
 <h2 id="translation-import"><code>crombolo translation import</code></h2>
 <p>Take a translated file back, into a workspace for review. Each run acts again.</p>
 <pre><code>crombolo translation import [&lt;job&gt;] [&lt;file&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--to &lt;to&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job: its id, or a page (a path or a uuid) with --to.</td></tr><tr><td><code>file</code></td><td>The translated XLIFF file.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--to</code></td><td>The language of the job, when it is named by its page.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation import about-fr.xlf
+crombolo translation import /about about-fr.xlf --to fr-FR
+crombolo translation import 3f2a… about-fr.xlf</code></pre>
 <h2 id="translation-list"><code>crombolo translation list</code></h2>
 <p>The translation jobs you may open, newest first. Changes nothing.</p>
 <pre><code>crombolo translation list [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--open]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--open</code></td><td>Only jobs not done or cancelled.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation list
+crombolo translation list --open -o json</code></pre>
 <h2 id="translation-mark"><code>crombolo translation mark</code></h2>
 <p>Say that a language of a page is up to date with its source. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo translation mark &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] --language &lt;language&gt;</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--language</code></td><td>The language to mark. Required.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation mark /about --language fr-FR</code></pre>
 <h2 id="translation-merge"><code>crombolo translation merge</code></h2>
 <p>Merge a job’s translation into Main: a dry run says what it would do and runs the checks. Each run acts again.</p>
 <pre><code>crombolo translation merge &lt;job&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--to &lt;to&gt;] [--dry-run] [--yes] [--accept-lossy &lt;accept-lossy&gt;] [--choice &lt;choice&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job: its id, or a page (a path or a uuid) with --to. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--to</code></td><td>The language of the job, when it is named by its page.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, changing nothing.</td></tr><tr><td><code>--yes</code></td><td>Merge, rather than only saying what would.</td></tr><tr><td><code>--accept-lossy</code></td><td>A change that loses data, removes or renames, by its id or kind; repeatable.</td></tr><tr><td><code>--choice</code></td><td>An extension's choice for the merge, as &lt;choice&gt;=&lt;option&gt;; repeatable; its default where left out.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation merge /about --to fr-FR
+crombolo translation merge /about --to fr-FR --yes
+crombolo translation merge 3f2a… --yes</code></pre>
 <h2 id="translation-send"><code>crombolo translation send</code></h2>
 <p>Send pages or dictionary items to be translated, as a job for each language. Each run acts again.</p>
 <pre><code>crombolo translation send [&lt;page&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] --to &lt;to&gt; [--from &lt;from&gt;] [--descendants] [--dictionary &lt;dictionary&gt;] [--all-dictionary] [--all] [--name &lt;name&gt;] [--out &lt;out&gt;] [--via &lt;via&gt;] [--share &lt;share&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>A page: a path or a uuid; name several, separated by spaces.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--to</code></td><td>A language to translate into; each makes a job. Required.</td></tr><tr><td><code>--from</code></td><td>The language to translate from; the default one when not given.</td></tr><tr><td><code>--descendants</code></td><td>Every page below them too.</td></tr><tr><td><code>--dictionary</code></td><td>A dictionary item, by its name.</td></tr><tr><td><code>--all-dictionary</code></td><td>Every dictionary item.</td></tr><tr><td><code>--all</code></td><td>Every text, not only those new or changed since they were last translated.</td></tr><tr><td><code>--name</code></td><td>What to call the job.</td></tr><tr><td><code>--out</code></td><td>Write the job as an XLIFF file at once; for one language.</td></tr><tr><td><code>--via</code></td><td>How it goes: as a file, or to the translation service the site names. One of <code>file</code>, <code>service</code>. Default <code>file</code>.</td></tr><tr><td><code>--share</code></td><td>A person (e-mail, username or name) or user group (alias) to share it with; left out, those it was last shared with in its language.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation send /about --to fr-FR --to de-DE
+crombolo translation send /about --to fr-FR --out about-fr.xlf
+crombolo translation send /news --descendants --to fr-FR --name News
+crombolo translation send --dictionary greeting --to fr-FR
+crombolo translation send /about --to de-DE --via service
+crombolo translation send /about --to de-DE --share grace@example.com --share german-editors</code></pre>
 <h2 id="translation-set"><code>crombolo translation set</code></h2>
 <p>Write a DeepL key into the site's .env. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo translation set [--key &lt;key&gt;] [--stdin]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--key</code></td><td>The DeepL API key.</td></tr><tr><td><code>--stdin</code></td><td>Read the key from stdin.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation set --key &lt;key&gt;
+printf &quot;%s\\n&quot; &quot;$DEEPL_KEY&quot; | crombolo translation set --stdin</code></pre>
 <h2 id="translation-show"><code>crombolo translation show</code></h2>
 <p>A translation job, and what came back. Changes nothing.</p>
 <pre><code>crombolo translation show &lt;job&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--to &lt;to&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job: its id, or a page (a path or a uuid) with --to. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--to</code></td><td>The language of the job, when it is named by its page.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation show /about --to fr-FR
+crombolo translation show 3f2a…</code></pre>
 <h2 id="translation-status"><code>crombolo translation status</code></h2>
 <p>Which languages of a page are behind the one it was written in. Changes nothing.</p>
 <pre><code>crombolo translation status &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo translation status /about
+crombolo translation status /about --profile production -o json</code></pre>
 <h2 id="domains-apply"><code>crombolo domains apply</code></h2>
 <p>Apply domains.ts here, as a boot does. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo domains apply</code></pre>
@@ -837,6 +1444,8 @@ export default page(contentPage, {
 <p>Write a page's hostnames to domains.ts and apply it. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo domains set &lt;page&gt; [--host &lt;host&gt;] [--default-culture &lt;default-culture&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>A path, a uuid, or / for the root page. Required.</td></tr><tr><td><code>--host</code></td><td>A hostname, with its culture after =; repeatable.</td></tr><tr><td><code>--default-culture</code></td><td>The page's fallback culture.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo domains set / --host example.com --host fr.example.com=fr-FR</code></pre>
 <h2 id="domains-undo"><code>crombolo domains undo</code></h2>
 <p>Put back the file the last write replaced, and apply it. Each run acts again.</p>
 <pre><code>crombolo domains undo</code></pre>
@@ -844,81 +1453,144 @@ export default page(contentPage, {
 <p>Save a search and sharing value on this site. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo seo set &lt;field&gt; [&lt;value&gt;] [--file &lt;file&gt;] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>field</code></td><td>One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case. Required.</td></tr><tr><td><code>value</code></td><td>Its value.</td></tr><tr><td><code>--file</code></td><td>Read the robots file from this file.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo seo set titleSuffix &quot; | Acme&quot;
+crombolo seo set indexable off
+crombolo seo set default-image /Images/share.png
+crombolo seo set notFoundPage /Home/Not-found
+crombolo seo set holdingPage /Home/Back-soon
+crombolo seo set robotsTxt --file robots.txt</code></pre>
 <h2 id="seo-show"><code>crombolo seo show</code></h2>
 <p>The values every page falls back to, the robots file and the not-found page. Changes nothing.</p>
 <pre><code>crombolo seo show</code></pre>
+<p>For example:</p>
+<pre><code>crombolo seo show
+crombolo seo show -o json</code></pre>
 <h2 id="seo-unset"><code>crombolo seo unset</code></h2>
 <p>Remove a value saved on this site, so the configuration or the default applies. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo seo unset &lt;field&gt; [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>field</code></td><td>One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case. Required.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo seo unset titleSuffix</code></pre>
 <h2 id="site-searches-clear"><code>crombolo site-searches clear</code></h2>
 <p>Delete the counts of what visitors searched for. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo site-searches clear [--yes] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo site-searches clear
+crombolo site-searches clear --profile production --env production --yes</code></pre>
 <h2 id="site-searches-list"><code>crombolo site-searches list</code></h2>
 <p>What visitors search the site for, most first. Changes nothing.</p>
 <pre><code>crombolo site-searches list [--nothing-found] [--from &lt;from&gt;] [--to &lt;to&gt;] [--culture &lt;culture&gt;] [--text &lt;text&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--nothing-found</code></td><td>Only those that last found nothing.</td></tr><tr><td><code>--from</code></td><td>The first day; 30 days up to the last when not given.</td></tr><tr><td><code>--to</code></td><td>The last day; today when not given.</td></tr><tr><td><code>--culture</code></td><td>Only searches in this language.</td></tr><tr><td><code>--text</code></td><td>Only those with these words in them.</td></tr><tr><td><code>--skip</code></td><td>Phrases to pass over. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>Phrases to list. Default <code>50</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo site-searches list
+crombolo site-searches list --nothing-found --from 2026-10-01
+crombolo site-searches list --culture da-DK --profile production -o json</code></pre>
 <h2 id="site-searches-settings"><code>crombolo site-searches settings</code></h2>
 <p>Whether visitors’ searches are counted, and how long they are kept. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo site-searches settings [--count &lt;count&gt;] [--keep-months &lt;keep-months&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--count</code></td><td>Count them. One of <code>on</code>, <code>off</code>, <code>default</code>.</td></tr><tr><td><code>--keep-months</code></td><td>Months to keep them, 0 for always, or default.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo site-searches settings
+crombolo site-searches settings --count off
+crombolo site-searches settings --keep-months 6</code></pre>
 <h2 id="analytics-check"><code>crombolo analytics check</code></h2>
 <p>Ask an analytics tool whether its connection works. Changes nothing.</p>
 <pre><code>crombolo analytics check [--tool &lt;tool&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible; the one counting when left out.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo analytics check
+crombolo analytics check --tool plausible --profile production</code></pre>
 <h2 id="analytics-clear"><code>crombolo analytics clear</code></h2>
 <p>Remove an analytics tool’s IDs, so it is no longer connected. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo analytics clear [--tool &lt;tool&gt;] [--yes] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible; the only one when left out.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo analytics clear
+crombolo analytics clear --tool plausible --yes</code></pre>
 <h2 id="analytics-count"><code>crombolo analytics count</code></h2>
 <p>Choose the analytics tool that counts visits for every website. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo analytics count &lt;tool&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>tool</code></td><td>The tool, by its name: plausible. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo analytics count plausible
+crombolo analytics count plausible --profile production -o json</code></pre>
 <h2 id="analytics-leave-out"><code>crombolo analytics leave-out</code></h2>
 <p>Leave a website out, so none of its pages count visits. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo analytics leave-out &lt;website&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>website</code></td><td>The website, by its domain, name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo analytics leave-out shop.example
+crombolo analytics leave-out shop.example --profile production -o json</code></pre>
 <h2 id="analytics-page"><code>crombolo analytics page</code></h2>
 <p>A page's views and visitors, against the period before. Changes nothing.</p>
 <pre><code>crombolo analytics page &lt;page&gt; [--days &lt;days&gt;] [--culture &lt;culture&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: the path it is published at, or its uuid. Required.</td></tr><tr><td><code>--days</code></td><td>The days, up to yesterday. One of <code>7</code>, <code>30</code>, <code>90</code>. Default <code>30</code>.</td></tr><tr><td><code>--culture</code></td><td>One language, by its code.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo analytics page /bottlings/neap-tide
+crombolo analytics page 7d9c…-uuid --days 90 --culture es -o json</code></pre>
 <h2 id="analytics-put-back"><code>crombolo analytics put-back</code></h2>
 <p>Count a website left out again. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo analytics put-back &lt;website&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>website</code></td><td>The website, by its domain, name or key. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo analytics put-back shop.example
+crombolo analytics put-back shop.example --profile production -o json</code></pre>
 <h2 id="analytics-set"><code>crombolo analytics set</code></h2>
 <p>Connect an analytics tool, by the IDs it asks for. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo analytics set [--tool &lt;tool&gt;] --value &lt;value&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--tool</code></td><td>The tool, by its name: plausible; the only one when left out.</td></tr><tr><td><code>--value</code></td><td>One ID the tool asks for, as name=value. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo analytics set --tool plausible --value site=harbourstone.example
+crombolo analytics set --value site=harbourstone.example --profile production</code></pre>
 <h2 id="analytics-show"><code>crombolo analytics show</code></h2>
 <p>The analytics tools this site has, and the one that counts visits. Changes nothing.</p>
 <pre><code>crombolo analytics show [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo analytics show
+crombolo analytics show --profile production -o json</code></pre>
 <h2 id="analytics-top"><code>crombolo analytics top</code></h2>
 <p>The most viewed pages for a period. Changes nothing.</p>
 <pre><code>crombolo analytics top [--days &lt;days&gt;] [--take &lt;take&gt;] [--website &lt;website&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--days</code></td><td>The days, up to yesterday. One of <code>7</code>, <code>30</code>, <code>90</code>. Default <code>30</code>.</td></tr><tr><td><code>--take</code></td><td>Pages to list. Default <code>25</code>.</td></tr><tr><td><code>--website</code></td><td>One website, by its domain, name or key; every website when left out.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo analytics top
+crombolo analytics top --days 7 --website shop.example --profile production -o json</code></pre>
 <h2 id="synonyms-add"><code>crombolo synonyms add</code></h2>
 <p>Add words that mean the same in site search. Each run acts again.</p>
 <pre><code>crombolo synonyms add &lt;words&gt; [--culture &lt;culture&gt;] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>words</code></td><td>The words and phrases. Required.</td></tr><tr><td><code>--culture</code></td><td>The one language they are in; every language when not given.</td></tr><tr><td><code>--workspace</code></td><td>The workspace to work in, by name or key.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo synonyms add delivery shipping postage
+crombolo synonyms add &quot;gift card&quot; voucher --culture en-GB</code></pre>
 <h2 id="synonyms-check"><code>crombolo synonyms check</code></h2>
 <p>Whether the search service holds the site’s synonyms. Changes nothing.</p>
 <pre><code>crombolo synonyms check [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo synonyms check --profile production</code></pre>
 <h2 id="synonyms-list"><code>crombolo synonyms list</code></h2>
 <p>The words that mean the same in site search. Changes nothing.</p>
 <pre><code>crombolo synonyms list [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--workspace</code></td><td>The workspace to work in, by name or key.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo synonyms list
+crombolo synonyms list --profile production -o json</code></pre>
 <h2 id="synonyms-remove"><code>crombolo synonyms remove</code></h2>
 <p>Remove words that mean the same in site search. Each run acts again.</p>
 <pre><code>crombolo synonyms remove &lt;word&gt; [--yes] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>word</code></td><td>Any word in the group, or its id. Required.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--workspace</code></td><td>The workspace to work in, by name or key.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo synonyms remove delivery --yes</code></pre>
 <h2 id="synonyms-update"><code>crombolo synonyms update</code></h2>
 <p>Change words that mean the same in site search. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo synonyms update &lt;word&gt; [--add &lt;add&gt;] [--take-out &lt;take-out&gt;] [--culture &lt;culture&gt;] [--workspace &lt;workspace&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>word</code></td><td>Any word in the group, or its id. Required.</td></tr><tr><td><code>--add</code></td><td>A word or phrase to add.</td></tr><tr><td><code>--take-out</code></td><td>A word or phrase to take out.</td></tr><tr><td><code>--culture</code></td><td>The one language they are in, or all.</td></tr><tr><td><code>--workspace</code></td><td>The workspace to work in, by name or key.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo synonyms update delivery --add courier
+crombolo synonyms update delivery --take-out postage --culture all</code></pre>
 <h2 id="recycle-bin-empty"><code>crombolo recycle-bin empty</code></h2>
 <p>Delete what is in the recycle bin, for good. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo recycle-bin empty [--content] [--media] [--older-than &lt;older-than&gt;] [--yes] [--dry-run]</code></pre>
@@ -927,10 +1599,16 @@ export default page(contentPage, {
 <p>List what is in the recycle bin: name, when, by whom, and where it came from. Changes nothing.</p>
 <pre><code>crombolo recycle-bin list [--content] [--media] [--older-than &lt;older-than&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--content</code></td><td>Only pages.</td></tr><tr><td><code>--media</code></td><td>Only media.</td></tr><tr><td><code>--older-than</code></td><td>Only what was trashed more than this many days ago.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo recycle-bin list
+crombolo recycle-bin list --media --older-than 30 --profile production</code></pre>
 <h2 id="recycle-bin-restore"><code>crombolo recycle-bin restore</code></h2>
 <p>Put a page or media item back where it came from, with what was below it. Each run acts again.</p>
 <pre><code>crombolo recycle-bin restore &lt;item&gt; [--to &lt;to&gt;] [--content] [--media] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The item: a key, the path it was at, or its name. Required.</td></tr><tr><td><code>--to</code></td><td>Restore it here instead: a path or uuid, or / for the top level; a uuid on a hosted site.</td></tr><tr><td><code>--content</code></td><td>Only look among pages.</td></tr><tr><td><code>--media</code></td><td>Only look among media.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>`,
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The item: a key, the path it was at, or its name. Required.</td></tr><tr><td><code>--to</code></td><td>Restore it here instead: a path or uuid, or / for the top level; a uuid on a hosted site.</td></tr><tr><td><code>--content</code></td><td>Only look among pages.</td></tr><tr><td><code>--media</code></td><td>Only look among media.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo recycle-bin restore &quot;/Home/Visit us&quot;
+crombolo recycle-bin restore cover.png --to /Images</code></pre>`,
     },
   },
 })

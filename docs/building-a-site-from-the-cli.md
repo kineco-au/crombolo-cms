@@ -133,8 +133,8 @@ Inbox; to do more with one, such as send an e-mail, write an action and name it 
 
 `crombolo users groups permissions`, `users groups sections` and
 `webhooks events` list the names these take, each with a line on what it
-allows. Permissions are named `area:action`, since pages, Library items, media
-and forms each have their own Read and Publish (story 254).
+allows. Permissions are named `area:action`, since pages, Library items and
+media each have their own Read and Publish (story 254), and form entries their own Read and Manage.
 
 ## 5. Pages
 

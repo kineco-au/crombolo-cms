@@ -149,8 +149,7 @@ export default function ArticlePage({ model }: PageProps&lt;typeof article&gt;) 
 ├── data-types/
 ├── media-types/
 ├── forms/
-│   ├── contact.form.ts      a form
-│   └── contact.tsx          its view
+│   └── contact.tsx          a form
 └── workflows/
 schema/
 ├── schema.ts                the definitions&#39; version, and how page addresses are built
@@ -332,8 +331,7 @@ export default function ArticlePage({ model }: PageProps&lt;typeof article&gt;) 
 ├── data-types/
 ├── media-types/
 ├── forms/
-│   ├── contact.form.ts      a form
-│   └── contact.tsx          its view
+│   └── contact.tsx          a form
 └── workflows/
 schema/
 ├── schema.ts                the definitions&#39; version, and how page addresses are built

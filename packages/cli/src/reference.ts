@@ -193,12 +193,22 @@ const documentOf = (manifest: Interfaces.Manifest) =>
 
 type Command = ReturnType<typeof documentOf>['commands'][number]
 
+/** A command's examples as `--help` gives them, each a line to type (story 753). */
+function examplesOf(manifest: Interfaces.Manifest, name: string): string[] {
+  const listed = manifest.commands[name.replaceAll(' ', ':')]?.examples ?? []
+  return (Array.isArray(listed) ? listed : [listed])
+    .map((one) => (typeof one === 'string' ? one : one.command))
+    .map((line) =>
+      line.replaceAll('<%= config.bin %>', 'crombolo').replaceAll('<%= command.id %>', name),
+    )
+}
+
 const topicOf = (command: Command) => String(command.name).split(' ')[0] as string
 
 /** The anchor a command has on its page: `content publish` → `content-publish`. */
 export const commandAnchor = (name: string): string => name.replaceAll(' ', '-')
 
-function commandHtml(command: Command): string {
+function commandHtml(command: Command, examples: readonly string[]): string {
   const name = String(command.name)
   const args = ((command.args as Arg[] | undefined) ?? []).slice()
   const parts = [
@@ -210,6 +220,8 @@ function commandHtml(command: Command): string {
     parts.push(
       `<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody>${args.map(argRow).join('')}</tbody></table>`,
     )
+  if (examples.length > 0)
+    parts.push(`<p>For example:</p>`, `<pre><code>${escapeHtml(examples.join('\n'))}</code></pre>`)
   return parts.join('\n')
 }
 
@@ -240,7 +252,7 @@ export function cliReferencePages(manifest: Interfaces.Manifest): CliReferencePa
       return {
         ...spec,
         commands: on.map((c) => String(c.name)),
-        html: on.map(commandHtml).join('\n'),
+        html: on.map((c) => commandHtml(c, examplesOf(manifest, String(c.name)))).join('\n'),
       }
     })
     .filter((page) => page.commands.length > 0)
@@ -335,7 +347,7 @@ function fieldLines(fields: readonly OutputField[], depth = 0): string[] {
   })
 }
 
-function commandMarkdown(command: Command): string {
+function commandMarkdown(command: Command, examples: readonly string[]): string {
   const name = String(command.name)
   const args = (command.args as Arg[] | undefined) ?? []
   const out = [
@@ -361,6 +373,7 @@ function commandMarkdown(command: Command): string {
       )
     }
   }
+  if (examples.length > 0) out.push('', 'For example:', '', '```', ...examples, '```')
   const fields = command.output_fields as OutputField[] | undefined
   if (command.output_kind) out.push('', `**Output:** ${String(command.output_kind)}.`)
   else
@@ -403,7 +416,7 @@ export function cliMarkdown(manifest: Interfaces.Manifest): string {
     out.push('', `## ${page.title}`, '', page.summary)
     for (const name of page.commands) {
       const command = byName.get(name)
-      if (command) out.push('', commandMarkdown(command))
+      if (command) out.push('', commandMarkdown(command, examplesOf(manifest, name)))
     }
   }
   out.push('', '## Exit codes', '', '| Code | Kind | When |', '| --- | --- | --- |')
