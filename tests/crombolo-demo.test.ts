@@ -978,7 +978,8 @@ describe('its one contact form', () => {
       /<input[^>]*name="visitorEmail"[^>]*aria-invalid="true"[^>]*aria-describedby="form-contact-visitorEmail-error"/,
     )
     expect(main).toMatch(/<p[^>]*id="form-contact-visitorEmail-error"[^>]*role="alert"/)
-    expect(main.match(/<li>/g)).toHaveLength(2)
+    const summary = main.slice(main.indexOf('crombolo-form__summary'), main.indexOf('</ul>'))
+    expect(summary.match(/<li>/g)).toHaveLength(2)
     expect((await entries.list({ includeSpam: true })).items).toHaveLength(before)
   })
 
@@ -1008,7 +1009,10 @@ describe('its one contact form', () => {
       expect(mainOf(await sent.text())).toContain(THANKS)
       await h.server.sends.runDue()
       const { items } = await new FormEntryRepository(h.server.db).list({})
-      expect(items.map(({ values }) => values[0]?.values[0])).toContain(visitorName)
+      const names = items.map(
+        ({ values }) => values.find(({ fieldAlias }) => fieldAlias === 'visitorName')?.values[0],
+      )
+      expect(names).toContain(visitorName)
       return mail.inbox.splice(0)
     }
 
