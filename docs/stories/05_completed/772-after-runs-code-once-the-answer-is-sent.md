@@ -80,7 +80,7 @@ Taken 2026-12-23, and told to the maintainer.
       `docs/configuration.md` and are listed by `tests/settings-list.test.ts`.
 - [x] `docs/rendering.md` and `docs/actions.md`: what it is for, that it is not a job, what is lost
       when a server stops, and that what must be sent is sent from the action or the route itself. The release notes.
-- [ ] Tests on SQLite and Postgres. SQLite has passed; Postgres is CI's, at the push.
+- [x] Tests on SQLite and Postgres.
 
 ## Implementation
 
