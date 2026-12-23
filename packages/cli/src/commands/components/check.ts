@@ -50,7 +50,14 @@ export default class ComponentsCheck extends BaseCommand {
         type: 'array',
         items: { type: 'string' },
         description:
-          'what a server action or route module starts as it loads, which is never a problem',
+          'what a server action, route or middleware module starts as it loads, which is never a problem',
+      },
+      {
+        name: 'middlewareNotRun',
+        type: 'array',
+        items: { type: 'string' },
+        description:
+          'why middleware in components/middleware/ is not run (story 770), which is never a problem',
       },
       {
         name: 'interceptOnLive',
@@ -89,6 +96,8 @@ export default class ComponentsCheck extends BaseCommand {
       siteRule: config.interceptIn,
       routesBeside: beside.routes,
       backOfficePath: config.backOfficePath,
+      middleware: config.middleware,
+      componentMiddleware: config.componentMiddleware,
     })
     const templates = report.declared.length
     this.say(
@@ -125,6 +134,7 @@ export default class ComponentsCheck extends BaseCommand {
       for (const { name, why } of beside.unknown)
         this.say(`  [warn]   ${name}'s routes are not checked against the site's: ${why}`)
     for (const warning of report.actionWarnings) this.say(`  [warn]   ${warning}`)
+    for (const why of report.middlewareNotRun) this.say(`  [warn]   ${why}`)
     for (const warning of report.interceptOnLive.warnings) this.say(`  [warn]   ${warning}`)
     for (const gap of report.gaps) this.say(gapLine(gap))
     const clashes = publicClashes({
@@ -147,6 +157,7 @@ export default class ComponentsCheck extends BaseCommand {
       strayTemplates,
       gaps: report.gaps,
       actionWarnings: report.actionWarnings,
+      middlewareNotRun: report.middlewareNotRun,
       interceptOnLive: {
         config: report.interceptOnLive.config,
         actions: report.interceptOnLive.actions,

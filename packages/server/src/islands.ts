@@ -6,7 +6,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
-import { ACTIONS_DIR, ROUTES_DIR } from '@crombolo/common'
+import { ACTIONS_DIR, MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
 import { ISLANDS_DIR, ISLANDS_PATH, type IslandManifest, isClientModule } from '@crombolo/render'
 import type { IslandsConfig } from './config.ts'
 
@@ -19,7 +19,8 @@ export const isServerOnly = (specifier: string): boolean =>
 
 /**
  * What a browser module is told when it imports `specifier`, where that reaches the site's server
- * code: a server action (story 644), which it is given as a prop, or a route (story 767).
+ * code: a server action (story 644), which it is given as a prop, a route (story 767) or a
+ * middleware (story 770).
  */
 export function serverImportRefusal(
   componentsDir: string,
@@ -35,7 +36,9 @@ export function serverImportRefusal(
     ? `imports ${specifier}, a server action. Code that runs in the browser is given an action as a prop instead.`
     : reaches(ROUTES_DIR)
       ? `imports ${specifier}, a route handler. Code that runs in the browser calls its address instead.`
-      : undefined
+      : reaches(MIDDLEWARE_DIR)
+        ? `imports ${specifier}, a middleware. Code that runs in the browser cannot use one.`
+        : undefined
 }
 
 /** The parts of `@crombolo/crombolo` a browser runs: React's mount, and revived actions. */

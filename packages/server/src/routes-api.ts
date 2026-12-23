@@ -6,7 +6,7 @@
  */
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
-import { ROUTES_DIR } from '@crombolo/common'
+import { type MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
 import type { Db } from '@crombolo/data'
 import { isActionName } from '@crombolo/render'
 import { ACTION_NAME_SAID, actionFoldersOf, isRoutePath } from './action-modules.ts'
@@ -31,9 +31,16 @@ import {
   routeModulesOf,
 } from './site-routes.ts'
 
-/** Main's text of one route module, by its path under `routes/`; undefined for none. */
-export function routeModuleText(componentsDir: string, path: string): string | undefined {
-  const root = resolve(componentsDir, ROUTES_DIR)
+/** The folders whose modules are read and moved here: a middleware's are as a route's (story 770). */
+type Top = typeof ROUTES_DIR | typeof MIDDLEWARE_DIR
+
+/** Main's text of one module, by its path under `routes/` or `middleware/`; undefined for none. */
+export function routeModuleText(
+  componentsDir: string,
+  path: string,
+  top: Top = ROUTES_DIR,
+): string | undefined {
+  const root = resolve(componentsDir, top)
   const file = resolve(root, ...path.split('/'))
   if (!file.startsWith(`${root}${sep}`) || !/\.(ts|tsx|js|jsx)$/.test(file)) return undefined
   if (!existsSync(file) || !statSync(file).isFile()) return undefined
@@ -149,6 +156,7 @@ export async function changeRouteFolder(
   method: string,
   body: { path?: unknown; from?: unknown; to?: unknown },
   options: { db: Db; componentsDir: string; writable: boolean; by?: string; trial: RouteTrial },
+  top: Top = ROUTES_DIR,
 ): Promise<FolderResult> {
   const { db, by, componentsDir, trial } = options
   const named = method === 'PUT' ? body.to : body.path
@@ -159,16 +167,16 @@ export async function changeRouteFolder(
       .every(isActionName)
   )
     return { ok: false, status: 'invalid', message: ACTION_NAME_SAID }
-  if (method === 'POST') return createFolder('routes', body.path, options)
-  if (method === 'DELETE') return deleteFolder('routes', body.path, options)
+  if (method === 'POST') return createFolder(top, body.path, options)
+  if (method === 'DELETE') return deleteFolder(top, body.path, options)
   const from = folderPath(body.from)
   const to = folderPath(body.to)
-  const moved = routeModulePaths(componentsDir)
+  const moved = routeModulePaths(componentsDir, top)
     .filter((path) => from && path.startsWith(`${from}/`))
     .map((path) => ({
-      from: `${ROUTES_DIR}/${path}`,
-      to: `${ROUTES_DIR}/${to}${path.slice((from as string).length)}`,
-      text: readFileSync(join(componentsDir, ROUTES_DIR, path), 'utf8'),
+      from: `${top}/${path}`,
+      to: `${top}/${to}${path.slice((from as string).length)}`,
+      text: readFileSync(join(componentsDir, top, path), 'utf8'),
     }))
   // A module's own imports can break as its folder moves.
   if (options.writable && moved.length > 0) {
@@ -178,7 +186,7 @@ export async function changeRouteFolder(
     )
     if (problems.length > 0) return { ok: false, status: 'conflict', message: problems.join('\n') }
   }
-  const result = await renameFolder('routes', from, to, options)
+  const result = await renameFolder(top, from, to, options)
   if (!result.ok) return result
   for (const one of moved) {
     await recordEdit(db, by, `components/${one.from}`, one.text, null)

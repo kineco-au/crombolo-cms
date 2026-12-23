@@ -33,16 +33,31 @@ crombolo components intercept trade.applyApproved name=Ada email=ada@example.tes
 crombolo components intercept account.rename name=&quot;Ada L&quot; --scratch visit.json --member ada@example.test</code></pre>
 <h2 id="components-list"><code>crombolo components list</code></h2>
 <p>What is in components/, and which type declares each. Changes nothing.</p>
-<pre><code>crombolo components list [--actions] [--routes]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--actions</code></td><td>Each server action: what uses it, and what it has intercepted off the live site.</td></tr><tr><td><code>--routes</code></td><td>Every address the site answers: its own routes, and its extensions’.</td></tr></tbody></table>
+<pre><code>crombolo components list [--actions] [--routes] [--middleware]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--actions</code></td><td>Each server action: what uses it, and what it has intercepted off the live site.</td></tr><tr><td><code>--routes</code></td><td>Every address the site answers: its own routes, and its extensions’.</td></tr><tr><td><code>--middleware</code></td><td>Every middleware in the order it runs: the site’s files’, and the config’s.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo components list
 crombolo components list --actions
-crombolo components list --routes</code></pre>
+crombolo components list --routes
+crombolo components list --middleware</code></pre>
+<h2 id="components-middleware-disable"><code>crombolo components middleware disable</code></h2>
+<p>Turn off a middleware kept in components/middleware/. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo components middleware disable &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The middleware's name. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo components middleware disable &quot;Old shop&quot;
+crombolo components middleware disable &quot;Old shop&quot; --profile production --env production</code></pre>
+<h2 id="components-middleware-enable"><code>crombolo components middleware enable</code></h2>
+<p>Turn on a middleware that was turned off. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo components middleware enable &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The middleware's name. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo components middleware enable &quot;Old shop&quot;
+crombolo components middleware enable &quot;Old shop&quot; --profile production --env production</code></pre>
 <h2 id="components-new"><code>crombolo components new</code></h2>
 <p>Components/&lt;alias&gt;.tsx; the alias may carry folders. Each run acts again.</p>
-<pre><code>crombolo components new [&lt;alias&gt;] [--block &lt;block&gt;] [--folder] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The component's alias.</td></tr><tr><td><code>--block</code></td><td>An element type's block component: components/content-types/&lt;alias&gt;.tsx.</td></tr><tr><td><code>--folder</code></td><td>Components/&lt;alias&gt;/page.tsx, so the page's own parts can sit beside it.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<pre><code>crombolo components new [&lt;alias&gt;] [--block &lt;block&gt;] [--folder] [--stage &lt;stage&gt;] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The component's alias.</td></tr><tr><td><code>--block</code></td><td>An element type's block component: components/content-types/&lt;alias&gt;.tsx.</td></tr><tr><td><code>--folder</code></td><td>Components/&lt;alias&gt;/page.tsx, so the page's own parts can sit beside it.</td></tr><tr><td><code>--stage</code></td><td>A middleware’s stage: before the page is found, once it is, or once it may be seen. One of <code>request</code>, <code>route</code>, <code>page</code>.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo components new pages/article
 crombolo components new --block quote
@@ -50,6 +65,7 @@ crombolo components new forms/default
 crombolo components new --folder shared/my-records
 crombolo components new actions/newsletter
 crombolo components new routes/records
+crombolo components new middleware/oldShop --stage request
 crombolo components new commerceCart/temporaryOrder</code></pre>
 <h2 id="assets-list"><code>crombolo assets list</code></h2>
 <p>The stylesheets and scripts this site has. Changes nothing.</p>
@@ -86,16 +102,31 @@ crombolo components intercept trade.applyApproved name=Ada email=ada@example.tes
 crombolo components intercept account.rename name=&quot;Ada L&quot; --scratch visit.json --member ada@example.test</code></pre>
 <h2 id="components-list"><code>crombolo components list</code></h2>
 <p>What is in components/, and which type declares each. Changes nothing.</p>
-<pre><code>crombolo components list [--actions] [--routes]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--actions</code></td><td>Each server action: what uses it, and what it has intercepted off the live site.</td></tr><tr><td><code>--routes</code></td><td>Every address the site answers: its own routes, and its extensions’.</td></tr></tbody></table>
+<pre><code>crombolo components list [--actions] [--routes] [--middleware]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--actions</code></td><td>Each server action: what uses it, and what it has intercepted off the live site.</td></tr><tr><td><code>--routes</code></td><td>Every address the site answers: its own routes, and its extensions’.</td></tr><tr><td><code>--middleware</code></td><td>Every middleware in the order it runs: the site’s files’, and the config’s.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo components list
 crombolo components list --actions
-crombolo components list --routes</code></pre>
+crombolo components list --routes
+crombolo components list --middleware</code></pre>
+<h2 id="components-middleware-disable"><code>crombolo components middleware disable</code></h2>
+<p>Turn off a middleware kept in components/middleware/. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo components middleware disable &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The middleware's name. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo components middleware disable &quot;Old shop&quot;
+crombolo components middleware disable &quot;Old shop&quot; --profile production --env production</code></pre>
+<h2 id="components-middleware-enable"><code>crombolo components middleware enable</code></h2>
+<p>Turn on a middleware that was turned off. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo components middleware enable &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The middleware's name. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo components middleware enable &quot;Old shop&quot;
+crombolo components middleware enable &quot;Old shop&quot; --profile production --env production</code></pre>
 <h2 id="components-new"><code>crombolo components new</code></h2>
 <p>Components/&lt;alias&gt;.tsx; the alias may carry folders. Each run acts again.</p>
-<pre><code>crombolo components new [&lt;alias&gt;] [--block &lt;block&gt;] [--folder] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The component's alias.</td></tr><tr><td><code>--block</code></td><td>An element type's block component: components/content-types/&lt;alias&gt;.tsx.</td></tr><tr><td><code>--folder</code></td><td>Components/&lt;alias&gt;/page.tsx, so the page's own parts can sit beside it.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
+<pre><code>crombolo components new [&lt;alias&gt;] [--block &lt;block&gt;] [--folder] [--stage &lt;stage&gt;] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The component's alias.</td></tr><tr><td><code>--block</code></td><td>An element type's block component: components/content-types/&lt;alias&gt;.tsx.</td></tr><tr><td><code>--folder</code></td><td>Components/&lt;alias&gt;/page.tsx, so the page's own parts can sit beside it.</td></tr><tr><td><code>--stage</code></td><td>A middleware’s stage: before the page is found, once it is, or once it may be seen. One of <code>request</code>, <code>route</code>, <code>page</code>.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo components new pages/article
 crombolo components new --block quote
@@ -103,6 +134,7 @@ crombolo components new forms/default
 crombolo components new --folder shared/my-records
 crombolo components new actions/newsletter
 crombolo components new routes/records
+crombolo components new middleware/oldShop --stage request
 crombolo components new commerceCart/temporaryOrder</code></pre>
 <h2 id="assets-list"><code>crombolo assets list</code></h2>
 <p>The stylesheets and scripts this site has. Changes nothing.</p>

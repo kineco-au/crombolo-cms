@@ -236,9 +236,9 @@ export const routeModulesOf = (
     routes: listed.filter(({ from }) => from.kind === 'site' && from.module === path),
   }))
 
-/** Main's route modules, by their path under `components/routes/`. */
-export function routeModulePaths(componentsDir: string): string[] {
-  const root = join(componentsDir, ROUTES_DIR)
+/** Main's route modules, by their path under `components/routes/`, or those of another folder. */
+export function routeModulePaths(componentsDir: string, top: string = ROUTES_DIR): string[] {
+  const root = join(componentsDir, top)
   return existsSync(root)
     ? modulesIn(root).map((file) => relative(root, file).split(sep).join('/'))
     : []

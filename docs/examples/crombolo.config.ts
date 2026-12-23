@@ -117,6 +117,7 @@ export default defineConfig({
     ],
   },
   middlewareTimeoutMs: 2_000, // CROMBOLO_MIDDLEWARE_TIMEOUT_MS
+  componentMiddleware: true, // CROMBOLO_COMPONENT_MIDDLEWARE
   routeTimeoutMs: 10_000, // CROMBOLO_ROUTE_TIMEOUT_MS
   afterTimeoutMs: 10_000, // CROMBOLO_AFTER_TIMEOUT_MS
   afterLimit: 1_000, // CROMBOLO_AFTER_LIMIT

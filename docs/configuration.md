@@ -182,6 +182,7 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_ROUTE_TIMEOUT_MS` | number | `10000` | How long a route handler may take before it answers 504, in milliseconds. `0` for no limit. |
 | `CROMBOLO_AFTER_TIMEOUT_MS` | number | `10000` | How long code given to `after()`, which runs once an answer has been sent, may take before it is cut off, in milliseconds. `0` for no limit. |
 | `CROMBOLO_AFTER_LIMIT` | number | `1000` | How many calls of `after()` may be waiting to run at once on each server, before the oldest are dropped. `0` for no limit. |
+| `CROMBOLO_COMPONENT_MIDDLEWARE` | `on`, `off` | `on` | Off, none of the middleware kept in `components/middleware/` is run, whatever is turned on in the back office. |
 | `CROMBOLO_MIDDLEWARE_TIMEOUT_MS` | number | `2000` | How long a site's whole middleware chain may take, in milliseconds, not counting the page it renders. `0` for no limit. |
 
 ### Media
@@ -452,7 +453,7 @@ is code rather than a value:
 | `translation` | the translation service jobs can be sent to beside a file, as a connector: `deepl({ key: process.env.DEEPL_API_KEY })` or `sampleTranslation()`; unset, no service is offered, and every call is bounded ([`translation.md`](translation.md#through-a-service)) |
 | `analytics` | the analytics tools a person may connect in Settings, Analytics: `{ tools: [plausible()], consent }`. `consent` is `'banner'` by default, waiting for the site's banner to call `crombolo.analytics.allow()`, or `'always'`. A tool's key comes only from the environment, `plausible({ key: process.env.PLAUSIBLE_API_KEY })`, and is never kept in Settings; its IDs are given in Settings, Analytics ([`analytics.md`](analytics.md)) |
 | `islands` | where `'use client'` islands' browser code comes from: built with each generation of views by default, or `{ manifest, devServer }` for a site's own Vite build ([`rendering.md`](rendering.md#islands)) |
-| `middleware` | the site's middleware by stage, `{ request, route, page }`, each run in the order listed; its time limit is `CROMBOLO_MIDDLEWARE_TIMEOUT_MS` ([`rendering.md`](rendering.md#middleware)) |
+| `middleware` | the site's middleware by stage, `{ request, route, page }`, each run in the order listed, `componentMiddleware()` standing for those kept in `components/middleware/` ([`rendering.md`](rendering.md#middleware-kept-with-the-components)); its time limit is `CROMBOLO_MIDDLEWARE_TIMEOUT_MS` ([`rendering.md`](rendering.md#middleware)) |
 | `database` | the site's own tables, `{ tables: defineSiteTables(steps), anonymise }`: migrated with crombolo's, and what an anonymised export may carry of each ([`data-model.md`](data-model.md#custom-tables)) |
 | `jobs` | the site's background jobs, modules each export of which is queued as `site().jobs.enqueue('<module>.<export>', payload)` and run on a node that owns writes ([`rendering.md`](rendering.md#background-jobs)) |
 | `schedules` | when the site's jobs run by themselves: `{ job, cron, timezone?, missed? }` |

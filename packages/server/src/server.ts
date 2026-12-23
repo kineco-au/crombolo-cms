@@ -460,6 +460,8 @@ import {
   isLivePlace,
   isScratchPath,
   KEEP_ENTRIES_ACTION,
+  MIDDLEWARE_DIR,
+  MIDDLEWARE_STAGES,
   PREVIEW_EXIT_PATH,
   ROUTE_METHODS,
   ROUTES_DIR,
@@ -539,6 +541,12 @@ import {
   requestCookies,
   runStage,
 } from './middleware.ts'
+import {
+  createMiddlewareSwitch,
+  MIDDLEWARE_IN_MAIN,
+  moveMiddleware,
+  readMiddleware,
+} from './middleware-api.ts'
 import {
   ORDER_PASS_ISSUER,
   ORDER_PASS_PARAM,
@@ -629,6 +637,7 @@ import {
 } from './site-content.ts'
 import { answerSiteForms, listSiteForms } from './site-forms-api.ts'
 import type { MemoryHooks, SiteMemory } from './site-memory.ts'
+import { type MiddlewareSet, middlewareScaffold, withComponents } from './site-middleware.ts'
 import { pagesHidden, routeScaffold } from './site-routes.ts'
 import { isFiltered, siteSearchFor } from './site-search.ts'
 import {
@@ -1187,6 +1196,13 @@ export async function createServer(
         })
   }
   const siteSearches = createSiteSearches({ db, config, counter: searchCounter, clientAddress })
+  // Story 770: turning a middleware off and on, from the back office and the command line alike.
+  const middlewareSwitch = createMiddlewareSwitch({
+    db,
+    chain: config.middleware,
+    site: core.siteMiddleware,
+    clientAddress,
+  })
   // Story 602: the analytics tool, its script on published pages, and its figures.
   const analytics = await createAnalytics({
     db,
@@ -1793,6 +1809,7 @@ export async function createServer(
     // Story 588: what a visitor who is not signed in finds.
     siteSearch: (query, options) => siteSearchFor(db, cache, undefined)(query, options),
     siteSearches,
+    middlewareSwitch,
     analytics,
     synonyms,
     webhooks: remoteWebhooks,
@@ -2030,6 +2047,8 @@ export async function createServer(
       })
       .join('\u0000'),
   ).toString(36)
+  /** Story 770: what stands for the middleware files a request runs, in its page's ETag. */
+  const middlewareStamp = new AsyncLocalStorage<string>()
   /** What every answer's ETag shares, taken before it is made; nothing before the first snapshot. */
   const validatorBasis = (views: boolean): string | undefined => {
     const checkpoint = cache.served()?.checkpoint
@@ -2037,7 +2056,8 @@ export async function createServer(
     if (checkpoint === undefined || generation === undefined) return undefined
     // Story 452: a page links the stylesheet by its hash, so a new one is a new answer.
     const styles = views ? (tailwind?.current()?.hash ?? '') : ''
-    return `${checkpoint}|${generation}|${styles}|${installed}|${VERSION}`
+    const middleware = (views && middlewareStamp.getStore()) || ''
+    return `${checkpoint}|${generation}|${styles}|${installed}|${VERSION}${middleware && `|${middleware}`}`
   }
   const publishedValidator =
     caching.validator === 'published' || [...caching.validators.values()].includes('published')
@@ -2565,6 +2585,11 @@ export async function createServer(
     problems: async (changes) => (await core.tryRoutes(changes)).problems,
     changed: () => onViewsChange(ROUTES_DIR),
   }
+  // Story 770: and one to its middleware.
+  const middlewareTrial: RouteTrial = {
+    problems: async (changes) => (await core.tryMiddleware(changes)).problems,
+    changed: () => onViewsChange(MIDDLEWARE_DIR),
+  }
   /** The published pages by address, as the routes are matched with them. */
   const publishedPages = async () => {
     const { byRoute } = await cache.snapshot()
@@ -2601,6 +2626,7 @@ export async function createServer(
       // Its next request reads its files again.
       changed: async () => {},
     }),
+    middlewareTrial,
     // An extension's screens show only while it is on: granted, and not turned off (story 309).
     extensions: { ...extensions, list: onExtensions },
     readyExtensions,
@@ -3376,6 +3402,7 @@ export async function createServer(
     serviceAccountsPath,
     workspacesPath,
     changesPath,
+    `${paths.pluginPath}/api/middleware/switch`,
   ]
   const bundleInstallPaths = new Set(
     ['install', 'uninstall', 'disable', 'enable', 'grant', 'settings'].flatMap((action) => [
@@ -4935,6 +4962,8 @@ export async function createServer(
     linked: boolean
     /** Something read in the chain depends on who is asking. */
     personal: boolean
+    /** What runs, asked for once: whatever is saved meanwhile, a request runs one set to its end. */
+    chain: MiddlewareSet
     /** The route stage has run; a rewrite it made is not routed through it again. */
     routed: boolean
     /** Story 725: where the request was made, and what its middleware intercepted. */
@@ -5140,20 +5169,41 @@ export async function createServer(
   const carryIntercepted = (operations: readonly InterceptedOperation[]) =>
     interceptedCookie(formSecret, operations, config.secureCookies)
 
-  const chainOf = () => config.middleware
-  const anyMiddleware = () => {
-    const chain = chainOf()
-    return Boolean(
-      chain &&
-        (hasMiddleware(chain.request) || hasMiddleware(chain.route) || hasMiddleware(chain.page)),
-    )
+  /**
+   * The files' middleware a request runs where the config lists `componentMiddleware()`: Main's,
+   * whichever site is asked. Story 771 answers a workspace's site and preview with its own here.
+   * It is asked before the chain's time starts, and throws rather than leave one out.
+   */
+  const componentMiddlewareFor = async (_request: Request): Promise<MiddlewareSet> =>
+    core.siteMiddleware.serving()
+
+  /** Everything this request's chain runs, or undefined when nothing does. */
+  async function chainFor(request: Request): Promise<MiddlewareSet | undefined> {
+    if (!config.middleware) return undefined
+    const chain = withComponents(config.middleware, await componentMiddlewareFor(request))
+    return MIDDLEWARE_STAGES.some((stage) => hasMiddleware(chain[stage])) ? chain : undefined
   }
 
   /** A site request: the middleware chain around crombolo's own handling, when the site has one. */
   async function siteRequest(request: Request, url: URL): Promise<Response> {
     const linked = await usePreviewLink(request, url)
     if (linked) return linked
-    if (!anyMiddleware()) return siteFiles(request)
+    let chain: MiddlewareSet | undefined
+    try {
+      chain = await chainFor(request)
+    } catch (error) {
+      return middlewareFailure(request, url, error)
+    }
+    if (!chain) return siteFiles(request)
+    const { stamp } = chain
+    return middlewareStamp.run(stamp, () => chainedRequest(request, url, chain))
+  }
+
+  async function chainedRequest(
+    request: Request,
+    url: URL,
+    chain: MiddlewareSet,
+  ): Promise<Response> {
     const preview = Boolean(readCookie(request, PREVIEW_COOKIE) && (await editorOf(request)))
     const run: ChainRun = {
       request,
@@ -5166,6 +5216,7 @@ export async function createServer(
       preview,
       linked: Boolean(await mainPreviewLink(request)),
       personal: false,
+      chain,
       routed: false,
       place: await requestPlace(request),
       intercepted: [],
@@ -5174,7 +5225,7 @@ export async function createServer(
       const response = await inMiddleware(run, () =>
         runStage({
           stage: 'request',
-          chain: chainOf()?.request,
+          chain: chain.request,
           request,
           budget: run.budget,
           context: (current) => chainContext(current, run, {}),
@@ -7184,6 +7235,76 @@ export async function createServer(
       }),
     )
   }
+  // Story 770: the site's middleware, in the order it runs.
+  const apiMiddleware: PluginApiHandler = async ({ request, url }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    if (!principal.isAdmin && !hasSection(principal, 'code'))
+      return new Response('Forbidden', { status: 403 })
+    const readOnlyBecause = contentFilesLocked(config)
+      ? ('locked' as const)
+      : workspaceHeaderOf(request)
+        ? ('workspace' as const)
+        : null
+    const headers = { 'cache-control': 'no-store' }
+    const module = url.searchParams.get('module')
+    if (module !== null) {
+      const content = routeModuleText(config.componentsDir, module, MIDDLEWARE_DIR)
+      if (content === undefined) return new Response('Not Found', { status: 404 })
+      return Response.json({ path: module, content, readOnlyBecause }, { headers })
+    }
+    if (url.searchParams.has('new'))
+      return Response.json({ content: middlewareScaffold(), readOnlyBecause }, { headers })
+    return Response.json(
+      {
+        ...readMiddleware({
+          componentsDir: config.componentsDir,
+          chain: config.middleware,
+          site: core.siteMiddleware,
+          readOnlyBecause,
+        }),
+        switchable: !workspaceHeaderOf(request),
+      },
+      { headers },
+    )
+  }
+  const apiMiddlewareWrites: PluginApiHandler = async ({ request, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    if (!principal.isAdmin && !hasSection(principal, 'code'))
+      return new Response('Forbidden', { status: 403 })
+    if (workspaceHeaderOf(request))
+      return Response.json({ ok: false, message: MIDDLEWARE_IN_MAIN }, { status: 409 })
+    if (pathname.endsWith('/switch')) return middlewareSwitch.handle(request, principal)
+    const body = (await request.json().catch(() => null)) ?? {}
+    const writing = {
+      db,
+      componentsDir: config.componentsDir,
+      writable: !contentFilesLocked(config),
+      by: principal.id,
+    }
+    if (pathname.endsWith('/move'))
+      return request.method === 'POST'
+        ? folderResponse(
+            await moveMiddleware(body, {
+              ...writing,
+              tried: core.tryMiddleware,
+              changed: middlewareTrial.changed,
+            }),
+          )
+        : new Response('Method Not Allowed', { status: 405 })
+    if (!pathname.endsWith('/folders')) return new Response('Not Found', { status: 404 })
+    if (!['POST', 'PUT', 'DELETE'].includes(request.method))
+      return new Response('Method Not Allowed', { status: 405 })
+    return folderResponse(
+      await changeRouteFolder(
+        request.method,
+        body,
+        { ...writing, trial: middlewareTrial },
+        MIDDLEWARE_DIR,
+      ),
+    )
+  }
   const formsReadOnlyBecause = (principal: Principal, place: SchemaPlace) =>
     contentFilesLocked(config)
       ? 'locked'
@@ -7758,6 +7879,20 @@ export async function createServer(
         (request, rest) =>
           rest.endsWith('/check') ? undefined : { kind: 'types', does: doingOf(request) },
         apiRouteWrites,
+      ),
+    ),
+    read('middleware', apiMiddleware),
+    // Story 770: it changes no code, so neither locked content nor a Main changed only by a merge holds it.
+    any('middleware/switch', 'allowed', apiMiddlewareWrites),
+    any(
+      'middleware/:does',
+      'content',
+      kinded(
+        (request, rest) => ({
+          kind: 'types',
+          does: rest.endsWith('/move') ? 'change' : doingOf(request),
+        }),
+        apiMiddlewareWrites,
       ),
     ),
     read('types/*rest', apiTypes),
@@ -8408,8 +8543,8 @@ export async function createServer(
     host: string,
     run?: ChainRun,
   ): Promise<Response> {
-    const chain = chainOf()
-    if (!run || !chain) return renderPage(request, pathname, host)
+    if (!run) return renderPage(request, pathname, host)
+    const { chain } = run
     if (hasMiddleware(chain.route) && !run.routed) {
       const resolved = run.preview ? undefined : await cache.resolve(host, pathname)
       const redirected =
@@ -8448,8 +8583,8 @@ export async function createServer(
     run: ChainRun,
     found?: PublishedContent,
   ): Promise<Response> {
-    const chain = chainOf()
-    if (!hasMiddleware(chain?.page)) return renderPage(request, pathname, host)
+    const { chain } = run
+    if (!hasMiddleware(chain.page)) return renderPage(request, pathname, host)
     const resolved = found || run.preview ? undefined : await cache.resolve(host, pathname)
     const content = found ?? resolved?.content
     // A redirect has no page to see, so the redirect tables and `umbracoRedirect` answer first.
@@ -8468,7 +8603,7 @@ export async function createServer(
     return inMiddleware(run, () =>
       runStage({
         stage: 'page',
-        chain: chain?.page,
+        chain: chain.page,
         request,
         budget: run.budget,
         context: (current) => chainContext(current, run, { page: shown, member }),
@@ -9046,6 +9181,7 @@ export async function createServer(
           tags: [result.content.key, ...ancestors.map((a) => a.key), ...commerceTags],
           tagHeader: caching.tagHeader,
           etag,
+          salt: middlewareStamp.getStore(),
           checkFloor: caching.checkFloor,
         })
         if (etag)

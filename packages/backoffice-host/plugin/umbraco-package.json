@@ -1159,6 +1159,24 @@
       ]
     },
     {
+      "type": "menuItem",
+      "alias": "Crombolo.MenuItem.Middleware",
+      "name": "Crombolo Middleware In Components",
+      "weight": 420,
+      "element": "/crombolo-plugin/middleware-tree.js",
+      "meta": {
+        "menus": ["Umb.Menu.StructureSettings"],
+        "label": "Middleware",
+        "icon": "icon-layers"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionUserPermission",
+          "match": "Crombolo.Section.Code"
+        }
+      ]
+    },
+    {
       "type": "propertyEditorSchema",
       "name": "Form Picker",
       "alias": "Crombolo.FormPicker",

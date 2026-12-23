@@ -433,6 +433,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `772` | `after()` runs code once the answer is sent | should | M | done | — |
 | `767` | A site's routes are kept with its components | should | L | done | — |
 | `768` | Sites move their routes into components | should | M | done | 767 |
+| `770` | A site's middleware is kept with its components | should | L | done | 767 |
 
 ### Epic P — The command line
 

@@ -989,6 +989,8 @@ bundle is that artifact (story 192).
   code glob for them, and its pages render wherever the bundle is installed.
 - **So are a site's routes,** in `components/routes/` (story 767): a site bundle carries them, and
   they answer where it is installed.
+- **And the middleware kept in `components/middleware/`** (story 770). It runs where the config of the
+  site it is installed on lists `componentMiddleware()`.
 - **Where.** The code goes in `code/`, at its site paths. It is a section like
   `schema/` or `components/`: `bundle.json` lists it under `carries.code`, and
   the bundle's one hash covers it. It is read as bytes, because source is not
@@ -1226,8 +1228,8 @@ remote API, `Crombolo.Remote.InstallCode`). `site apply --local`, the site's own
 content files built here, is unaffected.
 
 **Templates are code too** (story `336`): the server imports and runs each one,
-and so are a server action under `components/actions/` (story `644`) and a route under
-`components/routes/` (story `767`). An install
+and so are a server action under `components/actions/` (story `644`), a route under
+`components/routes/` (story `767`) and a middleware under `components/middleware/` (story `770`). An install
 that would add or change one, in `components/`, is held to the same rule:
 - the site must install code while it runs;
 - whoever installs must be allowed to install code. Over the remote API that is

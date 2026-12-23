@@ -289,6 +289,14 @@ const SPA_CONFIG = `  // The app reads what the site publishes with no key, from
   seo: { publicUrl: APP },
 `
 
+/** Where the files' middleware runs (story 770), for a site that serves its own pages. */
+const MIDDLEWARE_CONFIG = `  // What components/middleware/ holds is run here, by stage.
+  middleware: {
+    request: [componentMiddleware()],
+    page: [componentMiddleware()],
+  },
+`
+
 /** Visits counted by Plausible, for a template that depends on it (story 626). */
 const PLAUSIBLE_CONFIG = `  // Visits counted by Plausible once its site is given in Settings, Analytics (story 626);
   // figures need PLAUSIBLE_API_KEY in .env.
@@ -337,18 +345,20 @@ ${bundles.length > 0 ? extensions : ''}${commerce}${NEXT_CONFIG}})
 `
   if (bundles.length === 0)
     return `${imports}import { defineConfig } from '@crombolo/crombolo'
+import { componentMiddleware } from '@crombolo/crombolo/middleware'
 
 export default defineConfig({
   siteName: ${quote(siteName)},
-${commerce}${SEO_EXAMPLE}})
+${commerce}${MIDDLEWARE_CONFIG}${SEO_EXAMPLE}})
 `
   return `${imports}import { defineConfig } from '@crombolo/crombolo'
+import { componentMiddleware } from '@crombolo/crombolo/middleware'
 
 export default defineConfig({
   siteName: ${quote(siteName)},
   // An installed extension runs once granted: the site's code grants each exactly
   // what it asks for. Take one out to turn it off.
-${extensions}${commerce}${SEO_EXAMPLE}})
+${extensions}${commerce}${MIDDLEWARE_CONFIG}${SEO_EXAMPLE}})
 `
 }
 
@@ -479,6 +489,8 @@ export default await crombolo(config)
     ...(next || spa ? [] : [{ path: 'components/actions/.gitkeep', text: '' }]),
     // Routes (story 767), each an address of the site's own.
     ...(next || spa ? [] : [{ path: 'components/routes/.gitkeep', text: '' }]),
+    // Middleware (story 770), run where the config lists componentMiddleware().
+    ...(next || spa ? [] : [{ path: 'components/middleware/.gitkeep', text: '' }]),
     // Story 452: Tailwind's input, so a local editor's Tailwind extension switches on.
     // Not for `--empty`: a bundle started on it brings its own, and would be refused over it.
     ...(next || spa || options.empty

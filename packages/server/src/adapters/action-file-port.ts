@@ -2,7 +2,8 @@
  * Story 713: `components/actions/` as the components' file API writes it: a module or folder
  * takes only a name its actions can be posted to at, and the folder is made with the first.
  * Story 722: a workspace's copy holds its modules to the same names, read from its own list.
- * Story 767: and `components/routes/`, whose modules are named as actions' are.
+ * Stories 767, 770: and `components/routes/` and `components/middleware/`, whose modules are
+ * named as actions' are.
  */
 import type { FileResult, FileSystemPort } from '@crombolo/api-management/domain'
 import { ACTIONS_DIR } from '@crombolo/common'

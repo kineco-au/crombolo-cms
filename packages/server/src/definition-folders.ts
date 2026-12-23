@@ -15,6 +15,8 @@ export type DefinitionKind =
   | 'actions'
   /** Story 767: the folders of route modules. */
   | 'routes'
+  /** Story 770: the folders of middleware modules. */
+  | 'middleware'
   | TypeKind
   /** Story 525: the folders of media types, member types and data types. */
   | 'media-types'

@@ -784,6 +784,15 @@ const DECLARED = [
       'How many calls of `after()` may be waiting to run at once on each server, before the oldest are dropped. `0` for no limit.',
   },
   {
+    env: 'CROMBOLO_COMPONENT_MIDDLEWARE',
+    kind: 'enum',
+    values: ['on', 'off'],
+    default: 'on',
+    section: 'Components',
+    description:
+      'Off, none of the middleware kept in `components/middleware/` is run, whatever is turned on in the back office.',
+  },
+  {
     env: 'CROMBOLO_MIDDLEWARE_TIMEOUT_MS',
     kind: 'number',
     default: '2000',

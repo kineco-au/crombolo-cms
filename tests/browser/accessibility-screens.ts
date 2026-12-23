@@ -493,6 +493,18 @@ export const SCREENS: Screen[] = [
       at(page, '/crombolo/section/content/structure/routes?new=', 'crombolo-route-module'),
   },
   {
+    name: 'Middleware',
+    covers: [],
+    open: (page) =>
+      at(page, '/crombolo/section/content/structure/middleware', 'crombolo-middleware-overview'),
+  },
+  {
+    name: 'New middleware',
+    covers: [],
+    open: (page) =>
+      at(page, '/crombolo/section/content/structure/middleware?new=', 'crombolo-middleware-module'),
+  },
+  {
     name: 'Inbox',
     covers: [
       'Crombolo.Section.Approvals',

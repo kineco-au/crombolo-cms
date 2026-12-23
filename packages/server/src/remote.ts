@@ -108,6 +108,7 @@ import { MediaFileStore, mediaStoreFor } from './media-files.ts'
 import { type MediaStore, streamOf } from './media-store.ts'
 import { siteMemberPorts } from './member-admin.ts'
 import { LIVE_SITE_CAPABILITY, type MembersSource } from './members-remote.ts'
+import { COMPONENT_MIDDLEWARE, type MiddlewareSwitch } from './middleware-api.ts'
 import type { PageComments } from './page-comments.ts'
 import { COMMENTS, createPageCommentRoutes } from './page-comments-routes.ts'
 import { describeProvenance, provenanceProblem, verifyProvenance } from './provenance.ts'
@@ -197,6 +198,8 @@ export interface RemoteOptions {
   siteSearch?: SiteSearchPort
   /** What visitors search for (story 603). */
   siteSearches?: SiteSearchesHost
+  /** Story 770: turning the site's middleware off and on. */
+  middlewareSwitch?: MiddlewareSwitch
   /** Story 602: the analytics tool's setup and figures. */
   analytics?: AnalyticsHost
   synonyms?: SynonymsHost
@@ -409,6 +412,7 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(options.siteSearch ? [SITE_SEARCH] : []),
       ...(options.holdingPages ? ['holding-pages'] : []),
       ...(options.siteSearches ? [SITE_SEARCHES] : []),
+      ...(options.middlewareSwitch ? [COMPONENT_MIDDLEWARE] : []),
       ...(options.analytics ? [ANALYTICS] : []),
       ...(options.synonyms ? [SYNONYMS] : []),
       ...(options.webhooks ? [WEBHOOKS] : []),
@@ -2197,6 +2201,12 @@ export function createRemote(options: RemoteOptions): Remote {
     // Story 603: what visitors search for; nothing here is content, so a locked site allows it.
     any(SITE_SEARCHES, 'allowed', ({ request, principal }) =>
       options.siteSearches ? options.siteSearches.handle(request, '', principal) : nothingHere(),
+    ),
+    // Story 770: it changes no code and no content, so a locked site allows it.
+    any(COMPONENT_MIDDLEWARE, 'allowed', ({ request, principal }) =>
+      options.middlewareSwitch
+        ? options.middlewareSwitch.handle(request, principal)
+        : nothingHere(),
     ),
     // Story 602: the analytics tool's setup and figures; nothing here is content.
     any(`${ANALYTICS}/*rest`, 'allowed', ({ request, principal }, { rest }) =>

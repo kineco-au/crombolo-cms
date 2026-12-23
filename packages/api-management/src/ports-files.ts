@@ -33,6 +33,8 @@ export type FileStatus =
   | 'DoesNotCompile'
   /** Crombolo: the site's routes would not serve after this (story 767). */
   | 'RouteRefused'
+  /** Crombolo: the site's middleware would not run after this (story 770). */
+  | 'MiddlewareRefused'
   /** Crombolo: a workspace keeps files of up to a megabyte (story 377). */
   | 'TooLarge'
 

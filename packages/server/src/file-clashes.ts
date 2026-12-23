@@ -13,10 +13,10 @@ import { publicPaths } from './site-public.ts'
 
 type SiteDatabase = Pick<CromboloConfig, 'dialect' | 'sqliteFile'>
 
-/** What the published pages hold, read from the site's database; undefined without one to read. */
-async function fromPublished<T>(
+/** What the site's database says, for a command that runs no server; undefined without one to read. */
+export async function fromDatabase<T>(
   config: SiteDatabase,
-  read: (cache: PublishedCache) => Promise<T>,
+  read: (db: Db) => Promise<T>,
 ): Promise<T | undefined> {
   if (
     config.dialect === 'sqlite' &&
@@ -31,13 +31,19 @@ async function fromPublished<T>(
     return undefined
   }
   try {
-    return await read(new PublishedCache(createPublishedContentSource(db)))
+    return await read(db)
   } catch {
     return undefined
   } finally {
     await db.close()
   }
 }
+
+const fromPublished = <T>(
+  config: SiteDatabase,
+  read: (cache: PublishedCache) => Promise<T>,
+): Promise<T | undefined> =>
+  fromDatabase(config, (db) => read(new PublishedCache(createPublishedContentSource(db))))
 
 export const fileClashes = (
   config: SiteDatabase & Pick<CromboloConfig, 'publicDir' | 'backOfficePath'>,

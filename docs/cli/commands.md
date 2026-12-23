@@ -2223,6 +2223,7 @@ crombolo components check -o json
 - `strayTemplates` (array of string)
 - `gaps` (array of object)
 - `actionWarnings` (array of string)
+- `middlewareNotRun` (array of string)
 - `interceptOnLive` (object)
 - `publicClashes` (array of object)
 - `fileClashes` (array of object)
@@ -2288,13 +2289,14 @@ crombolo components intercept account.rename name="Ada L" --scratch visit.json -
 What is in components/, and which type declares each. Changes nothing.
 
 ```
-crombolo components list [--actions] [--routes]
+crombolo components list [--actions] [--routes] [--middleware]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `--actions` | boolean | Each server action: what uses it, and what it has intercepted off the live site. |
 | `--routes` | boolean | Every address the site answers: its own routes, and its extensions’. |
+| `--middleware` | boolean | Every middleware in the order it runs: the site’s files’, and the config’s. |
 
 For example:
 
@@ -2302,6 +2304,7 @@ For example:
 crombolo components list
 crombolo components list --actions
 crombolo components list --routes
+crombolo components list --middleware
 ```
 
 **Output** (bounded, with `-o json`):
@@ -2318,18 +2321,86 @@ crombolo components list --routes
 - `off` (array of string)
 - `from` (string)
 - `hides` (array of object)
+- `middleware` (array of string)
+- `stage` (string)
+- `matcher` (array of string)
+- `order` (number)
+- `on` (boolean)
+- `notRun` (string)
 - `usedBy` (array of string)
 - `intercepted` (array of string)
 - `rule` (string)
 
 **Fails with:** `usage`, `internal`.
 
+### `crombolo components middleware disable`
+
+Turn off a middleware kept in components/middleware/. Safe to run again: a second run changes nothing more.
+
+```
+crombolo components middleware disable <name> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `name` | string | The middleware's name. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo components middleware disable "Old shop"
+crombolo components middleware disable "Old shop" --profile production --env production
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `name` (string)
+- `on` (boolean)
+- `changed` (boolean)
+- `notRun` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
+### `crombolo components middleware enable`
+
+Turn on a middleware that was turned off. Safe to run again: a second run changes nothing more.
+
+```
+crombolo components middleware enable <name> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `name` | string | The middleware's name. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+For example:
+
+```
+crombolo components middleware enable "Old shop"
+crombolo components middleware enable "Old shop" --profile production --env production
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `name` (string)
+- `on` (boolean)
+- `changed` (boolean)
+- `notRun` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
 ### `crombolo components new`
 
 Components/<alias>.tsx; the alias may carry folders. Each run acts again.
 
 ```
-crombolo components new [<alias>] [--block <block>] [--folder] [--workspace <workspace>] [--without-approval] [--reason <reason>]
+crombolo components new [<alias>] [--block <block>] [--folder] [--stage <stage>] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -2337,6 +2408,7 @@ crombolo components new [<alias>] [--block <block>] [--folder] [--workspace <wor
 | `alias` | string | The component's alias. |
 | `--block` | string | An element type's block component: components/content-types/<alias>.tsx. |
 | `--folder` | boolean | Components/<alias>/page.tsx, so the page's own parts can sit beside it. |
+| `--stage` | string | A middleware’s stage: before the page is found, once it is, or once it may be seen. One of `request`, `route`, `page`. |
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -2350,6 +2422,7 @@ crombolo components new forms/default
 crombolo components new --folder shared/my-records
 crombolo components new actions/newsletter
 crombolo components new routes/records
+crombolo components new middleware/oldShop --stage request
 crombolo components new commerceCart/temporaryOrder
 ```
 
@@ -2362,6 +2435,7 @@ crombolo components new commerceCart/temporaryOrder
 - `form` (boolean)
 - `action` (boolean)
 - `route` (boolean)
+- `middleware` (boolean)
 
 **Fails with:** `usage`, `internal`, `conflict`, `refused`.
 
@@ -12106,6 +12180,7 @@ crombolo upgrade check --set article.subtitle=None
   - `fields` (array of string)
   - `handlers` (array of string)
   - `message` (string)
+- `middleware` (array of string)
 - `deprecated` (array of object)
   - `group` (string)
   - `permission` (string)

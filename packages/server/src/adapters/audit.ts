@@ -207,6 +207,7 @@ const PLUGIN_AREAS: Record<string, { category: AuditCategory; entityType: string
   bundles: { category: 'system', entityType: 'Bundle' },
   forms: { category: 'content', entityType: 'Form' },
   actions: { category: 'schema', entityType: 'PartialViewFolder' },
+  middleware: { category: 'schema', entityType: 'PartialView' },
   'media-access': { category: 'media', entityType: 'MediaAccess' },
 }
 

@@ -26,14 +26,15 @@ export class MiddlewareError extends Error {
 }
 
 /** Any middleware, whatever its context is bound to: the runner hands each the context it gets. */
-type AnyMiddleware = Middleware<never, never, never>
+export type AnyMiddleware = Middleware<never, never, never>
 
 /** The chain's time, shared by every middleware in a request. */
 export interface MiddlewareBudget {
   remainingMs: number
 }
 
-const nameOf = (middleware: AnyMiddleware, index: number, stage: MiddlewareStage) =>
+/** The name it is logged and listed under. */
+export const middlewareName = (middleware: AnyMiddleware, index: number, stage: MiddlewareStage) =>
   typeof middleware === 'function'
     ? middleware.name || `${stage} middleware ${index + 1}`
     : middleware.name
@@ -182,7 +183,7 @@ export function runStage(options: StageOptions): Promise<Response> {
     const url = new URL(request.url)
     if (typeof middleware !== 'function' && !matches(middleware.matcher, request, url))
       return step(index + 1, request)
-    const name = nameOf(middleware, index, options.stage)
+    const name = middlewareName(middleware, index, options.stage)
     return timed(
       name,
       options.budget,

@@ -1,8 +1,8 @@
 /**
- * The tree of a row of Components whose modules are server code: Actions (story 645) and Routes
- * (story 767). Its modules in their folders, each opening its screen, and the row itself the
- * list of them; made, renamed and deleted here, in a workspace its own copy of them, marked and
- * undone as every tree's items are. A row says what it is in `row`.
+ * The tree of a row of Components whose modules are server code: Actions (story 645), Routes
+ * (story 767) and Middleware (story 770). Its modules in their folders, each opening its screen,
+ * and the row itself the list of them; made, renamed and deleted here, in a workspace its own copy
+ * of them, marked and undone as every tree's items are. A row says what it is in `row`.
  */
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
