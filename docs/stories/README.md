@@ -164,7 +164,7 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `092` | Form entries are deleted on a schedule | should | S | ready | — |
-| `750` | A bundle's fields and steps under the new forms | should | L | ready | 740, 741, 746 |
+| `750` | A bundle's fields and steps under the new forms | should | L | in progress | 740, 741, 746 |
 | `751` | Existing forms are converted at the upgrade | must | L | backlog | 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750 |
 | `752` | The forms of before are removed | must | L | backlog | 751 |
 | `753` | Forms are tested end to end, documented and walked through | must | L | backlog | 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750, 751, 752, 764 |
