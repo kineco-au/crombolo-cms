@@ -774,23 +774,6 @@ describe('where an old name may be written', () => {
       ).toBe(false)
   })
 
-  test('the group editor shows each area and heading by its name', () => {
-    const words = readFileSync(
-      join(ROOT, 'packages/backoffice-host/plugin/group-editor-words.js'),
-      'utf8',
-    )
-    for (const label of [
-      "'Pages'",
-      "'Types and forms'",
-      "'Approvals'",
-      "'Pull and push'",
-      "'Types and code'",
-    ])
-      expect(words, label).toContain(label)
-    for (const label of ["'Page approvals'", "'Structure and code'", "'Components'"])
-      expect(words, label).not.toContain(label)
-  })
-
   test('the requirements a route names are today’s areas', () => {
     const needs = sectionRequirements({
       method: 'post',

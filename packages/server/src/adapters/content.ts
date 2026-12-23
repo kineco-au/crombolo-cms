@@ -293,22 +293,6 @@ function keepingFormSettings(
   }
 }
 
-/** Where the types made from forms were kept, until 0.109.0. */
-const FORM_LIBRARY_FOLDER = 'Forms'
-
-/** Whether a tree item is the folder that held those types, and nothing else. */
-async function madeFromForms(db: Db, item: TreeItem): Promise<boolean> {
-  if (!item.isFolder || item.name !== FORM_LIBRARY_FOLDER) return false
-  const rows = await db.q
-    .selectFrom('node as folder')
-    .innerJoin('node as child', 'child.parent_id', 'folder.id')
-    .leftJoin('content_type as type', 'type.node_id', 'child.id')
-    .select('type.form_key')
-    .where('folder.unique_id', '=', item.key)
-    .execute()
-  return rows.length > 0 && rows.every((row) => row.form_key)
-}
-
 /** Story 540: a member type saved or deleted with a workspace's header. */
 const MEMBER_TYPE_IN_WORKSPACE: PortFailure = {
   ok: false,
@@ -699,13 +683,7 @@ export function createContentTypePort(
         'moveFolder',
       ]),
       async treeRoot(paging: TreePage): Promise<Page<TreeItem>> {
-        const page = await tree.treeRoot(paging)
-        if (kind !== 'document') return page
-        // Forms sit beside content types in Structure, so the types made from them
-        // aren't shown twice. Library and the pickers read them directly.
-        const shown: TreeItem[] = []
-        for (const item of page.items) if (!(await madeFromForms(db, item))) shown.push(item)
-        return { total: page.total - (page.items.length - shown.length), items: shown }
+        return tree.treeRoot(paging)
       },
       treeChildren: tree.treeChildren,
 

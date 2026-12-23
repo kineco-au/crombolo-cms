@@ -6,6 +6,17 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **The workspaces list is at the workspace you open (762).** Opened by a link, from an approval or with Back, its page of
+  the list is shown and it is marked there. One that is not yours turns the list to *All* for that visit, and a search that
+  hides it is cleared.
+- **What the old forms left in the database is dropped (765).** Their handlers' queue and secret headers, and which form
+  a content type was made from. Entries are untouched. A site with a Library form of before 0.109.0, or a form's handler
+  still waiting or running, is refused the upgrade before anything is changed or backed up, and told what to do.
+  `docs/packaging-and-upgrades.md`, "What 0.110.0 refuses".
+  - `crombolo forms entries …` is gone: use `crombolo entries list`, `show`, `export`, `approve`, `reject` and `delete`.
+  - `crombolo jobs drop` takes the site's and its extensions' jobs alone.
+  - `crombolo upgrade check -o json` has no `forms.library.forms`.
+- **Tests that only read the source are removed, or run it (775).** Nothing changes on a site.
 - **A site's routes are kept in `components/routes/` (767).** Each named export made with `route()` is a route, read with
   the components: a save changes what every node answers, with no restart. Components has a Routes row that lists every
   address the site answers, an extension's too, with who may call it, what it turns off and the page it hides; the
@@ -23,6 +34,16 @@ point at `docs/stories/`.
 
 ### Upgrade notes
 
+- **This release is breaking:** its migration drops tables an older server reads. On several servers, run
+  `crombolo upgrade` once with the new release: it has the older ones step aside first, and they show their holding page until
+  each is replaced. Do not replace them one at a time while the older ones serve. Once it has run, 0.109.0 cannot run on that
+  database: going back is restoring the backup.
+- **A site whose forms are still `.form.ts` files, or that has Library forms of before,** installs 0.109.0 first, runs
+  `crombolo upgrade check --fix` and `crombolo upgrade` there, and then upgrades to this release. Let a form's handler
+  that is waiting finish, or drop it on 0.109.0 with `crombolo jobs drop <id>`.
+- A script that runs `crombolo forms entries` uses `crombolo entries`.
+- **Migration 162** (`DropOldForms`), a contract: drops `form_handler_run`, `form_handler_secret` and
+  `content_type.form_key`, and retires the content types forms made for their Library forms.
 - **Ordinary code in `components/routes/` has to move (767).** Every export of a module there is now a route, so a site
   with any other export in that folder does not start, and `crombolo components check` names each file. Move that code
   elsewhere under `components/`, to `components/shared/` say, and change what imports it.

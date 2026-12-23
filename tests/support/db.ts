@@ -369,8 +369,49 @@ export const ENTRY_WORK_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddEntryWork'",
 ]
 
+/** The statements that undo 162 (story 765): what the forms of before left is made again, empty. */
+export const oldFormsRewind = (timestamp: string): readonly string[] => [
+  `CREATE TABLE form_handler_run (
+     id VARCHAR(64) NOT NULL,
+     form_key VARCHAR(64) NOT NULL,
+     form_alias VARCHAR(255) NOT NULL,
+     handler_name VARCHAR(255) NOT NULL,
+     handler_type VARCHAR(32) NOT NULL,
+     run_on VARCHAR(16) NOT NULL,
+     entry_id VARCHAR(64),
+     payload TEXT NOT NULL,
+     state VARCHAR(16) NOT NULL,
+     attempts INTEGER NOT NULL,
+     last_error TEXT,
+     run_after ${timestamp} NOT NULL,
+     create_date ${timestamp} NOT NULL,
+     update_date ${timestamp} NOT NULL,
+     PRIMARY KEY (id)
+   )`,
+  'CREATE INDEX ix_form_handler_run_due ON form_handler_run (state, run_after)',
+  'CREATE INDEX ix_form_handler_run_form ON form_handler_run (form_key)',
+  `CREATE TABLE form_handler_secret (
+     form_key VARCHAR(64) NOT NULL,
+     handler_key VARCHAR(64) NOT NULL,
+     header VARCHAR(255) NOT NULL,
+     sealed TEXT NOT NULL,
+     url TEXT NOT NULL,
+     set_by VARCHAR(255),
+     set_at ${timestamp} NOT NULL,
+     CONSTRAINT form_handler_secret_pk PRIMARY KEY (form_key, handler_key, header)
+   )`,
+  'ALTER TABLE content_type ADD COLUMN form_key TEXT',
+  "DELETE FROM migration_history WHERE name = 'DropOldForms'",
+]
+
+/** Undoes 162 (story 765): the forms of before's tables, and the column on types. */
+export async function undoFormsTablesDropped(db: Db): Promise<void> {
+  for (const statement of oldFormsRewind(db.dialect.types.timestamp)) await db.exec(statement)
+}
+
 /** Undoes 161 (story 764): the work each entry was handed to. */
 export async function undoEntryWork(db: Db): Promise<void> {
+  await undoFormsTablesDropped(db)
   for (const statement of ENTRY_WORK_REWIND) await db.exec(statement)
 }
 

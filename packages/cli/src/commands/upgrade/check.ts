@@ -28,7 +28,7 @@ export default class UpgradeCheck extends BaseCommand {
     "Exits 21 when a finding needs a person first, or a page's own request is still open: decide it on the release before.",
     '--fix backs up, then applies the additive part and every conversion early, so the cut-over is short.',
     'A site keeping server actions in actions/ is named with each module and what imports it; --fix moves them into components/actions/, unless one is already there.',
-    "A form in a `.form.ts` file is listed with the files it becomes, or with why it is left and what to write in its place; --fix writes the files, every one of a form's or none. A workspace that changed a form, and a handler still waiting to run, are named and stop it: --fix then changes nothing, the database included.",
+    "A form in a `.form.ts` file is listed with the files it becomes, or with why it is left and what to write in its place; --fix writes the files, every one of a form's or none. A workspace that changed a form, a Library form of before 0.109 and a handler still waiting to run are named and stop it: --fix then changes nothing, the database included.",
     'A group file or an extension naming an area or permission as it was before 0.105 is named with what each is now; --fix rewrites the group files.',
     "A bundle that still declares `forms`, as before 0.109, is named with what is in it and what to declare in its place. One the site's config imports blocks the upgrade, as the site would not start.",
     'Pages beside another of the same name are listed with where they are, and changed by nothing here: rename one of them, as a change holding both cannot be passed on to another copy of the site.',
@@ -375,7 +375,7 @@ function printActions(io: Io, plan: ActionsMovePlan, moved?: boolean) {
 
 /** Story 751: the site's forms as they were before, what each becomes, and what became of them. */
 function printForms(io: Io, plan: FormsPlan, converted?: boolean) {
-  const { converts, left, stops, classes, library, notes } = plan
+  const { converts, left, stops, classes, notes } = plan
   if (converts.length + left.length > 0)
     io.say(
       converted
@@ -391,10 +391,6 @@ function printForms(io: Io, plan: FormsPlan, converted?: boolean) {
     io.say(`             write ${form.write}`)
   }
   for (const stop of stops) io.say(`  stops    ${stop.message}`)
-  if (library.type && library.forms.length > 0)
-    io.say(
-      `  library  ${library.forms.map(({ name }) => `"${name}"`).join(', ')} become${library.forms.length === 1 ? 's' : ''} ${library.type} in the Library when the site next starts, or at \`crombolo upgrade\``,
-    )
   for (const note of notes) io.say(`  forms    ${note}`)
   for (const one of classes)
     io.say(`  class    ${one.file}:${one.line} names .${one.was}, which is .${one.becomes} now`)

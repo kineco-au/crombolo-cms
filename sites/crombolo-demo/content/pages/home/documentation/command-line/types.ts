@@ -182,26 +182,6 @@ crombolo languages add en-GB --default</code></pre>
 <p>For example:</p>
 <pre><code>crombolo languages update fr-FR --fallback en-US --mandatory
 crombolo languages update en-GB --default</code></pre>
-<h2 id="forms-entries"><code>crombolo forms entries</code></h2>
-<p>Deprecated: use \`crombolo entries list\`, or \`crombolo entries export\` for a CSV. Changes nothing.</p>
-<pre><code>crombolo forms entries &lt;form&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--library &lt;library&gt;] [--since &lt;since&gt;] [--until &lt;until&gt;] [--state &lt;state&gt;] [--csv &lt;csv&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>form</code></td><td>The form, by its alias. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--library</code></td><td>Only the entries that came through this Library form, or none.</td></tr><tr><td><code>--since</code></td><td>Only entries from this time on.</td></tr><tr><td><code>--until</code></td><td>Only entries up to this time.</td></tr><tr><td><code>--state</code></td><td>Only entries in this state. One of <code>submitted</code>, <code>approved</code>, <code>rejected</code>.</td></tr><tr><td><code>--csv</code></td><td>Write them as CSV to this file instead.</td></tr><tr><td><code>--skip</code></td><td>Entries to pass over. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>Entries to list. Default <code>100</code>.</td></tr></tbody></table>
-<p>For example:</p>
-<pre><code>crombolo forms entries contact
-crombolo forms entries contact --since 2026-11-01 --csv contact.csv
-crombolo forms entries contact --library &quot;Contact us&quot; --profile riverside --env production</code></pre>
-<h2 id="forms-entries-approve"><code>crombolo forms entries approve</code></h2>
-<p>Deprecated: use \`crombolo entries approve\`. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo forms entries approve [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--id &lt;id&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--id</code></td><td>An entry's id; repeatable.</td></tr></tbody></table>
-<h2 id="forms-entries-delete"><code>crombolo forms entries delete</code></h2>
-<p>Deprecated: use \`crombolo entries delete\`. Each run acts again.</p>
-<pre><code>crombolo forms entries delete [&lt;form&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--id &lt;id&gt;] [--where &lt;where&gt;] [--all-forms] [--dry-run] [--yes]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>form</code></td><td>The form, by its alias or the name its entries are under; or --all-forms.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--id</code></td><td>An entry's id; repeatable.</td></tr><tr><td><code>--where</code></td><td>Field=value an entry holds; repeatable, all must hold.</td></tr><tr><td><code>--all-forms</code></td><td>Every form with the fields --where names.</td></tr><tr><td><code>--dry-run</code></td><td>List what would be deleted, and delete nothing.</td></tr><tr><td><code>--yes</code></td><td>Don't ask first.</td></tr></tbody></table>
-<h2 id="forms-entries-reject"><code>crombolo forms entries reject</code></h2>
-<p>Deprecated: use \`crombolo entries reject\`. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo forms entries reject [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--id &lt;id&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--id</code></td><td>An entry's id; repeatable.</td></tr></tbody></table>
 <h2 id="forms-list"><code>crombolo forms list</code></h2>
 <p>The site's forms. Changes nothing.</p>
 <pre><code>crombolo forms list</code></pre>
@@ -508,26 +488,6 @@ crombolo languages add en-GB --default</code></pre>
 <p>For example:</p>
 <pre><code>crombolo languages update fr-FR --fallback en-US --mandatory
 crombolo languages update en-GB --default</code></pre>
-<h2 id="forms-entries"><code>crombolo forms entries</code></h2>
-<p>Deprecated: use \`crombolo entries list\`, or \`crombolo entries export\` for a CSV. Changes nothing.</p>
-<pre><code>crombolo forms entries &lt;form&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--library &lt;library&gt;] [--since &lt;since&gt;] [--until &lt;until&gt;] [--state &lt;state&gt;] [--csv &lt;csv&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>form</code></td><td>The form, by its alias. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--library</code></td><td>Only the entries that came through this Library form, or none.</td></tr><tr><td><code>--since</code></td><td>Only entries from this time on.</td></tr><tr><td><code>--until</code></td><td>Only entries up to this time.</td></tr><tr><td><code>--state</code></td><td>Only entries in this state. One of <code>submitted</code>, <code>approved</code>, <code>rejected</code>.</td></tr><tr><td><code>--csv</code></td><td>Write them as CSV to this file instead.</td></tr><tr><td><code>--skip</code></td><td>Entries to pass over. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>Entries to list. Default <code>100</code>.</td></tr></tbody></table>
-<p>For example:</p>
-<pre><code>crombolo forms entries contact
-crombolo forms entries contact --since 2026-11-01 --csv contact.csv
-crombolo forms entries contact --library &quot;Contact us&quot; --profile riverside --env production</code></pre>
-<h2 id="forms-entries-approve"><code>crombolo forms entries approve</code></h2>
-<p>Deprecated: use \`crombolo entries approve\`. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo forms entries approve [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--id &lt;id&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--id</code></td><td>An entry's id; repeatable.</td></tr></tbody></table>
-<h2 id="forms-entries-delete"><code>crombolo forms entries delete</code></h2>
-<p>Deprecated: use \`crombolo entries delete\`. Each run acts again.</p>
-<pre><code>crombolo forms entries delete [&lt;form&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--id &lt;id&gt;] [--where &lt;where&gt;] [--all-forms] [--dry-run] [--yes]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>form</code></td><td>The form, by its alias or the name its entries are under; or --all-forms.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--id</code></td><td>An entry's id; repeatable.</td></tr><tr><td><code>--where</code></td><td>Field=value an entry holds; repeatable, all must hold.</td></tr><tr><td><code>--all-forms</code></td><td>Every form with the fields --where names.</td></tr><tr><td><code>--dry-run</code></td><td>List what would be deleted, and delete nothing.</td></tr><tr><td><code>--yes</code></td><td>Don't ask first.</td></tr></tbody></table>
-<h2 id="forms-entries-reject"><code>crombolo forms entries reject</code></h2>
-<p>Deprecated: use \`crombolo entries reject\`. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo forms entries reject [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--id &lt;id&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--id</code></td><td>An entry's id; repeatable.</td></tr></tbody></table>
 <h2 id="forms-list"><code>crombolo forms list</code></h2>
 <p>The site's forms. Changes nothing.</p>
 <pre><code>crombolo forms list</code></pre>

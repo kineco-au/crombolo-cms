@@ -722,7 +722,7 @@ export async function syncSchema(
               // The workspace's own view: a type its files no longer hold is retired there.
               for (const listed of await kind.repo.all()) {
                 const key = listed.key.toLowerCase()
-                if (inFiles.has(key) || listed.formKey) continue
+                if (inFiles.has(key)) continue
                 if (SYSTEM_MEDIA_TYPES.some((t) => t.key === key)) continue
                 if (key === SYSTEM_MEMBER_TYPE.key) continue
                 if (SYSTEM_CONTENT_TYPES.some((t) => t.key === key)) continue
@@ -746,15 +746,13 @@ export async function syncSchema(
             const dbTypes = await tx.q
               .selectFrom('content_type as ct')
               .innerJoin('node as n', 'n.id', 'ct.node_id')
-              .select(['n.unique_id', 'ct.alias', 'ct.form_key'])
+              .select(['n.unique_id', 'ct.alias'])
               .where('ct.retired_at', 'is', null)
               .where('n.node_object_type', '=', kind.repo.objectType)
               .execute()
             for (const row of dbTypes) {
               const key = String(row.unique_id).toLowerCase()
               if (inFiles.has(key)) continue
-              // Made from a form (story 239), and kept in step with the forms instead.
-              if (row.form_key !== null) continue
               // Shipped with the framework: present whether or not a file defines it.
               if (SYSTEM_MEDIA_TYPES.some((t) => t.key === key)) continue
               if (key === SYSTEM_MEMBER_TYPE.key) continue

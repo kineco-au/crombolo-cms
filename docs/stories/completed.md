@@ -325,6 +325,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `752` | The forms of before are removed | must | L | done | 751 |
 | `753` | Forms are tested end to end, documented and walked through | must | L | done | 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750, 751, 752, 764 |
 | `764` | Deleting an entry deletes every copy of its answers | must | S | done | 746, 752 |
+| `765` | The old forms' tables are dropped | should | S | done | 752 |
 
 ### Epic K — Moving content
 
@@ -527,6 +528,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `230` | No render waits seconds through a burst of publishes | could | M | done | 175 |
 | `231` | The local Postgres suite fits the database's connections | could | S | done | — |
 | `426` | An update says how many rows it changed | should | S | done | 221 |
+| `775` | Tests that only read the source are removed, or run it | should | M | done | — |
 
 ### Epic S — Workspaces and changes
 
@@ -680,6 +682,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `731` | A copy of a site holds the changes its source holds | should | M | done | 383 |
 | `763` | A workspace command's JSON is only JSON | should | S | done | — |
 | `766` | A page renamed in a workspace is found by its new name | should | S | done | 627 |
+| `762` | The workspaces list shows the workspace that is open | could | S | done | — |
 
 
 ### Epic T — Types and templates

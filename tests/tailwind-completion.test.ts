@@ -1,6 +1,6 @@
 /**
  * Story 452: what the view editor offers where, a pure function of the text and
- * the cursor (`|` below), and the providers `tsx-editors.js` registers with it.
+ * the cursor (`|` below), for the providers `tsx-editors.js` registers.
  * Typing in a browser is `tests/browser/tailwind.browser.ts`.
  */
 import { describe, expect, test } from 'bun:test'
@@ -118,18 +118,5 @@ describe('what is offered', () => {
   test('variants split at colons outside brackets', () => {
     expect(splitVariants('md:[&>*]:p-4')).toEqual({ variants: ['md', '[&>*]'], base: 'p-4' })
     expect(splitVariants('bg-[url(a:b)]')).toEqual({ variants: [], base: 'bg-[url(a:b)]' })
-  })
-})
-
-describe('the view editor', () => {
-  const source = () => Bun.file('packages/backoffice-host/plugin/tsx-editors.js').text()
-
-  test('registers completion and hover through monaco, for view models it was given classes for', async () => {
-    const editor = await source()
-    expect(editor).toContain("registerCompletionItemProvider('typescript'")
-    expect(editor).toContain("registerHoverProvider('typescript'")
-    expect(editor).toContain('/tailwind-classes')
-    expect(editor).toContain('CompletionItemKind.Color')
-    expect(editor).toContain('tailwindModels.get(model)')
   })
 })

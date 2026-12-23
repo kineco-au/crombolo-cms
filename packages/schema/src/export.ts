@@ -219,14 +219,12 @@ export async function exportSchemaSet(
 
   const mediaTypeRepo = new ContentTypeRepository(db, { kind: 'media', ...scope })
   const liveTypes = async (repo: ContentTypeRepository) => {
-    if (workspace) return (await repo.all()).filter((type) => !type.formKey)
+    if (workspace) return repo.all()
     const rows = await db.q
       .selectFrom('content_type as ct')
       .innerJoin('node as n', 'n.id', 'ct.node_id')
       .select('n.unique_id')
       .where('ct.retired_at', 'is', null)
-      // Made from a form (story 239): its form's file is its definition.
-      .where('ct.form_key', 'is', null)
       .where('n.node_object_type', '=', repo.objectType)
       .orderBy('ct.alias')
       .execute()

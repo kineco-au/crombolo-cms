@@ -6,20 +6,20 @@
  * any part of their name, and they are shown ten at a time, Main always first. Each has
  * a switch that moves this tab into it, off for the one the tab is in and for one the
  * person may only look at. Choosing a row shows that
- * workspace beside the list; the tab moves only when asked there.
+ * workspace beside the list; the tab moves only when asked there. One opened any other way
+ * turns the list to where it is.
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { switchWorkspace } from './workspace-choosing.js'
 import {
   colourOf,
-  filtered,
-  groupedByColour,
   inkOn,
+  listedRows,
   MERGED_DAYS,
   mergedWithin,
-  named,
   pageOf,
+  placeOf,
   workspaceRows,
   workspacesApi,
 } from './workspace-client.js'
@@ -76,6 +76,8 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
   #workspaces = []
   #merged = []
   #stop
+  #opened
+  #toPlace = false
 
   constructor() {
     super()
@@ -107,6 +109,7 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
     this.#stop = watchWorkspaces(async (what) => {
       if (what === 'changed') await this.#list()
       this._chosen = chosenWorkspace()
+      this.#follow()
       this.requestUpdate()
     })
     this.#mine = await workspacesApi.mine().catch(() => this.#mine)
@@ -114,6 +117,7 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
       await this.#list()
       if (chosenWorkspace() === undefined && !(chosenView() === 'merged' && chosenChange()))
         showWorkspace(here()?.key ?? 'main', 'info', true)
+      this.#follow()
       this.#merged = await this.#mergedLately()
     }
     this._ready = true
@@ -126,6 +130,37 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
 
   async #list() {
     this.#workspaces = (await workspacesApi.list().catch(() => ({ items: [] }))).items ?? []
+  }
+
+  /**
+   * Turns the list to a workspace newly opened, once: one it does not hold yet when it does.
+   * All is not kept as the person's choice.
+   */
+  #follow() {
+    const key = chosenWorkspace()
+    if (key !== this.#opened) {
+      this.#opened = key
+      this.#toPlace = true
+    }
+    if (!this.#toPlace) return
+    const place = placeOf(key, {
+      current: here(),
+      workspaces: this.#workspaces,
+      filter: this._filter,
+      query: this._query,
+    })
+    if (!place) return
+    this.#toPlace = false
+    this._filter = place.filter
+    this._query = place.query
+    this._page = place.page
+  }
+
+  /** Shows a row's workspace, the list staying where it is. */
+  #pick(key) {
+    this.#opened = key
+    this.#toPlace = false
+    showWorkspace(key)
   }
 
   /** The latest changes, from which the Merged section picks the merges within its days. */
@@ -158,7 +193,7 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
       class=${row.startsColour ? 'row colour-start' : 'row'}
       aria-current=${row.key === this._chosen ? 'true' : 'false'}
     >
-      <button type="button" class="pick" @click=${() => showWorkspace(row.key)}>
+      <button type="button" class="pick" @click=${() => this.#pick(row.key)}>
         <span
           class=${row.here ? 'here' : 'there'}
           role=${row.here ? 'img' : nothing}
@@ -251,12 +286,14 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
   render() {
     if (!this._ready || !this.#mine.enabled) return nothing
     const current = here()
-    const [shared, ...rows] = workspaceRows({
+    const [shared] = workspaceRows({ current, workspaces: [] })
+    const rows = listedRows({
       current,
-      workspaces: named(filtered(this.#workspaces, this._filter), this._query),
+      workspaces: this.#workspaces,
+      filter: this._filter,
+      query: this._query,
     })
-    // Grouped by colour, so a team's workspaces in one colour sit together.
-    const shown = pageOf(groupedByColour(rows), this._page)
+    const shown = pageOf(rows, this._page)
     return html`<nav aria-label="Workspaces">
       <div class="head">
         <span>Workspaces</span>

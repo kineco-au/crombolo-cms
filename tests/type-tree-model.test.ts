@@ -3,7 +3,6 @@
  * kind, and the list of a row chosen in it.
  */
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
 import {
   BUILT_IN,
   contentTypesHref,
@@ -153,16 +152,6 @@ describe('an open type', () => {
     expect(kindByKey(KINDS, 'key-seo')).toBe('compositions')
     expect(kindByKey(KINDS, 'key-home')).toBe('pages')
     expect(kindByKey(KINDS, 'key-none')).toBeUndefined()
-  })
-})
-
-describe('the tree’s words', () => {
-  test('one row, Content types, and no headings or notes', () => {
-    const source = readFileSync('packages/backoffice-host/plugin/type-tree.js', 'utf8')
-    expect(source).toContain("label: 'Content types'")
-    expect(source).not.toContain('<h3')
-    expect(source).not.toContain('class="note"')
-    expect(source).not.toContain('readOnlyWords')
   })
 })
 

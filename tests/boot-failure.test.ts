@@ -3,7 +3,7 @@
  * secret in sight, and retries on a bounded backoff.
  */
 import { describe, expect, test } from 'bun:test'
-import { MigrationStepError } from '@crombolo/data'
+import { MigrationStepError, UpgradeRefusedError } from '@crombolo/data'
 import {
   bootFailurePage,
   bootRetryDelays,
@@ -39,6 +39,11 @@ describe('describing a boot failure', () => {
       new MigrationStepError('AddThing', [], undefined, new Error('disk full')),
       'An upgrade step failed',
       'carries on from that step',
+    ],
+    [
+      new UpgradeRefusedError('DropThings', ['the thing "Sales" is still there']),
+      'The upgrade cannot be made yet',
+      'Settle each of these',
     ],
   ])('%p reads as "%s"', (error, title, remedy) => {
     const failure = describeBootFailure(error, DB)

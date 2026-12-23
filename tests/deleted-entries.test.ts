@@ -19,7 +19,6 @@ import {
   cromboloPlan,
   DbDate,
   FormEntryRepository,
-  FormHandlerRunRepository,
   JobRepository,
   MIGRATION_STATE_KEY,
   migrate,
@@ -548,7 +547,7 @@ describe('crombolo entries delete (story 764)', () => {
 })
 
 describe(`an entry from 0.108.0, deleted after the upgrade (story 764, ${dialectUnderTest})`, () => {
-  test('its handlers’ finished runs are gone with the upgrade, one that waits goes with it, and nothing holds an answer', async () => {
+  test('its handlers’ finished runs are gone with the upgrade, and nothing holds an answer', async () => {
     const db = await migratedDb()
     try {
       await undoHandlerRunsEmptied(db)
@@ -570,19 +569,16 @@ describe(`an entry from 0.108.0, deleted after the upgrade (story 764, ${dialect
       })
       const payload = JSON.stringify(entry.values)
       for (const state of ['done', 'failed'] as const) await queueHandlerRun(db, { state, payload })
-      // One a server on 0.108.0 has still to run, and one of another entry's.
-      await queueHandlerRun(db, { entry: entry.id, payload })
-      await queueHandlerRun(db, { entry: 'another' })
       expect(await tablesHolding(db, ...WORDS)).toEqual(['form_entry_value', 'form_handler_run'])
 
       expect((await migrate(db, cromboloPlan)).applied).toEqual([
         'EmptyFormHandlerRuns',
         'AddEntryWork',
+        'DropOldForms',
       ])
-      expect(await tablesHolding(db, ...WORDS)).toEqual(['form_entry_value', 'form_handler_run'])
+      expect(await tablesHolding(db, ...WORDS)).toEqual(['form_entry_value'])
       await new FormEntryRepository(db).remove(entry.id)
       expect(await tablesHolding(db, ...WORDS)).toEqual([])
-      expect(await new FormHandlerRunRepository(db).unfinished()).toHaveLength(1)
     } finally {
       await db.close().catch(() => {})
     }

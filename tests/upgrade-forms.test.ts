@@ -562,17 +562,6 @@ export const mail = formHandler(async (_entry, context) => {
       },
     ],
     ['a file that cannot be read', 'cannot be read', { form: form('odd', at("nmae: 'x',")) }],
-    [
-      'addresses on a Library form, e-mailed on approval',
-      'on approval to the addresses written on a Library form',
-      {
-        form: form('odd', {
-          ...at('requiresApproval: true,'),
-          handlers: email("to: 'a@x.test', subject: 'x'", ", on: 'approve'"),
-        }),
-      },
-      { library: [{ key: 'k', name: 'Sales', formKey: 'odd', recipients: ['sales@x.test'] }] },
-    ],
   ]
 
   for (const [why, reason, files, held] of LEFT)
@@ -796,7 +785,7 @@ describe('what was made on a release before', () => {
 })
 
 describe('--fix, where a handler still waits', () => {
-  test('changes nothing, a database of 0.108.0 included; with it dropped, it goes on', async () => {
+  test('changes nothing, a database of 0.108.0 included; with it done, it goes on', async () => {
     const local = site()
     expect(cli(local, ['upgrade', 'check']).code).toBe(0)
     const waiting = await withSiteDb(local, async (db) => {
@@ -825,18 +814,16 @@ describe('--fix, where a handler still waits', () => {
     expect(codeOf(local)).toEqual(files)
     expect(await held()).toEqual(before)
 
-    // As it says, on the database it left alone.
-    const dropped = cli(local, ['jobs', 'drop', waiting])
-    expect(dropped.code, dropped.out + dropped.err).toBe(0)
+    await withSiteDb(local, (db) => db.exec("UPDATE form_handler_run SET state = 'done'"))
     const fixed = cli(local, ['upgrade', 'check', '--fix'])
     expect(fixed.code, fixed.out + fixed.err).toBe(0)
     expect(fixed.out).toContain('contactUs.form.ts converted')
-    expect((await held()).applied).toContain('AddFormTypes')
+    expect((await held()).applied).toEqual(expect.arrayContaining(['AddFormTypes', 'DropOldForms']))
   })
 })
 
 describe('crombolo upgrade', () => {
-  test('is refused while a form is as it was, and by a handler still waiting', async () => {
+  test('is refused while a form is as it was', async () => {
     const local = site()
     const refused = cli(local, ['upgrade'])
     expect(refused.code).not.toBe(0)
@@ -844,12 +831,6 @@ describe('crombolo upgrade', () => {
     expect(refused.out + refused.err).toContain('crombolo upgrade check --fix')
 
     expect(cli(local, ['upgrade', 'check', '--fix']).code).toBe(0)
-    // One a server on the release before queued since.
-    const waiting = await withSiteDb(local, (db) => queueHandlerRun(db))
-    const held = cli(local, ['upgrade'])
-    expect(held.code).not.toBe(0)
-    expect(held.out + held.err).toContain(`crombolo jobs drop ${waiting}`)
-    expect(cli(local, ['jobs', 'drop', waiting]).code).toBe(0)
     const done = cli(local, ['upgrade'])
     expect(done.code, done.out + done.err).toBe(0)
   })

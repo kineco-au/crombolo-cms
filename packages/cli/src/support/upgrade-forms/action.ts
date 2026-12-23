@@ -37,8 +37,6 @@ export interface ActionAsked {
   goTo?: string
   /** Whether a page hands it an editor's words, a page to go to among them. */
   handed: boolean
-  /** Whether an editor's addresses are e-mailed once an entry is approved, which has none to hand. */
-  handedOnApproval: boolean
   siteFunction(run: string): SiteFunction
 }
 
@@ -237,11 +235,7 @@ class ActionWriter {
     if (this.asked.handed && this.on === 'submit') {
       this.addresses = true
       to = `recipients.length > 0 ? recipients : ${/ \?\? /.test(to) ? `(${to})` : to}`
-    } else if (this.asked.handedOnApproval && this.on === 'approve')
-      throw new FormLeft(
-        `its e-mail "${handler.name}" goes on approval to the addresses written on a Library form, which an entry does not keep`,
-        'the action, `onApproved` with the addresses in its code',
-      )
+    }
     const body = typeof settings.body === 'string' && settings.body ? settings.body : undefined
     const design = text(settings.template)
     const attach = settings['attach-uploads'] === true
