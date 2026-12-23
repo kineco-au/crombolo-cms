@@ -294,6 +294,7 @@ describe('on a site with a database', () => {
       ports: () => async () => undefined,
       siteFor: () => () => services as never,
       membersElsewhere: true,
+      forms: { entries: {} } as never,
     })
     const add = tried(
       'cart.add',

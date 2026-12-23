@@ -351,6 +351,42 @@ export function createSiteMembers(deps: SiteMembersDeps) {
       )
     }
 
+    /** Properties given for a member, each held to who may write it and to its storage. */
+    const checkedProperties = async (
+      may: (property: PropertyTypeModel) => boolean,
+      typeKey: string,
+      properties: Readonly<Record<string, unknown>> | undefined,
+      scratch: boolean,
+    ): Promise<{ set: Map<string, unknown>; errors: FieldError[] } | Outcome<403>> => {
+      const byAlias = new Map((await types.resolveProperties(typeKey)).map((p) => [p.alias, p]))
+      const set = new Map<string, unknown>()
+      const errors: FieldError[] = []
+      for (const [alias, value] of Object.entries(properties ?? {})) {
+        const property = byAlias.get(alias)
+        if (!property) {
+          errors.push({ field: alias, message: `A member has no "${alias}".` })
+          continue
+        }
+        if (!may(property)) return Outcome.forbidden(`"${alias}" may not be changed here.`)
+        const storage = (await dataTypes.byKey(property.dataTypeKey))?.dbType ?? 'Ntext'
+        const temporary = scratch
+          ? undefined
+          : await temporaryIn(db, deps.scratch?.visiting?.(), value)
+        if (temporary) {
+          errors.push({ field: alias, message: temporaryRefusal(temporary) })
+          continue
+        }
+        const problem = shapeProblem(value, storage)
+        if (problem) errors.push({ field: alias, message: `${property.name} ${problem}.` })
+        else set.set(alias, value)
+      }
+      return { set, errors }
+    }
+    const valuesOf = (set: ReadonlyMap<string, unknown>): DocumentValue[] =>
+      [...set]
+        .filter(([, value]) => value !== null && value !== undefined)
+        .map(([alias, value]) => ({ alias, culture: null, segment: null, value }))
+
     const find = async (
       allowed: (who: MembersCaller) => boolean,
       look: () => Promise<MemberCredentials | undefined>,
@@ -446,9 +482,12 @@ export function createSiteMembers(deps: SiteMembersDeps) {
           return Outcome.forbidden(
             'A page render reads members and never changes them: write from an action, a route, a job or an event.',
           )
+        // Whoever posts is registering themselves, so may set what they could change afterwards.
+        let may = (property: PropertyTypeModel) => property.memberCanEdit === true
         if (scope.source === 'job') {
           const who = await caller()
           if (who instanceof Outcome) return who
+          may = (property) => mayWrite(who, property)
         }
         const errors: FieldError[] = []
         const email = String(input?.email ?? '').trim()
@@ -467,9 +506,28 @@ export function createSiteMembers(deps: SiteMembersDeps) {
         const alias = input?.type ?? deps.registrationType ?? 'Member'
         const type = await types.byAlias(alias)
         if (!type) errors.push({ field: 'type', message: `There is no member type "${alias}".` })
+        const key = crypto.randomUUID()
+        let values: DocumentValue[] = []
+        if (type && input?.properties) {
+          const scratch = scratching() !== undefined
+          const checked = await checkedProperties(may, type.key, input.properties, scratch)
+          if (checked instanceof Outcome) return checked
+          errors.push(...checked.errors)
+          values = valuesOf(checked.set)
+          const content = {
+            key,
+            contentTypeKey: type.key,
+            componentKey: null,
+            parentKey: null,
+            values,
+            variants: [{ culture: null, segment: null, name }],
+          }
+          for (const error of await members.content.validate(content, null))
+            if (!errors.some(({ field }) => field === error.alias))
+              for (const message of error.messages) errors.push({ field: error.alias, message })
+        }
         if (errors.length > 0 || !type)
           return Outcome.unprocessableContent(errors, 'This member could not be registered.')
-        const key = crypto.randomUUID()
         if (scratching())
           return (
             await keep(
@@ -484,7 +542,7 @@ export function createSiteMembers(deps: SiteMembersDeps) {
                 username,
                 approved: true,
                 groups: [],
-                values: [],
+                values,
                 ...(input.password !== undefined
                   ? {
                       password: {
@@ -506,7 +564,7 @@ export function createSiteMembers(deps: SiteMembersDeps) {
             contentTypeKey: type.key,
             componentKey: null,
             parentKey: null,
-            values: [],
+            values,
             variants: [{ culture: null, segment: null, name }],
           },
           {
@@ -623,37 +681,20 @@ export function createSiteMembers(deps: SiteMembersDeps) {
         const name = change.name?.trim()
         if (name === '') errors.push({ field: 'name', message: 'A name is needed.' })
 
-        const byAlias = new Map(
-          (await types.resolveProperties(member.contentTypeKey)).map((p) => [p.alias, p]),
+        const checked = await checkedProperties(
+          (property) => mayWrite(who, property),
+          member.contentTypeKey,
+          change.properties,
+          scratch !== undefined,
         )
-        const set = new Map<string, unknown>()
-        for (const [alias, value] of Object.entries(change.properties ?? {})) {
-          const property = byAlias.get(alias)
-          if (!property) {
-            errors.push({ field: alias, message: `A member has no "${alias}".` })
-            continue
-          }
-          if (!mayWrite(who, property))
-            return Outcome.forbidden(`"${alias}" may not be changed here.`)
-          const storage = (await dataTypes.byKey(property.dataTypeKey))?.dbType ?? 'Ntext'
-          const temporary = scratch
-            ? undefined
-            : await temporaryIn(db, deps.scratch?.visiting?.(), value)
-          if (temporary) {
-            errors.push({ field: alias, message: temporaryRefusal(temporary) })
-            continue
-          }
-          const problem = shapeProblem(value, storage)
-          if (problem) errors.push({ field: alias, message: `${property.name} ${problem}.` })
-          else set.set(alias, value)
-        }
+        if (checked instanceof Outcome) return checked
+        const { set } = checked
+        errors.push(...checked.errors)
         const values: DocumentValue[] = [
           ...stored.values.filter(
             (v) => !(set.has(v.alias) && !v.culture && !v.segment && !v.environment),
           ),
-          ...[...set]
-            .filter(([, value]) => value !== null && value !== undefined)
-            .map(([alias, value]) => ({ alias, culture: null, segment: null, value })),
+          ...valuesOf(set),
         ]
         const content = {
           key: member.key,

@@ -1,7 +1,8 @@
 /**
  * Story 728: what each action has intercepted off the live site, read from its code: whether
  * it is wrapped in `interceptable`, and each operation it reaches, through its own module's
- * functions and its imports under `components/`, that is. Nothing is run.
+ * functions and its imports under `components/`, that is, or an entry it stores, which is
+ * intercepted with nothing to wrap (stories 742 and 743). Nothing is run.
  * docs/writing-components.md, "Server actions in the back office".
  */
 import { posix } from 'node:path'
@@ -318,6 +319,8 @@ export function interceptionReader(files: ReadonlyMap<string, string>) {
   return (path: string, name: string): ActionInterception => {
     const found: ActionInterception = { whole: false, operations: [], rule: null }
     const seen = new Set<string>()
+    /** Whether it is made by `formAction`, so that its `accept` is an entry's. */
+    let takesEntry = false
     const own = (where: string) => {
       if (found.rule === 'own') return
       found.rule = 'own'
@@ -351,11 +354,25 @@ export function interceptionReader(files: ReadonlyMap<string, string>) {
         const token = code[n] as Token
         if (token.kind !== 'name') continue
         const [before, after] = [code[n - 1], code[n + 1]]
-        if (is(before, '.') || is(before, '?.')) continue
+        const ofObject = is(before, '.') || is(before, '?.')
+        // Stories 742 and 743: an entry is Crombolo's own to intercept, wrapped or not.
+        if (
+          is(after, '(') &&
+          ((token.text === 'store' && ofObject && is(code[n - 2], 'entries')) ||
+            (token.text === 'accept' && takesEntry && !module.declared.has('accept')))
+        ) {
+          const does = STORES_WORDS
+          if (!found.operations.some((op) => op.does === does && op.path === at))
+            found.operations.push({ does, path: at })
+          found.rule ??= 'default'
+        }
+        if (ofObject) continue
         if (is(after, ':') && (is(before, '{') || is(before, ','))) continue
         const from = module.declared.has(token.text) ? undefined : module.imports.get(token.text)
+        if (crombolos(from, 'formAction')) takesEntry = true
         let call = crombolos(from, 'interceptable') ? n + 1 : undefined
         const member = is(after, '.') && code[n + 2]?.kind === 'name' ? code[n + 2] : undefined
+        if (crombolos(from, '*') && member?.text === 'formAction') takesEntry = true
         if (crombolos(from, '*') && member?.text === 'interceptable') call = n + 3
         if (call !== undefined && is(code[call], '(')) {
           const end = closing(code, call)
@@ -405,6 +422,8 @@ function isFunction(code: readonly Token[]): boolean {
   return code[at]?.kind === 'name' && is(code[at + 1], '=>')
 }
 
+/** An entry an action stores, which form's it is said only as it runs. */
+export const STORES_WORDS = 'Store an entry'
 /** What a wrapped action's own writes are called. */
 export const WHOLE_WORDS = 'Site and cart'
 /** An operation whose description is worked out in code. */

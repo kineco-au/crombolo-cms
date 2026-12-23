@@ -3,7 +3,7 @@
  * The words a refused or unanswered post says, and a workspace process's answer to one of
  * its actions as the action's own. docs/workspaces.md, "Posts to its actions".
  */
-import { Outcome, type OutcomeStatus, ok } from '@crombolo/core'
+import { Outcome, type OutcomeStatus, ok, type RefusalStatus } from '@crombolo/core'
 import type { ProcessAct } from './workspace-processes.ts'
 
 /** A post whose field does not verify. */
@@ -13,6 +13,18 @@ export const ACTION_FORGED =
 /** A post on a workspace's own address that its pages did not draw. */
 export const ACTION_ELSEWHERE =
   'This form was not drawn by this site. Load the page again and send it again.'
+
+/** A post of a form the site no longer has, or that is sent to another action. */
+export const FORM_GONE = 'This form is no longer here.'
+
+/** A post that is no post of a form sent to this action: none of the site's code was run for it. */
+export class FormPostRefused extends Error {
+  readonly outcome: Outcome<RefusalStatus>
+  constructor(status: RefusalStatus, message: string) {
+    super(message)
+    this.outcome = Outcome.of(status, { message })
+  }
+}
 
 /** A workspace none of whose actions could be loaded. */
 export const ACTIONS_UNLOADED = 'its actions could not be loaded'
@@ -36,6 +48,7 @@ export async function actedAnswer(
 ): Promise<unknown> {
   if (answer.type === 'rendered')
     return fail(cannotAnswer(workspace, answer.error ?? 'it stopped.'))
+  if (answer.refused) throw new FormPostRefused(answer.refused.status, answer.refused.message)
   switch (answer.status) {
     case 'unloaded':
       return fail(cannotAnswer(workspace, ACTIONS_UNLOADED))

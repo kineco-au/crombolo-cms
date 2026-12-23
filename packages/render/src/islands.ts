@@ -9,6 +9,7 @@
 
 import { contentHash, hashedAddress } from './assets.ts'
 import { actionIdOf, actionPlace, markIslands } from './context.ts'
+import { onlyItsForm } from './form-action.ts'
 import { escapeHtml, RawHtml } from './html.ts'
 import { ISLAND_LOADER_SCRIPT } from './islands-loader.ts'
 import { type Child, renderToString } from './jsx-runtime.ts'
@@ -73,7 +74,10 @@ export function serializeProps(
       return
     }
     // A server action travels as its id, and the browser calls it (story 219).
-    if (typeof value === 'function' && actionIdOf(value) && carried === 'island') return
+    if (typeof value === 'function' && actionIdOf(value) && carried === 'island') {
+      onlyItsForm(value, `${island}: ${path}`)
+      return
+    }
     if (typeof value !== 'object') {
       const what = value === undefined ? 'undefined' : `a ${typeof value}`
       throw new IslandPropsError(

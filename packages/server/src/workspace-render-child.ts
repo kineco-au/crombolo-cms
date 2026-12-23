@@ -22,13 +22,16 @@ import {
   type InterceptedOperation,
   type InterceptPlace,
   isOutcome,
+  KEEP_ENTRIES_ACTION,
   Ok,
+  type RefusalStatus,
 } from '@crombolo/common'
 import {
   BUILT_IN_FORM_TYPES,
   type FormFieldTypeInfo,
   type FormTypes,
   type SchemaForm,
+  type SiteForms,
 } from '@crombolo/core'
 import {
   connect,
@@ -58,14 +61,17 @@ import {
   createPublishedContentSource,
   loadDraftNode,
 } from './adapters/documents.ts'
+import { type ActionPost, runPosted } from './form-posts.ts'
 import { formSigningSecret, signFormToken } from './form-submit.ts'
 import { requestCookies } from './middleware.ts'
 import { revivedNode } from './scratch-pages.ts'
-import { type ActionPost, checkFormStep, signActionForm } from './site-forms.ts'
+import { signActionForm } from './site-forms.ts'
 import { siteSearchFor } from './site-search.ts'
+import { FormPostRefused } from './workspace-posts.ts'
 import {
   createProcessServices,
   processInterceptionScope,
+  processPostEntries,
   type ServiceAnswer,
   type ServiceCall,
   type ServicesInit,
@@ -149,6 +155,8 @@ export interface ChildActed {
     location?: string
   }
   response?: { status: number; headers: Array<[string, string]>; body: string }
+  /** Story 742: it is no post of a form sent to this action, which was not run. */
+  refused?: { status: RefusalStatus; message: string }
   error?: string
   cookies?: Array<[string, string, CookieOptions]>
   /** Story 725: what the action did not perform, for the node to log and list. */
@@ -306,7 +314,7 @@ async function init(message: ChildInit) {
   )
   const secret = await formSigningSecret(db)
   setFormTokenSigner((formKey, renderedAt) => signFormToken(secret, formKey, renderedAt))
-  setActionFormSigner((form) => signActionForm(secret, form))
+  setActionFormSigner((form, place) => signActionForm(secret, form, place))
   useFormFields(message.formFields)
   services = createProcessServices({ db, cache, init: message.services })
   views = createWorkspaceViews({
@@ -450,6 +458,8 @@ function formOf(fields: readonly PlainField[]): FormData {
   return form
 }
 
+const NO_FORMS: SiteForms = { forms: [], problems: [] }
+
 /** Story 724: one of the workspace's own actions, run for a post its site took. */
 async function act(message: ChildAct) {
   const intercepted: InterceptedOperation[] = []
@@ -479,23 +489,11 @@ async function act(message: ChildAct) {
   try {
     const registry = await views.actionsFor(workspace, cache)
     if (!registry) return answer({ status: 'unloaded' })
-    if (message.post?.step) {
-      const said = (await views.formsFor(workspace, cache)) ?? { forms: [], problems: [] }
-      const form = formOf(message.form)
-      const checked = await checkFormStep({ said, cache }, message.action, message.post, form)
-      return isOutcome(checked)
-        ? answer({
-            status: 'outcome',
-            outcome: {
-              status: checked.status,
-              ...(checked.message !== undefined ? { message: checked.message } : {}),
-              errors: [...checked.errors],
-            },
-          })
-        : answer({ status: 'ok' })
-    }
     const action = registry.byId(message.action)
-    if (!action) return answer({ status: 'missing' })
+    if (!action && message.action !== KEEP_ENTRIES_ACTION) return answer({ status: 'missing' })
+    // Story 742: checked against its own forms, and its entry kept by the node that took the post.
+    const said = (message.post && (await views.formsFor(workspace, cache))) ?? NO_FORMS
+    const posts = { said, cache, entries: processPostEntries((call) => ask(message.id, call)) }
     const headers = new Headers(message.request.headers)
     const site = services(message.member, (call) => ask(message.id, call))
     const context = {
@@ -528,7 +526,14 @@ async function act(message: ChildAct) {
               ...(message.request.host ? { host: message.request.host } : {}),
             },
             site,
-            () => action(formOf(message.form), context),
+            () =>
+              runPosted(posts, {
+                id: message.action,
+                action,
+                form: formOf(message.form),
+                context,
+                ...(message.post ? { post: message.post } : {}),
+              }),
           ),
       )
     } catch (error) {
@@ -559,6 +564,10 @@ async function act(message: ChildAct) {
     if (result instanceof Ok) return answer({ status: 'ok', cookies, value: result.value })
     answer({ status: 'value', cookies, value: result })
   } catch (error) {
+    if (error instanceof FormPostRefused) {
+      const { status, message = '' } = error.outcome
+      return answer({ status: 'outcome', refused: { status, message } })
+    }
     answer({
       status: 'error',
       cookies,

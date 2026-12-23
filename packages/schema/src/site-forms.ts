@@ -269,7 +269,18 @@ function readForm(set: SchemaSet, file: string, source: string): SiteForm {
     alias,
     ...(key ? { key } : {}),
     name,
-    type: { alias: type.alias, name: type.name, kind, ...type.formType },
+    type: {
+      alias: type.alias,
+      name: type.name,
+      kind,
+      said: {
+        ...(type.key ? { key: type.key } : {}),
+        properties: placedProperties(type)
+          .map(({ property }) => property.alias)
+          .sort(),
+      },
+      ...type.formType,
+    },
     fields:
       kind === 'form'
         ? askedFields(set, type)

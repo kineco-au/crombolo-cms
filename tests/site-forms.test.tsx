@@ -389,7 +389,12 @@ const FIELDS: AskedField[] = [
 const SAID: SiteForm = {
   alias: 'tableBookings',
   name: 'Table bookings',
-  type: { alias: 'tableBooking', name: 'Table booking', kind: 'form' },
+  type: {
+    alias: 'tableBooking',
+    name: 'Table booking',
+    kind: 'form',
+    said: { properties: FIELDS.map((field) => field.alias).sort() },
+  },
   fields: FIELDS,
   markup: true,
   file: 'forms/tableBookings.tsx',

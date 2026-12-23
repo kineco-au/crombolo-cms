@@ -1,0 +1,235 @@
+/**
+ * A form's post, sent to the action it names (story 742): held to its form, checked and judged
+ * in full before any of the site's code runs, in whichever process that code is. An action made
+ * by `formAction` is given the entry; any other is given what the form asks for and no more.
+ * `docs/forms.md`, "Sending a form to its action".
+ */
+import {
+  type ActionContext,
+  type ActionForm,
+  KEEP_ENTRIES_ACTION,
+  Outcome,
+  ok,
+  type ServerAction,
+} from '@crombolo/common'
+import {
+  type AskedField,
+  FORM_HONEYPOT_FIELD,
+  type SiteForm,
+  type SiteForms,
+  typedAnswers,
+  type UploadSettings,
+  withFieldChoices,
+  withFieldWords,
+} from '@crombolo/core'
+import {
+  formActionProblem,
+  handEntry,
+  interceptsFor,
+  interceptsHere,
+  isFormAction,
+  type PostedMemberEntry,
+  type PublishedCache,
+  refusalOf,
+} from '@crombolo/render'
+import { logger } from './logging.ts'
+import {
+  checkSent,
+  type FormEntries,
+  type FormEntryToKeep,
+  FULL,
+  type KeptFormEntry,
+  PASSWORD,
+} from './site-entries.ts'
+import { ACTION_FORGED, FORM_GONE, FormPostRefused } from './workspace-posts.ts'
+
+const log = logger('forms')
+
+/** What a post's form says beside its answers. */
+export interface ActionPost {
+  form: ActionForm
+  /** The fields to check, for a step going forward; nothing is sent. */
+  step?: string[]
+}
+
+// ------------------------------------------------------------------ its entries
+
+/** What one post keeps its entry through: no more once it is answered. */
+export type PostEntries = Pick<FormEntries, 'full' | 'keep'>
+
+/**
+ * One post's way to keep an entry. `settle` ends it: where the post was refused, or failed, what
+ * its action had accepted is taken back.
+ */
+export function entriesOfPost(entries: FormEntries) {
+  const asked: Array<ReturnType<FormEntries['keep']>> = []
+  let settled: Promise<void> | undefined
+  const end = async (stands: boolean) => {
+    for (const one of await Promise.allSettled(asked)) {
+      if (stands || one.status === 'rejected' || !one.value.isOk()) continue
+      const kept: KeptFormEntry = one.value.value
+      await entries.drop(kept).catch((error: unknown) =>
+        log.error('An entry of a post that was refused could not be taken back: {error}', {
+          error: (error as Error).message,
+        }),
+      )
+    }
+  }
+  return {
+    full: entries.full,
+    async keep(entry: FormEntryToKeep) {
+      if (settled) throw new Error('This form’s post has been answered, so its entry is not kept.')
+      const kept = entries.keep(entry)
+      asked.push(kept)
+      return kept
+    },
+    /** Only the first call counts. */
+    settle(stands: boolean): Promise<void> {
+      settled ??= end(stands)
+      return settled
+    },
+  }
+}
+
+// ------------------------------------------------------------------ the post
+
+export interface FormPostDeps {
+  /** What the forms of the views that drew it say. */
+  said: SiteForms
+  cache: PublishedCache
+  entries: PostEntries
+  uploads?: UploadSettings
+}
+
+/** One post to an action, as it arrived: its form, where a form drew it, held to its signature. */
+export interface PostedToAction {
+  id: string
+  /** Undefined for a form that names none, and for one the site no longer has. */
+  action: ServerAction | undefined
+  form: FormData
+  context: ActionContext
+  post?: ActionPost
+}
+
+const lists = (files: ReadonlyMap<string, File[]>, applies: readonly string[]) =>
+  [...files].filter(([field]) => applies.includes(field))
+
+/** The form a post says it is of, where that form is sent to this action. */
+function formOfPost(said: SiteForms, { id, action, post }: PostedToAction): SiteForm {
+  const form = said.forms.find((one) => one.alias === post?.form.form)
+  if (!form || (form.action ?? KEEP_ENTRIES_ACTION) !== id || (form.action && !action))
+    throw new FormPostRefused(404, FORM_GONE)
+  const problem = formActionProblem(form, action)
+  if (problem) throw new Error(problem)
+  return form
+}
+
+/** Its fields as the page that drew it asked them. */
+async function asked(
+  { cache }: FormPostDeps,
+  form: SiteForm,
+  post: ActionPost,
+): Promise<AskedField[]> {
+  const tools = await cache.fieldTools(post.form.culture)
+  return withFieldWords(withFieldChoices(form.fields, tools.choices), tools.word)
+}
+
+/**
+ * Runs an action for a post, wherever its code is. Throws a `FormPostRefused` for one that is
+ * not of a form sent to it.
+ */
+export async function runPosted(
+  deps: FormPostDeps,
+  posted: PostedToAction,
+  now = Date.now(),
+): Promise<unknown> {
+  const { action, form: data, context, post } = posted
+  if (!post) {
+    if (!action || isFormAction(action)) throw new FormPostRefused(403, ACTION_FORGED)
+    return action(data, context)
+  }
+  const form = formOfPost(deps.said, posted)
+  const fields = await asked(deps, form, post)
+  const sent = { answers: [...data.entries()], from: 'form' as const }
+  if (post.step) {
+    const { errors } = checkSent(fields, sent, { uploads: deps.uploads, only: post.step })
+    return errors.length > 0 ? Outcome.unprocessableContent(errors) : ok(undefined)
+  }
+
+  const { minimumSubmitSeconds: least, maxEntries: most } = form.type
+  const spam =
+    data.getAll(FORM_HONEYPOT_FIELD).some((value) => typeof value !== 'string' || value.trim()) ||
+    (least !== undefined && now - post.form.at < least * 1000)
+  const key = form.key ?? form.alias
+  const intercepted = await interceptsFor(action)
+  if (most !== undefined && (await deps.entries.full({ key, most, intercepted })))
+    return Outcome.unprocessableContent([], FULL)
+
+  const checked = checkSent(fields, sent, { uploads: deps.uploads })
+  if (checked.errors.length > 0) return Outcome.unprocessableContent(checked.errors)
+
+  const { applies, values } = checked
+  const files = lists(checked.files, applies)
+  const keep = (extra: Pick<FormEntryToKeep, 'intercepted' | 'spam'>) =>
+    deps.entries.keep({
+      form: { key, alias: form.alias, name: form.name },
+      culture: post.form.culture,
+      values: values.filter(({ fieldAlias }) => !PASSWORD.test(fieldAlias)),
+      files: files.flatMap(([field, all]) => all.map((file): [string, File] => [field, file])),
+      ...extra,
+    })
+  // Kept for someone to look at, whatever the action does, and answered as any other.
+  if (spam) {
+    await keep({ intercepted, spam: true })
+    return ok(undefined)
+  }
+
+  let kept: ReturnType<typeof keep> | undefined
+  const entry: PostedMemberEntry = {
+    form: form.alias,
+    values: typedAnswers(fields, values),
+    files: Object.fromEntries(files),
+    async accept(options = {}) {
+      kept ??= interceptsHere().then((here) => keep({ intercepted: here }))
+      const answer = await kept
+      if (!answer.isOk()) return answer
+      if (options.redirectTo !== undefined) return Outcome.seeOther(options.redirectTo)
+      const { key, values } = answer.value
+      return ok({ key, values: typedAnswers(fields, values) })
+    },
+    refuse: refusalOf,
+  }
+  const password = fields.find(
+    ({ alias, input }) => input === 'password' && applies.includes(alias),
+  )
+  // Not enumerable, so that it is not in the entry logged, copied or made JSON.
+  if (password && checked.submitted[password.alias]?.[0])
+    Object.defineProperty(entry, 'password', { value: checked.submitted[password.alias]?.[0] })
+
+  if (!action) return entry.accept()
+  if (isFormAction(action)) return handEntry(action, entry, context)
+  return action(checkedForm(fields, checked, data), context)
+}
+
+/** What an ordinary action is given: the answers as they were checked, and nothing else that was posted. */
+function checkedForm(
+  fields: readonly AskedField[],
+  { applies, values, submitted, files }: ReturnType<typeof checkSent>,
+  data: FormData,
+): FormData {
+  const form = new FormData()
+  for (const { alias, input, kind } of fields) {
+    if (!applies.includes(alias)) continue
+    if (input === 'upload') for (const file of files.get(alias) ?? []) form.append(alias, file)
+    else {
+      const kept =
+        input === 'password'
+          ? (submitted[alias] ?? []).slice(0, 1)
+          : (values.find(({ fieldAlias }) => fieldAlias === alias)?.values ?? [])
+      const answers = kind === 'boolean' ? kept.filter((value) => value === 'true') : kept
+      for (const answer of answers) form.append(alias, answer)
+      if (kept.length === 0 && data.has(alias)) form.append(alias, '')
+    }
+  }
+  return form
+}

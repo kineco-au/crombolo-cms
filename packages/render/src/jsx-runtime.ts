@@ -11,6 +11,7 @@
  */
 import { ACTION_PLACE_FIELD, ACTIONS_PATH } from '@crombolo/common'
 import { actionFormFields, actionIdFor } from './context.ts'
+import { onlyItsForm } from './form-action.ts'
 import { escapeHtml, RawHtml, serializeAttributes, VOID_ELEMENTS } from './html.ts'
 import type { CustomElementAttributes, KnownElements } from './jsx-attributes.ts'
 
@@ -270,6 +271,7 @@ function select(props: ElementProps): Html {
 function withAction(type: string, props: ElementProps): ElementProps {
   if (type === 'form' && typeof props.action === 'function') {
     const id = actionIdFor(props.action, '<form action>')
+    onlyItsForm(props.action, '<form action>')
     const { returnTo, antiforgery, place } = actionFormFields()
     const hidden = [
       jsx('input', { type: 'hidden', name: '__return', value: returnTo }),

@@ -1,25 +1,16 @@
 /**
  * The forms `defineForm` makes (story 741), as each generation of the views says them, and
- * the check of one step of one. `docs/forms.md`, "A form as a component".
+ * the signed field each carries. `docs/forms.md`, "A form as a component".
  */
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import { type ActionForm, KEEP_ENTRIES_ACTION, type Ok, Outcome, ok } from '@crombolo/common'
+import type { ActionForm } from '@crombolo/common'
+import { FORM_HONEYPOT_FIELD, type SiteForms, type SubmittedValues } from '@crombolo/core'
 import {
-  checkAnswers,
-  DEFAULT_UPLOAD_SETTINGS,
-  extensionOf,
-  isUploadAllowed,
-  type SiteForms,
-  type SubmittedValues,
-  type UploadSettings,
-  withFieldChoices,
-  withFieldWords,
-} from '@crombolo/core'
-import {
+  actionOfForm,
   type FormMarkup,
+  formActionProblem,
   formMarkupProblems,
-  type PublishedCache,
   type SnapshotTransform,
 } from '@crombolo/render'
 import {
@@ -34,6 +25,7 @@ import {
   withoutFormTypes,
 } from '@crombolo/schema'
 import { hmac, sameSignature } from './preview-tokens.ts'
+import { PASSWORD } from './site-entries.ts'
 
 // ------------------------------------------------------------------ what they say
 
@@ -142,6 +134,8 @@ export async function siteFormFindings(options: {
       add(`It does not load: ${(error as Error).message.trim()}`)
       continue
     }
+    const problem = formActionProblem(form, actionOfForm(component))
+    if (problem) add(problem)
     for (const message of await formMarkupProblems(form, component, markup)) add(message)
   }
   return findings
@@ -151,19 +145,30 @@ export async function siteFormFindings(options: {
 
 const formKey = (secret: string) => hmac(secret, 'crombolo/action-form')
 
-/** The signed field a drawn form carries: which form it is, and when and how it was drawn. */
-export function signActionForm(secret: string, form: ActionForm): string {
+/** Signed together with where it was drawn, so that a workspace's form is no form of Main's. */
+const signature = (secret: string, payload: string, place: string | undefined) =>
+  hmac(formKey(secret), `${payload}|${place ?? ''}`)
+
+/**
+ * The signed field a drawn form carries: which form it is, and when and how it was drawn. `place`
+ * is the field beside it that says where; a form the live site drew has none.
+ */
+export function signActionForm(secret: string, form: ActionForm, place?: string): string {
   const payload = Buffer.from(
     JSON.stringify({ f: form.form, n: form.instance, t: form.at, c: form.culture }),
   ).toString('base64url')
-  return `${payload}.${hmac(formKey(secret), payload)}`
+  return `${payload}.${signature(secret, payload, place)}`
 }
 
-/** The form a field signed here names; undefined for one that does not verify. */
-export function readActionForm(secret: string, value: string): ActionForm | undefined {
-  const [payload, signature, ...rest] = value.split('.')
-  if (!payload || !signature || rest.length > 0) return undefined
-  if (!sameSignature(hmac(formKey(secret), payload), signature)) return undefined
+/** The form a field signed here names; undefined for one that does not verify beside `place`. */
+export function readActionForm(
+  secret: string,
+  value: string,
+  place?: string,
+): ActionForm | undefined {
+  const [payload, signed, ...rest] = value.split('.')
+  if (!payload || !signed || rest.length > 0) return undefined
+  if (!sameSignature(signature(secret, payload, place), signed)) return undefined
   try {
     const { f, n, t, c } = JSON.parse(Buffer.from(payload, 'base64url').toString()) as Record<
       string,
@@ -176,65 +181,16 @@ export function readActionForm(secret: string, value: string): ActionForm | unde
   }
 }
 
-// ------------------------------------------------------------------ one step
+// ------------------------------------------------------------------ what was typed
 
-/** What a post's form says beside its answers. */
-export interface ActionPost {
-  form: ActionForm
-  /** The fields to check, for a step going forward; nothing is sent. */
-  step?: string[]
-}
-
-/** What was typed, by field; an upload is its files' names. */
-export function answersIn(form: FormData): {
-  answers: SubmittedValues
-  sizes: Record<string, number[]>
-} {
-  const answers: SubmittedValues = {}
-  const sizes: Record<string, number[]> = {}
-  const add = <T>(to: Record<string, T[]>, name: string, value: T) => {
-    const list = Object.hasOwn(to, name) ? to[name] : undefined
+/** What a form shows again after a refusal, by field: every answer but a password, and no files. */
+export function typedIn(form: FormData): SubmittedValues {
+  const typed: SubmittedValues = {}
+  for (const [name, value] of form) {
+    if (typeof value !== 'string' || PASSWORD.test(name) || name === FORM_HONEYPOT_FIELD) continue
+    const list = Object.hasOwn(typed, name) ? typed[name] : undefined
     if (list) list.push(value)
-    else Object.defineProperty(to, name, { value: [value], enumerable: true, writable: true })
+    else Object.defineProperty(typed, name, { value: [value], enumerable: true, writable: true })
   }
-  for (const [name, value] of form)
-    if (typeof value === 'string') add(answers, name, value)
-    else if (value.size > 0 || value.name) {
-      add(answers, name, value.name)
-      add(sizes, name, value.size)
-    }
-  return { answers, sizes }
-}
-
-/**
- * Whether the fields of one step are answered as they must be: the same check a whole post
- * has, of those fields alone, against every answer so far. It stores and runs nothing.
- */
-export async function checkFormStep(
-  deps: { said: SiteForms; cache: PublishedCache; uploads?: UploadSettings },
-  action: string,
-  post: ActionPost,
-  data: FormData,
-): Promise<Ok<undefined> | Outcome> {
-  const form = deps.said.forms.find((one) => one.alias === post.form.form)
-  if (!form || (form.action ?? KEEP_ENTRIES_ACTION) !== action)
-    return Outcome.notFound('This form is no longer here.')
-  const tools = await deps.cache.fieldTools(post.form.culture)
-  const fields = withFieldWords(withFieldChoices(form.fields, tools.choices), tools.word)
-  const { answers, sizes } = answersIn(data)
-  const only = post.step ?? []
-  const { errors, applies } = checkAnswers(fields, answers, { only, sizes })
-  const refused = fields
-    .filter(({ alias, input }) => input === 'upload' && only.includes(alias))
-    .filter(({ alias }) => applies.includes(alias))
-    .flatMap(({ alias, caption }) =>
-      (answers[alias] ?? [])
-        .filter((name) => name && !isUploadAllowed(name, deps.uploads ?? DEFAULT_UPLOAD_SETTINGS))
-        .map((name) => ({
-          field: alias,
-          message: `${caption} cannot be a .${extensionOf(name)} file`,
-        })),
-    )
-  const all = [...errors, ...refused]
-  return all.length > 0 ? Outcome.unprocessableContent(all) : ok(undefined)
+  return typed
 }

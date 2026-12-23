@@ -4,22 +4,35 @@
  * `site()`, wrapped or not, is kept in a store held in memory. docs/actions.md, "Trying an
  * action".
  */
-import { type ActionContext, type InterceptedOperation, isOutcome } from '@crombolo/common'
-import { normaliseUuid } from '@crombolo/core'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import {
+  ACTIONS_DIR,
+  type ActionContext,
+  type InterceptedOperation,
+  isOutcome,
+  type ServerAction,
+} from '@crombolo/common'
+import { normaliseUuid, type SiteForm, type SiteForms } from '@crombolo/core'
 import { type Db, type HeldScratch, MemberRepository } from '@crombolo/data'
 import {
   interceptionScope,
+  isFormAction,
   type RequestMember,
+  refusesPost,
   requestScope,
   type SiteCommerce,
   type SiteMembers,
   type SiteServices,
   triedScope,
 } from '@crombolo/render'
+import { entriesOfPost, type FormPostDeps, runPosted } from './form-posts.ts'
 import { requestCookies } from './middleware.ts'
 import type { Scratch } from './scratch.ts'
 import type { ScratchPorts } from './scratch-own.ts'
 import { withSiteWrites } from './site-content.ts'
+import type { FormEntries } from './site-entries.ts'
 import type { ScratchMember } from './site-members.ts'
 
 /** What a tried action wrote through `site()`, plain enough to keep as JSON for the next step. */
@@ -28,6 +41,8 @@ export type ScratchStore = HeldScratch
 export interface InterceptOptions {
   /** The store of an earlier step, which this one reads and adds to; a new one without. */
   scratch?: ScratchStore
+  /** The form it is sent from, by alias, where a form's action has several (story 742). */
+  form?: string
   /** Who is signed in, by key, e-mail or sign-in name: a member of the store's, or the site's. */
   member?: string
 }
@@ -59,6 +74,24 @@ export interface InterceptDeps {
   siteFor(member: RequestMember | undefined): () => SiteServices
   /** Whether another site holds the members, whose writes go there and not to a store. */
   membersElsewhere: boolean
+  /** Story 742: what a form's action is tried through, as its post would be. */
+  forms: Pick<FormPostDeps, 'cache'> & {
+    said(): SiteForms
+    entries: FormEntries
+    /** Where a test imports the site's actions from. */
+    componentsDir: string
+  }
+}
+
+/** The function an action's id names, from the site's own files, as a test imports it. */
+async function actionInFiles(componentsDir: string, id: string): Promise<unknown> {
+  const [module, name] = id.split('.') as [string, string]
+  for (const extension of ['ts', 'tsx', 'js', 'jsx']) {
+    const file = join(componentsDir, ACTIONS_DIR, `${module}.${extension}`)
+    if (existsSync(file))
+      return ((await import(pathToFileURL(file).href)) as Record<string, unknown>)[name]
+  }
+  return undefined
 }
 
 /** Runs an action as it is tried: nothing it wraps, or writes through `site()`, is real. */
@@ -91,6 +124,34 @@ export function createIntercept(deps: InterceptDeps) {
     )
   }
 
+  /** The form an action is tried as sent from: the one named, else the only one that names it. */
+  const formOf = async (
+    name: string,
+    action: TriedAction,
+    alias: string | undefined,
+  ): Promise<SiteForm> => {
+    const its: SiteForm[] = []
+    for (const form of deps.forms.said().forms)
+      if (
+        form.action !== undefined &&
+        (form.action === name ||
+          (await actionInFiles(deps.forms.componentsDir, form.action)) === action)
+      )
+        its.push(form)
+    const form = alias === undefined ? its[0] : its.find((one) => one.alias === alias)
+    if (!form)
+      throw new NotTriedError(
+        alias === undefined
+          ? `No form is sent to ${name}, which runs only for a form's post.`
+          : `The form "${alias}" is not sent to ${name}.`,
+      )
+    if (alias === undefined && its.length > 1)
+      throw new NotTriedError(
+        `${its.map((one) => one.alias).join(' and ')} are sent to ${name}: say which form.`,
+      )
+    return form
+  }
+
   return async function intercept(
     name: string,
     action: TriedAction,
@@ -119,6 +180,25 @@ export function createIntercept(deps: InterceptDeps) {
       preview: true,
       workspace: undefined,
     }
+    const its =
+      isFormAction(action) || options.form !== undefined
+        ? await formOf(name, action, options.form)
+        : undefined
+    const entries = entriesOfPost(deps.forms.entries)
+    /** A form's is checked as its post would be, drawn long enough ago to be no robot's. */
+    const posted = async () => {
+      if (!its?.action) return action(form, context)
+      return runPosted(
+        { said: deps.forms.said(), cache: deps.forms.cache, entries },
+        {
+          id: its.action,
+          action: action as ServerAction,
+          form,
+          context,
+          post: { form: { form: its.alias, instance: 1, at: 0, culture: null } },
+        },
+      )
+    }
     const intercepted: InterceptedOperation[] = []
     const run = () =>
       interceptionScope(
@@ -134,13 +214,25 @@ export function createIntercept(deps: InterceptDeps) {
             () => site,
             () =>
               withSiteWrites({ via: `action ${name}`, source: 'request' }, () =>
-                triedScope(async () => action(form, context)),
+                triedScope(posted),
               ),
           ),
       )
     let result: unknown
     try {
-      result = await deps.scratch.against(scratch, run)
+      result = await deps.scratch.against(scratch, async () => {
+        let stands = false
+        try {
+          const answer = await run()
+          stands = !refusesPost(answer)
+          return answer
+        } catch (error) {
+          stands = isOutcome(error) && error.isRedirect
+          throw error
+        } finally {
+          await entries.settle(stands)
+        }
+      })
     } catch (error) {
       // `redirect()` and `notFound()` throw their outcome, as in a post.
       if (!refused && !isOutcome(error)) throw error

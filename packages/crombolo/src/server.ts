@@ -3,6 +3,7 @@
  * visitor, and the `Result` its services return. And what a site's named
  * queries are written against (story 189). And `interceptable`, an operation performed
  * only on the live site (story 725), or an action whose writes off it are scratch (story 726).
+ * And `formAction`, an action a form is sent to (story 742).
  */
 export {
   assertSafeLocation,
@@ -24,6 +25,9 @@ export {
   type CartContext,
   type CartResult,
   cart,
+  type EntryErrors,
+  type FormEntryAction as FormAction,
+  formEntryAction as formAction,
   type InterceptableActionOptions,
   type InterceptableAnswering,
   type InterceptableOptions,
@@ -35,6 +39,8 @@ export {
   type ListingChange,
   type ListingFilter,
   type NamedQuery,
+  type PostedEntry,
+  type PostedMemberEntry,
   type QueriesOf,
   type QueryCaller,
   type QueryUser,

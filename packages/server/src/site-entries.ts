@@ -25,6 +25,7 @@ import {
 } from '@crombolo/core'
 import {
   type Db,
+  dropScratchRecord,
   FormEntryRepository,
   type FormEntryState,
   keepScratchRecord,
@@ -32,6 +33,7 @@ import {
   scratchRecords,
 } from '@crombolo/data'
 import {
+  type CarriedFile,
   dictionaryWordIn,
   type EntryAsked,
   type EntryKept,
@@ -67,6 +69,8 @@ export interface HeldEntry {
   /** What it is listed under. */
   formName: string
   state: FormEntryState
+  /** Judged so before the form's action was run (story 742). */
+  spam?: true
   culture: string | null
   pageKey: string | null
   values: FormValueToStore[]
@@ -82,7 +86,7 @@ const NOT_IN_A_RENDER =
 
 const MOST_NAME = 255
 /** What a password's field is called, `confirmPassword` as well: never kept, whatever asks. */
-const PASSWORD = /password$/i
+export const PASSWORD = /password$/i
 /** The fields Crombolo's own markup adds to a form. */
 const isCrombolos = (field: string) =>
   field.startsWith('__') || FORM_RESERVED_FIELDS.includes(field)
@@ -230,11 +234,109 @@ export interface EntryExtras {
   culture?: string | null
 }
 
-export type StoreEntry = (asked: EntryAsked, extras?: EntryExtras) => Promise<Kept>
+/** An entry of a form's post (story 742), its answers checked already: what is left is to keep it. */
+export interface FormEntryToKeep {
+  /** The form's own key, or its alias where it has none, which its entries are listed by. */
+  form: { key: string; alias: string; name: string }
+  /** The language of the page that drew it. */
+  culture: string | null
+  values: FormValueToStore[]
+  /** Each upload's file, by its field; one crossing from a workspace's process by its bytes. */
+  files: Array<[field: string, file: File | CarriedFile]>
+  spam?: true
+  intercepted: boolean
+}
+
+/** An entry just kept, with what it takes to take it back. */
+export interface KeptFormEntry {
+  key: string
+  /** Its answers, each upload's address in place of its name. */
+  values: FormValueToStore[]
+  intercepted: boolean
+  files: string[]
+}
+
+/** What a form's post keeps its entry through. */
+export interface FormEntries {
+  /** Whether a form with a cap has all the entries it takes. */
+  full(asked: { key: string; most: number; intercepted: boolean }): Promise<boolean>
+  keep(asked: FormEntryToKeep): Promise<Result<KeptFormEntry, 403 | 422>>
+  /** Takes back an entry whose action went on to refuse or fail, its uploads with it. */
+  drop(kept: KeptFormEntry): Promise<void>
+}
+
+export type StoreEntry = ((asked: EntryAsked, extras?: EntryExtras) => Promise<Kept>) & {
+  /** The same store for a form's own post. */
+  readonly forms: FormEntries
+}
 
 const extensionOf = (fileName: string): string => {
   const dot = fileName.lastIndexOf('.')
   return dot >= 0 ? fileName.slice(dot).toLowerCase() : ''
+}
+
+/** What was sent, as the check takes it: files by name and size, and what is wrong already. */
+function sorted(
+  { answers, from, unusable }: Pick<EntryAsked, 'answers' | 'from' | 'unusable'>,
+  fields: readonly AskedField[],
+  uploads: UploadSettings = DEFAULT_UPLOAD_SETTINGS,
+) {
+  const byAlias = new Map(fields.map((field) => [field.alias, field]))
+  const submitted: SubmittedValues = {}
+  const sizes: Record<string, number[]> = {}
+  const files = new Map<string, File[]>()
+  const wrong: FormFieldError[] = []
+  for (const alias of unusable ?? []) {
+    const field = byAlias.get(alias)
+    if (field) wrong.push({ field: alias, message: `${field.caption || alias} is not valid` })
+  }
+  const push = <T>(into: Record<string, T[]>, alias: string, value: T) => {
+    into[alias] = [...(into[alias] ?? []), value]
+  }
+  for (const [alias, sent] of answers) {
+    const field = byAlias.get(alias)
+    if (!field) continue
+    const file = isCarriedFile(sent) ? fileOf(sent['crombolo:file']) : sent
+    if (typeof file === 'string') {
+      // An upload posted as text is no upload, and would be shown as a link to anywhere.
+      if (field.input === 'upload' && from === 'form') continue
+      const plain = field.input === 'date' && !field.time && from === 'values'
+      push(submitted, alias, plain ? file.replace(/T.*$/, '') : file)
+    } else if (field.input === 'upload') {
+      if (file.size === 0) continue
+      push(submitted, alias, file.name)
+      push(sizes, alias, file.size)
+      files.set(alias, [...(files.get(alias) ?? []), file])
+      if (!isUploadAllowed(file.name, uploads))
+        wrong.push({
+          field: alias,
+          message: `${field.caption || alias} cannot be a ${extensionOf(file.name)} file`,
+        })
+    } else if (from === 'values')
+      wrong.push({ field: alias, message: `${field.caption || alias} is not valid` })
+  }
+  return { submitted, sizes, files, wrong }
+}
+
+/**
+ * What was sent, checked against the fields: what is wrong with each that applies, what to keep,
+ * and the files. `only` is the fields a step checks.
+ */
+export function checkSent(
+  fields: readonly AskedField[],
+  sent: Pick<EntryAsked, 'answers' | 'from' | 'unusable'>,
+  options: { uploads?: UploadSettings; only?: readonly string[] } = {},
+) {
+  const { submitted, sizes, files, wrong } = sorted(sent, fields, options.uploads)
+  const { only } = options
+  const checked = checkAnswers(fields, submitted, { sizes, ...(only ? { only } : {}) })
+  const errors: FormFieldError[] = [
+    ...wrong.filter(
+      ({ field }) => checked.applies.includes(field) && (!only || only.includes(field)),
+    ),
+    ...checked.errors.filter(({ field }) => !wrong.some((w) => w.field === field)),
+  ]
+  return { errors, applies: checked.applies, values: checked.values, submitted, files }
 }
 
 const isForms = (found: FoundType) => found.type.formType !== undefined
@@ -258,22 +360,25 @@ export function createSiteEntries(deps: SiteEntriesDeps): StoreEntry {
     return now.found.length > 0 ? now : look(await deps.refreshed())
   }
 
-  /** The page an action was posted from, and the language it was filled in. */
-  async function sentFrom(sent: SentFrom | undefined) {
+  /** The page an action was posted from, and its language; undefined where it is no page's. */
+  async function pageOf(sent: SentFrom | undefined) {
+    if (!sent) return undefined
     const cache = deps.cache()
-    if (sent) {
-      const { host, pathname } = new URL(sent.url)
-      const at = await cache.resolve(host, pathname)
-      // A preview's address is its page's key, which anyone may post: only a page's is recorded.
-      const named = pathname.replace(/^\/|\/$/g, '').toLowerCase()
-      const page = at?.content ?? (UUID.test(named) ? await cache.byKey(named) : undefined)
-      if (page) {
-        const culture = at?.culture ?? (await cache.cultureFor(host, pathname))
-        return { pageKey: page.key, culture }
-      }
-    }
+    const { host, pathname } = new URL(sent.url)
+    const at = await cache.resolve(host, pathname)
+    // A preview's address is its page's key, which anyone may post: only a page's is recorded.
+    const named = pathname.replace(/^\/|\/$/g, '').toLowerCase()
+    const page = at?.content ?? (UUID.test(named) ? await cache.byKey(named) : undefined)
+    if (!page) return undefined
+    return { pageKey: page.key, culture: at?.culture ?? (await cache.cultureFor(host, pathname)) }
+  }
+
+  /** The same, with the visitor's own language where there is no page. */
+  async function sentFrom(sent: SentFrom | undefined) {
+    const page = await pageOf(sent)
+    if (page) return page
     const asked = requestValues()?.headers.get('accept-language')?.trim()
-    const known = asked && /^[\w-]+$/.test(asked) && (await cache.hasCulture(asked))
+    const known = asked && /^[\w-]+$/.test(asked) && (await deps.cache().hasCulture(asked))
     return { pageKey: null, culture: known ? asked : null }
   }
 
@@ -288,45 +393,6 @@ export function createSiteEntries(deps: SiteEntriesDeps): StoreEntry {
       withFieldChoices(fields, (source) => options.get(JSON.stringify(source)) ?? []),
       (text) => resolveDictionaryWords(text, word),
     )
-  }
-
-  /** What was sent, as the check takes it: files by name and size, and what is wrong already. */
-  function sorted(asked: EntryAsked, fields: readonly AskedField[]) {
-    const byAlias = new Map(fields.map((field) => [field.alias, field]))
-    const submitted: SubmittedValues = {}
-    const sizes: Record<string, number[]> = {}
-    const files = new Map<string, File[]>()
-    const wrong: FormFieldError[] = []
-    for (const alias of asked.unusable ?? []) {
-      const field = byAlias.get(alias)
-      if (field) wrong.push({ field: alias, message: `${field.caption || alias} is not valid` })
-    }
-    const push = <T>(into: Record<string, T[]>, alias: string, value: T) => {
-      into[alias] = [...(into[alias] ?? []), value]
-    }
-    for (const [alias, sent] of asked.answers) {
-      const field = byAlias.get(alias)
-      if (!field) continue
-      const file = isCarriedFile(sent) ? fileOf(sent['crombolo:file']) : sent
-      if (typeof file === 'string') {
-        // An upload posted as text is no upload, and would be shown as a link to anywhere.
-        if (field.input === 'upload' && asked.from === 'form') continue
-        const plain = field.input === 'date' && !field.time && asked.from === 'values'
-        push(submitted, alias, plain ? file.replace(/T.*$/, '') : file)
-      } else if (field.input === 'upload') {
-        if (file.size === 0) continue
-        push(submitted, alias, file.name)
-        push(sizes, alias, file.size)
-        files.set(alias, [...(files.get(alias) ?? []), file])
-        if (!isUploadAllowed(file.name, deps.uploads ?? DEFAULT_UPLOAD_SETTINGS))
-          wrong.push({
-            field: alias,
-            message: `${field.caption || alias} cannot be a ${extensionOf(file.name)} file`,
-          })
-      } else if (asked.from === 'values')
-        wrong.push({ field: alias, message: `${field.caption || alias} is not valid` })
-    }
-    return { submitted, sizes, files, wrong }
   }
 
   /** Each upload put where `put` says, and the values with its address in place of its name. */
@@ -358,25 +424,29 @@ export function createSiteEntries(deps: SiteEntriesDeps): StoreEntry {
     form: Omit<HeldEntry, 'made' | 'values' | 'state'>,
     values: readonly FormValueToStore[],
     files: ReadonlyMap<string, File[]>,
-  ) {
+  ): Promise<KeptFormEntry> {
     const place = deps.scratch.here(true)
-    const kept = await withAddresses(values, files, async (file) =>
-      place ? (await keepFile(db, place, await heldFile(file))).url : file.name,
-    )
+    const held: string[] = []
+    const kept = await withAddresses(values, files, async (file) => {
+      if (!place) return file.name
+      const { url } = await keepFile(db, place, await heldFile(file))
+      held.push(url.split('/').at(-2) as string)
+      return url
+    })
     const key = crypto.randomUUID()
     if (place) {
-      const held: HeldEntry = { made: true, ...form, state: 'submitted', values: kept }
-      await keepScratchRecord(db, place, { kind: 'entry', key, data: held })
+      const entry: HeldEntry = { made: true, ...form, state: 'submitted', values: kept }
+      await keepScratchRecord(db, place, { kind: 'entry', key, data: entry })
     }
     listIntercepted({ does: entryWords(form.formName) })
-    return { key, values: kept }
+    return { key, values: kept, intercepted: true, files: held }
   }
 
   async function keepForGood(
     form: Omit<HeldEntry, 'made' | 'values' | 'state'>,
     values: readonly FormValueToStore[],
     files: ReadonlyMap<string, File[]>,
-  ) {
+  ): Promise<KeptFormEntry> {
     const placed: string[] = []
     try {
       const kept = await withAddresses(values, files, async (file) => {
@@ -395,16 +465,87 @@ export function createSiteEntries(deps: SiteEntriesDeps): StoreEntry {
         pageKey: form.pageKey,
         ipHash: hashIp(deps.secret, request?.address),
         userAgent: request?.headers.get('user-agent')?.slice(0, 500) ?? null,
+        ...(form.spam ? { spam: true } : {}),
         values: kept,
       })
-      return { key: entry.id, values: kept }
+      log.info('{form} received an entry{spam}', {
+        form: form.formAlias,
+        spam: form.spam ? ' (marked as spam)' : '',
+      })
+      return { key: entry.id, values: kept, intercepted: false, files: placed }
     } catch (error) {
-      for (const src of placed) await deps.mediaFiles.remove(src).catch(() => {})
+      await unplaced(placed)
       throw error
     }
   }
 
-  return async (asked, extras) => {
+  const unplaced = async (files: readonly string[]) => {
+    for (const src of files) await deps.mediaFiles.remove(src).catch(() => {})
+  }
+
+  /** What is wrong with an answer that names a temporary record of the visit's. */
+  async function namesTemporary(values: readonly FormValueToStore[]): Promise<FormFieldError[]> {
+    const errors: FormFieldError[] = []
+    for (const { fieldAlias, values: given } of values) {
+      const temporary = await temporaryIn(db, deps.scratch.visiting(), given)
+      if (temporary) errors.push({ field: fieldAlias, message: temporaryRefusal(temporary) })
+    }
+    return errors
+  }
+
+  /** Whether as many entries as a cap allows are kept under a key, the visit's own with them. */
+  async function full(key: string, most: number, intercepted: boolean): Promise<boolean> {
+    const visit = intercepted ? deps.scratch.here(false) : undefined
+    const held = visit ? await scratchRecords<HeldEntry>(db, visit, 'entry') : []
+    const count =
+      (await new FormEntryRepository(db).count(key)) +
+      held.filter(({ data }) => data.formKey === key && !data.spam).length
+    return count >= most
+  }
+
+  const forms: FormEntries = {
+    full: ({ key, most, intercepted }) => full(key, most, intercepted),
+    async keep({ form, culture, values, files: sent, spam, intercepted }) {
+      const scope = siteWriteScope()
+      if (!scope) return Outcome.forbidden(NOT_IN_A_RENDER)
+      const errors = intercepted ? [] : await namesTemporary(values)
+      if (errors.length > 0) return Outcome.unprocessableContent(errors, NOT_ACCEPTED)
+      const page = await pageOf(scope.sent)
+      const files = new Map<string, File[]>()
+      for (const [field, given] of sent) {
+        const file = isCarriedFile(given) ? fileOf(given['crombolo:file']) : given
+        files.set(field, [...(files.get(field) ?? []), file])
+      }
+      const keep = intercepted ? keepForVisit : keepForGood
+      return ok(
+        await keep(
+          {
+            formKey: form.key,
+            formAlias: form.alias,
+            formName: form.name,
+            // Never the visitor's `Accept-Language`: they read the page, and answered in its words.
+            culture: culture ?? page?.culture ?? null,
+            pageKey: page?.pageKey ?? null,
+            ...(spam ? { spam } : {}),
+          },
+          values,
+          files,
+        ),
+      )
+    },
+    async drop({ key, intercepted, files }) {
+      if (!intercepted) {
+        await new FormEntryRepository(db).remove(key)
+        return unplaced(files)
+      }
+      const place = deps.scratch.here(false)
+      if (!place) return
+      await dropScratchRecord(db, place, 'entry', key)
+      for (const id of files) await dropScratchRecord(db, place, 'file', id)
+    },
+  }
+
+  const store = async (asked: EntryAsked, extras?: EntryExtras): Promise<Kept> => {
     const scope = siteWriteScope()
     if (!scope) return Outcome.forbidden(NOT_IN_A_RENDER)
     const { set, found } = await find(asked.type)
@@ -451,27 +592,12 @@ export function createSiteEntries(deps: SiteEntriesDeps): StoreEntry {
     }
 
     const { key: formKey, alias: formAlias } = entryFormOf(keyOf(one), type.alias, name)
-    const visit = asked.intercepted ? deps.scratch.here(false) : undefined
     const most = type.formType?.maxEntries
-    if (most !== undefined) {
-      const held = visit ? await scratchRecords<HeldEntry>(db, visit, 'entry') : []
-      const count =
-        (await new FormEntryRepository(db).count(formKey)) +
-        held.filter((record) => record.data.formKey === formKey).length
-      if (count >= most) return Outcome.unprocessableContent([], FULL)
-    }
+    if (most !== undefined && (await full(formKey, most, asked.intercepted === true)))
+      return Outcome.unprocessableContent([], FULL)
 
-    const { submitted, sizes, files, wrong } = sorted(asked, fields)
-    const checked = checkAnswers(fields, submitted, { sizes })
-    const errors = [
-      ...wrong.filter(({ field }) => checked.applies.includes(field)),
-      ...checked.errors.filter(({ field }) => !wrong.some((w) => w.field === field)),
-    ]
-    if (!asked.intercepted)
-      for (const { fieldAlias, values } of checked.values) {
-        const temporary = await temporaryIn(db, deps.scratch.visiting(), values)
-        if (temporary) errors.push({ field: fieldAlias, message: temporaryRefusal(temporary) })
-      }
+    const { errors, values, files } = checkSent(fields, asked, { uploads: deps.uploads })
+    if (!asked.intercepted) errors.push(...(await namesTemporary(values)))
     if (errors.length > 0) return Outcome.unprocessableContent(errors, NOT_ACCEPTED)
 
     const form = {
@@ -482,11 +608,11 @@ export function createSiteEntries(deps: SiteEntriesDeps): StoreEntry {
       pageKey: from.pageKey,
     }
     const kept = asked.intercepted
-      ? await keepForVisit(form, checked.values, files)
-      : await keepForGood(form, checked.values, files)
-    if (!asked.intercepted) log.info('{form} received an entry', { form: formAlias })
+      ? await keepForVisit(form, values, files)
+      : await keepForGood(form, values, files)
     return ok({ key: kept.key, values: typedAnswers(fields, kept.values), ignored })
   }
+  return Object.assign(store, { forms })
 }
 
 const heldFile = async (file: File) => ({

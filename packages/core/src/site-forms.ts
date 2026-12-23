@@ -13,7 +13,13 @@ export interface SiteForm {
   alias: string
   key?: string
   name: string
-  type: { alias: string; name: string; kind: FormOverKind } & FormTypeSettings
+  type: {
+    alias: string
+    name: string
+    kind: FormOverKind
+    /** What tells its definition from another's: its key, else its own properties, sorted. */
+    said: { key?: string; properties: string[] }
+  } & FormTypeSettings
   /** What it asks, in order, in the form's own words where it gives them. */
   fields: AskedField[]
   /** The action it is sent to, `bookings.book`; undefined for one that keeps its entries. */

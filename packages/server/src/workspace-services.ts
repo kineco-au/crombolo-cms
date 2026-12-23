@@ -11,6 +11,7 @@ import type { Db } from '@crombolo/data'
 import {
   answerInterceptionAsk,
   askedInterceptionScope,
+  carried,
   carriedEntry,
   type EntriesPort,
   entriesPortOf,
@@ -35,6 +36,7 @@ import {
 } from '@crombolo/render'
 import type { CommerceCache } from './commerce-cache.ts'
 import { siteCommerce } from './commerce-site.ts'
+import type { PostEntries } from './form-posts.ts'
 import { createSiteServices } from './site-services.ts'
 
 /** What of the site's services a process is told as it starts: names and plain values. */
@@ -138,6 +140,28 @@ function methodOf(
   return from?.[name]?.bind(from)
 }
 
+const POST_ENTRIES_SERVICE = 'crombolo:post-entries'
+
+const postEntryCall = (
+  entries: PostEntries | undefined,
+  [service, name]: readonly string[],
+): Call | undefined =>
+  entries && service === POST_ENTRIES_SERVICE && (name === 'full' || name === 'keep')
+    ? entries[name]
+    : undefined
+
+/** What an action's post in a process keeps its entry through: the node that took the post. */
+export const processPostEntries = (
+  ask: (call: ServiceCall) => Promise<ServiceAnswer>,
+): PostEntries => ({
+  full: async (asked) =>
+    read(await ask({ path: [POST_ENTRIES_SERVICE, 'full'], args: [asked] })) as boolean,
+  keep: async (asked) =>
+    read(
+      await ask({ path: [POST_ENTRIES_SERVICE, 'keep'], args: [await carried(asked)] }),
+    ) as Awaited<ReturnType<PostEntries['keep']>>,
+})
+
 /** Makes one call on the node, in the request's own scope, and says how it went. */
 export async function answerService(
   options: {
@@ -146,6 +170,8 @@ export async function answerService(
     /** How the bundles' form fields draw (story 719). */
     fields?: ReadonlyMap<string, FormFieldRenderer>
     shop: ShopReads | null
+    /** Story 742: what the entry of the post being run is kept through. */
+    entries?: PostEntries
     culture: string | null
     url: string
     request: RequestValues
@@ -171,7 +197,9 @@ export async function answerService(
     }
   try {
     const value = await servicesScope({ culture, url, request, personal }, async () => {
-      const method = methodOf(options.site?.(), options.fields, options.shop, call.path)
+      const method =
+        postEntryCall(options.entries, call.path) ??
+        methodOf(options.site?.(), options.fields, options.shop, call.path)
       if (!method) throw new Error(`site().${call.path.join('.')} is not one of its services.`)
       return call.scratch ? scratchScope(() => method(...call.args)) : method(...call.args)
     })

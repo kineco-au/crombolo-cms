@@ -32,10 +32,11 @@ export default class ComponentsIntercept extends BaseCommand {
   static override summary =
     'try a server action as anywhere but the live site runs it, and see what was intercepted'
   static override description =
-    'Runs the action here with the fields given. What it wraps in `interceptable` is intercepted and listed, and what it writes through `site()` is kept in memory: nothing intercepted is stored or sent, and what it does unwrapped really happens. An action with nothing intercepted is refused, since it would run for real. With --scratch, what one step made is there for the next.'
+    'Runs the action here with the fields given. What it wraps in `interceptable` is intercepted and listed, and what it writes through `site()` is kept in memory: nothing intercepted is stored or sent, and what it does unwrapped really happens. An action with nothing intercepted is refused, since it would run for real. With --scratch, what one step made is there for the next. An action made with `formAction` is given the fields as its form checks them.'
   static override examples = [
     '<%= config.bin %> components intercept account.register email=ada@example.test name=Ada',
     '<%= config.bin %> components intercept account.register email=ada@example.test --scratch visit.json',
+    '<%= config.bin %> components intercept enquiries.send --form contactUs name=Ada email=ada@example.test',
     '<%= config.bin %> components intercept account.rename name="Ada L" --scratch visit.json --member ada@example.test',
   ]
   static override strict = false
@@ -49,6 +50,10 @@ export default class ComponentsIntercept extends BaseCommand {
     scratch: Flags.string({
       summary: 'the file the scratch store is read from and written back to; made when missing',
       helpValue: '<file>',
+    }),
+    form: Flags.string({
+      summary: "the form it is sent from, by alias, where a form's action has several",
+      helpValue: '<alias>',
     }),
     member: Flags.string({
       summary: "who is signed in: a member the store holds, or the site's, by e-mail or key",
@@ -104,7 +109,7 @@ export default class ComponentsIntercept extends BaseCommand {
       if (listed.intercepted.rule === null && !isInterceptableAction(action))
         this.fail('refused', `${id} has nothing intercepted: it would run for real.`)
       const run = await site
-        .intercept(id, action, form, { scratch, member: flags.member })
+        .intercept(id, action, form, { scratch, member: flags.member, form: flags.form })
         .catch((error: unknown) => {
           if (error instanceof NotTriedError) this.fail('refused', error.message)
           throw error

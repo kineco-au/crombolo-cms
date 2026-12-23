@@ -267,6 +267,19 @@ export async function interceptsHere(): Promise<boolean> {
   return scope !== undefined && intercepts(scope, undefined)
 }
 
+/**
+ * The same outside an action's own code, for what is done in its place: the rule it was wrapped
+ * with is asked, as it would be from inside it.
+ */
+export async function interceptsFor(action: unknown): Promise<boolean> {
+  const scope = store.getStore()
+  const rule = interceptRuleOf(action)
+  return (
+    scope !== undefined &&
+    intercepts(scope, rule ? { rule, whose: 'given to its action' } : undefined)
+  )
+}
+
 const NO_STORE: VisitScratchPort = async () => {
   throw new Error('There is no scratch store here.')
 }
@@ -389,11 +402,15 @@ export function interceptable(
 /** What a wrapped action was made from, so wrapping it again with a rule wraps the original. */
 const ORIGINAL = Symbol.for('crombolo.interceptable-action-original')
 
+/** The action `interceptable` was given, or the action itself where it is not wrapped. */
+export const originalAction = (action: unknown): unknown =>
+  (typeof action === 'function' && (action as { [ORIGINAL]?: unknown })[ORIGINAL]) || action
+
 function wrapAction<A extends AnyAction>(given: A, options?: InterceptableActionOptions): A {
   const rule = options?.interceptIn
   const has = rule !== undefined
   if (isInterceptableAction(given) && !has) return given
-  const action = ((given as { [ORIGINAL]?: A })[ORIGINAL] ?? given) as A
+  const action = originalAction(given) as A
   const wrapped = function (this: unknown, formData: FormData, context: unknown) {
     const scope = store.getStore()
     const call = () =>

@@ -520,7 +520,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // the timing guard cannot be bypassed by posting a made-up render time.
   const formSecret = await formSigningSecret(db)
   setFormTokenSigner((formKey, renderedAt) => signFormToken(formSecret, formKey, renderedAt))
-  setActionFormSigner((form) => signActionForm(formSecret, form))
+  setActionFormSigner((form, place) => signActionForm(formSecret, form, place))
   const publishedSource = createPublishedContentSource(db, {
     nodeState: schema.nodeState,
     nodeId: schema.nodeId,
@@ -1696,6 +1696,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     bundleMediaFolders: () => bundleMediaFolders,
     poller,
     siteServicesFor,
+    /** Story 742: what a form's post keeps its entry in. */
+    formEntries: storeEntry.forms,
     /** Story 444: the site that holds this site's members, when another does. */
     membersSource,
     /** Story 545: the live site's one client, when one is named. */

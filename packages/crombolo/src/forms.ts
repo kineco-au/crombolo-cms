@@ -6,12 +6,18 @@ import {
   defineForm as define,
   type FormComponent,
   type FormDefined,
+  type FormEntryAction,
   type FormMarkup,
 } from '@crombolo/render'
 import type { BlockType, FormType, MemberType, PageType } from './schema.ts'
 
-/** One of the site's actions, as `<form action={…}>` takes it. */
-type Action = (...args: never[]) => unknown
+/**
+ * What a form over a type is sent to: an action `formAction` made for that type or for any, or
+ * another of the site's actions, which is given the form's data checked.
+ */
+type ActionFor<Type> = ((...args: never[]) => unknown) & {
+  readonly [Mark in keyof FormEntryAction<Type>]?: FormEntryAction<Type>[Mark]
+}
 
 /** What a member has beside the properties of their type. */
 type AccountField = 'name' | 'email' | 'username' | 'password'
@@ -41,7 +47,7 @@ interface FormSays<Type> {
   key?: string
   type: Type
   /** What it is sent to; without one, its entries are kept. */
-  action?: Action
+  action?: ActionFor<NoInfer<Type>>
 }
 
 /** What a form over a type editors also use says: the properties a visitor may fill, too. */

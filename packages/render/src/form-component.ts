@@ -34,6 +34,7 @@ import {
   formsInScope,
   OutsidePageError,
 } from './context.ts'
+import { formActionProblem } from './form-action.ts'
 import { RawHtml } from './html.ts'
 import { type Child, element, Fragment, type Html, isPromise, jsx } from './jsx-runtime.ts'
 
@@ -80,6 +81,9 @@ const definedOf = (component: unknown): Defined | undefined =>
 /** Whether a component is a form made by `defineForm`. */
 export const isDefinedForm = (component: unknown): boolean => definedOf(component) !== undefined
 
+/** The action a form made by `defineForm` is given; undefined where it has none. */
+export const actionOfForm = (component: unknown): unknown => definedOf(component)?.definition.action
+
 /** Records which file a form was loaded from, which is how what it says is found. */
 export function rememberFormFile(component: unknown, file: string): void {
   const defined = definedOf(component)
@@ -96,10 +100,13 @@ export function defineForm(definition: FormDefined, markup?: FormMarkup): FormCo
 
 // ------------------------------------------------------------------ signing
 
-let signer: ((form: ActionForm) => string) | undefined
+/** Signs a form beside the field that says where it was drawn, so that neither goes with another. */
+export type ActionFormSigner = (form: ActionForm, place: string | undefined) => string
+
+let signer: ActionFormSigner | undefined
 
 /** How a drawn form's field is signed: one key for each process, given once as it starts. */
-export function setActionFormSigner(sign: ((form: ActionForm) => string) | undefined): void {
+export function setActionFormSigner(sign: ActionFormSigner | undefined): void {
   signer = sign
 }
 
@@ -479,6 +486,8 @@ function drawInPage({ definition, markup, file }: Defined): Html {
   const id = said.action
     ? actionIdFor(definition.action, `The form "${said.name}"`)
     : KEEP_ENTRIES_ACTION
+  const problem = formActionProblem(said, definition.action)
+  if (problem) throw new Error(problem)
   const instance = (scope.drawn.get(said.alias) ?? 0) + 1
   scope.drawn.set(said.alias, instance)
   const answered =
@@ -522,12 +531,10 @@ function formElement(
   post: { id: string; instance: number; message: string | undefined },
 ): RawHtml {
   const { returnTo, antiforgery, place } = actionFormFields()
-  const signed = signer?.({
-    form: said.alias,
-    instance: post.instance,
-    at: Date.now(),
-    culture: currentCulture(),
-  })
+  const signed = signer?.(
+    { form: said.alias, instance: post.instance, at: Date.now(), culture: currentCulture() },
+    place,
+  )
   const hidden = (name: string, value: string | undefined) =>
     value === undefined ? null : element('input', { type: 'hidden', name, value })
   const messages = [

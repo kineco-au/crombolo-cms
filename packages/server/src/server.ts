@@ -100,7 +100,6 @@ import {
   RemotePermissions,
   type SchemaForm,
   SERVER_EVENT_HUB_PATH,
-  type SiteForms,
 } from '@crombolo/core'
 import {
   ApprovalNoticeRepository,
@@ -429,7 +428,6 @@ import { SETTINGS_OPERATION, type SettingsScope } from './settings-edits.ts'
 import { SiteAssets } from './site-assets.ts'
 import { unknownHostProvided } from './site-file.ts'
 import { clearPendingRun, reconcileSiteFilesLocked } from './site-files.ts'
-import { type ActionPost, checkFormStep } from './site-forms.ts'
 import { PublicFiles } from './site-public.ts'
 import type { TablesSource } from './site-tables.ts'
 import { signerTrusted } from './site-trust.ts'
@@ -480,6 +478,7 @@ import {
   type InterceptPlace,
   isLivePlace,
   isScratchPath,
+  KEEP_ENTRIES_ACTION,
   PREVIEW_EXIT_PATH,
   SCRATCH_CHECKOUT_PATH,
   SCRATCH_ORDERS_PATH,
@@ -2402,7 +2401,11 @@ export async function createServer(
   })
 
   // Story 219: the site's server actions; story 644: the serving generation's, from components/actions/.
-  const siteActions = actionRoutes(core.currentActions, formSecret, config.secureCookies)
+  const siteActions = actionRoutes(core.currentActions, formSecret, config.secureCookies, {
+    current: core.currentForms,
+    entries: core.formEntries,
+    cache,
+  })
 
   const notImplementedLog = logger('not-implemented')
   const notImplemented = new NotImplementedLog((line, entry) => {
@@ -3831,9 +3834,7 @@ export async function createServer(
   async function drawnAt(
     request: Request,
   ): Promise<{ at: ActionPlace | 'none' | 'forged'; step: boolean }> {
-    const type = request.headers.get('content-type') ?? ''
-    if (!/application\/x-www-form-urlencoded|multipart\/form-data/.test(type))
-      return { at: 'none', step: false }
+    // Read as the action's post is, whatever its type is called: what cannot be read is no form.
     const form = await request
       .clone()
       .formData()
@@ -3865,16 +3866,11 @@ export async function createServer(
     if (named !== undefined && (!served || !sameWorkspaceKey(named, served.key)))
       return refuse(404, 'There is no such workspace, or it is not yours to see.')
     const preview = drawn !== 'none' && drawn.preview
-    // Story 741: a step is checked against the forms of the views that drew it.
-    const checking = (said: () => SiteForms) =>
-      siteActions.routeFor(id, (form, _context, post) =>
-        checkFormStep({ said: said(), cache }, id, post as ActionPost, form),
-      )
     if (named === undefined) {
       // A workspace's own address answers only its own forms; Main's, a cookie or not, Main's.
       if (served && site?.hosted) return refuse(403, ACTION_ELSEWHERE)
       const main = () => {
-        const route = step ? checking(core.currentForms) : siteActions.match(url.pathname)
+        const route = siteActions.match(url.pathname)
         return route
           ? siteRoutes.invoke(
               route,
@@ -3899,12 +3895,10 @@ export async function createServer(
     const where = await workspaceSites.actionsOf(workspace)
     const extra = { preview, workspace: workspace.name }
     let route: DeclaredRoute | undefined
-    if (where.kind === 'main')
-      route = step ? checking(core.currentForms) : siteActions.match(url.pathname)
+    if (where.kind === 'main') route = siteActions.match(url.pathname)
     else if (where.kind === 'here') {
       if (!where.registry) return refuse(503, cannotAnswer(workspace.name, ACTIONS_UNLOADED))
-      const { forms: said } = where
-      route = step ? checking(() => said) : siteActions.routeIn(where.registry, id)
+      route = siteActions.routeIn(where.registry, id, where.forms)
     } else
       route = siteActions.routeFor(id, inProcess(workspace, id, where.revision, request, extra))
     if (!route) return notFoundAction()
@@ -3936,7 +3930,7 @@ export async function createServer(
       entityType: 'Workspace',
       entityKey: workspace.key,
       entityName: workspace.name,
-      detail: `The action ${id}${preview ? ', from a preview' : ''}${poster.through ? `, through ${poster.through}` : ''}`,
+      detail: `${id === KEEP_ENTRIES_ACTION ? 'A form that keeps its entries' : `The action ${id}`}${preview ? ', from a preview' : ''}${poster.through ? `, through ${poster.through}` : ''}`,
       ...clientAddress(request),
     })
     return answered
@@ -3953,7 +3947,7 @@ export async function createServer(
     request: Request,
     place: { preview: boolean; workspace: string },
   ): ActionRun {
-    return async (form, context, post) => {
+    return async (form, context, post, entries) => {
       const processes = workspaceProcesses as WorkspaceProcesses
       const member = (await context.member()) as RequestMember | undefined
       const fields: PlainField[] = []
@@ -3994,6 +3988,7 @@ export async function createServer(
               {
                 site: context.site as () => SiteServices,
                 shop: core.commerceCache ?? null,
+                entries,
                 culture: null,
                 url: request.url,
                 request: { headers: request.headers },
@@ -9347,6 +9342,12 @@ export async function createServer(
       ports: scratchPorts(db, scratch),
       siteFor: siteServicesFor,
       membersElsewhere: core.membersSource !== undefined,
+      forms: {
+        said: core.currentForms,
+        cache: sharedCache,
+        entries: core.formEntries,
+        componentsDir: config.componentsDir,
+      },
     }),
     importStaging: {
       stager: (principal, asked) => stagerFor(principal, asked),

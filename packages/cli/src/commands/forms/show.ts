@@ -83,7 +83,8 @@ export default class FormsShow extends BaseCommand {
   /** A form made by `defineForm` (story 741). */
   private async component(config: Awaited<ReturnType<typeof siteConfig>>, form: SiteForm) {
     const used = await formUsage(config, form)
-    const { type, fields } = form
+    const { said: _, ...type } = form.type
+    const { fields } = form
     this.say(`Form "${form.name}" (${form.alias})`)
     this.say(`  over "${type.alias}", ${KINDS[type.kind]}`)
     this.say(`  ${form.action ? `sent to the action ${form.action}` : 'keeps its entries'}`)
@@ -101,6 +102,6 @@ export default class FormsShow extends BaseCommand {
       this.say(`    ${field.alias.padEnd(22)} ${field.caption.padEnd(24)} ${notes.join(', ')}`)
     }
     if (used) this.say(`\n  Used by ${used.pages} page(s); holds ${used.entries} entries.`)
-    return { ...form, action: form.action ?? null, usedBy: used ?? null }
+    return { ...form, type, action: form.action ?? null, usedBy: used ?? null }
   }
 }

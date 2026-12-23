@@ -6,6 +6,7 @@
  * docs/actions.md, "Server actions".
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import {
   ACTION_FORM_FIELD,
   ACTION_PLACE_FIELD,
@@ -14,25 +15,36 @@ import {
   type ActionContext,
   type ActionState,
   isOutcome,
+  KEEP_ENTRIES_ACTION,
   Ok,
   type Outcome,
   type RouteContext,
   route,
   type ServerAction,
 } from '@crombolo/common'
-import { FORM_HONEYPOT_FIELD } from '@crombolo/core'
+import type { SiteForms } from '@crombolo/core'
 import {
   type GenerationActions,
   interceptedSoFar,
   loadActions,
   type PostedForm,
+  refusesPost,
 } from '@crombolo/render'
+import {
+  type ActionPost,
+  entriesOfPost,
+  type FormPostDeps,
+  type PostEntries,
+  runPosted,
+} from './form-posts.ts'
 import { readSignedFlash, writeSignedFlash } from './form-submit.ts'
 import { liveInterceptions } from './intercepted.ts'
 import { hmac, sameSignature } from './preview-tokens.ts'
 import type { DeclaredRoute } from './routes.ts'
 import { withSiteWrites } from './site-content.ts'
-import { type ActionPost, answersIn, readActionForm } from './site-forms.ts'
+import type { FormEntries } from './site-entries.ts'
+import { readActionForm, typedIn } from './site-forms.ts'
+import { FormPostRefused } from './workspace-posts.ts'
 
 /** The cookie an action's result returns to the page in. */
 export const ACTION_FLASH_COOKIE = 'crombolo-action'
@@ -42,9 +54,6 @@ export const RETURN_FIELD = '__return'
 export const ANTIFORGERY_FIELD = '__antiforgery'
 
 export const PLACE_FIELD = ACTION_PLACE_FIELD
-
-/** What a form a component drew carries beside its answers. */
-const FORM_FIELDS = [ACTION_FORM_FIELD, ACTION_STEP_FIELD, FORM_HONEYPOT_FIELD]
 
 /**
  * Where a form or an island's call was drawn (story 724): a workspace's key, or none for
@@ -84,9 +93,15 @@ export function readActionPlace(secret: string, value: string): ActionPlace | un
 
 /**
  * Runs an action, wherever it is: here, or in a workspace's process (story 724). `post` is
- * the form a component drew it came from (story 741), its signature held to.
+ * the form a component drew it came from (story 741), its signature held to, and `entries`
+ * what its entry is kept through (story 742).
  */
-export type ActionRun = (form: FormData, context: ActionContext, post?: ActionPost) => unknown
+export type ActionRun = (
+  form: FormData,
+  context: ActionContext,
+  post: ActionPost | undefined,
+  entries: PostEntries,
+) => unknown
 
 /** Fields whose values are never sent back to the page: what a password field is called. */
 const SECRET_FIELD = /pass(word)?|secret|pin$/i
@@ -136,18 +151,14 @@ function submitted(form: FormData): Record<string, string> {
 /** The form a post came from and the step it checks, as its fields say; undefined for any other form's. */
 export function postOf(secret: string, form: FormData): ActionPost | undefined {
   const field = form.get(ACTION_FORM_FIELD)
-  const drawn = typeof field === 'string' ? readActionForm(secret, field) : undefined
+  const place = form.get(PLACE_FIELD)
+  const drawn =
+    typeof field === 'string'
+      ? readActionForm(secret, field, typeof place === 'string' ? place : undefined)
+      : undefined
   if (!drawn) return undefined
   const step = form.getAll(ACTION_STEP_FIELD).filter((name) => typeof name === 'string')
   return { form: drawn, ...(step.length > 0 ? { step } : {}) }
-}
-
-/** What a form shows again after a refusal: every answer but a password, and no files. */
-function typedIn(form: FormData): PostedForm['values'] {
-  const strings = new FormData()
-  for (const [name, value] of form)
-    if (typeof value === 'string' && name !== 'password') strings.append(name, value)
-  return answersIn(strings).answers
 }
 
 /**
@@ -158,6 +169,12 @@ export function actionRoutes(
   current: () => ActionRegistry | undefined,
   flashSecret: string,
   secureCookies: boolean,
+  /** What a form's post is held to and kept in (story 742). */
+  forms: Pick<FormPostDeps, 'cache' | 'uploads'> & {
+    /** What the forms of the generation serving now say. */
+    current(): SiteForms
+    entries: FormEntries
+  },
 ) {
   const untyped = ({ form }: ActionFlash) => (form ? { form: { ...form, values: {} } } : {})
   const flashCookie = (flash: ActionFlash) => {
@@ -186,9 +203,10 @@ export function actionRoutes(
       const page = form.has(RETURN_FIELD) ? to : refererPath(request)
       form.delete(RETURN_FIELD)
       form.delete(ANTIFORGERY_FIELD)
-      form.delete(PLACE_FIELD)
       const post = postOf(flashSecret, form)
-      if (post) for (const field of FORM_FIELDS) form.delete(field)
+      form.delete(PLACE_FIELD)
+      // The honeypot is left for the post's own judgement, which hands the action none of it.
+      if (post) for (const field of [ACTION_FORM_FIELD, ACTION_STEP_FIELD]) form.delete(field)
       // A step's check says what is wrong and no more: a page never returns to it as sent.
       if (post?.step) json = true
       const from = post && { form: post.form.form, instance: post.form.instance }
@@ -199,6 +217,13 @@ export function actionRoutes(
         preview: rest.preview === true,
         workspace: rest.workspace,
       } as ActionContext
+      const entries = entriesOfPost(forms.entries)
+      const inPost = AsyncLocalStorage.snapshot()
+      // Answered already, as the time limit answers: what it kept goes, and it keeps no more.
+      const overran = () => {
+        if (!request.signal.aborted) void inPost(() => entries.settle(false))
+      }
+      rest.signal.addEventListener('abort', overran, { once: true })
       let answer: Response | Ok<unknown> | Outcome | unknown
       try {
         // An action may change content (story 298), named for the audit.
@@ -208,13 +233,20 @@ export function actionRoutes(
             source: 'request',
             ...(page ? { sent: { url: new URL(page, request.url).href } } : {}),
           },
-          () => run(form, actionContext, post),
+          () => run(form, actionContext, post, entries),
         )
       } catch (error) {
+        if (error instanceof FormPostRefused) return error.outcome as never
         // `redirect()` and `notFound()` throw their outcome, as in a page.
-        if (!isOutcome(error)) throw error
+        if (!isOutcome(error)) {
+          await entries.settle(false)
+          throw error
+        }
         answer = error
+      } finally {
+        rest.signal.removeEventListener('abort', overran)
       }
+      await entries.settle(!refusesPost(answer))
       if (answer instanceof Response) return answer
       // Story 725: an island's call is told what was intercepted; a form's page reads its cookie.
       const intercepted = interceptedSoFar()
@@ -248,15 +280,35 @@ export function actionRoutes(
             )
           : back(to, { id, state, ...(from && { form: { ...from, values: typedIn(form) } }) })
       }
+      // A form's is answered with no value, which one judged spam would be without (story 742).
+      if (from)
+        return json
+          ? Response.json({ ok: true, ...listed })
+          : back(to, { id, state: { ok: true }, form: from })
       const value = answer instanceof Ok ? answer.value : answer
       return json
         ? Response.json({ ok: true, value, ...listed })
-        : back(to, { id, state: { ok: true, value }, ...(from && { form: from }) })
+        : back(to, { id, state: { ok: true, value } })
     }
     return {
       route: route(`${ACTIONS_PATH}/${id}`, { POST: handler as never }),
       owner: `the action ${id}`,
     }
+  }
+  /** An action's route, or the one that keeps the entries of a form that names none (story 742). */
+  const declareIn = (
+    registry: ActionRegistry,
+    id: string,
+    said: () => SiteForms,
+  ): DeclaredRoute | undefined => {
+    const action = registry.byId(id)
+    if (!action && id !== KEEP_ENTRIES_ACTION) return undefined
+    return declare(id, (form, context, post, entries) =>
+      runPosted(
+        { said: said(), cache: forms.cache, uploads: forms.uploads, entries },
+        { id, action, form, context, ...(post ? { post } : {}) },
+      ),
+    )
   }
   // Each generation's routes made once, and dropped with it.
   const declared = new WeakMap<ActionRegistry, Map<string, DeclaredRoute>>()
@@ -273,12 +325,10 @@ export function actionRoutes(
       } catch {
         return undefined
       }
-      const action = registry.byId(id)
-      if (!action) return undefined
       const routes = declared.get(registry) ?? new Map<string, DeclaredRoute>()
       declared.set(registry, routes)
-      const entry = routes.get(id) ?? declare(id, (form, context) => action(form, context))
-      routes.set(id, entry)
+      const entry = routes.get(id) ?? declareIn(registry, id, forms.current)
+      if (entry) routes.set(id, entry)
       return entry
     },
     /** The id a path names, or undefined when it names none. */
@@ -292,11 +342,9 @@ export function actionRoutes(
     },
     /** Story 724: the route for an action run elsewhere, answered as any other. */
     routeFor: (id: string, run: ActionRun): DeclaredRoute => declare(id, run),
-    /** Story 724: the route for an action of a registry other than the node's. */
-    routeIn(registry: ActionRegistry, id: string): DeclaredRoute | undefined {
-      const action = registry.byId(id)
-      return action ? declare(id, (form, context) => action(form, context)) : undefined
-    },
+    /** Story 724: the route for an action of a registry other than the node's, with its forms. */
+    routeIn: (registry: ActionRegistry, id: string, said: SiteForms): DeclaredRoute | undefined =>
+      declareIn(registry, id, () => said),
     /** The flash a page returned to holds, when its signature holds and it is fresh. */
     readFlash(cookie: string | undefined): ActionFlash | undefined {
       return readSignedFlash<ActionFlash>(flashSecret, cookie)

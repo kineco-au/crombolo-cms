@@ -132,6 +132,11 @@ export interface SiteMemberInput {
   password?: string
   /** A member type's alias: the one the site registers visitors as when not given. */
   type?: string
+  /**
+   * What the type asks of them, by property: those a member may change themselves, as `update`
+   * takes them. Given any, what the type makes mandatory must be among them.
+   */
+  properties?: Readonly<Record<string, unknown>>
 }
 
 /** A member just registered. */
