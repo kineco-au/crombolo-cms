@@ -115,28 +115,26 @@ export const page = interceptable(formAction(enquiry, async (entry) => {
   return entry.accept()
 }))
 `
+const tagOf = (name: string) => `${name[0]?.toUpperCase()}${name.slice(1)}`
 const FORM = (action: string) => `import { defineForm } from '@crombolo/crombolo'
 import { ${action} } from '../actions/enquiries.ts'
 import { enquiry } from '../content-types/enquiry.type.ts'
 
-export default defineForm({ name: '${action === 'send' ? 'Enquiries' : action}', type: enquiry, action: ${action} })
+export const ${tagOf(action)} = defineForm({ name: '${action === 'send' ? 'Enquiries' : action}', type: enquiry, action: ${action} })
 `
 const FORMS = ['send', 'wrapped', 'forReal', 'page']
 const VIEW = `import { site } from '@crombolo/crombolo/server'
-${FORMS.map((name) => `import ${name}Form from '../forms/${name}.tsx'`).join('\n')}
+${FORMS.map((name) => `import { ${tagOf(name)} } from '../forms/${name}.tsx'`).join('\n')}
 
 export default async () => {
   const mail = await site().email.send({ to: 'a@shop.test', subject: 'Drawn', body: 'Drawn' })
   const told = await site().http.post('https://crm.test/', { drawn: true })
   return <main>
     <output>{mail.status} {told.status} {mail.message}</output>
-    ${FORMS.map((name) => `<${name[0]?.toUpperCase()}${name.slice(1)} />`).join('')}
+    ${FORMS.map((name) => `<${tagOf(name)} />`).join('')}
   </main>
 }
-`.replace(
-  /import (\w)(\w*)Form from/g,
-  (_, a: string, b: string) => `import ${a.toUpperCase()}${b} from`,
-)
+`
 
 const TEMPLATE = (
   by: string,

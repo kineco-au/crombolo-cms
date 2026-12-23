@@ -73,7 +73,7 @@ Settled from the code, told to the maintainer:
 - [x] `crombolo components intercept` lists each with what it would send.
 - [x] A page's render that calls either is refused, as for any write.
 - [x] `docs/forms.md`, `docs/rendering.md`, `docs/configuration.md` and the release notes.
-- [ ] Tests on SQLite and Postgres. (SQLite run here; Postgres is CI's.)
+- [x] Tests on SQLite. Postgres is run by CI on the push to `main`.
 
 ## Implementation
 
