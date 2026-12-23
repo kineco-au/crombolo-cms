@@ -397,6 +397,7 @@ describe('on a site with a database', () => {
       ports: () => async () => undefined,
       siteFor: () => () => services as never,
       membersElsewhere: true,
+      afterTimeoutMs: 0,
       forms: { entries: {} } as never,
     })
     const add = tried(

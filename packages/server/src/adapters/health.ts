@@ -12,6 +12,7 @@ import type {
 import { RemotePermissions } from '@crombolo/core'
 import {
   ApprovalRepository,
+  afterStandings,
   changedSince,
   compareStates,
   compareVersions,
@@ -419,6 +420,14 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
       ),
     )
     results.unshift(...freshnessResults(live, latest, since, at))
+    // Story 772: what a server lost of the work left until its answers had gone.
+    for (const { nodeId, lost } of await afterStandings(db).catch(() => []))
+      results.unshift(
+        result(
+          'Warning',
+          `${nodeId}: ${lost} ${lost === 1 ? 'piece' : 'pieces'} of work left until after an answer lost since it started. The log says which.`,
+        ),
+      )
     // Story 623: two serving the back office together past a deploy's length, named; never an error.
     const overlap = backOfficeOverlap(live, await readBackOfficeSeen(db).catch(() => undefined), at)
     if (overlap) results.unshift(result('Warning', overlapWarning(overlap)))

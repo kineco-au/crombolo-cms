@@ -735,6 +735,8 @@
   },
   "@crombolo/crombolo/server": {
     "names": [
+      "after",
+      "type AfterContext",
       "type AnswerGiven",
       "type AnswersGiven",
       "assertSafeLocation",

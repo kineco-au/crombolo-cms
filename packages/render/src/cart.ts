@@ -5,6 +5,7 @@
  * the cookie; a page reads only, and reading makes it private.
  * docs/commerce.md, "The cart".
  */
+import { afterAnswer, refuseAfterAnswer } from '@crombolo/common'
 import type { Cart, CartLineInput } from '@crombolo/core'
 import { currentRequest, currentSite, requestValues } from './context.ts'
 import type { SiteCarts, SiteServices } from './site.ts'
@@ -95,7 +96,7 @@ export function cart(context?: CartContext): VisitorCart {
     const held = id()
     if (!held) return null
     const found = await shop.get(held)
-    if (!found) keep('', 0)
+    if (!found && !afterAnswer()) keep('', 0)
     return found
   }
 
@@ -104,6 +105,7 @@ export function cart(context?: CartContext): VisitorCart {
   ): Promise<CartResult> => {
     if (!carts) return failed(404, 'This site has no shop.')
     if (!context) throw new Error('cart() changes the cart only in an action: pass its context.')
+    refuseAfterAnswer('A change to cart()')
     if (fromElsewhere(headers, requestValues()?.host))
       return failed(403, 'This came from another site.')
     try {

@@ -14,6 +14,8 @@
  * Story 755: `views` brings its views up to date and draws nothing, answered by `rendered`. It
  * sends `build` for the islands of a generation, answered by `built` once the node has built
  * them, or could not.
+ * Story 772: `after-asked` tells of an `after()`, which `after` has it run once the node has sent
+ * the answer (`workspace-afters.ts`).
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -25,6 +27,7 @@ import {
   KEEP_ENTRIES_ACTION,
   Ok,
   type RefusalStatus,
+  refuseAfterAnswer,
 } from '@crombolo/common'
 import type { SiteForms } from '@crombolo/core'
 import {
@@ -52,12 +55,21 @@ import {
   createPublishedContentSource,
   loadDraftNode,
 } from './adapters/documents.ts'
+import { refuseHeadersAfter } from './after.ts'
 import { type ActionPost, runPosted } from './form-posts.ts'
 import { requestCookies } from './middleware.ts'
 import { revivedNode } from './scratch-pages.ts'
 import { formSigningSecret } from './signing.ts'
 import { signActionForm } from './site-forms.ts'
 import { siteSearchFor } from './site-search.ts'
+import {
+  askedAs,
+  type ChildAfter,
+  type ChildAfterAsked,
+  type ChildAfterOver,
+  type ChildAfterRan,
+  createChildAfters,
+} from './workspace-afters.ts'
 import { FormPostRefused } from './workspace-posts.ts'
 import {
   askStaff,
@@ -191,10 +203,20 @@ export interface ChildAnswered {
   answer: ServiceAnswer
 }
 
-type ChildMessage = ChildInit | ChildRender | ChildAct | ChildViews | ChildBuilt | ChildAnswered
+type ChildMessage =
+  | ChildInit
+  | ChildRender
+  | ChildAct
+  | ChildViews
+  | ChildBuilt
+  | ChildAnswered
+  | ChildAfter
+  | ChildAfterOver
 
 export type ChildAnswer =
   | ChildActed
+  | ChildAfterAsked
+  | ChildAfterRan
   | { type: 'ready' }
   | { type: 'memory'; rss: number }
   | { type: 'build'; hash: string }
@@ -231,6 +253,7 @@ let nextCall = 1
 const building = new Map<string, () => void>()
 
 const send = (answer: ChildAnswer) => process.send?.(answer)
+const afters = createChildAfters(send)
 
 /** One call of the site's services, made on the node for the page rendering here. */
 function ask(id: number, call: ServiceCall): Promise<ServiceAnswer> {
@@ -238,7 +261,7 @@ function ask(id: number, call: ServiceCall): Promise<ServiceAnswer> {
     const number = nextCall++
     asked.set(number, resolve)
     try {
-      send({ type: 'ask', id, call: number, ...call })
+      send({ type: 'ask', id: askedAs(id), call: number, ...call })
     } catch {
       asked.delete(number)
       reject(
@@ -462,6 +485,7 @@ async function act(message: ChildAct) {
       url: new URL(message.request.url),
       cookies: requestCookies(new Request(message.request.url, { headers })),
       setCookie: (name: string, value: string, options: CookieOptions = {}) => {
+        refuseAfterAnswer('setCookie()')
         cookies.push([name, value, options])
       },
       site,
@@ -489,20 +513,23 @@ async function act(message: ChildAct) {
             },
             site,
             () =>
-              runPosted(posts, {
-                id: message.action,
-                action,
-                form: formOf(message.form),
-                context,
-                ...(message.post ? { post: message.post } : {}),
-              }),
+              afters.within(message.id, () =>
+                runPosted(posts, {
+                  id: message.action,
+                  action,
+                  form: formOf(message.form),
+                  context,
+                  ...(message.post ? { post: message.post } : {}),
+                }),
+              ),
           ),
       )
     } catch (error) {
       if (!isOutcome(error)) throw error
       result = error
     }
-    if (result instanceof Response)
+    if (result instanceof Response) {
+      refuseHeadersAfter(result)
       return answer({
         status: 'response',
         cookies,
@@ -512,6 +539,7 @@ async function act(message: ChildAct) {
           body: Buffer.from(await result.arrayBuffer()).toString('base64'),
         },
       })
+    }
     if (isOutcome(result))
       return answer({
         status: 'outcome',
@@ -543,6 +571,8 @@ process.on('message', (message: ChildMessage) => {
   else if (message.type === 'render') void render(message)
   else if (message.type === 'act') void act(message)
   else if (message.type === 'views') void bringViews(message)
+  else if (message.type === 'after') void afters.run(message)
+  else if (message.type === 'after-cut' || message.type === 'after-drop') afters.over(message)
   else if (message.type === 'built') {
     building.get(message.hash)?.()
     building.delete(message.hash)
