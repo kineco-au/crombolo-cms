@@ -83,7 +83,7 @@ with decision 7. The *Entries* kind on the Temporary records tab is a toggle lik
       shape is said for the whole section, as today.
 - [x] `crombolo entries list|show|approve|reject|delete|export`, with `-o json`; in the CLI
       reference and run by a test, refusals included.
-- [ ] Off the live site, an accepted entry is on the card ("Store an entry in <form>"), on the
+- [x] Off the live site, an accepted entry is on the card ("Store an entry in <form>"), on the
       Temporary records tab under *Entries*, in `crombolo workspace records --kind entry`, and
       gone with the visit.
 - [x] Entries held before the upgrade list and open as before.

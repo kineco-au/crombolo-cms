@@ -666,6 +666,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `729` | A pushed workspace keeps its name and can land open to work in | should | M | done | 457, 658 |
 | `731` | A copy of a site holds the changes its source holds | should | M | done | 383 |
 | `763` | A workspace command's JSON is only JSON | should | S | done | — |
+| `766` | A page renamed in a workspace is found by its new name | should | S | done | 627 |
 
 
 ### Epic T — Types and templates
