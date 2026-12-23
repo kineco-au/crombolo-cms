@@ -2,14 +2,15 @@
  * Story 720: the *Save* of the plugin's own screens of types and code and settings (story 684),
  * as a workspace's bottom bar says it (`covered-save.js`). Where a workflow covers the kind, in
  * Main, it is a menu of *Save as new workspace*, *Save into workspace* and, an administrator's,
- * *Save without approval*; anywhere else it is the screen's plain Save. `save` is the screen's
+ * *Save without approval*. Story 777: where nothing covers it, in Main, it is the screen's plain
+ * Save with the first two in a menu beside it; in a workspace, the plain Save alone. `save` is the screen's
  * own, and resolves once its write is answered.
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { sharedCoveredPrompt } from './covered-prompt.js'
 import { SAVED_FROM_MAIN_HEADER, SAVED_ITEM_HEADER } from './covered-prompt-model.js'
-import { askName, askReason, askWhich } from './covered-save.js'
+import { askName, askReason, askWhich, readInto } from './covered-save.js'
 import {
   askedOfKind,
   saveAsNew,
@@ -87,10 +88,9 @@ export class CromboloCoveredSaveElement extends UmbLitElement {
       })
       return
     }
-    const fresh = await workspacesApi
-      .saveChoices(askedOfKind(this.kind, this.item))
-      .catch(() => this._answer)
-    const picked = await askWhich(fresh.workspaces ?? [], '', 'item')
+    const workspaces = await readInto(this, askedOfKind(this.kind, this.item))
+    if (!workspaces) return
+    const picked = await askWhich(workspaces, location.href, 'item')
     if (!picked) return
     await saveInto({
       key: picked.key,
@@ -109,28 +109,31 @@ export class CromboloCoveredSaveElement extends UmbLitElement {
 
   render() {
     const kind = KINDS[this.look] ?? KINDS.primary
-    if (!shown(this._answer, 'menu') && !shown(this._answer, 'split'))
-      return html`<uui-button
-        look=${kind.look}
-        color=${kind.color ?? 'default'}
-        label=${this.label}
-        ?disabled=${this.disabled}
-        @click=${() => this.save?.()}
-      ></uui-button>`
+    const covered = shown(this._answer, 'menu') || shown(this._answer, 'split')
+    const plain = html`<uui-button
+      look=${kind.look}
+      color=${kind.color ?? 'default'}
+      label=${this.label}
+      ?disabled=${this.disabled}
+      @click=${() => this.save?.()}
+    ></uui-button>`
+    if (!covered && !shown(this._answer, 'offered')) return plain
     const item = (label, does) =>
       html`<uui-menu-item label=${label} @click-label=${() => this.#run(does)}></uui-menu-item>`
+    const trigger = html`<uui-button
+      id="trigger"
+      popovertarget="menu"
+      look=${kind.look}
+      color=${kind.color ?? 'default'}
+      label=${covered ? this.label : W.more(this.label)}
+      aria-haspopup="menu"
+      aria-expanded=${this._open ? 'true' : 'false'}
+      ?compact=${!covered}
+      ?disabled=${this.disabled}
+      >${covered ? this.label : nothing}<uui-symbol-expand id="expand"></uui-symbol-expand
+    ></uui-button>`
     return html`
-      <uui-button
-        id="trigger"
-        popovertarget="menu"
-        look=${kind.look}
-        color=${kind.color ?? 'default'}
-        label=${this.label}
-        aria-haspopup="menu"
-        aria-expanded=${this._open ? 'true' : 'false'}
-        ?disabled=${this.disabled}
-        >${this.label}<uui-symbol-expand id="expand"></uui-symbol-expand
-      ></uui-button>
+      ${covered ? trigger : html`<uui-button-group>${plain}${trigger}</uui-button-group>`}
       <uui-popover-container
         id="menu"
         margin="6"
@@ -154,8 +157,10 @@ export class CromboloCoveredSaveElement extends UmbLitElement {
       --uui-menu-item-flat-structure: 1;
     }
     #expand {
-      margin-left: var(--uui-size-space-2, 6px);
       transform: rotate(-90deg);
+    }
+    #trigger:not([compact]) #expand {
+      margin-left: var(--uui-size-space-2, 6px);
     }
     #menu {
       min-width: 200px;

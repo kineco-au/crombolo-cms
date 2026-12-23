@@ -158,16 +158,19 @@ export function coveredPrompt({ ask, open, send, switchTo, chosen, settle }) {
   let also
 
   const writes = (request) => request.method !== 'GET' && request.method !== 'HEAD'
+  // Story 777: an upload or a validation changes nothing, so a save refused after one is not taken.
+  const changes = (request) =>
+    writes(request) && !/\/(temporary-file|validate)(\/|$)/.test(pathOf(request))
 
   const onRequest = (request) => {
     if (moving && promptable(request) && !request.headers.get(HEADER)) {
       request.headers.set(HEADER, moving)
       // Story 720: asked of the first write alone, before the save has changed anything there.
-      if (also && writes(request) && !pathOf(request).includes('/temporary-file')) {
+      if (also && changes(request)) {
         for (const [name, value] of also) request.headers.set(name, value)
         also = undefined
       }
-      if (tally && writes(request)) tally.wrote = true
+      if (tally && changes(request)) tally.wrote = true
     } else if (skipping && writesMain(request, chosen())) markWithoutApproval(request, skipping)
     else if (writesMain(request, chosen())) {
       if (marking) for (const [name, value] of marking) request.headers.set(name, value)
@@ -177,7 +180,7 @@ export function coveredPrompt({ ask, open, send, switchTo, chosen, settle }) {
   }
 
   const onResponse = async (response, request) => {
-    if (tally && request && writes(request) && request.headers.get(HEADER) === tally.key) {
+    if (tally && request && changes(request) && request.headers.get(HEADER) === tally.key) {
       if (response?.ok) tally.saved = true
       else tally.failed = true
     }

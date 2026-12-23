@@ -4,7 +4,8 @@
  * workspace*; an administrator's main click keeps the draft in Main, anyone else's opens the
  * menu. *Publish without approval* takes the place of *Save and publish* for those who may use
  * it, and nobody else sees a publish button. Where Main takes changes only by a merge, Save is
- * the menu for everyone and the publish button is story 703's.
+ * the menu for everyone and the publish button is story 703's. Story 777: where nothing covers it
+ * and Main can be changed, Umbraco's own *Save* and *Save and preview* hold the two choices.
  */
 
 export const COVERED_SAVE_CONDITION = 'Crombolo.Condition.Document.CoveredSave'
@@ -21,6 +22,12 @@ export const COVERED_SAVE_ACTIONS = {
   save: { split: `${ACTION}.CoveredSave`, menu: `${ACTION}.CoveredSaveMenu` },
   preview: { split: `${ACTION}.CoveredPreview`, menu: `${ACTION}.CoveredPreviewMenu` },
   publish: `${ACTION}.PublishWithoutApproval`,
+}
+
+/** Story 777: what the choices added to Umbraco's own two buttons are named by. */
+export const OFFERED_SAVE_ACTIONS = {
+  save: `${ACTION}.OfferedSave`,
+  preview: `${ACTION}.OfferedPreview`,
 }
 
 export const COVERED_SAVE_WORDS = {
@@ -42,6 +49,7 @@ export const COVERED_SAVE_WORDS = {
   changes: (n) => `${n} change${n === 1 ? '' : 's'}`,
   already: (workspace, what = 'page') => `${workspace} already changes this ${what}.`,
   openThere: 'Open it there',
+  more: (label) => `More: ${label}`,
 }
 
 /** What the server says of a page that nothing covers, and of one not yet asked. */
@@ -50,7 +58,8 @@ export const UNCOVERED = Object.freeze({
   saveInMain: false,
   withoutApproval: false,
   publish: 'keep',
-  workspaces: [],
+  offered: false,
+  into: false,
 })
 
 /**
@@ -58,7 +67,8 @@ export const UNCOVERED = Object.freeze({
  * click, an administrator's), `menu` (Save that only opens its menu), `publish` (*Publish
  * without approval*), `umbraco-publish` (Umbraco's own *Save and publish*, kept unless the page is
  * covered and no publish is this person's), `into` (*Save into workspace*, where there is
- * a workspace to offer) and, story 720, `without` (*Save without approval*, an administrator's
+ * a workspace to offer), story 777, `offered` (*Save as new workspace* beside Umbraco's own click,
+ * on an item nothing covers) and, story 720, `without` (*Save without approval*, an administrator's
  * on an item of a kind that has no draft). Pure.
  */
 export function shown(answer, match) {
@@ -73,7 +83,9 @@ export function shown(answer, match) {
     case 'umbraco-publish':
       return a.covered !== true || a.publish === 'keep'
     case 'into':
-      return a.covered === true && (a.workspaces ?? []).length > 0
+      return (a.covered === true || a.offered === true) && a.into === true
+    case 'offered':
+      return a.covered !== true && a.offered === true
     case 'without':
       return a.covered === true && a.withoutApproval === true
     default:
@@ -138,13 +150,17 @@ export const withoutApprovalHeaders = (reason) => ({
 export const OPEN_IN_PARAM = 'crombolo-open-in'
 export const OPEN_IN_NAME_PARAM = 'crombolo-open-in-name'
 
-/** The address that opens a page in another workspace, in a tab of its own. Pure. */
-export function openThereAddress(base, page, workspace) {
-  const to = new URL(`section/content/workspace/document/edit/${page}`, base)
+/** The address that opens the item at `address` in another workspace, in a tab of its own. Pure. */
+export function openThereAddress(address, workspace) {
+  const to = new URL(address)
   to.searchParams.set(OPEN_IN_PARAM, workspace.key)
   to.searchParams.set(OPEN_IN_NAME_PARAM, workspace.name)
   return to.toString()
 }
+
+/** A page's address in the back office at `base`. Pure. */
+export const pageAddress = (base, page) =>
+  new URL(`section/content/workspace/document/edit/${page}`, base).toString()
 
 /**
  * The workspace an address asks a new tab to open in, `{ key, name }`, and the address without
@@ -173,6 +189,7 @@ const when = (match) => ({ alias: COVERED_SAVE_CONDITION, match })
 export function coveredSaveManifests(apis) {
   const W = COVERED_SAVE_WORDS
   const A = COVERED_SAVE_ACTIONS
+  const O = OFFERED_SAVE_ACTIONS
   const button = (alias, overwrites, weight, label, look, mode, match, api, more = {}) => ({
     type: 'workspaceAction',
     kind: 'default',
@@ -222,6 +239,15 @@ export function coveredSaveManifests(apis) {
     ),
     item(`${A.save.split}.New`, W.asNew, saves, 20, { does: 'new' }),
     item(`${A.save.split}.Into`, W.into, saves, 10, { does: 'into' }, [when('into')]),
+    item(`${O.save}.New`, W.asNew, UMBRACO.save, 20, { does: 'new' }, [when('offered')]),
+    item(`${O.save}.Into`, W.into, UMBRACO.save, 10, { does: 'into' }, [when('into')]),
+    // Umbraco's preview button takes its first item, by weight, as its click: these stay below it.
+    item(`${O.preview}.New`, W.asNew, UMBRACO.preview, 20, { does: 'new', preview: true }, [
+      when('offered'),
+    ]),
+    item(`${O.preview}.Into`, W.into, UMBRACO.preview, 10, { does: 'into', preview: true }, [
+      when('into'),
+    ]),
     item(`${A.preview.split}.New`, W.asNew, previews, 20, { does: 'new', preview: true }),
     item(`${A.preview.split}.Into`, W.into, previews, 10, { does: 'into', preview: true }, [
       when('into'),
@@ -289,7 +315,12 @@ export const KIND_BARS = [
 /** The aliases of one bar's buttons. Pure. */
 export const kindActions = (bar) => {
   const at = `Crombolo.WorkspaceAction.${bar.name}.Covered`
-  return { split: `${at}Save`, menu: `${at}SaveMenu`, publish: `${at}Publish` }
+  return {
+    split: `${at}Save`,
+    menu: `${at}SaveMenu`,
+    publish: `${at}Publish`,
+    offered: `Crombolo.WorkspaceAction.${bar.name}.OfferedSave`,
+  }
 }
 
 /**
@@ -309,7 +340,8 @@ export const askedOfKind = (kind, unique) => ({ kind, item: unique ? String(uniq
  * Story 720: the manifests of the bars of items of a kind, given the classes `coveredSaveManifests`
  * takes and the condition `kindCondition`. *Save* holds the two saves and, for an administrator
  * on an item with no draft, *Save without approval*; on a Library item an administrator keeps a
- * plain Save, and *Publish without approval* takes Save and publish's place. Pure.
+ * plain Save, and *Publish without approval* takes Save and publish's place. Story 777: the Save of
+ * one nothing covers holds the two saves. Pure.
  */
 export function coveredKindManifests(apis) {
   const W = COVERED_SAVE_WORDS
@@ -356,6 +388,12 @@ export function coveredKindManifests(apis) {
       button(A.menu, W.save, saveLook, 'menu', 'menu', apis.save, bar.inner, overwrites, 90),
       item(`${A.split}.New`, W.asNew, saves, 30, { does: 'new', inner: bar.inner }),
       item(`${A.split}.Into`, W.into, saves, 20, { does: 'into', inner: bar.inner }, [
+        when('into'),
+      ]),
+      item(`${A.offered}.New`, W.asNew, overwrites, 30, { does: 'new', inner: bar.inner }, [
+        when('offered'),
+      ]),
+      item(`${A.offered}.Into`, W.into, overwrites, 20, { does: 'into', inner: bar.inner }, [
         when('into'),
       ]),
       item(`${A.split}.Without`, W.without, saves, 10, { does: 'without', inner: bar.inner }, [

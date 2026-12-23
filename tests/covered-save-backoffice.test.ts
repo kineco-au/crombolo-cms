@@ -2,7 +2,8 @@
  * Story 716: a covered page's bottom bar in Main, by its model: which buttons show for whom,
  * the workspaces offered, the two saves (and what a save not taken leaves), the menus, and the
  * headers the plain Save and *Publish without approval* send. Story 720: the same for media,
- * Library items and the types, code and settings a workflow covers by kind.
+ * Library items and the types, code and settings a workflow covers by kind. Story 777: Umbraco's own
+ * Save and Save and preview hold the two saves where nothing covers the item.
  */
 import { describe, expect, test } from 'bun:test'
 import {
@@ -27,8 +28,10 @@ import {
   coveredSaveManifests,
   KIND_BARS,
   kindActions,
+  OFFERED_SAVE_ACTIONS,
   openedIn,
   openThereAddress,
+  pageAddress,
   SETTINGS_FILES,
   saveAsNew,
   saveInto,
@@ -57,7 +60,7 @@ const HARBOUR = {
 }
 
 const bar = (answer: unknown) =>
-  ['split', 'menu', 'publish', 'umbraco-publish', 'into'].filter((m) => shown(answer, m))
+  ['split', 'menu', 'publish', 'umbraco-publish', 'offered', 'into'].filter((m) => shown(answer, m))
 
 describe('which buttons show (story 716)', () => {
   test('a page nothing covers, or not asked yet, keeps Umbraco’s', () => {
@@ -65,27 +68,36 @@ describe('which buttons show (story 716)', () => {
     expect(bar(undefined)).toEqual(['umbraco-publish'])
   })
 
+  test('a page nothing covers, where Main can be changed: Umbraco’s, holding the two saves (story 777)', () => {
+    const offered = { covered: false, saveInMain: false, publish: 'keep', offered: true }
+    expect(bar({ ...offered, into: true })).toEqual(['umbraco-publish', 'offered', 'into'])
+    expect(bar({ ...offered, into: false })).toEqual(['umbraco-publish', 'offered'])
+    expect(bar({ ...offered, offered: false, into: true })).toEqual(['umbraco-publish'])
+  })
+
   test('an editor: Save only opens its menu, and no publish button', () => {
-    const editor = { covered: true, saveInMain: false, publish: 'none', workspaces: [] }
+    const editor = { covered: true, saveInMain: false, publish: 'none', into: false }
     expect(bar(editor)).toEqual(['menu'])
-    expect(bar({ ...editor, workspaces: [HARBOUR] })).toEqual(['menu', 'into'])
+    expect(bar({ ...editor, into: true })).toEqual(['menu', 'into'])
   })
 
   test('a publisher every workflow lets skip it: Publish without approval in Save and publish’s place', () => {
-    expect(bar({ covered: true, saveInMain: false, publish: 'skip', workspaces: [] })).toEqual([
+    expect(bar({ covered: true, saveInMain: false, publish: 'skip', into: false })).toEqual([
       'menu',
       'publish',
     ])
   })
 
   test('an administrator: a plain Save as well, and Publish without approval', () => {
-    expect(
-      bar({ covered: true, saveInMain: true, publish: 'reason', workspaces: [HARBOUR] }),
-    ).toEqual(['split', 'publish', 'into'])
+    expect(bar({ covered: true, saveInMain: true, publish: 'reason', into: true })).toEqual([
+      'split',
+      'publish',
+      'into',
+    ])
   })
 
   test('where Main takes changes only by a merge, Save is the menu and the publish button is as before', () => {
-    expect(bar({ covered: true, saveInMain: false, publish: 'keep', workspaces: [] })).toEqual([
+    expect(bar({ covered: true, saveInMain: false, publish: 'keep', into: false })).toEqual([
       'menu',
       'umbraco-publish',
     ])
@@ -125,7 +137,7 @@ describe('the workspaces offered (story 716)', () => {
   })
 
   test('Open it there opens the page in that workspace, in a tab of its own', () => {
-    const address = openThereAddress('https://site.test/crombolo/', 'page-key', SPRING)
+    const address = openThereAddress(pageAddress('https://site.test/crombolo/', 'page-key'), SPRING)
     expect(address).toStartWith(
       'https://site.test/crombolo/section/content/workspace/document/edit/page-key?',
     )
@@ -134,6 +146,12 @@ describe('the workspaces offered (story 716)', () => {
       href: 'https://site.test/crombolo/section/content/workspace/document/edit/page-key',
     })
     expect(openedIn('https://site.test/crombolo/section/content')).toBeUndefined()
+    // An item of a kind opens at its own address.
+    const media = 'https://site.test/crombolo/section/media/workspace/media/edit/m/view/info'
+    expect(openedIn(openThereAddress(media, SPRING))).toEqual({
+      workspace: { key: 'spring', name: 'Spring campaign' },
+      href: media,
+    })
   })
 })
 
@@ -240,6 +258,17 @@ describe('what the bar sends (story 716)', () => {
       await p.onResponse(new Response(null, { status: 409 }), save)
     })
     expect(refused).toEqual({ wrote: true, failed: true, saved: false })
+    // An upload and a validation the server takes are not the save (story 777).
+    const checked = await p.inWorkspace('spring', async () => {
+      const at = (path: string) =>
+        new Request(`http://site.test/admin/management/api/v1/${path}`, { method: 'POST' })
+      for (const path of ['temporary-file', 'document/validate', 'document/abc/validate']) {
+        const request = p.onRequest(at(path))
+        expect(request.headers.get('Crombolo-Workspace')).toBe('spring')
+        await p.onResponse(new Response(null, { status: 200 }), request)
+      }
+    })
+    expect(checked).toEqual({ wrote: false, failed: false, saved: false })
   })
 })
 
@@ -310,16 +339,64 @@ describe('the manifests (story 716)', () => {
   })
 })
 
+describe('the two saves on Umbraco’s own buttons (story 777)', () => {
+  type Manifest = {
+    type: string
+    alias: string
+    weight: number
+    overwrites?: string[]
+    forWorkspaceActions?: string | string[]
+    meta: { label: string; does?: string; preview?: boolean; inner?: string }
+    conditions: Array<{ alias: string; match?: string; kind?: string }>
+  }
+  const on = (manifests: unknown[], alias: string) =>
+    (manifests as Manifest[])
+      .filter(
+        (m) =>
+          m.type === 'workspaceActionMenuItem' && [m.forWorkspaceActions].flat().includes(alias),
+      )
+      .map((m) => [m.meta.label, m.conditions.map((c) => c.match).join()])
+  const TWO = [
+    ['Save as new workspace', 'offered'],
+    ['Save into workspace', 'into'],
+  ]
+
+  test('a page’s Save and Save and preview hold them; Save and publish holds none of them', () => {
+    const manifests = coveredSaveManifests({})
+    expect(on(manifests, UMBRACO.save)).toEqual(TWO)
+    expect(on(manifests, UMBRACO.preview)).toEqual(TWO)
+    expect(on(manifests, UMBRACO.publish)).toEqual([])
+    const items = manifests as Manifest[]
+    expect(
+      items.filter((m) => m.alias.startsWith(OFFERED_SAVE_ACTIONS.preview)).map((m) => m.meta),
+    ).toMatchObject([{ preview: true }, { preview: true }])
+    // Nothing takes the place of Umbraco's button on an item nothing covers.
+    expect(
+      items.some(
+        (m) => m.type === 'workspaceAction' && m.conditions.some((c) => c.match === 'offered'),
+      ),
+    ).toBe(false)
+  })
+
+  test('media, Library items and every type and file hold them on the Save that shows', () => {
+    const manifests = coveredKindManifests({})
+    for (const kind of KIND_BARS)
+      for (const save of [kind.inner, ...('also' in kind ? [kind.also as string] : [])])
+        expect([save, on(manifests, save)]).toEqual([save, TWO])
+    expect(on(manifests, 'Umb.WorkspaceAction.Element.SaveAndPublish')).toEqual([])
+  })
+})
+
 describe('items of a kind (story 720)', () => {
   const kindBar = (answer: unknown) =>
     ['split', 'menu', 'publish', 'umbraco-publish', 'into', 'without'].filter((m) =>
       shown(answer, m),
     )
-  const media = { covered: true, saveInMain: false, publish: 'keep', workspaces: [] }
+  const media = { covered: true, saveInMain: false, publish: 'keep', into: false }
 
   test('an editor: Save only opens its two saves', () => {
     expect(kindBar({ ...media, withoutApproval: false })).toEqual(['menu', 'umbraco-publish'])
-    expect(kindBar({ ...media, withoutApproval: false, workspaces: [HARBOUR] })).toEqual([
+    expect(kindBar({ ...media, withoutApproval: false, into: true })).toEqual([
       'menu',
       'umbraco-publish',
       'into',

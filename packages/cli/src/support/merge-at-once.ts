@@ -1,7 +1,7 @@
 /**
- * Story 703: `--merge` on the content commands that save or publish. Where Main takes changes
- * only by a merge, the change is made in a new workspace named after the page and merged into
- * Main at once as whoever is signed in, as `site import --merge` merges an import (story 700).
+ * Story 703: `--merge` on the content commands that save, publish or (story 778) unpublish.
+ * Where Main takes changes only by a merge, the change is made in a new workspace named after
+ * the page and merged into Main at once as whoever is signed in, as `site import --merge` merges an import (story 700).
  * Refused, writing nothing, where a workflow covers it or the person may not merge it. Ignored
  * where Main is not merge-only, as `site import --merge` is: the change is made in Main.
  */
@@ -110,13 +110,15 @@ export async function withMergeAtOnce<T extends object>(
     title?: string
     refusals?: string[]
     blockers?: string[]
+    items?: string[]
     changeId?: string
     choices?: RecordedChoice[]
   }
   let status: number
   try {
     const response = await site.call('POST', `workspaces/${opened.key}/merge`, {
-      accept: [],
+      // Story 778: the pages below go with the drafts they hold in Main, as published there.
+      accept: flags.descendants ? ['publishes-shared-draft'] : [],
       ...(choices ? { choices } : {}),
     })
     status = response.status
@@ -124,7 +126,7 @@ export async function withMergeAtOnce<T extends object>(
   } finally {
     await site.close()
   }
-  const reasons = [...(answer.refusals ?? []), ...(answer.blockers ?? [])]
+  const reasons = [...(answer.refusals ?? []), ...(answer.blockers ?? []), ...(answer.items ?? [])]
   const said = reasons.length > 0 ? reasons.join(' ') : (answer.message ?? answer.title ?? '')
   // Not theirs to merge, or a choice it does not know: nothing stays written.
   if (status === 400 || status === 403) {

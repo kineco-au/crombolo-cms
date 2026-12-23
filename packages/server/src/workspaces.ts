@@ -2504,20 +2504,20 @@ export function createWorkspacesApi(
     return 'workflows' in over ? 'reason' : 'none'
   }
 
-  /**
-   * Story 716: the workspaces this person could save a page into from Main: open, theirs to
-   * change and not waiting for approval; each with whose it is, how many changes it holds and
-   * whether one is to this page.
-   */
+  /** Story 716: the workspaces this person could save into from Main: open, theirs to change and not waiting for approval. */
+  const openInto = async (principal: Principal) =>
+    (await workspaces.forUser(principal.id, principal.groupKeys)).filter(
+      (w) => w.state === 'open' && !w.sent && !w.stagedReadOnly && mayUse(w, principal),
+    )
+
+  /** Those workspaces, each with whose it is, how many changes it holds and whether one is to this page. */
   const savedInto = async (
     principal: Principal,
     page: string | null,
     /** Story 720: an item of a kind, by the name its tree knows it by, in place of a page. */
     item?: string,
   ) => {
-    const open = (await workspaces.forUser(principal.id, principal.groupKeys)).filter(
-      (w) => w.state === 'open' && !w.sent && !w.stagedReadOnly && mayUse(w, principal),
-    )
+    const open = await openInto(principal)
     const owners = await new UserRepository(db).byKeys(open.map((w) => w.ownerKey))
     const files = new WorkspaceFileRepository(db)
     const out = []
@@ -2540,11 +2540,39 @@ export function createWorkspacesApi(
   }
 
   /**
+   * Story 777: what every bar is told of workspaces to save into: whether there is one as the item
+   * opens, and the list itself (`list`) only once *Save into workspace* is chosen, since it reads
+   * every one's changes.
+   */
+  const intoShown = async (
+    principal: Principal,
+    list: boolean,
+    page: string | null,
+    item?: string,
+  ) => {
+    if (!list) return { into: (await openInto(principal)).length > 0 }
+    const found = await savedInto(principal, page, item)
+    return { into: found.length > 0, workspaces: found }
+  }
+
+  /** Story 777: the bar of an item nothing covers, offered the two saves where a workspace may be opened. */
+  const uncoveredChoices = async (
+    principal: Principal,
+    list: boolean,
+    page: string | null,
+    item?: string,
+  ) => {
+    const bar = { covered: false, saveInMain: false, withoutApproval: false, publish: 'keep' }
+    if (options.locked?.()) return json({ ...bar, offered: false, into: false })
+    return json({ ...bar, offered: true, ...(await intoShown(principal, list, page, item)) })
+  }
+
+  /**
    * Story 720: the bar of an item of a kind (story 684) open in Main. Only a Library item has a
    * draft, so only there does an administrator keep a plain Save, and publish without approval
    * with a reason; elsewhere a save is live, and an administrator saves without approval.
    */
-  const kindChoices = async (principal: Principal, kind: string, item: string) => {
+  const kindChoices = async (principal: Principal, kind: string, item: string, list: boolean) => {
     if (!KINDS_SAVED.has(kind)) return refused('Name media, library, types or settings.', 400)
     const mergeOnly = options.mergeOnly?.() === true
     const covered =
@@ -2553,14 +2581,7 @@ export function createWorkspacesApi(
         (await readWorkflows(db)).map((s) => s.workflow),
         kind as WorkflowKind,
       ).length > 0
-    if (!covered)
-      return json({
-        covered,
-        saveInMain: false,
-        withoutApproval: false,
-        publish: 'keep',
-        workspaces: [],
-      })
+    if (!covered) return uncoveredChoices(principal, list, null, item)
     const may =
       !mergeOnly &&
       (await withoutApprovalRefused(db, principal, options.withoutApproval?.() !== false)) ===
@@ -2571,7 +2592,7 @@ export function createWorkspacesApi(
       saveInMain: library && !mergeOnly && (await mayDraftInMain(db, principal)),
       withoutApproval: !library && may,
       publish: library ? (may ? 'reason' : 'none') : 'keep',
-      workspaces: await savedInto(principal, null, item),
+      ...(await intoShown(principal, list, null, item)),
     })
   }
 
@@ -2637,7 +2658,8 @@ export function createWorkspacesApi(
 
     // Story 703: whether Save and publish of this page in Main goes there in one step: Main
     // takes changes only by a merge, no workflow covers it, the person could publish it
-    // directly, and no more than one choice is asked. With its name, for its workspace.
+    // directly, and no more than one choice is asked. With its name, for its workspace, and
+    // (story 778) whether they may take it down too.
     read(
       'publish-to-main/*page',
       guarded(async ({ principal, parts }) => {
@@ -2652,31 +2674,37 @@ export function createWorkspacesApi(
           declared().length <= 1 &&
           mayChangeAt(principal, 'document', chain, ['update', 'publish']) &&
           !(await coveredInMain(db, [{ key: node.key, does: 'publish' }]))
-        return json({ direct, page: node.text ?? node.key })
+        return json({
+          direct,
+          unpublish: direct && mayChangeAt(principal, 'document', chain, ['unpublish']),
+          page: node.text ?? node.key,
+        })
       }),
     ),
 
     // Story 716: the bottom bar of a page open in Main: whether a workflow covers its save (or
     // Main takes changes only by a merge), whether this person keeps a plain Save, which publish
-    // button they see, and the workspaces they could save it into. `?page=<key>` for a page Main
-    // holds, `?parent=<key>&type=<key>` for one being made.
+    // button they see, and whether there is a workspace to save it into. `?page=<key>` for a page
+    // Main holds, `?parent=<key>&type=<key>` for one being made. Story 777: `workspaces=true`
+    // lists those workspaces, and a page nothing covers is offered them too.
     read(
       'save-choices',
       guarded(async ({ request, principal }) => {
         const asked = new URL(request.url).searchParams
         const kind = asked.get('kind')
-        if (kind !== null) return kindChoices(principal, kind, asked.get('item') ?? '')
+        const list = asked.get('workspaces') === 'true'
+        if (kind !== null) return kindChoices(principal, kind, asked.get('item') ?? '', list)
         const write = await pageWriteOf(asked)
         if (!write) return refused('Name the page, or its parent and type.', 400)
         const mergeOnly = options.mergeOnly?.() === true
         const by = await coveredInMain(db, [write.change])
         const covered = mergeOnly || by !== undefined
-        if (!covered) return json({ covered, saveInMain: false, publish: 'keep', workspaces: [] })
+        if (!covered) return uncoveredChoices(principal, list, write.key)
         return json({
           covered,
           saveInMain: !mergeOnly && (await mayDraftInMain(db, principal)),
           publish: mergeOnly ? 'keep' : await publishShown(principal, write.publish),
-          workspaces: await savedInto(principal, write.key),
+          ...(await intoShown(principal, list, write.key)),
         })
       }),
     ),

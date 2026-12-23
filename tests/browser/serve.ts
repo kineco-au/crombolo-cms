@@ -62,6 +62,8 @@ import {
   MEMBERS_CONTENT_SITE,
   MEMBERS_SOURCE_SWITCH,
   MERGE_ONLY_FAILING_PAGE,
+  MERGE_ONLY_MENU_CHILD,
+  MERGE_ONLY_MENU_PAGE,
   MERGE_ONLY_PAGE,
   MERGE_ONLY_RELEASE,
   PLAUSIBLE_URL,
@@ -1117,7 +1119,7 @@ const mergeOnlySites = await Promise.all(
     )
     const docs = new DocumentRepository(site.db, { nodeState: site.schema.nodeState })
     const home = (await new ContentTypeRepository(site.db).byAlias('homePage'))?.key as string
-    for (const name of [MERGE_ONLY_PAGE, MERGE_ONLY_FAILING_PAGE]) {
+    for (const name of [MERGE_ONLY_PAGE, MERGE_ONLY_FAILING_PAGE, MERGE_ONLY_MENU_PAGE]) {
       const made = await docs.create({
         key: crypto.randomUUID(),
         contentTypeKey: home,
@@ -1126,6 +1128,14 @@ const mergeOnlySites = await Promise.all(
         values: [{ alias: 'title', culture: null, segment: null, value: name }],
       })
       await docs.publish(made.key, null)
+      if (name === MERGE_ONLY_MENU_PAGE)
+        await docs.create({
+          key: crypto.randomUUID(),
+          contentTypeKey: home,
+          parentKey: made.key,
+          variants: [{ culture: null, segment: null, name: MERGE_ONLY_MENU_CHILD }],
+          values: [{ alias: 'title', culture: null, segment: null, value: MERGE_ONLY_MENU_CHILD }],
+        })
     }
     site.cache.invalidate()
     Bun.serve(site.serveOptions)

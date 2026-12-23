@@ -301,8 +301,6 @@ it.
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
 | `769` | A workspace holds and answers its own routes | should | L | in progress | 767 |
 | `771` | A workspace tries its own middleware | should | M | backlog | 769, 770 |
-| `777` | Save offers a workspace where Main can be changed | should | M | in progress | — |
-| `778` | *Publish to Main* schedules, publishes with descendants and unpublishes | should | M | ready | — |
 
 ### Epic T — Types and templates
 

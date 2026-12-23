@@ -60,6 +60,9 @@ export const MERGE_ONLY_PLAIN_URL = `http://127.0.0.1:${Number(process.env.CROMB
 export const MERGE_ONLY_PAGE = 'Summer opening hours'
 /** A page a test changes in Main while it is being published, so its merge fails. */
 export const MERGE_ONLY_FAILING_PAGE = 'Winter opening hours'
+/** A published page with a draft below it, for the rest of the button's menu (story 778). */
+export const MERGE_ONLY_MENU_PAGE = 'Autumn opening hours'
+export const MERGE_ONLY_MENU_CHILD = 'Autumn closures'
 export const MERGE_ONLY_RELEASE = {
   key: 'release',
   label: 'Release',
