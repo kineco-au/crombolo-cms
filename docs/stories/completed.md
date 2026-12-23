@@ -314,6 +314,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `743` | An action stores an entry in one call | must | M | done | 740 |
 | `741` | A form is a component over a type and an action | must | L | done | 740 |
 | `742` | A form's post is an action's post | must | L | done | 740, 741, 726 |
+| `746` | What a submission does is code: an e-mail, an address, a page, a job | must | M | done | 742 |
 
 ### Epic K — Moving content
 
