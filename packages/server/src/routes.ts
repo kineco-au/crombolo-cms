@@ -80,6 +80,12 @@ export interface RouteInvokeOptions {
   site?: () => unknown
   /** Story 725: where it was posted from, as an action's signed field says. */
   place?: InterceptPlace
+  /** Story 769: a workspace's own counts of its callers, apart from the live site's. */
+  counts?: Map<string, RateLimiter>
+  /** Story 769: the answer to a request whose handler took too long, in place of a 504. */
+  late?: () => Promise<Response>
+  /** Story 769: the answer to a handler that failed with an error the caller is to be told of. */
+  failed?: (error: unknown) => Promise<Response> | undefined
 }
 
 const NOTHING_SENT: LetGo = async () => {}
@@ -243,15 +249,26 @@ export function createRoutes<Member extends RouteMember>(
       : undefined
   // By its path, not the route itself: a caller's count carries over a change to its code.
   const ownLimiters = new Map<string, RateLimiter>()
-  const limiterFor = ({ route, owner }: DeclaredRoute): RateLimiter | undefined => {
+  const limiterFor = (
+    { route, owner }: DeclaredRoute,
+    counts?: Map<string, RateLimiter>,
+  ): RateLimiter | undefined => {
     const limit = route.options.rateLimit
     if (limit === false) return undefined
-    if (!limit) return defaultLimiter
+    if (!limit) {
+      if (!counts || !defaultLimiter) return defaultLimiter
+      const shared =
+        counts.get('') ??
+        new RateLimiter({ max: deps.defaultPerMinute, windowMs: MINUTE, now: deps.now })
+      counts.set('', shared)
+      return shared
+    }
+    const limiters = counts ?? ownLimiters
     const key = `${owner}\n${route.options.audience ?? 'site'}\n${routeKey(route.path)}`
-    let own = ownLimiters.get(key)
+    let own = limiters.get(key)
     if (!own) {
       own = new RateLimiter({ max: limit.perMinute, windowMs: MINUTE, now: deps.now })
-      ownLimiters.set(key, own)
+      limiters.set(key, own)
     } else own.limitTo(limit.perMinute)
     return own
   }
@@ -389,7 +406,7 @@ export function createRoutes<Member extends RouteMember>(
     const member = async () => (await identify()).member
 
     if (options.checks) {
-      const limiter = limiterFor(entry)
+      const limiter = limiterFor(entry, options.counts)
       if (limiter) {
         const signedIn = await member()
         const limit = route.options.rateLimit
@@ -502,7 +519,8 @@ export function createRoutes<Member extends RouteMember>(
       work.catch(() => {})
       const answer = await Promise.race([work, overran])
       if (answer === 'overran')
-        response = await problem(request, 504, { message: 'This took too long to answer.' })
+        response = await (options.late?.() ??
+          problem(request, 504, { message: 'This took too long to answer.' }))
       else if (answer instanceof Response) {
         response = answer
         heldAnswer(answer)
@@ -514,7 +532,9 @@ export function createRoutes<Member extends RouteMember>(
           `${entry.owner}'s ${method} ${route.path} answered with neither a Response nor a Result.`,
         )
     } catch (error) {
+      const told = isOutcome(error) ? undefined : options.failed?.(error)
       if (isOutcome(error)) response = await fromOutcome(request, error)
+      else if (told) response = await told
       else {
         const reference = requestReference()
         const message = error instanceof Error ? error.message : String(error)

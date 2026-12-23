@@ -18,6 +18,7 @@ import {
   isPreflight,
   isPreview,
   memberAuthorizationEnabled,
+  preflightResponse,
   previewProblems,
   previewsInApp,
   previewUrlFor,
@@ -460,6 +461,7 @@ import {
   isScratchPath,
   KEEP_ENTRIES_ACTION,
   PREVIEW_EXIT_PATH,
+  ROUTE_METHODS,
   ROUTES_DIR,
   SCRATCH_CHECKOUT_PATH,
   SCRATCH_ORDERS_PATH,
@@ -554,7 +556,7 @@ import { CORE_JOB_OWNER, type JobRunner } from './owner-jobs.ts'
 import { callerAddress, RateLimiter } from './rate-limit.ts'
 import { syncConfiguredRedirects } from './redirects.ts'
 import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
-import { createRoutes, type DeclaredRoute, siteRouteProblems } from './routes.ts'
+import { createRoutes, type DeclaredRoute, SITE_ROUTE_OWNER, siteRouteProblems } from './routes.ts'
 import { changeRouteFolder, checkRouteSave, readRoutes, routeModuleText } from './routes-api.ts'
 import { importSchema, type SchemaBoot, watchSchema } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
@@ -680,6 +682,12 @@ import {
 } from './workspace-processes.ts'
 import type { PlainField } from './workspace-render-child.ts'
 import { coveredInMain, workflowApproves } from './workspace-requests.ts'
+import {
+  createWorkspaceRoutes,
+  ROUTES_UNLOADED,
+  routeFrom,
+  WorkspaceSilentError,
+} from './workspace-routes.ts'
 import { createWorkspaceSchema } from './workspace-schema.ts'
 import { answerService, queryNames, type ServiceCall } from './workspace-services.ts'
 import { createWorkspaceSites } from './workspace-sites.ts'
@@ -2970,6 +2978,7 @@ export async function createServer(
         componentsCacheDir: config.componentsCacheDir,
         componentsDir: config.componentsDir,
         schemaDir: config.schemaDir,
+        backOfficePath: config.backOfficePath,
         environment: config.environment,
         stylesheet: pageStylesheet,
         limit: config.workspaceProcesses,
@@ -3060,6 +3069,7 @@ export async function createServer(
       // Story 726: what testers' visits kept in it goes with it.
       void scratch.endWorkspace(key).catch(() => {})
       workspaceSites.forget(key)
+      workspaceRoutes.forget(key)
       void workspaceChecks.closed(key).catch((error: unknown) =>
         logger('workspaces').warn('A closed workspace kept its errors: {error}', {
           error: String(error),
@@ -3277,6 +3287,7 @@ export async function createServer(
     componentsCacheDir: config.componentsCacheDir,
     componentsDir: config.componentsDir,
     schemaDir: config.schemaDir,
+    backOfficePath: config.backOfficePath,
     snapshots,
     extensionFields: core.extensionFields,
     renderTimeoutMs: config.renderTimeoutMs,
@@ -3285,6 +3296,12 @@ export async function createServer(
     viteIslands: viteIslandsAddress(config),
     limit: config.workspaceSites,
     idleMs: config.workspaceSiteIdleMinutes * 60_000,
+  })
+  const workspaceRoutes = createWorkspaceRoutes({
+    sites: workspaceSites,
+    processes: workspaceProcesses,
+    live: () => siteRoutes.routes,
+    backOfficePath: config.backOfficePath,
   })
   core.memory?.addPreviews(workspaceProcesses, () => {
     workspaceSites.drop()
@@ -4455,7 +4472,8 @@ export async function createServer(
     const linked = url.searchParams.get(WORKSPACE_LINK_PARAM)
     const header = request.headers.get(WORKSPACE_LINK_HEADER)
     const cookie = readCookie(request, WORKSPACE_COOKIE)
-    if (!named && !handoff && !linked && !header && !cookie) return next()
+    if (!named && !handoff && !linked && !header && !cookie)
+      return isPreflight(request) && asksForLink(request) ? anyPreflight(request) : next()
 
     // A token or a secret in the address is swapped for the cookie, and the address cleaned.
     if ((handoff || linked) && (request.method === 'GET' || request.method === 'HEAD')) {
@@ -4488,6 +4506,7 @@ export async function createServer(
     if (!workspace || (named && named.key !== workspace.key)) {
       // On a workspace's host a stranger sees nothing; on the site's own, Main.
       if (!named) return next()
+      if (isPreflight(request)) return anyPreflight(request)
       return new Response('There is no such workspace, or it is not yours to see.', {
         status: 404,
         headers: {
@@ -4502,6 +4521,23 @@ export async function createServer(
       hosted: Boolean(named),
       poster: () => posterOf(visitor),
     })
+  }
+
+  /** Whether a browser asks before a request that would name a workspace's link. */
+  const asksForLink = (request: Request) =>
+    (request.headers.get('access-control-request-headers') ?? '')
+      .toLowerCase()
+      .split(',')
+      .some((name) => name.trim() === WORKSPACE_LINK_HEADER)
+
+  /**
+   * Story 769: a browser asks before another origin's request with nothing that would let it in
+   * to a workspace, so it is told the same whatever is there, and the request itself is refused.
+   */
+  const anyPreflight = (request: Request) => {
+    const response = preflightResponse(formCors, request, ROUTE_METHODS.join(', '))
+    response.headers.set('cache-control', PRIVATE_NO_STORE)
+    return response
   }
 
   /** Story 724: who a workspace's access is, as a post's audit names them; a link's holder as the link. */
@@ -5157,6 +5193,91 @@ export async function createServer(
     })
   }
 
+  /**
+   * Story 769: a request on a workspace's site or in its preview, answered by its own routes
+   * and never by Main's in their place; undefined where none matches. One that changes
+   * something is audited on the workspace, as a post to an action is.
+   */
+  async function workspaceRouted(
+    request: Request,
+    url: URL,
+    served: { key: string },
+  ): Promise<Response | undefined> {
+    const workspace = await new WorkspaceRepository(db).byKey(served.key)
+    if (!workspace) return undefined
+    const silent = (message: string) => siteRoutes.problem(request, 503, { message })
+    const table = await workspaceRoutes.tableOf(workspace)
+    if (table.kind === 'unloaded')
+      // A page or a file of its own answers as it can, and says itself what is wrong.
+      return (await besideRoutes(url))
+        ? undefined
+        : silent(cannotAnswer(workspace.name, ROUTES_UNLOADED))
+    const found = (table.kind === 'main' ? siteRoutes : table).match(url.pathname)
+    if (!found) return undefined
+    const place = await requestPlace(request)
+    const address = callerAddress(peers.get(request), request.headers.get('x-forwarded-for'))
+    const said = `The workspace "${workspace.name}" took longer than ${Math.round(config.routeTimeoutMs / 1000)} seconds to answer.`
+    const answer = () =>
+      routeFrom(
+        {
+          preview: place.preview,
+          headers: withoutBackOfficeCookies(request.headers, names),
+          ...(address ? { address } : {}),
+          serve: (call, site) =>
+            answerService(
+              {
+                site,
+                shop: core.commerceCache ?? null,
+                extensionFields: core.extensionFields,
+                culture: null,
+                url: request.url,
+                request: { headers: request.headers },
+              },
+              call,
+            ),
+        },
+        () =>
+          siteRoutes.invoke(found.entry, request, url, found.params, {
+            checks: true,
+            place,
+            late: () => silent(said),
+            failed: (error) =>
+              error instanceof WorkspaceSilentError ? silent(error.message) : undefined,
+            counts: table.kind === 'own' ? table.counts : workspaceRoutes.countsOf(workspace.key),
+          }),
+      )
+    const answered = await (found.entry.owner === SITE_ROUTE_OWNER
+      ? withWorkspaceContent(workspace, answer)
+      : answer())
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) {
+      const poster = (await workspaceSiteScope.getStore()?.poster?.()) ?? {
+        userKey: null,
+        userName: null,
+      }
+      await recordAudit(db, {
+        category: 'content',
+        action: 'RoutePosted',
+        source: 'request',
+        userKey: poster.userKey,
+        userName: poster.userName,
+        entityType: 'Workspace',
+        entityKey: workspace.key,
+        entityName: workspace.name,
+        detail: `The route ${request.method} ${found.entry.route.path}${place.preview ? ', from a preview' : ''}${poster.through ? `, through ${poster.through}` : ''}`,
+        ...clientAddress(request),
+      })
+    }
+    return answered
+  }
+
+  /** Whether something other than a route answers an address: a page, or a stylesheet or script. */
+  async function besideRoutes({ host, pathname }: URL): Promise<boolean> {
+    if (/^\/(css|scripts)\//.test(pathname) || pathname === TAILWIND_PATH) return true
+    if (splitHashedAddress(pathname)?.path === TAILWIND_PATH || UUID_PATH.test(pathname))
+      return true
+    return Boolean(await cache.resolve(host, pathname)) || (await isProductPage(host, pathname))
+  }
+
   /** The site's stylesheets and scripts, or its pages. */
   async function siteFiles(request: Request, run?: ChainRun): Promise<Response> {
     const url = new URL(request.url)
@@ -5171,7 +5292,10 @@ export async function createServer(
         const item = await serveFileItem(request, url)
         if (item) return item
       }
-      const routed = await siteRoutes.handle(request, url)
+      const served = servingWorkspace()
+      const routed = await (served
+        ? workspaceRouted(request, url, served)
+        : siteRoutes.handle(request, url))
       if (routed) return routed
     }
     if (

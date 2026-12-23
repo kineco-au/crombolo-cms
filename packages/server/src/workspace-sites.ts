@@ -21,8 +21,11 @@ import type { ActionRegistry } from './actions.ts'
 import { createPublishedContentSource } from './adapters/documents.ts'
 import { buildWorkspaceIslands } from './island-builds.ts'
 import { logger } from './logging.ts'
+import type { DeclaredRoute } from './routes.ts'
 import { siteFormsReader } from './site-forms.ts'
 import type { WorkspaceProcesses } from './workspace-processes.ts'
+import type { PlainRoute } from './workspace-route-calls.ts'
+import { listedOnly } from './workspace-routes.ts'
 import {
   changedViews,
   createWorkspaceViews,
@@ -43,6 +46,8 @@ interface Site {
   usedAt: number
   /** Its renderer in its process, made when it first changed a view. */
   own?: Renderer
+  /** Story 769: its routes, as its process read them at a revision. */
+  routes?: { revision: string; read: { generation: string; routes: PlainRoute[] } }
 }
 
 /** What the workspace holds now, as one string: it moves with every write there. */
@@ -83,6 +88,8 @@ export function createWorkspaceSites(options: {
   componentsDir: string
   /** The site's definitions, which hold the member types a form may be over. */
   schemaDir: string
+  /** Where the back office is, which no route may take. */
+  backOfficePath: string
   snapshots?: ViewSnapshots
   renderTimeoutMs?: number
   /** The stylesheet every page links (story 452). */
@@ -109,6 +116,7 @@ export function createWorkspaceSites(options: {
           componentsCacheDir: options.componentsCacheDir,
           componentsDir: options.componentsDir,
           schemaDir: options.schemaDir,
+          backOfficePath: options.backOfficePath,
           renderTimeoutMs: options.renderTimeoutMs,
         },
         cache: undefined as never,
@@ -235,6 +243,58 @@ export function createWorkspaceSites(options: {
           forms: (await here?.formsFor(workspace, site.cache)) ?? { forms: [], problems: [] },
         }
       return { kind: 'process', revision: sites.get(workspace.key)?.revision ?? '' }
+    },
+
+    /**
+     * Story 769: the workspace's own routes, or why none can answer; undefined where it
+     * changed no component. `declared` where their handlers run on this node.
+     */
+    async routesOf(workspace: WorkspaceScope & { name: string }): Promise<
+      | {
+          generation: string
+          routes: readonly PlainRoute[] | readonly DeclaredRoute[]
+          declared?: readonly DeclaredRoute[]
+        }
+      | { unloaded: string }
+      | undefined
+    > {
+      if (!(await changedViews(options.db, workspace.id))) return undefined
+      try {
+        await this.siteFor(workspace)
+        const site = sites.get(workspace.key) as Site
+        if (!options.processes) {
+          const own = await here?.routesFor(workspace, site.cache)
+          if (!own || 'unloaded' in own) return own
+          return { ...own, declared: own.routes }
+        }
+        const { revision } = site
+        if (site.routes?.revision === revision) return site.routes.read
+        const read = await options.processes.routesOf(workspace)
+        if ('unloaded' in read) return read
+        // The same list while they are the same generation's, so what is made of it is kept.
+        const same = site.routes?.read.generation === read.generation
+        site.routes = { revision, read: same && site.routes ? site.routes.read : read }
+        return site.routes.read
+      } catch (error) {
+        return { unloaded: (error as Error).message }
+      }
+    },
+
+    /** The revision a workspace's site is at on this node. */
+    revisionOf: (key: string): string => sites.get(key)?.revision ?? '',
+
+    /** Story 769: its routes were these files changed, by path under `components/`; none is run. */
+    async tryRoutes(
+      workspace: WorkspaceScope & { name: string },
+      changes: ReadonlyMap<string, string | null>,
+    ): Promise<{ routes: DeclaredRoute[]; problems: string[] }> {
+      if (!options.processes) {
+        const { cache } = await this.siteFor(workspace)
+        const tried = await here?.tryRoutes(workspace, changes, cache)
+        return { routes: tried?.routes ?? [], problems: tried?.problems ?? [] }
+      }
+      const { routes, problems } = await options.processes.tryRoutes(workspace, changes)
+      return { routes: routes.map(listedOnly), problems }
     },
 
     /**
