@@ -11,14 +11,11 @@ import {
   ContentTypeRepository,
   DbDate,
   type FormEntry,
-  FormHandlerRunRepository,
-  heldLibraryFormNames,
   JobRepository,
-  libraryFormsOfEntries,
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
-import { dropJob, type EmailMessage, readFormsBefore, syncDomainsFile } from '@crombolo/server'
+import { type EmailMessage, readFormsBefore, syncDomainsFile } from '@crombolo/server'
 import {
   closeSites,
   convert,
@@ -33,6 +30,7 @@ import {
   dialectUnderTest,
   freshDb,
   migratedDb,
+  undoFormsTablesDropped,
   undoMigrationsSinceContentEditing,
 } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
@@ -319,14 +317,18 @@ export const words = form({
   ],
 })
 `,
+      'content/library/sales.ts': `import { element } from '@crombolo/crombolo/content'
+import { words } from '../../components/forms/words.form.ts'
+
+export default element(words, { name: 'Sales', values: { heading: 'Sales' } })
+`,
       'tsconfig.json': JSON.stringify({
         extends: '../../tsconfig.json',
-        include: ['components', 'jobs', 'crombolo.config.ts'],
+        include: ['components', 'content', 'jobs', 'crombolo.config.ts'],
       }),
     })
     const plan = await convert(at, {
       addresses: new Map([[KEY, '/thanks']]),
-      library: [{ key: 'k', name: 'Sales', formKey: 'words', recipients: ['a@shop.test'] }],
     })
     expect(plan.left).toEqual([])
     expect(plan.library.type).toBe('formBlock')
@@ -519,7 +521,7 @@ describe(`a site's Library forms (story 751, ${dialectUnderTest})`, () => {
     words: Record<string, unknown>,
     publish = true,
   ) => {
-    const type = await new ContentTypeRepository(s.db).byAlias('contactElement')
+    const type = await new ContentTypeRepository(s.db).byAlias('formBlock')
     const created = await s.h.post(`${V1}/element`, {
       documentType: { id: type?.key },
       parent: null,
@@ -538,62 +540,50 @@ describe(`a site's Library forms (story 751, ${dialectUnderTest})`, () => {
     return key
   }
 
-  test('become elements of a type in its code, with the words they had, on each page showing them', async () => {
-    const service = listener()
-    const { 'components/forms/contact.form.ts': contact, ...others } = files(service.url)
-    const { at, old, arrive } = await serveBefore('forms-library', {
+  test('in content files are of a type in its code, whose elements hand the form an editor’s words', async () => {
+    const { 'components/forms/contact.form.ts': contact, ...others } = files('http://localhost:1')
+    const at = folder('forms-library', {
       ...others,
-      // An e-mail on approval to an address on a Library form is what a form is left for.
-      'components/forms/contact.form.ts': contact.replace(
-        / *\{ type: 'sendEmail', name: 'Yes'.*\n/,
-        '',
-      ),
-    })
-    // The type each form had for its Library forms, as 0.108.0 made it.
-    await new ContentTypeRepository(old.db).save(
-      recorded<Parameters<ContentTypeRepository['save']>[0]>('library-type'),
-    )
-    const sales = await libraryForm(old, 'Sales', {
-      heading: 'Talk to sales',
-      introduction: '<p>We reply <strong>today</strong>.</p>',
-      submitLabel: 'Ask sales',
-      messageOnSubmit: 'Sales will write.',
-      recipients: 'sales@shop.test; lead@shop.test',
-    })
-    await old.publish('Home', [{ alias: 'form', value: sales }])
-    await old.entries.create({
-      ...{ formKey: KEY, formAlias: 'contact', libraryKey: sales, culture: null, pageKey: null },
-      ...{ ipHash: null, userAgent: null, values: [] },
-    })
-    const thanks = await old.publish('Thanks')
-    const onward = await libraryForm(old, 'Onward', {
-      redirectTo: thanks,
-    })
-    const draft = await libraryForm(old, 'Draft', { heading: 'Not yet' }, false)
-    await old.publish('Second', [{ alias: 'form', value: sales }])
-    await old.publish('Third', [{ alias: 'form', value: onward }])
-    await old.publish('Fourth', [{ alias: 'form', value: draft }])
-    arrive()
+      'components/forms/contact.form.ts': contact,
+      'content/library/sales.ts': `import { element } from '@crombolo/crombolo/content'
+import { contact } from '../../components/forms/contact.form.ts'
 
-    const plan = await convert(at, old.h)
+export default element(contact, {
+  key: '1a6f3d6e-0751-4b2a-9f31-6d8e2c5a7b42',
+  name: 'Sales',
+  values: { heading: 'Talk to sales', submitLabel: 'Ask sales', messageOnSubmit: 'Sales will write.' },
+})
+`,
+    })
+    const plan = await convert(at)
     expect(plan.left).toEqual([])
     expect(plan.library.type).toBe('formBlock')
-    expect(plan.library.forms.map(({ name }) => name).sort()).toEqual(['Draft', 'Onward', 'Sales'])
-    await old.h.db.close()
+    const file = plan.writes.get('content/library/sales.ts')
+    expect(file).toContain(
+      "import { formBlock } from '../../components/content-types/formBlock.type.ts'",
+    )
+    expect(file).toContain('element(formBlock, {')
+    expect(file).toContain("button: 'Ask sales', thanks: 'Sales will write.'")
 
-    const s = await serve(at, { keepDatabase: true })
-    expect(await heldLibraryFormNames(s.db)).toEqual([])
-    // An entry that came through one is still found by its name.
-    expect(await libraryFormsOfEntries(s.db)).toEqual([{ key: sales, name: 'Sales', formKey: KEY }])
-    for (const path of ['/', '/second']) {
-      const html = await s.html(path)
-      expect(html).toContain('<h2 class="crombolo-form__heading">Talk to sales</h2>')
-      expect(html).toContain('We reply <strong>today</strong>.')
-      expect(await s.drawn('contact', path)).toContain('>Ask sales</button>')
-      // An address an editor wrote is not for a visitor.
-      expect(html).not.toContain('sales@shop.test')
-    }
-    expect(await s.html('/fourth')).not.toContain('<form')
+    const s = await serve(at)
+    const sales = await libraryForm(s, 'Sales', {
+      form: KEY,
+      heading: 'Talk to sales',
+      introduction: '<p>We reply <strong>today</strong>.</p>',
+      button: 'Ask sales',
+      thanks: 'Sales will write.',
+      recipients: 'sales@shop.test; lead@shop.test',
+    })
+    const draft = await libraryForm(s, 'Draft', { form: KEY, heading: 'Not yet' }, false)
+    await s.publish('Home', [{ alias: 'form', value: sales }])
+    await s.publish('Second', [{ alias: 'form', value: draft }])
+    const html = await s.html()
+    expect(html).toContain('<h2 class="crombolo-form__heading">Talk to sales</h2>')
+    expect(html).toContain('We reply <strong>today</strong>.')
+    expect(await s.drawn('contact')).toContain('>Ask sales</button>')
+    // An address an editor wrote is not for a visitor.
+    expect(html).not.toContain('sales@shop.test')
+    expect(await s.html('/second')).not.toContain('<form')
 
     // Sent, it says the editor's thanks, and tells the people they named.
     expect((await s.send('contact', ADA, { json: false })).status).toBe(303)
@@ -601,45 +591,6 @@ describe(`a site's Library forms (story 751, ${dialectUnderTest})`, () => {
     await s.settle()
     const [team] = s.inbox.filter(({ subject }) => subject.startsWith('From Ada'))
     expect(team?.to.map(({ email }) => email)).toEqual(['sales@shop.test', 'lead@shop.test'])
-    const away = await s.send('contact', ADA, { json: false, page: '/third' })
-    expect(away.headers.get('location')).toBe('/thanks')
-
-    // In the back office each is an element of that type, its form picked and its words in place.
-    const element = await s.h.json<{
-      documentType: { id: string }
-      values: Array<{ alias: string; value: unknown }>
-    }>(`${V1}/element/${sales}`)
-    const type = await new ContentTypeRepository(s.db).byAlias('formBlock')
-    expect(element.documentType.id).toBe(type?.key as string)
-    expect(
-      Object.fromEntries(element.values.map(({ alias, value }) => [alias, value])),
-    ).toMatchObject({
-      form: KEY,
-      heading: 'Talk to sales',
-      button: 'Ask sales',
-      thanks: 'Sales will write.',
-      recipients: 'sales@shop.test; lead@shop.test',
-    })
-    // It is edited as any is: its words changed and published show.
-    const saved = await s.h.put(`${V1}/element/${sales}`, {
-      ...element,
-      values: element.values.map((one) =>
-        one.alias === 'button' ? { ...one, value: 'Ask us' } : one,
-      ),
-    })
-    expect(saved.status, await saved.clone().text()).toBe(200)
-    expect((await s.h.put(`${V1}/element/${sales}/publish`, { cultures: [] })).status).toBe(200)
-    expect(await s.drawn('contact')).toContain('>Ask us</button>')
-    // A page's picker names the element it holds.
-    const picks = await s.h.json<{
-      elements: Array<{ key: string; name: string; published: boolean }>
-    }>(`${BACKOFFICE}/crombolo/api/forms/made-forms`)
-    expect(picks.elements).toContainEqual(
-      expect.objectContaining({ key: sales, name: 'Sales', published: true }),
-    )
-    expect(picks.elements).toContainEqual(expect.objectContaining({ key: draft, published: false }))
-    // The type they were made from is gone with them.
-    expect(await new ContentTypeRepository(s.db).byAlias('contactElement')).toBeUndefined()
   })
 })
 
@@ -678,6 +629,8 @@ describe(`what stops the conversion (story 751, ${dialectUnderTest})`, () => {
       (files(service.url)[path] as string).replace("'Unkept'", "'Kept'"),
       'additive',
     )
+    // The queue migration 162 drops, as 0.109.0 has it.
+    await undoFormsTablesDropped(old.db)
     // What the form's seven handlers had queued for one post.
     for (const { entry_id: _, ...run } of recorded<Array<Record<string, string>>>('waiting-runs'))
       await old.db.exec(
@@ -689,7 +642,9 @@ describe(`what stops the conversion (story 751, ${dialectUnderTest})`, () => {
           /_date$|_after$/.test(column) ? DbDate.toDb(new Date(value)) : value,
         ),
       )
-    const runs = await new FormHandlerRunRepository(old.db).unfinished()
+    const runs = await old.db.query<{ id: string }>(
+      'SELECT id FROM form_handler_run ORDER BY create_date',
+    )
     expect(runs).toHaveLength(7)
     arrive()
 
@@ -700,22 +655,14 @@ describe(`what stops the conversion (story 751, ${dialectUnderTest})`, () => {
     expect(stopped.stops[1]?.message).toContain('crombolo jobs drop ')
     expect(await Bun.file(join(at.root, path)).exists()).toBe(true)
 
-    // Dropped, done and undone, nothing is left in the way.
-    const by = { name: 'Ada', source: 'cli' as const }
-    const [first] = runs
-    await dropJob(old.db, first?.id.slice(0, 8) as string, by)
-    await old.db.q
-      .updateTable('form_handler_run')
-      .set({ state: 'running' })
-      .where('id', '=', runs[1]?.id as string)
-      .execute()
+    // Done and undone, nothing is left in the way.
+    await old.db.exec("UPDATE form_handler_run SET state = 'running' WHERE id = ?", [
+      runs[1]?.id as string,
+    ])
     expect((await convert(at, old.h)).stops.map(({ message }) => message)).toContainEqual(
       expect.stringContaining('is running'),
     )
-    await expect(dropJob(old.db, runs[1]?.id as string, by)).rejects.toThrow(
-      'Only a job that is waiting can be dropped.',
-    )
-    await old.db.q.updateTable('form_handler_run').set({ state: 'done' }).execute()
+    await old.db.exec("UPDATE form_handler_run SET state = 'done'")
     await new WorkspaceRepository(old.db).discard(spring.id, null)
     const done = await convert(at, old.h)
     expect(done.stops).toEqual([])

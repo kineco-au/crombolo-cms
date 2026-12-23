@@ -142,8 +142,7 @@ function shownPath(options: TypeFilesOptions, file: string): string {
 }
 
 async function typeOf(options: TypeFilesOptions, key: string) {
-  const type = await new ContentTypeRepository(options.db).byKey(key)
-  return type && !type.formKey ? type : undefined
+  return new ContentTypeRepository(options.db).byKey(key)
 }
 
 /** The kind a type is listed under: its definition's call's, else its use's. */

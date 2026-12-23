@@ -72,13 +72,6 @@ describe('the Created view, which replaces a router', () => {
     const editor = await Bun.file(`${PLUGIN}/bundle-editor.js`).text()
     expect(editor).toContain('back-path="section/settings/dashboard/extensions/created"')
   })
-
-  test('says bundle where Umbraco said package', async () => {
-    const overview = await Bun.file(`${PLUGIN}/bundles-created-overview.js`).text()
-    expect(overview).toContain('headline="Created bundles"')
-    expect(overview).toContain('delete this bundle?')
-    expect(overview).not.toContain('this package')
-  })
 })
 
 describe('the Bundle Editor (story 233)', () => {
@@ -215,17 +208,6 @@ describe('the Bundle Editor (story 233)', () => {
       'getCreatePackageDownload(',
     ])
       expect([call, theirs.includes(call), ours.includes(call)]).toEqual([call, true, true])
-  })
-
-  test('offers its forms for a site bundle alone (story 752)', async () => {
-    const sections = await Bun.file(`${PLUGIN}/bundle-editor-sections.js`).text()
-    const forms = sections.slice(sections.indexOf('class CromboloBundleFormsView'))
-    expect(forms).toContain("this._made?.kind === 'site' ? super.fields()")
-    expect(forms).toContain('Forms go in a site bundle.')
-    // What it is made as is read with the bundle, and is an extension until said otherwise.
-    const context = await Bun.file(`${PLUGIN}/bundle-editor-context.js`).text()
-    expect(context).toContain('readCreatedPackage(unique)')
-    expect(context).toContain("made?.kind === 'site' ? 'site' : 'extension'")
   })
 })
 

@@ -5,13 +5,7 @@
  */
 import { join } from 'node:path'
 import { CONVERT_FORMS } from '@crombolo/core'
-import {
-  type Db,
-  DictionaryRepository,
-  type FormHandlerRun,
-  FormHandlerRunRepository,
-  hasColumn,
-} from '@crombolo/data'
+import { type Db, DictionaryRepository, type OldForms, oldFormsHeld } from '@crombolo/data'
 import { escapeHtml, PublishedCache } from '@crombolo/render'
 import { FORM_EXTENSION, FORMS_DIR } from '@crombolo/schema'
 import { filesBelow } from './actions-before.ts'
@@ -141,58 +135,9 @@ export async function formChangesInWorkspaces(
   return [...out].map(([workspace, files]) => ({ workspace, files }))
 }
 
-/** A Library form. */
-export interface HeldLibraryForm {
-  key: string
-  name: string
-  /** The form it is made from, by its key, or its alias. */
-  formKey: string
-  /** The addresses it has had, as they were written. */
-  recipients: string[]
-}
-
-/** Every Library form, in the recycle bin or a workspace too, as each is converted. */
-export async function heldLibraryForms(db: Db): Promise<HeldLibraryForm[]> {
-  const rows = await db.q
-    .selectFrom('content as c')
-    .innerJoin('node as n', 'n.id', 'c.node_id')
-    .innerJoin('content_type as ct', 'ct.node_id', 'c.content_type_id')
-    .select(['n.id', 'n.unique_id', 'n.text', 'ct.form_key'])
-    .where('ct.form_key', 'is not', null)
-    .orderBy('n.text')
-    .execute()
-  if (rows.length === 0) return []
-  const words = await db.q
-    .selectFrom('property_value as v')
-    .innerJoin('property_type as p', 'p.id', 'v.property_type_id')
-    .innerJoin('content as c', 'c.node_id', 'v.node_id')
-    .innerJoin('content_type as ct', 'ct.node_id', 'c.content_type_id')
-    .select(['v.node_id', 'v.varchar_value', 'v.text_value'])
-    .where('ct.form_key', 'is not', null)
-    .where('p.alias', '=', 'recipients')
-    .execute()
-  const said = (id: number) => [
-    ...new Set(
-      words
-        .filter((row) => Number(row.node_id) === id)
-        .map((row) => String(row.varchar_value ?? row.text_value ?? '').trim())
-        .filter(Boolean),
-    ),
-  ]
-  return rows.map((row) => ({
-    key: String(row.unique_id).toLowerCase(),
-    name: row.text ?? '',
-    formKey: String(row.form_key),
-    recipients: said(Number(row.id)),
-  }))
-}
-
 /** What converting a site's forms reads of its database. */
-export interface FormsBeforeHeld {
+export interface FormsBeforeHeld extends OldForms {
   workspaces: Array<{ workspace: string; files: string[] }>
-  /** The runs of forms' handlers still to finish: their code goes with the conversion. */
-  runs: FormHandlerRun[]
-  library: HeldLibraryForm[]
   /** Whether a word is a dictionary item's name; undefined where that cannot be read. */
   items?: ReadonlySet<string>
   /** Each published page's address among `pages`, by its key. */
@@ -221,8 +166,7 @@ export async function readFormsBefore(db: Db, pages: readonly string[]): Promise
   }
   return {
     workspaces: has('workspace_file') ? await formChangesInWorkspaces(db) : [],
-    runs: has('form_handler_run') ? await new FormHandlerRunRepository(db).unfinished() : [],
-    library: (await hasColumn(db, 'content_type', 'form_key')) ? await heldLibraryForms(db) : [],
+    ...(await oldFormsHeld(db)),
     ...(items ? { items } : {}),
     addresses,
   }

@@ -14,12 +14,8 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, posix, relative, sep } from 'node:path'
-import {
-  type AskedField,
-  extensionFieldName,
-  isValidEmail,
-  LIBRARY_FORM_BLOCK_KEY,
-} from '@crombolo/core'
+import { type AskedField, extensionFieldName, LIBRARY_FORM_BLOCK_KEY } from '@crombolo/core'
+import { oldHandlerRunSays, oldLibraryFormSays } from '@crombolo/data'
 import {
   askedFields,
   builtInDefinitions,
@@ -67,13 +63,7 @@ import {
 } from './code.ts'
 import { componentMarkup, isScaffold } from './component.ts'
 import { extensionKinds, namesExtensions, offeredFor, withOfferedFields } from './extensions.ts'
-import {
-  allFormFields,
-  formIdOf,
-  recipientsIn,
-  type SchemaForm,
-  withBracedFormWords,
-} from './form-file.ts'
+import { allFormFields, type SchemaForm, withBracedFormWords } from './form-file.ts'
 import {
   cannotRun,
   configWithJobs,
@@ -123,8 +113,8 @@ export interface FormsPlan {
   left: LeftForm[]
   stops: FormsStop[]
   classes: ClassNamed[]
-  /** The Library forms that become elements of `libraryType`. */
-  library: { type: string | null; forms: Array<{ key: string; name: string; form: string }> }
+  /** The type the elements of the site's content files that showed a form are written against. */
+  library: { type: string | null }
   /** What the operator should look at beside. */
   notes: string[]
   /** Every file written, by its path from the site, and its text. */
@@ -199,9 +189,7 @@ class Planner {
       if (file) this.#forms.set(this.#path(file), withBracedFormWords(form, isItem))
     }
     this.#jobsName = this.#freeJobs()
-    this.#library =
-      held.library.length > 0 ||
-      [...code].some(([file, source]) => this.#elementOf(file, source) !== undefined)
+    this.#library = [...code].some(([file, source]) => this.#elementOf(file, source) !== undefined)
   }
 
   #path(file: string): string {
@@ -403,17 +391,6 @@ class Planner {
     const form = withOfferedFields(written, this.#offers)
     const { schemaDir, componentsDir } = this.#config
     const source = readFileSync(join(this.#config.siteDir, was), 'utf8')
-    const id = formIdOf(form)
-    const library = this.#held.library.filter(({ formKey }) => formKey === id)
-    const wrong = library.flatMap(({ recipients }) =>
-      recipients.flatMap((list) => recipientsIn(list).filter((one) => !isValidEmail(one))),
-    )
-    if (wrong.length > 0)
-      throw new FormLeft(
-        `a Library form of it is e-mailed to "${wrong[0]}", which is more than an address`,
-        'the address alone on the Library form, then run this again',
-      )
-
     const alias = this.#typeAlias(form, taken)
     const decimal = this.#decimal()
     const type = formTypeOf(form, alias)
@@ -499,7 +476,6 @@ class Planner {
       type: { alias, file: this.#path(typeFile).slice(COMPONENTS.length) },
       ...(goTo ? { goTo } : {}),
       handed: this.#library,
-      handedOnApproval: library.some(({ recipients }) => recipients.length > 0),
       siteFunction: (run) => this.#siteFunction(run),
     })
     if (goTo) notes.push(`goes on to ${goTo}, the page's address now, written in its action`)
@@ -604,19 +580,14 @@ class Planner {
       )
       return were.length > 0 ? [{ workspace, files: were }] : []
     })
-    const elements = before
-      ? []
-      : this.#set.contentTypes.some(({ key }) => key === LIBRARY_FORM_BLOCK_KEY)
-        ? []
-        : library.map(
-            ({ key, name }): FormsStop => ({
-              kind: 'library',
-              name: key,
-              message: `the Library form "${name}" has no type in the site's code to become an element of: convert the site's forms on a copy that has it, and deploy that`,
-            }),
-          )
     return [
-      ...elements,
+      ...library.map(
+        (form): FormsStop => ({
+          kind: 'library',
+          name: form.key,
+          message: oldLibraryFormSays(form),
+        }),
+      ),
       ...workspaces.map(
         ({ workspace, files }): FormsStop => ({
           kind: 'workspace',
@@ -625,14 +596,7 @@ class Planner {
         }),
       ),
       ...runs.map(
-        ({ id, formAlias, handlerName, state }): FormsStop => ({
-          kind: 'run',
-          name: id,
-          message:
-            state === 'running'
-              ? `"${handlerName}" of the form "${formAlias}" is running (${id}): wait until it is done`
-              : `"${handlerName}" of the form "${formAlias}" is still waiting (${id}): let it finish on the release before, or drop it with \`crombolo jobs drop ${id}\``,
-        }),
+        (run): FormsStop => ({ kind: 'run', name: run.id, message: oldHandlerRunSays(run) }),
       ),
     ]
   }
@@ -662,10 +626,7 @@ class Planner {
           ),
         this.#extensionKinds(),
       ),
-      library: {
-        type: null,
-        forms: this.#held.library.map(({ key, name, formKey }) => ({ key, name, form: formKey })),
-      },
+      library: { type: null },
       notes: [],
       writes: new Map(),
       removes: [],
@@ -987,10 +948,7 @@ function removeEmpty(dir: string): void {
 /** The report, as `upgrade check` returns it; null for a site with nothing to say of its forms. */
 export function formsReport(plan: FormsPlan, converted = false) {
   const nothing =
-    !hasFormsBefore(plan.found) &&
-    plan.classes.length === 0 &&
-    plan.library.forms.length === 0 &&
-    plan.stops.length === 0
+    !hasFormsBefore(plan.found) && plan.classes.length === 0 && plan.stops.length === 0
   if (nothing) return null
   return {
     converts: plan.converts,

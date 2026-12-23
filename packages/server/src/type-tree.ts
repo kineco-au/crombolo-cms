@@ -106,9 +106,7 @@ export async function typeTree(
 ): Promise<TypeTree> {
   const componentsDir = componentsDirOf(files)
   const loaded = existsSync(files.schemaDir) ? load(files) : undefined
-  const types = (await new ContentTypeRepository(db, workspace ? { workspace } : {}).all()).filter(
-    (type) => !type.formKey,
-  )
+  const types = await new ContentTypeRepository(db, workspace ? { workspace } : {}).all()
   const keys = new Set(types.map((type) => type.key))
   const composed = new Set(
     types.flatMap((type) =>

@@ -5,8 +5,8 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import {
   cromboloPlan,
   type Db,
-  FormHandlerRunRepository,
   MIGRATION_STATE_KEY,
+  MigrationPlan,
   migrate,
   STATE_SITE_FILES,
 } from '@crombolo/data'
@@ -50,7 +50,9 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
       [at],
     )
 
-    expect((await migrate(db, cromboloPlan)).applied).toEqual([
+    // 162 drops the tables, and refuses the run: the plan here ends before it.
+    const before162 = new MigrationPlan(cromboloPlan.migrations.slice(0, -1))
+    expect((await migrate(db, before162)).applied).toEqual([
       'RenameFormWorkflowsToHandlers',
       'DropPageTemplates',
       'RetireFormsPlace',
@@ -98,8 +100,10 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
       'AddEntryWork',
     ])
 
-    expect(await new FormHandlerRunRepository(db).unfinished()).toEqual([
-      { id: 'run-1', formAlias: 'contactUs', handlerName: 'Tell the team', state: 'pending' },
+    expect(
+      await db.query('SELECT id, form_alias, handler_name, state FROM form_handler_run'),
+    ).toEqual([
+      { id: 'run-1', form_alias: 'contactUs', handler_name: 'Tell the team', state: 'pending' },
     ])
     expect(await db.query('SELECT form_key, handler_key, header FROM form_handler_secret')).toEqual(
       [{ form_key: 'form-1', handler_key: 'handler-1', header: 'Authorization' }],

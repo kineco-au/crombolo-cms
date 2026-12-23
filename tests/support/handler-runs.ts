@@ -1,10 +1,10 @@
-/** A handler's run as a server of 0.108.0 queues one, in the table nothing writes to now. */
-import { type Db, DbDate, type FormHandlerState } from '@crombolo/data'
+/** A handler's run as a server of 0.108.0 queues one, in the table migration 162 drops. */
+import { type Db, DbDate } from '@crombolo/data'
 
 export async function queueHandlerRun(
   db: Db,
   run: {
-    state?: FormHandlerState
+    state?: 'pending' | 'running' | 'done' | 'failed'
     handler?: string
     form?: string
     payload?: string
