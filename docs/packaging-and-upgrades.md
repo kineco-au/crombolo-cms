@@ -844,7 +844,7 @@ What moved is now read with the components: a save changes it with no restart, a
 change, so a timer or a connection its top level starts is started again.
 
 `upgrade check` also names what `components/routes/` holds that is no route, as that stops the start as well.
-So does anything in `components/middleware/` that is no middleware (story `770`), named the same way: move it elsewhere
+It names anything in `components/middleware/` that is no middleware (story `770`) for the same reason: move it elsewhere
 under `components/`. `--fix` moves neither.
 A bundle, a site's export or a change whose config lists routes is refused by name (`routesBeforeIn`): upgrade the
 site it came from first.
