@@ -158,19 +158,21 @@ describe('the starter templates', () => {
   }, 60_000)
 })
 
-describe('the demo’s form', () => {
+describe('the demo’s forms', () => {
   const template = byId('demo/harbourstone')
   const { set } = loadSchemaDirectory(join(template.dir, 'files', 'schema'))
   const { forms, problems } = siteFormsIn(join(template.dir, 'files', 'components'), set)
 
-  test('is a component over a type, beside the pages that show it (story 751)', () => {
+  const contact = forms.find((form) => form.alias === 'contactEnquiry')
+
+  test('are components over types, beside the pages that show them (story 751)', () => {
     expect(problems).toEqual([])
-    expect(forms.map((form) => form.alias)).toEqual(['contactEnquiry'])
-    expect(forms[0]?.key).toBeTruthy()
+    expect(forms.map((form) => form.alias).sort()).toEqual(['bottlingReminders', 'contactEnquiry'])
+    expect(contact?.key).toBeTruthy()
     expect(set.forms).toEqual([])
   })
 
-  test('is pointed at by the page that renders it', async () => {
+  test('the contact form is pointed at by the page that renders it', async () => {
     // A `formPicker` stores a UUID, so a key that matches no file renders
     // nothing at all — silently, and only on the page nobody checked.
     const set = (await templateBundle(template)).seed?.set
@@ -183,7 +185,7 @@ describe('the demo’s form', () => {
     for (const key of picked) expect(forms.map((form) => form.key)).toContain(key)
   })
 
-  test('is reachable from a property the content type declares', () => {
+  test('it is reachable from a property the content type declares', () => {
     const types = loadSchemaDirectory(join(template.dir, 'files', 'schema')).set.contentTypes
     const property = types
       .flatMap((type) => allProperties(type))
@@ -191,7 +193,7 @@ describe('the demo’s form', () => {
     expect(property?.type).toBe('formPicker')
   })
 
-  test('is rendered by the view, as the picker gives it', () => {
+  test('it is rendered by the view, as the picker gives it', () => {
     const view = readFileSync(
       join(template.dir, 'files', 'components', 'content-types', 'contactPage.tsx'),
       'utf8',
@@ -199,14 +201,13 @@ describe('the demo’s form', () => {
     expect(view).toContain('<Form')
   })
 
-  test('collects something, and asks before storing it', () => {
-    const form = forms[0]
+  test('it collects something, and asks before storing it', () => {
     // It names no action, so its entries are kept.
-    expect(form?.action).toBeUndefined()
-    const consent = form?.fields.find((field) => field.alias === 'consent')
+    expect(contact?.action).toBeUndefined()
+    const consent = contact?.fields.find((field) => field.alias === 'consent')
     expect(consent).toMatchObject({ input: 'checkbox', mandatory: true })
     // The guard against spam that a type may ask for, which costs a visitor nothing.
-    expect(form?.type.minimumSubmitSeconds).toBeGreaterThan(0)
+    expect(contact?.type.minimumSubmitSeconds).toBeGreaterThan(0)
   })
 })
 

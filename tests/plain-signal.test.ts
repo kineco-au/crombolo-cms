@@ -161,6 +161,7 @@ describe('Plain Signal', () => {
     expect(await refused.json()).toMatchObject({
       errors: [{ field: 'storyLink', message: 'Tell us which story needs correcting' }],
     })
+    expect(await kept()).toEqual([])
     expect(await (await island({ storyLink: 'Antibiotics' })).json()).toMatchObject({ ok: true })
     expect((await kept()).map(({ formAlias }) => formAlias)).toEqual(['writeToTheDesk'])
 
@@ -168,7 +169,8 @@ describe('Plain Signal', () => {
     const { html } = await page('/contact')
     const form = html.split('<form ').find((part) => part.includes('data-form="writeToTheDesk"'))
     expect(form).toContain('>Send to the desk</button>')
-    expect(form).toMatch(/<option[^>]*selected[^>]*>A question about a story/)
+    expect(form).toMatch(/<select[^>]*required/)
+    expect(form).not.toMatch(/<option[^>]*selected/)
     const body = new FormData()
     for (const [tag] of (form as string).matchAll(/<input[^>]*type="hidden"[^>]*>/g))
       body.append(/name="([^"]+)"/.exec(tag)?.[1] ?? '', /value="([^"]*)"/.exec(tag)?.[1] ?? '')

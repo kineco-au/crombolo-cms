@@ -267,6 +267,11 @@ point at `docs/stories/`.
   subject were. With `logEmail()` in a production site's config, the log no longer holds the text, which may have
   a reset link in it. No migration.
 
+- **The demo sites' forms are written in the new structure (753).** A new site from Harbourstone, Plain Signal or
+  the Crombolo demo has forms to copy from: a type, a component that draws its fields in the site's own markup and,
+  where sending one does more than keep it, an action. The demo's contact form e-mails each message to the addresses
+  in *E-mail entries to*, and Harbourstone's reminder on a bottling is a form whose entries are kept. No migration.
+
 ### Upgrade notes
 
 - **Convert the site's forms (story 751).** Before upgrading, let the forms' handlers finish, and merge or discard

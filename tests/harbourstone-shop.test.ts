@@ -66,65 +66,97 @@ const page = async (path: string, cookie?: string) => {
   return { status: response.status, html: await response.text(), response }
 }
 
-describe('its contact form, converted (751)', () => {
-  test('is drawn in its words, refuses as it did and keeps what is sent under the key it had', async () => {
-    const { html } = await page('/contact')
-    const form = html
-      .split('<form ')
-      .find((part) => part.includes('data-form="contactEnquiry"'))
-      ?.split('</form>')[0] as string
+/** Sends a form as a page drew it, and answers what its sender then sees. */
+async function sendForm(path: string, alias: string, answers: Record<string, string>) {
+  const { html } = await page(path)
+  const form = html
+    .split('<form ')
+    .find((part) => part.includes(`data-form="${alias}"`))
+    ?.split('</form>')[0] as string
+  const body = new FormData()
+  for (const [tag] of form.matchAll(/<input[^>]*type="hidden"[^>]*>/g))
+    body.append(/name="([^"]+)"/.exec(tag)?.[1] ?? '', /value="([^"]*)"/.exec(tag)?.[1] ?? '')
+  for (const [name, value] of Object.entries(answers)) body.append(name, value)
+  const sent = await h.server.fetch(
+    new Request(new URL(/action="([^"]+)"/.exec(form)?.[1] as string, ORIGIN), {
+      method: 'POST',
+      body,
+      redirect: 'manual',
+      headers: { 'sec-fetch-site': 'same-origin' },
+    }),
+  )
+  expect(sent.status).toBe(303)
+  const cookie = sent.headers
+    .getSetCookie()
+    .map((one) => one.split(';')[0])
+    .join('; ')
+  return { form, after: (await page(path, cookie)).html }
+}
+const errorsIn = (html: string) =>
+  [...html.matchAll(/<p[^>]*id="[^"]*-error"[^>]*>([^<]*)</g)].map(([, message]) => message)
+const keptOf = async (alias: string) =>
+  (await new FormEntryRepository(h.server.db).list({ includeSpam: true })).items.filter(
+    ({ formAlias }) => formAlias === alias,
+  )
+
+describe('its contact form', () => {
+  test('is drawn in its words, says what is wrong beside each question, and keeps what is sent', async () => {
+    const { form, after } = await sendForm('/contact', 'contactEnquiry', {
+      topic: 'Trade and allocation',
+    })
     expect(form).toContain('>Send message</button>')
-    expect(form).toContain(
-      'placeholder="Preferred dates, party size, or the bottling you are after."',
+    expect(form).toMatch(/<select[^>]*required/)
+    expect(form).not.toMatch(/<option[^>]*selected/)
+    expect(form).toMatch(
+      /-message-help">Preferred dates, party size, or the bottling you are after\.</,
     )
-    expect(form).toMatch(/<option[^>]*selected[^>]*>Book a distillery visit/)
-    const send = (answers: Record<string, string>, accept: string) => {
-      const body = new FormData()
-      for (const [tag] of form.matchAll(/<input[^>]*type="hidden"[^>]*>/g))
-        body.append(/name="([^"]+)"/.exec(tag)?.[1] ?? '', /value="([^"]*)"/.exec(tag)?.[1] ?? '')
-      for (const [name, value] of Object.entries(answers)) body.append(name, value)
-      return h.server.fetch(
-        new Request(new URL(/action="([^"]+)"/.exec(form)?.[1] as string, ORIGIN), {
-          method: 'POST',
-          body,
-          redirect: 'manual',
-          headers: { 'sec-fetch-site': 'same-origin', accept },
-        }),
-      )
-    }
-    const refused = await send({ topic: 'Trade and allocation' }, 'application/json')
-    expect(
-      ((await refused.json()) as { errors: { message: string }[] }).errors.map((e) => e.message),
-    ).toEqual([
+    expect(errorsIn(after)).toEqual([
       'We need a name to reply to',
       'We need an email address to reply to',
       'We need the company name for a trade enquiry',
       'Tell us what you are after',
       'We cannot store your message without this',
     ])
-    const sent = await send(
-      {
-        visitorName: 'Ada',
-        visitorEmail: 'ada@example.test',
-        topic: 'Press',
-        phone: '0800',
-        message: 'Hello',
-        consent: 'true',
-      },
-      'text/html',
-    )
-    expect(sent.status).toBe(303)
-    const cookie = sent.headers
-      .getSetCookie()
-      .map((one) => one.split(';')[0])
-      .join('; ')
-    expect((await page('/contact', cookie)).html).toContain(
+    expect(await keptOf('contactEnquiry')).toEqual([])
+
+    const sent = await sendForm('/contact', 'contactEnquiry', {
+      visitorName: 'Ada',
+      visitorEmail: 'ada@example.test',
+      topic: 'Press',
+      phone: '0800',
+      message: 'Hello',
+      consent: 'true',
+    })
+    expect(sent.after).toContain(
       'Received. We answer from the stillhouse office within two working days.',
     )
-    const { items } = await new FormEntryRepository(h.server.db).list({ includeSpam: true })
-    expect(items).toHaveLength(1)
-    expect(items[0]?.formKey).toBe('7b1f4c20-9a63-4e18-8d25-3c6f5a1e9b04')
-    expect(items[0]?.values.find(({ fieldAlias }) => fieldAlias === 'phone')?.sensitive).toBe(true)
+    const kept = await keptOf('contactEnquiry')
+    expect(kept).toHaveLength(1)
+    expect(kept[0]?.formKey).toBe('7b1f4c20-9a63-4e18-8d25-3c6f5a1e9b04')
+    expect(kept[0]?.values.find(({ fieldAlias }) => fieldAlias === 'phone')?.sensitive).toBe(true)
+  })
+})
+
+describe('the reminder on a bottling', () => {
+  test('says what is wrong, then who it will tell of which bottling, and keeps both', async () => {
+    const { form, after } = await sendForm('/bottlings/haar', 'bottlingReminders', {})
+    expect(form).toMatch(
+      /<label for="([^"]+)">Tell me when the next batch of Haar is out<\/label><input[^>]*id="\1"/,
+    )
+    expect(form).toContain('>Remind me</button>')
+    expect(errorsIn(after)).toEqual(['Enter an e-mail address, such as you@example.com.'])
+    expect(await keptOf('bottlingReminders')).toEqual([])
+
+    const sent = await sendForm('/bottlings/haar', 'bottlingReminders', {
+      email: 'ada@example.test',
+    })
+    expect(sent.after).toContain('We will tell ada@example.test when Haar is back.')
+    const kept = await keptOf('bottlingReminders')
+    expect(kept.map(({ values }) => values.map((value) => value.values))).toEqual([
+      [['ada@example.test']],
+    ])
+    const nodes = await h.server.db.q.selectFrom('node').select(['text', 'unique_id']).execute()
+    expect(nodes.find((node) => node.unique_id === kept[0]?.pageKey)?.text).toBe('Haar')
   })
 })
 

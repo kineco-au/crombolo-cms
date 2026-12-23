@@ -20,8 +20,12 @@ import { FormEntryRepository } from '@crombolo/data'
 import {
   buildBundleFromDirectory,
   compileSeed,
+  type EmailMessage,
+  type EmailPort,
+  formSigningSecret,
   installBundleContent,
   SETTINGS,
+  signActionForm,
   syncDomainsFile,
 } from '@crombolo/server'
 import { buildManifest } from '../packages/cli/src/manifest.ts'
@@ -35,6 +39,8 @@ const SITE = join(import.meta.dir, '..', 'sites', 'crombolo-demo')
 
 let h: Harness
 let root: string
+/** The site's e-mail: none, as a site starts, until a test gives it a provider. */
+const mail = { provider: 'none' as EmailPort['provider'], inbox: [] as EmailMessage[] }
 
 beforeAll(async () => {
   root = mkdtempSync(join(process.cwd(), 'output', 'crombolo-demo-'))
@@ -49,6 +55,16 @@ beforeAll(async () => {
       stylesheetsDir: join(root, 'css'),
       mediaDir: join(root, 'media'),
       deliveryApi: { enabled: true },
+      email: {
+        description: 'the test’s',
+        get provider() {
+          return mail.provider
+        },
+        async send(message) {
+          mail.inbox.push(message)
+          return { ok: true, id: null }
+        },
+      },
     },
   })
   const build = await compileSeed(h.server.db, h.server.config)
@@ -947,6 +963,83 @@ describe('its one contact form', () => {
     )
     expect(list.languages).toEqual(['en-US', 'es-ES'])
     expect(list.items.map((entry) => entry.culture)).toEqual(['es-ES'])
+  })
+
+  test('shows what was wrong beside each question and above them, and keeps nothing', async () => {
+    const entries = new FormEntryRepository(h.server.db)
+    const before = (await entries.list({ includeSpam: true })).items.length
+    const { html } = await page('/contact')
+    const response = await sendContact(html, { visitorName: 'Ana' }, {})
+    const cookie = response.headers.get('set-cookie')?.split(';')[0] ?? ''
+    const refused = await h.server.fetch(new Request(`${ORIGIN}/contact`, { headers: { cookie } }))
+    const main = mainOf(await refused.text())
+    expect(main).toMatch(/<input[^>]*name="visitorName"[^>]*value="Ana"/)
+    expect(main).toMatch(
+      /<input[^>]*name="visitorEmail"[^>]*aria-invalid="true"[^>]*aria-describedby="form-contact-visitorEmail-error"/,
+    )
+    expect(main).toMatch(/<p[^>]*id="form-contact-visitorEmail-error"[^>]*role="alert"/)
+    expect(main.match(/<li>/g)).toHaveLength(2)
+    expect((await entries.list({ includeSpam: true })).items).toHaveLength(before)
+  })
+
+  describe('is e-mailed to the addresses an editor wrote', () => {
+    const THANKS = 'Thanks. Your message is in the back office, under Forms.'
+    /** Sends the page's form, as if drawn with these words, and answers what the visitor sees. */
+    const send = async (visitorName: string, recipients: string) => {
+      const { html } = await page('/contact')
+      const signed = signActionForm(await formSigningSecret(h.server.db), {
+        form: 'contact',
+        instance: 1,
+        at: 1,
+        culture: 'en-US',
+        values: { recipients },
+      })
+      const response = await sendContact(
+        html.replace(
+          new RegExp(`(name="${ACTION_FORM_FIELD}" value=")[^"]+`),
+          (_, start) => start + signed,
+        ),
+        { ...MESSAGE, visitorName },
+        {},
+      )
+      expect(response.status).toBe(303)
+      const cookie = response.headers.get('set-cookie')?.split(';')[0] ?? ''
+      const sent = await h.server.fetch(new Request(`${ORIGIN}/contact`, { headers: { cookie } }))
+      expect(mainOf(await sent.text())).toContain(THANKS)
+      await h.server.sends.runDue()
+      const { items } = await new FormEntryRepository(h.server.db).list({})
+      expect(items.map(({ values }) => values[0]?.values[0])).toContain(visitorName)
+      return mail.inbox.splice(0)
+    }
+
+    test('with the visitor to reply to', async () => {
+      mail.provider = 'custom'
+      try {
+        const [message, ...more] = await send('Bea', 'team@example.com, sales@example.com')
+        expect(more).toEqual([])
+        expect(message).toMatchObject({
+          to: [{ email: 'team@example.com' }, { email: 'sales@example.com' }],
+          replyTo: { email: 'ana@example.com' },
+          subject: 'A message from Bea',
+        })
+        expect(message?.text).toContain('Message: Hola')
+      } finally {
+        mail.provider = 'none'
+      }
+    })
+
+    test('and kept, its sender thanked, where they wrote none', async () => {
+      mail.provider = 'custom'
+      try {
+        expect(await send('Cat', '')).toEqual([])
+      } finally {
+        mail.provider = 'none'
+      }
+    })
+
+    test('and kept, its sender thanked, on a site with no e-mail provider', async () => {
+      expect(await send('Dee', 'team@example.com')).toEqual([])
+    })
   })
 
   test('a name the dictionary does not have is reported when the bundle is built', async () => {
