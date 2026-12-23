@@ -106,6 +106,11 @@ export const contentPage = pageType({
     key: 'pay-1',
     value: {},
   })
+  keep(me, 'entry', 'c0c0c0c0-0000-4000-8000-000000000006', {
+    made: true,
+    formName: 'Trade sign-up',
+    values: [{ fieldAlias: 'phone', values: ['0400 111 222'] }],
+  })
   keep(me, 'session', 'member', { member: 'c0c0c0c0-0000-4000-8000-000000000001' })
   keep(OTHER, 'page', 'c0c0c0c0-0000-4000-8000-000000000003', page('Cottage', false))
   keep(null, 'page', 'c0c0c0c0-0000-4000-8000-000000000004', page('Barn', false))
@@ -125,11 +130,17 @@ describe('workspace records', () => {
     const all = json<Records>('workspace', 'records', 'Spring sale')
     expect(all.where).toContain('Spring sale')
     expect(all.kinds).toEqual([
+      { kind: 'entry', count: 1 },
       { kind: 'member', count: 1 },
       { kind: 'page', count: 1 },
       { kind: 'payment', count: 1 },
     ])
-    expect(all.items.map((r) => r.name)).toEqual(['Ada Lovelace', 'Spring offer', 'pay-1'])
+    expect(all.items.map((r) => r.name)).toEqual([
+      'Ada Lovelace',
+      'Spring offer',
+      'pay-1',
+      'Trade sign-up',
+    ])
     const members = json<Records>('workspace', 'records', 'Spring sale', '--kind', 'member')
     expect(members.items).toEqual([
       expect.objectContaining({ kind: 'member', name: 'Ada Lovelace', detail: 'ada@example.test' }),
@@ -144,10 +155,24 @@ describe('workspace records', () => {
     expect(ok('workspace', 'records', 'Spring sale').out).toContain('payment pay-1  new')
   }, 120_000)
 
+  test('lists an entry by what it is listed under, with none of its answers (story 743)', () => {
+    const { items } = json<Records>('workspace', 'records', 'Spring sale', '--kind', 'entry')
+    expect(items).toEqual([
+      expect.objectContaining({
+        kind: 'entry',
+        name: 'Trade sign-up',
+        detail: null,
+        state: 'made',
+      }),
+    ])
+    expect(JSON.stringify(items)).not.toContain('0400')
+    expect(ok('workspace', 'records', 'Spring sale').out).toContain('entry   Trade sign-up  new')
+  }, 120_000)
+
   test('refuses a kind it does not know, --kind with --clear, and a workspace there is not', () => {
     const unknown = cli(['workspace', 'records', 'Spring sale', '--kind', 'order'])
     expect(unknown.code).toBe(2)
-    expect(unknown.err + unknown.out).toContain('A kind is one of member, page, payment.')
+    expect(unknown.err + unknown.out).toContain('A kind is one of entry, member, page, payment.')
     expect(cli(['workspace', 'records', 'Spring sale', '--kind', 'page', '--clear']).code).toBe(2)
     expect(cli(['workspace', 'records', 'Nowhere']).code).toBe(5)
   }, 120_000)

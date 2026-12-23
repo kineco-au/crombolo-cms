@@ -264,9 +264,13 @@ export function createSiteEntries(deps: SiteEntriesDeps): StoreEntry {
     if (sent) {
       const { host, pathname } = new URL(sent.url)
       const at = await cache.resolve(host, pathname)
-      const key = at?.content.key ?? pathname.replace(/^\/|\/$/g, '').toLowerCase()
-      if (UUID.test(key))
-        return { pageKey: key, culture: at?.culture ?? (await cache.cultureFor(host, pathname)) }
+      // A preview's address is its page's key, which anyone may post: only a page's is recorded.
+      const named = pathname.replace(/^\/|\/$/g, '').toLowerCase()
+      const page = at?.content ?? (UUID.test(named) ? await cache.byKey(named) : undefined)
+      if (page) {
+        const culture = at?.culture ?? (await cache.cultureFor(host, pathname))
+        return { pageKey: page.key, culture }
+      }
     }
     const asked = requestValues()?.headers.get('accept-language')?.trim()
     const known = asked && /^[\w-]+$/.test(asked) && (await cache.hasCulture(asked))

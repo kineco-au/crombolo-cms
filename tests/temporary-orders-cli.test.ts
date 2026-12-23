@@ -86,7 +86,7 @@ describe('workspace records --kind order', () => {
       items: [{ kind: 'order', name: '3 items, £115.20', state: 'made' }],
     })
     expect(cli('workspace', 'records', 'Spring sale', '--kind', 'refund').err).toContain(
-      'A kind is one of member, order, page.',
+      'A kind is one of entry, member, order, page.',
     )
   }, 120_000)
 })

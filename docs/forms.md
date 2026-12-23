@@ -361,7 +361,7 @@ export const callback = (form: FormData) => site().entries.store(callbackRequest
 - **An upload** goes through the media library's rules and is put in the media store once every answer
   is accepted, never before. In the entry it is its address. One posted as text is not one.
 - **A password is never kept:** a property whose name ends in `password` is left out.
-- **`maxEntries`** refuses with 422 and no field. `minimumSubmitSeconds` and the hidden field are a
+- **`maxEntries`** refuses with 422 and no field; entries under a `name` are counted apart. `minimumSubmitSeconds` and the hidden field are a
   drawn form's (story 742): a form written by hand has the action's own protection alone.
 
 **Values instead of the form,** where the code has reshaped them, by property:

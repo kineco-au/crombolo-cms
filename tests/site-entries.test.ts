@@ -11,6 +11,7 @@ import { ACTION_PLACE_FIELD } from '@crombolo/common'
 import {
   ContentTypeRepository,
   FormEntryRepository,
+  JobRepository,
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
@@ -579,6 +580,15 @@ describe(`an entry stored on the live site (story 743, ${dialectUnderTest})`, ()
     const island = (await s.kept()).find((e) => e.id !== entry?.id)
     expect(island).toMatchObject({ pageKey: s.home, culture: 'en-US', userAgent: 'island' })
 
+    // By its key, as a preview's address is; and never a key that is no page's.
+    for (const [key, pageKey] of [
+      [s.home, s.home],
+      [BOOKING_KEY, null],
+    ]) {
+      const { value } = await b.act('book', { ...ADA, __return: `/${key}` })
+      expect((await s.entries.byId(value.key))?.pageKey ?? null).toBe(pageKey as string | null)
+    }
+
     // From no page: the language an app says, where the site has it, and no page.
     for (const [language, culture] of [
       ['en-US', 'en-US'],
@@ -863,10 +873,9 @@ describe(`an entry stored off the live site (story 743, ${dialectUnderTest})`, (
   test('in a job, which is no visit’s, it is kept nowhere, and never as a real one', async () => {
     const s = await site()
     const b = await onSite(s, await opened(s, 'Spring', false))
-    expect((await b.act('later')).ok).toBe(true)
+    const { value } = await b.act('later')
     await s.h.server.backgroundJobs.runDue()
-    const [job] = await s.db.query<{ state: string }>('SELECT state FROM background_job')
-    expect(job?.state).toBe('succeeded')
+    expect((await new JobRepository(s.db).get(value.job as string))?.state).toBe('succeeded')
     expect(await s.kept()).toEqual([])
     expect(await s.held()).toEqual([])
   }, 120_000)
