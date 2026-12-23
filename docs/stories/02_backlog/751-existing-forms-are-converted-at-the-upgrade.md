@@ -18,7 +18,9 @@ Each `components/forms/**/<alias>.form.ts` becomes a form's type, a form of the 
 alias (story `741`) whose markup draws it as it is drawn now, from its template where it has one; and
 an action where it had handlers,
 approval or a validator, written from them. The site's own handlers in `handlers/` (story `503`)
-become functions its action calls. A Library form becomes an element as story `749` decides.
+become functions its action calls. A site's Library forms
+become elements of a type written into its code, with a component that hands their values to the form
+(story `749`).
 Entries stay where they are, as the form keeps its key.
 
 ## Decisions

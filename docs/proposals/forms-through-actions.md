@@ -250,8 +250,8 @@ no forms builder.
    type's property names take them too (story `740`).
 9. **An editor's label is not a visitor's caption** where a form is drawn over an editors' type.
    An option beside the property carries the visitor's words (story `741`).
-10. **Library forms** are a type derived from each form, holding an editor's words around it. With
-    the form a type already, they have to become something else or go.
+10. **Library forms** let an editor word a form and say who is e-mailed on every site, with nothing set
+    up. Afterwards a site has that only once its developer makes the element.
 11. **A page left open across the upgrade** posts to an address that is gone.
 12. **Spam.** A flagged submission is stored today so that a site can tune its guards. It still is, and
     is judged before the developer's code runs (story `742`).
@@ -311,8 +311,8 @@ Each is asked when its story is planned.
 3. **Captions:** taken 2026-12-22, the property's name, with dictionary keys in it (story `740`).
 4. **A separate app:** taken 2026-12-22. The Delivery API answers every form and takes its post, for
    the action the form names (story `748`).
-5. **Library forms:** an ordinary element type with a form picker and its words (proposed); or
-   kept as a derived type.
+5. **Library forms:** taken 2026-12-23. An element type of the site's own, whose component hands the
+   form each value by name (story `749`).
 6. **A bundle's field and handler types:** property editors with a public side, and functions an
    action calls (proposed).
 7. **Spam:** taken 2026-12-22, judged before the developer's code, a flagged entry stored as today
