@@ -1151,7 +1151,10 @@ tree's lock:
   720: media, Library items and the types, code and settings a workflow covers by kind say the
   same; an administrator keeps a plain *Save* on a Library item, which has a draft, and has
   *Save without approval*, with a reason, on the rest, whose save is live
-  ([workflows](workflows.md#an-item-of-a-kinds-save-story-720)).
+  ([workflows](workflows.md#an-item-of-a-kinds-save-story-720)). Story 777: where nothing covers
+  the item and Main can be changed, *Save* and *Save and preview* are as they were, with the same
+  two choices in a menu beside them
+  ([workflows](workflows.md#save-where-nothing-covers-the-item-story-777)).
 - **What follows a Main write follows the merge, once:** each page's event goes
   through Main's event sink (webhooks, search, the outbox) and the published cache is
   rebuilt.

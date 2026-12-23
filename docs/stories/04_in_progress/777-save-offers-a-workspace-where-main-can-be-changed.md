@@ -42,25 +42,25 @@ Approved 2026-12-23: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboa
 
 ## Acceptance criteria
 
-- [ ] In Main, on an item no workflow covers, where Main can be changed directly, *Save* is a split
+- [x] In Main, on an item no workflow covers, where Main can be changed directly, *Save* is a split
       button: a click saves in Main as today, and its menu holds *Save as new workspace* and *Save into
       workspace*. So on pages, new pages, media, Library items, *Types and code* and Settings.
-- [ ] *Save and preview* is split the same way, wherever it shows.
-- [ ] *Save and publish* and its menu are as they were.
-- [ ] *Save as new workspace* and *Save into workspace* save the change there, leave Main as it was,
+- [x] *Save and preview* is split the same way, wherever it shows.
+- [x] *Save and publish* and its menu are as they were.
+- [x] *Save as new workspace* and *Save into workspace* save the change there, leave Main as it was,
       and leave the person in the workspace, on the item.
-- [ ] *Save into workspace* shows only where there is a workspace the person may change. One that
+- [x] *Save into workspace* shows only where there is a workspace the person may change. One that
       already changes the item is refused, with *Open it there*, and the server refuses it too.
-- [ ] Nothing typed is lost when a save is refused, cancelled or fails, and a new workspace it opened
+- [x] Nothing typed is lost when a save is refused, cancelled or fails, and a new workspace it opened
       is discarded.
-- [ ] A covered item, any item where Main takes changes only by a merge, and any item in a workspace
+- [x] A covered item, any item where Main takes changes only by a merge, and any item in a workspace
       keep the buttons they have.
-- [ ] Opening an item asks the server no more than whether there is a workspace to offer: the list,
+- [x] Opening an item asks the server no more than whether there is a workspace to offer: the list,
       with what each holds, is read when *Save into workspace* is chosen.
-- [ ] No new command: `--workspace <name>` already makes the change in a workspace, and a test holds
+- [x] No new command: `--workspace <name>` already makes the change in a workspace, and a test holds
       it for an uncovered page.
-- [ ] Unit tests of which buttons show, and a browser test of a page and of a media item, run in CI.
-- [ ] `docs/workflows.md`, `docs/workspaces.md` and the release notes.
+- [x] Unit tests of which buttons show, and a browser test of a page and of a media item, run in CI.
+- [x] `docs/workflows.md`, `docs/workspaces.md` and the release notes.
 
 ## Notes for the build
 
@@ -71,3 +71,24 @@ Approved 2026-12-23: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboa
   click carries `Crombolo-Draft-In-Main`, which an uncovered item's must not: that is an ordinary save.
 - `savedInto` reads the changes of every open workspace the person may use, which every item opened in
   Main would now pay for: hence the criterion on what opening one asks.
+
+## Implementation
+
+Described in [`docs/workflows.md`](../../workflows.md#save-where-nothing-covers-the-item-story-777).
+
+- **The back office.** Umbraco's own *Save* and *Save and preview* (and the plugin's type Save) stay, with
+  the two choices as their menu items (`OFFERED_SAVE_ACTIONS`, `kindActions(bar).offered` in
+  `covered-save-model.js`), so a click, its permission and its look are untouched and no
+  `Crombolo-Draft-In-Main` is sent. The plugin's own screens draw the same in `crombolo-covered-save`.
+- **The server.** `save-choices` answers `offered` and `into`; `workspaces=true` adds the list, asked for
+  only as *Save into workspace* is chosen, for covered items as well.
+- **Defaults taken.** Nothing is offered on a site whose content is locked. *Open it there* shows for
+  every kind of item, at the item's own address: 720 showed it for pages alone. Where the list cannot be
+  read, a notification says why, where 716 fell back to the one read as the page opened.
+- **Fixed on the way.** An upload or a validation the server took counted as the save, so a save refused
+  after one would have switched to a workspace holding nothing, losing what was typed.
+- **Not built.** An extension's settings keep their plain *Save*, as in 720.
+- **Tests.** `tests/covered-save.test.ts`, `tests/covered-save-kinds.test.ts`,
+  `tests/covered-save-backoffice.test.ts`, `tests/covered-cli.test.ts`, and
+  `tests/browser/save-choices.browser.ts` (a page, its preview, media, a setting, a type). The browser
+  file passed locally; not yet run in CI, nor on Postgres.

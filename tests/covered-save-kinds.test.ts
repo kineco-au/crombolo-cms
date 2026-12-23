@@ -53,7 +53,9 @@ interface Choices {
   saveInMain: boolean
   withoutApproval: boolean
   publish: string
-  workspaces: Array<{ key: string; name: string; changesThis: boolean }>
+  offered?: boolean
+  into: boolean
+  workspaces?: Array<{ key: string; name: string; changesThis: boolean }>
 }
 
 const open: Harness[] = []
@@ -103,10 +105,14 @@ async function site(workflows: Record<string, string> = WORKFLOWS) {
     expect(answer.status, await answer.clone().text()).toBe(expected)
     return answer
   }
-  const choices = async (who: Harness, kind: string, item = '') =>
+  const choices = async (who: Harness, kind: string, item = '', list = item !== '') =>
     (await (
       await status(
-        await call(who, 'GET', `${WORKSPACES}/save-choices?${new URLSearchParams({ kind, item })}`),
+        await call(
+          who,
+          'GET',
+          `${WORKSPACES}/save-choices?${new URLSearchParams({ kind, item, ...(list ? { workspaces: 'true' } : {}) })}`,
+        ),
         200,
       )
     ).json()) as Choices
@@ -150,8 +156,40 @@ describe(`which choices an item of a kind shows (${dialectUnderTest}, story 720)
         saveInMain: false,
         withoutApproval: false,
         publish: 'keep',
-        workspaces: [],
+        offered: true,
+        into: false,
       })
+  })
+
+  test('nothing covers it: a workspace is offered, listed only when asked for (story 777)', async () => {
+    const s = await site({})
+    const media = await s.made(await s.call(s.admin, 'POST', `${V1}/media`, s.folder('Logos')))
+    const spring = await s.opened('Spring')
+    await s.status(
+      await s.call(
+        s.admin,
+        'PUT',
+        `${V1}/media/${media}`,
+        s.renamed('Spring logos'),
+        FROM_MAIN(spring, media),
+      ),
+      200,
+    )
+    for (const kind of ['media', 'library', 'types', 'settings']) {
+      const opened = await s.choices(s.admin, kind, '', false)
+      expect([kind, opened.offered, opened.into]).toEqual([kind, true, true])
+      expect(opened).not.toHaveProperty('workspaces')
+    }
+    const listed = (await s.choices(s.admin, 'media', media)).workspaces
+    expect(listed?.map((w) => [w.name, w.changesThis])).toEqual([['Spring', true]])
+    const again = await s.call(
+      s.admin,
+      'PUT',
+      `${V1}/media/${media}`,
+      s.renamed('Again'),
+      FROM_MAIN(spring, media),
+    )
+    expect(again.status).toBe(409)
   })
 
   test('an administrator keeps a Library item’s draft in Main, and saves the rest without approval', async () => {
@@ -281,7 +319,7 @@ describe(`saving into a workspace from Main (${dialectUnderTest}, story 720)`, (
       ['library', element, `${V1}/element/${element}`],
     ] as const) {
       const listed = await s.choices(s.admin, kind, item)
-      expect(listed.workspaces.map((w) => [w.name, w.changesThis]).sort(), kind).toEqual([
+      expect(listed.workspaces?.map((w) => [w.name, w.changesThis]).sort(), kind).toEqual([
         ['Harbour', false],
         ['Spring', true],
       ])
@@ -323,7 +361,7 @@ describe(`saving into a workspace from Main (${dialectUnderTest}, story 720)`, (
     )
     const listed = async (item: string) =>
       (await s.choices(s.admin, 'settings', item)).workspaces
-        .map((w) => [w.name, w.changesThis])
+        ?.map((w) => [w.name, w.changesThis])
         .sort()
     expect(await listed('settings/seo.jsonl')).toEqual([
       ['Harbour', false],
@@ -363,6 +401,6 @@ describe(`saving into a workspace from Main (${dialectUnderTest}, story 720)`, (
       200,
     )
     const listed = await s.choices(s.admin, 'types', '%2Fsite%dot%css')
-    expect(listed.workspaces.find((w) => w.name === 'Styles')?.changesThis).toBe(true)
+    expect(listed.workspaces?.find((w) => w.name === 'Styles')?.changesThis).toBe(true)
   })
 })

@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Save offers a workspace where Main can be changed directly (777).** On an item no workflow covers, a menu beside
+  *Save*, and beside *Save and preview* on a page, holds *Save as new workspace* and *Save into workspace*: on pages, new
+  ones too, media, Library items, types and code and settings. A click on *Save* does what it did.
+
 ## v0.109.0 — 2026-12-23
 
 Tried beside 0.108.0.

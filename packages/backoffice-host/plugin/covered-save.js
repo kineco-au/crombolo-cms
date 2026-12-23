@@ -3,7 +3,8 @@
  * *Save* and *Save and preview* hold *Save as new workspace* and *Save into workspace*: an
  * administrator's click saves the draft in Main, anyone else's opens the menu. *Publish without
  * approval*, with its menu, takes the place of *Save and publish* for those who may use it.
- * Each button overwrites Umbraco's own while its condition holds. Registered by `workspaces.js`.
+ * Each button overwrites Umbraco's own while its condition holds. Story 777: where nothing covers
+ * the item, Umbraco's own buttons stay and hold the two saves. Registered by `workspaces.js`.
  */
 import {
   UMB_DOCUMENT_PUBLISHING_WORKSPACE_CONTEXT,
@@ -13,6 +14,7 @@ import { UMB_ELEMENT_PUBLISHING_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffic
 import { createExtensionApi } from '@umbraco-cms/backoffice/extension-api'
 import { UmbConditionBase, umbExtensionsRegistry } from '@umbraco-cms/backoffice/extension-registry'
 import { css, html } from '@umbraco-cms/backoffice/external/lit'
+import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
 import {
   UMB_WORKSPACE_CONTEXT,
   UmbWorkspaceActionBase,
@@ -35,6 +37,7 @@ import {
   coveredSaveManifests,
   KIND_BARS,
   openThereAddress,
+  pageAddress,
   saveAsNew,
   saveInto,
   shown,
@@ -222,8 +225,11 @@ export const askName = (start) =>
     }
   })
 
-/** *Save into workspace*: the one chosen, or undefined when cancelled. */
-export const askWhich = (workspaces, page, what = 'page') =>
+/**
+ * *Save into workspace*: the one chosen, or undefined when cancelled. `address` is the item's own,
+ * which *Open it there* opens in a workspace already changing it.
+ */
+export const askWhich = (workspaces, address, what = 'page') =>
   dialog(
     W.into,
     (done) => {
@@ -256,14 +262,13 @@ export const askWhich = (workspaces, page, what = 'page') =>
           label.classList.toggle('picked', label.dataset.key === picked?.key)
         said.replaceChildren()
         said.hidden = !picked?.changesThis
-        if (picked?.changesThis && !page) said.append(W.already(picked.name, what))
-        if (picked?.changesThis && page) {
+        if (picked?.changesThis) {
           const there = document.createElement('a')
-          there.href = openThereAddress(document.baseURI, page, picked)
+          there.href = openThereAddress(address, picked)
           there.target = '_blank'
           there.rel = 'noopener'
           there.textContent = W.openThere
-          said.append(`${W.already(picked.name)} `, there)
+          said.append(`${W.already(picked.name, what)} `, there)
         }
         save.disabled = !picked || picked.changesThis
       }
@@ -293,6 +298,17 @@ export const askWhich = (workspaces, page, what = 'page') =>
     },
     'crombolo-save-into-dialog',
   )
+
+/** Story 777: the workspaces to choose from, read as they are now; undefined, saying why, where they can't be. */
+export async function readInto(host, asked) {
+  try {
+    return (await workspacesApi.saveInto(asked)).workspaces ?? []
+  } catch (error) {
+    const notifications = await host.getContext(UMB_NOTIFICATION_CONTEXT).catch(() => undefined)
+    notifications?.peek('danger', { data: { message: error.message } })
+    return undefined
+  }
+}
 
 /** An administrator's reason to go without approval; undefined when cancelled. */
 export const askReason = (label) =>
@@ -327,7 +343,6 @@ export const askReason = (label) =>
 async function saveElsewhere(host, { does, preview }) {
   const context = await host.getContext(UMB_DOCUMENT_WORKSPACE_CONTEXT)
   if (!context) return
-  const answer = await answerFor(context)
   const prompt = sharedCoveredPrompt()
   const run = () => (preview ? context.saveAndPreview() : context.requestSave())
   const moveTo = (key) => switchWorkspace(key, { force: true })
@@ -343,13 +358,11 @@ async function saveElsewhere(host, { does, preview }) {
     })
     return
   }
-  // Read again, so one that changed since the page opened is offered as it is now.
   const asked = askedOf(asOf(context))
-  const fresh = asked ? await workspacesApi.saveChoices(asked).catch(() => answer) : answer
-  const picked = await askWhich(
-    fresh.workspaces ?? [],
-    context.getIsNew?.() ? '' : context.getUnique(),
-  )
+  if (!asked) return
+  const workspaces = await readInto(host, asked)
+  if (!workspaces) return
+  const picked = await askWhich(workspaces, pageAddress(document.baseURI, context.getUnique()))
   if (!picked) return
   await saveInto({
     key: picked.key,
@@ -391,10 +404,9 @@ async function saveKindElsewhere(host, { does, kind, inner: alias }) {
     return
   }
   const unique = context.getIsNew?.() ? '' : (context.getUnique?.() ?? '')
-  const fresh = await workspacesApi
-    .saveChoices(askedOfKind(kind, unique))
-    .catch(() => kindAnswerFor(context, kind))
-  const picked = await askWhich(fresh.workspaces ?? [], '', 'item')
+  const workspaces = await readInto(host, askedOfKind(kind, unique))
+  if (!workspaces) return
+  const picked = await askWhich(workspaces, location.href, 'item')
   if (!picked) return
   await saveInto({
     key: picked.key,

@@ -98,6 +98,8 @@ export const contentPage = pageType({
   ok('content', 'export', '--root', '/Home')
   ok('site', 'export', '--out', 'before.tgz')
   ok('content', 'update', '/Home', '--set', 'title=Changed here', '--publish')
+  // Story 777: before any workflow covers it, a page is changed in a workspace all the same.
+  ok('content', 'update', '/Home', '--set', 'title=Uncovered', '--workspace', 'Uncovered')
   // Only now does a workflow cover the site's pages.
   writeFiles(site, { 'components/workflows/signOff.ts': WORKFLOW })
   ok('types', 'sync')
@@ -134,6 +136,11 @@ describe('covered pages at the command line (story 669)', () => {
     )
     expect(opened?.name).toBe('Autumn')
   }, 120_000)
+
+  test('--workspace held a change to the page while nothing covered it, leaving Main as it was (story 777)', () => {
+    expect(title('/Home', '--workspace', 'Uncovered')).toBe('Uncovered')
+    expect(title('/Home')).toBe('Changed here')
+  }, 60_000)
 
   test('--workspace uses the open workspace of that name; Main still refuses an administrator there (story 716)', async () => {
     ok('content', 'update', '/Home', '--set', 'title=Opened', '--workspace', 'Winter')
