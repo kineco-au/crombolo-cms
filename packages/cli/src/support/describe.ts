@@ -91,7 +91,13 @@ export function describeDefinition(definition: ProblemDefinition): string {
 
 const arg = (text: string) => (/^[A-Za-z0-9_.@/-]+$/.test(text) ? text : `"${text}"`)
 
-const TYPE_KINDS = new Set(['content type', 'element type', 'media type', 'member type'])
+const TYPE_KINDS = new Set([
+  'content type',
+  'element type',
+  "form's type",
+  'media type',
+  'member type',
+])
 
 /** The command that changes what a problem is about. */
 function fixFor({ definition, part }: LocatedProblem): string | undefined {

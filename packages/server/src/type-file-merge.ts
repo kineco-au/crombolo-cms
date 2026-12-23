@@ -25,6 +25,7 @@ const SCALARS = [
   'since',
   'siteSearch',
   'siteSettings',
+  'formType',
   'cleanup',
   'seo',
 ] as const satisfies ReadonlyArray<keyof SchemaContentType>

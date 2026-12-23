@@ -19,6 +19,7 @@ import {
   type DescribedKind,
   definitionEdits,
   definitionPath,
+  describedAs,
   type EditResult,
   type SchemaContentType,
   type SchemaDataType,
@@ -51,9 +52,9 @@ import type { Io } from './site.ts'
 import { siteConfig } from './site.ts'
 import { applySchema, loadTypes, needSchemaDir, refuseProblems } from './types.ts'
 
-export const TYPE_KINDS = ['content', 'element', 'media', 'member'] as const
+export const TYPE_KINDS = ['content', 'element', 'form', 'media', 'member'] as const
 
-/** A content, element, media or member type found by its alias, with where it is kept. */
+/** A content, element, form's, media or member type found by its alias, with where it is kept. */
 export interface FoundType {
   config: CromboloConfig
   kind: SchemaTypeKind
@@ -107,7 +108,7 @@ function commitEdits(
   )
 }
 
-/** The type an alias names, among content, element, media and member types; never a guess. */
+/** The type an alias names, among content, element, forms', media and member types; never a guess. */
 export async function findType(alias: string, kind?: string): Promise<FoundType> {
   const config = await siteConfig()
   needSchemaDir(config)
@@ -115,8 +116,13 @@ export async function findType(alias: string, kind?: string): Promise<FoundType>
   refuseProblems(loaded.problems, config.schemaDir)
   const content = loaded.set.contentTypes
   const lists: Array<[DescribedKind, SchemaTypeKind, readonly SchemaContentType[]]> = [
-    ['content', 'document', content.filter((t) => !t.isElement)],
-    ['element', 'document', content.filter((t) => t.isElement)],
+    ...(['content', 'element', 'form'] as const).map(
+      (of): [DescribedKind, SchemaTypeKind, readonly SchemaContentType[]] => [
+        of,
+        'document',
+        content.filter((t) => describedAs(t) === of),
+      ],
+    ),
     ['media', 'media', loaded.set.mediaTypes ?? []],
     ['member', 'member', loaded.set.memberTypes ?? []],
   ]
@@ -148,7 +154,13 @@ export async function findType(alias: string, kind?: string): Promise<FoundType>
       file ??
       definitionPath(
         config,
-        schemaKind === 'document' ? (type.isElement ? 'block' : 'page') : schemaKind,
+        schemaKind === 'document'
+          ? type.formType
+            ? 'form'
+            : type.isElement
+              ? 'block'
+              : 'page'
+          : schemaKind,
         type.alias,
       ),
   }
@@ -530,6 +542,7 @@ export const editSpec = {
 export const KIND_NOUNS: Record<DescribedKind, string> = {
   content: 'content type',
   element: 'element type',
+  form: "form's type",
   media: 'media type',
   member: 'member type',
   data: 'data type',

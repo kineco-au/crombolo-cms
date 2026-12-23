@@ -7,6 +7,7 @@ import { withSiteDb } from '../../support/workflows.ts'
 const KIND_WORDS = {
   content: 'content',
   element: 'element',
+  form: 'form',
   media: 'media',
   member: 'member',
   data: 'data',

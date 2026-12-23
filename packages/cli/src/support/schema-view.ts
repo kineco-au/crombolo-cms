@@ -28,7 +28,7 @@ export interface AppliedSchema {
   items: Map<string, number>
 }
 
-const KIND_OF_OBJECT: Record<string, Exclude<DescribedKind, 'data' | 'element'>> = {
+const KIND_OF_OBJECT: Record<string, 'content' | 'media' | 'member'> = {
   [ObjectTypes.DocumentType]: 'content',
   [ObjectTypes.MediaType]: 'media',
   [ObjectTypes.MemberType]: 'member',
@@ -86,8 +86,9 @@ export async function appliedSchema(
   }
 }
 
+/** How many items are made of a type; null for a data type or a form's type, of which nothing is. */
 export const itemsOf = (applied: AppliedSchema, kind: DescribedKind, alias: string) =>
-  kind === 'data' ? null : (applied.items.get(countKey(kind, alias)) ?? 0)
+  kind === 'data' || kind === 'form' ? null : (applied.items.get(countKey(kind, alias)) ?? 0)
 
 /** A definition without the keys a file may leave out, for comparing as written. */
 function keyless<T>(value: T): T {

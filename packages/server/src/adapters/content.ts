@@ -271,6 +271,25 @@ export interface ContentTypePortOptions extends ContentTypeRepositoryOptions {
   onSaved?: () => void
 }
 
+/**
+ * What a form's type says of itself and its fields, which the editor does not send
+ * (story 740): kept as it was, a property by its key.
+ */
+function keepingFormSettings(
+  aggregate: ContentTypeAggregate,
+  before: ContentTypeAggregate | undefined,
+): ContentTypeAggregate {
+  if (!before?.formType) return aggregate
+  const was = new Map(before.properties.map((p) => [p.key.toLowerCase(), p.formField]))
+  return {
+    ...aggregate,
+    formType: aggregate.formType === undefined ? before.formType : aggregate.formType,
+    properties: aggregate.properties.map((p) =>
+      p.formField === undefined ? { ...p, formField: was.get(p.key.toLowerCase()) } : p,
+    ),
+  }
+}
+
 /** Whether a tree item is the folder holding the types made from forms, and nothing else. */
 async function madeFromForms(db: Db, item: TreeItem): Promise<boolean> {
   if (!item.isFolder || item.name !== FORM_LIBRARY_FOLDER) return false
@@ -392,7 +411,7 @@ export function createContentTypePort(
           () =>
             checked((tx) =>
               repoOn(tx).save({
-                ...aggregate,
+                ...keepingFormSettings(aggregate, before),
                 key,
                 parentKey: before?.parentKey ?? aggregate.parentKey,
               }),

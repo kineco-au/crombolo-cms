@@ -164,9 +164,9 @@ export interface TypeFilesRead {
   alias: string
   name: string
   kind: TypeKind
-  /** Its template's text, or null where it has none yet; absent for a composition. */
+  /** Its template's text, or null where it has none yet; absent for a composition or a form's type. */
   template?: string | null
-  /** Where its template is, or goes: `components/…`; absent for a composition. */
+  /** Where its template is, or goes: `components/…`; absent for a composition or a form's type. */
   templatePath?: string
   source?: { path: string; language: 'typescript'; content: string }
   /** Its properties, its compositions' included, each with the name of its data type. */
@@ -244,7 +244,8 @@ export async function readTypeFiles(
       ? 'blocks'
       : 'pages'
   const file = site?.files.get(type.alias)
-  const template = kind === 'compositions' ? undefined : (written ?? null)
+  const drawn = kind === 'pages' || kind === 'blocks'
+  const template = drawn ? (written ?? null) : undefined
   return {
     ok: true,
     alias: type.alias,
@@ -257,7 +258,7 @@ export async function readTypeFiles(
     properties: await propertiesOf(options.db, type),
     ...(kind === 'pages' ? { pages: await recentPages(options.db, key) } : {}),
     editable: {
-      template: options.may.template && kind !== 'compositions',
+      template: options.may.template && drawn,
       type: options.may.type,
       source: options.may.source && !options.inWorkspace && Boolean(file),
     },

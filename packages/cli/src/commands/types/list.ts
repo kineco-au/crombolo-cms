@@ -10,14 +10,15 @@ import { loadTypes, needSchemaDir } from '../../support/types.ts'
 export const KIND_HEADINGS: Record<DescribedKind, string> = {
   content: 'Content types',
   element: 'Element types',
+  form: "Forms' types",
   media: 'Media types',
   member: 'Member types',
   data: 'Data types',
 }
 
-/** The site's content, element, media, member and data types, as the site has them (story 247). */
+/** The site's content, element, forms', media, member and data types, as the site has them (story 247). */
 export default class TypesList extends BaseCommand {
-  static override summary = "the site's content, element, media, member and data types"
+  static override summary = "the site's content, element, forms', media, member and data types"
   static override description = [
     'Each with its name and its properties, or its editor; with how many items use it, and whether it is applied yet, when the site has a database.',
     '`crombolo types show <alias>` shows one. `--from-database` lists what is applied rather than what the site defines.',
@@ -25,6 +26,7 @@ export default class TypesList extends BaseCommand {
   static override examples = [
     '<%= config.bin %> types list',
     '<%= config.bin %> types list --kind data --own',
+    '<%= config.bin %> types list --kind form',
   ]
   static override flags = {
     kind: Flags.string({ summary: 'only this kind', options: [...DESCRIBED_KINDS] }),

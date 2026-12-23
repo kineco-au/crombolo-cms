@@ -6,11 +6,12 @@
  * import`'s job, with its findings, its one transaction and its revert.
  */
 import { createHash } from 'node:crypto'
-import { extname } from 'node:path'
+import { extname, relative, sep } from 'node:path'
 import {
   bareFormWords,
   bracedFormWordNames,
   type ContentTypeAggregate,
+  fieldWordNames,
   IMAGE_CROPPER_EDITOR_ALIAS,
   normaliseUuid,
   ObjectTypes,
@@ -26,7 +27,7 @@ import {
   NodeRepository,
   resolveNodeRef,
 } from '@crombolo/data'
-import { loadSchemaDirectory } from '@crombolo/schema'
+import { askedFields, formTypesOf, loadSchemaDirectory } from '@crombolo/schema'
 import {
   BUNDLE_FORMAT_VERSION,
   BUNDLE_SECTIONS,
@@ -100,9 +101,23 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
       }
     }
     collect(dictionary.entries)
-    for (const form of loadSchemaDirectory(config.schemaDir, {
+    const definitions = loadSchemaDirectory(config.schemaDir, {
       componentsDir: config.componentsDir,
-    }).set.forms ?? []) {
+    })
+    for (const type of formTypesOf(definitions.set)) {
+      const file = definitions.files.get(type.alias)
+      for (const name of fieldWordNames(askedFields(definitions.set, type)))
+        if (!names.has(name.toLowerCase()))
+          findings.push({
+            file: file
+              ? `components/${relative(config.componentsDir, file).split(sep).join('/')}`
+              : `components/content-types/${type.alias}.type.ts`,
+            line: 1,
+            code: 'unknown-dictionary-item',
+            message: `the form's type "${type.alias}" names {#${name}}, which is not in ${dictionaryFile}`,
+          })
+    }
+    for (const form of definitions.set.forms ?? []) {
       const file = `components/forms/${form.alias}.form.ts`
       for (const name of bracedFormWordNames(form))
         if (!names.has(name.toLowerCase()))

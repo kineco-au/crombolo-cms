@@ -1,8 +1,10 @@
+import { type WrittenCondition, type WrittenRule, writtenRules } from '@crombolo/core'
 import {
   type DataTypeDetail,
   DESCRIBED_KINDS,
   type DescribedKind,
   describeType,
+  type PropertyDetail,
   type TypeDetail,
   type Use,
 } from '@crombolo/schema'
@@ -17,6 +19,7 @@ import { loadTypes, needSchemaDir } from '../../support/types.ts'
 const KIND_NAMES: Record<DescribedKind, string> = {
   content: 'Content type',
   element: 'Element type',
+  form: "Form's type",
   media: 'Media type',
   member: 'Member type',
   data: 'Data type',
@@ -25,6 +28,7 @@ const KIND_NAMES: Record<DescribedKind, string> = {
 const SCHEMA_KINDS = {
   content: 'document',
   element: 'document',
+  form: 'document',
   media: 'media',
   member: 'member',
 } as const
@@ -34,13 +38,43 @@ const listed = (values: readonly string[]) => (values.length > 0 ? values.join('
 const used = (use: Use) =>
   `${use.by}${use.property ? `.${use.property}` : ''} (${KIND_NAMES[use.byKind].toLowerCase()}): ${use.how}`
 
+const rule = ({ field, ...compared }: WrittenRule) =>
+  Object.entries(compared)
+    .map(([operator, value]) =>
+      value === true && operator.startsWith('is')
+        ? `${field} ${operator}`
+        : `${field} ${operator} ${shown(value)}`,
+    )
+    .join(' ')
+
+const condition = (written: WrittenCondition) => {
+  const { match, rules } = writtenRules(written)
+  return rules.map(rule).join(match === 'any' ? ' or ' : ' and ')
+}
+
+/** What a form's type says of a field, a note each. */
+function fieldNotes(field: NonNullable<PropertyDetail['field']>): string[] {
+  const { choices, source, accept, showWhen, hideWhen, sensitive, multiple, ...limits } = field
+  return [
+    sensitive ? 'sensitive' : '',
+    choices ? `choices ${choices.join(' | ')}` : '',
+    source ? `choices from the ${source.kind} ${source.parent}` : '',
+    accept ? `takes ${accept.join(' ')}` : '',
+    multiple ? 'several' : '',
+    ...Object.entries(limits).map(([setting, value]) => `${setting} ${value}`),
+    showWhen ? `shown when ${condition(showWhen)}` : '',
+    hideWhen ? `hidden when ${condition(hideWhen)}` : '',
+  ]
+}
+
 const shown = (value: unknown) => (typeof value === 'string' ? value : JSON.stringify(value))
 
-/** One content, element, media, member or data type, in full (story 247). */
+/** One content, element, form's, media, member or data type, in full (story 247). */
 export default class TypesShow extends BaseCommand {
-  static override summary = 'one content, element, media, member or data type, and what uses it'
+  static override summary =
+    "one content, element, form's, media, member or data type, and what uses it"
   static override description = [
-    "A type's settings, its tabs and properties in order, and what uses it: other types' allowed children and compositions, block lists and pickers. A data type's editor, its settings and the properties that use it.",
+    "A type's settings, its tabs and properties in order, and what uses it: other types' allowed children and compositions, block lists and pickers. A form's type's fields, each with its choices, its limits and when it is asked. A data type's editor, its settings and the properties that use it.",
     'An alias two kinds share is refused: name one with --kind.',
   ].join('\n\n')
   static override examples = [
@@ -136,15 +170,19 @@ export default class TypesShow extends BaseCommand {
       t.variesBySegment ? 'varies by segment' : '',
       t.library ? 'in the Library' : '',
       t.listView ? 'shows its children as a list' : '',
+      t.form?.minimumSubmitSeconds ? `not sent within ${t.form.minimumSubmitSeconds} seconds` : '',
+      t.form?.maxEntries ? `at most ${t.form.maxEntries} entries` : '',
     ].filter(Boolean)
     if (traits.length > 0) this.say(`  ${traits.join(' · ')}`)
     if (t.kind === 'content') {
       this.say(`  children   ${listed(t.allowChildren)}`)
     }
     this.say(`  composed of ${listed(t.compositions)}`)
-    let place: string | undefined
+    let place: string | undefined = t.kind === 'form' ? '' : undefined
+    if (t.kind === 'form' && t.properties.length > 0) this.say('')
     for (const p of t.properties) {
-      const where = [p.tab, p.group].filter(Boolean).join(' / ') || 'Not in a tab'
+      const where =
+        t.kind === 'form' ? '' : [p.tab, p.group].filter(Boolean).join(' / ') || 'Not in a tab'
       if (where !== place) {
         place = where
         this.say(`\n  ${where}`)
@@ -154,6 +192,7 @@ export default class TypesShow extends BaseCommand {
         p.variesByCulture ? 'varies by language' : '',
         p.variesBySegment ? 'varies by segment' : '',
         p.from ? `from ${p.from}${p.via ? ` through ${p.via}` : ''}` : '',
+        ...(p.field ? fieldNotes(p.field) : []),
       ]
         .filter(Boolean)
         .join(', ')

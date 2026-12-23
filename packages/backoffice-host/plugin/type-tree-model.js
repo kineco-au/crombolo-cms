@@ -1,5 +1,5 @@
 /**
- * Page types, block types and compositions as one tree (stories 500, 522): the folders
+ * Page types, block types, compositions and forms' types as one tree (stories 500, 522): the folders
  * of `components/content-types/`, which every kind shares, with each kind's types listed
  * together by name. Pure, so it is tested on its own.
  */
@@ -10,12 +10,16 @@ const EDITOR = 'section/content/structure/workspace/document-type'
 /** Where Content types, or a folder of it, lists what it holds. */
 export const CONTENT_TYPES_PATH = 'section/content/structure/content-types'
 
-/** The three kinds, with the icon and words for each, and what a new type of each starts as. */
+/** Each kind, with its icon and words, and what a new type of it starts as. */
 export const TYPE_KINDS = [
   { kind: 'pages', word: 'Page type', icon: 'icon-document', preset: 'page' },
   { kind: 'blocks', word: 'Block type', icon: 'icon-box', preset: 'element' },
   { kind: 'compositions', word: 'Composition', icon: 'icon-merge', preset: 'composition' },
+  { kind: 'forms', word: 'Form', icon: 'icon-notepad', preset: 'form' },
 ]
+
+/** The kinds a type may be made another of (story 510): a form's type stays one (740). */
+export const CHANGEABLE_KINDS = TYPE_KINDS.filter((kind) => kind.kind !== 'forms')
 
 const KIND = Object.fromEntries(TYPE_KINDS.map((kind) => [kind.kind, kind]))
 

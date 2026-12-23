@@ -291,7 +291,13 @@ export function applyTypeTabs(extensionRegistry) {
 export const templateHref = (typeKey) =>
   `section/content/structure/workspace/document-type/edit/${typeKey}/view/template`
 
-const KIND_SHOWN = { pages: 'page', blocks: 'block', compositions: 'composition' }
+/** A form's type has the settings a composition has: no root, no children, no Library. */
+const KIND_SHOWN = {
+  pages: 'page',
+  blocks: 'block',
+  compositions: 'composition',
+  forms: 'composition',
+}
 
 /** What a type's Settings shows it as (story 526): page, block or composition, from its kind. */
 export const settingsKind = (files) => KIND_SHOWN[files?.kind]

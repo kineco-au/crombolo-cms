@@ -8,6 +8,7 @@ import {
   effectiveProperties,
   type LoadedSchema,
   newDefinitionEdit,
+  newFormType,
   newType,
   type PresetOptions,
   presetDataType,
@@ -44,6 +45,10 @@ const TYPE_KINDS: Record<string, SchemaTypeKind> = {
   'member-type': 'member',
 }
 
+/** A form's type (story 740): written as a type of its own, with no template. */
+const FORM = 'form'
+const KINDS = [...Object.keys(TYPE_KINDS), FORM, 'data-type']
+
 const TYPE_ONLY = [
   'description',
   'icon',
@@ -61,6 +66,19 @@ const TYPE_ONLY = [
   'list-view-type',
 ] as const
 
+/** What a form's type takes of what is for types. */
+const FORM_TAKES: readonly string[] = ['description', 'icon', 'compose']
+
+/** `<alias> --kind <kind>` as `<kind> <alias>`, which is how the arguments are read. */
+function withKindFirst(argv: readonly string[]): string[] {
+  const at = argv.findIndex((arg) => arg === '--kind' || arg.startsWith('--kind='))
+  if (at < 0) return [...argv]
+  const joined = argv[at] !== '--kind'
+  const kind = joined ? (argv[at] as string).slice('--kind='.length) : argv[at + 1]
+  if (kind === undefined) return [...argv]
+  return [kind, ...argv.slice(0, at), ...argv.slice(at + (joined ? 1 : 2))]
+}
+
 const many = (summary: string, helpValue: string) =>
   Flags.string({ summary, helpValue, multiple: true })
 
@@ -71,6 +89,7 @@ export default class TypesNew extends BaseCommand {
   static override examples = [
     '<%= config.bin %> types new content-type article --at-root',
     '<%= config.bin %> types new content-type blog --at-root --allow-child article --list-view',
+    '<%= config.bin %> types new tableBooking --kind form --name "Table booking"',
     '<%= config.bin %> types new data-type pageBlocks --editor block-list --block feature --block quote',
     '<%= config.bin %> types new data-type rating --editor slider --min 0 --max 5 --step 0.5',
     '<%= config.bin %> types new data-type brandColour --editor Umbraco.ColorPicker --color "#1b264f=Navy"',
@@ -80,12 +99,16 @@ export default class TypesNew extends BaseCommand {
   static override args = {
     kind: Args.string({
       required: true,
-      options: [...Object.keys(TYPE_KINDS), 'data-type'],
-      description: 'what kind of type',
+      options: KINDS,
+      description: 'what kind of type; left out with --kind',
     }),
     alias: Args.string({ required: true, description: "the type's alias" }),
   }
   static override flags = {
+    kind: Flags.string({
+      summary: 'what kind of type, in place of naming it before the alias',
+      options: KINDS,
+    }),
     name: Flags.string({ summary: "the type's name", helpValue: '<name>' }),
     description: Flags.string({ summary: "the type's description", helpValue: '<text>' }),
     icon: Flags.string({ summary: "the type's icon", helpValue: '<icon>' }),
@@ -141,6 +164,7 @@ export default class TypesNew extends BaseCommand {
   } as const
 
   async run() {
+    this.argv = withKindFirst(this.argv)
     const { args, flags } = await this.parse(TypesNew)
     const config = await siteConfig()
     needSchemaDir(config)
@@ -148,7 +172,18 @@ export default class TypesNew extends BaseCommand {
     if (args.kind === 'data-type') return this.newDataType(args.alias, flags, config, loaded)
     if (flags.editor) this.fail('refused', '--editor is for data types.')
     if (flags.set) this.fail('refused', '--set is for data types.')
-    const kind = TYPE_KINDS[args.kind] as SchemaTypeKind
+    if (args.kind === FORM) {
+      const wrong = TYPE_ONLY.filter(
+        (flag) => !FORM_TAKES.includes(flag) && flags[flag] !== undefined && flags[flag] !== false,
+      )
+      if (wrong.length > 0)
+        this.fail(
+          'refused',
+          `${wrong.map((f) => `--${f}`).join(', ')} ${wrong.length === 1 ? 'is' : 'are'} not for a form's type.`,
+        )
+    }
+    const asksVisitors = args.kind === FORM
+    const kind = TYPE_KINDS[args.kind] ?? 'document'
     const existing = [
       ...loaded.set.contentTypes,
       ...(loaded.set.mediaTypes ?? []),
@@ -166,25 +201,34 @@ export default class TypesNew extends BaseCommand {
         effectiveProperties(loaded.set, composed).some((p) => p.alias.toLowerCase() === 'title')
       )
     })
-    const title = kind === 'document' && (flags.title ?? (!element && !composedTitle))
-    const type = newType({
-      alias: args.alias,
-      kind,
-      name: flags.name,
-      description: flags.description,
-      icon: flags.icon,
-      allowAtRoot: flags['at-root'],
-      element,
-      // A content type with nothing in it cannot be published, so it starts with
-      // the one property every page has; the other kinds get what they are given.
-      tab: title ? (flags.tab ?? 'Content') : undefined,
-      compose: flags.compose,
-      allowChildren: flags['allow-child'],
-      variesByCulture: flags['vary-by-culture'],
-      variesBySegment: flags['vary-by-segment'],
-      library: flags.library,
-      listView: flags['list-view-type'] ?? (flags['list-view'] ? 'listViewContent' : undefined),
-    })
+    const title =
+      kind === 'document' && !asksVisitors && (flags.title ?? (!element && !composedTitle))
+    const type = asksVisitors
+      ? newFormType({
+          alias: args.alias,
+          name: flags.name,
+          description: flags.description,
+          icon: flags.icon,
+          compose: flags.compose,
+        })
+      : newType({
+          alias: args.alias,
+          kind,
+          name: flags.name,
+          description: flags.description,
+          icon: flags.icon,
+          allowAtRoot: flags['at-root'],
+          element,
+          // A content type with nothing in it cannot be published, so it starts with
+          // the one property every page has; the other kinds get what they are given.
+          tab: title ? (flags.tab ?? 'Content') : undefined,
+          compose: flags.compose,
+          allowChildren: flags['allow-child'],
+          variesByCulture: flags['vary-by-culture'],
+          variesBySegment: flags['vary-by-segment'],
+          library: flags.library,
+          listView: flags['list-view-type'] ?? (flags['list-view'] ? 'listViewContent' : undefined),
+        })
     if (
       kind !== 'document' &&
       (type.allowChildren.length > 0 || flags['list-view'] || flags['list-view-type'])
@@ -201,7 +245,7 @@ export default class TypesNew extends BaseCommand {
     const { file, next: text } = this.newDefinition(loaded, { kind, model: type })
     // Story 684: a workflow naming types and code holds a new type in Main.
     const view =
-      kind === 'document' && !element && !flags['no-view']
+      kind === 'document' && !asksVisitors && !element && !flags['no-view']
         ? file.replace(/\.type\.ts$/, '.tsx')
         : undefined
     const place = await placeForFiles(
@@ -220,14 +264,20 @@ export default class TypesNew extends BaseCommand {
     await writeFile(file, text)
     created.push(here(file))
     const kindWord =
-      kind === 'document' ? (element ? 'element type' : 'content type') : (`${kind} type` as const)
+      kind === 'document'
+        ? asksVisitors
+          ? "form's type"
+          : element
+            ? 'element type'
+            : 'content type'
+        : (`${kind} type` as const)
     this.say(
       `  added    ${describeDefinition({ kind: kindWord, alias: args.alias, name: type.name })}`,
     )
 
     // A type nothing allows cannot be created anywhere, which is a confusing
     // first five minutes: the editor simply never offers it.
-    if (kind === 'document' && !element && !type.allowAtRoot) {
+    if (kind === 'document' && !asksVisitors && !element && !type.allowAtRoot) {
       const parents = loaded.set.contentTypes.filter((t) => t.allowChildren.includes(args.alias))
       if (parents.length === 0)
         this.say(

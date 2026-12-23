@@ -11,6 +11,7 @@ import { actionButtons } from './dialog-actions.js'
 import './item-marks.js'
 import { askNewContentType } from './type-create.js'
 import {
+  CHANGEABLE_KINDS,
   contentTypesHref,
   contentTypeTree,
   countIn,
@@ -19,7 +20,6 @@ import {
   foldersTo,
   kindOfType,
   moveTargets,
-  TYPE_KINDS,
   typeHref,
 } from './type-tree-model.js'
 import { changeKind, kindChoices, listTypes, moveType, sendTypeFolder } from './types-client.js'
@@ -248,8 +248,8 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
     }))
     // Story 510: a type kept in a file may become another kind.
     const kinds =
-      this._kindChangeable && item.movable
-        ? TYPE_KINDS.filter((kind) => kind.kind !== item.kind).map((kind) => ({
+      this._kindChangeable && item.movable && item.kind !== 'forms'
+        ? CHANGEABLE_KINDS.filter((kind) => kind.kind !== item.kind).map((kind) => ({
             label: `Make ${kind.word === 'Composition' ? 'a composition' : `a ${kind.word.toLowerCase()}`}`,
             icon: kind.icon,
             run: () => this.#askKind(item, kind.kind),
