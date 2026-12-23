@@ -26,7 +26,6 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { docsSections } from '../../scripts/docs-site.ts'
 import { listSites, stageTemplates } from '../../scripts/sites.ts'
 import { words } from '../support/doc-commands.ts'
-import { withFormsBefore } from '../support/forms-before.ts'
 import { BACKOFFICE, ORIGIN, signIn, V1 } from '../support/harness.ts'
 import {
   copySiteDatabase,
@@ -35,9 +34,6 @@ import {
   type SiteDatabase,
   siteDatabase,
 } from './support/database.ts'
-
-// Its forms are as they were before 0.109.0, until story 752.
-withFormsBefore()
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const CLI = join(ROOT, 'packages/cli/bin/crombolo.ts')

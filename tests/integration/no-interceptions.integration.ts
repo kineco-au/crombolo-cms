@@ -14,13 +14,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { connect } from '@crombolo/data'
 import { ERROR_KINDS } from '../../packages/cli/src/errors.ts'
-import { withFormsBefore } from '../support/forms-before.ts'
+import { formFiles } from '../support/site-forms.ts'
 import { dropSiteDatabases, INTEGRATION_DIALECT } from './support/database.ts'
 import { StartedSite } from './support/started-site.ts'
-import { hiddenFields, until, type Visitor } from './support/visitor.ts'
-
-// Its forms are as they were before 0.109.0, until story 752.
-withFormsBefore()
+import { until, type Visitor } from './support/visitor.ts'
 
 const PASSWORD = 'a-long-password-1'
 const NEW_PASSWORD = 'another-password-2'
@@ -41,31 +38,20 @@ export const contentPage = pageType({
 `
 
 const FORM_KEY = '7350735a-0735-4735-8735-073507350735'
-const CONTACT = `import { form } from '@crombolo/crombolo/schema'
-
-export const contact = form({
-  key: '${FORM_KEY}',
+const CONTACT = formFiles('contact', {
+  key: FORM_KEY,
   name: 'Contact',
-  pages: [
-    {
-      groups: [
-        {
-          fields: [
-            { alias: 'name', type: 'shortAnswer', caption: 'Name', mandatory: true },
-            { alias: 'email', type: 'email', caption: 'Email', mandatory: true },
-          ],
-        },
-      ],
-    },
+  fields: [
+    ['name', 'textstring', 'Name', 'mandatory: true'],
+    ['email', 'email', 'Email', 'mandatory: true'],
   ],
 })
-`
 
 const VIEW = `import { Form, type PageProps } from '@crombolo/crombolo'
 import * as account from '../actions/account.ts'
 import type { contentPage } from './contentPage.type.ts'
 
-export default function Page({ model, member, submission }: PageProps<typeof contentPage>) {
+export default function Page({ model, member }: PageProps<typeof contentPage>) {
   return (
     <html lang="en">
       <body>
@@ -73,7 +59,7 @@ export default function Page({ model, member, submission }: PageProps<typeof con
         <p>{\`Member: \${member ? member.name : 'nobody'}.\`}</p>
         <form action={account.register}><input name="email" /></form>
         <form action={account.write}><input name="title" /></form>
-        <Form form={model.value('form')} submission={submission} />
+        <Form form={model.value('form')} />
       </body>
     </html>
   )
@@ -162,24 +148,6 @@ function untouched(by: Visitor, html: string) {
 const registered = (by: Visitor, page: string, email: string) =>
   by.submit(page, 'account.register', { email, password: PASSWORD })
 
-/** Posts the page's Crombolo form as a browser does, and reads the page it comes back to. */
-async function enquire(by: Visitor, page: string, email: string) {
-  const html = await by.text(page)
-  const action = `/crombolo/forms/${FORM_KEY}`
-  const fields = hiddenFields(html, action)
-  const posted = await by.fetch(action, {
-    method: 'POST',
-    body: new URLSearchParams({ ...fields, name: 'Grace', email }),
-    headers: {
-      'content-type': 'application/x-www-form-urlencoded',
-      'sec-fetch-site': 'same-origin',
-      referer: `http://${by.host}${page}`,
-    },
-  })
-  expect(posted.status, await posted.clone().text()).toBe(303)
-  return by.text(posted.headers.get('location') ?? page)
-}
-
 beforeAll(async () => {
   site = await StartedSite.make('wraps-nothing')
   site.write({
@@ -187,7 +155,7 @@ beforeAll(async () => {
     'components/lib/mail.ts': mailLib(join(site.dir, 'sent.jsonl')),
     'components/content-types/contentPage.type.ts': TYPE,
     'components/content-types/contentPage.tsx': VIEW,
-    'components/forms/contact.form.ts': CONTACT,
+    ...CONTACT,
     'components/actions/account.ts': ACCOUNT,
   })
   site.ok('types', 'sync')
@@ -236,15 +204,16 @@ describe('a site that wraps nothing (story 735)', () => {
       const email = `${name}@example.test`
       untouched(by, await registered(by, page, email))
       untouched(by, await by.submit(page, 'account.write', { parent: home, title: `From ${name}` }))
-      untouched(by, await enquire(by, page, email))
       expect(await site.done('members', 'list'), name).toContain(email)
       expect(sent().map((m) => [m.to, m.subject])).toContainEqual([email, 'Welcome'])
       await site.serves(`/from-${name}`, `From ${name}`)
       await site.done('content', 'show', `/Home/From ${name}`)
-      const entries = await site.json<{ total: number; items: unknown[] }>(
-        ...['forms', 'entries', 'contact'],
-      )
-      expect(JSON.stringify(entries.items), name).toContain(email)
+      // A form's entry is a visit's own in a preview (story 743), so it is sent from the live site.
+      if (name === 'live') {
+        untouched(by, await by.submit(page, 'keep-entries', { name: 'Grace', email }))
+        const entries = await site.json<{ items: unknown[] }>('entries', 'list', 'contact')
+        expect(JSON.stringify(entries.items)).toContain(email)
+      }
 
       // Their reset is sent, and the link in it sets the live site's password.
       const asked = await by.member('forgot-password', { email, returnUrl: page })

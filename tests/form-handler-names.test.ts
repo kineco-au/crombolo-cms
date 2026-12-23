@@ -1,19 +1,15 @@
 /**
- * Story 511: a form's workflows are its handlers. Runs queued before the rename still work.
+ * Story 511: a form's workflows became its handlers. Runs queued before the rename are still found.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
 import {
   cromboloPlan,
   type Db,
-  FormHandlerRepository,
-  FormHandlerSecretRepository,
+  FormHandlerRunRepository,
   MIGRATION_STATE_KEY,
   migrate,
   STATE_SITE_FILES,
 } from '@crombolo/data'
-import { loadSchemaDirectory } from '@crombolo/schema'
 import {
   canConnect,
   dialectUnderTest,
@@ -22,45 +18,6 @@ import {
   undoFormsPlaceRetired,
   undoPageTemplatesDropped,
 } from './support/db.ts'
-import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-const FORM = (key: 'handlers' | 'workflows') => `import { form } from '@crombolo/crombolo/schema'
-
-export const contactUs = form({
-  name: 'Contact us',
-  storeEntries: true,
-  pages: [{ groups: [{ fields: [{ alias: 'email', type: 'email', caption: 'Email' }] }] }],
-  get ${key}() {
-    return [{ type: 'sendEmail', name: 'Tell the team', settings: { to: 'team@example.com' } }]
-  },
-})
-`
-
-describe('a form file', () => {
-  const dirs: string[] = []
-  afterEach(() => {
-    while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
-  })
-  const load = (text: string) => {
-    const site = mkdtempSync(join(process.cwd(), 'output', 'form-handlers-'))
-    dirs.push(site)
-    writeFiles(site, { 'schema/schema.ts': SCHEMA_TS, 'components/forms/contactUs.form.ts': text })
-    return loadSchemaDirectory(join(site, 'schema'))
-  }
-
-  test('says its handlers as handlers', () => {
-    const loaded = load(FORM('handlers'))
-    expect(loaded.problems).toEqual([])
-    expect(loaded.set.forms?.[0]?.handlers).toMatchObject([
-      { type: 'sendEmail', name: 'Tell the team' },
-    ])
-  })
-
-  test('one saying workflows is refused, naming the key', () => {
-    const loaded = load(FORM('workflows'))
-    expect(loaded.problems.map((p) => `${p.path}: ${p.message}`).join('\n')).toContain('workflows')
-  })
-})
 
 describe(`migration 117 (${dialectUnderTest})`, () => {
   let db: Db | undefined
@@ -69,7 +26,7 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
     db = undefined
   })
 
-  test('renames the tables, keeps their rows, and a run queued before still runs', async () => {
+  test('renames the tables, keeps their rows, and a run queued before is still there', async () => {
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
     db = await migratedDb()
     await undoFormsPlaceRetired(db)
@@ -137,17 +94,14 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
       'AddLinkedWorkspaces',
       'AddFormTypes',
       'MarkSensitiveAnswers',
+      'EmptyFormHandlerRuns',
     ])
 
-    const [due] = await new FormHandlerRepository(db).due(new Date())
-    expect(due).toMatchObject({
-      id: 'run-1',
-      handlerName: 'Tell the team',
-      handlerType: 'sendEmail',
-      state: 'pending',
-    })
-    expect(await new FormHandlerRepository(db).claim('run-1')).toMatchObject({ id: 'run-1' })
-    const secrets = await new FormHandlerSecretRepository(db).of('form-1', 'handler-1')
-    expect([...secrets.keys()]).toEqual(['Authorization'])
+    expect(await new FormHandlerRunRepository(db).unfinished()).toEqual([
+      { id: 'run-1', formAlias: 'contactUs', handlerName: 'Tell the team', state: 'pending' },
+    ])
+    expect(await db.query('SELECT form_key, handler_key, header FROM form_handler_secret')).toEqual(
+      [{ form_key: 'form-1', handler_key: 'handler-1', header: 'Authorization' }],
+    )
   })
 })

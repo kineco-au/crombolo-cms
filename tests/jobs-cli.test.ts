@@ -12,7 +12,7 @@ import { RemotePermissions } from '@crombolo/core'
 import {
   type Db,
   DbDate,
-  FormHandlerRepository,
+  FormHandlerRunRepository,
   JobRepository,
   type JobState,
   RemoteTrustRepository,
@@ -28,6 +28,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
 import { type TreeSite, treeSite, writeTreeSite } from './support/content-tree.ts'
+import { queueHandlerRun } from './support/handler-runs.ts'
 import { ADMIN, BACKOFFICE, ORIGIN, signInAsGroup } from './support/harness.ts'
 import {
   cli,
@@ -107,20 +108,8 @@ async function seedJobs(db: Db) {
 }
 
 /** A form's handler still waiting, as an upgrade finds one (story 751). */
-const seedHandler = async (db: Db) => {
-  const [id] = await new FormHandlerRepository(db).enqueue([
-    {
-      formKey: 'contact',
-      formAlias: 'contact',
-      handlerName: 'Tell the team',
-      handlerType: 'sendEmail',
-      runOn: 'submit',
-      entryId: null,
-      payload: [{ fieldAlias: 'name', values: ['Ada'] }],
-    },
-  ])
-  return id as string
-}
+const seedHandler = (db: Db) => queueHandlerRun(db)
+const waitingRuns = (db: Db) => new FormHandlerRunRepository(db).unfinished()
 const drops = (db: Db) =>
   db.query<{ entity_name: string; source: string; user_key: string | null; detail: string | null }>(
     "SELECT entity_name, source, user_key, detail FROM audit_entry WHERE action = 'Drop' AND entity_type = 'Job'",
@@ -251,7 +240,7 @@ describe('in a site folder', () => {
     } as never)
     await withSiteDb(here, async (db) => {
       expect(await new JobRepository(db).get(waiting as string)).toBeUndefined()
-      expect(await new FormHandlerRepository(db).byId(handler as string)).toBeUndefined()
+      expect(await waitingRuns(db)).toEqual([])
       expect(await drops(db)).toEqual([
         expect.objectContaining({ entity_name: 'acme/feeds.tidy', source: 'cli', detail: null }),
         expect.objectContaining({ entity_name: 'form/contact: Tell the team', detail: null }),
@@ -406,7 +395,7 @@ describe('on a hosted site, with --profile', () => {
     expect(stays.err).toContain('imports.run is running')
     const handler = await seedHandler(site.h.server.db)
     expect((await ok('jobs', 'drop', handler)).out).toContain('contact: Tell the team is dropped')
-    expect(await new FormHandlerRepository(site.h.server.db).byId(handler)).toBeUndefined()
+    expect(await waitingRuns(site.h.server.db)).toEqual([])
     const dropped = await drops(site.h.server.db)
     expect(dropped).toHaveLength(1)
     expect(dropped[0]).toMatchObject({ source: 'request' })
