@@ -63,7 +63,18 @@ export default class FormsList extends BaseCommand {
       a.alias.localeCompare(b.alias),
     )
     const said = siteForms(config)
-    const items = []
+    const items: Array<{
+      alias: string
+      name: string
+      fields: number
+      handlers: number
+      type: string | null
+      asks: string[]
+      action: string | null
+      pages: number | null
+      libraryForms: number | null
+      entries: number | null
+    }> = []
     for (const form of forms) {
       const used = await formUsage(config, form)
       items.push({
@@ -71,9 +82,9 @@ export default class FormsList extends BaseCommand {
         name: form.name,
         fields: allFormFields(form).length,
         handlers: form.handlers.length,
-        type: null as string | null,
+        type: null,
         asks: allFormFields(form).map((field) => field.alias),
-        action: null as string | null,
+        action: null,
         pages: used?.pages ?? null,
         libraryForms: used?.libraryForms ?? null,
         entries: used?.entries ?? null,

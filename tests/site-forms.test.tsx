@@ -1,0 +1,812 @@
+/**
+ * Story 741: a form is a component over a type and an action. What it says is read from its
+ * file and never run; its markup draws the type's fields inside the form's own machinery.
+ */
+import { afterAll, describe, expect, test } from 'bun:test'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { ACTION_FORM_FIELD, ACTION_PLACE_FIELD } from '@crombolo/common'
+import {
+  ANSWER_OPERATORS,
+  type AskedField,
+  checkAnswers,
+  FORM_HONEYPOT_FIELD,
+  ruleHolds,
+  type SiteForm,
+  type SubmittedValues,
+} from '@crombolo/core'
+import {
+  defineForm,
+  FORM_SCRIPT,
+  type FormMarkup,
+  FormStep,
+  type FormsInScope,
+  formMarkupProblems,
+  formsScope,
+  type PageActions,
+  type PageProps,
+  type PostedForm,
+  RawHtml,
+  rememberFormFile,
+  renderScope,
+  renderToString,
+  setActionFormSigner,
+} from '@crombolo/render'
+import { loadSchemaDirectory, siteFormsIn, withoutFormTypes } from '@crombolo/schema'
+import { formTransform, readActionForm, signActionForm } from '@crombolo/server'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+const made: string[] = []
+afterAll(() => {
+  setActionFormSigner(undefined)
+  for (const dir of made) rmSync(dir, { recursive: true, force: true })
+})
+
+const TYPES = {
+  'schema/schema.ts': SCHEMA_TS,
+  'schema/member-types/shopper.type.ts': `import { memberType, richtext, textstring } from '@crombolo/crombolo/schema'
+
+export const shopper = memberType({
+  name: 'Shopper',
+  properties: {
+    tradingName: { type: textstring, name: 'Trading name', mandatory: true, regex: '^[A-Z]' },
+    story: { type: richtext, name: 'Story' },
+  },
+})
+`,
+  'components/content-types/tableBooking.type.ts': `import { dropdown, email, formType, numeric, textstring } from '@crombolo/crombolo/schema'
+
+export const tableBooking = formType({
+  name: 'Table booking',
+  minimumSubmitSeconds: 3,
+  properties: {
+    name: { type: textstring, name: 'Your name', mandatory: true },
+    email: { type: email, name: 'Your email', mandatory: true },
+    occasion: { type: dropdown, name: 'Occasion', choices: ['Birthday', 'Business'] },
+    company: {
+      type: textstring,
+      name: 'Company',
+      mandatory: true,
+      showWhen: { field: 'occasion', equals: 'Business' },
+    },
+    guests: { type: numeric, name: 'Guests', min: 1, max: 12 },
+  },
+})
+`,
+  'components/content-types/newsPage.type.ts': `import { pageType, textarea, textstring } from '@crombolo/crombolo/schema'
+
+export const newsPage = pageType({
+  name: 'News page',
+  allowAtRoot: true,
+  properties: {
+    headline: { type: textstring, name: 'Headline', mandatory: true },
+    summary: { type: textarea, name: 'Summary' },
+  },
+})
+`,
+}
+
+function siteOf(files: Record<string, string>) {
+  mkdirSync(join(process.cwd(), 'output'), { recursive: true })
+  const root = mkdtempSync(join(tmpdir(), 'site-forms-'))
+  made.push(root)
+  writeFiles(root, { ...TYPES, ...files })
+  const componentsDir = join(root, 'components')
+  const loaded = loadSchemaDirectory(join(root, 'schema'), { componentsDir })
+  expect(loaded.problems).toEqual([])
+  return { root, componentsDir, said: siteFormsIn(componentsDir, loaded.set) }
+}
+
+const HEAD = `import { defineForm } from '@crombolo/crombolo'
+import { tableBooking } from '../content-types/tableBooking.type.ts'
+import { newsPage } from '../content-types/newsPage.type.ts'
+import { shopper } from '../../schema/member-types/shopper.type.ts'
+import * as bookings from '../actions/bookings.ts'
+import { join as signUp } from '../actions/shop/members.ts'
+`
+
+/** One form's file, its call on line 8. */
+const form = (says: string, before = '') => `${HEAD}${before}
+export default defineForm(${says})
+`
+
+describe('what a form says', () => {
+  test('is read from its file, which is never run', () => {
+    const { said } = siteOf({
+      'components/forms/shop/tableBookings.tsx': form(
+        `{
+  key: '9c4a7d1e-0741-4b2a-9f31-6d8e2c5a7b41',
+  name: 'Table bookings', // What people call it.
+  type: tableBooking,
+  action: bookings.book,
+}, ({ fields }) => <p>Don't stop: {fields.name}</p>`,
+        "const Note = () => <p>It's {`one`} /* note */</p>\nthrow new Error('run')\n",
+      ).replaceAll("from '../", "from '../../"),
+      'components/forms/signUp.tsx': form(`{
+  name: 'Trade sign-up',
+  type: shopper,
+  fields: [
+    'name',
+    'email',
+    'password',
+    { property: 'tradingName', caption: 'Your company', help: 'As registered' },
+  ],
+  action: signUp,
+}`),
+      'components/forms/contact.tsx': 'export default function Contact() { return null }\n',
+    })
+    expect(said.problems).toEqual([])
+    const [sign, booking] = said.forms as [SiteForm, SiteForm]
+    expect(booking).toMatchObject({
+      alias: 'tableBookings',
+      key: '9c4a7d1e-0741-4b2a-9f31-6d8e2c5a7b41',
+      name: 'Table bookings',
+      type: { alias: 'tableBooking', kind: 'form', minimumSubmitSeconds: 3 },
+      action: 'bookings.book',
+      markup: true,
+      file: 'forms/shop/tableBookings.tsx',
+    })
+    expect(booking.fields.map((field) => field.alias)).toEqual([
+      'name',
+      'email',
+      'occasion',
+      'company',
+      'guests',
+    ])
+    expect(sign).toMatchObject({
+      alias: 'signUp',
+      type: { alias: 'shopper', kind: 'member' },
+      action: 'shop/members.join',
+      markup: false,
+    })
+    expect(sign.fields.map(({ alias, caption, input }) => [alias, caption, input])).toEqual([
+      ['name', 'Name', 'text'],
+      ['email', 'Email address', 'email'],
+      ['password', 'Password', 'password'],
+      ['tradingName', 'Your company', 'text'],
+    ])
+    expect(sign.fields[3]?.help).toBe('As registered')
+  })
+
+  const refused: Array<[string, string, string]> = [
+    ['with no name', '{ type: tableBooking }', 'A form has a `name`.'],
+    ['with an empty name', "{ name: ' ', type: tableBooking }", 'A form has a `name`.'],
+    ['with a name worked out', "{ name: 'a' + 'b', type: tableBooking }", '`+` is not allowed'],
+    ['with a name called for', '{ name: named(), type: tableBooking }', 'a call is not allowed'],
+    ['with a name from elsewhere', '{ name: bookings, type: tableBooking }', "A form's `name` is"],
+    ['with a spread', "{ ...said, name: 'A' }", 'a spread is not allowed'],
+    ['with no type', "{ name: 'A' }", 'A form names its `type`.'],
+    ['with a type not imported', "{ name: 'A', type: other }", '`other` is not imported from a'],
+    ['with a key that is none', "{ name: 'A', key: 'a', type: tableBooking }", 'is a UUID'],
+    [
+      'with a setting there is not',
+      "{ name: 'A', type: tableBooking, colour: 'red' }",
+      'A form has no `colour`',
+    ],
+    [
+      'whose action is none of the site’s',
+      "{ name: 'A', type: tableBooking, action: newsPage }",
+      "`newsPage` is not one of the site's actions",
+    ],
+    [
+      'over a page type with no fields',
+      "{ name: 'A', type: newsPage }",
+      "A form over a page type names the properties a visitor may fill: write `fields: ['…']`.",
+    ],
+    ['naming no field', "{ name: 'A', type: newsPage, fields: [] }", '`fields` names no property.'],
+    [
+      'naming a field there is not',
+      "{ name: 'A', type: newsPage, fields: ['size'] }",
+      '"newsPage" has no property "size".',
+    ],
+    [
+      'naming a field twice',
+      "{ name: 'A', type: newsPage, fields: ['summary', { property: 'summary' }] }",
+      '`fields` names "summary" twice.',
+    ],
+    [
+      'naming a field a visitor cannot fill',
+      "{ name: 'A', type: shopper, fields: ['story'] }",
+      'A visitor cannot fill in "story" of "shopper".',
+    ],
+    [
+      'giving a field what it does not take',
+      "{ name: 'A', type: newsPage, fields: [{ property: 'summary', mandatory: true }] }",
+      "One of a form's `fields` has no `mandatory`",
+    ],
+    [
+      'asking a password over a page type',
+      "{ name: 'A', type: newsPage, fields: ['password'] }",
+      'Only a form over a member type may ask for a password.',
+    ],
+    [
+      'naming fields over a form’s type',
+      "{ name: 'A', type: tableBooking, fields: ['password'] }",
+      '"tableBooking" is a form\'s type and says what is asked itself',
+    ],
+  ]
+  for (const [what, says, message] of refused)
+    test(`one ${what} is refused, at its line`, () => {
+      const { said } = siteOf({ 'components/forms/a.tsx': form(says) })
+      expect(said.forms).toEqual([])
+      expect(said.problems).toHaveLength(1)
+      expect(said.problems[0]).toMatchObject({ file: 'forms/a.tsx', line: 8 })
+      expect(said.problems[0]?.message).toContain(message)
+    })
+
+  test('one not written as its file’s default export is refused, and so is default.tsx', () => {
+    const { said } = siteOf({
+      'components/forms/a.tsx': `${HEAD}const Made = defineForm({ name: 'A', type: tableBooking })\nexport default Made\n`,
+      'components/forms/default.tsx': form("{ name: 'A', type: tableBooking }"),
+    })
+    expect(said.forms).toEqual([])
+    expect(said.problems.map(({ file, line }) => [file, line])).toEqual([
+      ['forms/a.tsx', 7],
+      ['forms/default.tsx', 8],
+    ])
+    expect(said.problems[0]?.message).toContain('`export default defineForm({ … })`')
+    expect(said.problems[1]?.message).toContain('default.tsx draws every form without markup')
+  })
+
+  test('two forms of one alias, or of one key, are refused, each naming the other', () => {
+    const key = "key: '9c4a7d1e-0741-4b2a-9f31-6d8e2c5a7b41'"
+    const { said } = siteOf({
+      'components/forms/a.tsx': form("{ name: 'A', type: tableBooking }"),
+      'components/forms/more/a.tsx': form("{ name: 'B', type: tableBooking }"),
+      'components/forms/c.tsx': form(`{ ${key}, name: 'C', type: tableBooking }`),
+      'components/forms/d.tsx': form(`{ ${key}, name: 'D', type: tableBooking }`),
+      'components/forms/old.tsx': form("{ name: 'Old', type: tableBooking }"),
+      'components/forms/old.form.ts': `import { form } from '@crombolo/crombolo/schema'
+
+export const old = form({ name: 'Old', pages: [] })
+`,
+    })
+    expect(said.forms).toEqual([])
+    expect(said.problems.map((one) => one.message)).toEqual([
+      '"a" is two forms: components/forms/more/a.tsx has the same name.',
+      'The form "c" has the key of components/forms/d.tsx.',
+      'The form "d" has the key of components/forms/c.tsx.',
+      '"a" is two forms: components/forms/a.tsx has the same name.',
+      '"old" is two forms: old.form.ts makes one of the same name.',
+    ])
+  })
+
+  test('is still read from a generation of the views, which holds none of its types', () => {
+    const source = form("{ name: 'A', type: shopper, fields: ['tradingName'] }")
+    const { root, componentsDir, said } = siteOf({ 'components/forms/a.tsx': source })
+    const bytes = new TextEncoder().encode(source)
+    const written = formTransform('forms/a.tsx', bytes) as { bytes: Uint8Array; beside: string }
+    const drawn = new TextDecoder().decode(written.bytes)
+    expect(drawn).not.toContain('member-types')
+    expect(drawn).toContain('const shopper = undefined')
+    expect(drawn).toContain("from '../actions/bookings.ts'")
+    expect(drawn.split('\n')).toHaveLength(source.split('\n').length)
+    writeFiles(componentsDir, { 'forms/a.tsx': drawn, [written.beside]: source })
+    const set = loadSchemaDirectory(join(root, 'schema'), { componentsDir }).set
+    expect(siteFormsIn(componentsDir, set)).toEqual(said)
+
+    expect(formTransform('content-types/a.tsx', bytes)).toBeUndefined()
+    expect(withoutFormTypes("import { a } from './a.type.ts'\n")).toBeUndefined()
+    expect(existsSync(join(componentsDir, written.beside))).toBe(true)
+  })
+})
+
+describe('a message about a field says the form’s words for it', () => {
+  const named = siteOf({
+    'components/forms/a.tsx': form(`{
+  name: 'A',
+  type: shopper,
+  fields: [
+    { property: 'email', caption: 'Work email', mandatoryMessage: 'We write to you here' },
+    { property: 'password', caption: 'A password' },
+    { property: 'tradingName', caption: 'Your company', regexMessage: 'Start with a capital' },
+  ],
+}`),
+    'components/forms/b.tsx': form(`{
+  name: 'B',
+  type: shopper,
+  fields: [{ property: 'tradingName', caption: 'Your company' }],
+}`),
+  }).said.forms as [SiteForm, SiteForm]
+  const says = (which: 0 | 1, posted: SubmittedValues) =>
+    checkAnswers(named[which].fields, posted).errors.map((error) => error.message)
+
+  test('missing, wrong for its kind, against its pattern, and a password’s rules', () => {
+    expect(says(0, {})).toEqual([
+      'We write to you here',
+      'A password is required',
+      'Your company is required',
+    ])
+    expect(says(0, { email: ['ada'], password: ['short'], tradingName: ['acme'] })).toEqual([
+      'Work email must be an email address',
+      'A password must be at least 10 characters',
+      'Start with a capital',
+    ])
+    expect(says(1, { tradingName: ['acme'] })).toEqual(['Your company is not valid'])
+  })
+
+  test('a password is judged as typed, spaces and all, and is never among what to keep', () => {
+    const checked = checkAnswers(named[0].fields, {
+      email: ['ada@example.test'],
+      password: ['  a pass  '],
+      tradingName: ['Acme'],
+    })
+    expect(checked.errors).toEqual([])
+    expect(checked.values.map((value) => value.fieldAlias)).toEqual(['email', 'tradingName'])
+  })
+})
+
+const asked = (field: Partial<AskedField> & { alias: string }): AskedField => ({
+  input: 'text',
+  kind: 'string',
+  caption: field.alias,
+  mandatory: false,
+  sensitive: false,
+  ...field,
+})
+
+const FIELDS: AskedField[] = [
+  asked({ alias: 'name', caption: 'Your name', mandatory: true, help: 'In full' }),
+  asked({
+    alias: 'occasion',
+    input: 'dropdown',
+    choices: [
+      { value: 'Birthday', label: 'Birthday' },
+      { value: 'Business', label: 'Business' },
+    ],
+  }),
+  asked({
+    alias: 'company',
+    mandatory: true,
+    condition: {
+      action: 'show',
+      match: 'all',
+      rules: [{ field: 'occasion', operator: 'equals', value: 'Business' }],
+    },
+  }),
+  asked({ alias: 'notes', input: 'textarea' }),
+]
+
+const SAID: SiteForm = {
+  alias: 'tableBookings',
+  name: 'Table bookings',
+  type: { alias: 'tableBooking', name: 'Table booking', kind: 'form' },
+  fields: FIELDS,
+  markup: true,
+  file: 'forms/tableBookings.tsx',
+  line: 3,
+}
+
+interface Page {
+  fields?: AskedField[]
+  answered?: FormsInScope['answered']
+  shared?: FormMarkup
+  place?: string
+  times?: number
+}
+
+/** A form of these fields drawn on a page, as the page has it. */
+async function page(markup: FormMarkup | undefined, options: Page = {}): Promise<string> {
+  const Form = defineForm({ name: 'Table bookings' }, markup)
+  rememberFormFile(Form, SAID.file)
+  const said = { ...SAID, fields: options.fields ?? FIELDS }
+  const scope = formsScope(
+    { forms: [said], problems: [] },
+    { word: (text) => text.replace('{#hello}', 'Hello'), choices: () => [] },
+    options.answered,
+  )
+  const props = { request: { origin: '', url: 'http://site.test/book?at=1' }, culture: 'en-AU' }
+  const actions: PageActions = options.place ? { place: options.place } : {}
+  return renderScope(
+    props as unknown as PageProps,
+    async () => renderToString(Array.from({ length: options.times ?? 1 }, () => Form({}))),
+    {
+      forms: scope,
+      actions,
+      formComponent: (() => options.shared) as never,
+    },
+  )
+}
+
+const answered = (state: object, more: Partial<PostedForm> = {}) =>
+  ({ form: 'tableBookings', instance: 1, state, ...more }) as FormsInScope['answered']
+
+const refused = (errors: Array<{ field: string; message: string }>, values: SubmittedValues) =>
+  answered({ ok: false, status: 422, errors }, { values })
+
+describe('a form drawn', () => {
+  test('puts each field where the markup does, inside the form’s own machinery', async () => {
+    setActionFormSigner((said) => signActionForm('secret', said))
+    const out = await page(
+      ({ fields, submit }) => [
+        fields.notes,
+        <aside>{fields.name}</aside>,
+        fields.occasion,
+        fields.company,
+        submit('Book'),
+      ],
+      { place: 'PLACE' },
+    )
+    setActionFormSigner(undefined)
+    expect(out).toStartWith(
+      '<form method="post" action="/crombolo/actions/keep-entries" class="crombolo-form" data-form="tableBookings">',
+    )
+    expect(out).toContain('name="__return" value="/book?at=1"')
+    expect(out).toContain(`name="${ACTION_PLACE_FIELD}" value="PLACE"`)
+    expect(out).toContain(`name="${FORM_HONEYPOT_FIELD}"`)
+    const signed = new RegExp(`name="${ACTION_FORM_FIELD}" value="([^"]+)"`).exec(out)?.[1]
+    expect(readActionForm('secret', signed as string)).toMatchObject({
+      form: 'tableBookings',
+      instance: 1,
+      culture: 'en-AU',
+    })
+    expect(readActionForm('another', signed as string)).toBeUndefined()
+    expect(readActionForm('secret', `x${signed}`)).toBeUndefined()
+    expect(out.indexOf('data-field="notes"')).toBeLessThan(
+      out.indexOf('<aside><div class="crombolo-form__field crombolo-form__field--text"'),
+    )
+    expect(out).toContain('<button type="submit" class="crombolo-form__submit">Book</button>')
+    expect(out).not.toContain('left-out')
+  })
+
+  test('a field is drawn from its parts, which hold what an input of one’s own needs', async () => {
+    const out = await page(
+      ({ fields, submit }) => {
+        const { name } = fields as Record<string, import('@crombolo/render').FormField>
+        return [
+          name?.label,
+          name?.help,
+          <input id={name?.id} name={name?.name} value={name?.answer} class="mine" />,
+          name?.error,
+          fields.occasion?.input,
+          submit,
+        ]
+      },
+      { answered: refused([{ field: 'name', message: 'Say who' }], { name: ['A "b"'] }) },
+    )
+    expect(out).toContain('for="form-tableBookings-name"')
+    expect(out).toContain('id="form-tableBookings-name-help">In full</p>')
+    expect(out).toContain('value="A &quot;b&quot;" class="mine"')
+    expect(out).toContain('role="alert">Say who</p>')
+    expect(out).toContain('<select id="form-tableBookings-occasion" name="occasion">')
+    expect(out).not.toContain('data-field="name"')
+  })
+
+  test('a hidden field is in the markup, not required, with its condition for the browser', async () => {
+    const whole = await page(({ fields, submit }) => [fields.name, fields.company, submit])
+    expect(whole).toMatch(
+      /<div class="[^"]*" data-field="company" hidden data-condition="[^"]+" data-required="true">/,
+    )
+    expect(whole).toContain('<input id="form-tableBookings-company" name="company" type="text"')
+    const parts = await page(({ fields, submit }) => [
+      fields.name,
+      fields.company?.label,
+      fields.company?.input,
+      submit,
+    ])
+    expect(parts).toMatch(/<label [^>]*for="form-tableBookings-company" hidden data-condition=/)
+    expect(parts).toMatch(/<input [^>]*name="company" [^>]*hidden data-condition=/)
+    const shown = await page(({ fields }) => [fields.name, fields.company], {
+      answered: refused([], { occasion: ['Business'] }),
+    })
+    expect(shown).toMatch(/<input id="form-tableBookings-company" name="company" required/)
+  })
+
+  test('a mandatory field the markup leaves out is drawn after it, and so is the button', async () => {
+    const out = await page(({ fields }) => fields.notes)
+    const after = out.slice(out.indexOf('crombolo-form__left-out'))
+    expect(after).toContain('data-field="name"')
+    expect(after).toContain('data-field="company"')
+    expect(after).not.toContain('data-field="occasion"')
+    expect(after).toContain('class="crombolo-form__submit">Submit</button>')
+    const own = await page(({ fields }) => [
+      fields.name,
+      fields.company,
+      <input type="submit" value="Go" />,
+    ])
+    expect(own).not.toContain('crombolo-form__submit')
+  })
+
+  test('without markup, a field to a row, or as default.tsx draws every form', async () => {
+    const plain = await page(undefined)
+    const at = FIELDS.map((field) => plain.indexOf(`data-field="${field.alias}"`))
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+    expect(at[0]).toBeGreaterThan(0)
+    const shared = await page(undefined, {
+      shared: ({ fields, submit }) => (
+        <section>
+          {Object.values(fields)}
+          {submit('Go')}
+        </section>
+      ),
+    })
+    expect(shared).toContain('<section><div class="crombolo-form__field')
+    expect(shared).toContain('>Go</button></section>')
+  })
+
+  test('twice on a page, each has ids of its own and is told only what it was sent', async () => {
+    const out = await page(({ fields, submit }) => [fields.name, submit], {
+      times: 2,
+      answered: {
+        ...refused([{ field: 'name', message: 'Say who' }], {}),
+        instance: 2,
+      } as FormsInScope['answered'],
+    })
+    const [one, two] = out.split('</form>') as [string, string]
+    expect(one).toContain('id="form-tableBookings-name"')
+    expect(one).not.toContain('Say who')
+    expect(two).toContain('id="form-tableBookings-2-name"')
+    expect(two).toContain('<li>Say who</li>')
+  })
+
+  test('once sent, the markup draws its thank-you, and one without says "Thank you"', async () => {
+    const sent = { answered: answered({ ok: true, message: 'See you' }) }
+    const own = await page(
+      ({ fields, submit, sent }) => (sent ? <p>Booked: {sent.message}</p> : [fields.name, submit]),
+      sent,
+    )
+    expect(own).toBe(
+      '<div class="crombolo-form crombolo-form--submitted" role="status"><p>Booked: See you</p></div>',
+    )
+    const thanks =
+      '<div class="crombolo-form crombolo-form--submitted" role="status"><p>Thank you</p></div>'
+    expect(await page(undefined, sent)).toBe(thanks)
+    // A default.tsx that does not ask whether the form was sent.
+    const shared: FormMarkup = ({ fields, submit }) => [...Object.values(fields), submit]
+    expect(await page(undefined, { ...sent, shared })).toBe(thanks)
+    // Markup that offers the form again beneath its thanks.
+    const again = await page(
+      ({ fields, submit, sent }) => [sent && 'Thanks', fields.name, submit],
+      sent,
+    )
+    expect(again).toStartWith('<form ')
+    expect(again).toContain('Thanks')
+  })
+
+  test('a refusal with no field says itself at the top', async () => {
+    const out = await page(({ fields }) => fields.name, {
+      answered: answered({ ok: false, status: 409, message: 'We are full.' }),
+    })
+    expect(out).toContain('role="alert"><ul><li>We are full.</li></ul>')
+  })
+
+  test('a password is never drawn with a value, a refused form’s included', async () => {
+    const password = asked({ alias: 'password', input: 'password', mandatory: true })
+    let held: readonly string[] | undefined
+    const out = await page(
+      ({ fields }) => {
+        held = fields.password?.values
+        return fields.password
+      },
+      {
+        fields: [password],
+        answered: refused([{ field: 'password', message: 'Too short' }], { password: ['hunter2'] }),
+      },
+    )
+    expect(out).toContain('type="password"')
+    expect(out).toContain('Too short')
+    expect(out).not.toContain('hunter2')
+    expect(held).toEqual([])
+  })
+
+  test('every kind of input is drawn, filled in with what was typed, and an upload makes the form carry files', async () => {
+    const list = [
+      { value: 'a', label: 'A' },
+      { value: 'b', label: 'B' },
+    ]
+    const out = await page(({ fields }) => Object.values(fields), {
+      fields: [
+        asked({ alias: 'email', input: 'email', autocomplete: 'email' }),
+        asked({ alias: 'age', input: 'number', kind: 'number', min: 1, max: 9, whole: true }),
+        asked({ alias: 'price', input: 'number', kind: 'number' }),
+        asked({ alias: 'day', input: 'date', min: '2026-01-01' }),
+        asked({ alias: 'at', input: 'date', time: true, min: '2026-01-01', max: '2026-02-01' }),
+        asked({ alias: 'news', input: 'checkbox', kind: 'boolean' }),
+        asked({ alias: 'one', input: 'radios', choices: list, mandatory: true }),
+        asked({ alias: 'some', input: 'checkboxes', kind: 'strings', choices: list }),
+        asked({ alias: 'many', input: 'dropdown', kind: 'strings', choices: list, multiple: true }),
+        asked({ alias: 'long', input: 'textarea', maxlength: 5 }),
+        asked({ alias: 'cv', input: 'upload', kind: 'files', accept: ['.pdf', '.doc'] }),
+        asked({ alias: 'said', caption: '{#hello}' }),
+      ],
+      answered: refused([], {
+        age: ['4'],
+        news: ['true'],
+        one: ['b'],
+        some: ['a', 'b'],
+        many: ['a'],
+        long: ['<b>'],
+      }),
+    })
+    expect(out).toContain('enctype="multipart/form-data"')
+    expect(out).toContain('name="email" autocomplete="email" type="email"')
+    expect(out).toContain('name="age" type="number" value="4" min="1" max="9"')
+    expect(out).toContain('name="price" type="number" value="" step="any"')
+    expect(out).toContain('name="day" type="date" value="" min="2026-01-01"')
+    expect(out).toContain(
+      'type="datetime-local" value="" min="2026-01-01T00:00" max="2026-02-01T23:59"',
+    )
+    expect(out).toContain('name="news" type="checkbox" value="true" checked')
+    expect(out).toContain('role="radiogroup" aria-labelledby="form-tableBookings-one-label"')
+    expect(out).toContain('name="one" value="b" checked required')
+    expect(out).toContain('id="form-tableBookings-some-1" name="some" value="a" checked')
+    expect(out).toContain('name="many" multiple')
+    expect(out).toContain('<option value="a" selected>A</option>')
+    expect(out).toContain('maxlength="5">&lt;b&gt;</textarea>')
+    expect(out).toContain('name="cv" type="file" accept=".pdf,.doc"')
+    expect(out).toContain('>Hello</label>')
+  })
+
+  test('markup may be async, as any component may', async () => {
+    const out = await page(async ({ fields }) => [await Promise.resolve('Ready'), fields.name])
+    expect(out).toContain('Ready<div class="crombolo-form__field')
+  })
+
+  test('one that cannot be read, or is not a page’s to draw, fails the render, naming it', () => {
+    const Form = defineForm({ name: 'Table bookings' })
+    expect(() => Form({})).toThrow('The form "Table bookings" cannot be drawn')
+    rememberFormFile(Form, 'forms/tableBookings.tsx')
+    const scope = formsScope(
+      { forms: [], problems: [{ file: 'forms/tableBookings.tsx', line: 4, message: 'No name.' }] },
+      { word: (text) => text, choices: () => [] },
+      undefined,
+    )
+    expect(() => renderScope({} as unknown as PageProps, () => Form({}), { forms: scope })).toThrow(
+      'components/forms/tableBookings.tsx:4: No name.',
+    )
+  })
+})
+
+describe('steps', () => {
+  test('each is a fieldset with its own buttons, hidden until the script runs', async () => {
+    const out = await page(({ fields, submit }) => [
+      <FormStep title="You" next="Continue">
+        {fields.name}
+      </FormStep>,
+      <FormStep title="More" back="Return">
+        {fields.occasion}
+        {fields.company}
+      </FormStep>,
+      submit,
+    ])
+    expect(out).toContain('data-steps="true"')
+    expect(out).toContain(
+      '<fieldset class="crombolo-form__step" data-form-step="true"><legend class="crombolo-form__step-title">You</legend>',
+    )
+    expect(out).not.toMatch(/<fieldset[^>]*hidden/)
+    expect(out).toContain('class="crombolo-form__next" data-step="next" hidden>Continue</button>')
+    expect(out).toContain('class="crombolo-form__back" data-step="back" hidden>Return</button>')
+    const one = await page(({ fields }) => <FormStep>{fields.name}</FormStep>)
+    expect(one).not.toContain('data-steps')
+  })
+})
+
+describe('what the check says of markup', () => {
+  const problems = (markup?: FormMarkup) =>
+    formMarkupProblems(SAID, defineForm({ name: 'Table bookings' }, markup))
+
+  test('a mandatory field left out, and one the form does not have', async () => {
+    expect(await problems(({ fields }) => [fields.name, fields.compnay])).toEqual([
+      'Its markup names the field "compnay", which it does not have.',
+      'Its markup leaves out "company", which must be answered.',
+    ])
+    expect(await problems(({ fields }) => [fields.name?.input, fields.company])).toEqual([])
+    expect(await problems()).toEqual([])
+  })
+
+  test('markup that fails, and none for markup that reads its page', async () => {
+    const { usePage } = await import('@crombolo/render')
+    expect(
+      await problems(() => {
+        throw new Error('Oh no')
+      }),
+    ).toEqual(['Its markup fails to draw: Oh no'])
+    expect(await problems(() => usePage().model.name)).toEqual([])
+    expect(await formMarkupProblems(SAID, () => new RawHtml(''))).toEqual([
+      'It does not export the form `defineForm` made.',
+    ])
+  })
+})
+
+// ------------------------------------------------------------------ in the browser
+
+interface Script {
+  rule(form: unknown, rule: { field: string; operator: string; value?: string }): boolean
+  layout(form: unknown): void
+  neighbour(form: unknown, from: number, step: number): number
+}
+
+const script = (() => {
+  const window: Record<string, unknown> = {}
+  new Function('window', 'document', FORM_SCRIPT)(window, { querySelectorAll: () => [] })
+  return window.__cromboloForms as Script
+})()
+
+describe('the browser’s script', () => {
+  test('compares by a form’s type’s operators as the server does', () => {
+    const answers: SubmittedValues[] = [{}, { f: ['10'] }, { f: ['9', 'Sales'] }, { f: ['Sales'] }]
+    for (const operator of ANSWER_OPERATORS)
+      for (const submitted of answers)
+        for (const value of ['10', 'Sales', 'Sal', 'les']) {
+          const fake = {
+            querySelectorAll: () =>
+              (submitted.f ?? []).map((one) => ({ type: 'text', value: one, checked: true })),
+          }
+          const rule = { field: 'f', operator, value }
+          expect(`${operator} ${value} ${script.rule(fake, rule)}`).toBe(
+            `${operator} ${value} ${ruleHolds(rule, submitted)}`,
+          )
+        }
+  })
+
+  /** A step asking `inputs`, each hidden by a condition or not, as the script reads one. */
+  const step = (inputs: boolean[]) => {
+    const own: Record<string, { hidden: boolean }> = {
+      '[data-step="back"]': { hidden: true },
+      '[data-step="next"]': { hidden: true },
+    }
+    const names = inputs.map((hidden, index) => ({
+      name: `f${index}`,
+      parentElement: null,
+      hidden,
+      hasAttribute: (name: string) => name === 'data-condition',
+    }))
+    return {
+      hidden: false,
+      own,
+      names,
+      hasAttribute: (name: string) => name === 'data-form-step',
+      getAttribute: () => null,
+      querySelector: (selector: string) => own[selector] ?? null,
+      querySelectorAll: () => names,
+    }
+  }
+  const stepped = (...steps: ReturnType<typeof step>[]) => {
+    const attrs = new Map([['data-steps', 'true']])
+    const send = { hidden: false }
+    const form = {
+      noValidate: false,
+      send,
+      getAttribute: (name: string) => attrs.get(name) ?? null,
+      setAttribute: (name: string, value: string) => attrs.set(name, value),
+      querySelectorAll: (selector: string) =>
+        selector === '[data-form-step]' ? steps : selector.startsWith('button') ? [send] : [],
+      querySelector: () => null,
+      at(index: number) {
+        attrs.set('data-step-current', String(index))
+        script.layout(form)
+        return {
+          shown: steps.map((one) => !one.hidden),
+          back: !steps[index]?.own['[data-step="back"]']?.hidden,
+          next: !steps[index]?.own['[data-step="next"]']?.hidden,
+          send: !send.hidden,
+        }
+      },
+    }
+    return form
+  }
+
+  test('shows one step at a time, and the button with the last', () => {
+    const form = stepped(step([false]), step([false]), step([false]))
+    expect(form.at(0)).toEqual({
+      shown: [true, false, false],
+      back: false,
+      next: true,
+      send: false,
+    })
+    expect(form.noValidate).toBe(true)
+    expect(form.at(1)).toEqual({ shown: [false, true, false], back: true, next: true, send: false })
+    expect(form.at(2)).toEqual({ shown: [false, false, true], back: true, next: false, send: true })
+    expect(form.noValidate).toBe(false)
+  })
+
+  test('skips a step whose fields are all hidden, both ways, and not one asking nothing', () => {
+    const form = stepped(step([false]), step([true, true]), step([]), step([true, false]))
+    expect(script.neighbour(form, 0, 1)).toBe(2)
+    expect(script.neighbour(form, 2, 1)).toBe(3)
+    expect(script.neighbour(form, 2, -1)).toBe(0)
+    const last = stepped(step([false]), step([true]))
+    expect(last.at(0)).toMatchObject({ next: false, send: true })
+  })
+})
