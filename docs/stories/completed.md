@@ -311,6 +311,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `547` | The inbox on each side | should | M | done | 542, 545 |
 | `548` | Files the live site received, added to Media by hand | should | M | done | 545, 546, 547 |
 | `740` | A form's type says what a visitor is asked | must | M | done | — |
+| `743` | An action stores an entry in one call | must | M | done | 740 |
 
 ### Epic K — Moving content
 

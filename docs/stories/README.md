@@ -165,9 +165,8 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `092` | Form entries are deleted on a schedule | should | S | ready | — |
 | `741` | A form is a component over a type and an action | must | L | in progress | 740 |
-| `742` | A form's post is an action's post | must | L | backlog | 740, 741, 726 |
-| `743` | An action stores an entry in one call | must | M | in progress | 740 |
-| `744` | Entries are kept by their form and shown in the Inbox in its own words | must | L | backlog | 740, 741, 743 |
+| `742` | A form's post is an action's post | must | L | in progress | 740, 741, 726 |
+| `744` | Entries are kept by their form and shown in the Inbox in its own words | must | L | in progress | 740, 741, 743 |
 | `745` | What runs when an entry is approved | should | M | backlog | 742, 744 |
 | `746` | What a submission does is code: an e-mail, an address, a page, a job | must | M | backlog | 742 |
 | `747` | New form joins a type and an action, and writes the markup | must | M | backlog | 740, 741, 742 |

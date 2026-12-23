@@ -86,6 +86,9 @@ Settled, told to the maintainer:
       refused naming it. `--fix` run again converts nothing twice.
 - [ ] A converted form is drawn with the markup it had, in one step and several, with groups, columns
       and conditions; takes the same answers and refuses the same ones; a test for every field type.
+- [ ] The class names that change with story `741`, a field's by its input (`--text`) and no longer by its
+      field type (`--shortAnswer`), are found in the site's stylesheets and components and listed with
+      what each becomes, by `crombolo upgrade check`.
 - [ ] Each built-in handler does on submit and on approval what it did, with the same recipients, words
       and template; a site's own handler runs from its job, is tried again, and is given what it was; a
       validator refuses as it did.
