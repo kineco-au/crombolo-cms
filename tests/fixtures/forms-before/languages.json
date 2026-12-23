@@ -1,0 +1,24 @@
+{
+  "/": {
+    "texts": ["You", "A group", "Name", "*", "Help", "Help", "Send"],
+    "placeholder": "e.g. Name",
+    "errors": [
+      {
+        "field": "name",
+        "message": "x needed"
+      }
+    ],
+    "thanks": "Thanks, {#words.missing}"
+  },
+  "/es": {
+    "texts": ["Usted", "A grupo", "Nombre", "*", "Ayuda", "Ayuda", "Enviar"],
+    "placeholder": "e.g. Nombre",
+    "errors": [
+      {
+        "field": "name",
+        "message": "x necesario"
+      }
+    ],
+    "thanks": "Gracias, {#words.missing}"
+  }
+}

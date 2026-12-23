@@ -1,0 +1,14 @@
+{
+  "inbox": [
+    {
+      "to": ["team@shop.test"],
+      "cc": [],
+      "bcc": [],
+      "subject": "Ada",
+      "text": "Ada from Unkept, http://localhost\n\n- name Your name shortAnswer=Ada\n\nAda not kept",
+      "html": "<main><h1>Ada from Unkept, http://localhost</h1><ul><li>name Your name shortAnswer=Ada</li></ul><p>Ada not kept</p></main>",
+      "attachments": []
+    }
+  ],
+  "stored": []
+}

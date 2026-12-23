@@ -1,0 +1,261 @@
+{
+  "refused": [
+    [
+      {
+        "field": "",
+        "message": "Not from nobody"
+      }
+    ],
+    [
+      {
+        "field": "guests",
+        "message": "So many?"
+      }
+    ],
+    [
+      {
+        "field": "",
+        "message": "This form cannot be sent just now. Please try again later."
+      }
+    ],
+    []
+  ],
+  "thanks": true,
+  "submitted": {
+    "inbox": [
+      {
+        "to": ["all@shop.test"],
+        "cc": [],
+        "bcc": ["hidden@shop.test"],
+        "from": "other@shop.test",
+        "subject": "All",
+        "text": "Ada has \"A bad knee\", 3 and true.",
+        "attachments": []
+      },
+      {
+        "to": ["team@shop.test", "desk@shop.test"],
+        "cc": ["copy@shop.test"],
+        "bcc": [],
+        "replyTo": "ada@example.test",
+        "subject": "From Ada on Mon, Tue {nothing}",
+        "text": "Contact us\n\nYour name: Ada\nYour e-mail: ada@example.test\nDays: Mon, Tue\nGuests: 3\nHealth: (sensitive, not included)\nNews: true\nMenu: /media/x/menu.txt",
+        "attachments": [["menu.txt", "soup"]]
+      },
+      {
+        "to": ["own@shop.test"],
+        "cc": [],
+        "bcc": [],
+        "subject": "Own",
+        "text": "For Ada",
+        "attachments": []
+      },
+      {
+        "to": ["ada@example.test"],
+        "cc": [],
+        "bcc": [],
+        "subject": "Thanks, Ada",
+        "text": "Thanks, Ada from Contact us, http://localhost\n\n- name Your name shortAnswer=Ada\n- email Your e-mail email=ada@example.test\n- days Days multipleChoice=Mon,Tue\n- guests Guests number=3\n- health Health longAnswer=left out-\n- news News checkbox=true\n- menu Menu fileUpload=/media/x/menu.txt\n\nAda kept",
+        "html": "<main><h1>Thanks, Ada from Contact us, http://localhost</h1><ul><li>name Your name shortAnswer=Ada</li><li>email Your e-mail email=ada@example.test</li><li>days Days multipleChoice=Mon,Tue</li><li>guests Guests number=3</li><li>health Health longAnswer=left out-</li><li>news News checkbox=true</li><li>menu Menu fileUpload=/media/x/menu.txt</li></ul><p>Ada kept</p></main>",
+        "attachments": []
+      }
+    ],
+    "told": [
+      {
+        "path": "/crm",
+        "source": null,
+        "body": {
+          "entry": {
+            "form": {
+              "key": "9c4a7d1e-0751-4b2a-9f31-6d8e2c5a7b40",
+              "alias": "contact",
+              "name": "Contact us"
+            },
+            "values": {
+              "name": "Ada",
+              "email": "ada@example.test",
+              "days": ["Mon", "Tue"],
+              "guests": 3,
+              "health": "A bad knee",
+              "news": true,
+              "menu": ["/media/x/menu.txt"]
+            },
+            "labels": {},
+            "entryId": "id"
+          },
+          "attempt": 1
+        }
+      },
+      {
+        "path": "/hook",
+        "source": "web",
+        "body": {
+          "fields": {
+            "name": "Ada",
+            "email": "ada@example.test",
+            "days": ["Mon", "Tue"],
+            "guests": "3",
+            "health": "A bad knee",
+            "news": "true",
+            "menu": "/media/x/menu.txt"
+          },
+          "form": "contact",
+          "formName": "Contact us",
+          "entryId": "id",
+          "submittedAt": "then"
+        }
+      }
+    ]
+  },
+  "page": true,
+  "stored": [
+    {
+      "form": "contact",
+      "key": "9c4a7d1e-0751-4b2a-9f31-6d8e2c5a7b40",
+      "state": "submitted",
+      "spam": false,
+      "values": [
+        {
+          "fieldAlias": "days",
+          "values": ["Mon", "Tue"],
+          "sensitive": false
+        },
+        {
+          "fieldAlias": "email",
+          "values": ["ada@example.test"],
+          "sensitive": false
+        },
+        {
+          "fieldAlias": "guests",
+          "values": ["3"],
+          "sensitive": false
+        },
+        {
+          "fieldAlias": "health",
+          "values": ["A bad knee"],
+          "sensitive": true
+        },
+        {
+          "fieldAlias": "menu",
+          "values": ["menu.txt"],
+          "sensitive": false
+        },
+        {
+          "fieldAlias": "name",
+          "values": ["Ada"],
+          "sensitive": false
+        },
+        {
+          "fieldAlias": "news",
+          "values": ["true"],
+          "sensitive": false
+        }
+      ]
+    }
+  ],
+  "approved": {
+    "inbox": [
+      {
+        "to": ["ada@example.test"],
+        "cc": [],
+        "bcc": [],
+        "subject": "Yes, Ada",
+        "text": "Yes, Ada from Contact us, http://localhost\n\n- name Your name shortAnswer=Ada\n- email Your e-mail email=ada@example.test\n- days Days multipleChoice=Mon,Tue\n- guests Guests number=3\n- health Health longAnswer=left out-\n- news News checkbox=true\n- menu Menu fileUpload=/media/x/menu.txt\n\nAda kept",
+        "html": "<main><h1>Yes, Ada from Contact us, http://localhost</h1><ul><li>name Your name shortAnswer=Ada</li><li>email Your e-mail email=ada@example.test</li><li>days Days multipleChoice=Mon,Tue</li><li>guests Guests number=3</li><li>health Health longAnswer=left out-</li><li>news News checkbox=true</li><li>menu Menu fileUpload=/media/x/menu.txt</li></ul><p>Ada kept</p></main>",
+        "attachments": []
+      }
+    ],
+    "told": [
+      {
+        "path": "/approved",
+        "source": null,
+        "body": {
+          "fields": {
+            "days": ["Mon", "Tue"],
+            "email": "ada@example.test",
+            "guests": "3",
+            "health": "A bad knee",
+            "menu": "/media/x/menu.txt",
+            "name": "Ada",
+            "news": "true"
+          },
+          "form": "contact",
+          "formName": "Contact us",
+          "entryId": "id",
+          "submittedAt": "then"
+        }
+      }
+    ]
+  },
+  "without": {
+    "inbox": [
+      {
+        "to": ["all@shop.test"],
+        "cc": [],
+        "bcc": ["hidden@shop.test"],
+        "from": "other@shop.test",
+        "subject": "All",
+        "text": "Bee has \"\",  and false.",
+        "attachments": []
+      },
+      {
+        "to": ["team@shop.test", "desk@shop.test"],
+        "cc": ["copy@shop.test"],
+        "bcc": [],
+        "subject": "From Bee on {nothing}",
+        "text": "Contact us\n\nYour name: Bee\nYour e-mail: (not answered)\nDays: (not answered)\nGuests: (not answered)\nHealth: (sensitive, not included)\nNews: false\nMenu: (not answered)",
+        "attachments": []
+      },
+      {
+        "to": ["own@shop.test"],
+        "cc": [],
+        "bcc": [],
+        "subject": "Own",
+        "text": "For Bee",
+        "attachments": []
+      }
+    ],
+    "told": [
+      {
+        "path": "/crm",
+        "source": null,
+        "body": {
+          "entry": {
+            "form": {
+              "key": "9c4a7d1e-0751-4b2a-9f31-6d8e2c5a7b40",
+              "alias": "contact",
+              "name": "Contact us"
+            },
+            "values": {
+              "name": "Bee",
+              "days": [],
+              "news": false,
+              "menu": []
+            },
+            "labels": {},
+            "entryId": "id"
+          },
+          "attempt": 1
+        }
+      },
+      {
+        "path": "/hook",
+        "source": "web",
+        "body": {
+          "fields": {
+            "name": "Bee",
+            "email": [],
+            "days": [],
+            "guests": [],
+            "health": [],
+            "news": "false",
+            "menu": []
+          },
+          "form": "contact",
+          "formName": "Contact us",
+          "entryId": "id",
+          "submittedAt": "then"
+        }
+      }
+    ]
+  }
+}

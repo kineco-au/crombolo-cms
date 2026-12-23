@@ -1,0 +1,104 @@
+[
+  {
+    "id": "9ae19bf8-5e94-4709-8d17-acf1309e6eda",
+    "formKey": "apply",
+    "formAlias": "apply",
+    "state": "submitted",
+    "culture": "en-US",
+    "pageKey": null,
+    "libraryKey": null,
+    "ipHash": null,
+    "userAgent": null,
+    "spam": false,
+    "createDate": "2026-12-23T10:07:36.025Z",
+    "updateDate": "2026-12-23T10:07:36.025Z",
+    "values": [
+      {
+        "fieldAlias": "days",
+        "values": [""],
+        "sensitive": false
+      },
+      {
+        "fieldAlias": "email",
+        "values": [""],
+        "sensitive": false
+      },
+      {
+        "fieldAlias": "guests",
+        "values": [""],
+        "sensitive": false
+      },
+      {
+        "fieldAlias": "health",
+        "values": [""],
+        "sensitive": true
+      },
+      {
+        "fieldAlias": "menu",
+        "values": [""],
+        "sensitive": false
+      },
+      {
+        "fieldAlias": "name",
+        "values": ["Bee"],
+        "sensitive": false
+      },
+      {
+        "fieldAlias": "news",
+        "values": ["false"],
+        "sensitive": false
+      }
+    ]
+  },
+  {
+    "id": "d60fcec6-a46e-4392-8308-c4a690617e87",
+    "formKey": "apply",
+    "formAlias": "apply",
+    "state": "submitted",
+    "culture": "en-US",
+    "pageKey": null,
+    "libraryKey": null,
+    "ipHash": null,
+    "userAgent": null,
+    "spam": false,
+    "createDate": "2026-12-23T10:07:36.022Z",
+    "updateDate": "2026-12-23T10:07:36.022Z",
+    "values": [
+      {
+        "fieldAlias": "days",
+        "values": ["Mon", "Tue"],
+        "sensitive": false
+      },
+      {
+        "fieldAlias": "email",
+        "values": ["ada@example.test"],
+        "sensitive": false
+      },
+      {
+        "fieldAlias": "guests",
+        "values": ["3"],
+        "sensitive": false
+      },
+      {
+        "fieldAlias": "health",
+        "values": ["A bad knee"],
+        "sensitive": true
+      },
+      {
+        "fieldAlias": "menu",
+        "values": ["/media/82906a08/menu.txt"],
+        "sensitive": false
+      },
+      {
+        "fieldAlias": "name",
+        "values": ["Ada"],
+        "sensitive": false
+      },
+      {
+        "fieldAlias": "news",
+        "values": ["true"],
+        "sensitive": false
+      }
+    ]
+  }
+]

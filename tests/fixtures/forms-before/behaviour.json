@@ -1,0 +1,1729 @@
+{
+  "drawn": {
+    "shortAnswer": "<form method=\"post\" action=\"/crombolo/forms/shortAnswer\" class=\"crombolo-form\" data-form=\"shortAnswer\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"before\"><label class=\"crombolo-form__label\" for=\"form-shortAnswer-before\">Before</label><input type=\"text\" id=\"form-shortAnswer-before\" name=\"before\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"it\"><label class=\"crombolo-form__label\" for=\"form-shortAnswer-it\">Short<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><p class=\"crombolo-form__help\" id=\"form-shortAnswer-it-help\">A few words</p><input type=\"text\" id=\"form-shortAnswer-it\" name=\"it\" value=\"\" required maxlength=\"6\" autocomplete=\"name\" pattern=\"^[a-z ]+$\" aria-describedby=\"form-shortAnswer-it-help\" /></div></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Send shortAnswer</button></div></form>",
+    "shortPlain": "<form method=\"post\" action=\"/crombolo/forms/shortPlain\" class=\"crombolo-form\" data-form=\"shortPlain\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"before\"><label class=\"crombolo-form__label\" for=\"form-shortPlain-before\">Before</label><input type=\"text\" id=\"form-shortPlain-before\" name=\"before\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"it\"><label class=\"crombolo-form__label\" for=\"form-shortPlain-it\">Plain</label><input type=\"text\" id=\"form-shortPlain-it\" name=\"it\" value=\"\" /></div></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Send shortPlain</button></div></form>",
+    "shortDrawn": "<form method=\"post\" action=\"/crombolo/forms/shortDrawn\" class=\"crombolo-form\" data-form=\"shortDrawn\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"before\"><label class=\"crombolo-form__label\" for=\"form-shortDrawn-before\">Before</label><input type=\"text\" id=\"form-shortDrawn-before\" name=\"before\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer wide\" data-field=\"it\"><label class=\"crombolo-form__label\" for=\"form-shortDrawn-it\">Drawn</label><input type=\"text\" id=\"form-shortDrawn-it\" name=\"it\" value=\"Now\" placeholder=\"Say &quot;it&quot;\" /></div></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Send shortDrawn</button></div></form>",
+    "longAnswer": "<form method=\"post\" action=\"/crombolo/forms/longAnswer\" class=\"crombolo-form\" data-form=\"longAnswer\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"before\"><label class=\"crombolo-form__label\" for=\"form-longAnswer-before\">Before</label><input type=\"text\" id=\"form-longAnswer-before\" name=\"before\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--longAnswer\" data-field=\"it\"><label class=\"crombolo-form__label\" for=\"form-longAnswer-it\">Long<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><textarea id=\"form-longAnswer-it\" name=\"it\" rows=\"7\" required placeholder=\"At length\" maxlength=\"9\"></textarea></div></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Send longAnswer</button></div></form>",
+    "email": "<form method=\"post\" action=\"/crombolo/forms/email\" class=\"crombolo-form\" data-form=\"email\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"before\"><label class=\"crombolo-form__label\" for=\"form-email-before\">Before</label><input type=\"text\" id=\"form-email-before\" name=\"before\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--email\" data-field=\"it\"><label class=\"crombolo-form__label\" for=\"form-email-it\">E-mail</label><input type=\"email\" id=\"form-email-it\" name=\"it\" value=\"\" pattern=\".nz$\" /></div></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Send email</button></div></form>",
+    "number": "<form method=\"post\" action=\"/crombolo/forms/number\" class=\"crombolo-form\" data-form=\"number\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"before\"><label class=\"crombolo-form__label\" for=\"form-number-before\">Before</label><input type=\"text\" id=\"form-number-before\" name=\"before\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--number\" data-field=\"it\"><label class=\"crombolo-form__label\" for=\"form-number-it\">Guests</label><input type=\"number\" id=\"form-number-it\" name=\"it\" value=\"\" min=\"1\" max=\"12\" step=\"2\" /></div></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Send number</button></div></form>",
+    "date": "<form method=\"post\" action=\"/crombolo/forms/date\" class=\"crombolo-form\" data-form=\"date\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"before\"><label class=\"crombolo-form__label\" for=\"form-date-before\">Before</label><input type=\"text\" id=\"form-date-before\" name=\"before\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--date\" data-field=\"it\"><label class=\"crombolo-form__label\" for=\"form-date-it\">Day<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><input type=\"date\" id=\"form-date-it\" name=\"it\" value=\"\" required /></div></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Send date</button></div></form>",
+    "checkbox": "<form method=\"post\" action=\"/crombolo/forms/checkbox\" class=\"crombolo-form\" data-form=\"checkbox\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"before\"><label class=\"crombolo-form__label\" for=\"form-checkbox-before\">Before</label><input type=\"text\" id=\"form-checkbox-before\" name=\"before\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--checkbox\" data-field=\"it\"><label class=\"crombolo-form__label\" for=\"form-checkbox-it\">News<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><input type=\"checkbox\" id=\"form-checkbox-it\" name=\"it\" value=\"true\" required /></div></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Send checkbox</button></div></form>",
+    "ticked": "<form method=\"post\" action=\"/crombolo/forms/ticked\" class=\"crombolo-form\" data-form=\"ticked\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"before\"><label class=\"crombolo-form__label\" for=\"form-ticked-before\">Before</label><input type=\"text\" id=\"form-ticked-before\" name=\"before\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--checkbox\" data-field=\"it\"><label class=\"crombolo-form__label\" for=\"form-ticked-it\">On</label><input type=\"checkbox\" id=\"form-ticked-it\" name=\"it\" value=\"true\" checked /></div></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Send ticked</button></div></form>",
+    "dropdown": "<form method=\"post\" action=\"/crombolo/forms/dropdown\" class=\"crombolo-form\" data-form=\"dropdown\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"before\"><label class=\"crombolo-form__label\" for=\"form-dropdown-before\">Before</label><input type=\"text\" id=\"form-dropdown-before\" name=\"before\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--dropdown\" data-field=\"it\"><label class=\"crombolo-form__label\" for=\"form-dropdown-it\">Topic<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><select id=\"form-dropdown-it\" name=\"it\" required><option value=\"\"></option><option value=\"Sales\">Sales</option><option value=\"Support\">Support</option></select></div></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Send dropdown</button></div></form>",
+    "chosen": "<form method=\"post\" action=\"/crombolo/forms/chosen\" class=\"crombolo-form\" data-form=\"chosen\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"before\"><label class=\"crombolo-form__label\" for=\"form-chosen-before\">Before</label><input type=\"text\" id=\"form-chosen-before\" name=\"before\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--dropdown\" data-field=\"it\"><label class=\"crombolo-form__label\" for=\"form-chosen-it\">Chosen</label><select id=\"form-chosen-it\" name=\"it\"><option value=\"Sales\">Sales</option><option value=\"Support\" selected>Support</option></select></div></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Send chosen</button></div></form>",
+    "singleChoice": "<form method=\"post\" action=\"/crombolo/forms/singleChoice\" class=\"crombolo-form\" data-form=\"singleChoice\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"before\"><label class=\"crombolo-form__label\" for=\"form-singleChoice-before\">Before</label><input type=\"text\" id=\"form-singleChoice-before\" name=\"before\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--singleChoice\" data-field=\"it\"><label class=\"crombolo-form__label\" for=\"form-singleChoice-it\">Size</label><div class=\"crombolo-form__choices\" role=\"radiogroup\"><label class=\"crombolo-form__choice\"><input type=\"radio\" id=\"form-singleChoice-it-0\" name=\"it\" value=\"S\" /><span>S</span></label><label class=\"crombolo-form__choice\"><input type=\"radio\" id=\"form-singleChoice-it-1\" name=\"it\" value=\"L\" checked /><span>L</span></label></div></div></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Send singleChoice</button></div></form>",
+    "multipleChoice": "<form method=\"post\" action=\"/crombolo/forms/multipleChoice\" class=\"crombolo-form\" data-form=\"multipleChoice\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"before\"><label class=\"crombolo-form__label\" for=\"form-multipleChoice-before\">Before</label><input type=\"text\" id=\"form-multipleChoice-before\" name=\"before\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--multipleChoice\" data-field=\"it\"><label class=\"crombolo-form__label\" for=\"form-multipleChoice-it\">Days<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><div class=\"crombolo-form__choices\"><label class=\"crombolo-form__choice\"><input type=\"checkbox\" id=\"form-multipleChoice-it-0\" name=\"it\" value=\"Mon\" /><span>Mon</span></label><label class=\"crombolo-form__choice\"><input type=\"checkbox\" id=\"form-multipleChoice-it-1\" name=\"it\" value=\"Tue\" /><span>Tue</span></label><label class=\"crombolo-form__choice\"><input type=\"checkbox\" id=\"form-multipleChoice-it-2\" name=\"it\" value=\"Wed\" /><span>Wed</span></label></div></div></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Send multipleChoice</button></div></form>",
+    "fileUpload": "<form method=\"post\" action=\"/crombolo/forms/fileUpload\" enctype=\"multipart/form-data\" class=\"crombolo-form\" data-form=\"fileUpload\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"before\"><label class=\"crombolo-form__label\" for=\"form-fileUpload-before\">Before</label><input type=\"text\" id=\"form-fileUpload-before\" name=\"before\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--fileUpload\" data-field=\"it\"><label class=\"crombolo-form__label\" for=\"form-fileUpload-it\">CV</label><input type=\"file\" id=\"form-fileUpload-it\" name=\"it\" accept=\".txt,.pdf\" /></div></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Send fileUpload</button></div></form>",
+    "files": "<form method=\"post\" action=\"/crombolo/forms/files\" enctype=\"multipart/form-data\" class=\"crombolo-form\" data-form=\"files\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"before\"><label class=\"crombolo-form__label\" for=\"form-files-before\">Before</label><input type=\"text\" id=\"form-files-before\" name=\"before\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--fileUpload\" data-field=\"it\"><label class=\"crombolo-form__label\" for=\"form-files-it\">Files<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><input type=\"file\" id=\"form-files-it\" name=\"it\" multiple required /></div></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Send files</button></div></form>",
+    "dataConsent": "<form method=\"post\" action=\"/crombolo/forms/dataConsent\" class=\"crombolo-form\" data-form=\"dataConsent\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"before\"><label class=\"crombolo-form__label\" for=\"form-dataConsent-before\">Before</label><input type=\"text\" id=\"form-dataConsent-before\" name=\"before\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--dataConsent\" data-field=\"it\"><label class=\"crombolo-form__label\" for=\"form-dataConsent-it\">I agree<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><input type=\"checkbox\" id=\"form-dataConsent-it\" name=\"it\" value=\"true\" required /></div></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Send dataConsent</button></div></form>",
+    "hidden": "<form method=\"post\" action=\"/crombolo/forms/hidden\" class=\"crombolo-form\" data-form=\"hidden\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"before\"><label class=\"crombolo-form__label\" for=\"form-hidden-before\">Before</label><input type=\"text\" id=\"form-hidden-before\" name=\"before\" value=\"\" /></div><input type=\"hidden\" id=\"form-hidden-it\" name=\"it\" value=\"spring\" /></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Send hidden</button></div></form>",
+    "flat": "<form method=\"post\" action=\"/crombolo/forms/flat\" class=\"crombolo-form\" data-form=\"flat\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><legend class=\"crombolo-form__page-caption\">About you</legend><div class=\"crombolo-form__group crombolo-form__group--columns-2\" style=\"--crombolo-form-columns:2\"><legend class=\"crombolo-form__group-caption\">You</legend><div class=\"crombolo-form__field crombolo-form__field--dropdown\" data-field=\"kind\"><label class=\"crombolo-form__label\" for=\"form-flat-kind\">Kind<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><select id=\"form-flat-kind\" name=\"kind\" required><option value=\"\"></option><option value=\"Private\">Private</option><option value=\"Business\">Business</option></select></div><div class=\"crombolo-form__field crombolo-form__field--checkbox\" data-field=\"agree\"><label class=\"crombolo-form__label\" for=\"form-flat-agree\">Agree</label><input type=\"checkbox\" id=\"form-flat-agree\" name=\"agree\" value=\"true\" /></div><h3 class=\"crombolo-form__title\">Then</h3><div class=\"crombolo-form__description\">Say <em>more</em></div></div><div class=\"crombolo-form__group\" hidden data-condition=\"{&quot;action&quot;:&quot;show&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;kind&quot;,&quot;operator&quot;:&quot;is&quot;,&quot;value&quot;:&quot;Business&quot;}]}\"><legend class=\"crombolo-form__group-caption\">Your company</legend><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"company\"><label class=\"crombolo-form__label\" for=\"form-flat-company\">Company<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><input type=\"text\" id=\"form-flat-company\" name=\"company\" value=\"\" required /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" hidden data-field=\"vat\" data-condition=\"{&quot;action&quot;:&quot;hide&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;company&quot;,&quot;operator&quot;:&quot;isEmpty&quot;}]}\" data-required=\"true\"><label class=\"crombolo-form__label\" for=\"form-flat-vat\">VAT<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><input type=\"text\" id=\"form-flat-vat\" name=\"vat\" value=\"\" /></div></div></fieldset><fieldset class=\"crombolo-form__page\" data-page=\"1\" hidden data-condition=\"{&quot;action&quot;:&quot;show&quot;,&quot;match&quot;:&quot;any&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;agree&quot;,&quot;operator&quot;:&quot;is&quot;,&quot;value&quot;:&quot;true&quot;},{&quot;field&quot;:&quot;company&quot;,&quot;operator&quot;:&quot;startsWith&quot;,&quot;value&quot;:&quot;A&quot;}]}\"><legend class=\"crombolo-form__page-caption\">The rest</legend><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--longAnswer\" data-field=\"more\"><label class=\"crombolo-form__label\" for=\"form-flat-more\">More<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><textarea id=\"form-flat-more\" name=\"more\" rows=\"4\" required></textarea></div><div class=\"crombolo-form__richtext\"><p>Bye</p></div></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Submit</button></div></form>",
+    "stepped": "<form method=\"post\" action=\"/crombolo/forms/stepped\" class=\"crombolo-form\" data-form=\"stepped\" data-step-pages=\"true\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><legend class=\"crombolo-form__page-caption\">About you</legend><div class=\"crombolo-form__group crombolo-form__group--columns-2\" style=\"--crombolo-form-columns:2\"><legend class=\"crombolo-form__group-caption\">You</legend><div class=\"crombolo-form__field crombolo-form__field--dropdown\" data-field=\"kind\"><label class=\"crombolo-form__label\" for=\"form-stepped-kind\">Kind<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><select id=\"form-stepped-kind\" name=\"kind\" required><option value=\"\"></option><option value=\"Private\">Private</option><option value=\"Business\">Business</option></select></div><div class=\"crombolo-form__field crombolo-form__field--checkbox\" data-field=\"agree\"><label class=\"crombolo-form__label\" for=\"form-stepped-agree\">Agree</label><input type=\"checkbox\" id=\"form-stepped-agree\" name=\"agree\" value=\"true\" /></div><h3 class=\"crombolo-form__title\">Then</h3><div class=\"crombolo-form__description\">Say <em>more</em></div></div><div class=\"crombolo-form__group\" hidden data-condition=\"{&quot;action&quot;:&quot;show&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;kind&quot;,&quot;operator&quot;:&quot;is&quot;,&quot;value&quot;:&quot;Business&quot;}]}\"><legend class=\"crombolo-form__group-caption\">Your company</legend><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"company\"><label class=\"crombolo-form__label\" for=\"form-stepped-company\">Company<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><input type=\"text\" id=\"form-stepped-company\" name=\"company\" value=\"\" required /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" hidden data-field=\"vat\" data-condition=\"{&quot;action&quot;:&quot;hide&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;company&quot;,&quot;operator&quot;:&quot;isEmpty&quot;}]}\" data-required=\"true\"><label class=\"crombolo-form__label\" for=\"form-stepped-vat\">VAT<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><input type=\"text\" id=\"form-stepped-vat\" name=\"vat\" value=\"\" /></div></div></fieldset><fieldset class=\"crombolo-form__page\" data-page=\"1\" hidden data-condition=\"{&quot;action&quot;:&quot;show&quot;,&quot;match&quot;:&quot;any&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;agree&quot;,&quot;operator&quot;:&quot;is&quot;,&quot;value&quot;:&quot;true&quot;},{&quot;field&quot;:&quot;company&quot;,&quot;operator&quot;:&quot;startsWith&quot;,&quot;value&quot;:&quot;A&quot;}]}\"><legend class=\"crombolo-form__page-caption\">The rest</legend><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--longAnswer\" data-field=\"more\"><label class=\"crombolo-form__label\" for=\"form-stepped-more\">More<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><textarea id=\"form-stepped-more\" name=\"more\" rows=\"4\" required></textarea></div><div class=\"crombolo-form__richtext\"><p>Bye</p></div></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"button\" class=\"crombolo-form__back\" data-step=\"back\" hidden>Back</button><button type=\"button\" class=\"crombolo-form__next\" data-step=\"next\" hidden>Go on</button><button type=\"submit\" class=\"crombolo-form__submit\">Submit</button></div></form>",
+    "conditions": "<form method=\"post\" action=\"/crombolo/forms/conditions\" class=\"crombolo-form\" data-form=\"conditions\"><fieldset class=\"crombolo-form__page\" data-page=\"0\"><div class=\"crombolo-form__group\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"subject\"><label class=\"crombolo-form__label\" for=\"form-conditions-subject\">Subject</label><input type=\"text\" id=\"form-conditions-subject\" name=\"subject\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" hidden data-field=\"isshow\" data-condition=\"{&quot;action&quot;:&quot;show&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;is&quot;,&quot;value&quot;:&quot;ab&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-isshow\">x</label><input type=\"text\" id=\"form-conditions-isshow\" name=\"isshow\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"ishide\" data-condition=\"{&quot;action&quot;:&quot;hide&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;is&quot;,&quot;value&quot;:&quot;ab&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-ishide\">x</label><input type=\"text\" id=\"form-conditions-ishide\" name=\"ishide\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"isNotshow\" data-condition=\"{&quot;action&quot;:&quot;show&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;isNot&quot;,&quot;value&quot;:&quot;ab&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-isNotshow\">x</label><input type=\"text\" id=\"form-conditions-isNotshow\" name=\"isNotshow\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" hidden data-field=\"isNothide\" data-condition=\"{&quot;action&quot;:&quot;hide&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;isNot&quot;,&quot;value&quot;:&quot;ab&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-isNothide\">x</label><input type=\"text\" id=\"form-conditions-isNothide\" name=\"isNothide\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" hidden data-field=\"containsshow\" data-condition=\"{&quot;action&quot;:&quot;show&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;contains&quot;,&quot;value&quot;:&quot;b&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-containsshow\">x</label><input type=\"text\" id=\"form-conditions-containsshow\" name=\"containsshow\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"containshide\" data-condition=\"{&quot;action&quot;:&quot;hide&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;contains&quot;,&quot;value&quot;:&quot;b&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-containshide\">x</label><input type=\"text\" id=\"form-conditions-containshide\" name=\"containshide\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"doesNotContainshow\" data-condition=\"{&quot;action&quot;:&quot;show&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;doesNotContain&quot;,&quot;value&quot;:&quot;b&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-doesNotContainshow\">x</label><input type=\"text\" id=\"form-conditions-doesNotContainshow\" name=\"doesNotContainshow\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" hidden data-field=\"doesNotContainhide\" data-condition=\"{&quot;action&quot;:&quot;hide&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;doesNotContain&quot;,&quot;value&quot;:&quot;b&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-doesNotContainhide\">x</label><input type=\"text\" id=\"form-conditions-doesNotContainhide\" name=\"doesNotContainhide\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" hidden data-field=\"startsWithshow\" data-condition=\"{&quot;action&quot;:&quot;show&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;startsWith&quot;,&quot;value&quot;:&quot;a&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-startsWithshow\">x</label><input type=\"text\" id=\"form-conditions-startsWithshow\" name=\"startsWithshow\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"startsWithhide\" data-condition=\"{&quot;action&quot;:&quot;hide&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;startsWith&quot;,&quot;value&quot;:&quot;a&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-startsWithhide\">x</label><input type=\"text\" id=\"form-conditions-startsWithhide\" name=\"startsWithhide\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" hidden data-field=\"endsWithshow\" data-condition=\"{&quot;action&quot;:&quot;show&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;endsWith&quot;,&quot;value&quot;:&quot;c&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-endsWithshow\">x</label><input type=\"text\" id=\"form-conditions-endsWithshow\" name=\"endsWithshow\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"endsWithhide\" data-condition=\"{&quot;action&quot;:&quot;hide&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;endsWith&quot;,&quot;value&quot;:&quot;c&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-endsWithhide\">x</label><input type=\"text\" id=\"form-conditions-endsWithhide\" name=\"endsWithhide\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" hidden data-field=\"greaterThanshow\" data-condition=\"{&quot;action&quot;:&quot;show&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;greaterThan&quot;,&quot;value&quot;:&quot;5&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-greaterThanshow\">x</label><input type=\"text\" id=\"form-conditions-greaterThanshow\" name=\"greaterThanshow\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"greaterThanhide\" data-condition=\"{&quot;action&quot;:&quot;hide&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;greaterThan&quot;,&quot;value&quot;:&quot;5&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-greaterThanhide\">x</label><input type=\"text\" id=\"form-conditions-greaterThanhide\" name=\"greaterThanhide\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"lessThanshow\" data-condition=\"{&quot;action&quot;:&quot;show&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;lessThan&quot;,&quot;value&quot;:&quot;5&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-lessThanshow\">x</label><input type=\"text\" id=\"form-conditions-lessThanshow\" name=\"lessThanshow\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" hidden data-field=\"lessThanhide\" data-condition=\"{&quot;action&quot;:&quot;hide&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;lessThan&quot;,&quot;value&quot;:&quot;5&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-lessThanhide\">x</label><input type=\"text\" id=\"form-conditions-lessThanhide\" name=\"lessThanhide\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"isEmptyshow\" data-condition=\"{&quot;action&quot;:&quot;show&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;isEmpty&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-isEmptyshow\">x</label><input type=\"text\" id=\"form-conditions-isEmptyshow\" name=\"isEmptyshow\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" hidden data-field=\"isEmptyhide\" data-condition=\"{&quot;action&quot;:&quot;hide&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;isEmpty&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-isEmptyhide\">x</label><input type=\"text\" id=\"form-conditions-isEmptyhide\" name=\"isEmptyhide\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" hidden data-field=\"isNotEmptyshow\" data-condition=\"{&quot;action&quot;:&quot;show&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;isNotEmpty&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-isNotEmptyshow\">x</label><input type=\"text\" id=\"form-conditions-isNotEmptyshow\" name=\"isNotEmptyshow\" value=\"\" /></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"isNotEmptyhide\" data-condition=\"{&quot;action&quot;:&quot;hide&quot;,&quot;match&quot;:&quot;all&quot;,&quot;rules&quot;:[{&quot;field&quot;:&quot;subject&quot;,&quot;operator&quot;:&quot;isNotEmpty&quot;}]}\"><label class=\"crombolo-form__label\" for=\"form-conditions-isNotEmptyhide\">x</label><input type=\"text\" id=\"form-conditions-isNotEmptyhide\" name=\"isNotEmptyhide\" value=\"\" /></div></div></fieldset><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Submit</button></div></form>",
+    "own": "<form method=\"post\" action=\"/crombolo/forms/own\" class=\"crombolo-form\" data-form=\"own\"><div class=\"mine\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"name\"><label class=\"crombolo-form__label\" for=\"form-own-name\">Name<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><input type=\"text\" id=\"form-own-name\" name=\"name\" value=\"\" required placeholder=\"Ada\" /></div><p title=\"In a word\"><label class=\"crombolo-form__label\" for=\"form-own-topic\">Topic</label><input class=\"box\" id=\"form-own-topic\" name=\"topic\" value=\"\" /></p><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Off it goes</button></div></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"left\"><label class=\"crombolo-form__label\" for=\"form-own-left\">Left out<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><input type=\"text\" id=\"form-own-left\" name=\"left\" value=\"\" required /></div><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div></form>"
+  },
+  "outcomes": {
+    "shortAnswer": [
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "We need it"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "We need it"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["ada"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["ada"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "Small letters"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "Short cannot be longer than 6 characters"
+          }
+        ],
+        "stored": []
+      }
+    ],
+    "shortPlain": [
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": [""],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["Any <b>"],
+              "sensitive": false
+            }
+          ]
+        ]
+      }
+    ],
+    "shortDrawn": [
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": [""],
+              "sensitive": true
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["Then"],
+              "sensitive": true
+            }
+          ]
+        ]
+      }
+    ],
+    "longAnswer": [
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "We need it"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["one\r\ntwo"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "Long cannot be longer than 9 characters"
+          }
+        ],
+        "stored": []
+      }
+    ],
+    "email": [
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": [""],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "E-mail must be an email address"
+          },
+          {
+            "field": "it",
+            "message": "E-mail is not valid"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["ada@example.nz"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "E-mail is not valid"
+          }
+        ],
+        "stored": []
+      }
+    ],
+    "number": [
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": [""],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["4"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["4.5"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "Guests cannot be less than 1"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "Guests cannot be more than 12"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "Guests must be a number"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["04"],
+              "sensitive": false
+            }
+          ]
+        ]
+      }
+    ],
+    "date": [
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "Day is required"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["2026-12-31"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "Day must be a date"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "Day must be a date"
+          }
+        ],
+        "stored": []
+      }
+    ],
+    "checkbox": [
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "We need it"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["true"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["true"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "We need it"
+          }
+        ],
+        "stored": []
+      }
+    ],
+    "ticked": [
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["false"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["true"],
+              "sensitive": false
+            }
+          ]
+        ]
+      }
+    ],
+    "dropdown": [
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "We need it"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "We need it"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["Sales"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "Topic is not one of the choices"
+          }
+        ],
+        "stored": []
+      }
+    ],
+    "chosen": [
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": [""],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["Sales"],
+              "sensitive": false
+            }
+          ]
+        ]
+      }
+    ],
+    "singleChoice": [
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": [""],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["S"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "Size is not one of the choices"
+          }
+        ],
+        "stored": []
+      }
+    ],
+    "multipleChoice": [
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "We need it"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["Mon"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["Mon", "Wed"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "Days is not one of the choices"
+          }
+        ],
+        "stored": []
+      }
+    ],
+    "fileUpload": [
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": [""],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["cv.txt"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "CV must be .txt or .pdf"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "CV cannot be a .aspx file"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "CV must be smaller than 1KB"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "CV takes one file"
+          }
+        ],
+        "stored": []
+      }
+    ],
+    "files": [
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "We need it"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["a.txt", "b.txt"],
+              "sensitive": false
+            }
+          ]
+        ]
+      }
+    ],
+    "dataConsent": [
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "it",
+            "message": "You have to"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["true"],
+              "sensitive": false
+            }
+          ]
+        ]
+      }
+    ],
+    "hidden": [
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": [""],
+              "sensitive": true
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "before",
+              "values": ["x"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "it",
+              "values": ["autumn"],
+              "sensitive": true
+            }
+          ]
+        ]
+      }
+    ],
+    "flat": [
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "kind",
+            "message": "Kind is required"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "agree",
+              "values": ["false"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "kind",
+              "values": ["Private"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "agree",
+              "values": ["false"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "kind",
+              "values": ["Private"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "company",
+            "message": "Company is required"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "vat",
+            "message": "VAT is required"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "agree",
+              "values": ["false"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "company",
+              "values": ["Bee"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "kind",
+              "values": ["Business"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "vat",
+              "values": ["1"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "more",
+            "message": "More is required"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "agree",
+              "values": ["false"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "company",
+              "values": ["Ada"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "kind",
+              "values": ["Business"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "more",
+              "values": ["Yes"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "vat",
+              "values": ["1"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "agree",
+              "values": ["true"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "kind",
+              "values": ["Private"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "more",
+              "values": ["Yes"],
+              "sensitive": false
+            }
+          ]
+        ]
+      }
+    ],
+    "stepped": [
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "kind",
+            "message": "Kind is required"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "agree",
+              "values": ["false"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "kind",
+              "values": ["Private"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "agree",
+              "values": ["false"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "kind",
+              "values": ["Private"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "company",
+            "message": "Company is required"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "vat",
+            "message": "VAT is required"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "agree",
+              "values": ["false"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "company",
+              "values": ["Bee"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "kind",
+              "values": ["Business"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "vat",
+              "values": ["1"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "more",
+            "message": "More is required"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "agree",
+              "values": ["false"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "company",
+              "values": ["Ada"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "kind",
+              "values": ["Business"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "more",
+              "values": ["Yes"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "vat",
+              "values": ["1"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "agree",
+              "values": ["true"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "kind",
+              "values": ["Private"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "more",
+              "values": ["Yes"],
+              "sensitive": false
+            }
+          ]
+        ]
+      }
+    ],
+    "conditions": [
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "containshide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "doesNotContainshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "endsWithhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "greaterThanhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isEmptyshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "ishide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isNotEmptyhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isNotshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "lessThanshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "startsWithhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "subject",
+              "values": [""],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "containsshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "doesNotContainhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "endsWithhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "greaterThanshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isEmptyhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isNotEmptyshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isNothide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "lessThanhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "startsWithshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "subject",
+              "values": ["ab"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "containsshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "doesNotContainhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "endsWithshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "greaterThanshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isEmptyhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "ishide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isNotEmptyshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isNotshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "lessThanhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "startsWithshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "subject",
+              "values": ["abc"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "containsshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "doesNotContainhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "endsWithshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "greaterThanshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isEmptyhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "ishide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isNotEmptyshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isNotshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "lessThanhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "startsWithhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "subject",
+              "values": ["bc"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "containshide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "doesNotContainshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "endsWithhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "greaterThanhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isEmptyhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "ishide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isNotEmptyshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isNotshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "lessThanshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "startsWithhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "subject",
+              "values": ["4"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "containshide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "doesNotContainshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "endsWithhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "greaterThanhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isEmptyhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "ishide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isNotEmptyshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isNotshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "lessThanhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "startsWithhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "subject",
+              "values": ["5"],
+              "sensitive": false
+            }
+          ]
+        ]
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "containshide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "doesNotContainshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "endsWithhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "greaterThanshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isEmptyhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "ishide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isNotEmptyshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "isNotshow",
+              "values": ["s"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "lessThanhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "startsWithhide",
+              "values": ["h"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "subject",
+              "values": ["6"],
+              "sensitive": false
+            }
+          ]
+        ]
+      }
+    ],
+    "own": [
+      {
+        "ok": false,
+        "errors": [
+          {
+            "field": "left",
+            "message": "Left out is required"
+          }
+        ],
+        "stored": []
+      },
+      {
+        "ok": true,
+        "errors": [],
+        "stored": [
+          [
+            {
+              "fieldAlias": "left",
+              "values": ["L"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "name",
+              "values": ["Ada"],
+              "sensitive": false
+            },
+            {
+              "fieldAlias": "topic",
+              "values": ["T"],
+              "sensitive": false
+            }
+          ]
+        ]
+      }
+    ],
+    "step": [
+      [
+        422,
+        [
+          {
+            "field": "kind",
+            "message": "Kind is required"
+          }
+        ]
+      ],
+      [
+        422,
+        [
+          {
+            "field": "company",
+            "message": "Company is required"
+          }
+        ]
+      ],
+      [200, null],
+      []
+    ]
+  },
+  "thanks": "<div class=\"crombolo-form crombolo-form--submitted\" role=\"status\">It is off.</div>",
+  "redrawn": "<form method=\"post\" action=\"/crombolo/forms/own\" class=\"crombolo-form\" data-form=\"own\"><div class=\"crombolo-form__summary\" role=\"alert\"><ul><li>Left out is required</li></ul></div><div class=\"mine\"><div class=\"crombolo-form__field crombolo-form__field--shortAnswer\" data-field=\"name\"><label class=\"crombolo-form__label\" for=\"form-own-name\">Name<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><input type=\"text\" id=\"form-own-name\" name=\"name\" value=\"Ada\" required placeholder=\"Ada\" /></div><p title=\"In a word\"><label class=\"crombolo-form__label\" for=\"form-own-topic\">Topic</label><input class=\"box\" id=\"form-own-topic\" name=\"topic\" value=\"Typed\" /></p><div class=\"crombolo-form__actions\"><button type=\"submit\" class=\"crombolo-form__submit\">Off it goes</button></div></div><div class=\"crombolo-form__field crombolo-form__field--shortAnswer crombolo-form__field--invalid\" data-field=\"left\"><label class=\"crombolo-form__label\" for=\"form-own-left\">Left out<span class=\"crombolo-form__required\" aria-hidden=\"true\">*</span></label><input type=\"text\" id=\"form-own-left\" name=\"left\" value=\"\" required aria-invalid=\"true\" aria-describedby=\"form-own-left-error\" /><p class=\"crombolo-form__error\" id=\"form-own-left-error\" role=\"alert\">Left out is required</p></div><input type=\"hidden\" name=\"_crombolo_token\" value=\"x\" /><input type=\"hidden\" name=\"_crombolo_at\" value=\"x\" /><div class=\"crombolo-form__honeypot\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden\"><input type=\"text\" name=\"_crombolo_hp\" value=\"\" tabindex=\"-1\" autocomplete=\"off\" /></div></form>"
+}

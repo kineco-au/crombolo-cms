@@ -1,0 +1,132 @@
+[
+  {
+    "id": "275e59ac-627c-4358-b50a-5158e0f03aee",
+    "isTrashed": false,
+    "documentType": {
+      "id": "beb15a7b-5213-5f35-aab6-9c7d454f8652",
+      "icon": "icon-inbox",
+      "collection": null
+    },
+    "values": [
+      {
+        "alias": "heading",
+        "culture": null,
+        "segment": null,
+        "value": "Talk to sales",
+        "editorAlias": "Umbraco.TextBox"
+      },
+      {
+        "alias": "introduction",
+        "culture": null,
+        "segment": null,
+        "value": {
+          "markup": "<p>We reply <strong>today</strong>.</p>",
+          "blocks": null
+        },
+        "editorAlias": "Umbraco.RichText"
+      },
+      {
+        "alias": "submitLabel",
+        "culture": null,
+        "segment": null,
+        "value": "Ask sales",
+        "editorAlias": "Umbraco.TextBox"
+      },
+      {
+        "alias": "messageOnSubmit",
+        "culture": null,
+        "segment": null,
+        "value": "Sales will write.",
+        "editorAlias": "Umbraco.TextArea"
+      },
+      {
+        "alias": "recipients",
+        "culture": null,
+        "segment": null,
+        "value": "sales@shop.test; lead@shop.test",
+        "editorAlias": "Umbraco.TextBox"
+      }
+    ],
+    "variants": [
+      {
+        "id": "275e59ac-627c-4358-b50a-5158e0f03aee",
+        "culture": null,
+        "name": "Sales",
+        "state": "Published",
+        "createDate": "2026-12-23T10:07:37.306Z",
+        "updateDate": "2026-12-23T10:07:37.312Z",
+        "publishDate": "2026-12-23T10:07:37.312Z",
+        "scheduledPublishDate": null,
+        "scheduledUnpublishDate": null,
+        "flags": []
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "c65c18e6-4ff9-40c2-ae30-34d7be5bd235",
+    "isTrashed": false,
+    "documentType": {
+      "id": "beb15a7b-5213-5f35-aab6-9c7d454f8652",
+      "icon": "icon-inbox",
+      "collection": null
+    },
+    "values": [
+      {
+        "alias": "redirectTo",
+        "culture": null,
+        "segment": null,
+        "value": "f1d38ac2-fb80-448f-8ac7-01a101451c79",
+        "editorAlias": "Umbraco.ContentPicker"
+      }
+    ],
+    "variants": [
+      {
+        "id": "c65c18e6-4ff9-40c2-ae30-34d7be5bd235",
+        "culture": null,
+        "name": "Onward",
+        "state": "Published",
+        "createDate": "2026-12-23T10:07:37.346Z",
+        "updateDate": "2026-12-23T10:07:37.350Z",
+        "publishDate": "2026-12-23T10:07:37.350Z",
+        "scheduledPublishDate": null,
+        "scheduledUnpublishDate": null,
+        "flags": []
+      }
+    ],
+    "flags": []
+  },
+  {
+    "id": "562a14bc-1f16-4c20-a006-217e1fc37cdf",
+    "isTrashed": false,
+    "documentType": {
+      "id": "beb15a7b-5213-5f35-aab6-9c7d454f8652",
+      "icon": "icon-inbox",
+      "collection": null
+    },
+    "values": [
+      {
+        "alias": "heading",
+        "culture": null,
+        "segment": null,
+        "value": "Not yet",
+        "editorAlias": "Umbraco.TextBox"
+      }
+    ],
+    "variants": [
+      {
+        "id": "562a14bc-1f16-4c20-a006-217e1fc37cdf",
+        "culture": null,
+        "name": "Draft",
+        "state": "Draft",
+        "createDate": "2026-12-23T10:07:37.354Z",
+        "updateDate": "2026-12-23T10:07:37.354Z",
+        "publishDate": null,
+        "scheduledPublishDate": null,
+        "scheduledUnpublishDate": null,
+        "flags": []
+      }
+    ],
+    "flags": []
+  }
+]
