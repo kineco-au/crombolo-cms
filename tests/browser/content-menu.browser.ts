@@ -294,13 +294,14 @@ test('a new content type asks for its kind first, and opens where it was asked f
       .click()
     await types.getByText('New content type…', { exact: true }).locator('visible=true').click()
     const dialog = page.locator('umb-entity-create-option-action-list-modal')
-    await expect(dialog.locator('umb-ref-item')).toHaveCount(3)
+    await expect(dialog.locator('umb-ref-item')).toHaveCount(4)
     return dialog
   }
   // Closing the dialog makes nothing and goes nowhere.
   const first = await ask()
   await expect(first.getByText('Page type')).toBeVisible()
   await expect(first.getByText('Block type')).toBeVisible()
+  await expect(first.getByText('Form', { exact: true })).toBeVisible()
   await first.getByRole('button', { name: 'Cancel' }).click()
   await expect(first).toHaveCount(0)
   await expect(page).toHaveURL(/\/section\/content\/structure$/)

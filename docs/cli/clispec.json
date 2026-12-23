@@ -10720,7 +10720,7 @@
     },
     {
       "name": "forms new",
-      "description": "write a form asking for a name and an email address, then apply it",
+      "description": "write a form over a type, sent to an action",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -10747,6 +10747,26 @@
           "name": "--name",
           "type": "string",
           "description": "the form's name"
+        },
+        {
+          "name": "--type",
+          "type": "string",
+          "description": "the type it is over"
+        },
+        {
+          "name": "--field",
+          "type": "string[]",
+          "description": "over a type editors also use: a field it asks; give each"
+        },
+        {
+          "name": "--action",
+          "type": "string",
+          "description": "the action it is sent to"
+        },
+        {
+          "name": "--folder",
+          "type": "string",
+          "description": "the folder of components/forms/ it goes in"
         },
         {
           "name": "--workspace",
@@ -22408,12 +22428,87 @@
         {
           "name": "--mandatory",
           "type": "boolean",
-          "description": "an editor must fill it in"
+          "description": "it must be filled in"
+        },
+        {
+          "name": "--sensitive",
+          "type": "boolean",
+          "description": "forms and member types: hidden from users who may not see sensitive data"
         },
         {
           "name": "--tab",
           "type": "string",
           "description": "the tab it goes in"
+        },
+        {
+          "name": "--choice",
+          "type": "string[]",
+          "description": "forms: a choice; give each, in order"
+        },
+        {
+          "name": "--choices-from-page",
+          "type": "string",
+          "description": "forms: its choices are this page's child pages, by its path"
+        },
+        {
+          "name": "--choices-from-dictionary",
+          "type": "string",
+          "description": "forms: its choices are this dictionary item's children"
+        },
+        {
+          "name": "--min",
+          "type": "string",
+          "description": "forms: the least, or the first date"
+        },
+        {
+          "name": "--max",
+          "type": "string",
+          "description": "forms: the most, or the last date"
+        },
+        {
+          "name": "--step",
+          "type": "string",
+          "description": "forms: the step between numbers"
+        },
+        {
+          "name": "--maxlength",
+          "type": "string",
+          "description": "forms: the most characters"
+        },
+        {
+          "name": "--accept",
+          "type": "string[]",
+          "description": "forms: a file extension an upload takes; give each"
+        },
+        {
+          "name": "--max-size-kb",
+          "type": "string",
+          "description": "forms: the largest file an upload takes, in KB"
+        },
+        {
+          "name": "--multiple",
+          "type": "boolean",
+          "description": "forms: an upload takes several files"
+        },
+        {
+          "name": "--autocomplete",
+          "type": "string",
+          "description": "forms: what the answer is, as a browser fills it in, such as email"
+        },
+        {
+          "name": "--show-when",
+          "type": "string[]",
+          "description": "forms: ask it only when this holds of a field before it: <field>=<value>, or with !=, > or <, or '<field> <operator> <value>'; give several for all of them"
+        },
+        {
+          "name": "--hide-when",
+          "type": "string[]",
+          "description": "forms: ask it unless this holds, written as --show-when is"
+        },
+        {
+          "name": "--when-any",
+          "type": "boolean",
+          "description": "forms: with several --show-when or --hide-when, when any of them holds"
         },
         {
           "name": "--kind",
@@ -22858,7 +22953,7 @@
     },
     {
       "name": "types property update",
-      "description": "change a property's name, description, validation, variance or data type",
+      "description": "change a property's name, description, validation, variance or data type, or a form's field's settings",
       "effects": "idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -22919,7 +23014,12 @@
         {
           "name": "--mandatory",
           "type": "boolean",
-          "description": "an editor must fill it in; --no-mandatory for the opposite"
+          "description": "it must be filled in; --no-mandatory for the opposite"
+        },
+        {
+          "name": "--mandatory-message",
+          "type": "string",
+          "description": "what is said when it is left empty; \"\" for the usual words"
         },
         {
           "name": "--regex",
@@ -22959,13 +23059,88 @@
         {
           "name": "--sensitive",
           "type": "boolean",
-          "description": "member types: hidden from users who may not see sensitive data; --no-sensitive for the opposite"
+          "description": "forms and member types: hidden from users who may not see sensitive data; --no-sensitive for the opposite"
         },
         {
           "name": "--site-search",
           "type": "string",
           "enum": ["high", "normal", "low", "off"],
           "description": "how much it counts when visitors search the site; off leaves it out"
+        },
+        {
+          "name": "--choice",
+          "type": "string[]",
+          "description": "forms: a choice; give each, in order"
+        },
+        {
+          "name": "--choices-from-page",
+          "type": "string",
+          "description": "forms: its choices are this page's child pages, by its path"
+        },
+        {
+          "name": "--choices-from-dictionary",
+          "type": "string",
+          "description": "forms: its choices are this dictionary item's children"
+        },
+        {
+          "name": "--min",
+          "type": "string",
+          "description": "forms: the least, or the first date; \"\" for none"
+        },
+        {
+          "name": "--max",
+          "type": "string",
+          "description": "forms: the most, or the last date; \"\" for none"
+        },
+        {
+          "name": "--step",
+          "type": "string",
+          "description": "forms: the step between numbers; \"\" for none"
+        },
+        {
+          "name": "--maxlength",
+          "type": "string",
+          "description": "forms: the most characters; 0 for none"
+        },
+        {
+          "name": "--accept",
+          "type": "string[]",
+          "description": "forms: a file extension an upload takes; give each; \"\" for none"
+        },
+        {
+          "name": "--max-size-kb",
+          "type": "string",
+          "description": "forms: the largest file an upload takes, in KB; 0 for none"
+        },
+        {
+          "name": "--multiple",
+          "type": "boolean",
+          "description": "forms: an upload takes several files; --no-multiple for the opposite"
+        },
+        {
+          "name": "--autocomplete",
+          "type": "string",
+          "description": "forms: what the answer is, as a browser fills it in, such as email; \"\" for none"
+        },
+        {
+          "name": "--show-when",
+          "type": "string[]",
+          "description": "forms: ask it only when this holds of a field before it: <field>=<value>, or with !=, > or <, or '<field> <operator> <value>'; give several for all of them"
+        },
+        {
+          "name": "--hide-when",
+          "type": "string[]",
+          "description": "forms: ask it unless this holds, written as --show-when is"
+        },
+        {
+          "name": "--when-any",
+          "type": "boolean",
+          "description": "forms: with several --show-when or --hide-when, when any of them holds"
+        },
+        {
+          "name": "--show-always",
+          "type": "boolean",
+          "description": "forms: take its condition away"
         },
         {
           "name": "--kind",
@@ -23982,6 +24157,16 @@
           "name": "--decompose",
           "type": "string[]",
           "description": "types: stop composing it of this type"
+        },
+        {
+          "name": "--minimum-submit-seconds",
+          "type": "string",
+          "description": "forms: a form sent sooner than this is kept as spam; 0 for no limit"
+        },
+        {
+          "name": "--max-entries",
+          "type": "string",
+          "description": "forms: refuse entries once a form has this many; 0 for no limit"
         },
         {
           "name": "--set",

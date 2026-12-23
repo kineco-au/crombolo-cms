@@ -605,7 +605,7 @@ crombolo types new <kind> <alias> [--kind <kind>] [--name <name>] [--description
 Add a property to a type. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types property add <type> <alias> --type <type> [--name <name>] [--description <description>] [--mandatory] [--tab <tab>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
+crombolo types property add <type> <alias> --type <type> [--name <name>] [--description <description>] [--mandatory] [--sensitive] [--tab <tab>] [--choice <choice>] [--choices-from-page <choices-from-page>] [--choices-from-dictionary <choices-from-dictionary>] [--min <min>] [--max <max>] [--step <step>] [--maxlength <maxlength>] [--accept <accept>] [--max-size-kb <max-size-kb>] [--multiple] [--autocomplete <autocomplete>] [--show-when <show-when>] [--hide-when <hide-when>] [--when-any] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -615,8 +615,23 @@ crombolo types property add <type> <alias> --type <type> [--name <name>] [--desc
 | `--type` | string | Its data type. Required. |
 | `--name` | string | Its name. |
 | `--description` | string | Its description. |
-| `--mandatory` | boolean | An editor must fill it in. |
+| `--mandatory` | boolean | It must be filled in. |
+| `--sensitive` | boolean | Forms and member types: hidden from users who may not see sensitive data. |
 | `--tab` | string | The tab it goes in. |
+| `--choice` | string[] | Forms: a choice; give each, in order. |
+| `--choices-from-page` | string | Forms: its choices are this page's child pages, by its path. |
+| `--choices-from-dictionary` | string | Forms: its choices are this dictionary item's children. |
+| `--min` | string | Forms: the least, or the first date. |
+| `--max` | string | Forms: the most, or the last date. |
+| `--step` | string | Forms: the step between numbers. |
+| `--maxlength` | string | Forms: the most characters. |
+| `--accept` | string[] | Forms: a file extension an upload takes; give each. |
+| `--max-size-kb` | string | Forms: the largest file an upload takes, in KB. |
+| `--multiple` | boolean | Forms: an upload takes several files. |
+| `--autocomplete` | string | Forms: what the answer is, as a browser fills it in, such as email. |
+| `--show-when` | string[] | Forms: ask it only when this holds of a field before it: <field>=<value>, or with !=, > or <, or '<field> <operator> <value>'; give several for all of them. |
+| `--hide-when` | string[] | Forms: ask it unless this holds, written as --show-when is. |
+| `--when-any` | boolean | Forms: with several --show-when or --hide-when, when any of them holds. |
 | `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `form`, `media`, `member`. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
@@ -753,10 +768,10 @@ crombolo types property rename <type> <property> <to> [--kind <kind>] [--dry-run
 
 ### `crombolo types property update`
 
-Change a property's name, description, validation, variance or data type. Safe to run again: a second run changes nothing more.
+Change a property's name, description, validation, variance or data type, or a form's field's settings. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types property update <type> <property> [--name <name>] [--description <description>] [--mandatory] [--regex <regex>] [--regex-message <regex-message>] [--vary-by-culture] [--vary-by-segment] [--type <type>] [--member-can-view] [--member-can-edit] [--sensitive] [--site-search <site-search>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
+crombolo types property update <type> <property> [--name <name>] [--description <description>] [--mandatory] [--mandatory-message <mandatory-message>] [--regex <regex>] [--regex-message <regex-message>] [--vary-by-culture] [--vary-by-segment] [--type <type>] [--member-can-view] [--member-can-edit] [--sensitive] [--site-search <site-search>] [--choice <choice>] [--choices-from-page <choices-from-page>] [--choices-from-dictionary <choices-from-dictionary>] [--min <min>] [--max <max>] [--step <step>] [--maxlength <maxlength>] [--accept <accept>] [--max-size-kb <max-size-kb>] [--multiple] [--autocomplete <autocomplete>] [--show-when <show-when>] [--hide-when <hide-when>] [--when-any] [--show-always] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -765,7 +780,8 @@ crombolo types property update <type> <property> [--name <name>] [--description 
 | `property` | string | The property's alias. Required. |
 | `--name` | string | Its name. |
 | `--description` | string | Its description; "" for none. |
-| `--mandatory` | boolean | An editor must fill it in; --no-mandatory for the opposite. |
+| `--mandatory` | boolean | It must be filled in; --no-mandatory for the opposite. |
+| `--mandatory-message` | string | What is said when it is left empty; "" for the usual words. |
 | `--regex` | string | What a value must match; "" for nothing. |
 | `--regex-message` | string | What an editor is told when it does not. |
 | `--vary-by-culture` | boolean | Its value differs by language; --no-vary-by-culture for the opposite. |
@@ -773,8 +789,23 @@ crombolo types property update <type> <property> [--name <name>] [--description 
 | `--type` | string | Its data type. |
 | `--member-can-view` | boolean | Member types: the member sees it on their profile; --no-member-can-view for the opposite. |
 | `--member-can-edit` | boolean | Member types: the member may change it on their profile; --no-member-can-edit for the opposite. |
-| `--sensitive` | boolean | Member types: hidden from users who may not see sensitive data; --no-sensitive for the opposite. |
+| `--sensitive` | boolean | Forms and member types: hidden from users who may not see sensitive data; --no-sensitive for the opposite. |
 | `--site-search` | string | How much it counts when visitors search the site; off leaves it out. One of `high`, `normal`, `low`, `off`. |
+| `--choice` | string[] | Forms: a choice; give each, in order. |
+| `--choices-from-page` | string | Forms: its choices are this page's child pages, by its path. |
+| `--choices-from-dictionary` | string | Forms: its choices are this dictionary item's children. |
+| `--min` | string | Forms: the least, or the first date; "" for none. |
+| `--max` | string | Forms: the most, or the last date; "" for none. |
+| `--step` | string | Forms: the step between numbers; "" for none. |
+| `--maxlength` | string | Forms: the most characters; 0 for none. |
+| `--accept` | string[] | Forms: a file extension an upload takes; give each; "" for none. |
+| `--max-size-kb` | string | Forms: the largest file an upload takes, in KB; 0 for none. |
+| `--multiple` | boolean | Forms: an upload takes several files; --no-multiple for the opposite. |
+| `--autocomplete` | string | Forms: what the answer is, as a browser fills it in, such as email; "" for none. |
+| `--show-when` | string[] | Forms: ask it only when this holds of a field before it: <field>=<value>, or with !=, > or <, or '<field> <operator> <value>'; give several for all of them. |
+| `--hide-when` | string[] | Forms: ask it unless this holds, written as --show-when is. |
+| `--when-any` | boolean | Forms: with several --show-when or --hide-when, when any of them holds. |
+| `--show-always` | boolean | Forms: take its condition away. |
 | `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `form`, `media`, `member`. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
@@ -1081,7 +1112,7 @@ crombolo types tab rename <type> <name> <to> [--kind <kind>] [--dry-run] [--no-a
 Change a type's or a data type's settings. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types update <alias> [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--library] [--vary-by-culture] [--vary-by-segment] [--site-search] [--list-view <list-view>] [--allow-child <allow-child>] [--disallow-child <disallow-child>] [--compose <compose>] [--decompose <decompose>] [--set <set>] [--unset <unset>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--add-block <add-block>] [--block-label <block-label>] [--block-settings <block-settings>] [--remove-block <remove-block>] [--start-at <start-at>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
+crombolo types update <alias> [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--library] [--vary-by-culture] [--vary-by-segment] [--site-search] [--list-view <list-view>] [--allow-child <allow-child>] [--disallow-child <disallow-child>] [--compose <compose>] [--decompose <decompose>] [--minimum-submit-seconds <minimum-submit-seconds>] [--max-entries <max-entries>] [--set <set>] [--unset <unset>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--add-block <add-block>] [--block-label <block-label>] [--block-settings <block-settings>] [--remove-block <remove-block>] [--start-at <start-at>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1101,6 +1132,8 @@ crombolo types update <alias> [--name <name>] [--description <description>] [--i
 | `--disallow-child` | string[] | Types: stop allowing this type beneath it. |
 | `--compose` | string[] | Types: compose it of this type too. |
 | `--decompose` | string[] | Types: stop composing it of this type. |
+| `--minimum-submit-seconds` | string | Forms: a form sent sooner than this is kept as spam; 0 for no limit. |
+| `--max-entries` | string | Forms: refuse entries once a form has this many; 0 for no limit. |
 | `--set` | string[] | Data types: store a setting as given; JSON when it parses. |
 | `--unset` | string[] | Data types: take a setting away. |
 | `--max-chars` | string | Data types: the most characters allowed. |
@@ -1757,16 +1790,20 @@ crombolo forms list
 
 ### `crombolo forms new`
 
-Write a form asking for a name and an email address, then apply it. Each run acts again.
+Write a form over a type, sent to an action. Each run acts again.
 
 ```
-crombolo forms new <alias> [--name <name>] [--workspace <workspace>] [--without-approval] [--reason <reason>]
+crombolo forms new <alias> [--name <name>] [--type <type>] [--field <field>] [--action <action>] [--folder <folder>] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `alias` | string | The form's alias. Required. |
 | `--name` | string | The form's name. |
+| `--type` | string | The type it is over. |
+| `--field` | string[] | Over a type editors also use: a field it asks; give each. |
+| `--action` | string | The action it is sent to. |
+| `--folder` | string | The folder of components/forms/ it goes in. |
 | `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |

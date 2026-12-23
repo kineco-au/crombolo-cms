@@ -637,7 +637,7 @@ crombolo types new content-type blog --at-root --allow-child article --list-view
 crombolo types new tableBooking --kind form
 crombolo types property add blog blocks --type pageBlocks
 crombolo languages add fr-FR --fallback en-US
-crombolo forms new contact
+crombolo forms new tableBookings --type tableBooking
 crombolo workflows new articleSignOff --content-type article --approver editor
 crombolo workflows new mediaReview --kind media --approver editor
 ```
@@ -726,7 +726,8 @@ setting its editor does not have.
 A flag the preset does not take is refused. `languages add` writes
 `languages.ts`; the first language added to a site without one keeps English
 (`en-US`) as the default beside it, unless it says `--default`. `languages list`
-reads it back. `forms new` writes a one-page form asking for a name and an
+reads it back. `forms new --type <type>` writes a form's component over a type
+([`forms.md`](forms.md#new-form-story-747)); without it, a one-page form asking for a name and an
 email address, kept as entries. `workflows new` writes one approval stage,
 approved by editors unless `--approver` says otherwise.
 

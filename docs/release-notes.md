@@ -91,6 +91,25 @@ point at `docs/stories/`.
   { tradingName } }`, those the type lets a member edit, so a sign-up form registers a member in one call.
   No migration.
 
+- **New form writes a form's file (747).** *New form*, on Forms in Components, asks for a name, a type and an
+  action, writes `components/forms/<name>.tsx` with each field drawn in the type's order, and opens it in the code
+  editor. The types offered are the forms' types, then the member and page types, whose fields are ticked one by
+  one, none to begin with; the actions are those written for the type and those written for none, after *Keep the
+  entries*. Forms are listed in Components' tree by their files. The editor fills its column, with a panel naming
+  the form's type and action, its entries and its fields, any the markup leaves out marked *Not placed*, which follows
+  the file as it is typed. `crombolo forms new <alias> --type <type> [--action <id>] [--field <name>]…` writes the
+  same file, and `crombolo forms remove` takes one away unless something draws it. **A form's e-mails are no longer
+  set in the back office:** its action sends them, with `site().email.send`. A form in a `.form.ts` file still opens
+  in the designer, and nothing new is made there; `crombolo forms new` without `--type` still writes one.
+  `docs/forms.md`, "New form". No migration.
+
+- **A form's type is made and edited in the type designer (747).** *New content type…* offers Form: its fields are a
+  list, each opening its settings: its choices or limits, *Sensitive*, *Autocomplete* and *Show it when*, with only
+  the data types a visitor can fill in. `crombolo types property add|update` takes the same,
+  `--choice`, `--min`, `--max`, `--accept`, `--autocomplete`, `--show-when "guests>1"` and the rest, and
+  `--mandatory-message` for any type; `crombolo types update` takes `--minimum-submit-seconds` and `--max-entries`.
+  `docs/forms.md`, "In the type designer". No migration.
+
 - **The code editor knows every type a component may import (760).** `Product`, `Money`, `Customer` and the
   others only `@crombolo/core` held are typed, and so are the parameters they type, where each was
   underlined in red. In a form's file `fields.` completes with its type's fields, and one it does not have

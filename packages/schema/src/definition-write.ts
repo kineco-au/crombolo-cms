@@ -481,6 +481,9 @@ function inline(d: Desired): string | undefined {
     case 'text':
       return d.text.includes('\n') ? undefined : d.text
     case 'list': {
+      // The formatter gives each of several objects a line of its own.
+      const objects = d.items.every((i) => i.kind === 'object' && said(i.entries).length > 1)
+      if (objects && d.items.length > 1) return undefined
       const items = d.items.map(inline)
       return items.some((i) => i === undefined) ? undefined : `[${items.join(', ')}]`
     }

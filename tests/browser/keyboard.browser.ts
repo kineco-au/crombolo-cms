@@ -51,10 +51,27 @@ const WORKFLOW = {
 
 const said = (host: Locator) => host.locator('.said')
 
+const FORMS = '/crombolo/crombolo/api/forms'
+const KEYBOARD_FORM = '4c1d7b52-6f0e-4a39-9b8d-2e5a7c913f60'
+
+/** A form of the designer's, asking nothing yet, saved and opened. */
 async function newForm(page: Page): Promise<Locator> {
-  await page.goto('/crombolo/section/content/forms/view/forms?new=')
+  const saved = await page.request.put(FORMS, {
+    data: {
+      key: KEYBOARD_FORM,
+      alias: 'keyboardForm',
+      name: 'Keyboard form',
+      storeEntries: true,
+      requiresApproval: false,
+      honeypot: true,
+      pages: [{ groups: [{ columns: 1, fields: [] }] }],
+      handlers: [],
+    },
+  })
+  expect(saved.status(), await saved.text()).toBe(200)
+  await page.goto(`/crombolo/section/content/forms/view/forms?form=${KEYBOARD_FORM}`)
   const editor = page.locator('crombolo-forms-overview')
-  await editor.getByRole('textbox', { name: 'Name', exact: true }).fill('Keyboard form')
+  await expect(editor.getByRole('textbox', { name: 'Name', exact: true })).toBeVisible()
   return editor
 }
 

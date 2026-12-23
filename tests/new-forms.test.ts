@@ -115,7 +115,7 @@ import { trader } from '../../../schema/member-types/trader.type.ts'
 
 export const signUp = formAction(trader, async (entry) => entry.accept())
 export const anyForm = formAction(async (entry) => entry.accept())
-export const ordinary = async () => ok()
+export const ordinary = async () => ok('done')
 `,
 }
 
@@ -460,7 +460,13 @@ describe('New form', () => {
       {},
       {
         'components/forms/old/tableBookings.tsx': TABLE_BOOKINGS.replaceAll("'../", "'../../"),
-        'components/forms/contact.form.ts': 'export {}\n',
+        'components/forms/contact.form.ts': `import { form } from '@crombolo/crombolo/schema'
+
+export const contact = form({
+  name: 'Contact',
+  pages: [{ groups: [{ fields: [{ alias: 'email', type: 'email', caption: 'Email' }] }] }],
+})
+`,
       },
     )
     expect(await make(ASKED)).toEqual({

@@ -638,7 +638,8 @@ workspace's colour (`stripTint`, from `colourOf`), so it shows what the workspac
 Content's tab marked. Settings has no Build group.
 
 Forms is a node in Components, below Data Types: a `menuItem` whose element is
-`definition-tree.js`, told which tree by `meta.kind`. Components' layout routes
+`definition-tree.js`, told which tree by `meta.kind`. It lists the forms that are components by their
+files, `?file=forms/tableBookings.tsx`, and those of the designer by their names (story 747). Components' layout routes
 `section/content/structure/forms`, and Content types' list at
 `.../content-types`, so the tree stays on screen. The section's alias is
 `Crombolo.Section.Types` (story 663), and its address is as it was.
@@ -780,7 +781,7 @@ and the console reports `controllerHost.provideContext is not a function`.
 ### A component's code editor
 
 Every kind of component opens its code the same way (story 759): the name above, the editor
-edge to edge in its column, one panel at its right, and Save below. An action module, and a
+edge to edge in its column, one panel at its right, and Save below. An action module, a form, and a
 type's Template and Source, put theirs in one element, `crombolo-code-layout` (`code-layout.js`):
 
 ```js
@@ -805,6 +806,9 @@ html`<crombolo-code-layout .heading=${'Form'}>
 An action module's panel follows its code as it is typed (`actionsAsEdited`): an action taken out
 goes and one added is listed by its id. What uses it and what it has intercepted are the server's to
 say, and come once it is saved.
+
+A form's panel (`form-editor.js`) is what the server reads of the file, asked again as it is typed
+(`POST …/crombolo/api/site-forms/file`): [`forms.md`](forms.md#new-form-story-747).
 
 Shared code opens in Umbraco's own editor, which fills its column in the fork and has nothing for a
 panel, so it needs no more. A File's body, a workflow's source and the forms designer's tabs are not

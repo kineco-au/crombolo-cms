@@ -183,10 +183,11 @@ export function NewsletterForm({ topics }: { topics: string[] }) {
   `multiple`). The select can see only options written directly inside it, or
   inside an `<optgroup>`: one returned by another component has been written
   already, so put `selected` on it instead.
-- A form built in the backoffice's form designer is rendered with
-  [`<Form>`](forms.md) rather than by hand. Its markup is its own component,
-  `components/forms/<alias>.tsx`, typed from the form's file: `{fields.email}`
-  places a field, and its `label`, `input` and `error` place it in parts
+- **A form whose answers are kept or checked** is a component of its own, `components/forms/<alias>.tsx`,
+  over a type and an action, drawn as any component, `<TableBookings />`. *New form* in Components, or
+  `crombolo forms new <alias> --type <type>`, writes one, each field in place: `{fields.email}` is a whole
+  field, and its `label`, `input` and `error` its parts ([`forms.md`](forms.md#new-form-story-747)).
+- A form in a `.form.ts` file, made before that in the form designer, is rendered with `<Form>`
   ([`forms.md`](forms.md), "A form's component").
 - **A form an editor picks** is drawn by `<Form>`, and handed by name the words written around it
   ([`forms.md`](forms.md#a-form-an-editor-picks-story-749)):

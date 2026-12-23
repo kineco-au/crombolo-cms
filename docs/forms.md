@@ -184,18 +184,45 @@ Its file is in `components/content-types/`, told apart by its call, so a workspa
 copy and a change carries it, naming each field that is asked differently. The database holds what
 it says as JSON beside the type (`content_type.form_type`, `property_type.form_field`, migration
 158), null for every other type, so an export and a copy hold it too. Components lists it with the
-content types, of the kind Form, with no template, and it becomes no other kind of type. The type designer
-changes its words, and keeps the settings it does not show yet (story 747).
+content types, of the kind Form, with no template, and it becomes no other kind of type.
 
 `crombolo types new tableBooking --kind form` writes one asking for a name and an email address;
 `crombolo types list --kind form` and `crombolo types show tableBooking` list and show them, and
-`types property` adds, moves, renames and removes a field. A field renamed is followed by the
-conditions that name it.
+`types property` adds, changes, moves, renames and removes a field. A field renamed is followed by the
+conditions that name it. All a field says is set there too (story 747):
+
+```sh
+crombolo types property add tableBooking seat --type dropdown --choice Window --choice Bar \
+  --sensitive --show-when "guests>1"
+crombolo types property update tableBooking guests --min 1 --max 12
+crombolo types property update tableBooking seat --show-always
+crombolo types update tableBooking --minimum-submit-seconds 3 --max-entries 500
+```
+
+A rule is `<field>=<value>`, with `!=`, `>` or `<` as well, or `'<field> <operator> <value>'` with one of
+the ten; several `--show-when` must all hold, or any with `--when-any`, and `--hide-when` is the other
+way round. `--choices-from-page` and `--choices-from-dictionary` give a `source`. Another data type takes
+away the settings its input has no use for.
+
+### In the type designer
+
+*New content type…* offers **Form**. Its Content tab lists the fields in the order a visitor meets them,
+its compositions' first, each with whether it is required or sensitive and its kind of input; a field
+opens its **Field settings**, and is moved or deleted from its row. The settings are those of the table
+above: only the data types a visitor can fill in are offered, and only the choices or limits that kind of input
+takes. *Show it when* names a field before it, and several rules hold together or any of them. A
+`hideWhen` a file has is shown as *Hide it when*. Its Settings tab has `minimumSubmitSeconds` and
+`maxEntries`. *Source* is its file. Without Code, or where code cannot be changed, it is read only and says why.
+
+Umbraco's client hands a type back as it models it, dropping what it does not know. Two objects it keeps
+whole: a type's `cleanup` and a property's `validation`. What a form's type says travels in them as `form`,
+both ways, over the Management API (`form-type-wire.ts`, `form-field-model.js`). A `cleanup.form` is what
+makes a new type a form's; a save that says none keeps what the type had, and none makes a page one.
 
 ## A form as a component (story 741)
 
 A form is one component that names its type and its action and draws its fields. It is a file in
-`components/forms/`, in any folder of it:
+`components/forms/`, in any folder of it, written by [*New form*](#new-form-story-747) or by hand:
 
 ```tsx
 // components/forms/tableBookings.tsx
@@ -246,6 +273,39 @@ What a form says:
 
 Its alias is its file's name. Two forms of one alias, or of one key, are refused, and so is one of the
 alias of a `.form.ts`.
+
+### New form (story 747)
+
+*New form*, on Forms in Components' tree or a folder of it, asks for a name, a type and an action, writes
+the file and opens it in the code editor. `crombolo forms new` writes the same:
+
+```sh
+crombolo forms new tableBookings --type tableBooking --action bookings.book
+crombolo forms new signUp --type member --field name --field email --field password --folder members
+```
+
+- **The name** gives the file's: "Table bookings" is `tableBookings.tsx`, exporting `TableBookings`. A name
+  whose file is there, in any folder, is refused, naming it.
+- **The types** are the forms' types, then the member and page types that are kept in a file. A form's type
+  asks all it says. Over a type editors also use, its fields are listed to tick, none ticked to begin with,
+  and the member type's name, e-mail address, sign-in name and password first.
+- **The actions** are those made by `formAction` for the type and those made for none, read from their code and
+  never run. *Keep the entries* is the first, and names none. An ordinary action may be named in the file, or
+  with `--action`; one written for another type is refused.
+- **What it writes** draws each field whole, in the type's order, then the button and "Thank you.": a
+  start to change from. Nothing remembers that it was made so. It is formatted, and passes
+  `crombolo components check` and the type check.
+
+**In the editor** a panel at the right names the form's type and action, each a link, how many entries it has,
+linked to them in the Inbox, and its fields. It follows the file as it is typed. A field the markup
+leaves out is marked **Not placed**: that is read from the code (`fieldsLeftOut`), so markup that hands
+`fields` on whole, or is written elsewhere, is never said to leave one out. A file that cannot be read says
+why, at its line.
+
+It needs Components and Code, where the code may change; anyone else with Components reads the file, and is
+told why. In a workspace the types, the actions and the file are the workspace's own. A form's file is
+deleted from its "…" or `crombolo forms remove`, which name what draws it; its entries are kept. A form in a
+`.form.ts` file still opens in the designer below.
 
 ### What its markup is given
 
@@ -862,7 +922,7 @@ the export's name. The fields are checked by `parse-forms.ts` and `validate-form
 in `@crombolo/schema`. A form is found by its `key` where it has one, else by its alias
 (story 161). A form whose UUID is already stored in content (a form picker's value)
 keeps its `key`, so renaming its alias is not a delete. A new form needs none:
-`crombolo forms new <alias>` writes one asking for a name and an email address.
+`crombolo forms new <alias>`, without `--type`, writes one asking for a name and an email address.
 
 ```ts
 // components/forms/contactUs.form.ts
@@ -1860,7 +1920,7 @@ Here there is no contract to match, so the API is designed for this CMS.
   the dropdown changes only the page's form reference; editing the form itself
   stays in Components. An unavailable saved form stays visible until
   deliberately cleared, and a failed field load can be retried.
-- The **designer** is a table, not a canvas. A form is a file, and what somebody
+- The **designer**, of a form in a `.form.ts` file alone since story 747, is a table, not a canvas. A form is a file, and what somebody
   edits here is written straight back to its file, so the shape that matters is the
   one a diff shows. Saving sends the whole definition; the server edits the file in
   place and **reads it back with the strict parser** before keeping it, so a
