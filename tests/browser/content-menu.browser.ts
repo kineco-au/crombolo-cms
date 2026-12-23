@@ -377,7 +377,7 @@ test('forms sit in folders in the tree, and the root lists every entry', async (
 
   await row.locator('#menu-item').first().hover()
   await tree.getByRole('button', { name: `Actions for ${folder}` }).click()
-  await tree.locator('uui-menu-item[label="Delete"]').click()
+  await tree.locator('uui-menu-item[label="Delete"]').filter({ visible: true }).click()
   await expect(row).toHaveCount(0)
 
   await tree.getByRole('link', { name: /^Forms( \d+)?$/ }).click()
@@ -391,7 +391,7 @@ test('a form is opened from the tree, in the code editor', async ({ page }) => {
   await expect(page).toHaveURL(/\/section\/content\/structure\/forms$/)
   await page
     .locator('crombolo-definition-tree')
-    .getByRole('link', { name: 'Table reservations' })
+    .getByRole('link', { name: 'tableReservations.tsx' })
     .click()
   await expect(page).toHaveURL(/\/structure\/forms\?file=forms%2FtableReservations\.tsx$/)
   await expect(page.locator('crombolo-forms-overview crombolo-form-editor')).toBeVisible()
