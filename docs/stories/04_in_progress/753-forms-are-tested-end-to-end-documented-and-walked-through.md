@@ -58,8 +58,8 @@ Settled, told to the maintainer:
 
 ## Acceptance criteria
 
-- [ ] `tests/integration/forms.integration.ts` holds the journeys of decision 4, run in CI on both
-      databases.
+- [x] `tests/integration/forms.integration.ts` holds the journeys of decision 4, run in CI on both
+      databases. (Run on SQLite. Postgres is run by CI on the push to `main`, with the release.)
 - [x] `docs/forms.md` is rewritten for what exists, each code example taken from a test or the demo.
       Every other doc that names the old forms agrees with it: `docs/rendering.md`,
       `docs/workspaces.md`, `docs/writing-components.md`, `docs/actions.md`, `docs/bundles.md`,
@@ -77,7 +77,7 @@ Settled, told to the maintainer:
 
 ## Implementation
 
-Built 2026-12-23 with stories `740`–`752` on `main`; the rest waits for `764`.
+Built 2026-12-23 with stories `740`–`752` and `764` on `main`.
 
 - **The copy** is `sites/crombolo-demo/docs/walkthroughs/` (`a-contact-form`, its pair in the back office,
   `a-sign-up-form` at order 16 and `an-application-form` at 24, both from *Members-only pages*) and
@@ -90,11 +90,12 @@ Built 2026-12-23 with stories `740`–`752` on `main`; the rest waits for `764`.
 - **`tests/integration/cli-site.integration.ts`** follows the three new or rewritten command-line ones, and *Try it
   without sending anything* with its new stage. The service account and the approval of *An application form* are made
   over HTTP, as the back office makes them.
-- **`tests/integration/forms.integration.ts`** has the journeys of decision 4 but one, nothing left of a deleted
-  entry (`764`). It is in `test:integration:postgres`. The extension is `tests/support/forms-extension.ts`'s, turned off
+- **`tests/integration/forms.integration.ts`** has the journeys of decision 4. It is in
+  `test:integration:postgres`. The extension is `tests/support/forms-extension.ts`'s, turned off
   and on while the site runs. The site of 0.108.0 is made of files, its `.form.ts` and `handlers/`, and rows, an entry
   waiting for approval: its picker holds the form's key by way of a component taken away again, as nothing now picks a
-  form of before.
+  form of before. An entry is deleted beside another's that stays, and every table looked in with the site stopped, before
+  it is deleted and after; then all that waits is made due, and only the other's post is sent.
 - **Faults found by following the copy,** each fixed with a test: `components intercept` and `intercept()` run
   what runs on a decision as its job does, so with `members.actAs`; `members show` says "no password yet" of a
   member no provider has signed in; `logEmail` prints a message in full in development and leaves its text
@@ -118,17 +119,3 @@ What a reader would not expect:
 - **The sign-up form keeps no entry,** as its action answers what `register` did and never accepts.
 - **An approved entry whose next step fails takes five tries over minutes,** so the journey brings its last try
   forward in the `job` table.
-
-Left to do besides the copy below:
-
-- The journey of story `764`, and Postgres, which CI runs.
-
-## Still to write
-
-Approved 2026-12-23 with the rest of the copy, and left out of the site until the story each waits for is on `main`.
-The guide is `sites/crombolo-demo/docs/guides/forms.md`, and its Spanish `guides/es/forms.md`.
-
-**Story `764`,** the guide, *What people sent* / *Lo que ha enviado la gente*, the last sentence, in place of "`entries delete` without `--dry-run` deletes them: the way to answer …":
-
-- `entries delete` without `--dry-run` deletes them, with every copy of their answers: the way to answer someone who asks for their details to be erased.
-- `entries delete` sin `--dry-run` las borra, con todas las copias de lo que contienen: es la forma de atender a quien pide que se borren sus datos.

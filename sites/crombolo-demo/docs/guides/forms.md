@@ -225,7 +225,7 @@ bunx crombolo entries export tableBookings --out bookings.csv
 bunx crombolo entries delete --all-forms --where email=ada@example.com --dry-run
 ```
 
-Entries are read as you, so sign in first. `entries list` with no form lists every form's, and `--page "/Home/Visit us"` only those sent from that page. `entries delete` without `--dry-run` deletes them: the way to answer someone who asks for their details to be erased.
+Entries are read as you, so sign in first. `entries list` with no form lists every form's, and `--page "/Home/Visit us"` only those sent from that page. `entries delete` without `--dry-run` deletes them, with every copy of their answers: the way to answer someone who asks for their details to be erased.
 
 ## Removing a form
 

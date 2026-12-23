@@ -224,7 +224,7 @@ bunx crombolo entries export tableBookings --out bookings.csv
 bunx crombolo entries delete --all-forms --where email=ada@example.com --dry-run
 ```
 
-Las respuestas se leen en tu nombre, así que inicia sesión primero. `entries list` sin formulario muestra las de todos, y `--page "/Home/Visit us"` solo las enviadas desde esa página. `entries delete` sin `--dry-run` las borra: es la forma de atender a quien pide que se borren sus datos.
+Las respuestas se leen en tu nombre, así que inicia sesión primero. `entries list` sin formulario muestra las de todos, y `--page "/Home/Visit us"` solo las enviadas desde esa página. `entries delete` sin `--dry-run` las borra, con todas las copias de lo que contienen: es la forma de atender a quien pide que se borren sus datos.
 
 ## Quitar un formulario
 

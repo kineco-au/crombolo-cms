@@ -3,19 +3,21 @@
  * site run with `crombolo start`, and visitors of its own posting its forms with no script. One made
  * with commands; steps, one of them skipped; one over the member type, a field added to its post; an
  * entry a plain action keeps; entries approved, rejected and failed; a form changed in a workspace
- * and merged; one an app draws; one with an extension's field and function; and a site whose form is
+ * and merged; one an app draws; one with an extension's field and function; an entry deleted with
+ * every copy of its answers; and a site whose form is
  * as sites wrote them before 0.109.0, refused, converted and sent again.
  *
  * Named `*.integration.ts`, so `bun test` does not collect it: `bun run test:integration` runs
  * it, and CI on both databases.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { connect, DbDate, FormEntryRepository } from '@crombolo/data'
+import { connect, type Db, DbDate, FormEntryRepository } from '@crombolo/data'
 import { createDeliveryClient } from '@crombolo/delivery-client'
 import { ERROR_KINDS } from '../../packages/cli/src/errors.ts'
 import { addFixture } from '../support/bundles.ts'
+import { tablesHolding } from '../support/every-table.ts'
 import {
   crmService,
   FORMS_EXTENSION,
@@ -229,9 +231,56 @@ export const ask = formAction(delivery, async (entry, { site }) => {
 })
 `
 
-const config = (sent: string, extensions = {}) => `import { appendFileSync } from 'node:fs'
-import { defineConfig } from '@crombolo/crombolo'
+const LEAD = `import { email, formType, textstring, upload } from '@crombolo/crombolo/schema'
 
+export const lead = formType({
+  name: 'Lead',
+  properties: {
+    name: { type: textstring, name: 'Name', mandatory: true },
+    email: { type: email, name: 'Email', mandatory: true },
+    health: { type: textstring, name: 'Health', sensitive: true },
+    menu: { type: upload, name: 'Menu' },
+  },
+})
+`
+const LEADS = `import { defineForm } from '@crombolo/crombolo'
+import { send } from '../actions/leads.ts'
+import { lead } from '../content-types/lead.type.ts'
+
+export const Leads = defineForm({ name: 'Leads', type: lead, action: send })
+`
+/** Hands an entry to all that may keep a copy of it, its sensitive answer and its upload too. */
+const SEND_LEAD = (crm: string) => `import { formAction } from '@crombolo/crombolo/server'
+import { lead } from '../content-types/lead.type.ts'
+
+export const send = formAction(lead, async (entry, { site }) => {
+  const { name, email, health } = entry.values
+  await site().email.send({
+    to: 'leads@harbour.example', subject: name, entry, attachUploads: true, includeSensitive: true,
+  })
+  await site().http.post('${crm}/leads', { name, email, health })
+  await site().jobs.enqueue('leads.add', { name, email, health })
+  await site().jobs.enqueue('leads.check', { name, email, health })
+  return entry.accept()
+})
+`
+/** The site's own jobs: one that is done, and one that fails quoting what it was given. */
+const LEAD_JOBS = `export async function add({ email }: { email: string }, { job }: any) {
+  await job.progress(1, 1, 'Added ' + email)
+}
+
+export async function check({ email }: { email: string }) {
+  throw new Error('No reply from ' + email)
+}
+`
+
+const config = (
+  sent: string,
+  extensions = {},
+  jobs = false,
+) => `import { appendFileSync } from 'node:fs'
+import { defineConfig } from '@crombolo/crombolo'
+${jobs ? "import * as leads from './jobs/leads.ts'\n" : ''}
 const CLIENT = { id: 'crombolo-back-office-site-code', secret: 'a-site-code-secret-1' }
 
 export default defineConfig({
@@ -240,7 +289,7 @@ export default defineConfig({
   apiClient: CLIENT,
   members: { actAs: CLIENT.id },
   extensions: ${JSON.stringify(extensions)},
-  email: {
+${jobs ? '  jobs: { leads },\n' : ''}  email: {
     description: 'test',
     provider: 'custom',
     from: { name: 'Harbour', email: 'hello@harbour.example' },
@@ -319,7 +368,11 @@ beforeAll(async () => {
   for (const [name, fixture] of Object.entries(formsExtension(crm.url)))
     addFixture(site.folder, name, fixture)
   site.write({
-    'crombolo.config.ts': config(join(site.dir, 'sent.jsonl'), formsGrant(crm.url)),
+    'crombolo.config.ts': config(join(site.dir, 'sent.jsonl'), formsGrant(crm.url), true),
+    'jobs/leads.ts': LEAD_JOBS,
+    'components/content-types/lead.type.ts': LEAD,
+    'components/actions/leads.ts': SEND_LEAD(crm.url),
+    'components/forms/leads.tsx': LEADS,
     'components/content-types/delivery.type.ts': DELIVERY,
     'components/actions/deliveries.ts': ASK,
     'components/forms/deliveries.tsx': DELIVERIES,
@@ -358,6 +411,7 @@ beforeAll(async () => {
   page('/Home/Trade', 'Trade', 'tradeAccount')
   page('/Home/Feedback', 'Feedback', 'feedback')
   page('/Home/Delivery', 'Delivery', 'deliveries')
+  page('/Home/Lead', 'Lead', 'leads')
   expect(site.ok('components', 'check')).toContain('checked')
   await site.start()
 }, 300_000)
@@ -606,6 +660,82 @@ describe('a form, from making it to its entry (story 753)', () => {
     expect((await entries('deliveries')).map(answers)).toContainEqual(gus)
     await until('that is handed off too', () => crm.told.length === 2)
   }, 240_000)
+
+  test('deleted: no table holds an answer, its upload is gone, and what waited is not sent', async () => {
+    const zeph = { name: 'Zephyrine', email: 'zeph@example.test', health: 'Quinsy' }
+    const otto = { name: 'Ottoline', email: 'otto@example.test', health: 'Croup' }
+    crm.told.length = 0
+    crm.answers.status = 503
+    for (const [person, file] of [
+      [zeph, 'zeph-menu.txt'],
+      [otto, 'otto-menu.txt'],
+    ] as const) {
+      const visitor = site.visitor()
+      const body = new FormData()
+      const drawn = await visitor.drawn('/lead', 'leads.send')
+      for (const [name, value] of Object.entries({ ...drawn, ...person })) body.append(name, value)
+      body.append('menu', new File(['soup'], file, { type: 'text/plain' }))
+      const answered = await visitor.fetch('/crombolo/actions/leads.send', {
+        method: 'POST',
+        body,
+        headers: { accept: 'application/json', 'sec-fetch-site': 'same-origin' },
+      })
+      expect(answered.status, await answered.clone().text()).toBe(200)
+    }
+    const jobsNow = async () =>
+      (
+        await site.json<{
+          items: Array<{ name: string; state: string; attempts: number; error: string | null }>
+        }>('jobs', 'list', '--limit', '200')
+      ).items
+    /** Of each job of the two entries', how far it is: done, or tried once and to be tried again. */
+    const settled = async () => {
+      const jobs = await jobsNow()
+      const of = (name: string) => jobs.filter((job) => job.name === name)
+      return (
+        sent().filter(([to]) => to === 'leads@harbour.example').length === 2 &&
+        of('email.send').every((job) => job.state === 'succeeded') &&
+        of('leads.add').filter((job) => job.state === 'succeeded').length === 2 &&
+        [...of('http.post'), ...of('leads.check')].filter((job) => job.error).length === 4
+      )
+    }
+    await until('the e-mails and a job are done, the posts and a job wait', settled)
+
+    const files = () =>
+      readdirSync(join(site.folder, 'media'), { recursive: true }).map(String).sort().join()
+    expect(files()).toContain('zeph-menu.txt')
+    const holding = () => stopped((db) => tablesHolding(db, ...Object.values(zeph), 'zeph-menu'))
+    expect(await holding()).toEqual(expect.arrayContaining(['form_entry_value', 'job']))
+
+    await site.start()
+    await site.done(
+      ...['entries', 'delete', '--all-forms', '--where', 'email=ZEPH@example.test', '--yes'],
+    )
+    expect(files()).not.toContain('zeph-menu')
+    expect(files()).toContain('otto-menu.txt')
+    expect(await holding()).toEqual([])
+
+    // All that waits is due as the site starts again, and the address answers now.
+    await stopped((db) =>
+      db.q
+        .updateTable('job')
+        .set({ next_attempt_at: DbDate.toDb(new Date(0)) })
+        .where('state', '=', 'queued')
+        .execute(),
+    )
+    crm.answers.status = 200
+    crm.told.length = 0
+    await site.start()
+    await until('what waited for the entry that is left is sent', () => crm.told.length > 0)
+    await until('nothing is left to send', async () =>
+      (await jobsNow())
+        .filter((job) => job.name === 'http.post')
+        .every((j) => j.state === 'succeeded'),
+    )
+    expect(crm.told).toEqual([otto] as never)
+    expect(sent().filter(([, subject]) => subject === zeph.name)).toHaveLength(1)
+    expect((await entries('leads')).map((entry) => answers(entry).name)).toEqual([otto.name])
+  }, 300_000)
 })
 
 const KEY = '7530753a-0753-4753-8753-075307530753'
@@ -771,6 +901,21 @@ async function held(by: StartedSite, given: { name: string; email: string }): Pr
       ],
     })
     return id
+  } finally {
+    await db.close()
+  }
+}
+
+/** Looks in the site's database once the site has stopped, leaving it so. */
+async function stopped<T>(look: (db: Db) => Promise<T>): Promise<T> {
+  await site.halt()
+  const db = await connect({
+    dialect: INTEGRATION_DIALECT,
+    file: site.database.where,
+    url: site.database.where,
+  })
+  try {
+    return await look(db)
   } finally {
     await db.close()
   }

@@ -205,7 +205,7 @@ bunx crombolo entries approve --id &lt;id&gt;
 bunx crombolo entries export tableBookings --out bookings.csv
 bunx crombolo entries delete --all-forms --where email=ada@example.com --dry-run
 </code></pre>
-<p>Entries are read as you, so sign in first. <code>entries list</code> with no form lists every form&#39;s, and <code>--page &quot;/Home/Visit us&quot;</code> only those sent from that page. <code>entries delete</code> without <code>--dry-run</code> deletes them: the way to answer someone who asks for their details to be erased.</p>
+<p>Entries are read as you, so sign in first. <code>entries list</code> with no form lists every form&#39;s, and <code>--page &quot;/Home/Visit us&quot;</code> only those sent from that page. <code>entries delete</code> without <code>--dry-run</code> deletes them, with every copy of their answers: the way to answer someone who asks for their details to be erased.</p>
 <h2 id="removing-a-form">Removing a form</h2>
 <pre><code class="language-sh">bunx crombolo forms remove tableBookings
 </code></pre>
@@ -420,7 +420,7 @@ bunx crombolo entries approve --id &lt;id&gt;
 bunx crombolo entries export tableBookings --out bookings.csv
 bunx crombolo entries delete --all-forms --where email=ada@example.com --dry-run
 </code></pre>
-<p>Las respuestas se leen en tu nombre, así que inicia sesión primero. <code>entries list</code> sin formulario muestra las de todos, y <code>--page &quot;/Home/Visit us&quot;</code> solo las enviadas desde esa página. <code>entries delete</code> sin <code>--dry-run</code> las borra: es la forma de atender a quien pide que se borren sus datos.</p>
+<p>Las respuestas se leen en tu nombre, así que inicia sesión primero. <code>entries list</code> sin formulario muestra las de todos, y <code>--page &quot;/Home/Visit us&quot;</code> solo las enviadas desde esa página. <code>entries delete</code> sin <code>--dry-run</code> las borra, con todas las copias de lo que contienen: es la forma de atender a quien pide que se borren sus datos.</p>
 <h2 id="quitar-un-formulario">Quitar un formulario</h2>
 <pre><code class="language-sh">bunx crombolo forms remove tableBookings
 </code></pre>

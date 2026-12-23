@@ -292,7 +292,8 @@ calls the functions directly.
   whose next step failed and was tried again, its last try brought forward in the database, as they are
   minutes apart; a form's type, markup and action changed in a workspace, then merged; one an app
   reads and sends; one with an extension's field and function (`tests/support/forms-extension.ts`), closed
-  while the extension is off; and a site as 0.108.0 left it, a `.form.ts`, a handler and an entry waiting,
+  while the extension is off; an entry deleted with its upload, and no answer of it in any table, what waited for it
+  not sent; and a site as 0.108.0 left it, a `.form.ts`, a handler and an entry waiting,
   refused at start, converted by `crombolo upgrade check --fix` and sent again. What is sent is written to a file the test reads.
 - `from-packages.integration.ts` — every demo template from packed packages and a global
   CLI (story 536); Harbourstone's redirects extension, installed in a root of its own,
