@@ -248,32 +248,68 @@ async function newPage(page: Page, typeAlias: string, name: string): Promise<str
   return created.headers()['umb-generated-resource'] as string
 }
 
-test('the properties panel opens from its rail, finds, and writes a property at the cursor', async ({
-  page,
-}) => {
+test('the properties panel finds, and writes a property at the cursor', async ({ page }) => {
   await signIn(page)
   await page.goto(typeAt(await typeKey(page, 'homePage'), 'template'))
   await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
-  await expect(page.getByRole('textbox', { name: 'Find' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Properties' }).click()
-  await page.getByRole('textbox', { name: 'Find' }).fill('title')
-  const panel = page.getByRole('complementary', { name: 'Properties' })
+  await expect(page.getByRole('complementary', { name: 'Properties' })).toBeVisible()
+  const panel = page.locator('crombolo-type-template-view [slot="panel"]')
+  await panel.getByRole('textbox', { name: 'Find' }).fill('title')
   await expect(panel.getByRole('button', { name: /^Title/ })).toBeVisible()
   await expect(panel.getByRole('button', { name: /Body/ })).toHaveCount(0)
   await setEditorText(page, '')
   await panel.getByRole('button', { name: /^Title/ }).click()
   await expect.poll(async () => (await editorText(page)).text).toBe("{model.value('title')}")
+})
 
-  // It slides in over the editor's right edge, all of it on screen, and away again.
-  const width = page.viewportSize()?.width ?? 0
-  await expect
-    .poll(async () => {
-      const box = await panel.boundingBox()
-      return box ? Math.round(box.x + box.width) <= width && box.x >= 0 : false
-    })
-    .toBe(true)
-  await panel.getByRole('button', { name: 'Close' }).click()
-  await expect(page.getByRole('textbox', { name: 'Find' })).toHaveCount(0)
+test('a panel closed on a template is still closed on an action, and opens over a narrow editor (story 759)', async ({
+  page,
+}) => {
+  await signIn(page)
+  const template = typeAt(await typeKey(page, 'homePage'), 'template')
+  const editor = page.locator('umb-code-editor')
+  /** The editor's right edge and the panel's sides. */
+  const sides = async (name: string) => {
+    const code = await editor.boundingBox()
+    const panel = await page.getByRole('complementary', { name }).boundingBox()
+    if (!code || !panel) throw new Error('not drawn')
+    return {
+      code: Math.round(code.x + code.width),
+      from: Math.round(panel.x),
+      to: Math.round(panel.x + panel.width),
+    }
+  }
+
+  await page.goto(template)
+  await expect(editor.locator('.monaco-editor')).toBeVisible()
+  const hide = page.getByRole('button', { name: 'Hide the properties panel' })
+  await expect(hide).toHaveAttribute('aria-expanded', 'true')
+  const beside = await sides('Properties')
+  expect(beside.code).toBe(beside.from)
+  expect(beside.to).toBe(page.viewportSize()?.width)
+
+  await hide.focus()
+  await page.keyboard.press('Enter')
+  const show = page.getByRole('button', { name: 'Show the properties panel' })
+  await expect(show).toBeFocused()
+  await expect(show).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('textbox', { name: 'Find' })).toBeHidden()
+
+  await page.goto('/crombolo/section/content/structure/actions?module=notes.ts')
+  await expect(editor.locator('.monaco-editor')).toBeVisible()
+  const actions = page.getByRole('button', { name: 'Show the actions panel' })
+  await expect(actions).toBeVisible()
+  await expect(page.locator('crombolo-action-module [slot="panel"]')).toBeHidden()
+
+  await page.setViewportSize({ width: 960, height: 800 })
+  await actions.click()
+  await expect(page.locator('crombolo-action-module [slot="panel"]')).toBeVisible()
+  await expect.poll(async () => (await sides('Actions')).to).toBe(960)
+  const over = await sides('Actions')
+  expect(over.from).toBeLessThan(over.code)
+
+  await page.goto(template)
+  await expect(page.getByRole('button', { name: 'Hide the properties panel' })).toBeVisible()
 })
 
 test('a property the type has not got is underlined, saying so', async ({ page }) => {

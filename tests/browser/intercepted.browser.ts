@@ -97,9 +97,7 @@ test('Actions lists what each has intercepted, as a module’s panel does, and t
 
     await list.getByRole('link', { name: 'join.register' }).click()
     await expect(page).toHaveURL(/structure\/actions\?module=join\.ts/)
-    const panel = page
-      .locator('crombolo-action-module')
-      .getByRole('complementary', { name: 'Actions' })
+    const panel = page.locator('crombolo-action-module [slot="panel"]')
     const said = (id: string) => panel.locator('li', { hasText: id }).locator('span')
     await expect(said('join.register')).toHaveText([
       'Used by join-form',

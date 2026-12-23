@@ -37,9 +37,10 @@ test('the Actions row lists the modules, and one opens with its actions, saved i
   const screen = page.locator('crombolo-action-module')
   await expect(screen.locator('umb-body-layout')).toHaveAttribute('headline', 'notes.ts')
   await expect(screen.getByText('2 actions')).toBeVisible()
-  const aside = screen.getByRole('complementary', { name: 'Actions' })
-  await expect(aside).toContainText('notes.save')
-  await expect(aside).toContainText('notes.remove')
+  await expect(screen.getByRole('complementary', { name: 'Actions' })).toBeVisible()
+  const panel = screen.locator('[slot="panel"]')
+  await expect(panel).toContainText('notes.save')
+  await expect(panel).toContainText('notes.remove')
   await expect(screen.getByRole('status')).toHaveCount(0)
   await expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
 })
@@ -102,9 +103,7 @@ test('with no actions, the first is made from the row, renamed and deleted there
     await screen.getByLabel('Name', { exact: true }).fill('contact')
     await screen.getByRole('button', { name: 'Save' }).click()
     await expect(page).toHaveURL(/structure\/actions\?module=contact\.ts/)
-    await expect(screen.getByRole('complementary', { name: 'Actions' })).toContainText(
-      'contact.send',
-    )
+    await expect(screen.locator('[slot="panel"]')).toContainText('contact.send')
     await expect(row).toHaveAttribute('label', 'Actions 1')
 
     const made = tree.locator('uui-menu-item[label="contact.ts"]')
@@ -173,12 +172,13 @@ test('in a workspace, a module is changed and saved there, and Main keeps its ow
     }
     code.editor.monacoEditor.getModel().setValue(text)
   }, changed)
-  await screen.getByRole('button', { name: 'Save' }).click()
+  // The panel follows the code before it is saved (story 759).
   await expect(screen.getByText('3 actions')).toBeVisible()
-  await expect(screen.getByRole('complementary', { name: 'Actions' })).toContainText(
-    'notes.archive',
-  )
-  expect(await read(key)).toBe(changed)
+  await expect(screen.locator('[slot="panel"]')).toContainText('notes.archive')
+  await screen.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => read(key)).toBe(changed)
+  await expect(screen.getByText('3 actions')).toBeVisible()
+  await expect(screen.locator('[slot="panel"]')).toContainText('notes.archive')
   expect(await read()).toBe(mains)
 
   // The tree marks the changed module, and the folder row above it, as every tree does.

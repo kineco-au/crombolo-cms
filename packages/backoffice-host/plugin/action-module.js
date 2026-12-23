@@ -18,6 +18,7 @@ import {
 } from './actions-client.js'
 import {
   actionModuleHref,
+  actionsAsEdited,
   actionsCount,
   actionsReadOnlyWords,
   codeHref,
@@ -31,6 +32,7 @@ import {
   usersOf,
 } from './actions-model.js'
 import { actionButtons } from './dialog-actions.js'
+import './code-layout.js'
 import './screen-banner.js'
 import './type-file-editor.js'
 import { WORKSPACE_CHOSEN } from './workspace-contract.js'
@@ -48,6 +50,7 @@ export default class CromboloActionModuleElement extends UmbLitElement {
     _name: { state: true },
     _module: { state: true },
     _code: { state: true },
+    _edited: { state: true },
     _because: { state: true },
     _missing: { state: true },
     _problem: { state: true },
@@ -55,7 +58,6 @@ export default class CromboloActionModuleElement extends UmbLitElement {
   }
 
   #notifications
-  #edited
 
   constructor() {
     super()
@@ -80,7 +82,7 @@ export default class CromboloActionModuleElement extends UmbLitElement {
     } else return
     this._code = undefined
     this._module = undefined
-    this.#edited = undefined
+    this._edited = undefined
     this.#load()
   }
 
@@ -123,17 +125,17 @@ export default class CromboloActionModuleElement extends UmbLitElement {
     if (path !== this._path) return
     this._missing = !text.ok
     this._code = text.ok ? text.content : undefined
-    if (path !== undefined) this.#edited = undefined
+    if (path !== undefined) this._edited = undefined
     this._because = list.readOnlyBecause ?? text.readOnlyBecause ?? null
     this._module = (list.modules ?? []).find((m) => m.path === path)
   }
 
   async #save() {
     if (this._path === undefined) return this.#create()
-    if (this.#edited === undefined) return
+    if (this._edited === undefined) return
     this._saving = true
     this._problem = undefined
-    const result = await saveActionModule(this._path, this.#edited)
+    const result = await saveActionModule(this._path, this._edited)
     this._saving = false
     if (!result.ok) {
       this._problem = result.message
@@ -149,7 +151,7 @@ export default class CromboloActionModuleElement extends UmbLitElement {
     const name = moduleFileName(this._name)
     this._saving = true
     this._problem = undefined
-    const result = await createActionModule(folder, name, this.#edited ?? this._code)
+    const result = await createActionModule(folder, name, this._edited ?? this._code)
     this._saving = false
     if (!result.ok) {
       this._problem = result.message
@@ -202,30 +204,26 @@ export default class CromboloActionModuleElement extends UmbLitElement {
       }`
   }
 
-  #actions() {
-    const actions = this._module?.actions ?? []
-    return html`<aside aria-labelledby="actions-heading">
-      <h2 id="actions-heading">Actions</h2>
-      <ul>
-        ${actions.map(
-          (action) => html`<li>
-            <code>${action.id}</code>
-            ${
-              action.usedBy.length > 0
-                ? html`<span class="used"
-                    >Used by
-                    ${usersOf(action).map(
-                      (use, n) =>
-                        html`${n > 0 ? ', ' : ''}<a href=${url(usedByHref(use))}>${use.name}</a>`,
-                    )}</span
-                  >`
-                : nothing
-            }
-            ${this.#intercepted(action)}
-          </li>`,
-        )}
-      </ul>
-    </aside>`
+  #actions(actions) {
+    return html`<ul slot="panel">
+      ${actions.map(
+        (action) => html`<li>
+          <code>${action.id}</code>
+          ${
+            action.usedBy.length > 0
+              ? html`<span class="used"
+                  >Used by
+                  ${usersOf(action).map(
+                    (use, n) =>
+                      html`${n > 0 ? ', ' : ''}<a href=${url(usedByHref(use))}>${use.name}</a>`,
+                  )}</span
+                >`
+              : nothing
+          }
+          ${action.unsaved ? nothing : this.#intercepted(action)}
+        </li>`,
+      )}
+    </ul>`
   }
 
   render() {
@@ -235,11 +233,9 @@ export default class CromboloActionModuleElement extends UmbLitElement {
       return html`<umb-body-layout headline=${name}><p class="says">Not found.</p></umb-body-layout>`
     if (this._code === undefined)
       return html`<umb-body-layout headline=${name}><uui-loader></uui-loader></umb-body-layout>`
-    // The links and Save come before the code editor, which keeps Tab for indenting; they
-    // are drawn beside and below it.
     const words = actionsReadOnlyWords(this._because)
     const editable = !this._because
-    const count = this._module?.actions.length ?? 0
+    const actions = actionsAsEdited(this._module, this._code, this._edited)
     // While the update view asks something it takes the screen's place, as on any file's screen.
     const banner = making
       ? nothing
@@ -247,40 +243,42 @@ export default class CromboloActionModuleElement extends UmbLitElement {
           .entityType=${'partial-view'}
           .unique=${`/actions/${this._path}`}
         ></crombolo-screen-banner>`
-    return html`<umb-body-layout headline=${name}>
+    return html`<umb-body-layout headline=${name} main-no-padding>
       ${
         making
           ? nothing
-          : html`<uui-tag slot="action-menu" look="secondary">${actionsCount(count)}</uui-tag>`
+          : html`<uui-tag slot="action-menu" look="secondary">${actionsCount(actions.length)}</uui-tag>`
       }
-      ${banner}
-      ${
-        words
-          ? html`<p class="locked" role="status"><uui-icon name="icon-lock"></uui-icon>${words}</p>`
-          : nothing
-      }
-      ${this._problem ? html`<p class="problem" role="alert">${this._problem}</p>` : nothing}
-      ${making ? this.#nameField(editable) : nothing}
-      <div id="layout" class=${making ? 'new' : ''}>
-        ${making ? nothing : this.#actions()}
-        <div id="foot">
-          ${actionButtons({
-            kind: 'primary',
-            label: 'Save',
-            disabled: !editable || this._saving || (making && !this._name.trim()),
-            onClick: () => this.#save(),
-          })}
-        </div>
-        <crombolo-type-file-editor
-          label="Code"
-          language="tsx"
-          .path=${`/actions/${this._path ?? `${this._folder}/new.ts`}`.replace('//', '/')}
-          .code=${this._code}
-          ?readonly=${!editable}
-          @crombolo-edit=${(event) => {
-            this.#edited = event.detail
-          }}
-        ></crombolo-type-file-editor>
+      <div id="screen">
+        ${banner}
+        ${
+          words
+            ? html`<p class="locked" role="status"><uui-icon name="icon-lock"></uui-icon>${words}</p>`
+            : nothing
+        }
+        ${this._problem ? html`<p class="problem" role="alert">${this._problem}</p>` : nothing}
+        ${making ? this.#nameField(editable) : nothing}
+        <crombolo-code-layout .heading=${actions.length > 0 ? 'Actions' : undefined}>
+          ${this.#actions(actions)}
+          <umb-footer-layout slot="foot">
+            ${actionButtons({
+              kind: 'primary',
+              label: 'Save',
+              disabled: !editable || this._saving || (making && !this._name.trim()),
+              onClick: () => this.#save(),
+            })}
+          </umb-footer-layout>
+          <crombolo-type-file-editor
+            label="Code"
+            language="tsx"
+            .path=${`/actions/${this._path ?? `${this._folder}/new.ts`}`.replace('//', '/')}
+            .code=${this._code}
+            ?readonly=${!editable}
+            @crombolo-edit=${(event) => {
+              this._edited = event.detail
+            }}
+          ></crombolo-type-file-editor>
+        </crombolo-code-layout>
       </div>
     </umb-body-layout>`
   }
@@ -290,86 +288,61 @@ export default class CromboloActionModuleElement extends UmbLitElement {
       display: block;
       height: 100%;
     }
-    crombolo-screen-banner {
-      margin-bottom: var(--uui-size-space-4);
+    uui-tag {
+      margin-right: var(--uui-size-layout-1);
+    }
+    #screen {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
     }
     crombolo-screen-banner[fills] ~ * {
       display: none;
     }
-    #layout {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 260px;
-      grid-template-areas:
-        'code aside'
-        'foot foot';
-      gap: var(--uui-size-space-4);
+    crombolo-code-layout {
+      flex: 1;
+      min-height: 200px;
     }
-    #layout.new {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-areas:
-        'code'
-        'foot';
-    }
-    crombolo-type-file-editor {
-      grid-area: code;
-      min-width: 0;
-      --crombolo-code-height: calc(100dvh - 320px);
-    }
-    #foot {
-      grid-area: foot;
-      display: flex;
-      justify-content: flex-end;
-    }
-    aside {
-      grid-area: aside;
-      overflow: hidden;
-      border: 1px solid var(--uui-color-border);
-      border-radius: var(--uui-border-radius);
-      background: var(--uui-color-surface);
-      align-self: flex-start;
-    }
-    aside h2 {
-      margin: 0;
-      padding: var(--uui-size-space-3) var(--uui-size-space-4);
-      background: var(--uui-box-header-background, var(--uui-color-surface));
-      color: var(--uui-box-header-color, var(--uui-color-text));
-      font-size: var(--uui-type-default-size);
-    }
-    aside ul {
+    ul {
       list-style: none;
       margin: 0;
-      padding: 0 var(--uui-size-space-4) var(--uui-size-space-2);
+      padding: 0 var(--uui-size-space-5) var(--uui-size-space-2);
     }
-    aside li {
+    li {
       display: flex;
       flex-direction: column;
       gap: var(--uui-size-space-1);
       padding: var(--uui-size-space-3) 0;
       border-bottom: 1px solid var(--uui-color-border);
     }
-    aside li:last-child {
+    li:last-child {
       border-bottom: 0;
     }
-    aside code {
+    code {
       font-weight: 700;
-      overflow-wrap: anywhere;
     }
-    aside a {
+    a {
       color: var(--uui-color-interactive-emphasis);
     }
     .used {
       color: var(--uui-color-text-alt);
       font-size: var(--uui-type-small-size);
     }
+    .locked,
+    .problem,
+    uui-form-layout-item {
+      margin: 0;
+      padding: var(--uui-size-space-4) var(--uui-size-layout-1);
+      border-bottom: 1px solid var(--uui-color-border);
+      background: var(--uui-color-surface);
+    }
     .locked {
       display: flex;
       align-items: center;
       gap: var(--uui-size-space-2);
-      margin: 0 0 var(--uui-size-space-4);
       color: var(--uui-color-text-alt);
     }
     .problem {
-      margin: 0 0 var(--uui-size-space-4);
       color: var(--uui-color-danger-standalone);
     }
   `

@@ -31,6 +31,7 @@ import { actionModules, actionScaffold } from '@crombolo/server'
 import {
   actionChoices,
   actionModuleHref,
+  actionsAsEdited,
   actionsCount,
   actionsReadOnlyWords,
   actionsUnder,
@@ -269,6 +270,43 @@ describe('the back office’s words for actions', () => {
     ).toEqual(['', 'shop', 'shop/deep'])
     expect(actionsCount(1)).toBe('1 action')
     expect(actionsCount(2)).toBe('2 actions')
+  })
+
+  test('a module’s panel follows its code before it is saved (story 759)', () => {
+    const saved = `${CART}const helper = () => ok('again')
+export { helper as again }
+`
+    const module = {
+      path: 'cart.ts',
+      actions: ['add', 'again', 'remove'].map((name) => ({
+        id: `cart.${name}`,
+        name,
+        usedBy: name === 'add' ? [{ path: 'parts/add-button.tsx' }] : [],
+      })),
+    }
+    expect(actionsAsEdited(module, saved, undefined)).toEqual(module.actions)
+    expect(actionsAsEdited(module, saved, saved)).toEqual(module.actions)
+
+    const edited = `${saved.replace('function remove(', 'function takeOut(')}
+export const count = async () => ok(1)
+export type Kept = string
+// export function commented() {}
+`
+    const now = actionsAsEdited(module, saved, edited)
+    expect(now.map((action: { id: string }) => action.id)).toEqual([
+      'cart.add',
+      'cart.again',
+      'cart.count',
+      'cart.takeOut',
+    ])
+    expect(now.map((action: { name: string }) => action.name)).toEqual(actionNames(edited))
+    expect(now[0]).toBe(module.actions[0])
+    expect(now[2]).toMatchObject({ usedBy: [], unsaved: true })
+    // An action the code names in a way not read here stays until the module is saved.
+    const odd = { path: 'x.ts', actions: [{ id: 'x.a', name: 'a', usedBy: [] }] }
+    expect(actionsAsEdited(odd, 'export const { a } = all\n', '// changed\n')).toEqual(odd.actions)
+    // A new module's code has no panel until it is saved.
+    expect(actionsAsEdited(undefined, '', CART)).toEqual([])
   })
 
   test('a template’s actions, and where each opens', () => {

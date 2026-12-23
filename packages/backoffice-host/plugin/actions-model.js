@@ -228,6 +228,38 @@ export const actionsUsedIn = (source, file) => [
   ...new Set(actionUsesIn(source, file).map((use) => use.id)),
 ]
 
+const EXPORTED =
+  /\bexport\s+(?:default\b|(?:async\s+)?(?:function\s*\*?|const|let|var|class)\s+([\w$]+)|\{([^}]*)\})/g
+
+/** The names a module's source exports for the site to call, read from the code as it stands. */
+function exportedNames(source) {
+  const names = [...withoutComments(String(source ?? '')).matchAll(EXPORTED)].flatMap((match) => {
+    if (match[2] === undefined) return [match[1] ?? 'default']
+    return match[2]
+      .split(',')
+      .map((item) => item.trim())
+      .filter((item) => item && !item.startsWith('type '))
+      .map((item) => item.split(/\s+as\s+/).pop())
+  })
+  return new Set(names.filter((name) => name !== 'dispose'))
+}
+
+/**
+ * Story 759: a module's actions as its code is changed: those `saved`, without the ones the
+ * change takes out and with the ones it adds, which nothing is known of until it is saved.
+ */
+export function actionsAsEdited(module, saved, edited) {
+  if (!module) return []
+  const { actions } = module
+  if (edited === undefined || edited === saved) return actions
+  const [before, now] = [exportedNames(saved), exportedNames(edited)]
+  const kept = actions.filter((action) => now.has(action.name) || !before.has(action.name))
+  const added = [...now]
+    .filter((name) => !before.has(name) && !actions.some((action) => action.name === name))
+    .map((name) => ({ id: `${moduleKey(module.path)}.${name}`, name, usedBy: [], unsaved: true }))
+  return [...kept, ...added].sort((a, b) => (a.name < b.name ? -1 : 1))
+}
+
 /** The module an action id is in, from the site's list: `cart.add` → `cart.ts`. */
 export function moduleOfAction(list, id) {
   const at = id.lastIndexOf('.')

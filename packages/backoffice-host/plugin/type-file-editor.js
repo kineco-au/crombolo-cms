@@ -1,5 +1,5 @@
 /**
- * The full-size code editor a type's Template and Source tabs show (story 501), with a
+ * The full-size code editor the back office's code screens show (story 501), with a
  * refusal marked at its line. `crombolo-type-file-editor`.
  */
 import '@umbraco-cms/backoffice/code-editor'
@@ -111,6 +111,7 @@ export class CromboloTypeFileEditorElement extends UmbLitElement {
       height: 100%;
     }
     umb-code-editor {
+      height: var(--crombolo-code-height, auto);
       --editor-height: var(--crombolo-code-height, calc(100dvh - 220px));
     }
   `
