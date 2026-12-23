@@ -1,9 +1,10 @@
 /**
  * Story 744: an entry a visitor sent, found in its form's table in the Inbox, opened in the
- * form's words, and approved.
+ * form's words, and approved. Story 745: one approved whose next step failed says so, and is tried
+ * again.
  */
 import type { Page } from '@playwright/test'
-import { expect, signIn, test } from './fixtures.ts'
+import { expect, FAILED_BOOKINGS, signIn, test } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 const FORMS_API = '/crombolo/crombolo/api/forms'
@@ -118,4 +119,33 @@ test('an entry a visitor sent is in its form’s table, opens in its words, and 
   await expect(table.getByRole('row')).toHaveCount(2, { timeout: 30_000 })
   await expect(table).toContainText('Approved')
   await page.request.delete(`${FORMS_API}/${form.key}`)
+})
+
+test('an approved entry whose next step failed says why, and is tried again', async ({
+  page,
+}, testInfo) => {
+  // One of its own at each try, as one tried again has not failed.
+  const guest = FAILED_BOOKINGS[testInfo.retry % FAILED_BOOKINGS.length] as string
+  await signIn(page)
+  await page.goto(
+    `/crombolo/section/inbox/view/items?kind=entry&show=everything&form=steppedBookings&search=${encodeURIComponent(guest)}`,
+  )
+  const inbox = page.locator('crombolo-inbox')
+  const row = inbox
+    .getByRole('table', { name: 'Stepped bookings' })
+    .getByRole('row')
+    .filter({ hasText: guest })
+  await expect(row.locator('uui-tag')).toHaveText(['Approved', 'Failed'], { timeout: 30_000 })
+
+  await row.getByRole('link', { name: guest }).click()
+  const failed = inbox.locator('crombolo-inbox-item').getByRole('status')
+  await expect(failed).toContainText('Approved, but the next step failed')
+  await expect(failed).toContainText('The table was taken.')
+  await failed.getByRole('button', { name: 'Try again' }).click()
+  await expect(inbox.getByText('Trying again.')).toBeVisible()
+  await expect(failed).toHaveCount(0)
+  await expect(inbox.locator('uui-tag')).toHaveText('Approved')
+
+  await inbox.getByRole('button', { name: 'Back to the list' }).click()
+  await expect(row.locator('uui-tag')).toHaveText(['Approved'])
 })

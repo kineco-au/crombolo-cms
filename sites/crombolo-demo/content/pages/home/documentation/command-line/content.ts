@@ -230,6 +230,10 @@ export default page(contentPage, {
 <p>Reject entries, by id. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo entries reject [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--id &lt;id&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--id</code></td><td>An entry's id; repeatable.</td></tr></tbody></table>
+<h2 id="entries-retry"><code>crombolo entries retry</code></h2>
+<p>Try again what failed once an entry was approved or rejected. Each run acts again.</p>
+<pre><code>crombolo entries retry &lt;id&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>id</code></td><td>The entry's id, from \`crombolo entries list\`. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="entries-show"><code>crombolo entries show</code></h2>
 <p>One entry in full, in its form's words. Changes nothing.</p>
 <pre><code>crombolo entries show &lt;id&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -688,6 +692,10 @@ export default page(contentPage, {
 <p>Reject entries, by id. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo entries reject [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--id &lt;id&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--id</code></td><td>An entry's id; repeatable.</td></tr></tbody></table>
+<h2 id="entries-retry"><code>crombolo entries retry</code></h2>
+<p>Try again what failed once an entry was approved or rejected. Each run acts again.</p>
+<pre><code>crombolo entries retry &lt;id&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>id</code></td><td>The entry's id, from \`crombolo entries list\`. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="entries-show"><code>crombolo entries show</code></h2>
 <p>One entry in full, in its form's words. Changes nothing.</p>
 <pre><code>crombolo entries show &lt;id&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>

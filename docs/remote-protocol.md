@@ -858,11 +858,12 @@ answer: its value is `redacted`, whoever asks.
 | --- | --- |
 | `GET <api>/environments/{id}/form-entries/forms` | `{ items }`: each form's `alias`, `name`, `key`, `entries` (spam left out) and `libraryForms`, with `deleted` for one that is |
 | `GET <api>/environments/{id}/form-entries/all/list[?form&state&language&library&search&since&until&includeSpam&skip&take]` (`form-entry-reads`, story 744) | `{ form?, total, items }`: every form's entries, or one's, newest first; each has its `formName`, what it `says`, and `values` with a `label` |
-| `GET <api>/environments/{id}/form-entries/entry/{entry}` (`form-entry-reads`) | one entry in full, `values` in its form's order; a sensitive one `redacted` without the permission; 404 `not-found` |
+| `GET <api>/environments/{id}/form-entries/entry/{entry}` (`form-entry-reads`) | one entry in full, `values` in its form's order; a sensitive one `redacted` without the permission; `failed` where what was to happen once it was decided has, `{ reason }` for someone with Review and else `{}`, as each has in a list (story 745); 404 `not-found` |
 | `GET <api>/environments/{id}/form-entries/{form}[?library&since&until&state&skip&take]` | `{ form, total, items }`, newest first, sensitive values `redacted`; `library` a Library form's key or name, or `none` |
 | `GET <api>/environments/{id}/form-entries/{form}/csv[?library&since&until]` | every matching entry as the back office's CSV; 403 `needs-sensitive` where an answer would be left out; 404 for a deleted form |
 | `POST <api>/environments/{id}/form-entries/delete` `{ ids } \| { form \| allForms, where: [{ field, value }] }, dryRun?` | `{ dryRun, deleted: [{ id, form, at }] }`; one audit entry per deletion; 403 `needs-sensitive` where `where` names a field a form marks sensitive or no longer has, or one an entry holds a sensitive answer to, without the permission |
-| `POST <api>/environments/{id}/form-entries/state` `{ ids, state }` (`form-entry-decisions`, story 542) | `{ decided: [{ id, state }], missing }`; `state` `approved` or `rejected`; approving runs the approve handlers; each audited; needs Review and access level `content` |
+| `POST <api>/environments/{id}/form-entries/state` `{ ids, state }` (`form-entry-decisions`, story 542) | `{ decided: [{ id, state }], missing }`; `state` `approved` or `rejected`; approving runs the approve handlers or what the type has `onApproved` for; each audited; needs Review and access level `content` |
+| `POST <api>/environments/{id}/form-entries/retry` `{ id }` (`form-entry-retries`, story 745) | `{ id }`: what failed once the entry was decided is tried again; audited; needs Review and access `content`; 404 `not-found`, 409 `conflict` where nothing has failed |
 | `POST <api>/environments/{id}/form-entries/add` `{ type, answers: [[field, text \| { name, type?, data }]], fields?, name?, language? }` (`form-entry-add`, story 743) | 201 `{ entry: { id, form: { key, alias }, state, culture, values }, ignored }`; `type` an alias, `data` a file in base64, a field again for each of several choices; 422 `invalid` with `errors` by field, 404 `not-found` for no such type, 400 `bad-request` for one that needs `fields` and `name`; audited; needs Review and access level `content` |
 
 ## Form entries for another site (`form-entries-held`, optional)
@@ -882,7 +883,8 @@ below `form-entries-held/` are the back office's, docs/forms.md, "Entries in the
 | `GET …/form-entries-held/forms/{key}[?library&state&language&from&to&search&includeSpam&skip&take]` | `{ total, languages, items }` |
 | `GET …/form-entries-held/forms/{key}/csv` | the CSV |
 | `GET`, `DELETE …/form-entries-held/entries/{id}` | one entry; deleting it |
-| `POST …/form-entries-held/entries/{id}/state` `{ state }` | `{ id, state }`; approving runs the approve handlers |
+| `POST …/form-entries-held/entries/{id}/state` `{ state }` | `{ id, state }`; approving runs the approve handlers or what the type has `onApproved` for |
+| `POST …/form-entries-held/entries/{id}/retry` | `{ id }`: what failed is tried again (story 745); 409 where nothing has failed |
 | `GET …/form-entries-held/entries/{id}/file?src=` | a file sent with that entry, and no other |
 
 A site of 0.109.0 offers `form-entries-worded` beside it (story 744): each entry has its `formName`, whether

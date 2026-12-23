@@ -116,7 +116,9 @@ found by the check of its content files, as for a form.
 - **`email`** is built in from 0.109.0, on every site at its next start. A site with a data type of
   that alias keeps its own. A form's answer to it is checked as an address; what an editor types into
   a page's is not, as before.
-- **On the type:** `minimumSubmitSeconds` and `maxEntries`, which mean what they do in a form's file.
+- **On the type:** `minimumSubmitSeconds` and `maxEntries`, which mean what they do in a form's file, and
+  `requiresApproval: true`, whose entries wait for someone to approve or reject them
+  ([what runs then](#what-runs-when-an-entry-is-decided-story-745)).
 - **Compositions** share fields between forms, and come first in the order. A page type is not one
   here, and a composition's own properties take none of a form's settings: a shared dropdown has its
   choices in a data type.
@@ -622,6 +624,86 @@ action may import a member type from `schema/member-types/`, which is outside `c
 
 `crombolo entries add` stores one the same way ([below](#from-the-command-line-story-243)).
 
+## What runs when an entry is decided (story 745)
+
+A form whose type says `requiresApproval: true` stores what was sent as submitted, and the Inbox lists it to
+review. What approving it does is a function beside the form's action, `onApproved`, and rejecting it
+`onRejected`, each only where a site has something to do:
+
+```ts
+// components/actions/trade.ts
+import { formAction, onApproved, onRejected } from '@crombolo/crombolo/server'
+import { tradeApplication } from '../content-types/tradeApplication.type.ts'
+
+export const apply = formAction(tradeApplication, (entry) => entry.accept())
+
+export const applyApproved = onApproved(tradeApplication, async (entry, { site }) => {
+  const { name, email } = entry.values
+  await site().email.send({ to: email, subject: 'Your account is open', template: 'emails/welcome', entry })
+  return site().members.register({ name, email })
+})
+
+export const applyRejected = onRejected(tradeApplication, async (entry, { site }) => {
+  await site().email.send({ to: entry.values.email, subject: 'Your application', template: 'emails/sorry', entry })
+})
+```
+
+- **They go by the type,** whichever form over it an entry is of, or none, as one [an action
+  stored](#storing-an-entry-from-an-action-story-743). A type has one of each at most: with two, the
+  components are refused, as with any action that cannot serve. Only a form's type is reviewed, so one over
+  a page, block or member type has neither.
+- **They are no actions.** Nothing answers at their address, they are in no list of actions, a form or a
+  `<form action>` given one fails, and called by other code they do nothing.
+- **They are given** the entry as its action was, `entry.values` typed, from what it stored: an upload is
+  its address, and a password was never kept. `entry.key` and `entry.form` say which it is, and it can be
+  handed to `site().email.send` and `site().http.post`, which send it once the function has finished. Beside
+  it, `site()`, `signal`, and `job`, with the `id` it has at every try, for a service that takes such a key,
+  and `attempt`.
+- **They run in the background,** as a job of the site that holds the entry, after the approval is answered:
+  `site().members` and `site().content` need `members.actAs` and `content.actAs`
+  ([configuration](configuration.md)), as in any job.
+- **Once for each decision.** Approving what is approved already runs nothing; reopening an entry and
+  deciding it again does. An entry deleted before its function ran has nothing to run from.
+- **Neither runs for an entry marked as spam.** One that got past the mark is junk all the same: where a
+  type has an `onRejected`, delete it rather than reject it, or its sender hears that they were turned down.
+
+`crombolo components check` reports a function whose type does not say `requiresApproval: true`, which
+nobody would be asked to decide, and one whose type is no form's.
+
+### When it fails
+
+A function fails by throwing, or by answering or throwing an `Outcome` that refuses, so **`return` what a
+service answered**, as above: one that is only awaited has failed without anyone knowing. It is tried five
+times in all, over some eight minutes, and then:
+
+- **the entry says so** in the Inbox, *Approved, but the next step failed*, with the reason and *Try again*,
+  and has a *Failed* tag beside its state in its form's table;
+- **the reason is an `Outcome`'s own words,** those of its field errors before its message. Of anything
+  thrown it is "Something went wrong.", and what was thrown is in Settings → Background jobs. Only someone
+  who may review entries is told it, and no list has it;
+- ***Try again* runs that step alone,** five tries again, audited as `Tried form entry again`. `crombolo
+  entries retry <id>` does the same, `crombolo entries show <id>` says a failure and why, and so does
+  running the job again in Background jobs.
+
+What the function asked to send leaves only as it succeeds, so a failed one has sent nothing with
+`site().email` or `site().http`. Anything else it did before it failed is done again at the next try. Once
+an entry is decided again, the decision before is no longer tried or shown.
+
+### Off the live site
+
+An entry sent from a workspace or a preview is the tester's own and nobody approves it. Try either function
+with `intercept()` or `crombolo components intercept trade.applyApproved name=Ada email=ada@example.test`
+([actions](actions.md#trying-an-action)): the fields are checked by the type, or by the form `--form` names.
+An entry that the site's [`interceptIn`](actions.md#where-to-intercept-a-rule-of-your-own) let be real is in
+the Inbox with the others, and deciding it runs Main's function.
+
+### How a failure is known
+
+Nothing is stored of it on the entry. The job carries the entry's id, the decision and when it was made, and
+no answer. A failed job is never cleared away, only one that succeeded is, so the entries shown are matched
+with the failed jobs of exactly their latest decision (`JobRepository.failedCarrying`). One being tried
+again, one decided since and one that succeeded are therefore not failed, however that came about.
+
 ## What a submission does (story 746)
 
 A form's action sends an e-mail, tells another service and makes a page with one call each. So does any
@@ -1100,7 +1182,8 @@ type's. **Deleting the member does not delete the entry their sign-up left:** de
 `state` is `submitted` | `approved` | `rejected`. A form with
 `requires-approval = false` writes `submitted` and runs its submit handlers
 immediately; one that requires approval waits, and the approve transition runs the
-handlers bound to it.
+handlers bound to it. An entry of a type with `requiresApproval` waits the same way, and either decision runs
+[what the type has for it](#what-runs-when-an-entry-is-decided-story-745).
 
 `form_key` surviving the deletion of its definition file is intentional: the
 entries are the business record and must not vanish because a developer removed a
@@ -1175,14 +1258,14 @@ side's Inbox (story 547, below).
 An entry shows its answers, each by what its form calls it, its state, its language, the page it was sent
 from, or for one from before 0.109.0 its Library form, and the files sent with it as links. A deleted form no longer says which answers were files, so it has none. A file is read through `entries/<id>/file?src=`, which serves only a file that
 entry was sent with, never any other address the media store holds. Approving runs the form's
-approve handlers, as before. Approving, rejecting and reopening are audited (`content`,
+approve handlers, as before, or its type's `onApproved`. Approving, rejecting and reopening are audited (`content`,
 `Approved form entry`, `Rejected form entry`, `Reopened form entry`, entity type
-`FormEntry`), as deleting is.
+`FormEntry`), as deleting is, and as trying again what failed is (`Tried form entry again`).
 
 The routes are `<backoffice>/crombolo/api/form-entries/…`
 (`server/src/form-entries-routes.ts`): the overview (`''`: the forms with their counts and
 what the person may do), `review`, `forms/<key>`, `forms/<key>/csv`, `entries/<id>` (read,
-delete), `entries/<id>/state` and `entries/<id>/file`, with `entries?show&form&…` for the Inbox's list.
+delete), `entries/<id>/state`, `entries/<id>/retry` and `entries/<id>/file`, with `entries?show&form&…` for the Inbox's list.
 They always answer this site's own
 entries; `here=true`, from before story 547, is ignored. Old addresses of the Forms place and
 of Components' Entries go to the Inbox.
@@ -1221,7 +1304,8 @@ this side's, passed to the live site:
   site audits changes as the person who made them, when it trusts this site's account in
   `forms.actorsFrom` (or `members.actorsFrom`). What a person sees there is no more than this
   site lets them: without sensitive answers here, none are asked for.
-- **Approving runs the other site's approve handlers**, where the entry and its form are.
+- **Approving runs the other site's approve handlers**, or its `onApproved`, where the entry and its form are.
+  Someone who may not review entries here is told by neither side why one failed, and decides none there.
 - **While that site doesn't answer**, the live side's page says so with Try again (story
   545); this side's Inbox is as it was. A failed call answers as the live side's other
   reads do: 503 `not-answering`, 409 `needs-newer-release`, or the refusal.
@@ -1265,7 +1349,9 @@ in [backoffice-hosting](backoffice-hosting.md#the-two-sides) and the
   - one whose answers are held back needs *See sensitive answers* (story `758`);
   - it lists what it takes first, and without a terminal it needs `--yes`.
 - `crombolo entries approve --id <id>…` and `reject --id <id>…` decide entries as the Inbox does: approving
-  runs the approve handlers, and each is audited as the person.
+  runs the approve handlers or the type's `onApproved`, and each is audited as the person.
+- `crombolo entries retry <id>` (story 745) tries again what failed once an entry was decided, and refuses one
+  with nothing failed. `show` says a failure, with the reason for someone who may review entries, and `list` marks it `(failed)`.
 - **`crombolo forms entries …`,** what these were called before 0.109.0, works for a release more, `--csv`
   on it included, and says on standard error what to use.
 

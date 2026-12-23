@@ -5,9 +5,9 @@
  * (story 542).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AuditLog, FormEntryRepository } from '@crombolo/data'
+import { AuditLog, DbDate, FormEntryRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
@@ -416,6 +416,97 @@ export const TableBookings = defineForm({ name: 'Table bookings', type: tableBoo
       old.stop(true)
     }
   }, 60_000)
+})
+
+describe('crombolo entries, once one is decided (story 745)', () => {
+  let here: LocalSite
+  const run = (...args: string[]) => cli(here, args, { CROMBOLO_CLI_ACCESS: 'sign-in' })
+  /** The site as it runs, whose jobs are run until they have no try left. */
+  const jobsRun = async () => {
+    const h = await serveSite(here)
+    try {
+      h.server.jobs.stop()
+      for (let tries = 0; tries < 6; tries++) {
+        await h.server.db.q
+          .updateTable('job')
+          .set({ next_attempt_at: DbDate.toDb(new Date(0)) })
+          .execute()
+        await h.server.backgroundJobs.runDue()
+      }
+    } finally {
+      await h.db.close()
+    }
+  }
+  const ran = () =>
+    existsSync(join(here.dir, 'ran.txt'))
+      ? readFileSync(join(here.dir, 'ran.txt'), 'utf8').trim().split('\n')
+      : []
+
+  beforeAll(async () => {
+    here = localSite('entries-745-cli')
+    writeFiles(here.dir, {
+      'package.json': '{ "name": "site", "type": "module" }\n',
+      'components/content-types/trade.type.ts': `import { formType, textstring } from '@crombolo/crombolo/schema'
+
+export const trade = formType({
+  name: 'Trade application',
+  requiresApproval: true,
+  properties: { name: { type: textstring, name: 'Your name' } },
+})
+`,
+      'components/actions/trade.ts': `import { appendFileSync, existsSync } from 'node:fs'
+import { onApproved, onRejected, Outcome } from '@crombolo/crombolo/server'
+import { trade } from '../content-types/trade.type.ts'
+
+const wrote = (what) => appendFileSync(${JSON.stringify(join(here.dir, 'ran.txt'))}, what + '\\n')
+export const approved = onApproved(trade, ({ values }) => {
+  wrote('approved ' + values.name)
+  if (!existsSync(${JSON.stringify(join(here.dir, 'open'))})) return Outcome.badRequest('The shop is shut.')
+})
+export const rejected = onRejected(trade, ({ values }) => wrote('rejected ' + values.name))
+`,
+    })
+    const synced = cli(here, ['types', 'sync'])
+    expect(synced.code, synced.err).toBe(0)
+    await keepSignIn(here, await sessionFor(here, ADMIN.username))
+  }, 120_000)
+  afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
+
+  test('approve and reject run what the type has, show says a failure, and retry tries again', async () => {
+    const add = (name: string) =>
+      json<{ entry: { id: string } }>(run('entries', 'add', 'trade', `name=${name}`, '-o', 'json'))
+        .entry.id
+    const [ada, bo] = [add('Ada'), add('Bo')]
+    expect(run('entries', 'approve', '--id', ada).code).toBe(0)
+    expect(run('entries', 'reject', '--id', bo).code).toBe(0)
+    expect(ran()).toEqual([])
+    const early = run('entries', 'retry', ada)
+    expect(early.code).toBe(ERROR_KINDS.conflict.exitCode)
+    expect(early.err).toContain('Nothing has failed for this entry.')
+
+    await jobsRun()
+    expect(ran().sort()).toEqual([...Array(5).fill('approved Ada'), 'rejected Bo'])
+    const shown = run('entries', 'show', ada)
+    expect(shown.out).toContain('Trade application  approved (failed)')
+    expect(shown.out).toContain('The next step failed: The shop is shut.')
+    expect(json<object>(run('entries', 'show', ada, '-o', 'json'))).toMatchObject({
+      entry: { failed: { reason: 'The shop is shut.' } },
+    })
+    expect(run('entries', 'show', bo).out).not.toContain('failed')
+    const listed = run('entries', 'list')
+    expect(listed.out).toContain('approved (failed)')
+    expect(listed.out).not.toContain('The shop is shut')
+
+    writeFileSync(join(here.dir, 'open'), '')
+    expect(run('entries', 'retry', ada).out).toContain(`${ada}  is being tried again`)
+    await jobsRun()
+    expect(ran()).toHaveLength(7)
+    expect(run('entries', 'show', ada).out).not.toContain('failed')
+    expect(run('entries', 'retry', '11111111-1111-4111-8111-111111111111').code).toBe(
+      ERROR_KINDS.not_found.exitCode,
+    )
+    expect(run('entries', 'retry').code).toBe(ERROR_KINDS.usage.exitCode)
+  }, 120_000)
 })
 
 describe('sensitive answers, from the command line and an agent (story 758)', () => {

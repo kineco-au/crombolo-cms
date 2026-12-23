@@ -5,7 +5,7 @@
  */
 import { defineForm, formAction as formAddress } from '@crombolo/crombolo'
 import { dropdown, formType, memberType, numeric, textstring } from '@crombolo/crombolo/schema'
-import { formAction, interceptable, ok } from '@crombolo/crombolo/server'
+import { formAction, interceptable, ok, onApproved, onRejected } from '@crombolo/crombolo/server'
 
 const booking = formType({
   name: 'Booking',
@@ -74,3 +74,22 @@ defineForm({ name: 'Enquiries', type: enquiry, action: signUp })
 
 // The name's older use, a form's file's address, is `@crombolo/crombolo`'s until story 752.
 export const address: string = formAddress({ alias: 'contactUs' } as never)
+
+// Story 745: what runs when an entry is decided is typed by the type, and is no form's action.
+const approved = interceptable(
+  onApproved(booking, async (entry, { site, job }) => {
+    const name: string = entry.values.name
+    const guests: number | undefined = entry.values.guests
+    // @ts-expect-error the type has no such property
+    entry.values.email
+    // @ts-expect-error an entry decided is accepted already
+    entry.accept
+    await site().email.send({ to: name, subject: `${guests} ${job.attempt}`, entry })
+    return site().members.register({ email: name, name })
+  }),
+)
+onRejected(booking, () => {})
+// @ts-expect-error only a form's type has its entries approved
+onApproved(member, () => {})
+// @ts-expect-error it is sent no form
+defineForm({ name: 'Bookings', type: booking, action: approved })

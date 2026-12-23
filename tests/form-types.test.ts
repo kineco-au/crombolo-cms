@@ -75,6 +75,7 @@ export const tableBooking = formType({
   name: 'Table booking',
   minimumSubmitSeconds: 3,
   maxEntries: 500,
+  requiresApproval: true,
   compositions: [contactDetails],
   properties: {
     name: { type: textstring, name: 'Your name', mandatory: true, maxlength: 80 },
@@ -169,7 +170,7 @@ describe('its file', () => {
       name: 'Table booking',
       isElement: false,
       compositions: ['contactDetails'],
-      formType: { minimumSubmitSeconds: 3, maxEntries: 500 },
+      formType: { minimumSubmitSeconds: 3, maxEntries: 500, requiresApproval: true },
     })
     expect(type.properties.find((p) => p.alias === 'company')?.formField).toEqual({
       showWhen: { field: 'occasion', equals: 'Business' },
@@ -204,6 +205,7 @@ describe('its file', () => {
       ["equals: 'Business'", "notEquals: 'Business'"],
       ['sensitive: true', 'sensitive: false'],
       ['maxEntries: 500', 'maxEntries: 501'],
+      ['requiresApproval: true', 'requiresApproval: false'],
       ["accept: ['.pdf']", "accept: ['.doc']"],
     ] as const)
       expect(hash(BOOKING_TS.replace(from, to)), to).not.toBe(before)
@@ -518,7 +520,7 @@ export const thing = ${helper}({
           `properties.size.${name}: \`${name}\` is for a form's type, made with \`formType\``,
         ])
       }
-      for (const setting of ['minimumSubmitSeconds', 'maxEntries'])
+      for (const setting of ['minimumSubmitSeconds', 'maxEntries', 'requiresApproval'])
         expect(problems('', `${setting}: 3,`), `${helper} ${setting}`).toEqual([
           `${setting}: \`${setting}\` is for a form's type, made with \`formType\``,
         ])
@@ -714,7 +716,11 @@ describe('on a site', () => {
     expect(merged.status, await merged.clone().text()).toBe(200)
     expect(read(BOOKING)).toBe(BOOKING_TS.replace("'Table booking'", "'Summer booking'"))
     const type2 = booking(await exportSchemaSet(db, '1.0.0'))
-    expect(type2.formType).toEqual({ minimumSubmitSeconds: 3, maxEntries: 500 })
+    expect(type2.formType).toEqual({
+      minimumSubmitSeconds: 3,
+      maxEntries: 500,
+      requiresApproval: true,
+    })
     expect(type2.properties.find((p) => p.alias === 'company')?.formField).toBeDefined()
   })
 

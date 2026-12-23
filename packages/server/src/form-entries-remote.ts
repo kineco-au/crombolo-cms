@@ -65,8 +65,8 @@ export const entriesNeedNewerRelease = (live: string) =>
 
 /**
  * Passes a back-office entries request to the other site, naming `principal`: what they may
- * see there is no more than what this site lets them, so a person without sensitive answers
- * here asks for none. The answer comes back as the other site gave it; a site not answering,
+ * see and do there is no more than what this site lets them, so a person without sensitive
+ * answers here asks for none, and one who may not review here may not there. The answer comes back as the other site gave it; a site not answering,
  * refusing this site's account or on an older release answers as the live side's reads do
  * (`liveFailure`), with `message` in words.
  */
@@ -81,8 +81,9 @@ export async function passToSource(
 ): Promise<Response> {
   const query: Record<string, string | string[]> = {}
   for (const name of new Set(url.searchParams.keys()))
-    if (name !== 'here' && name !== 'sensitive') query[name] = url.searchParams.getAll(name)
+    if (!['here', 'sensitive', 'manage'].includes(name)) query[name] = url.searchParams.getAll(name)
   if (!access.sensitive) query.sensitive = 'false'
+  if (!access.manage) query.manage = 'false'
   const body =
     request.method === 'POST' || request.method === 'PUT'
       ? await request.json().catch(() => ({}))

@@ -95,6 +95,39 @@ export default listed
       expect(read(name), name).toEqual({ whole: true, operations: [EMAIL], rule: 'default' })
   })
 
+  test('which exports run on a decision, and are no actions (story 745)', () => {
+    const { decides, interceptedIn } = interceptionReader(
+      new Map([
+        ['lib/mail.ts', MAIL],
+        [
+          'actions/trade.ts',
+          `import * as crombolo from '@crombolo/crombolo/server'
+import { interceptable, onApproved, onRejected as turnedDown } from '@crombolo/crombolo/server'
+import { onApproved as another } from '../lib/other.ts'
+import { sendMail } from '../lib/mail.ts'
+import { trade } from '../content-types/trade.type.ts'
+
+const listed = onApproved(trade, (entry) => sendMail(entry.values.email, 'Welcome'))
+export { listed as approved }
+export const rejected = interceptable(turnedDown(trade, () => {}), { interceptIn: () => true })
+export const spelled = crombolo.onApproved(trade, () => {})
+export const plain = async () => onApproved
+export const theirs = another(trade, () => {})
+`,
+        ],
+      ]),
+    )
+    const runs = ['approved', 'rejected', 'spelled', 'plain', 'theirs', 'nothing'].map((name) =>
+      decides('actions/trade.ts', name),
+    )
+    expect(runs).toEqual(['approved', 'rejected', 'approved', undefined, undefined, undefined])
+    expect(interceptedIn('actions/trade.ts', 'approved').operations).toEqual([EMAIL])
+    expect(interceptedIn('actions/trade.ts', 'rejected')).toMatchObject({
+      whole: true,
+      rule: 'own',
+    })
+  })
+
   test('an entry it stores, by a form or in one call, with nothing to wrap', () => {
     const read = reading({
       'lib/finish.ts': `export const finish = (entry) => entry.accept()`,

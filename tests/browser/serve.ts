@@ -24,6 +24,8 @@ import {
   ContentTypeRepository,
   DEFAULT_DATA_TYPES,
   DocumentRepository,
+  FormEntryRepository,
+  JobRepository,
   UserGroupRepository,
 } from '@crombolo/data'
 import { plausible } from '@crombolo/plausible'
@@ -36,6 +38,7 @@ import {
   VERSION,
 } from '@crombolo/server'
 import { writeKit } from '../../packages/cli/src/support/commerce-kit.ts'
+import { decisionCarried, ENTRY_DECIDED_JOB } from '../../packages/server/src/entry-decisions.ts'
 import { packDirectory } from '../support/bundles.ts'
 import { signIn, V1 } from '../support/harness.ts'
 import { seedBlockProblem } from './blocks/seed.ts'
@@ -46,6 +49,7 @@ import {
   CLOSED_SITE_HOME,
   EXTENSION_ROOT_CHILD,
   EXTENSION_SITE_NAME,
+  FAILED_BOOKINGS,
   MEMBER_DIRECTORY,
   MEMBERS_CONTENT_SITE,
   MEMBERS_SOURCE_SWITCH,
@@ -87,6 +91,8 @@ mkdirSync(join(root, 'components', 'actions'), { recursive: true })
 writeFileSync(
   join(root, 'components', 'actions', 'notes.ts'),
   `import { ok } from '@crombolo/common'
+import { onApproved } from '@crombolo/crombolo/server'
+import { steppedBooking } from '../content-types/steppedBooking.type.ts'
 
 export function save() {
   return ok('saved')
@@ -95,6 +101,9 @@ export function save() {
 export function remove() {
   return ok('removed')
 }
+
+// Story 745: what runs once a stepped booking is approved.
+export const booked = onApproved(steppedBooking, () => {})
 `,
 )
 
@@ -134,6 +143,7 @@ writeFileSync(
 
 export const steppedBooking = formType({
   name: 'Stepped booking',
+  requiresApproval: true,
   properties: {
     guest: { type: textstring, name: 'Guest', mandatory: true },
     occasion: { type: dropdown, name: 'Occasion', choices: ['Birthday', 'Business'] },
@@ -631,6 +641,34 @@ const server = await createServer(
     root,
   ),
 )
+// Story 745: bookings approved whose next step has used up its tries; entries.browser.ts tries
+// one again, another at each of its own tries.
+{
+  const entries = new FormEntryRepository(server.db)
+  const jobs = new JobRepository(server.db)
+  for (const guest of FAILED_BOOKINGS) {
+    const { id } = await entries.create({
+      formKey: 'steppedBookings',
+      formAlias: 'steppedBookings',
+      culture: 'en-US',
+      pageKey: null,
+      ipHash: null,
+      userAgent: null,
+      values: [{ fieldAlias: 'guest', values: [guest], sensitive: false }],
+    })
+    const decided = await entries.decide(id, 'approved')
+    if (!decided) throw new Error('A booking could not be approved.')
+    const job = await jobs.enqueue({
+      owner: 'site',
+      name: ENTRY_DECIDED_JOB,
+      payload: decisionCarried(decided.entry),
+      maxAttempts: 5,
+      queuedBy: 'the browser suite',
+      runAt: new Date('2100-01-01'),
+    })
+    await jobs.fail(job, 'Refused: The table was taken.', undefined)
+  }
+}
 // Administrators are given the site's section, as a group is in Users (story 431).
 {
   const groups = new UserGroupRepository(server.db)

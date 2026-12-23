@@ -3243,11 +3243,6 @@
           "description": "the form it is sent from, by alias, where a form's action has several"
         },
         {
-          "name": "--given",
-          "type": "string[]",
-          "description": "a value the page would hand that form, which the action reads as entry.given"
-        },
-        {
           "name": "--member",
           "type": "string",
           "description": "who is signed in: a member the store holds, or the site's, by e-mail or key"
@@ -3286,6 +3281,14 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        {
+          "name": "decisions",
+          "type": "array",
+          "description": "what an action module runs once an entry is decided, which has no address: its id, and on, approved or rejected",
+          "items": {
+            "type": "object"
           }
         },
         {
@@ -8130,11 +8133,6 @@
           "description": "a hosted site's environment"
         },
         {
-          "name": "--page",
-          "type": "string",
-          "description": "only the entries sent from this page, or none"
-        },
-        {
           "name": "--library",
           "type": "string",
           "description": "only the entries that came through this Library form, or none"
@@ -8217,11 +8215,6 @@
           "name": "--language",
           "type": "string",
           "description": "only entries filled in in this language"
-        },
-        {
-          "name": "--page",
-          "type": "string",
-          "description": "only the entries sent from this page, or none"
         },
         {
           "name": "--library",
@@ -8308,6 +8301,41 @@
       "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
     },
     {
+      "name": "entries retry",
+      "description": "try again what failed once an entry was approved or rejected",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "id",
+          "type": "string"
+        }
+      ],
+      "args": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "the entry's id, from `crombolo entries list`"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
       "name": "entries show",
       "description": "one entry in full, in its form's words",
       "effects": "read_only",
@@ -8320,7 +8348,7 @@
         {
           "name": "entry",
           "type": "object",
-          "description": "its id, form, state, language, the page it was sent from, and values, each with its label"
+          "description": "its id, form, state, language and values, each with its label; failed, with the reason for someone who may review it, where what was to happen once it was decided has failed"
         }
       ],
       "args": [

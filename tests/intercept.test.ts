@@ -89,6 +89,36 @@ test('registers, then changes the member it made', async () => {
 })
 `
 
+const TRADE = `import { interceptable, onApproved } from '@crombolo/crombolo/server'
+import { trade } from '../content-types/trade.type.ts'
+import { sendMail } from '../lib/mail.ts'
+
+export const applyApproved = interceptable(onApproved(trade, async (entry, { site }) => {
+  const { name, email, shops } = entry.values
+  if (shops === 0) return site().members.delete(entry.key)
+  await sendMail(email, 'Welcome to ' + entry.form)
+  await site().email.send({ to: email, subject: 'Welcome', entry })
+  return site().members.register({ name, email })
+}))
+`
+const TRADE_TYPE = `import { email, formType, numeric, textstring } from '@crombolo/crombolo/schema'
+
+export const trade = formType({
+  name: 'Trade application',
+  requiresApproval: true,
+  properties: {
+    name: { type: textstring, name: 'Your name', mandatory: true },
+    email: { type: email, name: 'Your email' },
+    shops: { type: numeric, name: 'Shops' },
+  },
+})
+`
+const TRADE_FORM = `import { defineForm } from '@crombolo/crombolo'
+import { trade } from '../content-types/trade.type.ts'
+
+export const TradeFair = defineForm({ name: 'At the fair', type: trade })
+`
+
 const VIEW = `import { register } from '../actions/account.ts'
 
 export default () => <form action={register}><input name="email" /></form>
@@ -107,6 +137,9 @@ beforeAll(() => {
     'package.json': '{ "name": "site", "type": "module" }\n',
     'components/lib/mail.ts': MAIL,
     'components/actions/account.ts': ACCOUNT,
+    'components/actions/trade.ts': TRADE,
+    'components/content-types/trade.type.ts': TRADE_TYPE,
+    'components/forms/tradeFair.tsx': TRADE_FORM,
     'components/content-types/joinPage.type.ts': TYPE,
     'components/content-types/joinPage.tsx': VIEW,
     'tests/account.test.ts': TEST,
@@ -165,6 +198,36 @@ describe('on a site with no database yet', () => {
     const moved = run('account.resend', 'email=ada@example.test', '-o', 'json')
     expect(JSON.parse(moved.out).result).toEqual({ ok: true, redirect: '/thanks' })
     expect(existsSync(here.config.sqliteFile)).toBe(false)
+    expect(sent()).toBe(false)
+  }, 120_000)
+
+  test('what runs once an entry is approved is tried with an entry of the fields (story 745)', () => {
+    const run = (...args: string[]) =>
+      cli(here, ['components', 'intercept', 'trade.applyApproved', ...args, '-o', 'json'])
+    const ada = ['name=Ada', 'email=ada@example.test', 'fax=1']
+    const tried = run(...ada)
+    expect(tried.code, tried.out + tried.err).toBe(0)
+    const answer = JSON.parse(tried.out)
+    expect(answer.result).toMatchObject({ ok: true, value: { email: 'ada@example.test' } })
+    expect(answer.intercepted.map((op: { does: string; shows: string }) => op.does)).toEqual([
+      'Send an email',
+      'Register a member',
+      'Send an email',
+    ])
+    expect(answer.intercepted[0].shows).toBe('To ada@example.test, Welcome to trade')
+    expect(answer.intercepted[2].email.text).toContain('Ada')
+    expect(answer.intercepted[2].email.text).not.toContain('fax')
+
+    const fair = JSON.parse(run(...ada, '--form', 'tradeFair').out)
+    expect(fair.intercepted[0].shows).toBe('To ada@example.test, Welcome to tradeFair')
+    expect(JSON.parse(run('email=no').out).result).toMatchObject({
+      ok: false,
+      status: 422,
+      errors: [{ field: 'name' }, { field: 'email' }],
+    })
+    const none = run(...ada, '--form', 'nothing')
+    expect(none.code).toBe(8)
+    expect(none.out + none.err).toContain('The form "nothing" is not over "Trade application".')
     expect(sent()).toBe(false)
   }, 120_000)
 

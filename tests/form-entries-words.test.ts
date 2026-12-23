@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   answerSays,
   entryAbout,
+  failedSays,
   receivedSays,
   sentFromWords,
 } from '../packages/backoffice-host/plugin/form-entries-words.js'
@@ -75,4 +76,9 @@ test('one form’s entries are a table, and every form’s are not', () => {
   expect(isTable(at('?kind=entry&form=tableBookings'))).toBe(true)
   expect(isTable(at('?kind=entry'))).toBe(false)
   expect(isTable(at('?form=tableBookings'))).toBe(false)
+})
+
+test('an entry whose next step failed says what was decided', () => {
+  expect(failedSays({ state: 'approved' })).toBe('Approved, but the next step failed')
+  expect(failedSays({ state: 'rejected' })).toBe('Rejected, but the next step failed')
 })

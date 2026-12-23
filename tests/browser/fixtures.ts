@@ -87,6 +87,9 @@ export const EXTENSION_ROOT_CHILD = 'Delivery'
 /** An element type `serve.ts` writes with no library flag, for the workspace hint. */
 export const BLOCK_ONLY_ELEMENT_TYPE = '7c4b1f0e-2a5d-4e8b-9f31-6d2c8a0b5e17'
 
+/** Who made the approved bookings whose next step has failed (story 745). */
+export const FAILED_BOOKINGS = ['Ada Overbooked', 'Bea Overbooked', 'Cy Overbooked']
+
 export interface Problem {
   kind: 'console' | 'pageerror' | 'requestfailed' | 'response'
   text: string

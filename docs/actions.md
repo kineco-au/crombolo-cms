@@ -99,7 +99,9 @@ before a visitor finds out, naming the file.
   module's path there and the export's name: `components/actions/profile.ts`'s `save`
   is `profile.save`, and `components/actions/shop/cart.ts`'s `add` is `shop/cart.add`,
   posted to at `/crombolo/actions/shop/cart.add`. A folder or module name holds letters,
-  digits, `-` and `_`, never a dot. `dispose` is no action (below). Nothing lists them:
+  digits, `-` and `_`, never a dot. `dispose` is no action (below), and nor is what
+  [`onApproved` or `onRejected`](forms.md#what-runs-when-an-entry-is-decided-story-745) made, which has an id to be
+  tried by and no address. Nothing lists them:
   the config has no `actions`, and there is no `#actions/*` import.
 - **Only there.** A function from anywhere else given to `<form action>`, `formAction`,
   `actionState()` or an island fails the render, naming the folder; `crombolo components
@@ -722,6 +724,8 @@ Nothing intercepted is stored or sent.
   `{ form }`, or `--form <alias>`, says which where several do. One no form names is refused.
   `{ given: { recipients: '…' } }`, or `--given recipients=…`, is what the page would hand that form, by
   names the form lists (story 749).
+- **What runs when an entry is decided** (story 745), made by `onApproved` or `onRejected`, is tried the same way, with an entry
+  of the fields given, checked by its type, or by the form `{ form }` or `--form` names, in that form's words.
 - **A journey** passes the store on: `{ scratch }`, or `--scratch <file>`, JSON written back after
   each step. Without it each call starts with none, so tests share nothing. The file holds the hash
   of a password the action registered someone with.

@@ -59,7 +59,8 @@ interface Decided {
   at: string
 }
 
-const carried = (entry: Pick<FormEntry, 'id' | 'state' | 'updateDate'>): string =>
+/** What the job of an entry's latest decision carries, and no other's. */
+export const decisionCarried = (entry: Pick<FormEntry, 'id' | 'state' | 'updateDate'>): string =>
   JSON.stringify({
     entry: entry.id,
     state: entry.state as EntryDecision,
@@ -73,7 +74,8 @@ const isDecided = (state: FormEntry['state']): state is EntryDecision =>
 function refusal(answer: unknown): string {
   if (!isOutcome(answer)) return `Answered ${(answer as Response).status}.`
   const { message, errors, status } = answer
-  const words = message || errors.map((error) => error.message).join(' ')
+  // What is wrong with a field says more than what was refused.
+  const words = errors.map((error) => error.message).join(' ') || message
   return words ? `${REFUSED}${words}` : `Answered ${status}.`
 }
 
@@ -184,7 +186,9 @@ export function createEntryDecisions(deps: EntryDecisionsDeps): EntryDecisions {
 
   const failed = async (entries: readonly FormEntry[]) => {
     const decided = new Map(
-      entries.filter(({ state }) => isDecided(state)).map((entry) => [carried(entry), entry.id]),
+      entries
+        .filter(({ state }) => isDecided(state))
+        .map((entry) => [decisionCarried(entry), entry.id]),
     )
     const jobs = await new JobRepository(db).failedCarrying('site', ENTRY_DECIDED_JOB, [
       ...decided.keys(),
@@ -206,7 +210,7 @@ export function createEntryDecisions(deps: EntryDecisionsDeps): EntryDecisions {
       await new JobRepository(tx).enqueue({
         owner: 'site',
         name: ENTRY_DECIDED_JOB,
-        payload: carried(entry),
+        payload: decisionCarried(entry),
         maxAttempts: DEFAULT_ATTEMPTS,
         queuedBy: by,
       })
@@ -232,7 +236,7 @@ export function createEntryDecisions(deps: EntryDecisionsDeps): EntryDecisions {
       const entry = await new FormEntryRepository(db).byId(decided.entry)
       if (!entry) return
       // Each decision runs once; it is not tried again once another was made in its place.
-      if (job.attempt > 1 && carried(entry) !== JSON.stringify(decided)) {
+      if (job.attempt > 1 && decisionCarried(entry) !== JSON.stringify(decided)) {
         log.info('What was {state} of an entry has been decided again, so it is not tried again', {
           state: decided.state,
         })

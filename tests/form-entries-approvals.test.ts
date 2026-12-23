@@ -722,6 +722,19 @@ describe(`two sites, the working copy's live site holding its entries (${dialect
     expect(deleted.status).toBe(200)
     expect(await holding.entries.byId(other.id)).toBeUndefined()
 
+    // Someone who may not review entries here decides, tries again and deletes none there.
+    const looker = await asGroup(copy.h, 'entryLooker', ['Crombolo.FormEntry.Read'])
+    for (const [path, body] of [
+      ['state', { state: 'rejected' }],
+      ['retry', {}],
+    ] as const)
+      expect(
+        (await looker.post(`${LIVE_ENTRIES}/entries/${there.id}/${path}`, body)).status,
+        path,
+      ).toBe(403)
+    expect((await looker.del(`${LIVE_ENTRIES}/entries/${there.id}`)).status).toBe(403)
+    expect((await holding.entries.byId(there.id))?.state).toBe('approved')
+
     const audited = (
       await new AuditLog(holding.h.server.db).query({ entityKey: there.id }, { skip: 0, take: 10 })
     ).items
@@ -731,7 +744,7 @@ describe(`two sites, the working copy's live site holding its entries (${dialect
     const calls = entryCalls()
     expect(calls.length).toBeGreaterThan(0)
     expect(calls.every((call) => call.actingFor !== null)).toBe(true)
-    expect(calls.filter((call) => call.method !== 'GET').length).toBe(3)
+    expect(calls.filter((call) => call.method !== 'GET').length).toBe(6)
   })
 
   test('the live side’s search finds nothing by what this site withholds (story 758)', async () => {

@@ -2619,6 +2619,7 @@ crombolo components list [--actions]
 - `kind` (string)
 - `declaredBy` (array of string)
 - `actions` (array of string)
+- `decisions` (array of object)
 - `usedBy` (array of string)
 - `intercepted` (array of string)
 - `rule` (string)
@@ -4459,6 +4460,27 @@ crombolo entries reject [--profile <profile>] [--env <env>] [--id <id>]
 - `missing` (array of string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo entries retry`
+
+Try again what failed once an entry was approved or rejected. Each run acts again.
+
+```
+crombolo entries retry <id> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The entry's id, from `crombolo entries list`. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `id` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 
 ### `crombolo entries show`
 

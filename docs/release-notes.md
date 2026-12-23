@@ -71,6 +71,19 @@ point at `docs/stories/`.
   `crombolo components intercept` shows what each would be. A page's render that calls either is refused.
   `docs/forms.md`, "What a submission does". No migration.
 
+- **What runs when an entry is approved, or rejected, is a function (745).** A form's type may say
+  `requiresApproval: true`: its entries wait in the Inbox, and `onApproved(type, fn)` and `onRejected(type,
+  fn)`, exported from `components/actions/`, run once one is decided, whichever form of the type it is of,
+  or none. They run in the background from what the entry holds, five tries in all, and never for an entry
+  marked as spam. Neither has an address, or can be given to a form. Once the tries have run out the entry
+  says so, *Approved, but the next step failed*, with the reason where the code answered one and *Try
+  again*, and is tagged *Failed* in its form's table. `crombolo entries show` says a failure and `crombolo
+  entries retry <id>` tries it again. `crombolo components check` reports one whose type asks for no
+  approval, and `crombolo components intercept` tries one. One that registers a member needs
+  `members.actAs`, as any job does. Forms in `.form.ts` files run their approve handlers as before. Someone
+  who may not review entries on a working copy can no longer decide or delete the live site's from it.
+  `docs/forms.md`, "What runs when an entry is decided". No migration.
+
 - **`site().members.register` takes the type's properties (742),** `{ email, name, password, properties:
   { tradingName } }`, those the type lets a member edit, so a sign-up form registers a member in one call.
   No migration.
