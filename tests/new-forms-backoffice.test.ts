@@ -31,6 +31,7 @@ import {
 import {
   actionsFor,
   askedOf,
+  askedOfForms,
   deletingWords,
   entriesCount,
   fieldName,
@@ -317,4 +318,14 @@ test('a new form’s type is one by its address, and says so as it is first save
   expect(waits.form).toEqual({ maxEntries: 200, requiresApproval: true })
   expect(withApproval(waits, false)).toEqual(limited)
   expect(withTypeLimit(limited, 'maxEntries', '0')).toEqual({ preventCleanup: false, form: {} })
+})
+
+test('the list of forms reads its own address, and no page’s it is kept behind', () => {
+  const at = (pathname: string, search: string) => askedOfForms({ pathname, search })
+  const list = '/crombolo/section/content/structure/forms'
+  expect(at(list, '?file=forms%2FtableBookings.tsx')).toEqual({ file: 'forms/tableBookings.tsx' })
+  expect(at(`${list}/`, '?new=events')).toEqual({ folder: 'events' })
+  expect(at(list, '')).toEqual({})
+  // The Inbox's `form` is a form's key, and its `file` none of a form's.
+  expect(at('/crombolo/section/inbox/view/items', '?kind=entry&form=x&file=y')).toBeUndefined()
 })

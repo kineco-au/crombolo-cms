@@ -10,7 +10,6 @@ import { join } from 'node:path'
 import { AuditLog, FormEntryRepository } from '@crombolo/data'
 import { REMOTE_API_PATH, REMOTE_DISCOVERY_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
-import { withFormsBefore } from './support/forms-before.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -19,46 +18,24 @@ import {
   signInAsGroup,
 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-withFormsBefore()
+import { formFiles } from './support/site-forms.ts'
 
 const CONTACT_KEY = '9c4a7d1e-0243-4b2a-9f31-6d8e2c5a7b40'
 const NEWSLETTER_KEY = '9c4a7d1e-1243-4b2a-9f31-6d8e2c5a7b40'
 
-const CONTACT = `import { form } from '@crombolo/crombolo/schema'
-
-export const contactUs = form({
-  key: '${CONTACT_KEY}',
+const CONTACT = formFiles('contactUs', {
+  key: CONTACT_KEY,
   name: 'Contact us',
-  pages: [
-    {
-      caption: 'Your details',
-      groups: [
-        {
-          fields: [
-            { alias: 'email', type: 'email', caption: 'Email address' },
-            { alias: 'orderNumber', type: 'shortAnswer', caption: 'Order number', sensitive: true },
-          ],
-        },
-      ],
-    },
+  fields: [
+    ['email', 'email', 'Email address'],
+    ['orderNumber', 'textstring', 'Order number', 'sensitive: true'],
   ],
 })
-`
-
-const NEWSLETTER = `import { form } from '@crombolo/crombolo/schema'
-
-export const newsletter = form({
-  key: '${NEWSLETTER_KEY}',
+const NEWSLETTER = formFiles('newsletter', {
+  key: NEWSLETTER_KEY,
   name: 'Newsletter',
-  pages: [
-    {
-      caption: 'Sign up',
-      groups: [{ fields: [{ alias: 'email', type: 'email', caption: 'Email address' }] }],
-    },
-  ],
+  fields: [['email', 'email', 'Email address']],
 })
-`
 
 const SIGN_UP = `import { email, formType } from '@crombolo/crombolo/schema'
 
@@ -84,8 +61,8 @@ async function site(access: 'all' | 'read' = 'all') {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/forms/contactUs.form.ts': CONTACT,
-    'components/forms/newsletter.form.ts': NEWSLETTER,
+    ...CONTACT,
+    ...NEWSLETTER,
     'components/content-types/signUp.type.ts': SIGN_UP,
   })
   mkdirSync(join(root, 'components'), { recursive: true })

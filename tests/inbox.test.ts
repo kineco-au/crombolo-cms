@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { BUILT_IN_FORM_TYPES, FormPermissions, type SchemaForm } from '@crombolo/core'
+import { FormPermissions } from '@crombolo/core'
 import {
   ContentTypeRepository,
   type Db,
@@ -22,9 +22,8 @@ import {
   INBOX_SECTION,
   sectionCount,
 } from '../packages/backoffice-host/plugin/inbox-count.js'
-import { saysOf, writtenEntryForm } from '../packages/server/src/entry-forms.ts'
+import { type EntryForm, saysOf } from '../packages/server/src/entry-forms.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { withFormsBefore } from './support/forms-before.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -34,8 +33,7 @@ import {
   V1,
 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-withFormsBefore()
+import { formFiles } from './support/site-forms.ts'
 
 const INBOX = `${BACKOFFICE}/crombolo/api/inbox`
 const APPROVALS = `${BACKOFFICE}/crombolo/api/approvals`
@@ -62,15 +60,7 @@ export const policySignOff = workflow({
 `
 
 const formFile = (name: string, key: string, reviewed: boolean) =>
-  `import { form } from '@crombolo/crombolo/schema'
-
-export const ${name} = form({
-  key: '${key}',
-  name: '${name}',
-  ${reviewed ? 'requiresApproval: true,' : ''}
-  pages: [{ groups: [{ fields: [{ alias: 'email', type: 'email', caption: 'Email' }] }] }],
-})
-`
+  formFiles(name, { key, name, reviewed, fields: [['email', 'email', 'Email']] })
 const VISITS = '9c4a7d1e-0595-4b2a-9f31-6d8e2c5a7b40'
 const NEWS = '9c4a7d1e-1595-4b2a-9f31-6d8e2c5a7b40'
 
@@ -107,8 +97,8 @@ async function site() {
     'components/content-types/policy.type.ts': POLICY,
     'components/content-types/policy.tsx': 'export default () => <main />\n',
     'components/workflows/policySignOff.ts': WORKFLOW,
-    'components/forms/visits.form.ts': formFile('visits', VISITS, true),
-    'components/forms/news.form.ts': formFile('news', NEWS, false),
+    ...formFile('visits', VISITS, true),
+    ...formFile('news', NEWS, false),
   })
   const admin = await signedInServer({
     // Story 669: its pages are made in Main, as a site an upgrade finds has them.
@@ -416,30 +406,21 @@ describe(`the Inbox narrowed (${dialectUnderTest}, story 632)`, () => {
   }, 30_000)
 
   test('a form’s sensitive answers are not in the list', async () => {
-    const form = {
-      pages: [
-        {
-          groups: [
-            {
-              fields: [
-                { alias: 'name', type: 'shortAnswer', caption: 'Name' },
-                { alias: 'health', type: 'shortAnswer', caption: 'Health', sensitive: true },
-              ],
-            },
-          ],
-        },
-      ],
-    } as unknown as SchemaForm
+    const field = (alias: string, sensitive: boolean) =>
+      ({ alias, label: alias, sensitive, shows: 'text', short: true }) as const
+    const known: EntryForm = {
+      key: 'clinic',
+      alias: 'clinic',
+      name: 'Clinic',
+      fields: [field('name', false), field('health', true)],
+      reviewed: false,
+    }
     const entry = {
       values: [
         { fieldAlias: 'name', values: ['Jo'] },
         { fieldAlias: 'health', values: ['secret'] },
       ],
     } as unknown as FormEntry
-    const known = writtenEntryForm(
-      { ...form, alias: 'clinic', name: 'Clinic' },
-      BUILT_IN_FORM_TYPES,
-    )
     expect(saysOf(entry, known)).toBe('Jo')
     const { fields: _gone, ...deleted } = known
     expect(saysOf(entry, deleted)).toBe('')

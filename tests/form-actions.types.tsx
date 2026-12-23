@@ -3,7 +3,7 @@
  * type alone. Nothing here runs; `tsc --noEmit` (in `bun run check`) is the test: an unused
  * `@ts-expect-error` fails it.
  */
-import { defineForm, formAction as formAddress } from '@crombolo/crombolo'
+import { defineForm } from '@crombolo/crombolo'
 import { dropdown, formType, memberType, numeric, textstring } from '@crombolo/crombolo/schema'
 import { formAction, interceptable, ok, onApproved, onRejected } from '@crombolo/crombolo/server'
 
@@ -71,9 +71,6 @@ defineForm({ name: 'Enquiries', type: enquiry, action: book })
 defineForm({ name: 'Sign-up', type: member, fields: ['name'], action: ask })
 // @ts-expect-error it is written for a member type
 defineForm({ name: 'Enquiries', type: enquiry, action: signUp })
-
-// The name's older use, a form's file's address, is `@crombolo/crombolo`'s until story 752.
-export const address: string = formAddress({ alias: 'contactUs' } as never)
 
 // Story 745: what runs when an entry is decided is typed by the type, and is no form's action.
 const approved = interceptable(

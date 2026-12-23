@@ -1,6 +1,6 @@
 /**
  * Story 744: entries are kept, listed and opened by their form, whichever way it was made: a
- * component over a type, two over one type, a form's file, a type whose entry no form sent, and
+ * component over a type, two over one type, a type whose entry no form sent, and
  * one since deleted. A sensitive answer is in no list for anyone, and nowhere at all for someone
  * without *See sensitive answers*, its form or field deleted or not.
  */
@@ -14,7 +14,6 @@ import type { EntryColumn, ShownAnswer } from '../packages/server/src/entry-form
 import { MediaFileStore } from '../packages/server/src/media-files.ts'
 import { entryFormOf } from '../packages/server/src/site-entries.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { withFormsBefore } from './support/forms-before.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -24,8 +23,7 @@ import {
   V1,
 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-withFormsBefore()
+import { formFiles } from './support/site-forms.ts'
 
 setDefaultTimeout(60_000)
 
@@ -103,20 +101,17 @@ export const TableBookings = defineForm({ key: '${BOOKINGS}', name: 'Table booki
     `'name', 'email', 'password', { property: 'tradingName', caption: 'Your company' }`,
   ),
   'components/forms/newsletter.tsx': memberForm('Newsletter', `'email'`),
-  'components/forms/contact.form.ts': `import { form } from '@crombolo/crombolo/schema'
-
-export const contact = form({
-  key: '${CONTACT}',
-  name: 'Contact us',
-  requiresApproval: true,
-  pages: [{ groups: [{ fields: [
-    { alias: 'email', type: 'email', caption: 'Email address' },
-    { alias: 'order', type: 'shortAnswer', caption: 'Order number', sensitive: true },
-    { alias: 'message', type: 'longAnswer', caption: 'Message' },
-    { alias: 'urgent', type: 'checkbox', caption: 'Urgent' },
-  ] }] }],
-})
-`,
+  ...formFiles('contact', {
+    key: CONTACT,
+    name: 'Contact us',
+    reviewed: true,
+    fields: [
+      ['email', 'email', 'Email address'],
+      ['order', 'textstring', 'Order number', 'sensitive: true'],
+      ['message', 'textarea', 'Message'],
+      ['urgent', 'trueFalse', 'Urgent'],
+    ],
+  }),
 }
 
 const open: Harness[] = []
@@ -515,7 +510,7 @@ describe(`a sensitive answer (${dialectUnderTest}, story 744)`, () => {
     await held(s, s.made.ada, BOOKINGS, '0400 111 222')
     await s.change({}, [
       'components/forms/tableBookings.tsx',
-      'components/forms/contact.form.ts',
+      'components/forms/contact.tsx',
       'components/content-types/tableBooking.type.ts',
       'components/content-types/callbackRequest.type.ts',
     ])

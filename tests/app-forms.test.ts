@@ -33,11 +33,8 @@ import {
 import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
 import type { HeldEntry } from '../packages/server/src/site-entries.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { withFormsBefore } from './support/forms-before.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-withFormsBefore()
 
 setDefaultTimeout(120_000)
 
@@ -47,7 +44,6 @@ const API = '/crombolo/delivery/api/v2'
 const LINK = 'crombolo-workspace-link'
 const HONEYPOT = '_crombolo_hp'
 const BOOKINGS_KEY = '5b0c7a1e-0748-4b2a-9f31-6d8e2c5a7b48'
-const ASK_KEY = '5b0c7a1e-0748-4b2a-9f31-6d8e2c5a7b49'
 const PASSWORD = 'correct-horse-battery'
 
 const BOOKING = (more = '') => `import {
@@ -132,15 +128,6 @@ export const SignUp = defineForm({
   type: trader,
   fields: ['name', 'email', 'password', { property: 'tradingName', caption: 'Your company' }],
   action: signUp,
-})
-`,
-  // One from before (until story 752).
-  'components/forms/ask.form.ts': `import { form } from '@crombolo/crombolo/schema'
-
-export const ask = form({
-  key: '${ASK_KEY}',
-  name: 'Ask',
-  pages: [{ groups: [{ fields: [{ alias: 'question', type: 'shortAnswer', caption: 'Question' }] }] }],
 })
 `,
 }
@@ -808,28 +795,6 @@ describe(`an app's form on the live site (story 748, ${dialectUnderTest})`, () =
     }
     const gone = await s.page('Gone', crypto.randomUUID())
     expect((await properties(gone, '?expand=properties[form]')).form).toBeNull()
-  })
-
-  test('one from before is answered and sent as it was', async () => {
-    const response = await s.ask(`${API}/forms/ask`)
-    const form = (await response.json()) as {
-      id: string
-      pages: unknown[]
-      submit: { action: string; fields: Record<string, string> }
-    }
-    expect(form).toMatchObject({ id: ASK_KEY, pages: [{ groups: [{}] }] })
-    expect(form.submit.action).toBe(`${ORIGIN}/crombolo/forms/${ASK_KEY}`)
-    const body = new FormData()
-    for (const [name, value] of Object.entries(form.submit.fields)) body.set(name, value)
-    body.set('question', 'When?')
-    const sent = await s.ask(form.submit.action, {
-      method: 'POST',
-      body,
-      headers: { accept: 'application/json' },
-    })
-    expect(await sent.json()).toMatchObject({ ok: true, entryId: expect.any(String) })
-    const here = await s.ask(`${API}/forms/ask`, { method: 'POST', body })
-    expect(here.status).toBe(405)
   })
 
   test('a page’s own form is told what its action accepted it with', async () => {

@@ -16,11 +16,9 @@ import {
 } from '@crombolo/data'
 import { workspaceHeaders } from '../packages/backoffice-host/plugin/workspace-client.js'
 import { dialectUnderTest } from './support/db.ts'
-import { withFormsBefore } from './support/forms-before.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-withFormsBefore()
+import { formFiles } from './support/site-forms.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -52,25 +50,15 @@ export const news = pageType({
 })
 `
 
-const CONTACT = `import { form } from '@crombolo/crombolo/schema'
-
-export const contactUs = form({
-  key: '9c4a7d1e-0001-4b2a-9f31-6d8e2c5a7b92',
+const CONTACT_KEY = '9c4a7d1e-0001-4b2a-9f31-6d8e2c5a7b92'
+const CONTACT = formFiles('contactUs', {
+  key: CONTACT_KEY,
   name: 'Contact us',
-  pages: [
-    {
-      groups: [
-        {
-          fields: [
-            { alias: 'email', type: 'email', caption: 'Email address' },
-            { alias: 'note', type: 'longAnswer', caption: 'Note' },
-          ],
-        },
-      ],
-    },
+  fields: [
+    ['email', 'email', 'Email address'],
+    ['note', 'textarea', 'Note'],
   ],
 })
-`
 
 const SIGN_OFF = `import { workflow } from '@crombolo/crombolo/schema'
 import { contentPage } from '../../components/content-types/contentPage.type.ts'
@@ -84,6 +72,7 @@ export const signOff = workflow({
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 const FORMS = `${BACKOFFICE}/crombolo/api/forms`
+const NEW_FORM = `${BACKOFFICE}/crombolo/api/site-forms/new`
 const WORKFLOWS = `${BACKOFFICE}/crombolo/api/approvals/workflows`
 
 async function site(extra: Record<string, unknown> = {}) {
@@ -94,7 +83,7 @@ async function site(extra: Record<string, unknown> = {}) {
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/contentPage.type.ts': PAGE,
     'components/content-types/news.type.ts': NEWS,
-    'components/forms/contactUs.form.ts': CONTACT,
+    ...CONTACT,
     'components/workflows/signOff.ts': SIGN_OFF,
   })
   const h = await signedInServer({
@@ -126,28 +115,14 @@ async function site(extra: Record<string, unknown> = {}) {
   return { h, send, opened, file }
 }
 
-const JOBS = {
-  key: '9c4a7d1e-0002-4b2a-9f31-6d8e2c5a7b92',
-  alias: 'jobApplication',
-  name: 'Job application',
-  pages: [
-    {
-      groups: [
-        {
-          columns: 1,
-          fields: [{ alias: 'name', type: 'shortAnswer', caption: 'Name', mandatory: true }],
-        },
-      ],
-    },
-  ],
-}
+const JOBS = { alias: 'jobApplication', name: 'Job application', type: 'contactUsAnswers' }
 
 describe(`the designers in a workspace (${dialectUnderTest})`, () => {
   test('a form saved there is the workspace’s until the merge writes it into Main', async () => {
     const { send, opened, file } = await site()
     const sale = await opened('Spring sale')
-    expect((await send('PUT', FORMS, JOBS, sale.key)).status).toBe(200)
-    expect(existsSync(file('forms', 'jobApplication.form.ts'))).toBe(false)
+    expect((await send('POST', NEW_FORM, JOBS, sale.key)).status).toBe(201)
+    expect(existsSync(file('forms', 'jobApplication.tsx'))).toBe(false)
 
     const aliases = async (workspace?: string) =>
       (
@@ -159,8 +134,8 @@ describe(`the designers in a workspace (${dialectUnderTest})`, () => {
     expect(await aliases()).toEqual(['contactUs'])
 
     expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
-    expect(readFileSync(file('forms', 'jobApplication.form.ts'), 'utf8')).toContain(
-      'export const jobApplication = form(',
+    expect(readFileSync(file('forms', 'jobApplication.tsx'), 'utf8')).toContain(
+      'export const JobApplication = defineForm(',
     )
   }, 20_000)
 
@@ -169,19 +144,19 @@ describe(`the designers in a workspace (${dialectUnderTest})`, () => {
     const sale = await opened('Spring sale')
     const removed = await send(
       'DELETE',
-      `${FORMS}/9c4a7d1e-0001-4b2a-9f31-6d8e2c5a7b92`,
+      `${V1}/partial-view/${encodeURIComponent('/forms/contactUs.tsx')}`,
       undefined,
       sale.key,
     )
     expect(removed.status).toBe(200)
-    expect(existsSync(file('forms', 'contactUs.form.ts'))).toBe(true)
+    expect(existsSync(file('forms', 'contactUs.tsx'))).toBe(true)
     // Removing a definition loses it, so the merge asks for that to be accepted.
     expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(409)
     const merged = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {
-      accept: ['file-removed:components/forms/contactUs.form.ts'],
+      accept: ['file-removed:components/forms/contactUs.tsx'],
     })
     expect(merged.status).toBe(200)
-    expect(existsSync(file('forms', 'contactUs.form.ts'))).toBe(false)
+    expect(existsSync(file('forms', 'contactUs.tsx'))).toBe(false)
   }, 20_000)
 
   test('a workflow is set in Main whatever workspace is named, and in force at once (story 674)', async () => {
@@ -311,8 +286,8 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
 
   test('a form field with entries is accepted first; the entries are kept', async () => {
     const { h, send, opened } = await site()
-    await new FormEntryRepository(h.server.db).create({
-      formKey: '9c4a7d1e-0001-4b2a-9f31-6d8e2c5a7b92',
+    const kept = await new FormEntryRepository(h.server.db).create({
+      formKey: CONTACT_KEY,
       formAlias: 'contactUs',
       culture: null,
       pageKey: null,
@@ -321,23 +296,24 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
       values: [{ fieldAlias: 'note', values: ['Call me'] }],
     })
     const sale = await opened('Spring sale')
-    const form = (await (
-      await send('GET', `${FORMS}/9c4a7d1e-0001-4b2a-9f31-6d8e2c5a7b92`, undefined, sale.key)
-    ).json()) as {
-      definition: { pages: Array<{ groups: Array<{ fields: Array<{ alias: string }> }> }> }
+    const type = `${V1}/document-type/${(await new ContentTypeRepository(h.server.db).byAlias('contactUsAnswers'))?.key}`
+    const model = (await (await send('GET', type, undefined, sale.key)).json()) as {
+      properties: Array<{ alias: string }>
     }
-    const definition = form.definition
-    for (const page of definition.pages)
-      for (const group of page.groups) group.fields = group.fields.filter((f) => f.alias !== 'note')
-    expect((await send('PUT', FORMS, definition, sale.key)).status).toBe(200)
+    const properties = model.properties.filter(({ alias }) => alias !== 'note')
+    const saved = await send('PUT', type, { ...model, properties }, sale.key)
+    expect(saved.status, await saved.clone().text()).toBe(200)
 
     const refused = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
     expect(refused.status).toBe(409)
-    expect(await blockers(refused)).toContain('form-field-entries-orphaned:contactUs.note')
+    expect(await blockers(refused)).toContain('property-retired:contactUsAnswers.note')
     const merged = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {
-      accept: ['form-field-entries-orphaned'],
+      accept: ['property-retired'],
     })
     expect(merged.status).toBe(200)
+    expect((await new FormEntryRepository(h.server.db).byId(kept.id))?.values).toMatchObject([
+      { fieldAlias: 'note', values: ['Call me'] },
+    ])
   }, 20_000)
 
   test('a workflow with a request waiting is accepted first', async () => {
@@ -511,7 +487,7 @@ describe(`a page that varies by language, saved in a workspace (${dialectUnderTe
 describe(`a direct edit in Main (${dialectUnderTest})`, () => {
   test('to a form, a language or a blueprint is recorded as the person’s change; a workflow is not (674)', async () => {
     const { h, send } = await site()
-    expect((await send('PUT', FORMS, JOBS)).status).toBe(200)
+    expect((await send('POST', NEW_FORM, JOBS)).status).toBe(201)
     const listed = (await (await send('GET', WORKFLOWS)).json()) as {
       items: Array<Record<string, unknown>>
     }
@@ -544,7 +520,7 @@ describe(`a direct edit in Main (${dialectUnderTest})`, () => {
     for (const change of (await changes.list()).items)
       for (const item of await changes.itemsOf(change.id, { pages: true })) paths.push(item.path)
     expect(paths).toEqual(
-      expect.arrayContaining(['components/forms/jobApplication.form.ts', 'schema/languages.ts']),
+      expect.arrayContaining(['components/forms/jobApplication.tsx', 'schema/languages.ts']),
     )
     expect(paths).not.toContain('components/workflows/signOff.ts')
     const pages = await h.server.db.q
@@ -575,7 +551,7 @@ describe(`with content locked (${dialectUnderTest})`, () => {
         values: [],
         variants: [{ culture: null, segment: null, name: 'Plain page' }],
       }),
-      await send('PUT', FORMS, JOBS),
+      await send('POST', NEW_FORM, JOBS),
       await send('DELETE', `${WORKFLOWS}/signOff`),
     ]
     expect(tries.map((r) => r.status)).toEqual([409, 409, 409, 409])

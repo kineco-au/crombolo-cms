@@ -8,13 +8,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { dirname, join } from 'node:path'
 import { SECTION_ALIASES } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
-import { loadSchemaDirectory } from '@crombolo/schema'
+import { loadSchemaDirectory, siteFormsIn } from '@crombolo/schema'
 import type { CromboloConfig } from '@crombolo/server'
-import { withFormsBefore } from './support/forms-before.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
-
-withFormsBefore()
+import { formFiles } from './support/site-forms.ts'
 
 const roots: string[] = []
 const open: Harness[] = []
@@ -35,13 +33,7 @@ const PHOTO = `import { mediaType } from '@crombolo/crombolo/schema'
 
 export const photo = mediaType({ name: 'Photo', allowAtRoot: true })
 `
-const ENQUIRY = `import { form } from '@crombolo/crombolo/schema'
-
-export const enquiry = form({
-  name: 'Enquiry',
-  pages: [{ groups: [{ fields: [{ alias: 'email', type: 'email', caption: 'Email' }] }] }],
-})
-`
+const ENQUIRY = formFiles('enquiry', { name: 'Enquiry', fields: [['email', 'email', 'Email']] })
 const SIGN_OFF = `import { workflow } from '@crombolo/crombolo/schema'
 import { contentPage } from '../content-types/contentPage.type.ts'
 
@@ -57,8 +49,12 @@ const FILES: Record<string, string> = {
   'components/content-types/contentPage.type.ts': PAGE,
   'components/data-types/Ratings/stars.type.ts': STARS,
   'components/media-types/photo.type.ts': PHOTO,
-  'components/forms/contact/enquiry.form.ts': ENQUIRY,
-  'components/forms/contact/enquiry.tsx': 'export default () => null\n',
+  'components/content-types/enquiryAnswers.type.ts': ENQUIRY[
+    'components/content-types/enquiryAnswers.type.ts'
+  ] as string,
+  'components/forms/contact/enquiry.tsx': (
+    ENQUIRY['components/forms/enquiry.tsx'] as string
+  ).replace("'../", "'../../"),
   'components/workflows/signOff.ts': SIGN_OFF,
 }
 
@@ -95,9 +91,10 @@ describe('read from components/', () => {
     expect(loaded.problems).toEqual([])
     expect(loaded.set.dataTypes.find((d) => d.alias === 'stars')?.folder).toBe('Ratings')
     expect(loaded.set.mediaTypes?.map((t) => t.alias)).toContain('photo')
-    expect(loaded.set.forms?.map((f) => f.alias)).toEqual(['enquiry'])
     expect(loaded.set.workflows?.map((w) => w.alias)).toEqual(['signOff'])
-    expect(loaded.files.get('form:enquiry')).toEndWith('components/forms/contact/enquiry.form.ts')
+    expect(siteFormsIn(join(root, 'components'), () => loaded.set).forms).toMatchObject([
+      { alias: 'enquiry', file: 'forms/contact/enquiry.tsx' },
+    ])
   })
 
   test('a folder line is refused, and schema/ no longer holds them', () => {
@@ -107,7 +104,6 @@ describe('read from components/', () => {
         "editor: 'Umbraco.TextBox', folder: 'Ratings'",
       ),
       'schema/data-types/old.type.ts': STARS.replaceAll('stars', 'old'),
-      'schema/forms/old.ts': ENQUIRY.replaceAll('enquiry', 'old'),
     })
     const loaded = loadSchemaDirectory(join(root, 'schema'), {
       componentsDir: join(root, 'components'),
@@ -116,7 +112,6 @@ describe('read from components/', () => {
       'the folder the file is in is its folder',
     )
     expect(loaded.set.dataTypes.some((d) => d.alias === 'old')).toBe(false)
-    expect(loaded.set.forms?.some((f) => f.alias === 'old')).toBe(false)
   })
 })
 

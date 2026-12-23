@@ -36,11 +36,9 @@ import {
 import type { BundleNode } from '@crombolo/transfer'
 import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { withFormsBefore } from './support/forms-before.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
-
-withFormsBefore()
+import { formFiles } from './support/site-forms.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -150,6 +148,7 @@ const TYPE_FILES: Record<string, string> = {
   localised: 'components/content-types/localised.type.ts',
   contactPage: 'components/content-types/contactPage.type.ts',
   card: 'components/content-types/card.type.ts',
+  formBlock: 'components/content-types/formBlock.type.ts',
 }
 
 /** A page (`content/`) or Library element (`library/`) file, by its path under `content/` as the fixtures name it. */
@@ -405,14 +404,16 @@ export default page(contentPage, { name: })
 
 const FORM_KEY = '5d1c2b0a-1111-4c2e-9a3b-7e6f5d4c3b2a'
 const FORMS_SCHEMA: Record<string, string> = {
-  'components/forms/contact.form.ts': `import { form } from '@crombolo/crombolo/schema'
+  ...formFiles('contact', {
+    key: FORM_KEY,
+    name: 'Contact',
+    fields: [['name', 'textstring', 'Name']],
+  }),
+  'components/content-types/formBlock.type.ts': `import { blockType, formPicker } from '@crombolo/crombolo/schema'
 
-export const contact = form({
-  key: '${FORM_KEY}',
-  name: 'Contact',
-  pages: [
-    { groups: [{ columns: 1, fields: [{ alias: 'name', type: 'shortAnswer', caption: 'Name' }] }] },
-  ],
+export const formBlock = blockType({
+  name: 'Form block',
+  properties: { form: { type: formPicker, name: 'Form' } },
 })
 `,
   'components/content-types/contactPage.type.ts': `import { formPicker, pageType } from '@crombolo/crombolo/schema'
@@ -425,12 +426,11 @@ export const contactPage = pageType({
 `,
 }
 const LIBRARY_SEED: Record<string, string> = {
-  // A Library form element is written over the form it shows, imported from components/forms.
-  'library/forms/sales.ts': `import { element } from '@crombolo/crombolo/content'
-import { contact } from '../../../components/forms/contact.form.ts'
-
-export default element(contact, { name: 'Contact – Sales' })
-`,
+  'library/forms/sales.ts': item(
+    'library/forms/sales.ts',
+    'formBlock',
+    `{ name: 'Contact – Sales', values: { form: 'contact' } }`,
+  ),
   'library/forms/nested/blurb.ts': item(
     'library/forms/nested/blurb.ts',
     'card',
@@ -463,7 +463,7 @@ describe(`the Library in content files (${dialectUnderTest})`, () => {
     expect(nodeAt(build, 'library/top').parent).toBeNull()
   })
 
-  test('a Form picker takes a Library form’s path, or a form’s alias', async () => {
+  test('a Form picker takes the path of a Library element that shows a form, or a form’s alias', async () => {
     const { compile } = await site(LIBRARY_SEED, FORMS_SCHEMA)
     const build = await compile()
     expect(stored(nodeAt(build, 'content/contact'), 'enquiryForm')).toBe(
@@ -472,7 +472,7 @@ describe(`the Library in content files (${dialectUnderTest})`, () => {
     expect(stored(nodeAt(build, 'content/own'), 'enquiryForm')).toBe(FORM_KEY)
   })
 
-  test('a path that is not a Library form is named, by file and line', async () => {
+  test('a path whose element shows no form is named, by file and line', async () => {
     const { compile } = await site(
       {
         ...LIBRARY_SEED,
@@ -492,7 +492,9 @@ export default page(contactPage, {
         file: 'content/pages/wrong.ts',
         line: 5,
         code: 'bad-value',
-        message: expect.stringContaining('"top" is not a Library form'),
+        message: expect.stringContaining(
+          '"top" is not a form, or a Library element that shows one',
+        ),
       }),
     ])
   })
@@ -526,10 +528,8 @@ export default page(contactPage, {
     expect(Object.keys(files)).toContain('library/forms/nested/blurb.ts')
     // Named after the element, as every exported file is, and keeping its key.
     expect(files['content/contact.ts']).toContain("enquiryForm: 'forms/contact-sales'")
-    // The Library form element is written over its form, imported from components/forms.
     const sales = files['library/forms/contact-sales.ts'] as string
-    expect(sales).toContain("import { contact } from '../../../components/forms/contact.form.ts'")
-    expect(sales).toContain('element(contact, {')
+    expect(sales).toContain('element(formBlock, {')
     expect(sales).toContain("name: 'Contact – Sales'")
 
     const again = await (await site(files, FORMS_SCHEMA)).compile()

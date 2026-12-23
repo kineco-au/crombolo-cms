@@ -1,23 +1,19 @@
 /**
  * Story 289: forms and workflows in folders. A folder is a real subfolder of
- * `components/` (story 527), so it travels with the code. A form in one still loads, saves where
- * it is and deletes from there, and two files claiming an alias are named.
+ * `components/` (story 527), so it travels with the code. A form in one still loads, and two
+ * files claiming an alias are named.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { loadSchemaDirectory } from '@crombolo/schema'
+import { loadSchemaDirectory, siteFormsIn } from '@crombolo/schema'
 import {
   buildBundleFromDirectory,
   createFolder,
   deleteFolder,
-  deleteForm,
-  folderOf,
   folderPath,
   foldersIn,
-  moveDefinition,
   renameFolder,
-  saveForm,
 } from '@crombolo/server'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -26,11 +22,17 @@ afterEach(() => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const FORM = (alias: string) => `import { form } from '@crombolo/crombolo/schema'
+const FORM = (alias: string) => `import { defineForm } from '@crombolo/crombolo'
+import { enquiry } from '../../content-types/enquiry.type.ts'
 
-export const ${alias} = form({
-  name: '${alias}',
-  pages: [{ groups: [{ fields: [{ alias: 'email', type: 'shortAnswer', caption: 'Email' }] }] }],
+export const ${alias.replace(/^\w/, (first) => first.toUpperCase())} = defineForm({ name: '${alias}', type: enquiry })
+`
+
+const ENQUIRY = `import { formType, textstring } from '@crombolo/crombolo/schema'
+
+export const enquiry = formType({
+  name: 'Enquiry',
+  properties: { email: { type: textstring, name: 'Email' } },
 })
 `
 
@@ -48,6 +50,7 @@ function site(files: Record<string, string> = {}) {
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/enquiry.type.ts': ENQUIRY,
   })
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(componentsDir, path)), { recursive: true })
@@ -68,92 +71,55 @@ describe('a folder name', () => {
 })
 
 describe('forms in folders', () => {
-  test('load from any depth, and know their folder', () => {
-    const { schemaDir, componentsDir } = site({
-      'forms/top.form.ts': FORM('top'),
-      'forms/contact/sales/deep.form.ts': FORM('deep'),
-    })
-    const loaded = loadSchemaDirectory(schemaDir)
-    expect(loaded.problems).toEqual([])
-    expect(loaded.set.forms?.map((form) => form.alias).sort()).toEqual(['deep', 'top'])
-    expect(folderOf(componentsDir, 'forms', loaded.files.get('form:deep') as string)).toBe(
-      'contact/sales',
+  const said = ({ schemaDir, componentsDir }: ReturnType<typeof site>) =>
+    siteFormsIn(componentsDir, () => loadSchemaDirectory(schemaDir).set)
+
+  test('load from any depth, and know their file', () => {
+    const { forms, problems } = said(
+      site({
+        'forms/contact/top.tsx': FORM('top'),
+        'forms/contact/sales/deep.tsx': FORM('deep').replace("'../../", "'../../../"),
+      }),
     )
-    expect(folderOf(componentsDir, 'forms', loaded.files.get('form:top') as string)).toBe('')
+    expect(problems).toEqual([])
+    expect(forms.map((form) => [form.alias, form.file]).sort()).toEqual([
+      ['deep', 'forms/contact/sales/deep.tsx'],
+      ['top', 'forms/contact/top.tsx'],
+    ])
   })
 
   test('two files with one alias are both named', () => {
-    const { schemaDir } = site({
-      'forms/a/same.form.ts': FORM('same'),
-      'forms/b/same.form.ts': FORM('same'),
-    })
-    const messages = loadSchemaDirectory(schemaDir).problems.map((p) => `${p.file} ${p.message}`)
-    expect(messages.join()).toContain('components/forms/a/same.form.ts')
-    expect(messages.join()).toContain('components/forms/b/same.form.ts')
-  })
-
-  test('a saved form stays in its folder, with no second copy', async () => {
-    const { schemaDir, componentsDir, options } = site({
-      'forms/contact/enquiry.form.ts': FORM('enquiry'),
-    })
-    const form = loadSchemaDirectory(schemaDir).set.forms?.[0]
-    if (!form) throw new Error('no form')
-    const saved = await saveForm({ ...form, name: 'Changed' }, options)
-    expect(saved.ok).toBe(true)
-    expect(existsSync(join(componentsDir, 'forms', 'enquiry.form.ts'))).toBe(false)
-    expect(loadSchemaDirectory(schemaDir).set.forms?.[0]?.name).toBe('Changed')
-  })
-
-  test('a new form goes in the folder it was made in', async () => {
-    const { schemaDir, componentsDir, options } = site({
-      'forms/contact/enquiry.form.ts': FORM('enquiry'),
-    })
-    const form = loadSchemaDirectory(schemaDir).set.forms?.[0]
-    if (!form) throw new Error('no form')
-    const { key: _key, ...rest } = form
-    await saveForm({ ...rest, alias: 'other' }, { ...options, folder: 'sales' })
-    expect(existsSync(join(componentsDir, 'forms', 'sales', 'other.form.ts'))).toBe(true)
-  })
-
-  test('deleting takes the file from its folder', async () => {
-    const { componentsDir, options } = site({
-      'forms/contact/enquiry.form.ts': FORM('enquiry'),
-    })
-    expect((await deleteForm('enquiry', options)).ok).toBe(true)
-    expect(existsSync(join(componentsDir, 'forms', 'contact', 'enquiry.form.ts'))).toBe(false)
+    const { problems } = said(
+      site({ 'forms/a/same.tsx': FORM('same'), 'forms/b/same.tsx': FORM('same') }),
+    )
+    const messages = problems.map(({ file, message }) => `${file} ${message}`).join()
+    expect(messages).toContain('forms/a/same.tsx')
+    expect(messages).toContain('forms/b/same.tsx')
   })
 })
 
 describe('a bundle', () => {
   test('carries a form in its folder, and a site that installs it finds it there', async () => {
-    const { schemaDir } = site({ 'forms/contact/enquiry.form.ts': FORM('enquiry') })
+    const { schemaDir } = site({ 'forms/contact/enquiry.tsx': FORM('enquiry') })
     const built = await buildBundleFromDirectory(dirname(schemaDir))
     expect(built.problems).toEqual([])
     const paths = built.files?.map((file) => file.path) ?? []
-    expect(paths).toContain('components/forms/contact/enquiry.form.ts')
+    expect(paths).toContain('components/forms/contact/enquiry.tsx')
   })
 })
 
 describe('managing folders', () => {
-  test('makes, lists, renames and moves', async () => {
-    const { componentsDir, options } = site({ 'forms/enquiry.form.ts': FORM('enquiry') })
+  test('makes, lists and renames, what is in one with it', async () => {
+    const { componentsDir, options } = site({ 'forms/Contact/enquiry.tsx': FORM('enquiry') })
     expect(await createFolder('forms', 'Contact/Sales', options)).toMatchObject({ ok: true })
     expect(foldersIn(componentsDir, 'forms')).toEqual(['Contact', 'Contact/Sales'])
-    const file = join(componentsDir, 'forms', 'enquiry.form.ts')
-    expect(await moveDefinition('forms', file, 'Contact/Sales', options)).toMatchObject({
-      ok: true,
-    })
-    expect(existsSync(join(componentsDir, 'forms', 'Contact', 'Sales', 'enquiry.form.ts'))).toBe(
-      true,
-    )
     expect(await renameFolder('forms', 'Contact', 'People', options)).toMatchObject({ ok: true })
-    expect(existsSync(join(componentsDir, 'forms', 'People', 'Sales', 'enquiry.form.ts'))).toBe(
-      true,
-    )
+    expect(existsSync(join(componentsDir, 'forms', 'People', 'enquiry.tsx'))).toBe(true)
+    expect(existsSync(join(componentsDir, 'forms', 'People', 'Sales'))).toBe(true)
   })
 
   test('refuses a non-empty delete, a clash and a folder inside itself', async () => {
-    const { options } = site({ 'forms/a/one.form.ts': FORM('one') })
+    const { options } = site({ 'forms/a/one.tsx': FORM('one') })
     await createFolder('forms', 'b', options)
     expect(await deleteFolder('forms', 'a', options)).toMatchObject({ status: 'conflict' })
     expect(await createFolder('forms', 'a', options)).toMatchObject({ status: 'conflict' })
@@ -163,7 +129,7 @@ describe('managing folders', () => {
   })
 
   test('a read-only site changes nothing', async () => {
-    const { componentsDir } = site({ 'forms/one.form.ts': FORM('one') })
+    const { componentsDir } = site({ 'forms/one.tsx': FORM('one') })
     const options = { componentsDir, writable: false }
     expect(await createFolder('forms', 'a', options)).toMatchObject({ status: 'readOnly' })
     expect(foldersIn(componentsDir, 'forms')).toEqual([])

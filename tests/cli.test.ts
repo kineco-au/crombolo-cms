@@ -21,15 +21,12 @@ import { Writable } from 'node:stream'
 import { ContentBusyError } from '@crombolo/data'
 import { BackupRequiredError } from '@crombolo/server'
 import Ajv2020 from 'ajv/dist/2020'
-import { classify } from '../packages/cli/src/classify.ts'
+import { classify, retiredCommand } from '../packages/cli/src/classify.ts'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { drained } from '../packages/cli/src/main.ts'
 import { buildManifest } from '../packages/cli/src/manifest.ts'
 import { ROOT, sharedVersion } from '../scripts/packages.ts'
-import { withFormsBefore } from './support/forms-before.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-withFormsBefore()
 
 // Each test starts the command line afresh, which a busy machine can hold up past 5 s.
 setDefaultTimeout(30_000)
@@ -181,6 +178,22 @@ describe('failures and outcomes', () => {
     ])
       expect(run(old).code).toBe(ERROR_KINDS.usage.exitCode)
     // Four processes, on a runner busy with the Postgres shards beside it.
+  }, 30_000)
+
+  test('a command of the forms designer says what does its work now (story 752)', () => {
+    const gone = run(['forms', 'field', 'add', 'contact', 'phone'])
+    expect(gone.code).toBe(ERROR_KINDS.usage.exitCode)
+    expect(gone.err).toContain('`crombolo forms field')
+    expect(gone.err).toContain('crombolo types property add|update|remove')
+    for (const [command, says] of [
+      ['forms:page:add', 'components/forms/<alias>.tsx'],
+      ['forms:group:remove', 'components/forms/<alias>.tsx'],
+      ['forms:handler:add', 'crombolo components new actions/<name>'],
+      ['forms:workflow:add', 'crombolo components new actions/<name>'],
+      ['forms:update', 'crombolo types update <type>'],
+    ] as const)
+      expect(retiredCommand(`command ${command} not found`)?.hint, command).toContain(says)
+    expect(retiredCommand('command forms:nothing not found')).toBeUndefined()
   }, 30_000)
 
   test('bundle install refuses --wire with --profile, and --code-into with a grant', () => {
@@ -403,26 +416,8 @@ describe('init', () => {
 })
 
 describe('components new', () => {
-  test("writes an e-mail template when a form's Send email names the alias", () => {
-    writeFiles(dir, {
-      'schema/schema.ts': SCHEMA_TS,
-      'components/forms/contactUs.form.ts': `import { form } from '@crombolo/crombolo/schema'
-
-export const contactUs = form({
-  name: 'Contact us',
-  pages: [{ groups: [{ fields: [{ alias: 'email', type: 'email', caption: 'Email' }] }] }],
-  get handlers() {
-    return [
-      {
-        type: 'sendEmail',
-        name: 'Tell the team',
-        settings: { to: 'team@example.com', subject: 'Hello', template: 'emails/receipt' },
-      },
-    ]
-  },
-})
-`,
-    })
+  test('writes an e-mail template under emails/', () => {
+    writeFiles(dir, { 'schema/schema.ts': SCHEMA_TS })
     const email = run(['components', 'new', 'emails/receipt', '-o', 'json'])
     expect(email.code).toBe(0)
     const result = JSON.parse(email.out) as { created: string }
@@ -435,38 +430,19 @@ export const contactUs = form({
 
     const plain = run(['components', 'new', 'shared/header', '-o', 'json'])
     expect(JSON.parse(plain.out)).toMatchObject({ template: false, email: false })
-
-    // The folder alone is enough, before any form names it.
-    const unnamed = run(['components', 'new', 'emails/welcome', '-o', 'json'])
-    expect(JSON.parse(unnamed.out)).toMatchObject({ template: false, email: true })
   }, 10_000)
 
-  test("writes a form's component, typed from the form's file, and default.tsx for any form", () => {
-    writeFiles(dir, {
-      'schema/schema.ts': SCHEMA_TS,
-      'components/forms/support/contactUs.form.ts': `import { form } from '@crombolo/crombolo/schema'
-
-export const contactUs = form({
-  name: 'Contact us',
-  pages: [{ groups: [{ fields: [{ alias: 'email', type: 'email', caption: 'Email' }] }] }],
-})
-`,
-    })
-    const made = run(['components', 'new', 'forms/contactUs', '-o', 'json'])
-    expect(made.code, made.err).toBe(0)
-    const result = JSON.parse(made.out) as { created: string }
-    expect(result).toMatchObject({ form: true })
-    expect(result.created).toEndWith('forms/contactUs.tsx')
-    const written = readFileSync(resolve(dir, result.created), 'utf8')
-    expect(written).toMatch(/import type \{ contactUs \} from '\.\/support\/contactUs\.form\.ts'/)
-    expect(written).toContain('FormLayoutProps<typeof contactUs>')
-
+  test('writes the markup shared by forms, and leaves a form to `forms new`', () => {
+    writeFiles(dir, { 'schema/schema.ts': SCHEMA_TS })
     const any = run(['components', 'new', 'forms/default', '-o', 'json'])
-    expect(JSON.parse(any.out)).toMatchObject({ form: true })
+    expect(any.code, any.err).toBe(0)
+    const { created } = JSON.parse(any.out) as { created: string }
+    expect(created).toEndWith('forms/default.tsx')
+    expect(readFileSync(resolve(dir, created), 'utf8')).toContain('{Object.values(fields)}')
 
-    const none = run(['components', 'new', 'forms/nothing', '-o', 'json'])
-    expect(none.code).not.toBe(0)
-    expect(JSON.parse(none.err || none.out).error.message).toContain('There is no form "nothing"')
+    const one = run(['components', 'new', 'forms/contactUs', '-o', 'json'])
+    expect(one.code).not.toBe(0)
+    expect(one.err + one.out).toContain('crombolo forms new contactUs --type <type>')
   }, 10_000)
 })
 
@@ -567,9 +543,10 @@ describe('writing schema from the command line (story 161)', () => {
     refused('conflict', 'languages', 'add', 'fr-FR')
     refused('refused', 'languages', 'add', 'de-DE', '--fallback', 'it-IT')
 
-    ok('forms', 'new', 'contact')
-    expect(file('components/forms/contact.form.ts')).toContain("type: 'email'")
-    refused('conflict', 'forms', 'new', 'contact')
+    ok('types', 'new', 'enquiry', '--kind', 'form')
+    ok('forms', 'new', 'contact', '--type', 'enquiry')
+    expect(file('components/forms/contact.tsx')).toContain('type: enquiry')
+    refused('conflict', 'forms', 'new', 'contact', '--type', 'enquiry')
 
     ok('workflows', 'new', 'signOff', '--content-type', 'contentPage')
     refused('refused', 'workflows', 'new', 'other', '--content-type', 'nothing')

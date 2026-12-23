@@ -22,7 +22,6 @@ import {
   isSafeAlias,
   listAssets,
   listComponents,
-  listEmailTemplates,
   loadConfig,
 } from '@crombolo/server'
 import { SCHEMA_TS } from './support/schema-files.ts'
@@ -328,11 +327,7 @@ describe('the files beside the views', () => {
     const form = {
       alias: 'contactUs',
       name: 'Contact us',
-      storeEntries: true,
-      requiresApproval: false,
-      honeypot: true,
       pages: [],
-      handlers: [],
     }
     const field = (alias: string, values: string[], leftOut = false) => ({
       alias,
@@ -361,16 +356,6 @@ describe('the files beside the views', () => {
         '<tr><th>CARD</th><td>Not included</td></tr>' +
         '</table><p>Sent from <a href="https://harbour.example">Harbour Books</a></p></body></html>',
     })
-
-    // Offered by the designer, by its folder; the layout, the page and a part
-    // outside emails/ are not.
-    expect(listEmailTemplates(componentsDir)).toEqual([
-      { alias: 'emails/contact-receipt', name: 'Contact receipt' },
-    ])
-    expect(listEmailTemplates(componentsDir, ['content-types/home', 'gone'])).toEqual([
-      { alias: 'content-types/home', name: 'Home' },
-      { alias: 'emails/contact-receipt', name: 'Contact receipt' },
-    ])
   })
 
   test('lists stylesheets and scripts from the places the backoffice edits', () => {

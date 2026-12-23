@@ -374,8 +374,8 @@ describe(`islands on a workspace's site (story 755, ${dialectUnderTest})`, () =>
       for (const at of [ORIGIN, hostOf(key)])
         expect((await stranger.get(`${at}${plain}`)).status, `${at}${plain}`).not.toBe(200)
     }
-    // What those scripts ask for is answered by the site, not refused at its door: a part and
-    // a form it does not have.
+    // What those scripts ask for is answered by the site, not refused at its door: a part
+    // it does not have, and a form drawn before 0.109.0 (story 751).
     const part = await on('/crombolo/deferred')
     expect([part.status, await part.text()]).toEqual([404, ''])
     const post = (get: typeof ask) =>
@@ -385,8 +385,10 @@ describe(`islands on a workspace's site (story 755, ${dialectUnderTest})`, () =>
         body: new URLSearchParams({ a: 'b' }),
       })
     const sent = await post(ask)
-    expect(await sent.json()).toEqual({ ok: false, error: 'No such form.' })
-    expect(await (await post(stranger.ask)).text()).not.toContain('No such form.')
+    expect(await sent.json()).toMatchObject({
+      errors: [{ message: expect.stringContaining('This page has changed') }],
+    })
+    expect(await (await post(stranger.ask)).text()).not.toContain('This page has changed')
   }, 30_000)
 
   test('a node that did not draw the page builds them when asked', async () => {

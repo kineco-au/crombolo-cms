@@ -681,7 +681,6 @@ describe('an old instance through an upgrade (sqlite)', () => {
       open.push(cli)
       const result = await runUpgrade(cli, loadSchemaDirectory(v2), node(S2, 'cli'), {
         mode: 'production',
-        componentAliases: templates,
         by: 'cli',
         policy: 'strict',
       })

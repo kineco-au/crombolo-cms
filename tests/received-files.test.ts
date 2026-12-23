@@ -12,7 +12,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management'
-import { BUILT_IN_FORM_TYPES, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
+import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   AuditLog,
   type FormEntry,
@@ -27,7 +27,7 @@ import {
   REMOTE_API_PATH,
   REMOTE_DISCOVERY_PATH,
 } from '@crombolo/server'
-import { writtenEntryForm } from '../packages/server/src/entry-forms.ts'
+import type { EntryForm } from '../packages/server/src/entry-forms.ts'
 import {
   ADDED_TO_LIBRARY,
   addedDetail,
@@ -44,7 +44,6 @@ import {
   parseReceivedId,
 } from '../packages/server/src/remote-received.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { withFormsBefore } from './support/forms-before.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -54,43 +53,27 @@ import {
   V1,
 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-withFormsBefore()
+import { formFiles } from './support/site-forms.ts'
 
 const CONTACT_KEY = '9c4a7d1e-0548-4b2a-9f31-6d8e2c5a7b40'
 const NEWSLETTER_KEY = '9c4a7d1e-1548-4b2a-9f31-6d8e2c5a7b40'
 const CLIENT = { id: 'crombolo-back-office-548', secret: 'a-working-copy-secret-548' }
 const LIVE = `${BACKOFFICE}/crombolo/api/live/received`
 
-const CONTACT = `import { form } from '@crombolo/crombolo/schema'
-
-export const contactUs = form({
-  key: '${CONTACT_KEY}',
+const CONTACT = formFiles('contactUs', {
+  key: CONTACT_KEY,
   name: 'Contact us',
-  pages: [
-    {
-      groups: [
-        {
-          fields: [
-            { alias: 'email', type: 'email', caption: 'Email address' },
-            { alias: 'cv', type: 'fileUpload', caption: 'CV' },
-            { alias: 'passport', type: 'fileUpload', caption: 'Passport', sensitive: true },
-          ],
-        },
-      ],
-    },
+  fields: [
+    ['email', 'email', 'Email address'],
+    ['cv', 'upload', 'CV'],
+    ['passport', 'upload', 'Passport', 'sensitive: true'],
   ],
 })
-`
-
-const NEWSLETTER = `import { form } from '@crombolo/crombolo/schema'
-
-export const newsletter = form({
-  key: '${NEWSLETTER_KEY}',
+const NEWSLETTER = formFiles('newsletter', {
+  key: NEWSLETTER_KEY,
   name: 'Newsletter',
-  pages: [{ groups: [{ fields: [{ alias: 'email', type: 'email', caption: 'Email address' }] }] }],
+  fields: [['email', 'email', 'Email address']],
 })
-`
 
 const REMOTE = {
   enabled: true,
@@ -139,8 +122,8 @@ async function site(config: Partial<CromboloConfig> = {}) {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/forms/contactUs.form.ts': CONTACT,
-    'components/forms/newsletter.form.ts': NEWSLETTER,
+    ...CONTACT,
+    ...NEWSLETTER,
   })
   const mediaDir = join(root, 'media')
   const h = await signedInServer({
@@ -278,24 +261,18 @@ describe('received files: the pure parts (story 548)', () => {
   })
 
   test('an entry’s files are numbered in field order, each with its field’s sensitivity', () => {
-    const form = {
+    const upload = { shows: 'file', short: false } as const
+    const form: EntryForm = {
       key: CONTACT_KEY,
       alias: 'contactUs',
       name: 'Contact us',
-      pages: [
-        {
-          groups: [
-            {
-              fields: [
-                { alias: 'cv', type: 'fileUpload' },
-                { alias: 'passport', type: 'fileUpload', sensitive: true },
-                { alias: 'email', type: 'email' },
-              ],
-            },
-          ],
-        },
+      fields: [
+        { alias: 'cv', label: 'CV', sensitive: false, ...upload },
+        { alias: 'passport', label: 'Passport', sensitive: true, ...upload },
+        { alias: 'email', label: 'Email', sensitive: false, shows: 'text', short: true },
       ],
-    } as never
+      reviewed: false,
+    }
     const entry = {
       id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
       createDate: new Date('2026-12-01T00:00:00Z'),
@@ -306,11 +283,7 @@ describe('received files: the pure parts (story 548)', () => {
       ],
     } as never
     expect(
-      entryFiles(writtenEntryForm(form, BUILT_IN_FORM_TYPES), entry).map((file) => [
-        file.id.slice(-1),
-        file.src,
-        file.sensitive,
-      ]),
+      entryFiles(form, entry).map((file) => [file.id.slice(-1), file.src, file.sensitive]),
     ).toEqual([
       ['0', '/media/a/one.pdf', false],
       ['1', '/media/a/two.pdf', false],

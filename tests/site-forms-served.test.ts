@@ -523,7 +523,6 @@ describe('from the command line', () => {
         alias: 'tableBookings',
         name: 'Table bookings',
         type: 'tableBooking',
-        fields: 5,
         action: 'bookings.book',
       },
     ])
@@ -546,16 +545,13 @@ describe('from the command line', () => {
     expect(said).toContain('sent to the action bookings.book')
     expect(said).toContain('text field, mandatory, shown when name equals Acme')
 
-    // One with no name is said by both, and is a component to the commands that edit a form.
+    // One with no name is said by both.
     const path = 'components/forms/suggestions.tsx'
     writeFiles(at.dir, { [path]: FILES[path].replace("name: 'Suggestions', ", '') })
     expect(cli(at, ['forms', 'list']).out).toContain(`[error]  ${path}:4: A form has a \`name\`.`)
     const refused = cli(at, ['forms', 'show', 'suggestions'])
     expect(refused.code).not.toBe(0)
     expect(refused.err).toContain(`${path}:4: A form has a \`name\`.`)
-    const edit = cli(at, ['forms', 'update', 'tableBookings', '--name', 'Tables'])
-    expect(edit.code).not.toBe(0)
-    expect(edit.err).toContain('"tableBookings" is a component')
   })
 
   test('`components check` passes a good form, and names the file and line of a bad one', async () => {

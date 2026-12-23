@@ -20,7 +20,6 @@ import {
 import { type CromboloConfig, checkComponents, siteFormFindings } from '@crombolo/server'
 import { formActionReader } from '../packages/server/src/action-interceptions.ts'
 import { ROOT } from '../scripts/packages.ts'
-import { withFormsBefore } from './support/forms-before.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -31,8 +30,6 @@ import {
 } from './support/harness.ts'
 import { cli, type LocalSite, localSite } from './support/local-site.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-withFormsBefore()
 
 setDefaultTimeout(60_000)
 
@@ -458,26 +455,17 @@ describe('New form', () => {
     expect(refused.message).toContain(message)
   })
 
-  test('a name whose file is there is refused, naming it, in any folder and of either kind', async () => {
+  test('a name whose file is there is refused, naming it, in any folder', async () => {
     const { make } = await site(
       {},
-      {
-        'components/forms/old/tableBookings.tsx': TABLE_BOOKINGS.replaceAll("'../", "'../../"),
-        'components/forms/contact.form.ts': `import { form } from '@crombolo/crombolo/schema'
-
-export const contact = form({
-  name: 'Contact',
-  pages: [{ groups: [{ fields: [{ alias: 'email', type: 'email', caption: 'Email' }] }] }],
-})
-`,
-      },
+      { 'components/forms/old/tableBookings.tsx': TABLE_BOOKINGS.replaceAll("'../", "'../../") },
     )
     expect(await make(ASKED)).toEqual({
       status: 409,
       message: 'There is already a form in components/forms/old/tableBookings.tsx.',
     })
-    expect((await make({ ...ASKED, alias: 'Contact' })).message).toBe(
-      'There is already a form in components/forms/contact.form.ts.',
+    expect((await make({ ...ASKED, alias: 'TableBookings' })).message).toBe(
+      'There is already a form in components/forms/old/tableBookings.tsx.',
     )
   })
 
@@ -551,11 +539,10 @@ describe('a form’s editor', () => {
 
   test('lists the forms’ files, and says a form’s type, action, fields and entries', async () => {
     const { db, send } = await site({}, withForm)
-    const tree = await json<{ components: unknown[]; items: unknown[] }>(
+    const tree = await json<{ items: unknown[] }>(
       await send('GET', `${BACKOFFICE}/crombolo/api/forms`),
     )
-    expect(tree.items).toEqual([])
-    expect(tree.components).toEqual([
+    expect(tree.items).toEqual([
       {
         alias: 'tableBookings',
         file: 'tableBookings.tsx',
@@ -966,6 +953,10 @@ describe('from the command line', () => {
       '--action=shop/trade.signUp',
     )
     refused('--type', 'new', 'other', '--field', 'name')
+    // Off a terminal there is no one to ask.
+    refused('Name the type the form is over.', 'new', 'other')
+    refused('Pass --type with one of tableBooking, trader, homePage', 'new', 'other')
+    expect(existsSync(join(site.dir, 'components/forms/other.tsx'))).toBe(false)
 
     const home = join(site.dir, 'components/content-types/homePage.tsx')
     writeFileSync(
@@ -973,6 +964,27 @@ describe('from the command line', () => {
       "import { TableBookings } from '../forms/tableBookings.tsx'\n\nexport default () => <TableBookings />\n",
     )
     refused('content-types/homePage.tsx draws it', 'remove', 'tableBookings')
+
+    const listed = JSON.parse(ran(site, 'forms', 'list', '-o', 'json'))
+    expect(listed).toEqual({
+      items: [
+        expect.objectContaining({ alias: 'signUp', type: 'trader', asks: ['name', 'email'] }),
+        {
+          alias: 'tableBookings',
+          name: 'Table bookings',
+          type: 'tableBooking',
+          asks: ['name', 'email', 'guests'],
+          action: 'bookings.book',
+          pages: null,
+          elements: null,
+          entries: null,
+        },
+      ],
+      problems: [],
+    })
+    expect(ran(site, 'forms', 'show', 'tableBookings')).toContain(
+      'sent to the action bookings.book',
+    )
     ran(site, 'forms', 'remove', 'signUp')
     expect(existsSync(join(site.dir, 'components/forms/members/signUp.tsx'))).toBe(false)
   })

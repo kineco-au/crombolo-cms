@@ -11,7 +11,6 @@ import { AuditLog, type FormEntry, FormEntryRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { MediaFileStore } from '../packages/server/src/media-files.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { withFormsBefore } from './support/forms-before.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -21,35 +20,24 @@ import {
   V1,
 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-withFormsBefore()
+import { type FormField, formFiles } from './support/site-forms.ts'
 
 const ENTRIES = `${BACKOFFICE}/crombolo/api/form-entries`
 const INBOX = `${BACKOFFICE}/crombolo/api/inbox`
 const CLINIC = '9c4a7d1e-0758-4b2a-9f31-6d8e2c5a7b40'
 const SURVEY = '9c4a7d1e-1758-4b2a-9f31-6d8e2c5a7b40'
 
-const formFile = (name: string, key: string, fields: string[]) =>
-  `import { form } from '@crombolo/crombolo/schema'
+const formFile = (name: string, key: string, fields: FormField[]) =>
+  formFiles(name, { key, name, reviewed: true, fields })
 
-export const ${name} = form({
-  key: '${key}',
-  name: '${name}',
-  requiresApproval: true,
-  pages: [{ groups: [{ fields: [
-    ${fields.join(',\n    ')},
-  ] }] }],
-})
-`
-
-const EMAIL = `{ alias: 'email', type: 'email', caption: 'Email' }`
-const NICKNAME = `{ alias: 'nickname', type: 'shortAnswer', caption: 'Nickname' }`
-const CLINIC_FIELDS = [
+const EMAIL: FormField = ['email', 'email', 'Email']
+const NICKNAME: FormField = ['nickname', 'textstring', 'Nickname']
+const CLINIC_FIELDS: FormField[] = [
   EMAIL,
-  `{ alias: 'phone', type: 'shortAnswer', caption: 'Phone', sensitive: true }`,
-  `{ alias: 'condition', type: 'shortAnswer', caption: 'Condition', sensitive: true }`,
-  `{ alias: 'cv', type: 'fileUpload', caption: 'CV' }`,
-  `{ alias: 'passport', type: 'fileUpload', caption: 'Passport', sensitive: true }`,
+  ['phone', 'textstring', 'Phone', 'sensitive: true'],
+  ['condition', 'textstring', 'Condition', 'sensitive: true'],
+  ['cv', 'upload', 'CV'],
+  ['passport', 'upload', 'Passport', 'sensitive: true'],
 ]
 
 const open: Harness[] = []
@@ -95,8 +83,8 @@ async function site() {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/forms/clinic.form.ts': formFile('clinic', CLINIC, [...CLINIC_FIELDS, NICKNAME]),
-    'components/forms/survey.form.ts': formFile('survey', SURVEY, [EMAIL, NICKNAME]),
+    ...formFile('clinic', CLINIC, [...CLINIC_FIELDS, NICKNAME]),
+    ...formFile('survey', SURVEY, [EMAIL, NICKNAME]),
   })
   const h = await signedInServer({
     config: {
@@ -138,10 +126,9 @@ async function site() {
     { fieldAlias: 'nickname', values: ['Foxglove'] },
   ])
   const forget = async () => {
-    writeFiles(root, {
-      'components/forms/clinic.form.ts': formFile('clinic', CLINIC, CLINIC_FIELDS),
-    })
-    rmSync(join(root, 'components/forms/survey.form.ts'))
+    writeFiles(root, formFile('clinic', CLINIC, CLINIC_FIELDS))
+    rmSync(join(root, 'components/forms/survey.tsx'))
+    await h.server.snapshots.refresh()
     // The forms are read again once a second has passed.
     await Bun.sleep(1100)
   }

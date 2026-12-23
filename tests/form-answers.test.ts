@@ -10,10 +10,7 @@ import {
   answerCondition,
   checkAnswers,
   conditionApplies,
-  evaluateRule,
-  type FormConditionOperator,
   fieldWordNames,
-  ruleHolds,
   type SubmittedValues,
   typedAnswers,
   type WrittenCondition,
@@ -80,20 +77,6 @@ describe('conditions', () => {
       expect(conditionApplies(answerCondition('hide', written), posted)).toBe(!holds)
     }
     expect(new Set(CASES.map(([operator]) => operator))).toEqual(new Set(ANSWER_OPERATORS))
-  })
-
-  test("a form's file's operators answer as they did, under the names a type has", () => {
-    const NAMES: Partial<Record<AnswerOperator, FormConditionOperator>> = {
-      equals: 'is',
-      notEquals: 'isNot',
-      notContains: 'doesNotContain',
-    }
-    for (const [operator, value, posted, holds] of CASES) {
-      const before = NAMES[operator] ?? (operator as FormConditionOperator)
-      const rule = { field: 'f', ...(value === true ? {} : { value }) }
-      expect(evaluateRule({ ...rule, operator: before }, posted)).toBe(holds)
-      expect(ruleHolds({ ...rule, operator }, posted)).toBe(holds)
-    }
   })
 
   const business = { field: 'accountType', equals: 'Business' }

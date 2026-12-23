@@ -1,6 +1,6 @@
 /**
  * Story 254: permissions, sections and webhook events by plain names, listed
- * and taken; form field and workflow types in the style `--editor` takes.
+ * and taken.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -8,7 +8,6 @@ import { join } from 'node:path'
 import { eventName, PERMISSION_NAMES, permissionVerb } from '@crombolo/core'
 import { presetDataType } from '@crombolo/schema'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { typeNamed } from '../packages/cli/src/support/form-edit.ts'
 import { ROOT } from '../scripts/packages.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -47,9 +46,6 @@ describe('the names', () => {
   test('an event by its display name; types in either style', () => {
     expect(eventName('Content Published')).toBe('content-published')
     expect(eventName('Content Moved to Recycle Bin')).toBe('content-moved-to-recycle-bin')
-    expect(typeNamed('long-answer', ['shortAnswer', 'longAnswer'])).toBe('longAnswer')
-    expect(typeNamed('longAnswer', ['shortAnswer', 'longAnswer'])).toBe('longAnswer')
-    expect(typeNamed('nothing', ['longAnswer'])).toBe('nothing')
     expect(presetDataType('a', 'richText').ok).toBe(true)
     expect(presetDataType('a', 'rich-text').ok).toBe(true)
   })
@@ -175,49 +171,5 @@ describe('the commands', () => {
     const unknown = cli('webhooks', 'update', 'search', '--event', 'page-eaten')
     expect(unknown.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(unknown.out).toContain('one of content-saved, content-published')
-  }, 60_000)
-
-  test('form field and workflow types in kebab case, and camel case still', () => {
-    ok('forms', 'new', 'contact', '--name', 'Contact')
-    ok(
-      'forms',
-      'field',
-      'add',
-      'contact',
-      'message',
-      '--type',
-      'long-answer',
-      '--caption',
-      'Message',
-    )
-    ok(
-      'forms',
-      'field',
-      'add',
-      'contact',
-      'company',
-      '--type',
-      'shortAnswer',
-      '--caption',
-      'Company',
-    )
-    ok(
-      'forms',
-      'workflow',
-      'add',
-      'contact',
-      '--type',
-      'send-email',
-      '--name',
-      'Tell us',
-      '--to',
-      'a@example.test',
-      '--subject',
-      'Hello',
-    )
-    const form = read('components/forms/contact.form.ts')
-    expect(form).toContain("type: 'longAnswer'")
-    expect(form).toContain("type: 'shortAnswer'")
-    expect(form).toContain("type: 'sendEmail'")
   }, 60_000)
 })

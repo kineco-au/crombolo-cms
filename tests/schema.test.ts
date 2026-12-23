@@ -288,7 +288,6 @@ describe('validation', () => {
         ],
         languages: [{ iso: 'en-US', name: 'English', default: true, mandatory: true }],
       }),
-      { componentAliases: new Set(['home']) },
     )
     expect(problems).toEqual([])
   })
@@ -335,7 +334,6 @@ describe('validation', () => {
           { iso: 'da-DK', name: 'D', default: true, mandatory: false, fallback: 'sv-SE' },
         ],
       }),
-      { componentAliases: new Set() },
     )
     const messages = problems.map((p) => p.message)
     expect(messages.some((m) => m.includes('duplicate type alias "c"'))).toBe(true)

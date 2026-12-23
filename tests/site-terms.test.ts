@@ -150,11 +150,13 @@ describe('where a problem is', () => {
 
   test('a definition checked before its file is written is named all the same', () => {
     const [out] = problemsOf(
-      [{ file: 'components/forms/contact', path: 'form.name', message: 'is required' }],
+      [{ file: 'components/workflows/signOff', path: 'workflow.name', message: 'is required' }],
       join(root, 'nowhere'),
     )
-    expect(out?.text).toBe('The form "contact": is required (`crombolo forms update contact`)')
-    expect(out?.file).toBe('components/forms/contact')
+    expect(out?.text).toBe(
+      'The workflow "signOff": is required (`crombolo workflows update signOff`)',
+    )
+    expect(out?.file).toBe('components/workflows/signOff')
   })
 })
 
@@ -187,6 +189,8 @@ describe('the commands, in the site’s own terms', () => {
     writeFiles(site, {
       'schema/schema.ts': SCHEMA_TS,
       'components/content-types/contentPage.type.ts': PAGE_TS,
+      'tsconfig.json':
+        '{ "compilerOptions": { "jsx": "react-jsx", "jsxImportSource": "@crombolo/crombolo" } }\n',
     })
     ok('types', 'sync')
   }, 120_000)
@@ -247,9 +251,8 @@ describe('the commands, in the site’s own terms', () => {
     const made = ok('types', 'new', 'data-type', 'shortText', '--editor', 'textstring')
     expect(made.out).toContain('added    the data type "Short Text"')
     expect(made.out).not.toContain('schema/')
-    const form = ok('forms', 'new', 'contact', '--name', 'Contact us')
-    expect(form.out).toContain('added    the form "Contact us"')
-    expect(form.out).not.toContain('schema/')
+    ok('types', 'new', 'enquiry', '--kind', 'form')
+    ok('forms', 'new', 'contact', '--type', 'enquiry', '--name', 'Contact us')
     expect(ok('languages', 'list').out).toContain('The site is in English (en-US) only.')
   }, 60_000)
 

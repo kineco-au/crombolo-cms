@@ -130,15 +130,12 @@ describe('scaffolding a type', () => {
     })
     expect(allProperties(parsed.value as typeof type).map((p) => p.alias)).toEqual(['title'])
 
-    const problems = validateSchemaSet(
-      {
-        version: '1.0.0',
-        contentTypes: [parsed.value as typeof type],
-        dataTypes: [],
-        languages: [],
-      },
-      { componentAliases: new Set(['article']) },
-    )
+    const problems = validateSchemaSet({
+      version: '1.0.0',
+      contentTypes: [parsed.value as typeof type],
+      dataTypes: [],
+      languages: [],
+    })
     expect(problems).toEqual([])
   })
 

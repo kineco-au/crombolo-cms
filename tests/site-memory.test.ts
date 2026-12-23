@@ -323,16 +323,13 @@ describe(`the jobs that can wait (${dialectUnderTest})`, () => {
       scheduledPublishingMs: 3_600_000,
       searchIndexingMs: 5,
       cleanupMs: 100,
-      formHandlersMs: 5,
       webhooksMs: 5,
-      formHandlers: { runDue: count('forms') } as never,
       webhooks: { runDue: count('webhooks') },
       mediaFiles: { cleanupExpired: count('cleanup') } as never,
       waiting: () => waiting,
     })
     jobs.start()
     await Bun.sleep(150)
-    expect(ran.forms).toBeGreaterThan(0)
     expect(ran.webhooks).toBeGreaterThan(0)
     expect(ran.cleanup).toBeUndefined()
     waiting = false

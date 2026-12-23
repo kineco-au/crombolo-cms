@@ -92,15 +92,7 @@ describe('the starter templates', () => {
   test.each(withFiles.map((t) => [t.id] as const))('%s has schema a site would accept', (id) => {
     const template = byId(id)
     const loaded = loadSchemaDirectory(join(template.dir, 'files', 'schema'))
-    // Every component at any depth, keyed by the path that is its alias —
-    // which is what the schema names and what the server scans for.
-    const views = new Set(
-      listComponents(join(template.dir, 'files', 'components')).map((c) => c.alias),
-    )
-    const problems = [
-      ...loaded.problems,
-      ...validateSchemaSet(loaded.set, { componentAliases: views }),
-    ]
+    const problems = [...loaded.problems, ...validateSchemaSet(loaded.set)]
     expect(problems.map((p) => `${p.file}: ${p.message}`)).toEqual([])
 
     // No keys in the files: sync derives them from the aliases, the same on
@@ -169,7 +161,6 @@ describe('the demo’s forms', () => {
     expect(problems).toEqual([])
     expect(forms.map((form) => form.alias).sort()).toEqual(['bottlingReminders', 'contactEnquiry'])
     expect(contact?.key).toBeTruthy()
-    expect(set.forms).toEqual([])
   })
 
   test('the contact form is pointed at by the page that renders it', async () => {

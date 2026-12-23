@@ -1,7 +1,7 @@
 /**
  * Story 542: form entries in Approvals, from the site that holds them. The back office's
  * `form-entries` routes over this site's own entries (the overview, Entries to review, a
- * decision with its approve handlers and audit, an entry's files, who may read them), the
+ * decision with the site's code told of it and its audit, an entry's files, who may read them), the
  * remote protocol's `form-entries-held` routes another site reads them through, and two
  * sites, one the other's source.
  *
@@ -18,7 +18,7 @@ import {
   ContentTypeRepository,
   type FormEntry,
   FormEntryRepository,
-  FormHandlerRepository,
+  JobRepository,
   RemoteTrustRepository,
 } from '@crombolo/data'
 import {
@@ -30,9 +30,9 @@ import {
   TOKEN_EXCHANGE_GRANT,
 } from '@crombolo/server'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
+import { ENTRY_DECIDED_JOB } from '../packages/server/src/entry-decisions.ts'
 import { formEntriesSourceFor } from '../packages/server/src/form-entries-remote.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { withFormsBefore } from './support/forms-before.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -42,54 +42,33 @@ import {
   V1,
 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-withFormsBefore()
+import { formFiles, sendForm } from './support/site-forms.ts'
 
 const ENTRIES = `${BACKOFFICE}/crombolo/api/form-entries`
 const CONTACT_KEY = '9c4a7d1e-0542-4b2a-9f31-6d8e2c5a7b40'
 const NEWSLETTER_KEY = '9c4a7d1e-1542-4b2a-9f31-6d8e2c5a7b40'
 const CLIENT = { id: 'crombolo-back-office-forms-542', secret: 'a-content-site-secret-542' }
 
-/** Reviewed: its entries wait for someone, and approving one runs its approve handler. */
-const CONTACT = `import { form } from '@crombolo/crombolo/schema'
-
-export const contactUs = form({
-  key: '${CONTACT_KEY}',
+/** Reviewed: its entries wait for someone, and approving one runs `tellTheTeam`. */
+const CONTACT = formFiles('contactUs', {
+  key: CONTACT_KEY,
   name: 'Contact us',
-  requiresApproval: true,
-  pages: [
-    {
-      groups: [
-        {
-          fields: [
-            { alias: 'email', type: 'email', caption: 'Email address' },
-            { alias: 'orderNumber', type: 'shortAnswer', caption: 'Order number', sensitive: true },
-            { alias: 'cv', type: 'fileUpload', caption: 'CV' },
-          ],
-        },
-      ],
-    },
+  reviewed: true,
+  fields: [
+    ['email', 'email', 'Email address'],
+    ['orderNumber', 'textstring', 'Order number', 'sensitive: true'],
+    ['cv', 'upload', 'CV'],
   ],
-  get handlers() {
-    return [
-      {
-        type: 'sendEmail',
-        name: 'Tell the team',
-        on: 'approve',
-        settings: { to: 'enquiries@example.com', subject: 'Approved: {email}' },
-      },
-    ]
-  },
 })
-`
-
-const NEWSLETTER = `import { form } from '@crombolo/crombolo/schema'
-
-export const newsletter = form({
-  key: '${NEWSLETTER_KEY}',
+const NEWSLETTER = formFiles('newsletter', {
+  key: NEWSLETTER_KEY,
   name: 'Newsletter',
-  pages: [{ groups: [{ fields: [{ alias: 'email', type: 'email', caption: 'Email address' }] }] }],
+  fields: [['email', 'email', 'Email address']],
 })
+const DECIDED = `import { onApproved } from '@crombolo/crombolo/server'
+import { contactUsAnswers } from '../content-types/contactUsAnswers.type.ts'
+
+export const tellTheTeam = onApproved(contactUsAnswers, () => {})
 `
 
 const TYPE = `import { formPicker, pageType } from '@crombolo/crombolo/schema'
@@ -104,8 +83,8 @@ export const contentPage = pageType({
 `
 
 const VIEW = `import { Form } from '@crombolo/crombolo'
-export default function Page({ model, submission }) {
-  return <Form form={model.value('contactForm')} submission={submission} />
+export default function Page({ model }) {
+  return <Form form={model.value('contactForm')} />
 }
 `
 
@@ -138,8 +117,9 @@ async function site(config: Partial<CromboloConfig> = {}) {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/forms/contactUs.form.ts': CONTACT,
-    'components/forms/newsletter.form.ts': NEWSLETTER,
+    ...CONTACT,
+    ...NEWSLETTER,
+    'components/actions/entries.ts': DECIDED,
     'components/content-types/contentPage.type.ts': TYPE,
     'components/content-types/contentPage.tsx': VIEW,
   })
@@ -178,21 +158,9 @@ async function site(config: Partial<CromboloConfig> = {}) {
     })
   /** Sends the contact form as a visitor, a file with it; the entry's id. */
   const send = async (email: string, file: File) => {
-    const markup = await (await h.server.fetch(new Request(`${ORIGIN}/`))).text()
-    const body = new FormData()
-    body.set('email', email)
-    body.set('cv', file)
-    body.set('_crombolo_token', /name="_crombolo_token" value="([^"]+)"/.exec(markup)?.[1] ?? '')
-    body.set('_crombolo_at', /name="_crombolo_at" value="([^"]+)"/.exec(markup)?.[1] ?? '')
-    const sent = await h.server.fetch(
-      new Request(`${ORIGIN}/crombolo/forms/${CONTACT_KEY}`, {
-        method: 'POST',
-        body,
-        headers: { referer: `${ORIGIN}/`, accept: 'application/json' },
-      }),
-    )
+    const sent = await sendForm(h.server.fetch, `${ORIGIN}/`, 'contactUs', { email, cv: file })
     expect(sent.status, await sent.clone().text()).toBe(200)
-    return ((await sent.json()) as { entryId: string }).entryId
+    return (await entries.list({ formKey: CONTACT_KEY })).items[0]?.id as string
   }
   const remote = (by: Harness, method: string, path: string, body?: unknown) =>
     h.server.fetch(
@@ -202,7 +170,12 @@ async function site(config: Partial<CromboloConfig> = {}) {
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),
     )
-  return { h, entries, add, send, remote, runs: new FormHandlerRepository(h.server.db) }
+  /** The decisions the site's code was told of, or is to be. */
+  const told = async () =>
+    (await new JobRepository(h.server.db).list({ owner: 'site' })).items.filter(
+      (job) => job.name === ENTRY_DECIDED_JOB,
+    ).length
+  return { h, entries, add, send, remote, told }
 }
 
 /** A client in a group holding exactly these verbs, and no section. */
@@ -294,16 +267,13 @@ describe(`form entries in Approvals (${dialectUnderTest}, story 542)`, () => {
     expect((await s.h.post(`${ENTRIES}/review`, {})).status).toBe(405)
   })
 
-  test('approving queues the approve handlers and is audited; rejecting and reopening are too', async () => {
+  test('approving tells the site’s code and is audited; rejecting and reopening are too', async () => {
     const s = await site()
     const entry = await s.add(CONTACT_KEY, 'jo@example.com')
     const approved = await s.h.post(`${ENTRIES}/entries/${entry.id}/state`, { state: 'approved' })
     expect(approved.status).toBe(200)
     expect(await approved.json()).toEqual({ id: entry.id, state: 'approved' })
-    const due = await s.runs.due()
-    expect(due.map((run) => [run.entryId, run.handlerName, run.runOn])).toEqual([
-      [entry.id, 'Tell the team', 'approve'],
-    ])
+    expect(await s.told()).toBe(1)
 
     expect(
       (await s.h.post(`${ENTRIES}/entries/${entry.id}/state`, { state: 'rejected' })).status,
@@ -311,7 +281,7 @@ describe(`form entries in Approvals (${dialectUnderTest}, story 542)`, () => {
     expect(
       (await s.h.post(`${ENTRIES}/entries/${entry.id}/state`, { state: 'submitted' })).status,
     ).toBe(200)
-    expect((await s.runs.counts()).pending).toBe(1)
+    expect(await s.told()).toBe(1)
 
     const audited = (
       await new AuditLog(s.h.server.db).query({ entityKey: entry.id }, { skip: 0, take: 10 })
@@ -445,7 +415,7 @@ describe(`the remote protocol's form-entries-held (${dialectUnderTest}, story 54
     })
     expect(decided.status).toBe(200)
     expect((await s.entries.byId(entry.id))?.state).toBe('approved')
-    expect((await s.runs.counts()).pending).toBe(1)
+    expect(await s.told()).toBe(1)
     expect((await s.remote(s.h, 'GET', 'form-entries-held/nothing')).status).toBe(404)
   })
 
@@ -714,8 +684,8 @@ describe(`two sites, the working copy's live site holding its entries (${dialect
     })
     expect(approved.status, await approved.clone().text()).toBe(200)
     expect((await holding.entries.byId(there.id))?.state).toBe('approved')
-    expect((await holding.runs.counts()).pending).toBe(1)
-    expect((await copy.runs.counts()).pending).toBe(0)
+    expect(await holding.told()).toBe(1)
+    expect(await copy.told()).toBe(0)
     const rejected = await reader.post(`${LIVE_ENTRIES}/entries/${other.id}/state`, {
       state: 'rejected',
     })

@@ -16,11 +16,8 @@ import {
   convertedSet,
   HOME,
 } from './fixtures/consumers/converter.ts'
-import { withFormsBefore } from './support/forms-before.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { cli, localSite } from './support/local-site.ts'
-
-withFormsBefore()
 
 const made: string[] = []
 const open: Harness[] = []
@@ -72,7 +69,6 @@ describe('a site written through the public package (story 508)', () => {
       'components/content-types/pageMeta.type.ts',
       'components/data-types/articlePicker.type.ts',
       'components/data-types/heroBlocks.type.ts',
-      'components/forms/contact.form.ts',
       'components/workflows/articleApproval.ts',
       'domains.ts',
       'schema/languages.ts',
@@ -103,7 +99,6 @@ describe('a site written through the public package (story 508)', () => {
         .contentTypes.map((t) => t.alias)
         .sort(),
     )
-    expect(loaded.set.forms?.map((f) => f.alias)).toEqual(['contact'])
     expect(loaded.set.workflows?.map((w) => w.alias)).toEqual(['articleApproval'])
 
     const checked = cli(local, ['types', 'check', '--static'])

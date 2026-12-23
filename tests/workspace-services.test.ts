@@ -7,23 +7,20 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { sampleCommerce } from '@crombolo/commerce-sample'
+import { Outcome, ok, PRODUCT_CATALOGUE_TYPE_KEY } from '@crombolo/core'
 import {
-  FORM_RENDERED_FIELD,
-  FORM_TOKEN_FIELD,
-  Outcome,
-  ok,
-  PRODUCT_CATALOGUE_TYPE_KEY,
-} from '@crombolo/core'
-import { ContentTypeRepository, DocumentRepository, defineSiteTables } from '@crombolo/data'
+  ContentTypeRepository,
+  DocumentRepository,
+  defineSiteTables,
+  FormEntryRepository,
+} from '@crombolo/data'
 import type { QueryCaller } from '@crombolo/render'
 import type { CromboloConfig } from '@crombolo/server'
 import { type FixturePackage, siteDeclaring } from './support/bundles.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { withFormsBefore } from './support/forms-before.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-withFormsBefore()
+import { formFiles, sendForm } from './support/site-forms.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -190,7 +187,16 @@ async function services(
       html?: string
       error?: string
     }
-  return { h, db, carts, connector, home, workspace: made.key, visit, main, checked, publish }
+  /** A request to the workspace's own address, once it is open. */
+  const there = (request: Request) => {
+    const asked = new Request(request)
+    asked.headers.set('cookie', entry)
+    return h.server.fetch(asked)
+  }
+  return {
+    ...{ h, db, carts, connector, home, workspace: made.key, host },
+    ...{ visit, main, there, checked, publish },
+  }
 }
 
 const printed = (html: string) => {
@@ -303,15 +309,9 @@ describe(`the site's services in a workspace's own process (${dialectUnderTest})
   })
 })
 
-/** What of a page is the same wherever it is rendered: not the changed heading, nor a form's token. */
+/** What of a page is the same wherever it is rendered: not the changed heading, nor what a form signs. */
 const same = (html: string) =>
-  html
-    .replace(/<h1>.*?<\/h1>/g, '')
-    .replace(/<input[^>]*>/g, (input) =>
-      input.includes(`"${FORM_TOKEN_FIELD}"`) || input.includes(`"${FORM_RENDERED_FIELD}"`)
-        ? input.replace(/value="[^"]+"/, 'value')
-        : input,
-    )
+  html.replace(/<h1>.*?<\/h1>/g, '').replace(/<input[^>]*type="hidden"[^>]*>/g, '')
 
 const FORM = '00000000-0000-4000-8000-000000000719'
 
@@ -331,22 +331,18 @@ export const contentPage = pageType({
 `,
         'components/content-types/contentPage.tsx': `import { Form } from '@crombolo/crombolo'
 import Heading from '../parts/heading.tsx'
-export default ({ model, submission }) => (
-  <main><Heading /><Form form={model.value('form')} submission={submission} /></main>
+export default ({ model }) => (
+  <main><Heading /><Form form={model.value('form')} /></main>
 )
 `,
-        'components/forms/signUp.form.ts': `import { form } from '@crombolo/crombolo/schema'
-
-export const signUp = form({
-  key: '${FORM}',
-  name: 'Sign up',
-  messageOnSubmit: 'Thanks.',
-  pages: [{ groups: [{ fields: [
-    { alias: 'email', type: 'email', caption: 'Email', mandatory: true },
-    { alias: 'postcode', type: 'shortAnswer', caption: 'Postcode' },
-  ] }] }],
-})
-`,
+        ...formFiles('signUp', {
+          key: FORM,
+          name: 'Sign up',
+          fields: [
+            ['email', 'email', 'Email', 'mandatory: true'],
+            ['postcode', 'textstring', 'Postcode'],
+          ],
+        }),
       },
     })
     const main = await (await s.main()).text()
@@ -354,24 +350,13 @@ export const signUp = form({
     const html = await (await s.visit()).text()
     expect(html).toContain('<h1>Sale ')
     expect(same(html)).toBe(same(main))
-    const value = (name: string) =>
-      new RegExp(`name="${name}"[^>]*value="([^"]+)"|value="([^"]+)"[^>]*name="${name}"`)
-        .exec(html)
-        ?.slice(1)
-        .find(Boolean) ?? ''
-    const sent = await s.h.server.fetch(
-      new Request(`http://localhost/crombolo/forms/${FORM}`, {
-        method: 'POST',
-        body: new URLSearchParams({
-          email: 'ada@example.test',
-          postcode: '2000',
-          [FORM_TOKEN_FIELD]: value(FORM_TOKEN_FIELD),
-          [FORM_RENDERED_FIELD]: value(FORM_RENDERED_FIELD),
-        }),
-        redirect: 'manual',
-      }),
-    )
-    expect(sent.status, await sent.clone().text()).toBe(303)
+    const sent = await sendForm(s.there, `${s.host}/`, 'signUp', {
+      email: 'ada@example.test',
+      postcode: '2000',
+    })
+    expect(sent.status, await sent.clone().text()).toBe(200)
+    // Its entry is the workspace's to try out, and none of the site's.
+    expect(await new FormEntryRepository(s.db).count(FORM)).toBe(0)
   })
 
   test("a product's own address shows the product, and one no product has is not found", async () => {

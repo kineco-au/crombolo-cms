@@ -10,7 +10,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { FormEntryRepository } from '@crombolo/data'
-import { withFormsBefore } from './support/forms-before.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -20,8 +19,7 @@ import {
   V1,
 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-withFormsBefore()
+import { formFiles } from './support/site-forms.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -39,41 +37,22 @@ const OTHER_KEY = '9c4a7d1e-00ff-4b2a-9f31-6d8e2c5a7b40'
 const FORMS_API = `${BACKOFFICE}/crombolo/api/forms`
 const ENTRIES_API = `${BACKOFFICE}/crombolo/api/form-entries`
 
-const CONTACT = `import { form } from '@crombolo/crombolo/schema'
-
-export const contactUs = form({
-  key: '${FORM_KEY}',
+const CONTACT = formFiles('contactUs', {
+  key: FORM_KEY,
   name: 'Contact us',
-  pages: [
-    {
-      caption: 'Your details',
-      groups: [
-        {
-          fields: [
-            { alias: 'email', type: 'email', caption: 'Email address', mandatory: true },
-            {
-              alias: 'topics',
-              type: 'multipleChoice',
-              caption: 'Topics',
-              values: ['Sales', 'Support'],
-            },
-            { alias: 'orderNumber', type: 'shortAnswer', caption: 'Order number', sensitive: true },
-          ],
-        },
-      ],
-    },
+  fields: [
+    ['email', 'email', 'Email address', 'mandatory: true'],
+    ['topics', 'checkboxList', 'Topics', "choices: ['Sales', 'Support']"],
+    ['orderNumber', 'textstring', 'Order number', 'sensitive: true'],
   ],
 })
-`
 
 /** A site with a forms directory, so the routes read real definitions. */
-async function site(forms: Record<string, string> = { 'contactUs.form.ts': CONTACT }) {
+async function site(forms: Record<string, string> = CONTACT) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-'))
   dirs.push(root)
   mkdirSync(join(root, 'components'), { recursive: true })
-  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS })
-  for (const [name, source] of Object.entries(forms))
-    writeFiles(root, { [`components/forms/${name}`]: source })
+  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, ...forms })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -241,7 +220,7 @@ describe('the entry repository (sqlite and postgres)', () => {
     const entries = new FormEntryRepository(h.server.db)
     const created = await entries.create(entry())
     // The definition is a file; removing it must not take the submissions.
-    rmSync(join(root, 'components', 'forms', 'contactUs.form.ts'))
+    rmSync(join(root, 'components', 'forms', 'contactUs.tsx'))
     const read = await entries.byId(created.id)
     expect(read?.formKey).toBe(FORM_KEY)
     expect(read?.formAlias).toBe('contactUs')
@@ -251,34 +230,6 @@ describe('the entry repository (sqlite and postgres)', () => {
 })
 
 describe('the forms endpoints', () => {
-  test('the list is what the picker reads, summarised', async () => {
-    const { h } = await site()
-    const body = await h.json<{ items: Record<string, unknown>[] }>(FORMS_API)
-    expect(body.items).toEqual([
-      {
-        key: FORM_KEY,
-        alias: 'contactUs',
-        name: 'Contact us',
-        fieldCount: 3,
-        pageCount: 1,
-        storeEntries: true,
-        requiresApproval: false,
-        handlerCount: 0,
-        folder: '',
-      },
-    ])
-  })
-
-  test('a definition is read by key, and an unknown one is a 404', async () => {
-    const { h } = await site()
-    const detail = await h.json<{ alias: string; fields: Array<{ alias: string }> }>(
-      `${FORMS_API}/${FORM_KEY}`,
-    )
-    expect(detail.alias).toBe('contactUs')
-    expect(detail.fields.map((f) => f.alias)).toEqual(['email', 'topics', 'orderNumber'])
-    expect((await h.call(`${FORMS_API}/${OTHER_KEY}`)).status).toBe(404)
-  })
-
   test('the endpoints need a session', async () => {
     const { h } = await site()
     const anonymous = await h.server.fetch(new Request(`${ORIGIN}${FORMS_API}`))
@@ -379,7 +330,7 @@ describe('the forms endpoints', () => {
     expect((await writer.call(`${ENTRIES_API}/forms/${FORM_KEY}`)).status).toBe(403)
     expect((await writer.call(`${ENTRIES_API}/entries/${created.id}`)).status).toBe(403)
     expect((await writer.del(`${ENTRIES_API}/entries/${created.id}`)).status).toBe(403)
-    // The definitions are structure, so any backoffice user may read them.
+    // The forms are structure, so any back-office user may read them.
     expect((await writer.call(FORMS_API)).status).toBe(200)
   })
 
@@ -387,7 +338,7 @@ describe('the forms endpoints', () => {
     const { h, root } = await site()
     const entries = new FormEntryRepository(h.server.db)
     const created = await entries.create(entry())
-    rmSync(join(root, 'components', 'forms', 'contactUs.form.ts'))
+    rmSync(join(root, 'components', 'forms', 'contactUs.tsx'))
 
     const read = await h.json<{
       formAlias: string
@@ -399,20 +350,8 @@ describe('the forms endpoints', () => {
     expect(read.values.find((v) => v.fieldAlias === 'orderNumber')?.values).toEqual(['A-1234'])
   })
 
-  test('a broken form file fails the boot, as any other broken schema file does', async () => {
-    // Deliberate, and the same rule as a malformed content type: the files are
-    // the schema, so a site does not start half-configured. The message names
-    // the file and the key, which is what makes it fixable.
-    let message = ''
-    try {
-      await site({
-        'broken.form.ts':
-          "import { form } from '@crombolo/crombolo/schema'\n\nexport const broken = form({ pages: [] })\n",
-      })
-    } catch (error) {
-      message = error instanceof Error ? error.message : String(error)
-    }
-    expect(message).toContain('schema/ has problems')
-    expect(message).toContain('components/forms/broken.form.ts')
+  test('a file of the forms of before fails the boot, saying how to convert it (story 752)', async () => {
+    const started = site({ 'components/forms/broken.form.ts': 'export const broken = {}\n' })
+    await expect(started).rejects.toThrow('components/forms/broken.form.ts')
   })
 })

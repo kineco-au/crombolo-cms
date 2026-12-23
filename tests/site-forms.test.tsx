@@ -10,7 +10,9 @@ import { ACTION_FORM_FIELD, ACTION_PLACE_FIELD } from '@crombolo/common'
 import {
   ANSWER_OPERATORS,
   type AskedField,
+  answerCondition,
   checkAnswers,
+  conditionApplies,
   FORM_HONEYPOT_FIELD,
   ruleHolds,
   type SiteForm,
@@ -296,11 +298,6 @@ describe('what a form says', () => {
       'components/forms/more/a.tsx': form("{ name: 'B', type: tableBooking }"),
       'components/forms/c.tsx': form(`{ ${key}, name: 'C', type: tableBooking }`),
       'components/forms/d.tsx': form(`{ ${key}, name: 'D', type: tableBooking }`),
-      'components/forms/old.tsx': form("{ name: 'Old', type: tableBooking }"),
-      'components/forms/old.form.ts': `import { form } from '@crombolo/crombolo/schema'
-
-export const old = form({ name: 'Old', pages: [] })
-`,
     })
     expect(said.forms).toEqual([])
     expect(said.problems.map((one) => one.message)).toEqual([
@@ -308,7 +305,6 @@ export const old = form({ name: 'Old', pages: [] })
       'The form "c" has the key of components/forms/d.tsx.',
       'The form "d" has the key of components/forms/c.tsx.',
       '"a" is two forms: components/forms/a.tsx has the same name.',
-      '"old" is two forms: old.form.ts makes one of the same name.',
     ])
   })
 
@@ -482,7 +478,7 @@ async function page(markup: FormMarkup | undefined, options: Page = {}): Promise
     {
       forms: scope,
       actions,
-      formComponent: (() => options.shared) as never,
+      formMarkup: options.shared as never,
     },
   )
 }
@@ -909,6 +905,7 @@ describe('what the check says of markup', () => {
 
 interface Script {
   rule(form: unknown, rule: { field: string; operator: string; value?: string }): boolean
+  shown(form: unknown, condition: unknown): boolean
   layout(form: unknown): void
   neighbour(form: unknown, from: number, step: number): number
 }
@@ -934,6 +931,34 @@ describe('the browser’s script', () => {
             `${operator} ${value} ${ruleHolds(rule, submitted)}`,
           )
         }
+  })
+
+  test('shows and hides as the server does, and binds once however often it is loaded', () => {
+    const answers: SubmittedValues = { a: ['yes'], b: ['no'] }
+    const form = {
+      querySelectorAll: (selector: string) =>
+        (answers[/name="(.*)"/.exec(selector)?.[1] ?? ''] ?? []).map((value) => ({
+          type: 'text',
+          value,
+          checked: true,
+        })),
+    }
+    const rules = ['a', 'b'].map((field) => ({ field, equals: 'yes' }))
+    for (const action of ['show', 'hide'] as const)
+      for (const written of [{ all: rules }, { any: rules }]) {
+        const condition = answerCondition(action, written)
+        expect(script.shown(form, condition), JSON.stringify(condition)).toBe(
+          conditionApplies(condition, answers),
+        )
+      }
+    expect(script.shown(form, null)).toBe(true)
+    // An unticked box posts nothing, whatever its `value` says.
+    const box = { querySelectorAll: () => [{ type: 'checkbox', value: 'true', checked: false }] }
+    expect(script.rule(box, { field: 'f', operator: 'isEmpty' })).toBe(true)
+
+    const window: Record<string, unknown> = { __cromboloForms: script }
+    new Function('window', 'document', FORM_SCRIPT)(window, {})
+    expect(window.__cromboloForms).toBe(script)
   })
 
   /** A step asking `inputs`, each hidden by a condition or not, as the script reads one. */

@@ -13,7 +13,6 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
-import { withFormsBefore } from './support/forms-before.ts'
 import { ADMIN, signInAsGroup, V1 } from './support/harness.ts'
 import {
   cli,
@@ -25,24 +24,15 @@ import {
   withSiteDb,
 } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
-
-withFormsBefore()
+import { formFiles } from './support/site-forms.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const KEY = '9c4a7d1e-2243-4b2a-9f31-6d8e2c5a7b40'
-const CONTACT = `import { form } from '@crombolo/crombolo/schema'
-
-export const contactUs = form({
-  key: '${KEY}',
+const CONTACT = formFiles('contactUs', {
+  key: KEY,
   name: 'Contact us',
-  pages: [
-    {
-      caption: 'Your details',
-      groups: [{ fields: [{ alias: 'email', type: 'email', caption: 'Email address' }] }],
-    },
-  ],
+  fields: [['email', 'email', 'Email address']],
 })
-`
 
 type Run = { code: number | null; out: string; err: string }
 const json = <T>(run: Run): T => {
@@ -56,7 +46,7 @@ describe('form entries in a site folder (story 243)', () => {
 
   beforeAll(async () => {
     here = localSite('form-entries-cli')
-    writeFiles(here.dir, { 'components/forms/contactUs.form.ts': CONTACT })
+    writeFiles(here.dir, CONTACT)
     const synced = cli(here, ['types', 'sync'])
     expect(synced.code, synced.err).toBe(0)
     await withSiteDb(here, async (db) => {
@@ -514,21 +504,18 @@ export const rejected = onRejected(trade, ({ values }) => wrote('rejected ' + va
 
 describe('sensitive answers, from the command line and an agent (story 758)', () => {
   const CLINIC = '9c4a7d1e-0758-4b2a-9f31-6d8e2c5a7b41'
-  const CLINIC_FORM = `import { form } from '@crombolo/crombolo/schema'
-
-export const clinic = form({
-  key: '${CLINIC}',
-  name: 'Clinic',
-  pages: [{ groups: [{ fields: [
-    { alias: 'email', type: 'email', caption: 'Email' },
-    { alias: 'phone', type: 'shortAnswer', caption: 'Phone', sensitive: true },
-  ] }] }],
-})
-`
+  const CLINIC_FORM = formFiles('clinic', {
+    key: CLINIC,
+    name: 'Clinic',
+    fields: [
+      ['email', 'email', 'Email'],
+      ['phone', 'textstring', 'Phone', 'sensitive: true'],
+    ],
+  })
   let here: LocalSite
   beforeAll(async () => {
     here = localSite('sensitive-cli')
-    writeFiles(here.dir, { 'components/forms/clinic.form.ts': CLINIC_FORM })
+    writeFiles(here.dir, CLINIC_FORM)
     const h = await serveSite(here)
     try {
       const entries = new FormEntryRepository(h.server.db)

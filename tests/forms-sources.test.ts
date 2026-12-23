@@ -1,28 +1,18 @@
 /**
- * Story 090: a choice field's options drawn from a list kept once — a page's
- * children, or a dictionary item's — resolved the same way at render, at
- * submission and in the designer. docs/forms.md, "Choices from a source".
+ * Story 299: a form whose choices come from the site: the pages under one, or a dictionary item's.
+ * A post is checked against the list as it is now, and an entry keeps what its visitor saw.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import {
-  choiceOptions,
-  FORM_RENDERED_FIELD,
-  FORM_TOKEN_FIELD,
-  type SchemaForm,
-  type SchemaFormField,
-  validateSubmission,
-  withResolvedChoices,
-} from '@crombolo/core'
 import { ContentTypeRepository, FormEntryRepository } from '@crombolo/data'
-import { Form } from '@crombolo/render'
-import { loadSchemaDirectory, setupText, validateForms } from '@crombolo/schema'
-import { withFormsBefore } from './support/forms-before.ts'
+import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { formFiles, sendForm } from './support/site-forms.ts'
 
-withFormsBefore()
+const FORM_KEY = '9c4a7d1e-0299-4b2a-9f31-6d8e2c5a7b40'
+const DEPARTMENTS = '9c4a7d1e-1299-4b2a-9f31-6d8e2c5a7b40'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -35,168 +25,13 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const FORM_KEY = '9c4a7d1e-0090-4b2a-9f31-6d8e2c5a7b90'
-const DEPARTMENTS = '6f1d4a8e-0090-4c1a-9e7d-0000000000d0'
-
-const field = (overrides: Partial<SchemaFormField> & { alias: string }): SchemaFormField => ({
-  type: 'dropdown',
-  caption: overrides.alias,
-  mandatory: false,
-  sensitive: false,
-  values: [],
-  accept: [],
-  ...overrides,
-})
-
-const formOf = (fields: SchemaFormField[]): SchemaForm => ({
-  key: FORM_KEY,
-  alias: 'enquiry',
-  name: 'Enquiry',
-  storeEntries: true,
-  requiresApproval: false,
-  honeypot: true,
-  pages: [{ groups: [{ columns: 1, fields }] }],
-  handlers: [],
-})
-
-const DEFINITION = `import { form } from '@crombolo/crombolo/schema'
-
-export const enquiry = form({
-  key: '${FORM_KEY}',
-  name: 'Enquiry',
-  pages: [
-    {
-      groups: [
-        {
-          fields: [
-            {
-              alias: 'department',
-              type: 'dropdown',
-              caption: 'Department',
-              source: { kind: 'content', parent: '${DEPARTMENTS}' },
-            },
-            {
-              alias: 'region',
-              type: 'multipleChoice',
-              caption: 'Region',
-              source: { kind: 'dictionary', parent: 'Regions' },
-            },
-          ],
-        },
-      ],
-    },
-  ],
-})
-`
-
-/** The form a site holding `text` as its one form reads. */
-function loadForm(text: string) {
-  const root = mkdtempSync(join(process.cwd(), 'output', 'forms-sources-file-'))
-  dirs.push(root)
-  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'components/forms/enquiry.form.ts': text })
-  const loaded = loadSchemaDirectory(join(root, 'schema'))
-  return {
-    problems: loaded.problems,
-    value: loaded.set.forms?.[0],
-    schemaDir: join(root, 'schema'),
-  }
-}
-
-describe('a source in the file', () => {
-  test('round-trips, and stands in for values', () => {
-    const parsed = loadForm(DEFINITION)
-    expect(parsed.problems).toEqual([])
-    const definition = parsed.value as SchemaForm
-    expect(definition.pages[0]?.groups[0]?.fields.map((f) => f.source)).toEqual([
-      { kind: 'content', parent: DEPARTMENTS },
-      { kind: 'dictionary', parent: 'Regions' },
-    ])
-    const written = setupText(
-      join(parsed.schemaDir, 'forms', 'enquiry.form.ts'),
-      undefined,
-      { kind: 'form', form: definition },
-      { schemaDir: parsed.schemaDir },
-    )
-    expect(written).toContain(`source: { kind: 'content', parent: '${DEPARTMENTS}' }`)
-    expect(loadForm(written).value).toEqual(definition)
-    expect(validateForms([definition])).toEqual([])
-  })
-
-  test('the validator refuses a source with values, an unknown kind by name, and a bad parent', () => {
-    const problems = (subject: SchemaFormField) =>
-      validateForms([formOf([subject])]).map((problem) => problem.message)
-    expect(
-      problems(
-        field({ alias: 'a', values: ['x'], source: { kind: 'dictionary', parent: 'Regions' } }),
-      ),
-    ).toContain('a field takes its choices from values or from a source, not both')
-    expect(
-      problems(field({ alias: 'a', source: { kind: 'url' as never, parent: 'https://x' } })),
-    ).toContain('"url" is not a kind of source; expected one of content, dictionary')
-    expect(problems(field({ alias: 'a', source: { kind: 'content', parent: 'News' } }))).toContain(
-      'a content source names its parent page by key',
-    )
-    expect(
-      problems(
-        field({
-          alias: 'a',
-          type: 'shortAnswer',
-          source: { kind: 'content', parent: DEPARTMENTS },
-        }),
-      ),
-    ).toContain('a shortAnswer field has nothing to choose from')
-    expect(problems(field({ alias: 'a' }))).toContain(
-      'a dropdown field needs values to choose from',
-    )
-  })
-
-  test('a typo in the source is refused by name', () => {
-    const parsed = loadForm(
-      DEFINITION.replace("parent: 'Regions'", "parent: 'Regions', sort: 'name'"),
-    )
-    expect(JSON.stringify(parsed.problems)).toContain('source.sort')
-  })
-})
-
-describe('resolved options', () => {
-  const sourced = formOf([
-    field({ alias: 'department', source: { kind: 'content', parent: DEPARTMENTS } }),
-  ])
-  const resolved = withResolvedChoices(sourced, () => [
-    { value: 'k-sales', label: 'Sales' },
-    { value: 'k-support', label: 'Support' },
-  ])
-
-  test('render a key as the value and the name as the label', () => {
-    const markup = String(Form({ form: resolved, token: 'T', renderedAt: 1 }).value)
-    expect(markup).toContain('<option value="k-sales">Sales</option>')
-    expect(markup).toContain('<option value="k-support">Support</option>')
-    // Unresolved, a source offers nothing rather than guessing.
-    expect(choiceOptions(sourced.pages[0]?.groups[0]?.fields[0] as SchemaFormField)).toEqual([])
-  })
-
-  test('validate against the current list, and keep what the visitor saw', () => {
-    const ok = validateSubmission(resolved, { department: ['k-support'] })
-    expect(ok.errors).toEqual([])
-    expect(ok.values).toEqual([
-      { fieldAlias: 'department', values: ['k-support'], labels: ['Support'], sensitive: false },
-    ])
-    const outside = validateSubmission(resolved, { department: ['Support'] })
-    expect(outside.errors.map((error) => error.message)).toEqual([
-      'department is not one of the choices',
-    ])
-  })
-})
-
 async function site() {
+  mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-sources-'))
   dirs.push(root)
-  for (const dir of ['schema', 'components/forms', 'components/content-types'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
-  writeFileSync(
-    join(root, 'components', 'content-types', 'contentPage.type.ts'),
-    `import { formPicker, pageType } from '@crombolo/crombolo/schema'
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/content-types/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -204,20 +39,31 @@ export const contentPage = pageType({
   get allowChildren() {
     return [contentPage]
   },
-  properties: { form: { type: formPicker, name: 'Form' } },
 })
 `,
-  )
-  writeFileSync(join(root, 'components', 'forms', 'enquiry.form.ts'), DEFINITION)
-  writeFileSync(
-    join(root, 'components', 'content-types', 'contentPage.tsx'),
-    `import { Form } from '@crombolo/crombolo'
-export default function Page({ model, submission }) {
-  const form = model.value('form')
-  return <main>{form ? <Form form={form} submission={submission} /> : model.name}</main>
-}
+    'components/content-types/contentPage.tsx': `import { Enquiry } from '../forms/enquiry.tsx'
+
+export default ({ model }) => <main>{model.name === 'Contact' ? <Enquiry /> : model.name}</main>
 `,
-  )
+    ...formFiles('enquiry', {
+      key: FORM_KEY,
+      name: 'Enquiry',
+      fields: [
+        [
+          'department',
+          'dropdown',
+          'Department',
+          `source: { kind: 'content', parent: '${DEPARTMENTS}' }`,
+        ],
+        [
+          'region',
+          'checkboxList',
+          'Regions',
+          "sensitive: false, source: { kind: 'dictionary', parent: 'Regions' }",
+        ],
+      ],
+    }),
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -226,22 +72,16 @@ export default function Page({ model, submission }) {
     },
   })
   open.push(h)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
-    ?.key as string
-  const page = async (
-    name: string,
-    options: { id?: string; parent?: string; form?: boolean } = {},
-  ) => {
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key
+  const page = async (name: string, options: { id?: string; parent?: string } = {}) => {
     const created = await h.post(`${V1}/document`, {
       ...(options.id ? { id: options.id } : {}),
       documentType: { id: typeKey },
       parent: options.parent ? { id: options.parent } : null,
-      values: options.form
-        ? [{ alias: 'form', culture: null, segment: null, value: FORM_KEY }]
-        : [],
+      values: [],
       variants: [{ culture: null, segment: null, name }],
     })
-    if (created.status !== 201) throw new Error(`create ${created.status}: ${await created.text()}`)
+    expect(created.status, await created.clone().text()).toBe(201)
     const key = created.headers.get('umb-generated-resource') as string
     await h.put(`${V1}/document/${key}/publish`, { publishSchedules: [] })
     return key
@@ -252,51 +92,26 @@ export default function Page({ model, submission }) {
       parent: parent ? { id: parent } : null,
       translations: translation ? [{ isoCode: 'en-US', translation }] : [],
     })
-    if (created.status !== 201)
-      throw new Error(`dictionary ${created.status}: ${await created.text()}`)
+    expect(created.status, await created.clone().text()).toBe(201)
     return created.headers.get('umb-generated-resource') as string
   }
-
-  const contact = await page('Contact', { form: true })
+  await page('Contact')
   await page('Departments', { id: DEPARTMENTS })
   const sales = await page('Sales', { parent: DEPARTMENTS })
   const support = await page('Support', { parent: DEPARTMENTS })
   const regions = await dictionary('Regions', '')
   const north = await dictionary('Regions.North', 'The North', regions)
   const south = await dictionary('Regions.South', '', regions)
-
-  const rendered = async () => {
-    const response = await h.server.fetch(new Request(`${ORIGIN}/`))
-    expect(response.status).toBe(200)
-    const markup = await response.text()
-    return {
-      markup,
-      token: /name="_crombolo_token" value="([^"]+)"/.exec(markup)?.[1] as string,
-      at: /name="_crombolo_at" value="([^"]+)"/.exec(markup)?.[1] as string,
-    }
-  }
-  const post = async (values: Record<string, string[]>) => {
-    const { token, at } = await rendered()
-    const body = new FormData()
-    for (const [name, list] of Object.entries(values))
-      for (const one of list) body.append(name, one)
-    body.set(FORM_TOKEN_FIELD, token)
-    body.set(FORM_RENDERED_FIELD, at)
-    return h.server.fetch(
-      new Request(`${ORIGIN}/crombolo/forms/${FORM_KEY}`, {
-        method: 'POST',
-        body,
-        headers: { referer: `${ORIGIN}/`, accept: 'application/json' },
-      }),
-    )
-  }
-  return { h, contact, sales, support, north, south, rendered, post }
+  const drawn = async () => (await h.server.fetch(new Request(`${ORIGIN}/`))).text()
+  const post = (fields: Record<string, string | string[]>) =>
+    sendForm(h.server.fetch, `${ORIGIN}/`, 'enquiry', fields)
+  return { h, sales, support, north, south, drawn, post }
 }
 
-describe('a form whose choices come from the site', () => {
-  test('renders, validates and stores the current list, and an entry outlives a rename', async () => {
-    const { h, sales, support, north, south, rendered, post } = await site()
-    const { markup } = await rendered()
+describe(`a form whose choices come from the site (${dialectUnderTest})`, () => {
+  test('draws, checks and keeps the current list, and an entry outlives a rename', async () => {
+    const { h, sales, support, north, south, drawn, post } = await site()
+    const markup = await drawn()
     expect(markup).toContain(`<option value="${sales}">Sales</option>`)
     expect(markup).toContain(`<option value="${support}">Support</option>`)
     expect(markup).toContain(`value="${north}"`)
@@ -304,9 +119,9 @@ describe('a form whose choices come from the site', () => {
     // An item with no translation is shown by its name.
     expect(markup).toContain('Regions.South')
 
-    expect((await post({ department: ['Sales'] })).status).toBe(422)
-    const accepted = await post({ department: [support], region: [north, south] })
-    expect(accepted.status).toBe(200)
+    expect((await post({ department: 'Sales' })).status).toBe(422)
+    const accepted = await post({ department: support, region: [north, south] })
+    expect(accepted.status, await accepted.clone().text()).toBe(200)
 
     const entries = new FormEntryRepository(h.server.db)
     const [entry] = (await entries.list({ formKey: FORM_KEY })).items
@@ -320,59 +135,18 @@ describe('a form whose choices come from the site', () => {
       },
     ])
 
-    // Renamed: the next visitor sees the new name; the entry keeps what was chosen.
-    const detail = await h.json<{ values: unknown[]; variants: Array<{ name: string }> }>(
-      `${V1}/document/${support}`,
-    )
+    const detail = await h.json<object>(`${V1}/document/${support}`)
     await h.put(`${V1}/document/${support}`, {
       ...detail,
       variants: [{ culture: null, segment: null, name: 'Customer care' }],
     })
     await h.put(`${V1}/document/${support}/publish`, { publishSchedules: [] })
-    expect((await rendered()).markup).toContain(`<option value="${support}">Customer care</option>`)
+    expect(await drawn()).toContain(`<option value="${support}">Customer care</option>`)
     const again = await entries.byId(entry?.id as string)
     expect(again?.values[0]?.labels).toEqual(['Support'])
     expect(await entries.list({ formKey: FORM_KEY, search: 'support' })).toMatchObject({ total: 1 })
 
     const csv = await h.call(`${BACKOFFICE}/crombolo/api/form-entries/forms/${FORM_KEY}/csv`)
     expect(await csv.text()).toContain('Support')
-  })
-
-  test('the designer edits a source and shows what it offers now', async () => {
-    const { h, sales, support } = await site()
-    const preview = await h.post(`${BACKOFFICE}/crombolo/api/forms/choices`, {
-      source: { kind: 'content', parent: DEPARTMENTS },
-    })
-    expect(await preview.json()).toEqual({
-      options: [
-        { value: sales, label: 'Sales' },
-        { value: support, label: 'Support' },
-      ],
-    })
-    expect(
-      (
-        await h.post(`${BACKOFFICE}/crombolo/api/forms/choices`, {
-          source: { kind: 'url', parent: 'https://x' },
-        })
-      ).status,
-    ).toBe(400)
-
-    const { definition } = await h.json<{ definition: SchemaForm }>(
-      `${BACKOFFICE}/crombolo/api/forms/${FORM_KEY}`,
-    )
-    const region = definition.pages[0]?.groups[0]?.fields[1] as SchemaFormField
-    region.source = { kind: 'dictionary', parent: 'Nowhere' }
-    expect((await h.put(`${BACKOFFICE}/crombolo/api/forms`, definition)).status).toBe(200)
-    const saved = await h.json<{ definition: SchemaForm }>(
-      `${BACKOFFICE}/crombolo/api/forms/${FORM_KEY}`,
-    )
-    expect(saved.definition.pages[0]?.groups[0]?.fields[1]?.source).toEqual({
-      kind: 'dictionary',
-      parent: 'Nowhere',
-    })
-    region.values = ['North']
-    const both = await h.put(`${BACKOFFICE}/crombolo/api/forms`, definition)
-    expect(both.status).toBe(400)
-    expect(JSON.stringify(await both.json())).toContain('not both')
   })
 })
