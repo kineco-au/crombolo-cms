@@ -72,7 +72,13 @@ async function openDrawn(page: Page, files: Record<string, string> = {}) {
 
 test('a form in three steps skips a hidden one, and stays on one the server refuses', async ({
   page,
+  diagnostics,
 }) => {
+  // Each step refused is a request the browser logs.
+  diagnostics.allowed.push(
+    '422 POST /crombolo/actions/keep-entries',
+    'status of 422 (Unprocessable Entity)',
+  )
   await signIn(page)
   await openDrawn(page)
 

@@ -29,6 +29,7 @@ import {
   UserGroupRepository,
 } from '@crombolo/data'
 import { plausible } from '@crombolo/plausible'
+import { setActionFormSigner, setFormTokenSigner } from '@crombolo/render'
 import {
   createServer,
   extensionRootKey,
@@ -39,6 +40,8 @@ import {
 } from '@crombolo/server'
 import { writeKit } from '../../packages/cli/src/support/commerce-kit.ts'
 import { decisionCarried, ENTRY_DECIDED_JOB } from '../../packages/server/src/entry-decisions.ts'
+import { formSigningSecret, signFormToken } from '../../packages/server/src/form-submit.ts'
+import { signActionForm } from '../../packages/server/src/site-forms.ts'
 import { addFixture, packDirectory } from '../support/bundles.ts'
 import { formsExtension, formsGrant } from '../support/forms-extension.ts'
 import { signIn, V1 } from '../support/harness.ts'
@@ -1089,6 +1092,11 @@ const mergeOnlySites = await Promise.all(
     return { site, dir }
   }),
 )
+
+// A process signs its forms with one key, which is that of the last site to start here: the suite's own is put back.
+const formKey = await formSigningSecret(server.db)
+setFormTokenSigner((key, renderedAt) => signFormToken(formKey, key, renderedAt))
+setActionFormSigner((form, place) => signActionForm(formKey, form, place))
 
 const stop = async () => {
   for (const { site, dir } of mergeOnlySites) {

@@ -19,6 +19,10 @@ const own = (name: string) =>
 const camel = (name: string) =>
   name.toLowerCase().replace(/ ([a-z])/g, (_, letter: string) => letter.toUpperCase())
 
+/** The name of a type or a field, before its alias in the same box. */
+const nameOf = (place: Locator) =>
+  place.locator('umb-input-with-alias').getByRole('textbox').first()
+
 async function addField(
   page: Page,
   name: string,
@@ -27,7 +31,7 @@ async function addField(
 ) {
   await page.getByRole('button', { name: 'Add a field' }).click()
   const settings = page.locator('crombolo-form-field-modal')
-  await settings.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+  await nameOf(settings).fill(name)
   await settings.getByLabel('Data type').selectOption({ label: dataType })
   await more(settings)
   await settings.getByRole('button', { name: 'Submit' }).click()
@@ -51,10 +55,7 @@ test('a type, a form made from it, sent, and its entry in the Inbox', async ({ p
   // The type, from nothing.
   await page.goto(`${STRUCTURE}/workspace/document-type/create/parent/document-type-root/null/form`)
   await expect(page.locator('crombolo-type-kind')).toHaveText('Form')
-  await page
-    .locator('umb-content-type-workspace-editor-header umb-input-with-alias')
-    .getByRole('textbox', { name: 'Enter a name...' })
-    .fill(typeName)
+  await nameOf(page.locator('umb-content-type-workspace-editor-header')).fill(typeName)
   await addField(page, 'Guest', 'Textstring', async (settings) => {
     await settings.getByLabel('Mandatory').check()
   })
@@ -70,9 +71,9 @@ test('a type, a form made from it, sent, and its entry in the Inbox', async ({ p
     ] as const) {
       await settings.getByRole('button', { name: 'Add a rule' }).click()
       const row = settings.locator('fieldset li').nth(at)
-      await row.getByLabel('Field').selectOption({ label: field })
-      await row.getByLabel('Rule').selectOption({ label: rule })
-      if (value) await row.getByLabel('Value').fill(value)
+      await row.getByLabel('Field', { exact: true }).selectOption({ label: field })
+      await row.getByLabel('Rule', { exact: true }).selectOption({ label: rule })
+      if (value) await row.getByLabel('Value', { exact: true }).fill(value)
     }
   })
   await expect(page.getByRole('list', { name: 'Fields' }).getByRole('listitem')).toHaveCount(3)
@@ -80,7 +81,13 @@ test('a type, a form made from it, sent, and its entry in the Inbox', async ({ p
   await expect(page).toHaveURL(/\/document-type\/edit\//)
   await page.reload()
   await page.getByRole('button', { name: 'Source', exact: true }).click()
-  await expect(page.locator('crombolo-type-source-view')).toContainText('greaterThan: 1')
+  await expect(page.locator('crombolo-type-source-view')).toContainText('max: 12')
+  // The editor draws the lines in view alone, so the rest is read from the file.
+  const typeKey = /document-type\/edit\/([0-9a-f-]{36})/.exec(page.url())?.[1]
+  const files = await page.request.get(`/crombolo/crombolo/api/types/${typeKey}/files`)
+  expect(((await files.json()) as { source: { content: string } }).source.content).toContain(
+    'greaterThan: 1',
+  )
 
   // The form, from the tree.
   await page.goto(`${STRUCTURE}/forms?new=`)
@@ -136,7 +143,7 @@ test('a type, a form made from it, sent, and its entry in the Inbox', async ({ p
 export default function DinnerPage() {
   return (
     <html lang="en">
-      <head><title>Dinner</title></head>
+      <head><title>Dinner</title><script src="/crombolo/forms.js" defer /></head>
       <body><main><${component} /></main></body>
     </html>
   )
@@ -162,6 +169,10 @@ export default function DinnerPage() {
   const urls = (await (await page.request.get(`${API}/document/urls?id=${key}`)).json()) as Array<{
     urlInfos: Array<{ url: string }>
   }>
+  // Development reloads a page once its template is built, which would empty the form as it is filled in.
+  await page.route('**/crombolo/dev/live.js', (route) =>
+    route.fulfill({ contentType: 'text/javascript', body: '' }),
+  )
   await page.goto(new URL(urls[0]?.urlInfos[0]?.url ?? '/', 'http://x').pathname)
   await page.getByRole('textbox', { name: 'Guest' }).fill('Ada Lovelace')
   await page.getByRole('spinbutton', { name: 'Guests' }).fill('4')
@@ -178,6 +189,7 @@ export default function DinnerPage() {
 
 test('over a type editors use, Create waits for a field; the panel follows the file and stays as left', async ({
   page,
+  diagnostics,
 }) => {
   const formName = own('Page notes')
   const alias = camel(formName)
@@ -215,7 +227,8 @@ test('over a type editors use, Create waits for a field; the panel follows the f
   await expect(page.locator(PANEL)).toBeHidden()
   await show.click()
 
-  // The name is taken now.
+  // The name is taken now, which the browser logs as a request refused.
+  diagnostics.allowed.push('409 POST /crombolo/crombolo/api/site-forms', 'status of 409 (Conflict)')
   await page.goto(`${STRUCTURE}/forms?new=`)
   await dialog.getByLabel('Name').fill(formName)
   await create.click()
