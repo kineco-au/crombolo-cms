@@ -116,7 +116,7 @@ Settled, told to the maintainer:
 - [x] The release notes say what an operator must do, and `docs/packaging-and-upgrades.md` walks through
       it.
 - [x] Tests on SQLite.
-- [ ] Postgres is run by CI on the push to `main`.
+- [ ] Postgres is run by CI on the push to `main`, with the release.
 
 ## Implementation
 
