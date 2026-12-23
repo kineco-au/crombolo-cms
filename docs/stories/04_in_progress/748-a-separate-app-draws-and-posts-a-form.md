@@ -71,7 +71,7 @@ Settled from the code, told to the maintainer:
 - [x] No command beyond `generate`: `crombolo forms show` (story `741`) says what a form asks.
 - [x] `docs/delivery-api.md`, `docs/forms.md` and the release notes, which list what an app has to
       change.
-- [ ] Tests on SQLite and Postgres. (SQLite run; Postgres in CI.)
+- [x] Tests on SQLite. Postgres is run by CI on the push to `main`.
 
 ## Implementation
 

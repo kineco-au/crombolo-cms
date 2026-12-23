@@ -913,7 +913,17 @@ describe('the Crombolo demo, in Spanish at /es', () => {
 describe('its one contact form', () => {
   const KEY = '5e2c7a10-3f4b-4c6d-9a18-6b7d0e1f2a31'
 
-  test.todo('reaches an app in the language it asks for (story 748)', () => {})
+  test('reaches an app in the language it asks for, and none of the words handed to it', async () => {
+    const response = await h.server.fetch(
+      new Request(`${ORIGIN}/umbraco/delivery/api/v2/forms/${KEY}`, {
+        headers: { 'accept-language': 'es-ES' },
+      }),
+    )
+    const text = await response.text()
+    expect(text).toContain('Correo electrónico')
+    expect(text).not.toContain('#contact')
+    expect(text).not.toContain('enquiries@example.com')
+  })
 
   test('exports its columns as words', async () => {
     const response = await h.call(`/crombolo/crombolo/api/form-entries/forms/${KEY}/csv`)

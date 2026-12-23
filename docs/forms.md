@@ -457,6 +457,20 @@ as its form checks them, and `intercept()` in a site's own test does the same
 ([`actions.md`](actions.md#trying-an-action)). `--form <alias>` says which form, where several name it.
 
 
+### From an app on another site (story 748)
+
+An app reads a form from the Delivery API, by its key or alias, and posts it back there: the fields, how to
+send it and what comes back are in [`delivery-api.md`](delivery-api.md#forms). The post is run as a page's is,
+as above, with these differences:
+
+- **It is the member's whose token came with it.** Its cookies are left out before anything reads them.
+- **The entry has no page,** unless the app is on this site's own host, and its language is the one the form was
+  drawn in.
+- **A form only apps draw needs no markup.**
+- **Every form can be fetched and sent,** wherever it is shown, so an action that is for some people checks who
+  is asking.
+- **An app hands over no values** (story `749`): an action that reads one has to do without.
+
 ## A form an editor picks (story 749)
 
 An editor picks which form a page shows and writes the words around it. The words are an element type of
@@ -536,20 +550,6 @@ nothing, and the log says so once for each page.
 
 `crombolo forms show <alias>` says which values a form takes, and `crombolo components intercept <action>
 --given <name>=<value>` tries its action with them.
-
-### From an app on another site (story 748)
-
-An app reads a form from the Delivery API, by its key or alias, and posts it back there: the fields, how to
-send it and what comes back are in [`delivery-api.md`](delivery-api.md#forms). The post is run as a page's is,
-as above, with these differences:
-
-- **It is the member's whose token came with it.** Its cookies are left out before anything reads them.
-- **The entry has no page,** unless the app is on this site's own host, and its language is the one the form was
-  drawn in.
-- **A form only apps draw needs no markup.**
-- **Every form can be fetched and sent,** wherever it is shown, so an action that is for some people checks who
-  is asking.
-- **An app hands over no values** (story `749`): an action that reads one has to do without.
 
 ## Storing an entry from an action (story 743)
 

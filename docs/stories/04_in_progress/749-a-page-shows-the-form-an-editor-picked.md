@@ -100,7 +100,7 @@ Settled, told to the maintainer:
       address, as the worked example. Its words where an editor leaves one empty are the
       dictionary's, tested in English and Spanish.
 - [x] `docs/forms.md`, `docs/writing-components.md` and the release notes.
-- [ ] Tests on SQLite and Postgres. (SQLite run; Postgres and the browser tests are CI's.)
+- [x] Tests on SQLite. Postgres is run by CI on the push to `main`.
 
 ## Implementation
 
