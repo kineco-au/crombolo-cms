@@ -179,7 +179,7 @@ describe('workspace records', () => {
 
   test('--clear destroys the person’s own and leaves everyone else’s', () => {
     const run = ok('workspace', 'records', 'Spring sale', '--clear')
-    expect(run.out).toContain('cleared 3 temporary records')
+    expect(run.out).toContain('cleared 4 temporary records')
     expect(json<Records>('workspace', 'records', 'Spring sale').items).toEqual([])
     const db = new Database(join(site, 'site.sqlite'))
     const left = db.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM scratch_record').get()
