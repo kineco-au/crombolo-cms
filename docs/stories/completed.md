@@ -315,6 +315,10 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `741` | A form is a component over a type and an action | must | L | done | 740 |
 | `742` | A form's post is an action's post | must | L | done | 740, 741, 726 |
 | `746` | What a submission does is code: an e-mail, an address, a page, a job | must | M | done | 742 |
+| `744` | Entries are kept by their form and shown in the Inbox in its own words | must | L | done | 740, 741, 743 |
+| `745` | What runs when an entry is approved | should | M | done | 742, 744 |
+| `748` | A separate app draws and posts a form | should | M | done | 742 |
+| `749` | A page shows the form an editor picked, with their words around it | must | M | done | 741, 742 |
 
 ### Epic K — Moving content
 
