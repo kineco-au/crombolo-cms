@@ -320,6 +320,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `748` | A separate app draws and posts a form | should | M | done | 742 |
 | `749` | A page shows the form an editor picked, with their words around it | must | M | done | 741, 742 |
 | `747` | New form joins a type and an action, and writes the markup | must | M | done | 740, 741, 742, 760 |
+| `750` | A bundle's fields and steps under the new forms | should | L | done | 740, 741, 746 |
 
 ### Epic K — Moving content
 
