@@ -63,18 +63,19 @@ export const ${alias} = formType({
   properties: { ticket: { type: textstring, name: 'Ticket', mandatory: true } },
 })
 `
+const tag = (name: string) => name.replace(/(?:^|\W)(\w)/g, (_, one: string) => one.toUpperCase())
 const FORM = (name: string, type: string, action?: string, more = '') =>
   `import { defineForm } from '@crombolo/crombolo'
 ${action ? `import { ${action} } from '../actions/enquiries.ts'\n` : ''}import { ${type} } from '../content-types/${type}.type.ts'
 
-export default defineForm({ name: '${name}', type: ${type}${action ? `, action: ${action}` : ''}${more} })
+export const ${tag(name)} = defineForm({ name: '${name}', type: ${type}${action ? `, action: ${action}` : ''}${more} })
 `
 const FORMS = ['enquiries', 'wrapped', 'ordinary', 'callbacks', 'raffles', 'sharedOne', 'sharedTwo']
 const VIEW = `import { site } from '@crombolo/crombolo/server'
-${FORMS.map((alias) => `import ${alias} from '../forms/${alias}.tsx'`).join('\n')}
-import signUp from '../forms/signUp.tsx'
+${FORMS.map((alias) => `import { ${tag(alias)} } from '../forms/${alias}.tsx'`).join('\n')}
+import { SignUp } from '../forms/signUp.tsx'
 
-const forms = { ${FORMS.join(', ')}, signUp }
+const forms = { ${FORMS.map(tag).join(', ')}, SignUp }
 export default () => <main>{Object.values(forms).map((Drawn) => <Drawn />)}</main>
 `
 
@@ -197,7 +198,7 @@ export const contentPage = pageType({
 import { trader } from '../../schema/member-types/trader.type.ts'
 import { signUp } from '../actions/enquiries.ts'
 
-export default defineForm({
+export const SignUp = defineForm({
   name: 'Trade sign-up',
   type: trader,
   fields: ['name', 'email', 'password', { property: 'tradingName', caption: 'Your company' }],
@@ -856,7 +857,7 @@ test('an action written for one type is refused on a form of another, drawn, pos
   const s = await site({
     files: {
       'components/forms/sharedOne.tsx': FORM('Shared one', 'raffle', 'send'),
-      'components/content-types/contentPage.tsx': `import One from '../forms/sharedOne.tsx'\nexport default () => <One />\n`,
+      'components/content-types/contentPage.tsx': `import { SharedOne } from '../forms/sharedOne.tsx'\nexport default () => <SharedOne />\n`,
     },
   })
   const says = 'The form "Shared one" is over "Raffle", and its action is written for "Enquiry".'

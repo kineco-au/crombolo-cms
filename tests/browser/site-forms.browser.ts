@@ -10,7 +10,7 @@ import { expect, signIn, test } from './fixtures.ts'
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
 
-const VIEW = `import SteppedBookings from '../forms/steppedBookings.tsx'
+const VIEW = `import { SteppedBookings } from '../forms/steppedBookings.tsx'
 
 export default function HomePage() {
   return (
@@ -120,7 +120,7 @@ const SENT = `import { defineForm } from '@crombolo/crombolo'
 import { book } from '../actions/notes.ts'
 import { steppedBooking } from '../content-types/steppedBooking.type.ts'
 
-export default defineForm(
+export const SteppedBookings = defineForm(
   { name: 'Stepped bookings', type: steppedBooking, action: book },
   ({ fields, submit, sent }) =>
     sent ? <p>Your table is booked.</p> : <>{fields.guest}{fields.notes}{submit('Book')}</>,

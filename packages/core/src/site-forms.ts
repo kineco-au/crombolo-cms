@@ -11,6 +11,8 @@ export type FormOverKind = 'form' | 'page' | 'block' | 'member'
 export interface SiteForm {
   /** Its file's name. */
   alias: string
+  /** What its file exports it as, and so its tag: `TableBookings`. */
+  component: string
   key?: string
   name: string
   type: {

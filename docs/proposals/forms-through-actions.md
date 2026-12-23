@@ -73,7 +73,7 @@ export const tradeApplication = formType({
 
 ```tsx
 // components/forms/tradeApplication.tsx
-export default defineForm(
+export const TradeApplication = defineForm(
   { name: 'Trade applications', type: tradeApplication, action: apply },
   ({ fields, submit, sent }) =>
     sent ? (

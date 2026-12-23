@@ -2347,7 +2347,7 @@ A form is a component of the site's own, a file in `components/forms/` that name
 and draws the type's fields (story 741). A page draws it as any other:
 
 ```tsx
-import TableBookings from '../forms/tableBookings.tsx'
+import { TableBookings } from '../forms/tableBookings.tsx'
 
 <TableBookings />
 ```

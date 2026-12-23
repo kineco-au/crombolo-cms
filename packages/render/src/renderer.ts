@@ -849,11 +849,18 @@ export class Renderer {
    */
   async formComponents(used?: Set<string>, said?: SiteForms): Promise<FormComponentLoader> {
     const loaded = new Map<string, (props: never) => Child>()
-    const defined = new Set([...(said?.forms ?? []), ...(said?.problems ?? [])].map((f) => f.file))
-    for (const file of defined) {
+    // One that cannot be read says so where it is drawn, whatever its file exports it as.
+    const defined = new Map<string, string | undefined>([
+      ...(said?.problems ?? []).map((one) => [one.file, undefined] as const),
+      ...(said?.forms ?? []).map((one) => [one.file, one.component] as const),
+    ])
+    for (const [file, component] of defined) {
       try {
-        const module = await this.#load(file.replace(/\.tsx$/, ''))
-        if (module) rememberFormFile(module.default, file)
+        const path = this.componentPath(file.replace(/\.tsx$/, ''))
+        if (!path) continue
+        const module = (await import(pathToFileURL(path).href)) as Record<string, unknown>
+        for (const one of component ? [module[component]] : Object.values(module))
+          rememberFormFile(one, file)
       } catch (error) {
         console.warn(`The form '${file}' did not load: ${(error as Error).message}`)
       }

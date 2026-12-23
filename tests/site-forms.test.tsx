@@ -108,7 +108,7 @@ import { join as signUp } from '../actions/shop/members.ts'
 
 /** One form's file, its call on line 8. */
 const form = (says: string, before = '') => `${HEAD}${before}
-export default defineForm(${says})
+export const Made = defineForm(${says})
 `
 
 describe('what a form says', () => {
@@ -235,18 +235,37 @@ describe('what a form says', () => {
       expect(said.problems[0]?.message).toContain(message)
     })
 
-  test('one not written as its file’s default export is refused, and so is default.tsx', () => {
+  test('one not exported by a tag’s name is refused, so is a second in a file, and default.tsx', () => {
+    const made = "defineForm({ name: 'A', type: tableBooking })"
     const { said } = siteOf({
-      'components/forms/a.tsx': `${HEAD}const Made = defineForm({ name: 'A', type: tableBooking })\nexport default Made\n`,
+      'components/forms/a.tsx': `${HEAD}const Made = ${made}\nexport default Made\n`,
       'components/forms/default.tsx': form("{ name: 'A', type: tableBooking }"),
+      'components/forms/lower.tsx': `${HEAD}export const tableBookings = ${made}\n`,
+      'components/forms/table-bookings.tsx': `${HEAD}export default ${made}\n`,
+      'components/forms/two.tsx': `${HEAD}export const One = ${made}\nexport const Two = ${made}\n`,
     })
     expect(said.forms).toEqual([])
     expect(said.problems.map(({ file, line }) => [file, line])).toEqual([
       ['forms/a.tsx', 7],
       ['forms/default.tsx', 8],
+      ['forms/lower.tsx', 7],
+      ['forms/table-bookings.tsx', 7],
+      ['forms/two.tsx', 8],
     ])
-    expect(said.problems[0]?.message).toContain('`export default defineForm({ … })`')
-    expect(said.problems[1]?.message).toContain('default.tsx draws every form without markup')
+    const [a, shared, lower, defaulted, two] = said.problems.map(({ message }) => message)
+    expect(a).toContain('`export const A = defineForm({ … })`')
+    expect(shared).toContain('default.tsx draws every form without markup')
+    expect(lower).toContain('`export const TableBookings = defineForm({ … })`')
+    expect(defaulted).toContain('`export const TableBookings = defineForm({ … })`')
+    expect(two).toContain('A file holds one form')
+  })
+
+  test('one is found past another in a comment', () => {
+    const { said } = siteOf({
+      'components/forms/a.tsx': `${HEAD}/*\nexport const Old = defineForm({ name: 'Old' })\n*/\nexport const New = defineForm({ name: 'New', type: tableBooking })\n`,
+    })
+    expect(said.problems).toEqual([])
+    expect(said.forms[0]).toMatchObject({ alias: 'a', component: 'New', name: 'New' })
   })
 
   test('two forms of one alias, or of one key, are refused, each naming the other', () => {
@@ -388,6 +407,7 @@ const FIELDS: AskedField[] = [
 
 const SAID: SiteForm = {
   alias: 'tableBookings',
+  component: 'TableBookings',
   name: 'Table bookings',
   type: {
     alias: 'tableBooking',

@@ -61,7 +61,7 @@ const memberForm = (
 ) => `import { defineForm } from '@crombolo/crombolo'
 import { trader } from '../../schema/member-types/trader.type.ts'
 
-export default defineForm({ name: '${name}', type: trader, fields: [${fields}] })
+export const ${name.replace(/\W(\w)/g, (_, one: string) => one.toUpperCase())} = defineForm({ name: '${name}', type: trader, fields: [${fields}] })
 `
 
 const FILES = {
@@ -93,7 +93,7 @@ export const callbackRequest = formType({
   'components/forms/tableBookings.tsx': `import { defineForm } from '@crombolo/crombolo'
 import { tableBooking } from '../content-types/tableBooking.type.ts'
 
-export default defineForm({ key: '${BOOKINGS}', name: 'Table bookings', type: tableBooking })
+export const TableBookings = defineForm({ key: '${BOOKINGS}', name: 'Table bookings', type: tableBooking })
 `,
   'components/forms/tradeSignUp.tsx': memberForm(
     'Trade sign-up',

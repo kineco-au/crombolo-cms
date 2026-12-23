@@ -43,7 +43,7 @@ Taken 2026-12-23, the first two asked on their own, the next two agreed the same
 3. **The form lists the values it takes,** so that a mistyped name is found:
 
    ```tsx
-   defineForm(
+   export const TableBookings = defineForm(
      { name: 'Table bookings', type: tableBooking, action: book,
        values: ['button', 'thanks', 'recipients'] },
      …)

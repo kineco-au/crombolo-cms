@@ -110,12 +110,13 @@ export async function siteFormFindings(options: {
   const shown = (file: string) => relative(options.siteDir, join(options.componentsDir, file))
   const findings = problems.map((one) => ({ ...one, file: shown(one.file) }))
   // By its path, not its file: URL, which answers with the module from before an edit.
-  const load = async (file: string) =>
+  const load = async (file: string, name = 'default') =>
     (
-      (await import(`${resolve(options.componentsDir, file)}?check=${Date.now()}`)) as {
-        default?: unknown
-      }
-    ).default
+      (await import(`${resolve(options.componentsDir, file)}?check=${Date.now()}`)) as Record<
+        string,
+        unknown
+      >
+    )[name]
   const alone = join(FORMS_DIR, 'default.tsx')
   const shared =
     forms.some((form) => !form.markup) && existsSync(join(options.componentsDir, alone))
@@ -129,7 +130,7 @@ export async function siteFormFindings(options: {
       add(`There is no action "${form.action}".`)
     let component: unknown
     try {
-      component = await load(form.file)
+      component = await load(form.file, form.component)
     } catch (error) {
       add(`It does not load: ${(error as Error).message.trim()}`)
       continue

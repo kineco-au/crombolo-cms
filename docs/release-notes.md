@@ -8,8 +8,8 @@ point at `docs/stories/`.
 
 - **A form is a component over a type and an action (741).** `defineForm`, in a file of
   `components/forms/`: a form names its type and the action it is sent to, and draws its fields with
-  markup of its own, `{fields.email}`, whole or in parts, typed from the type. A page shows it as any
-  component, `<TableBookings />`. Without markup it is drawn a field to a row, or by
+  markup of its own, `{fields.email}`, whole or in parts, typed from the type. It is exported by name,
+  `export const TableBookings`, and a page shows it as any component, `<TableBookings />`. Without markup it is drawn a field to a row, or by
   `components/forms/default.tsx`. `<FormStep>` draws one in steps, each checked by the server before the
   next, one whose fields are all hidden skipped. Over a page, block or member type it names the
   properties a visitor may fill, with a visitor's words beside them, and over a member type it may ask

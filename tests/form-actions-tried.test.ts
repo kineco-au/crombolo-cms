@@ -13,7 +13,7 @@ const FORM = (name: string, action: string) => `import { defineForm } from '@cro
 import { ${action} } from '../actions/enquiries.ts'
 import { enquiry } from '../content-types/enquiry.type.ts'
 
-export default defineForm({ name: '${name}', type: enquiry, action: ${action} })
+export const ${name} = defineForm({ name: '${name}', type: enquiry, action: ${action} })
 `
 const FILES = {
   'package.json': '{ "name": "site", "type": "module" }\n',

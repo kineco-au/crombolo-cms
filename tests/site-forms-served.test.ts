@@ -85,16 +85,16 @@ export const formsPage = pageType({
   },
 })
 `,
-  'components/content-types/bookingBlock.tsx': `import TableBookings from '../forms/tableBookings.tsx'
+  'components/content-types/bookingBlock.tsx': `import { TableBookings } from '../forms/tableBookings.tsx'
 
 export default function BookingBlock() {
   return <section id="block"><TableBookings /></section>
 }
 `,
   'components/content-types/formsPage.tsx': `import { Blocks } from '@crombolo/crombolo'
-import SignUp from '../forms/members/signUp.tsx'
-import Suggestions from '../forms/suggestions.tsx'
-import TableBookings from '../forms/tableBookings.tsx'
+import { SignUp } from '../forms/members/signUp.tsx'
+import { Suggestions } from '../forms/suggestions.tsx'
+import { TableBookings } from '../forms/tableBookings.tsx'
 
 export default function FormsPage({ model }) {
   return (
@@ -581,13 +581,13 @@ import { book } from '../actions/bookings.ts'
 import { tableBooking } from '../content-types/tableBooking.type.ts'
 
 const title = ['More', 'forms'].join(' ')
-export default defineForm({ name: title, type: tableBooking, action: book })
+export const TableBookings = defineForm({ name: title, type: tableBooking, action: book })
 `,
       'components/forms/lost.tsx': `import { defineForm } from '@crombolo/crombolo'
 import * as bookings from '../actions/bookings.ts'
 import { tableBooking } from '../content-types/tableBooking.type.ts'
 
-export default defineForm({ name: 'Lost', type: tableBooking, action: bookings.gone })
+export const TableBookings = defineForm({ name: 'Lost', type: tableBooking, action: bookings.gone })
 `,
     })
     const found = await check()

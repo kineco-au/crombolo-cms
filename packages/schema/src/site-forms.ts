@@ -34,7 +34,7 @@ const ACTIONS = 'actions/'
 export const FORM_SOURCES_DIR = '.forms'
 
 const DEFINES = /\bimport\s*\{[^}]*\bdefineForm\b[^}]*\}\s*from\s*['"][^'"]+['"]/
-const WRITTEN = /^export[ \t]+default[ \t]+defineForm[ \t]*(?=\()/gm
+const WRITTEN = /^export[ \t]+const[ \t]+([\w$]+)[ \t]*=[ \t]*defineForm[ \t]*(?=\()/gm
 const IMPORT = /^[ \t]*import\s+(?!type\b)([^'"]*?)\s*from\s*(['"])([^'"\n]+)\2[ \t]*;?/gm
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -98,19 +98,40 @@ const fail = (message: string, at: { start: number }): never => {
   throw new FormProblem(message, at.start)
 }
 
-/** Where a form's call opens: the one `export default defineForm(`. */
-function callAt(source: string): number {
-  const found = [...source.matchAll(WRITTEN)]
-  const written = found.filter(({ index }) => {
+/** What a file's form is exported as, where nothing says: its name, as a tag is written. */
+const tagOf = (alias: string) =>
+  alias
+    .split(/[^A-Za-z0-9]+/)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('')
+    .replace(/^(?=\d)/, 'Form')
+
+/** The form a file exports by name, `export const TableBookings = defineForm(`, and where its call opens. */
+function callIn(source: string, alias: string): { component: string; opens: number } {
+  const all = [...source.matchAll(WRITTEN)]
+  const inComment = (index: number) => {
     const before = source.slice(0, index)
-    return found.length === 1 || before.lastIndexOf('/*') <= before.lastIndexOf('*/')
-  })[0]
+    return before.lastIndexOf('/*') > before.lastIndexOf('*/')
+  }
+  const found = all.length === 1 ? all : all.filter(({ index }) => !inComment(index))
+  const [written, second] = found
   if (!written)
     throw new FormProblem(
-      'A form is written `export default defineForm({ … })`, so that what it says can be read.',
+      `A form is exported by name, as \`export const ${tagOf(alias)} = defineForm({ … })\`, so that what it says can be read.`,
       Math.max(0, source.search(/\bdefineForm\s*\(/)),
     )
-  return written.index + written[0].length
+  if (second)
+    throw new FormProblem(
+      'A file holds one form: move this one to a file of its own.',
+      second.index,
+    )
+  const component = written[1] as string
+  if (!/^[A-Z]/.test(component))
+    throw new FormProblem(
+      `A form is drawn as a tag, so its name starts with a capital: \`export const ${tagOf(component)} = defineForm({ … })\`.`,
+      written.index,
+    )
+  return { component, opens: written.index + written[0].length }
 }
 
 function textIn(entry: ObjectEntry | undefined, what: string): string | undefined {
@@ -243,13 +264,13 @@ function actionOf(
 /** One form's file, by its path under `components/`; throws a `FormProblem` naming its place. */
 function readForm(set: SchemaSet, file: string, source: string): SiteForm {
   const alias = posix.basename(file, '.tsx')
-  const opens = callAt(source)
-  const { argument, more } = parseCallObject(source, opens)
   if (alias === DEFAULT_MARKUP)
-    fail(
+    throw new FormProblem(
       'default.tsx draws every form without markup of its own: a form goes in a file of its own name.',
-      argument,
+      Math.max(0, source.search(/\bdefineForm\s*\(/)),
     )
+  const { component, opens } = callIn(source, alias)
+  const { argument, more } = parseCallObject(source, opens)
   const says = entriesOf(argument, FORM_SAYS, 'A form')
   const name = textIn(says.get('name'), "A form's `name`")
   if (!name?.trim()) return fail('A form has a `name`.', says.get('name')?.value ?? argument)
@@ -267,6 +288,7 @@ function readForm(set: SchemaSet, file: string, source: string): SiteForm {
   const action = actionOf(file, imports, says.get('action'))
   return {
     alias,
+    component,
     ...(key ? { key } : {}),
     name,
     type: {

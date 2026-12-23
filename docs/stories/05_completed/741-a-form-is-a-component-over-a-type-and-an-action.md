@@ -16,7 +16,7 @@ From the proposal
 
 ```tsx
 // components/forms/tableBookings.tsx
-export default defineForm(
+export const TableBookings = defineForm(
   { name: 'Table bookings', type: tableBooking, action: book },
   ({ fields, submit, sent }) =>
     sent ? <p>Thank you.</p> : <>{fields.name}{fields.guests}{submit('Send')}</>,
@@ -75,6 +75,10 @@ Settled from the code, told to the maintainer:
 8. **The thank-you is markup,** drawn when `sent` is given; a form without markup says "Thank you".
    `submit` is drawn as it is or with words, `{submit('Send')}`.
 9. **A mandatory field the markup leaves out** is drawn after it and reported by the check, as today.
+10. **A form is exported by name,** `export const TableBookings = defineForm(…)`, one to a file, so that its
+    tag is its file's to say and not each page's (maintainer, 2026-12-23; it was the default export until
+    then). A default export is refused, with what to write. A page's and a block's templates, and
+    `default.tsx`, stay default exports: nothing imports them by a name.
 
 ## Acceptance criteria
 

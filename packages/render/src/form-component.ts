@@ -480,7 +480,7 @@ function drawInPage({ definition, markup, file }: Defined): Html {
     throw new Error(
       problem
         ? `components/${problem.file}:${problem.line}: ${problem.message}`
-        : `The form "${definition.name}" cannot be drawn: a form is the default export of a file under components/forms/, drawn by a page.`,
+        : `The form "${definition.name}" cannot be drawn: a form is exported by name from a file of its own under components/forms/, and drawn by a page.`,
     )
   }
   const id = said.action

@@ -143,7 +143,7 @@ writeFileSync(
   `import { defineForm, FormStep } from '@crombolo/crombolo'
 import { steppedBooking } from '../content-types/steppedBooking.type.ts'
 
-export default defineForm(
+export const SteppedBookings = defineForm(
   { name: 'Stepped bookings', type: steppedBooking },
   ({ fields, submit }) => (
     <>

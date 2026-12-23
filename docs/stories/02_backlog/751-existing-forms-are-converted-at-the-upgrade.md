@@ -17,7 +17,8 @@ From the proposal
 Each `components/forms/**/<alias>.form.ts` becomes:
 
 - **a form's type,** `components/content-types/<alias>.type.ts`, its fields under the aliases they have;
-- **a form** of the same key and alias, `components/forms/<alias>.tsx` (story `741`), whose markup draws
+- **a form** of the same key and alias, `components/forms/<alias>.tsx`, exported by its alias with a
+  capital, `export const ContactUs` (story `741`), whose markup draws
   it as it is drawn now, from its own component where it has one;
 - **an action,** `components/actions/forms/<alias>.ts`, where it had handlers, a validator or approval.
 

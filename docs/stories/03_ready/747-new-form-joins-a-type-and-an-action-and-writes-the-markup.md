@@ -38,7 +38,8 @@ Settled, told to the maintainer:
 3. **The actions offered** are those written for the type and those written for none. *Keep the
    entries* is the first, and names no action.
 4. **The markup it writes** draws each field whole, in the type's order, then the button and the
-   thank-you: what the form would look like with no markup, as a start to change from.
+   thank-you: what the form would look like with no markup, as a start to change from. The form is
+   exported by name, `export const TableBookings = …` in `tableBookings.tsx` (story `741`, decision 10).
 5. **Forms in Components' tree** lists the forms' files. The editor fills the column edge to edge, with
    no border or space around it. A panel at its right names the form's type and action, each a link,
    its fields, any the markup leaves out marked *Not placed*, and its entries. The panel opens and

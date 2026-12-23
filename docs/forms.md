@@ -201,7 +201,7 @@ import { defineForm } from '@crombolo/crombolo'
 import { book } from '../actions/bookings.ts'
 import { tableBooking } from '../content-types/tableBooking.type.ts'
 
-export default defineForm(
+export const TableBookings = defineForm(
   { name: 'Table bookings', type: tableBooking, action: book },
   ({ fields, submit, sent }) =>
     sent ? (
@@ -219,8 +219,17 @@ export default defineForm(
 )
 ```
 
-A page or a block draws it as any component, `<TableBookings />`, as often as it likes: each on a page
-has ids of its own, and is told only what was sent from it.
+A page or a block draws it as any component, as often as it likes: each on a page has ids of its own, and
+is told only what was sent from it.
+
+```tsx
+import { TableBookings } from '../forms/tableBookings.tsx'
+
+<TableBookings />
+```
+
+**It is exported by name,** starting with a capital, so that its tag is the same on every page. A default
+export is refused, and so is a second form in the file.
 
 What a form says:
 
@@ -259,7 +268,7 @@ input you write yourself does not.
 ### Over a type editors also use
 
 ```tsx
-export default defineForm({
+export const TradeSignUp = defineForm({
   name: 'Trade sign-up',
   type: member,
   fields: ['name', 'email', 'password', { property: 'tradingName', caption: 'Your company' }],
@@ -304,7 +313,7 @@ its buttons' words. With the script of [Conditions in the browser](#conditions-i
 
 What a form says is read from its file, as a type's is, so that the back office, the command line, the
 picker and the Delivery API know a form without drawing it (`site-forms.ts` in `@crombolo/schema`). So it
-is written `export default defineForm({ … })`, its values written out: a name worked out by code is refused.
+is written `export const TableBookings = defineForm({ … })`, its values written out: a name worked out by code is refused.
 The rest of the file is ordinary code.
 
 `crombolo components check` names each problem at its file and line. A page that draws a form that cannot
