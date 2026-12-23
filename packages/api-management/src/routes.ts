@@ -113,14 +113,13 @@ export function createManagementApiRouter(options: ManagementApiOptions = {}): M
   // The components tree is served through the PartialView file API: it is the
   // path-addressed one, so it is the only one that can express a folder.
   if (deps.components)
-    // Story 538: the shared components, from `components/shared/`; each definition, and a
-    // form's template, is listed in its own place (stories 500, 520, 527).
+    // Story 538: the shared components, from `components/shared/`; each definition and
+    // form is listed in its own place (stories 500, 520, 527).
     registerFileSystemHandlers(
       router,
       'PartialView',
       deps.components,
       deps.componentSnippets,
-      ['.form.ts'],
       'shared',
     )
   if (deps.stylesheets) registerFileSystemHandlers(router, 'Stylesheet', deps.stylesheets)

@@ -42,8 +42,6 @@ export const CHANGE_CLASSES = {
   'language-values-dropped': 'breaking',
   // Story 740: a field's choices, limits or condition; entries sent before keep their answers.
   'form-field-changed': 'none',
-  'form-field-removed': 'additive',
-  'form-field-entries-orphaned': 'breaking',
   'workflow-removed': 'additive',
   'workflow-requests-withdrawn': 'breaking',
   // Story 402: a dictionary item removed takes its translations with it.

@@ -2,8 +2,8 @@
  * The environment's webhooks (story 708), and the delivery queue and log every
  * webhook and bundle event handler shares. docs/webhooks.md.
  *
- * A delivery is claimed with `UPDATE … WHERE state = 'pending' … RETURNING`, as
- * form handlers are, so on a cluster exactly one node delivers each.
+ * A delivery is claimed with `UPDATE … WHERE state = 'pending' … RETURNING`,
+ * so on a cluster exactly one node delivers each.
  */
 import { randomUUID } from 'node:crypto'
 import type { Db } from '../database.ts'

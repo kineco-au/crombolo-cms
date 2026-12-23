@@ -96,11 +96,6 @@ export function registerFileSystemHandlers(
   port: FileSystemPort,
   snippets: readonly Snippet[] = [],
   /**
-   * What the tree leaves out, being listed somewhere else: folders by name, and files by
-   * an ending that starts with a dot, such as `.form.ts`.
-   */
-  leftOut: readonly string[] = [],
-  /**
    * The folder the tree starts in, when it is not the area's own (story 538): its entries are
    * the tree's root, and what is made at the root is made in it. Paths stay the area's.
    */
@@ -143,27 +138,20 @@ export function registerFileSystemHandlers(
     return Response.json({ ...paged(all.slice(skip, skip + take), all.length), ...extra })
   }
 
-  // A folder is left out at the top only; a file ending at any depth.
-  const shown = (entries: readonly FileEntry[] | undefined, atTop: boolean) =>
-    entries?.filter((entry) =>
-      entry.isFolder
-        ? !(atTop && leftOut.includes(entry.name))
-        : !leftOut.some((end) => end.startsWith('.') && entry.name.endsWith(end)),
-    )
   /** Every file in a folder and the folders below it, as the tree shows them (story 532). */
   const countBelow = async (entries: readonly FileEntry[] | undefined): Promise<number> => {
     let count = 0
     for (const entry of entries ?? [])
-      count += entry.isFolder ? await countBelow(shown(await port.children(entry.path), false)) : 1
+      count += entry.isFolder ? await countBelow(await port.children(entry.path)) : 1
     return count
   }
   router.handle(`GetTree${area}Root`, async (ctx) => {
-    const entries = shown(await port.children(root), root === null)
+    const entries = await port.children(root)
     return page(ctx, entries, { count: await countBelow(entries) })
   })
   router.handle(`GetTree${area}Children`, async (ctx) => {
     const parent = ctx.url.searchParams.get('parentPath') || root
-    return page(ctx, shown(await port.children(parent), parent === null))
+    return page(ctx, await port.children(parent))
   })
   router.handle(`GetTree${area}Ancestors`, async (ctx) => {
     const path = ctx.url.searchParams.get('descendantPath')
@@ -180,8 +168,7 @@ export function registerFileSystemHandlers(
     const target = await port.entry(path)
     // As the tree answers for a path it cannot find: no siblings
     if (!target) return Response.json({ totalBefore: 0, totalAfter: 0, items: [] })
-    const all = (await port.children(target.parentPath)) ?? []
-    const siblings = shown(all, !target.parentPath) ?? []
+    const siblings = (await port.children(target.parentPath)) ?? []
     const index = siblings.findIndex((s) => s.path === target.path)
     const before = Math.max(0, Number(ctx.url.searchParams.get('before') ?? 0))
     const after = Math.max(0, Number(ctx.url.searchParams.get('after') ?? 0))

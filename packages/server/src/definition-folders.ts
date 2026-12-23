@@ -1,8 +1,7 @@
 /**
  * Folders for forms and workflows (story 289): real subfolders of `components/forms/`
  * and `components/workflows/` (story 527), so a folder travels with the code and shows in a diff.
- * Nothing finds a definition by its path, so moving one changes only where its
- * file sits. `docs/forms.md`, "Folders".
+ * Nothing finds a definition by its path. `docs/forms.md`, "Folders".
  */
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
@@ -134,33 +133,6 @@ export async function deleteFolder(
   return changed(options)
 }
 
-/** Moves a definition's file to a folder, which is made if it is not there. */
-export async function moveDefinition(
-  kind: DefinitionKind,
-  file: string | undefined,
-  rawFolder: unknown,
-  options: FolderOptions,
-): Promise<FolderResult> {
-  if (!options.writable) return READ_ONLY
-  if (!file || !existsSync(file))
-    return { ok: false, status: 'notFound', message: 'There is nothing to move.' }
-  const folder = folderPath(rawFolder)
-  if (folder === undefined)
-    return { ok: false, status: 'invalid', message: 'That is not a name for a folder.' }
-  const dir = join(rootOf(options.componentsDir, kind), folder)
-  const target = join(dir, file.slice(dirname(file).length + 1))
-  if (target === file) return { ok: true, path: folder }
-  if (existsSync(target))
-    return {
-      ok: false,
-      status: 'conflict',
-      message: `${folder} already holds a file of that name.`,
-    }
-  mkdirSync(dir, { recursive: true })
-  renameSync(file, target)
-  return changed(options, folder)
-}
-
 const STATUS = { readOnly: 403, invalid: 400, notFound: 404, conflict: 409 } as const
 
 /** A folder change as an answer. */
@@ -170,23 +142,17 @@ export const folderResponse = (result: FolderResult): Response =>
     : Response.json({ ok: false, message: result.message }, { status: STATUS[result.status] })
 
 /**
- * The tree's folder routes, `tree-folders` and `tree-move`, shared by forms and
- * workflows: hyphenated, so no alias can be mistaken for them. Undefined when the
- * request is neither. `file` finds a definition by alias.
+ * The forms tree's folder route, `tree-folders`: hyphenated, so no alias can be mistaken for it.
+ * Undefined when the request is another.
  */
 export async function folderAction(
   kind: DefinitionKind,
   path: string,
   request: Request,
-  options: FolderOptions & { file: (alias: string) => string | undefined },
+  options: FolderOptions,
 ): Promise<Response | undefined> {
-  if (path !== 'tree-folders' && path !== 'tree-move') return undefined
-  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
-  if (path === 'tree-move' && request.method === 'POST')
-    return folderResponse(
-      await moveDefinition(kind, options.file(String(body.alias)), body.folder, options),
-    )
   if (path !== 'tree-folders') return undefined
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   if (request.method === 'POST') return folderResponse(await createFolder(kind, body.path, options))
   if (request.method === 'PUT')
     return folderResponse(await renameFolder(kind, body.from, body.to, options))

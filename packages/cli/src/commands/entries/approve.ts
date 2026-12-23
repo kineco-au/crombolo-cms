@@ -9,7 +9,7 @@ import { whereField } from '../../support/site-flags.ts'
 export default class EntriesApprove extends BaseCommand {
   static override summary = 'approve entries, by id'
   static override description =
-    "Approving runs what the form's type has `onApproved` for, or the form's approve handlers, as the Inbox does. Each is in the audit log, as you."
+    "Approving runs what the form's type has `onApproved` for, as the Inbox does. Each is in the audit log, as you."
   static override examples = ['<%= config.bin %> entries approve --id 2c9f…']
   static override flags = {
     ...profileFlags,

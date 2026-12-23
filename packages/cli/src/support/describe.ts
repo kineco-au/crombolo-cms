@@ -111,10 +111,6 @@ function fixFor({ definition, part }: LocatedProblem): string | undefined {
   switch (definition.kind) {
     case 'data type':
       return `crombolo types update ${alias}`
-    case 'form':
-      if (part && ['field', 'page', 'group', 'workflow'].includes(part.kind))
-        return `crombolo forms ${part.kind} update ${alias} ${on}`
-      return `crombolo forms update ${alias}`
     case 'workflow':
       return part?.kind === 'stage'
         ? `crombolo workflows stage update ${alias} ${on}`

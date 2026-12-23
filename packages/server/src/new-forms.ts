@@ -9,7 +9,6 @@ import { ACTIONS_DIR } from '@crombolo/common'
 import { ACCOUNT_FIELDS, type AskedField } from '@crombolo/core'
 import {
   askedFields,
-  FORM_EXTENSION,
   FORMS_DIR,
   formFilesAmong,
   isExportName,
@@ -149,12 +148,11 @@ const refused = (
   message: string,
 ): NewFormResult & { ok: false } => ({ ok: false, status, message })
 
-/** The file of the form that has a name already: its component, or a `.form.ts` yet to be converted. */
+/** The file of the form that has a name already, in any folder. */
 function fileNamed(files: ReadonlyMap<string, string>, alias: string): string | undefined {
-  const names = [`${alias}.tsx`, `${alias}${FORM_EXTENSION}`].map((name) => name.toLowerCase())
+  const name = `${alias}.tsx`.toLowerCase()
   return [...files.keys()].find(
-    (path) =>
-      path.startsWith(`${FORMS_DIR}/`) && names.includes(posix.basename(path).toLowerCase()),
+    (path) => path.startsWith(`${FORMS_DIR}/`) && posix.basename(path).toLowerCase() === name,
   )
 }
 

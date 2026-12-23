@@ -30,7 +30,7 @@ export const FORM_FIELD = new UmbModalToken(FORM_FIELD_MODAL.alias, {
   modal: { type: 'sidebar', size: 'small' },
 })
 
-/** Where a choice field's options come from, as the forms designer puts it. */
+/** Where a choice field's options come from. */
 const CHOICES_FROM = [
   { value: '', label: 'Options typed here' },
   { value: 'content', label: "A page's child pages" },

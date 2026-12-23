@@ -1,5 +1,5 @@
 /**
- * Story 392: the form designer in a workspace (workflows are Main's since story 674). Their routes read and
+ * Story 392: forms in a workspace (workflows are Main's since story 674). Their routes read and
  * write definitions as files, in `schema/` and, since story 527, `components/`, so in a
  * workspace they are given a folder holding the workspace's copy; what a request changes
  * there becomes the workspace's files, for its merge. In Main, what it changes is

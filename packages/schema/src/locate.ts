@@ -22,7 +22,6 @@ export type DefinitionKind =
   | 'media type'
   | 'member type'
   | 'data type'
-  | 'form'
   | 'workflow'
   | 'user group'
   | 'languages'
@@ -219,7 +218,7 @@ function unwritten(file: string): ProblemDefinition | undefined {
   const single = SINGLE_FILES[file]
   if (single) return single
   const named = /^((?:schema|components)\/[a-z-]+)\/([^/]+)$/.exec(
-    file.replace(/(?:\.type|\.form)?\.ts$/, ''),
+    file.replace(/(?:\.type)?\.ts$/, ''),
   ) as [string, string, string] | null
   if (!named) return undefined
   const kind = DIRS.find((d) => d.dir === named[1])?.kind

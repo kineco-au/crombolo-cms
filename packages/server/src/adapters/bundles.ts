@@ -336,7 +336,10 @@ export function createPackagePort(db: Db, options: PackagePortOptions): PackageP
             declared,
             forms,
             { schemaDir: options.schemaDir, componentsDir: options.componentsDir },
-            carried.filter((pick) => pick.kind !== 'documentType'),
+            carried.filter(
+              // A form is the site's own code, which only a site bundle moves; its type is data.
+              ({ kind }) => kind !== 'documentType' && (kind !== 'form' || row.kind === 'site'),
+            ),
           ),
         )
 

@@ -125,7 +125,8 @@ export default class CromboloBundlesCreatedOverviewElement extends UmbLitElement
               ? html`A site bundle carries its templates and partial views as the other site's own,
                   and is applied there with <code>crombolo site apply</code>. It is never installed.`
               : html`An extension's templates and partial views render in its own process on the
-                  sites that install it, which grant it permission to.`
+                  sites that install it, which grant it permission to. It carries a form's type, but
+                  not the form.`
           }
         </p>
         <uui-input

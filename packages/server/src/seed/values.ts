@@ -108,7 +108,7 @@ export interface ValueRefs {
   content(ref: string, why: string): Promise<string | undefined>
   media(ref: string, why: string): Promise<{ key: string; typeAlias: string } | undefined>
   library(ref: string, why: string): Promise<string | undefined>
-  /** A form picker's value: a Library form's path, or a form's alias or key (story 242). */
+  /** A form picker's value: the path of a Library element that shows a form, or a form's alias or key (story 242). */
   form(ref: string, why: string): Promise<string | undefined>
   /** A link's path as media, before it is tried as a page. */
   linkedMedia(ref: string): Promise<string | undefined>
@@ -451,11 +451,13 @@ export function valueWriter(lookup: SchemaLookup, refs: ValueRefs) {
       }
       case 'Crombolo.FormPicker': {
         if (typeof raw !== 'string')
-          return fail("a form picker takes a Library form's path, or a form's alias")
+          return fail(
+            "a form picker takes a form's alias, or the path of a Library element that shows one",
+          )
         const key = await refs.form(raw, why)
         if (!key)
           return fail(
-            `"${raw}" is not a Library form or a form, in the content files or on the site`,
+            `"${raw}" is not a form, or a Library element that shows one, in the content files or on the site`,
           )
         return { ok: true, value: key }
       }

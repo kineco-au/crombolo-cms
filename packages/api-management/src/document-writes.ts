@@ -91,7 +91,7 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   'GetTreeDocumentBlueprintRoot',
   'GetTreeDocumentBlueprintSiblings',
   'GetDocumentTypeByIdBlueprint',
-  // Story 392: the form designer (Crombolo's own route), in a workspace's copy. Workflows are
+  // Story 392: forms (Crombolo's own routes), in a workspace's copy. Workflows are
   // set in Main (story 674).
   'CromboloFormDesigner',
   // Story 501: a type's template, saved from its editor, is the workspace's.

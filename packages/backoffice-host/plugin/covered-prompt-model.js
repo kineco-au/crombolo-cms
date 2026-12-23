@@ -112,7 +112,7 @@ const managementApi = (request) => pathOf(request).includes('/management/api/')
 
 /**
  * Story 684: the back office's own routes that write types and code or settings in Main: the
- * type and form designers and the settings screens, which a workspace holds as it does pages.
+ * type designer, forms and the settings screens, which a workspace holds as it does pages.
  */
 const KIND_ROUTES = /\/crombolo\/api\/(types|forms|seo|synonyms|media-access)(\/|$)/
 
