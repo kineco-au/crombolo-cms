@@ -34,7 +34,7 @@ const KINDS = {
 export const kindWord = (kind) => KINDS[kind]?.one ?? kind
 
 /** What narrows form entries alone, by its name in the address. */
-const ENTRY_FILTERS = ['form', 'state', 'language', 'library', 'search', 'includeSpam']
+const ENTRY_FILTERS = ['form', 'state', 'language', 'sentFrom', 'search', 'includeSpam']
 
 /**
  * The choices an address holds, from its view and query: the Inbox's own, or one it had
@@ -207,6 +207,20 @@ export function nextAfter(items, id) {
 
 /** Whether the list is one form's entries, which is a table (story 744). */
 export const isTable = (chosen) => chosen.kind === 'entry' && Boolean(chosen.form)
+
+/**
+ * The filter by the page a form's entries were sent from (story 749); none where all are of one
+ * place, or of none.
+ *
+ * @param {Array<{ key: string | null, name: string | null }>} pages
+ */
+export function pageOptions(pages, selected = '') {
+  if (pages.length < 2 && !selected) return []
+  return [
+    ['', 'Any page'],
+    ...pages.map(({ key, name }) => [key ?? 'none', key ? (name ?? 'A deleted page') : 'No page']),
+  ].map(([value, name]) => ({ name, value, selected: value === selected }))
+}
 
 /** What an empty list says. */
 export const emptySays = (chosen) =>

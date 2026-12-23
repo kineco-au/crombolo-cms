@@ -45,6 +45,7 @@ import {
 import { createMediaPort } from '../adapters/media.ts'
 import { type CromboloConfig, VERSION } from '../config.ts'
 import { type DictionaryEntry, keyedEntries, writeDictionaryUdt } from '../dictionary-transfer.ts'
+import { formsToPick, pickOf } from '../form-picks.ts'
 import { SEED_NAMESPACE, seedKey, uuidV5 } from './keys.ts'
 import {
   DICTIONARY_FILE,
@@ -253,8 +254,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
     if (looksLikeKey(ref)) return normaliseUuid(ref)
     return siteNode(ref, ObjectTypes.Element, why)
   }
-  const forms =
-    loadSchemaDirectory(config.schemaDir, { componentsDir: config.componentsDir }).set.forms ?? []
+  const forms = await formsToPick(db, config)
   /** A Library form by its path, else a form by its alias: what a form picker stores. */
   const formKey = async (ref: string, why: string) => {
     if (looksLikeKey(ref)) return normaliseUuid(ref)
@@ -266,8 +266,8 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
           : undefined
       return type?.formKey ? keyOf.get(seeded) : undefined
     }
-    const form = forms.find((f) => f.alias.toLowerCase() === trimPath(ref))
-    if (form) return form.key ?? form.alias
+    const form = pickOf(forms, trimPath(ref))
+    if (form) return form
     const key = await siteNode(ref, ObjectTypes.Element, why)
     if (!key) return undefined
     const rows = await db.q

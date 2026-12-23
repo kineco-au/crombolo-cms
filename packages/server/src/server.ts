@@ -338,6 +338,7 @@ import { formComponentPlacements } from './form-components.ts'
 import { entryAccess } from './form-entries-api.ts'
 import { coerceForm, deleteForm, saveForm } from './form-files.ts'
 import { isSecretHeader, refusedSendAddresses } from './form-handlers.ts'
+import { formsToPick, listedPick } from './form-picks.ts'
 import { siteHandlersIn } from './form-site-code.ts'
 import {
   FORM_FLASH_COOKIE,
@@ -6889,6 +6890,14 @@ export async function createServer(
               formName: known.get(item.formKey)?.name ?? null,
             })),
           })
+        }
+        // The forms that are components (story 749), for a page's form picker.
+        if (action === 'made-forms' && request.method === 'GET') {
+          const made = place.inWorkspace
+            ? (await formsToPick(db, config, currentWorkspace(), formTypes.types)).made
+            : core.currentForms().forms
+          const { word } = await cache.fieldTools()
+          return Response.json({ items: made.map((form) => listedPick(form, word)) })
         }
         // Which content types are made from a form, for the note in their editor.
         if (action === 'library-types' && request.method === 'GET')

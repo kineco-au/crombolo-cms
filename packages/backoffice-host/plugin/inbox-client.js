@@ -30,6 +30,7 @@ async function liveList(chosen) {
     total: page.total,
     counts: { entry: page.count },
     languages: page.languages ?? [],
+    pages: page.pages ?? [],
     columns: page.columns,
     items: page.items.map(entryItem),
     overview,

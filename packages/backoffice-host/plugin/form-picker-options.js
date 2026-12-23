@@ -3,67 +3,63 @@ export const NO_FORM_VALUE = '@none'
 
 /**
  * @typedef {{ key: string, name: string }} FormSummary
- * @typedef {{ key: string, name: string, formKey: string, formName: string | null, published: boolean }} LibraryFormItem
- * @typedef {{ name: string, value: string, group?: string, selected: boolean }} PickerOption
+ * @typedef {{ key: string, alias: string, name: string }} MadeForm
+ * @typedef {{ key: string, name: string, formKey: string, published: boolean }} LibraryFormItem
+ * @typedef {{ name: string, value: string, selected: boolean }} PickerOption
  */
 
+const same = (a, b) => a?.toLowerCase() === b?.toLowerCase()
+
+/** The form a value names, by its key or by its alias. */
+const named = (made, value) =>
+  made.find((form) => same(form.key, value)) ?? made.find((form) => form.alias === value)
+
 /**
- * Choices for the form picker (story 239): each Library form, grouped by the
- * form it is made from. A page saved before Library forms names a form itself,
- * which stays selected, shown in the form's own words; a saved choice that has
- * since gone stays too, as unavailable.
+ * Choices for the form picker: the site's forms (story 749), then, until story 752, each Library
+ * form. A page saved before Library forms names a form's file itself, which stays selected, shown in
+ * the form's own words; a saved choice that has since gone stays too, as unavailable.
  *
- * @param {{ forms?: FormSummary[], libraryForms?: LibraryFormItem[] }} from
+ * @param {{ made?: MadeForm[], forms?: FormSummary[], libraryForms?: LibraryFormItem[] }} from
  * @param {string | undefined} value
  * @returns {PickerOption[]}
  */
-export function formPickerOptions({ forms = [], libraryForms = [] }, value) {
+export function formPickerOptions({ made = [], forms = [], libraryForms = [] }, value) {
+  const chosen = value ? named(made, value) : undefined
   /** @type {PickerOption[]} */
   const options = [
     { name: 'No form', value: NO_FORM_VALUE, selected: !value },
+    ...made
+      .map((form) => ({ name: form.name, value: form.key, selected: form === chosen }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
     ...libraryForms.map((item) => ({
       name: item.published ? item.name : `${item.name} (not published)`,
       value: item.key,
-      group: item.formName ?? 'Unavailable form',
       selected: item.key === value,
     })),
   ]
-  if (!value || libraryForms.some((item) => item.key === value)) return options
+  if (options.some((option) => option.selected)) return options
   const form = forms.find((candidate) => candidate.key === value)
-  options.push(
-    form
-      ? { name: `${form.name} (the form's own words)`, value, group: 'Forms', selected: true }
-      : { name: 'Unavailable form', value, selected: true },
-  )
+  options.push({
+    name: form ? `${form.name} (the form's own words)` : 'Unavailable form',
+    value: /** @type {string} */ (value),
+    selected: true,
+  })
   return options
 }
 
 /**
- * The form a picked value shows: a Library form's, or the form a page names itself.
+ * The form a picked value shows: one of the site's, a Library form's, or the form's file a page
+ * names itself.
  *
- * @param {{ forms?: FormSummary[], libraryForms?: LibraryFormItem[] }} from
+ * @param {{ made?: MadeForm[], forms?: FormSummary[], libraryForms?: LibraryFormItem[] }} from
  * @param {string | undefined} value
  */
-export function pickedForm({ forms = [], libraryForms = [] }, value) {
+export function pickedForm({ made = [], forms = [], libraryForms = [] }, value) {
   if (!value) return undefined
+  const one = named(made, value)
+  if (one) return { made: one }
   const item = libraryForms.find((candidate) => candidate.key === value)
   const key = item ? item.formKey : value
   const form = forms.find((candidate) => candidate.key === key)
   return form ? { form, library: item } : undefined
-}
-
-/**
- * The entries view's Library form filter for one form; empty when it has none.
- *
- * @param {LibraryFormItem[]} libraryForms
- * @param {string} formKey
- */
-export function entriesLibraryOptions(libraryForms, formKey, selected = '') {
-  const own = libraryForms.filter((item) => item.formKey === formKey)
-  if (own.length === 0) return []
-  return [
-    { name: 'Any Library form', value: '', selected: selected === '' },
-    ...own.map((item) => ({ name: item.name, value: item.key, selected: item.key === selected })),
-    { name: 'None: the form itself', value: 'none', selected: selected === 'none' },
-  ]
 }

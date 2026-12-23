@@ -10,7 +10,7 @@ import { ask } from './ask.js'
 import { partsOf, placeOf } from './comments-model.js'
 import { commentsApi, commentsState } from './comments-state.js'
 import { deleteEntry, entryFileUrl, entryInFull, setEntryState } from './form-entries-client.js'
-import { answerSays, entryAbout, entryShown } from './form-entries-words.js'
+import { answerSays, entryAbout, entryShown, sentFromWords } from './form-entries-words.js'
 import { markHandoverRead, markNotApprovedRead, readItem } from './inbox-client.js'
 import { inboxChanged } from './inbox-count.js'
 import {
@@ -34,7 +34,6 @@ export class CromboloInboxItemElement extends UmbLitElement {
     manage: { type: Boolean },
     /** Alone on the screen, opened from a table, and not beside its list (story 744). */
     whole: { type: Boolean, reflect: true },
-    libraryName: { attribute: false },
     _full: { state: true },
     _message: { state: true },
     _busy: { state: true },
@@ -230,7 +229,7 @@ export class CromboloInboxItemElement extends UmbLitElement {
       state: entry.state,
       reviewed: entry.reviewed ?? this.item?.reviewed,
     })
-    const about = entryAbout(entry, [this.libraryName?.(entry.libraryKey)])
+    const about = entryAbout(entry, [sentFromWords(entry.sentFrom)])
     const spam = entry.spam
       ? html`<uui-tag color="danger" look="secondary">Spam</uui-tag>`
       : nothing

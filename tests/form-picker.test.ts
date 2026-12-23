@@ -5,68 +5,58 @@ import {
   pickedForm,
 } from '../packages/backoffice-host/plugin/form-picker-options.js'
 
+// Story 749: the site's forms, each by its key, or its alias where it has none.
+const made = [
+  { key: 'tableBookings', alias: 'tableBookings', name: 'Table bookings' },
+  { key: '9c4a7d1e-0742-4b2a-9f31-6d8e2c5a7b40', alias: 'enquiries', name: 'Enquiries' },
+]
 const forms = [
   { key: 'contact', name: 'Write to the cove' },
   { key: 'visit', name: 'Book a visit' },
 ]
-
-// Story 239: what the picker offers are Library forms, each made from a form.
+// Story 239, until story 752: made from a form's file.
 const libraryForms = [
-  {
-    key: 'sales',
-    name: 'Contact – Sales',
-    formKey: 'contact',
-    formName: 'Write to the cove',
-    published: true,
-  },
-  {
-    key: 'support',
-    name: 'Contact – Support',
-    formKey: 'contact',
-    formName: 'Write to the cove',
-    published: false,
-  },
+  { key: 'sales', name: 'Contact – Sales', formKey: 'contact', published: true },
+  { key: 'support', name: 'Contact – Support', formKey: 'contact', published: false },
 ]
+const all = { made, forms, libraryForms }
+const chosen = (value: string | undefined) =>
+  formPickerOptions(all, value).filter((option) => option.selected)
 
 describe('the form picker choices', () => {
-  test('offers each Library form, grouped by its form, and selects the saved key', () => {
-    const options = formPickerOptions({ forms, libraryForms }, 'sales')
-    expect(options.map((option) => [option.name, option.group])).toEqual([
-      ['No form', undefined],
-      ['Contact – Sales', 'Write to the cove'],
-      ['Contact – Support (not published)', 'Write to the cove'],
+  test('are the site’s forms by name, then the Library forms, with no headings', () => {
+    expect(formPickerOptions(all, 'sales')).toEqual([
+      { name: 'No form', value: NO_FORM_VALUE, selected: false },
+      { name: 'Enquiries', value: made[1]?.key as string, selected: false },
+      { name: 'Table bookings', value: 'tableBookings', selected: false },
+      { name: 'Contact – Sales', value: 'sales', selected: true },
+      { name: 'Contact – Support (not published)', value: 'support', selected: false },
     ])
-    expect(options.filter((option) => option.selected).map((option) => option.value)).toEqual([
-      'sales',
-    ])
+  })
+
+  test('a form is chosen by the key or the alias stored', () => {
+    for (const value of ['enquiries', made[1]?.key.toUpperCase()])
+      expect(chosen(value)).toEqual([
+        { name: 'Enquiries', value: made[1]?.key as string, selected: true },
+      ])
+    expect(chosen('tableBookings')[0]?.name).toBe('Table bookings')
   })
 
   test('clearing the selection selects No form and preserves the other choices', () => {
     for (const empty of ['', undefined]) {
-      const options = formPickerOptions({ forms, libraryForms }, empty)
-      expect(options.filter((option) => option.selected).map((option) => option.value)).toEqual([
-        NO_FORM_VALUE,
-      ])
-      expect(options.map((option) => option.value)).toEqual([NO_FORM_VALUE, 'sales', 'support'])
-      expect(options[0]?.value).not.toBe('')
+      expect(chosen(empty).map((option) => option.value)).toEqual([NO_FORM_VALUE])
+      expect(formPickerOptions(all, empty)).toHaveLength(5)
     }
   })
 
-  test('a page that names a form itself keeps it, in the form’s own words', () => {
-    const options = formPickerOptions({ forms, libraryForms }, 'visit')
-    expect(options.filter((option) => option.selected)).toEqual([
-      {
-        name: "Book a visit (the form's own words)",
-        value: 'visit',
-        group: 'Forms',
-        selected: true,
-      },
+  test('a page that names a form’s file itself keeps it, in the form’s own words', () => {
+    expect(chosen('visit')).toEqual([
+      { name: "Book a visit (the form's own words)", value: 'visit', selected: true },
     ])
   })
 
   test('retains a missing saved choice without selecting another in its place', () => {
-    const options = formPickerOptions({ forms, libraryForms }, 'removed')
-    expect(options.filter((option) => option.selected)).toEqual([
+    expect(chosen('removed')).toEqual([
       { name: 'Unavailable form', value: 'removed', selected: true },
     ])
     expect(formPickerOptions({}, undefined)).toEqual([
@@ -74,11 +64,13 @@ describe('the form picker choices', () => {
     ])
   })
 
-  test('the fields shown are the form a choice is made from', () => {
-    expect(pickedForm({ forms, libraryForms }, 'support')?.form.key).toBe('contact')
-    expect(pickedForm({ forms, libraryForms }, 'support')?.library?.published).toBe(false)
-    expect(pickedForm({ forms, libraryForms }, 'visit')?.form.name).toBe('Book a visit')
-    expect(pickedForm({ forms, libraryForms }, 'visit')?.library).toBeUndefined()
-    expect(pickedForm({ forms, libraryForms }, 'removed')).toBeUndefined()
+  test('the fields shown are those of the form chosen', () => {
+    expect(pickedForm(all, 'enquiries')?.made).toBe(made[1])
+    expect(pickedForm(all, 'support')).toMatchObject({
+      form: { key: 'contact' },
+      library: { published: false },
+    })
+    expect(pickedForm(all, 'visit')).toEqual({ form: forms[1], library: undefined } as never)
+    expect(pickedForm(all, 'removed')).toBeUndefined()
   })
 })

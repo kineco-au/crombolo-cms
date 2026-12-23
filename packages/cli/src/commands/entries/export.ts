@@ -21,6 +21,10 @@ export default class EntriesExport extends BaseCommand {
   }
   static override flags = {
     ...profileFlags,
+    page: Flags.string({
+      summary: 'only the entries sent from this page, or none',
+      helpValue: '<path or key>',
+    }),
     library: Flags.string({
       summary: 'only the entries that came through this Library form, or none',
       helpValue: '<name>',
@@ -51,6 +55,7 @@ export default class EntriesExport extends BaseCommand {
       const query = new URLSearchParams()
       for (const name of ['library', 'since', 'until'] as const)
         if (flags[name]) query.set(name, flags[name])
+      if (flags.page) query.set('sentFrom', flags.page)
       const out = flags.out ?? `${args.form.replace(/[^\w-]+/g, '-')}-entries.csv`
       return { out, entries: await writeEntriesCsv(this, site, args.form, query, out) }
     })

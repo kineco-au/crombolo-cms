@@ -37,6 +37,7 @@ export default class ComponentsIntercept extends BaseCommand {
     '<%= config.bin %> components intercept account.register email=ada@example.test name=Ada',
     '<%= config.bin %> components intercept account.register email=ada@example.test --scratch visit.json',
     '<%= config.bin %> components intercept enquiries.send --form contactUs name=Ada email=ada@example.test',
+    '<%= config.bin %> components intercept enquiries.send name=Ada --given recipients=team@example.test',
     '<%= config.bin %> components intercept account.rename name="Ada L" --scratch visit.json --member ada@example.test',
   ]
   static override strict = false
@@ -54,6 +55,11 @@ export default class ComponentsIntercept extends BaseCommand {
     form: Flags.string({
       summary: "the form it is sent from, by alias, where a form's action has several",
       helpValue: '<alias>',
+    }),
+    given: Flags.string({
+      summary: 'a value the page would hand that form, which the action reads as entry.given',
+      helpValue: '<name>=<value>',
+      multiple: true,
     }),
     member: Flags.string({
       summary: "who is signed in: a member the store holds, or the site's, by e-mail or key",
@@ -84,12 +90,14 @@ export default class ComponentsIntercept extends BaseCommand {
 
   async run() {
     const { args, argv, flags } = await this.parse(ComponentsIntercept)
-    const form = new FormData()
-    for (const pair of (argv as string[]).slice(1)) {
+    const split = (pair: string, what: string): [string, string] => {
       const at = pair.indexOf('=')
-      if (at < 1) this.fail('usage', `"${pair}" is not field=value.`)
-      form.append(pair.slice(0, at), pair.slice(at + 1))
+      if (at < 1) this.fail('usage', `"${pair}" is not ${what}=value.`)
+      return [pair.slice(0, at), pair.slice(at + 1)]
     }
+    const form = new FormData()
+    for (const pair of (argv as string[]).slice(1)) form.append(...split(pair, 'field'))
+    const given = flags.given && Object.fromEntries(flags.given.map((pair) => split(pair, 'name')))
     const scratch = this.#read(flags.scratch)
     const config = await siteConfig()
     const id = args.action
@@ -110,7 +118,7 @@ export default class ComponentsIntercept extends BaseCommand {
       if (listed.intercepted.rule === null && !isInterceptableAction(action))
         this.fail('refused', `${id} has nothing intercepted: it would run for real.`)
       const run = await site
-        .intercept(id, action, form, { scratch, member: flags.member, form: flags.form })
+        .intercept(id, action, form, { scratch, member: flags.member, form: flags.form, given })
         .catch((error: unknown) => {
           if (error instanceof NotTriedError) this.fail('refused', error.message)
           throw error

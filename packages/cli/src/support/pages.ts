@@ -28,6 +28,7 @@ import {
 import {
   bootstrapDatabase,
   type CromboloConfig,
+  formsToPick,
   namedPath,
   type PropertyEditor,
   pageReader,
@@ -89,7 +90,10 @@ export async function withPages<T>(
       config,
       lookup,
       operations,
-      writer: valueWriter(lookup, siteValueRefs(db, workspace?.id)),
+      writer: valueWriter(
+        lookup,
+        siteValueRefs(db, workspace?.id, () => formsToPick(db, config, workspace)),
+      ),
       reader: pageReader(db, lookup, workspace?.id),
       languages,
       workspace,

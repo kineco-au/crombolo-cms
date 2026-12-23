@@ -29,6 +29,7 @@ import {
   resolveNodeRef,
   type WorkspaceScope,
 } from '@crombolo/data'
+import { type FormsToPick, pickOf } from '../form-picks.ts'
 import { blockKey, pickKey } from './keys.ts'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -118,7 +119,12 @@ const OBJECT_TYPES = {
 } as const
 
 /** What a value's paths name, in this site's database, a workspace's own among them. */
-export function siteValueRefs(db: Db, workspace?: number): ValueRefs {
+export function siteValueRefs(
+  db: Db,
+  workspace?: number,
+  /** The forms there are, where a form picker may be written. */
+  forms?: () => Promise<FormsToPick>,
+): ValueRefs {
   const keyOf = async (ref: string, kind: keyof typeof OBJECT_TYPES) => {
     const resolved = await resolveNodeRef(db, [OBJECT_TYPES[kind]], ref, workspace)
     return resolved.ok && isOfType(resolved.node, OBJECT_TYPES[kind], workspace)
@@ -128,11 +134,12 @@ export function siteValueRefs(db: Db, workspace?: number): ValueRefs {
   return {
     content: (ref) => keyOf(ref, 'content'),
     library: (ref) => keyOf(ref, 'library'),
-    // A Library form by its path or key; anything else is a form's own alias, as before.
+    // A Library form by its path or key, or a form by its alias.
     async form(ref) {
       if (looksLikeKey(ref)) return normaliseUuid(ref)
+      const alias = async () => (forms ? pickOf(await forms(), ref) : ref)
       const key = await keyOf(ref, 'library')
-      if (!key) return ref
+      if (!key) return alias()
       const rows = await db.q
         .selectFrom('node as n')
         .innerJoin('content as c', 'c.node_id', 'n.id')
@@ -140,7 +147,7 @@ export function siteValueRefs(db: Db, workspace?: number): ValueRefs {
         .select('ct.form_key')
         .where('n.unique_id', '=', key)
         .execute()
-      return rows[0]?.form_key ? key : undefined
+      return rows[0]?.form_key ? key : alias()
     },
     linkedMedia: (ref) => keyOf(ref, 'media'),
     async media(ref) {

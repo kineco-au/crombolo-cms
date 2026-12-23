@@ -38,6 +38,8 @@ export const send = formAction(enquiry, async (entry) => {
 })
 export const shared = formAction(async (entry) => entry.accept())
 export const alone = formAction(enquiry, async (entry) => entry.accept())
+export const told = formAction(enquiry, async (entry) =>
+  entry.given.recipients ? entry.refuse('Tell ' + entry.given.recipients) : entry.accept())
 export const callback = (form: FormData) => site().entries.store(enquiry, form)
 export const tell = async (form: FormData) => {
   const kept = await site().entries.store(enquiry, form)
@@ -51,6 +53,10 @@ export const tell = async (form: FormData) => {
 }
 `,
   'components/forms/enquiries.tsx': FORM('Enquiries', 'send'),
+  'components/forms/telling.tsx': FORM('Telling', 'told').replace(
+    ' })',
+    ", values: ['recipients'] })",
+  ),
   'components/forms/one.tsx': FORM('One', 'shared'),
   'components/forms/two.tsx': FORM('Two', 'shared'),
   'tests/enquiries.test.ts': `import { expect, test } from 'bun:test'
@@ -69,6 +75,9 @@ test('is given what its form asks, checked', async () => {
 
   const refused = await intercept(enquiries.send, { name: 'Ada', guests: '13' })
   expect(refused.result).toMatchObject({ errors: [{ field: 'guests' }] })
+
+  const told = await intercept(enquiries.told, { name: 'Ada' }, { given: { recipients: 'us' } })
+  expect(told.result).toMatchObject({ status: 422, message: 'Tell us' })
 
   await expect(intercept(enquiries.shared, { name: 'Ada' })).rejects.toThrow('say which form')
   const two = await intercept(enquiries.shared, { name: 'Ada' }, { form: 'two' })
@@ -121,6 +130,10 @@ test('`components intercept` tries it with its fields, as its form checks them',
     { kind: 'entry', data: { formAlias: 'two' } },
   ])
 
+  // Story 749: what the page would hand its form.
+  const told = run('enquiries.told', 'name=Ada', '--given', 'recipients=ada@example.test')
+  expect(told.out).toContain('Refused 422 Tell ada@example.test')
+
   const only = run('enquiries.callback', 'name=Ada')
   expect(only.out).toContain('Store an entry in Enquiry')
   expect(existsSync(here.config.sqliteFile)).toBe(false)
@@ -157,6 +170,10 @@ test('it refuses one no form is sent to, one of several, and a form of another',
     [['enquiries.alone'], 'No form is sent to enquiries.alone, which runs only for a form'],
     [['enquiries.shared'], 'one and two are sent to enquiries.shared: say which form.'],
     [['enquiries.send', '--form', 'two'], 'The form "two" is not sent to enquiries.send.'],
+    [
+      ['enquiries.told', '--given', 'recipient=us'],
+      'The form "telling" lists no value "recipient".',
+    ],
   ] as const) {
     const refused = run(...args, 'name=Ada')
     expect(refused.code, args.join(' ')).toBe(8)
@@ -173,7 +190,7 @@ test('`components list --actions` says each stores an entry, and what one sends'
       item.rule,
     ]),
   ).toEqual(
-    ['alone', 'callback', 'send', 'shared', 'tell'].map((name) => [
+    ['alone', 'callback', 'send', 'shared', 'tell', 'told'].map((name) => [
       `enquiries.${name}`,
       name === 'tell'
         ? ['Store an entry', 'Send an email', 'Post to an address']

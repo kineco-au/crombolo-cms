@@ -88,6 +88,7 @@ export default class FormsShow extends BaseCommand {
     this.say(`Form "${form.name}" (${form.alias})`)
     this.say(`  over "${type.alias}", ${KINDS[type.kind]}`)
     this.say(`  ${form.action ? `sent to the action ${form.action}` : 'keeps its entries'}`)
+    if (form.values) this.say(`  takes from its page: ${form.values.join(', ')}`)
     if (type.minimumSubmitSeconds)
       this.say(`  spam when sent within ${type.minimumSubmitSeconds} second(s)`)
     if (type.maxEntries) this.say(`  at most ${type.maxEntries} entries`)
@@ -102,6 +103,12 @@ export default class FormsShow extends BaseCommand {
       this.say(`    ${field.alias.padEnd(22)} ${field.caption.padEnd(24)} ${notes.join(', ')}`)
     }
     if (used) this.say(`\n  Used by ${used.pages} page(s); holds ${used.entries} entries.`)
-    return { ...form, type, action: form.action ?? null, usedBy: used ?? null }
+    return {
+      ...form,
+      type,
+      action: form.action ?? null,
+      values: form.values ?? [],
+      usedBy: used ?? null,
+    }
   }
 }

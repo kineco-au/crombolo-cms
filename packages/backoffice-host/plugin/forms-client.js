@@ -48,6 +48,9 @@ export const listLibraryTypes = async () => (await call('/library-types')).body.
 /** Every Library form (story 239), with the form each is made from. */
 export const listLibraryForms = async () => (await call('/library-forms')).body.items ?? []
 
+/** The forms that are components (story 749), each with what it asks. */
+export const listMadeForms = async () => (await call('/made-forms')).body.items ?? []
+
 /** The field and handler types this site has, built in and from its bundles. */
 export const listFormTypes = async () => (await call('/available-types')).body
 

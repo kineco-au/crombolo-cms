@@ -71,6 +71,8 @@ export interface FormEntryQuery {
   formKey?: string | readonly string[]
   /** Only the entries that came through this Library form; `null` for those that came through none. */
   libraryKey?: string | null
+  /** Only the entries sent from this page (story 749); `null` for those sent from none. */
+  pageKey?: string | null
   state?: FormEntryState | readonly FormEntryState[]
   /** Only the entries filled in in this language. */
   culture?: string
@@ -226,6 +228,17 @@ export class FormEntryRepository {
     return rows.flatMap((row) => (row.culture ? [row.culture] : []))
   }
 
+  /** The pages a form's entries were sent from, null among them where some were from none. */
+  async pages(formKey: string): Promise<Array<string | null>> {
+    const rows = await this.#db.q
+      .selectFrom('form_entry')
+      .select('page_key')
+      .distinct()
+      .where('form_key', '=', formKey)
+      .execute()
+    return rows.map((row) => row.page_key)
+  }
+
   async list(query: FormEntryQuery): Promise<{ total: number; items: FormEntry[] }> {
     const search = query.search ? `%${query.search.toLowerCase()}%` : undefined
     const forms = query.formKey === undefined ? undefined : [query.formKey].flat()
@@ -247,6 +260,11 @@ export class FormEntryRepository {
         query.libraryKey === null
           ? q.where('library_key', 'is', null)
           : q.where('library_key', '=', query.libraryKey as string),
+      )
+      .$if(query.pageKey !== undefined, (q) =>
+        query.pageKey === null
+          ? q.where('page_key', 'is', null)
+          : q.where('page_key', '=', query.pageKey as string),
       )
       .$if(states !== undefined, (q) => q.where('state', 'in', states as FormEntryState[]))
       .$if(Boolean(query.culture), (q) => q.where('culture', '=', query.culture as string))

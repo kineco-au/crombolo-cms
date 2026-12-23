@@ -18,6 +18,7 @@ export default class EntriesList extends BaseCommand {
   static override examples = [
     '<%= config.bin %> entries list',
     '<%= config.bin %> entries list tableBookings --state submitted',
+    '<%= config.bin %> entries list tableBookings --page /Home/Contact',
     '<%= config.bin %> entries list "Trade sign-up" --search lovelace --profile riverside --env production',
   ]
   static override args = {
@@ -34,6 +35,10 @@ export default class EntriesList extends BaseCommand {
     language: Flags.string({
       summary: 'only entries filled in in this language',
       helpValue: '<iso>',
+    }),
+    page: Flags.string({
+      summary: 'only the entries sent from this page, or none',
+      helpValue: '<path or key>',
     }),
     library: Flags.string({
       summary: 'only the entries that came through this Library form, or none',
@@ -79,6 +84,7 @@ export default class EntriesList extends BaseCommand {
       if (args.form) query.set('form', args.form)
       for (const name of ['state', 'language', 'library', 'search', 'since', 'until'] as const)
         if (flags[name]) query.set(name, flags[name])
+      if (flags.page) query.set('sentFrom', flags.page)
       if (flags.spam) query.set('includeSpam', 'true')
       const found = await site.json<{
         form?: { alias: string; name: string; key: string }

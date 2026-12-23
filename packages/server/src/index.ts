@@ -133,6 +133,7 @@ export { followMoves } from './file-moves.ts'
 export * from './form-components.ts'
 export * from './form-files.ts'
 export * from './form-handlers.ts'
+export * from './form-picks.ts'
 export {
   type FormEntry,
   type FormHandler,

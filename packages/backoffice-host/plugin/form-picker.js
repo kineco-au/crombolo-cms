@@ -1,15 +1,15 @@
 /**
  * The Form Picker property editor.
  *
- * It picks a Library form (story 239), the editor's words over a form a
- * developer defined in `components/forms/`, and stores its key. A page saved before
- * Library forms stores a form's own key, which still renders in that form's
- * own words.
+ * It picks one of the site's forms (story 749) and stores its key, or its alias where it has
+ * none. Until story 752 it offers Library forms too (story 239).
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { formPickerOptions, NO_FORM_VALUE, pickedForm } from './form-picker-options.js'
-import { listForms, listLibraryForms, readForm } from './forms-client.js'
+import { listForms, listLibraryForms, listMadeForms, readForm } from './forms-client.js'
+
+const fieldCount = (count) => `${count} field${count === 1 ? '' : 's'}`
 
 export default class CromboloFormPickerElement extends UmbLitElement {
   static properties = {
@@ -29,10 +29,10 @@ export default class CromboloFormPickerElement extends UmbLitElement {
 
   connectedCallback() {
     super.connectedCallback()
-    Promise.all([listForms(), listLibraryForms()]).then(
-      ([forms, libraryForms]) => {
+    Promise.all([listMadeForms(), listForms(), listLibraryForms()]).then(
+      ([made, forms, libraryForms]) => {
         this._failed = false
-        this._items = { forms, libraryForms }
+        this._items = { made, forms, libraryForms }
       },
       () => {
         this._failed = true
@@ -48,7 +48,7 @@ export default class CromboloFormPickerElement extends UmbLitElement {
     const value = this.value
     this._detail = undefined
     const picked = this._items && pickedForm(this._items, value)
-    if (!picked) return
+    if (!picked?.form) return
     const key = picked.form.key
     try {
       const detail = await readForm(key)
@@ -74,7 +74,7 @@ export default class CromboloFormPickerElement extends UmbLitElement {
   render() {
     if (this._failed) return html`<uui-box><p>The list of forms could not be loaded.</p></uui-box>`
     if (this._items === undefined) return html`<uui-loader></uui-loader>`
-    if (this._items.libraryForms.length === 0 && !this.value)
+    if (formPickerOptions(this._items, undefined).length === 1 && !this.value)
       return html`
         <p class="empty">
           ${
@@ -105,15 +105,18 @@ export default class CromboloFormPickerElement extends UmbLitElement {
   #describe() {
     const picked = this._items && pickedForm(this._items, this.value)
     if (!picked) return 'The selected form is no longer available.'
+    if (picked.made) return fieldCount(picked.made.fields.length)
     const { form, library } = picked
     if (library && !library.published)
       return 'Not published yet: the page shows no form until it is.'
-    const fields = `${form.fieldCount} field${form.fieldCount === 1 ? '' : 's'}`
+    const fields = fieldCount(form.fieldCount)
     const pages = `${form.pageCount} page${form.pageCount === 1 ? '' : 's'}`
     return `${fields} over ${pages}${form.storeEntries ? '' : '; entries are not stored'}`
   }
 
   #fields() {
+    const { made } = pickedForm(this._items, this.value) ?? {}
+    if (made) return this.#list(made.fields)
     const detail = this._detail?.key === this.value ? this._detail : undefined
     if (!detail) return html`<p role="status">Loading form fields…</p>`
     if (detail.failed)
@@ -125,24 +128,28 @@ export default class CromboloFormPickerElement extends UmbLitElement {
         ${page.groups.map(
           (group) => html`<div>
             ${group.caption ? html`<h5>${group.caption}</h5>` : nothing}
-            <ul class="fields">
-              ${group.fields.map(
-                (field) => html`<li>
-                  <span>${field.caption || field.alias}</span>
-                  ${field.mandatory ? html`<small class="required">Required</small>` : nothing}
-                  ${field.helpText ? html`<p>${field.helpText}</p>` : nothing}
-                  ${
-                    field.values?.length
-                      ? html`<ul>${field.values.map((choice) => html`<li>${choice}</li>`)}</ul>`
-                      : nothing
-                  }
-                </li>`,
-              )}
-            </ul>
+            ${this.#list(group.fields)}
           </div>`,
         )}
       </section>`,
     )
+  }
+
+  #list(fields) {
+    return html`<ul class="fields">
+      ${fields.map(
+        (field) => html`<li>
+          <span>${field.caption || field.alias}</span>
+          ${field.mandatory ? html`<small class="required">Required</small>` : nothing}
+          ${field.helpText ? html`<p>${field.helpText}</p>` : nothing}
+          ${
+            field.values?.length
+              ? html`<ul>${field.values.map((choice) => html`<li>${choice}</li>`)}</ul>`
+              : nothing
+          }
+        </li>`,
+      )}
+    </ul>`
   }
 
   static styles = css`

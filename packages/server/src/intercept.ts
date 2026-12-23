@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url'
 import {
   ACTIONS_DIR,
   type ActionContext,
+  type FormValue,
   type InterceptedOperation,
   isOutcome,
   type ServerAction,
@@ -44,6 +45,8 @@ export interface InterceptOptions {
   scratch?: ScratchStore
   /** The form it is sent from, by alias, where a form's action has several (story 742). */
   form?: string
+  /** What the page hands that form, by name (story 749): `entry.given`. */
+  given?: Readonly<Record<string, FormValue>>
   /** Who is signed in, by key, e-mail or sign-in name: a member of the store's, or the site's. */
   member?: string
 }
@@ -181,10 +184,14 @@ export function createIntercept(deps: InterceptDeps) {
       preview: true,
       workspace: undefined,
     }
+    const { given } = options
     const its =
-      isFormAction(action) || options.form !== undefined
+      isFormAction(action) || options.form !== undefined || given
         ? await formOf(name, action, options.form)
         : undefined
+    const unlisted = Object.keys(given ?? {}).find((name) => !its?.values?.includes(name))
+    if (unlisted !== undefined)
+      throw new NotTriedError(`The form "${its?.alias}" lists no value "${unlisted}".`)
     const entries = entriesOfPost(deps.forms.entries)
     const sends = new HeldSends()
     const settle = settlingPost(entries, sends, async () => {})
@@ -198,7 +205,15 @@ export function createIntercept(deps: InterceptDeps) {
           action: action as ServerAction,
           form,
           context,
-          post: { form: { form: its.alias, instance: 1, at: 0, culture: null } },
+          post: {
+            form: {
+              form: its.alias,
+              instance: 1,
+              at: 0,
+              culture: null,
+              ...(given ? { values: given } : {}),
+            },
+          },
         },
       )
     }

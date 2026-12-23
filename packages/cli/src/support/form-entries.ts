@@ -22,6 +22,8 @@ export interface ShownEntry {
   formName?: string
   state: string
   culture: string | null
+  /** Where it was sent from; only in one read in full. */
+  sentFrom?: { kind: 'page' | 'library'; key: string; name: string | null } | null
   spam: boolean
   createDate: string
   values: Array<{

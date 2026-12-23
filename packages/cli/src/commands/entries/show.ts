@@ -4,6 +4,8 @@ import { needEntryReads, onFormEntries, type ShownEntry } from '../../support/fo
 import { profileFlags } from '../../support/remote.ts'
 import { whereField } from '../../support/site-flags.ts'
 
+const KINDS = { page: 'page', library: 'Library form' } as const
+
 /** One entry in full (story 744). */
 export default class EntriesShow extends BaseCommand {
   static override summary = "one entry in full, in its form's words"
@@ -26,7 +28,8 @@ export default class EntriesShow extends BaseCommand {
       {
         name: 'entry',
         type: 'object',
-        description: 'its id, form, state, language and values, each with its label',
+        description:
+          'its id, form, state, language, the page it was sent from, and values, each with its label',
       },
     ],
     errors: ['usage', 'auth', 'not_found', 'refused', 'unavailable'],
@@ -44,6 +47,8 @@ export default class EntriesShow extends BaseCommand {
         `  ${entry.formName}  ${entry.state}${entry.spam ? ' (spam)' : ''}  ${[
           entry.createDate.slice(0, 16).replace('T', ' '),
           entry.culture,
+          entry.sentFrom &&
+            `from ${entry.sentFrom.name ?? `a deleted ${KINDS[entry.sentFrom.kind]}`}`,
         ]
           .filter(Boolean)
           .join(', ')}`,

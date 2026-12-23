@@ -26,6 +26,7 @@ import {
   saysOf,
   shownAnswers,
 } from './entry-forms.ts'
+import { entryPages } from './entry-pages.ts'
 import { entryAccess } from './form-entries-api.ts'
 import { entriesShown } from './form-entries-routes.ts'
 import { ENTRY_FILTERS, type EntryFilters, entryFiltersOf } from './inbox-query.ts'
@@ -143,6 +144,8 @@ export interface InboxList {
   counts: Partial<Record<InboxKind, number>>
   /** The languages the form chosen was filled in. */
   languages: string[]
+  /** The pages its entries were sent from (story 749). */
+  pages: Array<{ key: string | null; name: string | null }>
   /** The answers one form's entries are listed by, where one is asked for (story 744). */
   columns?: EntryColumn[]
   items: InboxListed[]
@@ -440,11 +443,10 @@ export function createInbox({
       found.sort((a, b) => b.at - a.at || a.key.localeCompare(b.key))
       const items: InboxListed[] = []
       for (const each of found.slice(query.skip, limit)) items.push(await each.item())
-      const languages =
-        may.entry && query.kind === 'entry' && query.form
-          ? await new FormEntryRepository(db).languages(query.form)
-          : []
-      return { total, counts, languages, ...(columns ? { columns } : {}), items }
+      const form = may.entry && query.kind === 'entry' ? query.form : undefined
+      const languages = form ? await new FormEntryRepository(db).languages(form) : []
+      const pages = form ? await entryPages(db, form) : []
+      return { total, counts, languages, pages, ...(columns ? { columns } : {}), items }
     },
 
     async waitingFor(principal, skip = 0, take = 25) {

@@ -5,7 +5,7 @@
  */
 import type { Principal } from '@crombolo/api-management/domain'
 import { FormPermissions, hasAccessToSensitiveData } from '@crombolo/core'
-import { type Db, type FormEntry, FormEntryRepository } from '@crombolo/data'
+import { type Db, type FormEntry, type FormEntryQuery, FormEntryRepository } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
 import { type EntryForm, heldBack, keptFields } from './entry-forms.ts'
 import { type EntriesCsvResult, entriesCsv } from './forms.ts'
@@ -24,10 +24,13 @@ export function entryAccess(principal: Principal) {
 
 const PAGE = 1000
 
+/** What narrows a CSV of a form's entries. */
+type EntriesWanted = Pick<FormEntryQuery, 'libraryKey' | 'pageKey' | 'from' | 'to'>
+
 /** Every entry of a form that matches, in pages, newest first, spam left out as the list does. */
 async function allEntries(
   db: Db,
-  query: { formKey: string; libraryKey?: string | null; from?: Date; to?: Date },
+  query: EntriesWanted & { formKey: string },
 ): Promise<FormEntry[]> {
   const repo = new FormEntryRepository(db)
   const out: FormEntry[] = []
@@ -42,7 +45,7 @@ async function allEntries(
 export async function formEntriesCsv(
   db: Db,
   form: EntryForm,
-  query: { libraryKey?: string | null; from?: Date; to?: Date },
+  query: EntriesWanted,
   options: { includeSensitive: boolean },
 ): Promise<EntriesCsvResult> {
   const fields = await keptFields(form, new FormEntryRepository(db))

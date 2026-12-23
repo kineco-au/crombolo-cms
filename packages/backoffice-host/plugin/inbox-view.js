@@ -8,8 +8,6 @@ import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { CREATE_WORKFLOW, designerHref, EDIT_WORKFLOWS, NO_WORKFLOWS } from './approvals-words.js'
 import { downloadEntriesCsv, EntriesUnavailable, entriesOverview } from './form-entries-client.js'
-import { entriesLibraryOptions } from './form-picker-options.js'
-import { listLibraryForms } from './forms-client.js'
 import { readItems } from './inbox-client.js'
 import { INBOX_CHANGED } from './inbox-count.js'
 import {
@@ -23,6 +21,7 @@ import {
   itemNamed,
   kindWord,
   nextAfter,
+  pageOptions,
   pillsFor,
   rowOf,
   SHOWS,
@@ -63,7 +62,6 @@ export default class CromboloInboxElement extends UmbLitElement {
     _message: { state: true },
     _said: { state: true },
     _forms: { state: true },
-    _library: { state: true },
     _manage: { state: true },
     _workflows: { state: true },
   }
@@ -73,7 +71,6 @@ export default class CromboloInboxElement extends UmbLitElement {
 
   connectedCallback() {
     super.connectedCallback()
-    this._library = []
     window.addEventListener(INBOX_CHANGED, this.#changed)
     window.addEventListener('changestate', this.#follow)
     window.addEventListener('popstate', this.#follow)
@@ -90,14 +87,12 @@ export default class CromboloInboxElement extends UmbLitElement {
 
   /** What the filters offer and whether workflows are set up: a read that fails leaves it out. */
   async #about() {
-    const [overview, library, active] = await Promise.all([
+    const [overview, active] = await Promise.all([
       entriesOverview(this.#side).catch(() => undefined),
-      listLibraryForms().catch(() => []),
       this.#side === 'live' ? undefined : approvalsActive().catch(() => undefined),
     ])
     this._forms = overview?.forms ?? []
     this._manage = overview?.access?.manage === true
-    this._library = library
     this._workflows = active?.ok ? active : undefined
   }
 
@@ -224,7 +219,6 @@ export default class CromboloInboxElement extends UmbLitElement {
       .item=${open}
       .side=${this.#side}
       .manage=${this._manage === true}
-      .libraryName=${(key) => key && (this._library.find((each) => each.key === key)?.name ?? 'A deleted Library form')}
       @crombolo-decided=${whole ? this.#decidedWhole : this.#decided}
       @crombolo-back=${whole ? this.#backToTable : () => this.#go({ item: undefined })}></crombolo-inbox-item>`
   }
@@ -238,7 +232,7 @@ export default class CromboloInboxElement extends UmbLitElement {
           (pill) => html`<button
             type="button"
             aria-pressed=${pill.kind === kind ? 'true' : 'false'}
-            @click=${() => this.#go({ kind: pill.kind, page: 1, item: undefined, form: '', state: '', language: '', library: '', search: '', includeSpam: '' })}>
+            @click=${() => this.#go({ kind: pill.kind, page: 1, item: undefined, form: '', state: '', language: '', sentFrom: '', search: '', includeSpam: '' })}>
             ${pill.label}${pill.count === undefined ? nothing : html` <small>${pill.count}</small>`}
           </button>`,
         )}
@@ -273,16 +267,16 @@ export default class CromboloInboxElement extends UmbLitElement {
       this.#go({ [name]: event.target.value, page: 1, item: undefined })
     const options = (pairs, value) =>
       pairs.map(([id, name]) => ({ value: id, name, selected: id === (value ?? '') }))
-    const library = form ? entriesLibraryOptions(this._library, form, chosen.library ?? '') : []
+    const pages = form ? pageOptions(this._list?.pages ?? [], chosen.sentFrom) : []
     const languages = this._list?.languages ?? []
     return html`<div id="filters">
       <uui-select
         label="Form"
         .options=${options([['', 'All forms'], ...(this._forms ?? []).map((f) => [f.key, f.name])], form)}
-        @change=${(event) => this.#go({ form: event.target.value, library: '', language: '', page: 1, item: undefined })}></uui-select>
+        @change=${(event) => this.#go({ form: event.target.value, sentFrom: '', language: '', page: 1, item: undefined })}></uui-select>
       ${
-        library.length > 0
-          ? html`<uui-select label="Library form" .options=${library} @change=${set('library')}></uui-select>`
+        pages.length > 0
+          ? html`<uui-select label="Page" .options=${pages} @change=${set('sentFrom')}></uui-select>`
           : nothing
       }
       ${

@@ -26,6 +26,7 @@ import {
   searchFor,
   shownAnswers,
 } from './entry-forms.ts'
+import { entryPages, entryPlace, NO_PAGE } from './entry-pages.ts'
 import { deleteFormEntries, formEntriesCsv } from './form-entries-api.ts'
 import { parseEntryState } from './forms.ts'
 import { type EntryFilters, entryFiltersOf } from './inbox-query.ts'
@@ -103,6 +104,7 @@ export async function entriesShown(
     ...(state ? { state } : {}),
     ...(asked.language ? { culture: asked.language } : {}),
     ...(asked.library ? { libraryKey: asked.library === 'none' ? null : asked.library } : {}),
+    ...(asked.sentFrom ? { pageKey: asked.sentFrom === NO_PAGE ? null : asked.sentFrom } : {}),
     ...(asked.search ? await searchFor(forms, entries, asked.search, sensitive) : {}),
     includeSpam: asked.includeSpam,
     skip,
@@ -263,6 +265,7 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
         total: page.total,
         count: all.total,
         languages: asked.form ? await entries().languages(asked.form) : [],
+        pages: asked.form ? await entryPages(db, asked.form) : [],
         ...(asked.form ? { columns: await columnsOf(known, asked.form, page.items) } : {}),
         items: page.items.map((entry) => listedEntry(entry, known.of(entry))),
       },
@@ -409,7 +412,10 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
       if (!entry) return said(404, 'There is no such entry.')
       if (reading(request))
         return Response.json(
-          shownEntry(entry, (await options.entryForms()).of(entry), access.sensitive),
+          {
+            ...shownEntry(entry, (await options.entryForms()).of(entry), access.sensitive),
+            sentFrom: await entryPlace(db, entry),
+          },
           { headers: NO_STORE },
         )
       if (request.method === 'DELETE') {

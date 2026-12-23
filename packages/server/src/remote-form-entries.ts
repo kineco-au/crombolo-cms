@@ -9,6 +9,7 @@ import { type Db, FormEntryRepository, listLibraryForms } from '@crombolo/data'
 import type { EntryAsked } from '@crombolo/render'
 import { recordAudit } from './adapters/audit.ts'
 import { type EntryForm, type EntryForms, formsWithEntries, searchFor } from './entry-forms.ts'
+import { entryPageNamed, entryPlace } from './entry-pages.ts'
 import {
   deleteFormEntries,
   EntryAnswerWithheld,
@@ -144,14 +145,19 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
 
   async function filters(url: URL) {
     const library = await libraryNamed(url.searchParams.get('library'))
+    const from = url.searchParams.get('sentFrom')
+    const pageKey = from ? await entryPageNamed(db, from) : undefined
     const since = dateParam(url.searchParams.get('since'))
     const until = dateParam(url.searchParams.get('until'))
     if (library === 'bad')
       return problem(404, { code: 'not-found', title: 'There is no such Library form' })
+    if (pageKey && typeof pageKey === 'object')
+      return problem(404, { code: 'not-found', title: pageKey.why })
     if (since === 'bad' || until === 'bad')
       return problem(400, { code: 'bad-query', title: 'since and until are dates' })
     return {
       ...(library !== undefined ? { libraryKey: library } : {}),
+      ...(pageKey !== undefined ? { pageKey } : {}),
       ...(since ? { from: since } : {}),
       ...(until ? { to: until } : {}),
     }
@@ -195,7 +201,10 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
   async function one(known: EntryForms, id: string, sensitive: boolean): Promise<Response> {
     const entry = await repo().byId(id)
     return entry
-      ? Response.json(shownEntry(entry, known.of(entry), sensitive))
+      ? Response.json({
+          ...shownEntry(entry, known.of(entry), sensitive),
+          sentFrom: await entryPlace(db, entry),
+        })
       : problem(404, { code: 'not-found', title: `There is no entry ${id}` })
   }
 

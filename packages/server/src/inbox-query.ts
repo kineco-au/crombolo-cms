@@ -11,7 +11,10 @@ export interface EntryFilters {
   form?: string
   state?: FormEntryState
   language?: string
+  /** A Library form's key, or `none`: what a back office before 0.109.0 asks by. */
   library?: string
+  /** The key of the page they were sent from, or `none` (story 749). */
+  sentFrom?: string
   search?: string
   includeSpam?: boolean
 }
@@ -22,6 +25,7 @@ export const ENTRY_FILTERS = [
   'state',
   'language',
   'library',
+  'sentFrom',
   'search',
   'includeSpam',
 ] as const satisfies readonly (keyof EntryFilters)[]
@@ -38,6 +42,7 @@ export function entryFiltersOf(query: URLSearchParams): EntryFilters | undefined
     ...(state ? { state: parseEntryState(state) } : {}),
     ...(text('language') ? { language: text('language') } : {}),
     ...(text('library') ? { library: text('library') } : {}),
+    ...(text('sentFrom') ? { sentFrom: text('sentFrom') } : {}),
     ...(text('search') ? { search: text('search') } : {}),
     ...(query.get('includeSpam') === 'true' ? { includeSpam: true } : {}),
   }

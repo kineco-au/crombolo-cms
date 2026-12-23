@@ -77,6 +77,16 @@ export function receivedSays(iso, now = new Date(), locale) {
 }
 
 /**
+ * The page an entry was sent from, or the Library form of one from before (story 749).
+ *
+ * @param {{ kind: string, name: string | null } | null | undefined} place
+ */
+export const sentFromWords = (place) =>
+  place
+    ? (place.name ?? (place.kind === 'page' ? 'A deleted page' : 'A deleted Library form'))
+    : undefined
+
+/**
  * When and in which language an opened entry came, and what `more` says of it.
  *
  * @param {{ createDate: string, culture: string | null }} entry
