@@ -6,6 +6,8 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ok, route } from '@crombolo/common'
+import { WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
+import type { ServerBundle } from '@crombolo/server'
 import {
   addressesLost,
   filesCalling,
@@ -13,6 +15,7 @@ import {
   routeChanges,
 } from '../packages/server/src/route-changes.ts'
 import type { DeclaredRoute } from '../packages/server/src/routes.ts'
+import { siteDeclaring } from './support/bundles.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { ORIGIN, signInAsGroup } from './support/harness.ts'
 import {
@@ -343,6 +346,48 @@ describe(`merging a workspace's routes (${dialectUnderTest}, story 769)`, () => 
       expect(existsSync(join(s.root, 'components/routes', file))).toBe(false)
     expect(await live(s, '/api/new')).toBe('main')
     expect(await live(s, '/api/other')).toBe('404')
+  }, 60_000)
+
+  test('is refused where it would clash with an extension’s, whose route is Main’s there', async () => {
+    const bundle = {
+      id: 'visits',
+      name: 'Visits',
+      section: 'settings',
+      capabilities: [],
+      routes: [route('/visits/:id', { GET: () => ok({ by: 'visits' }) })],
+    } as unknown as ServerBundle
+    const s = await routesSite({
+      made: siteDeclaring('workspace-routes', {
+        '@acme/visits': {
+          json: {
+            crombolo: {
+              id: 'visits',
+              name: 'Visits',
+              server: 'visits',
+              permissions: { 'routes.public': 'Answers visits' },
+            },
+          },
+        },
+      }),
+      config: { bundles: [bundle] },
+    })
+    const key = await s.workspace('Spring', { '/routes/new.ts': answering('/api/new', 'spring') })
+    const there = await s.browser(key)
+    expect(await (await there.fetch('/visits/7')).json()).toEqual({ by: 'visits' })
+    const clash = answering('/visits/:key', 'spring')
+    expect((await s.save('/routes/new.ts', clash, key)).status).toBe(400)
+    // As one saved before the extension came.
+    const held = await new WorkspaceRepository(s.db).byKey(key)
+    await new WorkspaceFileRepository(s.db).write(
+      held?.id as number,
+      'components/routes/new.ts',
+      clash,
+    )
+    const refused = await merge(s, key)
+    expect(refused.status).toBe(409)
+    expect(refused.says).toContain('/visits/:')
+    expect(existsSync(join(s.root, 'components/routes/new.ts'))).toBe(false)
+    expect(await live(s, '/visits/7')).toBe('visits')
   }, 60_000)
 
   test('is refused where Main’s routes would not load', async () => {

@@ -26508,6 +26508,13 @@
           }
         },
         {
+          "name": "routes",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "actions",
           "type": "array",
           "items": {
@@ -26720,6 +26727,13 @@
           "name": "changeId",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "routes",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
         },
         {
           "name": "actions",

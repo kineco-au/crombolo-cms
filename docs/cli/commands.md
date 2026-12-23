@@ -8684,6 +8684,7 @@ crombolo workspace diff "Spring sale" --against production --to riverside
 - `against` (string)
 - `pages` (array of object)
 - `files` (array of object)
+- `routes` (array of object)
 - `actions` (array of object)
 - `conflicts` (array of object)
 
@@ -8802,6 +8803,7 @@ For example:
 ```
 crombolo workspace merge "Spring sale" --dry-run
 crombolo workspace merge "Spring sale" --yes --accept-lossy property-retired
+crombolo workspace merge "Spring sale" --yes --accept-lossy route-removed
 crombolo workspace merge "Spring sale,Footer" --yes
 crombolo workspace merge "Recall notice" --without-approval --reason "Product recall" --yes
 crombolo workspace merge "Spring sale" --choice releases.release=wait --yes
@@ -8813,6 +8815,7 @@ crombolo workspace merge "Spring sale" --choice releases.release=wait --yes
 - `merged` (boolean)
 - `blockers` (array of string)
 - `changeId` (string)
+- `routes` (array of object)
 - `actions` (array of object)
 - `choices` (array of object)
 - `warnings` (array of string)

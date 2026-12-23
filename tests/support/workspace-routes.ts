@@ -46,12 +46,14 @@ export async function routesSite(
   options: {
     files?: Record<string, string> | ((root: string) => Record<string, string>)
     config?: Record<string, unknown>
+    /** A site's folder already made, its package.json kept. */
+    made?: string
     /** A database in memory, whose workspaces' views run on the node. */
     memory?: boolean
   } = {},
 ) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
-  const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-routes-'))
+  const root = options.made ?? mkdtempSync(join(process.cwd(), 'output', 'workspace-routes-'))
   dirs.push(root)
   for (const dir of ['css', 'scripts']) mkdirSync(join(root, dir), { recursive: true })
   writeFiles(root, {
@@ -60,7 +62,7 @@ export async function routesSite(
     'components/content-types/contentPage.tsx':
       'export default ({ content }) => <main>{content.name}</main>\n',
     'components/routes/hello.ts': MAIN_ROUTES,
-    'package.json': '{ "name": "site", "type": "module" }\n',
+    ...(options.made ? {} : { 'package.json': '{ "name": "site", "type": "module" }\n' }),
     ...(typeof options.files === 'function' ? options.files(root) : options.files),
   })
   const h = await signedInServer({

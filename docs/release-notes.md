@@ -24,6 +24,14 @@ point at `docs/stories/`.
   off or hides a page asks first. Where two routes match one address the more exact answers, and two where neither is
   are refused. `crombolo components new routes/<name>` writes one, `crombolo components list --routes` lists them, and
   `crombolo components check` names what would be refused. `docs/rendering.md`, "Route handlers". No migration.
+- **A workspace holds and answers its own routes (769).** It takes a copy of `components/routes/`, listed and changed in
+  the Routes row with the workspace chosen, and its site and previews answer from it: a route added, changed or taken
+  away there is so there alone, and pages a route writes are the workspace's changes. A workspace that cannot answer
+  says so with a 503, and never answers with Main's routes. The merge view, `crombolo workspace diff` and
+  `workspace merge --dry-run` list the addresses it adds, takes away or changes first, with each protection turned
+  off. One that nothing will answer stops the merge, naming the files that may still call it: the back office asks, as
+  it does when a route is deleted, and the command line wants `--accept-lossy route-removed`. No migration.
+  `docs/workspaces.md`, "Components, stylesheets and scripts".
 - **`after()` runs code once the answer is sent (772).** Called in a middleware, a route handler or a server
   action, `after(run)` from `@crombolo/crombolo/server` runs a few lines when the visitor has their answer, so
   nobody waits for them. It is not a background job: it runs once, and one that throws, overruns, is dropped or is
@@ -47,6 +55,7 @@ point at `docs/stories/`.
 - **Ordinary code in `components/routes/` has to move (767).** Every export of a module there is now a route, so a site
   with any other export in that folder does not start, and `crombolo components check` names each file. Move that code
   elsewhere under `components/`, to `components/shared/` say, and change what imports it.
+- **A route called on a workspace's site writes that workspace's pages (769),** where it wrote Main's.
 - **The more exact of two routes answers (767),** where the first listed did: `/api/records/new` now answers before a
   `/api/records/:id` listed above it, in a config or an extension.
 

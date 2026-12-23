@@ -71,6 +71,7 @@ crombolo workspace list --all</code></pre>
 <p>For example:</p>
 <pre><code>crombolo workspace merge &quot;Spring sale&quot; --dry-run
 crombolo workspace merge &quot;Spring sale&quot; --yes --accept-lossy property-retired
+crombolo workspace merge &quot;Spring sale&quot; --yes --accept-lossy route-removed
 crombolo workspace merge &quot;Spring sale,Footer&quot; --yes
 crombolo workspace merge &quot;Recall notice&quot; --without-approval --reason &quot;Product recall&quot; --yes
 crombolo workspace merge &quot;Spring sale&quot; --choice releases.release=wait --yes</code></pre>
@@ -300,6 +301,7 @@ crombolo workspace list --all</code></pre>
 <p>For example:</p>
 <pre><code>crombolo workspace merge &quot;Spring sale&quot; --dry-run
 crombolo workspace merge &quot;Spring sale&quot; --yes --accept-lossy property-retired
+crombolo workspace merge &quot;Spring sale&quot; --yes --accept-lossy route-removed
 crombolo workspace merge &quot;Spring sale,Footer&quot; --yes
 crombolo workspace merge &quot;Recall notice&quot; --without-approval --reason &quot;Product recall&quot; --yes
 crombolo workspace merge &quot;Spring sale&quot; --choice releases.release=wait --yes</code></pre>

@@ -920,6 +920,7 @@ if (made.isOk()) await site().content.publish(made.value.key)
   approval; `notFound` for a page the API user cannot see.
 - **Where it writes:** a route, an action, a job or an event handler. A page render only reads,
   and a write from one answers `forbidden`. A bundle's routes do not act as the site.
+  On a workspace's site a route's and an action's writes are the workspace's changes.
 - **Audited** as the API user, the entry naming the code: `Through route POST /listings`,
   `Through action listings.publish`, `Through job imports.nightly`,
   `Through event Crombolo.ContentPublish`. Notifications say the same.
@@ -2272,6 +2273,10 @@ says why. The site does not start with one. A caller's count towards a rate limi
 Code replaced stays in memory until the process stops, and a module is run again with each
 snapshot that is loaded, so a timer or a connection started at its top level is started again: the
 check warns of one, and a module may export `dispose()`, called as its snapshot is retired.
+
+**In a workspace** (story 769) routes are the workspace's own: its site and its previews answer from
+them, in its process, and they reach the live site at the merge, which says first what it does to the
+addresses ([`workspaces.md`](workspaces.md#components-stylesheets-and-scripts-story-377)).
 
 ### Which route answers
 
