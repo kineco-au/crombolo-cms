@@ -74,6 +74,8 @@ interface Following {
   given?: Record<string, string>
   /** Commands a step runs that say what is wrong and exit so, by their words after `crombolo`. */
   fails?: string[]
+  /** Code the reader wrote that a "You'll see" line names, by the file it must be in: nothing prints it. */
+  names?: Record<string, string>
   /** The reader's choice, where it is not the run's database. */
   option?: 'SQLite' | 'Postgres'
 }
@@ -214,11 +216,17 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     at: string,
     out: string,
     ran: string[][] = [],
+    names: Record<string, string> = {},
   ) {
     for (const [, html] of see.matchAll(/<code>(.*?)<\/code>/gs)) {
       const quoted = unescapeHtml(html as string)
       // A command the step ran, named by what follows `crombolo`: its output is the step's
       if (ran.some((args) => args.join(' ') === quoted)) continue
+      const file = names[quoted]
+      if (file) {
+        expect(readFileSync(join(siteDir(at), file), 'utf8'), `${slug}, ${title}`).toContain(quoted)
+        continue
+      }
       if (quoted.startsWith('bunx crombolo ')) {
         // What it prints is what the step goes on to say
         out += (await ok(at, ...words(quoted).slice(2))).out
@@ -256,6 +264,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       vars = {},
       given = {},
       fails = [],
+      names = {},
       option = onPostgres ? 'Postgres' : 'SQLite',
     }: Following = {},
   ) {
@@ -353,7 +362,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
           const found = pattern.exec(out)?.[1]
           if (found) filled.set(name, found)
         }
-      if (out && step.see) await expectSeen(slug, step.title, fill(step.see), at, out, ran)
+      if (out && step.see) await expectSeen(slug, step.title, fill(step.see), at, out, ran, names)
     }
     expect([...filled.keys()].sort(), `${slug}: placeholders filled`).toEqual(
       [...Object.keys(vars), ...Object.keys(given)].sort(),
@@ -868,6 +877,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     const visit = windowOn(server)
     const ben = { name: 'Ben Ito', email: 'ben@example.com', password: 'a-long-password' }
     await follow(slug, site, [], {
+      names: { 'site().email': 'components/actions/account.ts' },
       instead: {
         'Put it on the sign-in page': async (at) => {
           const { code, see } = stepOf(slug, 'Put it on the sign-in page')

@@ -792,7 +792,8 @@ until that run has passed.
 - Everything in `code` in a "You'll see" line must be printed by that step, or be a
   command the step ran (named by what follows `crombolo`). A command that is meant
   to say something is wrong, as `workflows check` does in "Set up approvals", is
-  named in the test and must exit so.
+  named in the test and must exit so. Code the reader wrote, which nothing prints, is named in the
+  test with the file it must be in.
 - Sites start as a reader starts them: no settings of the test run's, and the
   password read from what the site prints.
 - Otherwise it must be a file or setting the step made. A `bunx crombolo` command
