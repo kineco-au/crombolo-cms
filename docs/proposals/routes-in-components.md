@@ -5,7 +5,8 @@
 Show every address a site answers in the back office, and then keep a site's own route handlers
 in `components/routes/`, loaded as its actions are, so that one can be changed in the back office,
 tried in a workspace and merged with approval, with no restart. Middleware can follow the same way: one
-entry in the config, placed by the developer, runs what is kept as files.
+entry in the config, placed by the developer, runs what is kept as files. And a way to run a few lines
+once the answer has been sent, `after()`.
 
 ## The problem
 
@@ -198,6 +199,42 @@ can break every page, or lead every visitor somewhere else, and no check at a sa
 - **A save to Main asks first** where it has no matcher, or one that matches every page, and offers a
   workspace to try it in. Whether Main takes one directly at all is open decision 10.
 
+### After the answer is sent
+
+Asked for by the maintainer 2026-12-23. Code after `await next()` runs once a page is drawn, but the visitor
+waits for it, and it spends the chain's time. A background job keeps nobody waiting, but needs a
+module, an entry in the config and a payload that can be stored. There is nothing between them for a few
+lines that should run just after the answer has gone. Next.js has `after()` for this.
+
+```ts
+import { after } from '@crombolo/crombolo/server'
+import type { Middleware } from '@crombolo/crombolo/middleware'
+
+export const countViews: Middleware = async (_request, next, { page }) => {
+  const answer = await next()
+  if (page && answer.status === 200) after(() => views.add(page.key))
+  return answer
+}
+```
+
+- **Where it can be called:** middleware, a route handler or an action, wherever there is a request.
+  Anywhere else it throws, saying so. Not in a page's template: a visitor whose browser or CDN has the
+  page kept draws nothing, so what a template asked for would run for some visitors and not others.
+- **When it runs:** once the answer's body has been sent, failed or been cancelled, in the order asked
+  for. It runs whatever the answer was: code that should run only for a success looks at the answer
+  first, as above.
+- **What it has:** `site()` as the request had it, with the same visitor and the same workspace or preview,
+  so what is wrapped in `interceptable` is intercepted there too, and logged. The answer has gone, so it can set no
+  cookie and no header, and nothing it intercepts can be listed on the page.
+- **It is not a job.** It runs once, on the server that answered, and is never tried again. One that throws is
+  logged with the request's reference. One still running when the server stops is given the time a
+  request is, and then lost. Anything that must happen, an e-mail or an order, is a job.
+- **Limits:** a time limit of its own, ten seconds as a route has, and a limit on how many may be waiting at
+  once, past which the oldest are dropped and the log says how many. Without one, a slow service
+  would fill the server's memory on a busy site.
+
+It depends on none of the stages above, and could be built first or alone.
+
 ## Alternatives considered
 
 - **Stage one alone.** Answers problem 1, at a fraction of the work and with no new risk. It is
@@ -227,6 +264,9 @@ can break every page, or lead every visitor somewhere else, and no check at a sa
 - **Run whatever is in `components/middleware/` with no entry in the config.** Less to set up, but a
   site would gain the ability by upgrading, and nothing would say where the files' middleware goes among the
   config's.
+
+- **Have `after()` queue a job.** It would survive a restart and be tried again. But a job is stored, and a
+  function cannot be: it would need a name and a payload, which is what `site().jobs.enqueue` is.
 
 ## Pros and cons
 
@@ -297,7 +337,9 @@ every page.
    site's settings? A number is the proposal, as it is merged with the file it is about.
 10. **Middleware changed in Main directly:** allowed with the Code permission after a question, or only
     ever by merging a workspace that tried it?
-11. **An answer already cached:** whether a change to middleware clears the pages the site keeps, and
+11. **`after()` and the work it loses:** whether losing it when a server stops is said only in the docs, or
+    also counted in the site's status, so that a site relying on it for something that matters finds out.
+12. **An answer already cached:** whether a change to middleware clears the pages the site keeps, and
     what an operator with a CDN is told. A 308 stays in a visitor's browser whatever is done.
 
 ## Outline of the work
@@ -315,6 +357,8 @@ every page.
 5. **Middleware on the same entry:** `defineMiddleware`, `componentMiddleware()` in the runner
    (`packages/server/src/middleware.ts`), the order, turning one or all off, in the back office, the command line
    and a workspace.
-6. **Followed end to end:** a route added in a workspace, called by an island there, sent for
+6. **`after()`,** apart from the rest: what holds it for a request, running it once the answer is sent,
+   its limits, a server's stop, the place it takes; `docs/rendering.md`, `docs/actions.md`.
+7. **Followed end to end:** a route added in a workspace, called by an island there, sent for
    approval and merged, as an integration test; the walkthrough; `docs/workspaces.md`,
    `docs/actions.md`, `docs/writing-components.md`.
