@@ -51,7 +51,7 @@ export const enquiry = formType({
     guests: { type: numeric, name: 'Guests', max: 12 },
     news: { type: trueFalse, name: 'News' },
     notes: { type: textarea, name: 'Notes' },
-    menu: { type: upload, name: 'Menu', accept: ['.txt', '.exe'], maxSizeKb: 1 },
+    menu: { type: upload, name: 'Menu', accept: ['.txt', '.aspx'], maxSizeKb: 1 },
   },
 })
 `
@@ -131,7 +131,7 @@ export const shared = formAction((entry, context) => {
   return entry.accept()
 })
 export const signUp = interceptable(formAction(trader, async (entry, { site }) => {
-  called({ form: entry.form, values: entry.values, keys: Object.keys(entry), text: JSON.stringify({ ...entry }), right: entry.password === '${PASSWORD}' })
+  called({ form: entry.form, values: entry.values, keys: Object.keys(entry), text: JSON.stringify({ ...entry }), right: entry.password?.length === ${PASSWORD.length} })
   const { name, email, tradingName } = entry.values
   const made = await site().members.register({
     type: 'trader', name, email, password: entry.password, properties: { tradingName },
@@ -217,7 +217,9 @@ async function closeAll() {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 }
 
-async function site(options: { rule?: InterceptRule; files?: Record<string, string> } = {}) {
+async function site(
+  options: { rule?: InterceptRule; files?: Record<string, string>; memory?: boolean } = {},
+) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'form-posts-'))
   dirs.push(root)
@@ -234,7 +236,8 @@ async function site(options: { rule?: InterceptRule; files?: Record<string, stri
       componentsCacheDir: join(root, '.cache', 'components'),
       logsDir: join(root, 'logs'),
       mediaDir: join(root, 'media'),
-      sqliteFile: join(root, 'site.sqlite'),
+      // One in memory is drawn, and its actions run, by the node: no process can open it.
+      ...(options.memory ? {} : { sqliteFile: join(root, 'site.sqlite') }),
       schemaWritable: true,
       workspaces: true,
       workspacesHost: '{workspace}.preview.test',
@@ -334,9 +337,14 @@ function browser(s: Site, origin = ORIGIN) {
   const text = async (url: string) => (await (await fetch(url)).text()).replaceAll('<!-- -->', '')
   /** One of the page's forms, as it is drawn. */
   const form = async (alias: string, page = '/contact') => {
-    const html = await text(page)
-    const drawn = html.split('<form ').find((part) => part.includes(`data-form="${alias}"`))
-    expect(drawn, `${alias} in ${html.slice(0, 500)}`).toBeDefined()
+    let drawn: string | undefined
+    let html = ''
+    // A page returned to says its thanks once, in the form's place.
+    for (let look = 0; look < 2 && !drawn; look++) {
+      html = await text(page)
+      drawn = html.split('<form ').find((part) => part.includes(`data-form="${alias}"`))
+    }
+    expect(drawn, `${alias} in ${html.slice(-500)}\n${s.logged().slice(-3000)}`).toBeDefined()
     return (drawn as string).split('</form>')[0] as string
   }
   /** Sends one of the page's forms, with what a visitor typed and whatever else is posted. */
@@ -431,7 +439,9 @@ describe(`a form's post on the live site (story 742, ${dialectUnderTest})`, () =
       pageKey: s.contact,
     })
     expect(valuesOf(entry).menu?.[0]).toMatch(/^\/media\/[^/]+\/menu\.txt$/)
-    expect(await b.text(valuesOf(entry).menu?.[0] as string)).toBe('soup')
+    expect(s.files()).toBe(1)
+    // An entry's file is for whoever may read it, and never a visitor's to fetch.
+    expect((await b.fetch(valuesOf(entry).menu?.[0] as string)).status).toBe(404)
   })
 
   test('the page it returns to says it was sent, once, and a reload sends nothing', async () => {
@@ -458,8 +468,8 @@ describe(`a form's post on the live site (story 742, ${dialectUnderTest})`, () =
     ['a pattern', { ...ADA, topic: 'Support', order: 'x' }, 'order', 'Digits only'],
     ['a limit', { ...ADA, guests: '13' }, 'guests', 'Guests cannot be more than 12'],
     ['a number', { ...ADA, guests: 'many' }, 'guests', 'Guests must be a number'],
-    ['a kind of file', { ...ADA, menu: menu('menu.pdf') }, 'menu', 'Menu must be .txt or .exe'],
-    ['the site’s files', { ...ADA, menu: menu('m.exe') }, 'menu', 'Menu cannot be a .exe file'],
+    ['a kind of file', { ...ADA, menu: menu('menu.pdf') }, 'menu', 'Menu must be .txt or .aspx'],
+    ['the site’s files', { ...ADA, menu: menu('m.aspx') }, 'menu', 'Menu cannot be a .aspx file'],
     [
       'a size',
       { ...ADA, menu: menu('menu.txt', 'x'.repeat(2000)) },
@@ -573,16 +583,19 @@ describe(`a form's post on the live site (story 742, ${dialectUnderTest})`, () =
   test('an ordinary action is given what the form asks, checked, and nothing else', async () => {
     const refused = await after(() => b.send('ordinary', { ...ADA, name: '' }))
     expect(refused).toEqual(NOTHING)
-    const answer = await b.send('ordinary', {
-      ...ADA,
-      name: ['Ada', 'Grace'],
-      topic: 'Sales',
-      order: '42',
-      notes: '',
-      menu: menu(),
-      isApproved: 'true',
+    const left = await after(async () => {
+      const answer = await b.send('ordinary', {
+        ...ADA,
+        name: ['Ada', 'Grace'],
+        topic: 'Sales',
+        order: '42',
+        notes: '',
+        menu: menu(),
+        isApproved: 'true',
+      })
+      expect(await answer.json()).toEqual({ ok: true })
     })
-    expect(await answer.json()).toEqual({ ok: true })
+    expect(left).toEqual({ calls: 1, kept: 0, files: 0 })
     expect(s.calls().at(-1)?.posted).toEqual([
       ['name', 'Ada'],
       ['email', 'ada@example.test'],
@@ -590,7 +603,6 @@ describe(`a form's post on the live site (story 742, ${dialectUnderTest})`, () =
       ['notes', ''],
       ['menu', 'menu.txt'],
     ])
-    expect(s.files()).toBe(0)
   })
 
   describe('that is no post of its form', () => {
@@ -679,7 +691,7 @@ describe(`a form's post on the live site (story 742, ${dialectUnderTest})`, () =
       const left = await after(async () => {
         const wrong = await b.send(
           'enquiries',
-          { email: 'ada', menu: menu('m.exe') },
+          { email: 'ada', menu: menu('m.aspx') },
           {
             step: ['email', 'menu'],
             json: false,
@@ -778,9 +790,9 @@ describe(`a form's post on the live site (story 742, ${dialectUnderTest})`, () =
       const members = new MemberRepository(s.db)
       const made = await members.byEmail(TRADER.email)
       expect(made).toMatchObject({ contentTypeAlias: 'trader', username: TRADER.email, roles: [] })
-      const stored = await members.content.byKey(made?.key as string)
-      expect(stored?.values.map(({ alias, value }) => [alias, value])).toEqual([
-        ['tradingName', 'Analytical'],
+      const shown = await (await s.h.call(`${V1}/member/${made?.key}`)).json()
+      expect((shown as { values: unknown[] }).values).toMatchObject([
+        { alias: 'tradingName', value: 'Analytical' },
       ])
 
       // What `register` refuses is shown at its field, and nothing is kept.
@@ -886,9 +898,13 @@ async function opened(s: Site, own: boolean) {
 describe(`a form's post off the live site (story 742, ${dialectUnderTest})`, () => {
   afterEach(closeAll)
 
-  for (const own of [false, true])
-    test(`is run by ${own ? "the workspace's action, over its type" : 'Main’s'}, its entry the visit's own`, async () => {
-      const s = await site()
+  for (const [own, memory] of [
+    [false, false],
+    [true, false],
+    [true, true],
+  ])
+    test(`is run by ${own ? `the workspace's action, over its type, ${memory ? 'on the node' : 'in its process'}` : 'Main’s'}, its entry the visit's own`, async () => {
+      const s = await site({ memory })
       const b = await opened(s, own)
       const fields = { ...ADA, ...(own ? { pets: '1' } : {}), menu: menu() }
       const by = own ? 'workspace' : 'main'

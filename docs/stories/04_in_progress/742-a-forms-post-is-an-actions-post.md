@@ -67,32 +67,82 @@ Settled from the code, told to the maintainer:
 
 ## Acceptance criteria
 
-- [ ] `formAction` is exported from `@crombolo/crombolo/server`; its entry's values are typed from
+- [x] `formAction` is exported from `@crombolo/crombolo/server`; its entry's values are typed from
       the type's file.
-- [ ] A post is checked in full before the action's code runs, and refused with errors per field
+- [x] A post is checked in full before the action's code runs, and refused with errors per field
       that the page shows with what was typed; a test of each kind of refusal.
-- [ ] A posted field that is not one of the type's properties, or not one the form names, never
+- [x] A posted field that is not one of the type's properties, or not one the form names, never
       reaches the action; a test posting a crafted field to a form over the member type.
-- [ ] A password asked for over the member type reaches the action as `entry.password`, checked
+- [x] A password asked for over the member type reaches the action as `entry.password`, checked
       against the site's rules, and is in no entry, log, e-mail, temporary record's listing or
-      answer; a test of each.
-- [ ] `site().members.register` takes the type's properties, checked as `update` checks them, so a
+      answer; a test of each. (No e-mail is sent an entry before story `746`, which has to keep it out
+      of its own.)
+- [x] `site().members.register` takes the type's properties, checked as `update` checks them, so a
       sign-up form registers a member in one call.
-- [ ] `entry.accept()` stores the entry and answers with the thank-you or a redirect;
+- [x] `entry.accept()` stores the entry and answers with the thank-you or a redirect;
       `entry.refuse()` answers with the errors given.
-- [ ] A form that names no action keeps its entries. One action serves two forms of different types,
+- [x] A form that names no action keeps its entries. One action serves two forms of different types,
       each checked against its own; one written for a type is refused on a form of another.
-- [ ] A post naming no form, a form that is gone, or one form's signed field at another's action is
+- [x] A post naming no form, a form that is gone, or one form's signed field at another's action is
       refused; a test of each.
-- [ ] A submission flagged as spam is stored with its mark, the action is not run, and the answer is
+- [x] A submission flagged as spam is stored with its mark, the action is not run, and the answer is
       the one an accepted entry gets; a test with an action that stores nothing.
-- [ ] Off the live site an accepted entry is a temporary record from a wrapped action, an unwrapped
+- [x] Off the live site an accepted entry is a temporary record from a wrapped action, an unwrapped
       one and the default one, and with an `interceptIn` that performs in a workspace it is real.
-- [ ] A form posted from a workspace's site is checked against the workspace's type and run by the
+- [x] A form posted from a workspace's site is checked against the workspace's type and run by the
       workspace's action; a test of a field added in the workspace.
-- [ ] An upload is kept only when the entry is accepted.
-- [ ] `crombolo components intercept <action> field=value` (story `728`) tries a form's action;
+- [x] An upload is kept only when the entry is accepted.
+- [x] `crombolo components intercept <action> field=value` (story `728`) tries a form's action;
       run by a test.
-- [ ] A browser test of a form sent, refused and accepted.
-- [ ] `docs/forms.md`, `docs/rendering.md` and the release notes.
-- [ ] Tests on SQLite and Postgres.
+- [x] A browser test of a form sent, refused and accepted. (Written, not run: CI runs it.)
+- [x] `docs/forms.md`, `docs/rendering.md` and the release notes.
+- [ ] Tests on SQLite and Postgres. (SQLite. CI runs Postgres on the push to `main`.)
+
+## Implementation
+
+Described in [`forms.md`](../../forms.md), "Sending a form to its action". Where it is:
+
+- **`packages/render/src/form-action.ts`**: `formAction`, there `formEntryAction`, and `PostedEntry`. The
+  function it makes holds the last gate itself: it runs what it was given only inside `handEntry`, for that
+  function, once, so however else it is reached it answers 403.
+- **`packages/server/src/form-posts.ts`**: `runPosted`, everything done to a post before its action's code,
+  a step's check included, in Main and in a workspace's process alike; and `entriesOfPost`, which keeps one
+  post's entry and takes it back.
+- **`packages/server/src/site-entries.ts`**: `checkSent`, the check `site().entries.store`, a form's post and
+  a step share, and `StoreEntry.forms` (`full`, `keep`, `drop`), what an entry checked already is kept by.
+- **`packages/server/src/actions.ts`**: every action's route goes through `runPosted`.
+- **`packages/crombolo/src/server.ts`** exports it as `formAction`; the older `formAction`, a form's file's
+  address, is `@crombolo/crombolo`'s until story `752`.
+- **`tests/form-posts.test.ts`, `form-actions-tried.test.ts`, `form-actions.types.tsx`**, a test in
+  `tests/browser/site-forms.browser.ts`, and cases in `site-members.test.ts` and `action-interceptions.test.ts`.
+  No migration.
+
+What a reader would not expect:
+
+- **`__form` is signed together with `__place`,** so that a form a workspace drew does not verify once its
+  place is taken out. Its payload does not say where it was drawn.
+- **A form's post is answered with no `value`,** whatever its action answered, as one judged spam would have
+  none. `redirectTo`, a `Response` and a cookie of the action's own cannot be copied for spam.
+- **An entry is stored at `accept()`** and removed again if the action then refuses, throws or runs over its
+  time, rather than stored at the end: code after `accept()` may read it.
+- **Spam is kept with its files,** as a form's file's is today, and refused like any other where the answers
+  are wrong or the form is full.
+- **An entry off the live site marked as spam** has `spam` in the visit's record (`HeldEntry`).
+- **An ordinary action named by a form** is given a `FormData` made again from the checked answers.
+- **A workspace that changed no component** drew no form at all until now: Main's views were given to it
+  without the forms (`workspace-sites.ts`), a fault of story `741`'s.
+- **A post is read whatever its type is called.** Where a form was drawn was looked for only in a post of a
+  type written in lower case, so another spelling was Main's.
+
+For the stories after it:
+
+- **`744`**: an entry of a form has `form_key` the form's `key`, else its alias, `form_alias` its alias, and
+  `page_key`. It is marked `spam` before its action ever ran.
+- **`745`**: `runPosted` knows the form's type. What runs on approval is no post, so not `handEntry`'s.
+- **`746`**: `entry` has no key until `accept()` answers one. `PostEntries.settle(stands)` is where a post is known
+  to stand. A password is not enumerable on `entry`; `PASSWORD` (`site-entries.ts`) names the properties an entry
+  leaves out, which `entry.values` does hold.
+- **`748`**: `accept({ message })` is a field more on what `accept` takes and on the flash; `FormSent.message`
+  is there and nothing fills it. `runPosted` takes the fields of a step by name.
+- **`749`**: what a page hands a form goes in `ActionForm`, and `entry.given` beside `values`. `page_key` is filled.
+- **`752`**: `@crombolo/crombolo`'s `formAction`, and `crombolo/src/server.ts`'s `FormEntry`, are the old ones.

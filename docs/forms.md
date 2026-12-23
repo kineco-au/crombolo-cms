@@ -60,9 +60,8 @@ that form's entries there (story 542, "Entries in the Inbox" below).
 What a visitor is asked, said as a type: `formType`, beside `pageType` and `blockType`, each of
 its properties a field. It is the first part of the forms of stories 740 to 753, where a form is a
 component over a type and an action ([proposal](proposals/forms-through-actions.md)): the next section
-draws one. Nothing takes its post yet (story 742): until then the form's file, further down, is how a
-site has a form that keeps what it is sent. An action
-stores an entry of one ([below](#storing-an-entry-from-an-action-story-743)).
+draws one, and [the one after](#sending-a-form-to-its-action-story-742) sends it. An action not of a
+form stores an entry of one too ([below](#storing-an-entry-from-an-action-story-743)).
 
 ```ts
 // components/content-types/tableBooking.type.ts
@@ -230,14 +229,11 @@ What a form says:
 | `name` | What people call it |
 | `type` | The type it is over, imported from the type's file |
 | `fields` | Over a type editors also use, the properties a visitor may fill |
-| `action` | One of the site's [actions](actions.md), as `<form action={…}>` takes one. Without one, its entries are kept |
+| `action` | What it is [sent to](#sending-a-form-to-its-action-story-742): one made by `formAction`, or another of the site's [actions](actions.md). Without one, its entries are kept |
 | `key` | A UUID, for a form that has always had one |
 
 Its alias is its file's name. Two forms of one alias, or of one key, are refused, and so is one of the
 alias of a `.form.ts`.
-
-The posting itself comes with story `742`: until then a form is sent to its action as any
-`<form action>` is, unchecked, and one with no action cannot be sent.
 
 ### What its markup is given
 
@@ -246,8 +242,7 @@ The posting itself comes with story `742`: until then a form is sent to its acti
   `choices`, `message` (what was wrong), `shown` and `field` (what the type says) for an input you write
   yourself.
 - **`submit`**, the button: `{submit}`, or `{submit('Send')}` for its words. A `<button>` of your own does.
-- **`sent`**, set on the page a sent form returns to, for the thank-you, with `message` where the action
-  gave one. Markup that draws its fields again beneath its thanks is a form again.
+- **`sent`**, set on the page a sent form returns to, for the thank-you. Markup that draws its fields again beneath its thanks is a form again.
 
 Whatever the markup, `defineForm` draws the `<form>`, its signed field, the honeypot, the summary of what
 was wrong, and, after the markup, **a mandatory field it leaves out** and a button where it has none.
@@ -334,10 +329,119 @@ action form's own fields ([`actions.md`](actions.md), "The post, and its answer"
 | `_crombolo_hp` | The honeypot |
 | `__step` | For a check alone: the name of each field to check. Answered in JSON, `{ ok: true }` or `422 { errors }` |
 
-One that does not verify is refused, 403, and a step of a form that is gone or names another action, 404.
-A check on a workspace's site is not audited, as nothing is done.
+`__form` is signed together with `__place`, the field that says a workspace or a preview drew it, so
+neither can be taken out or swapped for another's. A check on a workspace's site is not audited, as
+nothing is done.
 
-### Storing an entry from an action (story 743)
+## Sending a form to its action (story 742)
+
+A form's post is an action's post: run by the workspace whose page drew it, and answered as any
+action's is ([`actions.md`](actions.md)). `formAction` makes an action that is given the **entry**, checked
+and typed, in place of what was posted:
+
+```ts
+// components/actions/bookings.ts
+import { formAction, interceptable } from '@crombolo/crombolo/server'
+import { tableBooking } from '../content-types/tableBooking.type.ts'
+import { hold } from '../lib/tables.ts'
+
+export const book = interceptable(
+  formAction(tableBooking, async (entry) => {
+    const { name, guests = 2 } = entry.values
+    if (!(await hold(name, guests))) return entry.refuse({ guests: 'We have no table for so many.' })
+    return entry.accept()
+  }),
+)
+```
+
+| `entry` | |
+| --- | --- |
+| `values` | Each answer as its field's kind, as `typedAnswers` gives it. An upload is its file's name |
+| `files` | The files sent, by field, each a `File` |
+| `form` | The form's alias, for an action that several share |
+| `password` | Over a member type, where the form asks for one |
+| `accept()` | Stores the entry and answers with the thank-you, the form's own markup. `accept({ redirectTo: '/thanks' })` sends the visitor on |
+| `refuse(errors)` | Answers with what is wrong: `{ email: '…' }`, a list of `{ field, message }`, or words for the whole form. The page shows it with what was typed |
+
+`accept()` answers a `Result`, the entry's key and values or a refusal, so an action may go on after it.
+The second argument is an action's own context, `{ site, member, … }`.
+
+- **A form that names no action** keeps its entries: it accepts, and does nothing else.
+- **Written for a type or for any.** `formAction(tableBooking, …)` types `values`, and a form over another
+  type is refused by the compiler, by `crombolo components check` and as it is drawn. `formAction(…)` with
+  no type serves any form: the answers are checked by that form's type, and `values` is loosely typed.
+  Over a type editors also use, `values` has the type's properties, any of which the form may not ask.
+- **An action that does not accept keeps nothing.** It may answer `ok()`, and the form says its thanks.
+- **An ordinary action** may be named by a form too. The post is checked and judged the same, and its
+  `FormData` then holds the answers as they were checked and nothing else. But anyone may post to it
+  without the form, unchecked, as to any action: use `formAction` for one that relies on the check.
+
+### What runs before its code
+
+In order, all of it before any of the site's code, in whichever process that runs:
+
+1. **It is a post of this form.** The signed `__form` names a form whose action is this one, drawn where
+   the post says it was. Without the field, with one that was changed, or drawn by a workspace and posted
+   to Main, it is refused, 403; for a form that is gone, or one sent to another action, 404. So an
+   action made by `formAction` cannot be called by an island, a `<button formAction>` of another form, a
+   script, or other code of the site. Given to `<form action={…}>` or an island it fails the render.
+2. **`maxEntries`,** by the form: a full one is refused with a message.
+3. **Every answer is checked** as a step's is, by the form's file, never by the post. An answer to a field
+   that is hidden, and anything posted that the form does not ask, is dropped: over a member type
+   a crafted `isApproved` or another property reaches neither the action nor the entry. What is wrong
+   is a 422 with errors by field.
+4. **What looks like spam is kept with its mark, and the action is not run:** the honeypot was filled in, or it
+   was sent sooner after `__form` says it was drawn than `minimumSubmitSeconds`. It is kept whether or not the
+   action stores entries, with its uploads, for someone to look at. The sender is answered as if it had
+   been accepted, `{ ok: true }` or the form's thank-you.
+
+So that the two answers cannot be told apart, a form's post is answered with no `value`, whatever its action
+answered: `actionState()` of a form's action has none. An action that accepts with `redirectTo`, or answers
+with a `Response` or a cookie of its own, does say that it ran.
+
+### What is kept, and when
+
+- **An upload is written nowhere until `accept()`,** and goes then to the media store (or, off the live
+  site, the visit's store). A post that is refused leaves no file.
+- **Refusing, throwing or running over the time limit after `accept()`** takes the entry back, its
+  files too, since the visitor is told that it was not sent. A redirect does not.
+- **The entry is the form's:** `form_key` is the form's `key`, or its alias where it has none, and
+  `form_alias` its alias. It has the page it was sent from, and that page's language, not the
+  visitor's `Accept-Language`.
+- **A password is kept nowhere.** It is not among `values`, is not listed when `entry` is logged or made JSON,
+  and is in no entry, cookie, log or temporary record, nor drawn again. A property whose name ends in `password`
+  is given to the action and kept in no entry.
+- **Sending twice** runs the action twice, as for any action. A reload of the page returned to sends nothing.
+- **Off the live site** the entry is the visit's temporary record, one marked as spam included, wrapped or not,
+  unless an `interceptIn` performs there, the action's or the site's.
+
+### Registering a member
+
+`site().members.register` takes the type's properties, so a sign-up form is one call:
+
+```ts
+export const signUp = interceptable(
+  formAction(trader, async (entry, { site }) => {
+    const { name, email = '', tradingName } = entry.values
+    const made = await site().members.register({
+      type: 'trader', name, email, password: entry.password, properties: { tradingName },
+    })
+    return made.isOk() ? entry.accept() : made
+  }),
+)
+```
+
+They are held to what a member may change of themselves (`memberCanEdit`), as `update` holds them, and a
+refusal is shown at its field ([`rendering.md`](rendering.md#members)).
+
+### Trying one
+
+`crombolo components intercept bookings.book name=Ada guests=4` runs it as a preview would, given its fields
+as its form checks them, and `intercept()` in a site's own test does the same
+([`actions.md`](actions.md#trying-an-action)). `--form <alias>` says which form, where several name it.
+
+
+## Storing an entry from an action (story 743)
 
 `site().entries.store(type, form)` keeps what a form posted as an entry of its type. It takes the
 action's `FormData` whole, converts each answer by its property's kind, checks it as above, and
@@ -362,7 +466,7 @@ export const callback = (form: FormData) => site().entries.store(callbackRequest
   is accepted, never before. In the entry it is its address. One posted as text is not one.
 - **A password is never kept:** a property whose name ends in `password` is left out.
 - **`maxEntries`** refuses with 422 and no field; entries under a `name` are counted apart. `minimumSubmitSeconds` and the hidden field are a
-  drawn form's (story 742): a form written by hand has the action's own protection alone.
+  [drawn form's](#sending-a-form-to-its-action-story-742): one written by hand has the action's own protection alone.
 
 **Values instead of the form,** where the code has reshaped them, by property:
 

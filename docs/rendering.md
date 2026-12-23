@@ -974,10 +974,12 @@ if (saved.isOk()) await site().members.addToGroups(me.key, ['Members'])
   `selfService` groups; jobs and staff those and `managed` ones; nobody's code any
   other. A listed group that does not exist stops the boot: on a new site make it
   first (`crombolo members groups new`).
-- **Registering:** `register({ email, name, username, password, type })` makes a member, as a sign-up
-  form does, whoever is asking (story 726): of `type`, else the type members register as. An e-mail
-  or a sign-in name another member has, or a password the policy refuses, is
-  `unprocessableContent`. Nothing here signs a member in: they use the sign-in form.
+- **Registering:** `register({ email, name, username, password, type, properties })` makes a member, as
+  a sign-up form does, whoever is asking (story 726): of `type`, else the type members register as. An
+  e-mail or a sign-in name another member has, or a password the policy refuses, is
+  `unprocessableContent`. `properties` (story 742) are checked as `update` checks them: those the type
+  lets a member edit, the rest `forbidden`, and with any given, all that the type makes mandatory. A
+  job may set what its API user may. Nothing here signs a member in: they use the sign-in form.
 - **`delete(key)`** is for good: members have no recycle bin.
 - **Where it writes:** a route, an action, a job or an event handler. A page render
   only reads, and a bundle's routes do not write as the site.

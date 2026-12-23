@@ -2,13 +2,13 @@
  * Story 741: a form drawn as a component, in three steps. Next has the server check the step
  * shown; one whose fields are all hidden is skipped, and one refused says why and stays.
  * Drawn by a template of a workspace's, so that Main's pages are left as the suite has them.
+ * Story 742: one sent to its action, refused and then accepted.
  */
 import type { Page } from '@playwright/test'
 import { expect, signIn, test } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
-const TEMPLATE = `${API}/partial-view/${encodeURIComponent('/content-types/homePage.tsx')}`
 
 const VIEW = `import SteppedBookings from '../forms/steppedBookings.tsx'
 
@@ -51,23 +51,30 @@ async function publishHome(page: Page, name: string): Promise<string> {
   return new URL(urls[0]?.urlInfos[0]?.url ?? '/', 'http://x').pathname
 }
 
-test('a form in three steps skips a hidden one, and stays on one the server refuses', async ({
-  page,
-}) => {
-  await signIn(page)
-  const name = `Stepped ${Math.random().toString(36).slice(2, 7)}`
+/** Opens the site of a workspace of the test's own, its home page drawn by `VIEW`. */
+async function openDrawn(page: Page, files: Record<string, string> = {}) {
+  const name = `Forms ${Math.random().toString(36).slice(2, 7)}`
   const path = await publishHome(page, name)
   const made = await page.request.post(WORKSPACES, { data: { name } })
   expect(made.ok()).toBe(true)
   const workspace = ((await made.json()) as { key: string }).key
-  const saved = await page.request.put(TEMPLATE, {
-    headers: { 'crombolo-workspace': workspace },
-    data: { content: VIEW },
-  })
-  expect(saved.status(), await saved.text()).toBeLessThan(300)
+  for (const [file, content] of Object.entries({ ...files, '/content-types/homePage.tsx': VIEW })) {
+    const saved = await page.request.put(`${API}/partial-view/${encodeURIComponent(file)}`, {
+      headers: { 'crombolo-workspace': workspace },
+      data: { content },
+    })
+    expect(saved.status(), await saved.text()).toBeLessThan(300)
+  }
   const opening = await page.request.post(`${WORKSPACES}/${workspace}/open`, { data: { path } })
   expect(opening.status(), await opening.text()).toBe(200)
   await page.goto(((await opening.json()) as { url: string }).url)
+}
+
+test('a form in three steps skips a hidden one, and stays on one the server refuses', async ({
+  page,
+}) => {
+  await signIn(page)
+  await openDrawn(page)
 
   const form = page.locator('form[data-form="steppedBookings"]')
   const step = (title: string) => form.getByRole('group', { name: title })
@@ -98,4 +105,46 @@ test('a form in three steps skips a hidden one, and stays on one the server refu
   await form.getByLabel('Company').fill('Acme')
   await next.click()
   await expect(step('Anything else')).toBeVisible()
+})
+
+const ACTIONS = `import { formAction, ok } from '@crombolo/crombolo/server'
+import { steppedBooking } from '../content-types/steppedBooking.type.ts'
+
+export const book = formAction(steppedBooking, async (entry) =>
+  entry.values.guest === 'Nobody' ? entry.refuse({ guest: 'Say who is coming.' }) : entry.accept(),
+)
+export const save = () => ok('saved')
+export const remove = () => ok('removed')
+`
+const SENT = `import { defineForm } from '@crombolo/crombolo'
+import { book } from '../actions/notes.ts'
+import { steppedBooking } from '../content-types/steppedBooking.type.ts'
+
+export default defineForm(
+  { name: 'Stepped bookings', type: steppedBooking, action: book },
+  ({ fields, submit, sent }) =>
+    sent ? <p>Your table is booked.</p> : <>{fields.guest}{fields.notes}{submit('Book')}</>,
+)
+`
+
+test('a form sent to its action is refused with what was typed, then accepted', async ({
+  page,
+}) => {
+  await signIn(page)
+  await openDrawn(page, { '/actions/notes.ts': ACTIONS, '/forms/steppedBookings.tsx': SENT })
+  const form = page.locator('form[data-form="steppedBookings"]')
+  await expect(form.getByLabel('Guest')).toBeVisible({ timeout: 20_000 })
+  await form.getByLabel('Guest').fill('Nobody')
+  await form.getByLabel('Notes').fill('By the window')
+  await form.getByRole('button', { name: 'Book' }).click()
+  await expect(form.locator('[data-field="guest"]').getByRole('alert')).toHaveText(
+    'Say who is coming.',
+  )
+  await expect(form.getByLabel('Notes')).toHaveValue('By the window')
+
+  await form.getByLabel('Guest').fill('Ada')
+  await form.getByRole('button', { name: 'Book' }).click()
+  await expect(page.getByText('Your table is booked.')).toBeVisible()
+  // Off the live site, the card says what was kept for the visit.
+  await expect(page.getByText('Store an entry in Stepped bookings')).toBeVisible()
 })

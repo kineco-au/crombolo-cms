@@ -93,6 +93,42 @@ export default listed
       expect(read(name), name).toEqual({ whole: true, operations: [EMAIL], rule: 'default' })
   })
 
+  test('an entry it stores, by a form or in one call, with nothing to wrap', () => {
+    const read = reading({
+      'lib/finish.ts': `export const finish = (entry) => entry.accept()`,
+      'actions/enquiries.ts': `import { formAction, interceptable, site } from '@crombolo/crombolo/server'
+import * as crombolo from '@crombolo/crombolo/server'
+import { finish } from '../lib/finish.ts'
+import { sendMail } from '../lib/mail.ts'
+import { enquiry } from '../content-types/enquiry.type.ts'
+
+export const send = formAction(enquiry, async (entry) => {
+  await sendMail(entry.values.email, 'Hello')
+  return entry.accept()
+})
+export const taken = formAction(enquiry, async ({ accept }) => accept({ redirectTo: '/' }))
+export const helped = crombolo.formAction((entry) => finish(entry))
+export const whole = interceptable(formAction(enquiry, (entry) => entry.accept()), { interceptIn: () => true })
+export const refuses = formAction(enquiry, async (entry) => entry.refuse('No.'))
+export const callback = (form) => site().entries.store(enquiry, form)
+export const other = async (form) => { shop.accept(form); return cart.store(form) }
+`,
+    })
+    const path = 'actions/enquiries.ts'
+    const stores = { does: 'Store an entry', path }
+    const one = { whole: false, operations: [stores], rule: 'default' as const }
+    expect(read('send', path)).toEqual({ ...one, operations: [EMAIL, stores] })
+    expect(read('taken', path)).toEqual(one)
+    expect(read('helped', path)).toEqual({
+      ...one,
+      operations: [{ ...stores, path: 'lib/finish.ts' }],
+    })
+    expect(read('whole', path)).toEqual({ ...one, whole: true, rule: 'own', rulePath: path })
+    expect(read('callback', path)).toEqual(one)
+    expect(read('refuses', path)).toEqual(NONE)
+    expect(read('other', path)).toEqual(NONE)
+  })
+
   test('an operation not described by a plain string is one, unnamed', () => {
     const read = reading({
       'actions/account.ts': `import { interceptable } from '@crombolo/crombolo/server'

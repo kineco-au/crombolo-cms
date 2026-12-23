@@ -117,6 +117,9 @@ before a visitor finds out, naming the file.
   action as it is now, on whichever node answers: actions should refuse input they do not
   expect. An id that is gone, after its module was moved or renamed, answers 404, as an
   action that never existed does.
+- **A form's action.** One made with `formAction`, from `@crombolo/crombolo/server`, is given a form's
+  entry already checked, and runs only for a post of a [form](forms.md#sending-a-form-to-its-action-story-742)
+  that names it: given to `<form action>` or an island it fails the render.
 - **Keep nothing between calls.** A module is imported again with each generation, and the
   one before stays loaded until the process exits, so code at its top level runs again
   with every change. Start nothing there: open what an action needs inside it. `crombolo
@@ -137,7 +140,8 @@ before a visitor finds out, naming the file.
   workspace or a preview draws adds a third, `__place` (story 724), and a
   [form as a component](forms.md#a-form-as-a-component-story-741) its own, `__form`. All are
   taken out before the action sees the form. `<button formAction={fn}>`
-  posts the same form to another action.
+  posts the same form to another action, but for a form as a component, which is sent to the one
+  it names and is refused by any other.
 - **The post** runs through route handlers' pipeline: CSRF, the rate limit, the
   time limit and the signal ([Route handlers](rendering.md#route-handlers)). Inside it,
   `cookies()`, `headers()`, `site()` and navigation work as in a page, and
@@ -356,8 +360,8 @@ Posted on a workspace's site, `register` makes no member and sends nothing: the 
   `site().jobs.enqueue`, whose job is listed and not queued, answering an id starting `scratch-`. Each
   write is listed under "Intercepted, not performed" as an operation it wraps is ("Change a page", "Register a
   member", "Queue a job"), with the page's name, the member's e-mail or the job's name.
-- **An entry, wrapped or not.** `site().entries.store` (story 743) keeps it in the store in either
-  case, as an operation the site's own code had wrapped: listed as "Store an entry in Trade sign-up",
+- **An entry, wrapped or not.** `site().entries.store` (story 743), and a form's own `entry.accept()`
+  (story 742), keep it in the store in either case, as an operation the site's own code had wrapped: listed as "Store an entry in Trade sign-up",
   with none of its answers, its uploads kept with the visit. Only a rule that performs there
   ([below](#where-to-intercept-a-rule-of-your-own)), the action's or the site's, makes it a real one.
 - **Checked as the real write is.** Each is run through the same document operations, member
@@ -646,7 +650,7 @@ profile.save       Profile page   Nothing
 ```
 
 - **Intercepted** is "Site and cart" for an action wrapped whole, each operation it reaches by what it
-  `does`, or "Nothing". **Rule** is "Default", or "Its own" where the action or an operation it
+  `does`, "Store an entry" for one that keeps an entry, which needs no wrapping, or "Nothing". **Rule** is "Default", or "Its own" where the action or an operation it
   reaches gives `interceptIn`; the config's rule is the site's, and reads "Default".
 - **In the back office** the Actions list of Components has the same four columns, a module's panel
   says the same of its actions, each operation linked to the file it is wrapped in, and the tree marks
@@ -709,6 +713,9 @@ Nothing intercepted is stored or sent.
 - **The form** is a `FormData`, or an object of its fields. **`result`** is what the action
   answered, a `redirect()` or `notFound()` it threw included; any other error is thrown to the test.
   The command prints a refusal, "Refused 422 …", with its fields.
+- **A form's action** (story 742) is given the fields as its form checks them, so a wrong answer is
+  refused and a field the form does not ask is dropped. The form is the one that names it;
+  `{ form }`, or `--form <alias>`, says which where several do. One no form names is refused.
 - **A journey** passes the store on: `{ scratch }`, or `--scratch <file>`, JSON written back after
   each step. Without it each call starts with none, so tests share nothing. The file holds the hash
   of a password the action registered someone with.

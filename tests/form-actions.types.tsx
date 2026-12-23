@@ -41,9 +41,10 @@ const book = interceptable(
   }),
 )
 const ask = formAction(enquiry, (entry) => entry.accept({ redirectTo: '/thanks' }))
-const signUp = formAction(member, async (entry) => {
+const signUp = formAction(member, async (entry, { site }) => {
   const password: string | undefined = entry.password
-  const { name, tradingName } = entry.values
+  const { name, email = '', tradingName } = entry.values
+  await site().members.register({ email, name, password, properties: { tradingName } })
   // @ts-expect-error the password is not among the values
   entry.values.password
   return password && name && tradingName ? entry.accept() : entry.refuse('Say who you are.')

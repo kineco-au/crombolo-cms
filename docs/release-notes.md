@@ -15,8 +15,26 @@ point at `docs/stories/`.
   properties a visitor may fill, with a visitor's words beside them, and over a member type it may ask
   for a password. What a form says is read and never run; `crombolo components check` names what is wrong
   with one at its line, and `crombolo forms list` and `crombolo forms show` say each form's type, fields
-  and action. What a visitor sends is not checked in full or kept until story 742, so forms in
-  `.form.ts` files go on as they are. `docs/forms.md`, "A form as a component". No migration.
+  and action. Forms in `.form.ts` files go on as they are. `docs/forms.md`, "A form as a component". No
+  migration.
+
+- **A form is sent to its action, checked first (742).** `formAction`, from
+  `@crombolo/crombolo/server`, makes an action that is given a form's entry checked and typed:
+  `entry.values`, `entry.files`, `entry.accept()`, which stores it and shows the thank-you or sends the
+  visitor on, and `entry.refuse({ email: '…' })`, shown at the field. It runs only for a post of a form that
+  names it, and is given only what that form asks for, whatever else is posted. A form that names no action
+  keeps its entries. `maxEntries` and spam are judged before the action's code: what looks like spam is stored
+  with its mark for review and the action is not run. An upload is written nowhere until the entry is accepted, and an
+  entry whose action goes on to refuse or fail is taken back. Over a member type a password is
+  `entry.password`, kept nowhere. From a workspace's site the workspace's action runs, over its type, and
+  the entry is a temporary record. `crombolo components intercept <action> field=value` tries one, with `--form
+  <alias>` where several forms name it. `crombolo components list --actions` says "Store an entry" of an
+  action that keeps one, so one that only stores can be tried too. `docs/forms.md`, "Sending a form to its
+  action". No migration.
+
+- **`site().members.register` takes the type's properties (742),** `{ email, name, password, properties:
+  { tradingName } }`, those the type lets a member edit, so a sign-up form registers a member in one call.
+  No migration.
 
 - **A command prints only its answer (763).** `crombolo workspace …`, and every other command that
   works through the site itself, such as `changes`, `inbox`, `search` and `webhooks`, began standard
@@ -47,8 +65,7 @@ point at `docs/stories/`.
   `maxEntries`. It is read and never run, checked by the compiler and `crombolo types check`, listed
   with the content types as a *Form*, held by a workspace and carried by a change.
   `crombolo types new <alias> --kind form` writes one, and `types list --kind form` and `types show`
-  list and show them. Nothing draws or posts one yet: forms go on as they are. `docs/forms.md`, "A
-  form's type". Migration 158 (`AddFormTypes`) adds two columns, null for every type there is.
+  list and show them. Forms in `.form.ts` files go on as they are. `docs/forms.md`, "A form's type". Migration 158 (`AddFormTypes`) adds two columns, null for every type there is.
 
 - **An action stores an entry in one call (743).** `site().entries.store(callbackRequest, form)` takes
   a posted form whole, or values, reads only what the type asks, converts and checks each answer, and

@@ -67,12 +67,12 @@ type Answer = {
 }
 
 /** A site with a member in it, whose code calls `site().members` as a route is told to. */
-async function site(members?: Record<string, unknown>) {
+async function site(members?: Record<string, unknown>, recorder = TYPE) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'site-members-'))
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'schema/member-types/recorder.type.ts': TYPE,
+    'schema/member-types/recorder.type.ts': recorder,
     'components/content-types/contentPage.type.ts': PAGE_TYPE,
     'components/content-types/contentPage.tsx': VIEW,
   })
@@ -493,6 +493,55 @@ describe('in a job', () => {
     const refused = await inJob('get', ada)
     expect(refused.status).toBe(403)
     expect(refused.message).toContain('members.actAs')
+  })
+})
+
+describe('registering (story 742)', () => {
+  const GIVEN = { type: 'recorder', email: 'joan@example.test', name: 'Joan' }
+
+  test('takes the type’s properties, checked as a change of them is', async () => {
+    const s = await site()
+    const made = await s.asNobody('register', {
+      ...GIVEN,
+      properties: { address: '3 Oak Lane', adult: true },
+    })
+    expect(made.status, JSON.stringify(made)).toBe(200)
+    expect(await s.stored(made.value?.key as string)).toMatchObject({
+      email: GIVEN.email,
+      name: 'Joan',
+      address: '3 Oak Lane',
+      adult: true,
+    })
+
+    const other = { ...GIVEN, email: 'mary@example.test' }
+    const wrong = await s.asNobody('register', {
+      ...other,
+      properties: { adult: 'perhaps', shoeSize: 9 },
+    })
+    expect(wrong).toMatchObject({
+      status: 422,
+      errors: [{ field: 'adult' }, { field: 'shoeSize', message: 'A member has no "shoeSize".' }],
+    })
+    // What a member could not change of themselves is not theirs to say as they join.
+    for (const property of ['number', 'note', 'secret']) {
+      const refused = await s.asNobody('register', { ...other, properties: { [property]: 'x' } })
+      expect(refused).toMatchObject({
+        status: 403,
+        message: `"${property}" may not be changed here.`,
+      })
+    }
+    expect(await new MemberRepository(s.h.server.db).byEmail(other.email)).toBeUndefined()
+  })
+
+  test('holds them to what the type makes mandatory, where any are given', async () => {
+    const s = await site(
+      undefined,
+      TYPE.replace("name: 'Address',", "name: 'Address', mandatory: true,"),
+    )
+    const missing = await s.asNobody('register', { ...GIVEN, properties: { adult: true } })
+    expect(missing).toMatchObject({ status: 422, errors: [{ field: 'address' }] })
+    // As it was before it took any.
+    expect((await s.asNobody('register', GIVEN)).status).toBe(200)
   })
 })
 

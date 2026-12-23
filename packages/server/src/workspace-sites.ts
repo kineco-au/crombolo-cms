@@ -19,6 +19,7 @@ import {
 import type { ActionRegistry } from './actions.ts'
 import { createPublishedContentSource } from './adapters/documents.ts'
 import { buildWorkspaceIslands } from './island-builds.ts'
+import { siteFormsReader } from './site-forms.ts'
 import type { WorkspaceProcesses } from './workspace-processes.ts'
 import {
   changedViews,
@@ -92,6 +93,8 @@ export function createWorkspaceSites(options: {
   idleMs: number
 }) {
   const sites = new Map<string, Site>()
+  /** Main's forms, for a workspace drawn with Main's views (story 742). */
+  const siteForms = siteFormsReader(options.schemaDir)
   const here = options.processes
     ? undefined
     : createWorkspaceViews({
@@ -173,6 +176,7 @@ export function createWorkspaceSites(options: {
             cache,
             componentsDir: options.componentsDir,
             snapshots: options.snapshots,
+            siteForms,
             renderTimeoutMs: options.renderTimeoutMs,
             ...(options.stylesheet ? { stylesheet: options.stylesheet } : {}),
             ...(options.viteIslands ? { islandsManifest: () => options.viteIslands } : {}),

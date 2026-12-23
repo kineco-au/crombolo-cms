@@ -92,15 +92,14 @@ Settled from the code, told to the maintainer:
       with a value, after an error included.
 - [x] What a form says is read without running the file; one written so that it cannot be read (a
       name worked out by code) is refused by the check, naming the line.
-- [ ] The markup is told that the form was sent and draws its own thank-you; a form without markup
-      says "Thank you". (Built and tested for a form sent to an ordinary action; after a post that is
-      checked and kept, with `742`.)
+- [x] The markup is told that the form was sent and draws its own thank-you; a form without markup
+      says "Thank you". (After a post that is checked and kept, by story `742`: `form-posts.test.ts`.)
 - [x] `<FormStep>` shows one step at a time; *Next* has the server check the fields of the step
       shown and no others, storing nothing; a step whose fields are all hidden is skipped; without
       JavaScript every step shows.
 - [x] `showWhen` hides and shows in the browser, and a hidden field is in the markup, as today.
-- [ ] The honeypot, the timing guard and the upload rules hold, whatever the markup. (Drawn whatever
-      the markup, and the upload rules held to by a step's check; held to by the whole post with `742`.)
+- [x] The honeypot, the timing guard and the upload rules hold, whatever the markup. (Drawn whatever
+      the markup; held to by the whole post by story `742`, `form-posts.ts` and its test.)
 - [x] `crombolo forms list` and `crombolo forms show <alias>` say each form's type, fields and
       action, with `-o json`; in the CLI reference and run by a test.
 - [x] A browser test of a three-step form, a hidden step skipped, and a refused step. (Written, not run:

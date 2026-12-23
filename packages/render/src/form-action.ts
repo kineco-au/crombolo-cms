@@ -11,7 +11,6 @@ import { originalAction } from './interceptable.ts'
 import type { RequestMember } from './model.ts'
 import type { SiteServices } from './site.ts'
 import {
-  type EntryField,
   type OtherTypeKind,
   type StoredAnswer,
   type StoredEntry,
@@ -105,6 +104,23 @@ export function handEntry(action: unknown, entry: PostedEntry, context: unknown)
   )
 }
 
+/** An answer to a property editors use as well, as a visitor gives it. */
+type AnswerTo<Value> =
+  NonNullable<Value> extends string
+    ? string
+    : NonNullable<Value> extends number
+      ? number
+      : NonNullable<Value> extends boolean
+        ? boolean
+        : StoredAnswer
+
+/** What a form over a type editors also use may ask, any of which it may leave out. */
+type AnswersOver<Kind, Properties> = {
+  readonly [Field in Exclude<keyof Properties, 'password'>]?: AnswerTo<Properties[Field]>
+} & (Kind extends 'member'
+  ? { readonly name?: string; readonly email?: string; readonly username?: string }
+  : unknown)
+
 type Run<Entry> = (entry: Entry, context: Context) => Answer
 
 /** An action for a form of this type, given its entry checked and typed. */
@@ -115,12 +131,12 @@ export function formEntryAction<Properties>(
 /** The same for a form over a member type, which may ask for a password. */
 export function formEntryAction<Properties>(
   type: TypeDefinition<'member', Properties>,
-  run: Run<PostedMemberEntry<{ [Field in EntryField<'member', Properties>]?: StoredAnswer }>>,
+  run: Run<PostedMemberEntry<AnswersOver<'member', Properties>>>,
 ): FormEntryAction<TypeDefinition<'member', Properties>>
 /** The same for a form over a page or block type. */
 export function formEntryAction<Kind extends OtherTypeKind, Properties>(
   type: TypeDefinition<Kind, Properties>,
-  run: Run<PostedEntry<{ [Field in EntryField<Kind, Properties>]?: StoredAnswer }>>,
+  run: Run<PostedEntry<AnswersOver<Kind, Properties>>>,
 ): FormEntryAction<TypeDefinition<Kind, Properties>>
 /** An action any form may be sent to, its entry's values loosely typed. */
 export function formEntryAction(run: Run<PostedMemberEntry>): FormEntryAction

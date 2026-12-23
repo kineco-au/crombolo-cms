@@ -355,6 +355,8 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
     the generation its pages are drawn with. Its `site()` calls come back to the node, made in
     the post's context, so its page writes land in the workspace. Cookies it sets are set on the
     answer. The process's time limit is a render's.
+  - **A form's post** (story 742) is held to the workspace's own forms and types there, before its
+    action, and its entry is kept by the node ([`forms.md`](forms.md#sending-a-form-to-its-action-story-742)).
   - **No command:** a post comes from a page. `crombolo components intercept` tries an action of the
     folder's, as Main's preview would run it ([`actions.md`](actions.md#trying-an-action)).
 - **Its own views.** A workspace that changed a component renders with a tree of its
