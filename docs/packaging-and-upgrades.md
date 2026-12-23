@@ -706,8 +706,8 @@ crombolo upgrade check --fix    # backs up, then writes them
 Walked through:
 
 1. **Before installing 0.109.0,** let the forms' handlers finish, and merge or discard any workspace that
-   changed a form, its component or a handler. The check names each that is left, and `--fix` converts no form
-   until none is: a handler still waiting is dropped with `crombolo jobs drop <id>`. An entry waiting
+   changed a form, its component or a handler. The check names each that is left, and `--fix` changes nothing,
+   the database included, until none is: a handler still waiting is dropped with `crombolo jobs drop <id>`. An entry waiting
    for approval is kept, and is approved as before.
 2. **Install it, and run the check where the code is kept.** A site whose code arrives by a deploy is converted
    in its repository, on a copy that has its content: the address of a page a form goes on to, and whether

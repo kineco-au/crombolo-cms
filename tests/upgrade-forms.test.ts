@@ -7,6 +7,12 @@ import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { formsBeforeIn } from '@crombolo/core'
+import {
+  linkedWorkspacesMigration,
+  MIGRATION_STATE_KEY,
+  readLedger,
+  readState,
+} from '@crombolo/data'
 import { loadSchemaDirectory, siteFormsIn } from '@crombolo/schema'
 import {
   buildBundleFromDirectory,
@@ -14,11 +20,13 @@ import {
   describeBootFailure,
   FormsBeforeError,
   type FormsBeforeHeld,
+  installDatabase,
 } from '@crombolo/server'
 import { type ChangeBundle, loadBundle } from '@crombolo/transfer'
 import { applyForms, planForms } from '../packages/cli/src/support/upgrade-forms/plan.ts'
 import { formComponentScaffold } from '../packages/cli/src/support/upgrade-forms/scaffold.ts'
 import { packChange, unpackChange } from '../packages/server/src/remote-changes.ts'
+import { undoFormTypes } from './support/db.ts'
 import { queueHandlerRun } from './support/handler-runs.ts'
 import { cli, type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
@@ -784,6 +792,46 @@ describe('what was made on a release before', () => {
     }
     await expect(read(CONTACT)).rejects.toThrow('components/forms/contactUs.form.ts')
     expect((await read(null)).change.files).toHaveLength(1)
+  })
+})
+
+describe('--fix, where a handler still waits', () => {
+  test('changes nothing, a database of 0.108.0 included; with it dropped, it goes on', async () => {
+    const local = site()
+    expect(cli(local, ['upgrade', 'check']).code).toBe(0)
+    const waiting = await withSiteDb(local, async (db) => {
+      await installDatabase(db, local.config)
+      await undoFormTypes(db)
+      await db.exec('UPDATE key_value SET value = ? WHERE key = ?', [
+        linkedWorkspacesMigration.to,
+        MIGRATION_STATE_KEY,
+      ])
+      return queueHandlerRun(db)
+    })
+    const held = () =>
+      withSiteDb(local, async (db) => ({
+        state: await readState(db),
+        applied: (await readLedger(db)).map(({ name }) => name),
+        tables: await db.query(db.dialect.tableNames),
+        types: await db.query('SELECT alias FROM content_type ORDER BY alias'),
+      }))
+    const [files, before] = [codeOf(local), await held()]
+    expect(before.state).toBe(linkedWorkspacesMigration.to)
+
+    const stopped = cli(local, ['upgrade', 'check', '--fix'])
+    expect(stopped.code, stopped.err).toBe(21)
+    expect(stopped.out).toContain(`crombolo jobs drop ${waiting}`)
+    expect(stopped.out).toContain('Nothing was changed, the database included')
+    expect(codeOf(local)).toEqual(files)
+    expect(await held()).toEqual(before)
+
+    // As it says, on the database it left alone.
+    const dropped = cli(local, ['jobs', 'drop', waiting])
+    expect(dropped.code, dropped.out + dropped.err).toBe(0)
+    const fixed = cli(local, ['upgrade', 'check', '--fix'])
+    expect(fixed.code, fixed.out + fixed.err).toBe(0)
+    expect(fixed.out).toContain('contactUs.form.ts converted')
+    expect((await held()).applied).toContain('AddFormTypes')
   })
 })
 

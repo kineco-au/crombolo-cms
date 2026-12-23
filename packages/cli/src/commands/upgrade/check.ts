@@ -28,7 +28,7 @@ export default class UpgradeCheck extends BaseCommand {
     "Exits 21 when a finding needs a person first, or a page's own request is still open: decide it on the release before.",
     '--fix backs up, then applies the additive part and every conversion early, so the cut-over is short.',
     'A site keeping server actions in actions/ is named with each module and what imports it; --fix moves them into components/actions/, unless one is already there.',
-    "A form in a `.form.ts` file is listed with the files it becomes, or with why it is left and what to write in its place; --fix writes the files, every one of a form's or none. A workspace that changed a form, and a handler still waiting to run, are named and stop it.",
+    "A form in a `.form.ts` file is listed with the files it becomes, or with why it is left and what to write in its place; --fix writes the files, every one of a form's or none. A workspace that changed a form, and a handler still waiting to run, are named and stop it: --fix then changes nothing, the database included.",
     'A group file or an extension naming an area or permission as it was before 0.105 is named with what each is now; --fix rewrites the group files.',
     "A bundle that still declares `forms`, as before 0.109, is named with what is in it and what to declare in its place. One the site's config imports blocks the upgrade, as the site would not start.",
     'Pages beside another of the same name are listed with where they are, and changed by nothing here: rename one of them, as a change holding both cannot be passed on to another copy of the site.',
@@ -260,11 +260,14 @@ export default class UpgradeCheck extends BaseCommand {
     const bundleForms = planBundleForms(config)
     const formsBlock = bundleForms.some(({ blocks }) => blocks)
     for (const line of bundleFormsLines(bundleForms)) this.say(line)
-    if (!flags.fix) {
+    // What stops a form's conversion is settled on the release before, so the database is left as that has it.
+    const found = await ops.formsPlan(config)
+    const stopped = flags.fix && found.stops.length > 0
+    if (!flags.fix || stopped) {
       this.changedNothing = true
       printActions(this, actions)
-      const forms = await ops.formsPlan(config)
-      printForms(this, forms)
+      const forms = found
+      printForms(this, forms, stopped ? false : undefined)
       const renamed = names()
       for (const line of renamedNamesLines(renamed)) this.say(line)
       const report = await upgradeCheck(this, config, set)
@@ -395,11 +398,11 @@ function printForms(io: Io, plan: FormsPlan, converted?: boolean) {
   for (const note of notes) io.say(`  forms    ${note}`)
   for (const one of classes)
     io.say(`  class    ${one.file}:${one.line} names .${one.was}, which is .${one.becomes} now`)
-  if (converted || converts.length + left.length === 0) return
+  if (converted || converts.length + left.length + stops.length === 0) return
   if (stops.length > 0)
     io.say(
       converted === false
-        ? 'No form was converted: settle each of these, then run `crombolo upgrade check --fix` again.'
+        ? 'Nothing was changed, the database included: settle each of these, then run `crombolo upgrade check --fix` again.'
         : '`--fix` converts no form until each of these is settled.',
     )
   else if (converts.length > 0 && converted === undefined)

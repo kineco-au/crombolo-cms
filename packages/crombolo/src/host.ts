@@ -29,7 +29,10 @@ export {
 export {
   contentCheck,
   contentImport,
+  type FormsPlan,
   findTemplate,
+  formsPlan,
+  formsReport,
   type ImportStagerOptions,
   importStager,
   membersExport,

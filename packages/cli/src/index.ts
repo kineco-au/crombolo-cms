@@ -5,4 +5,5 @@
  */
 export * from './operations/commands.ts'
 export * from './operations/import-stager.ts'
+export { type FormsPlan, formsReport } from './support/upgrade-forms/plan.ts'
 export * from './templates.ts'
