@@ -22,6 +22,7 @@ import type {
   ValueNode,
 } from './definition-parse.ts'
 import { DEFINITION_EXTENSION } from './definition-parse.ts'
+import { notForField, notForForms } from './form-types.ts'
 import {
   dataTypeKeyFor,
   isDerived,
@@ -145,6 +146,7 @@ interface Owner {
 }
 
 function property(p: SchemaProperty, owner: Owner): Desired {
+  const field = p.formField ?? {}
   const derived = propertyKeyFor(owner.typeKey, p.alias, owner.shipped)
   return new Entries()
     .set('key', isDerived(p.key, derived) ? undefined : p.key)
@@ -165,6 +167,18 @@ function property(p: SchemaProperty, owner: Owner): Desired {
     .flag('sensitive', p.sensitive, false)
     .flag('searchable', p.searchable, true)
     .flag('siteSearch', p.siteSearch, 'normal')
+    .set('autocomplete', field.autocomplete)
+    .set('choices', field.choices)
+    .set('source', field.source)
+    .set('min', field.min)
+    .set('max', field.max)
+    .set('step', field.step)
+    .set('maxlength', field.maxlength)
+    .set('accept', field.accept)
+    .set('maxSizeKb', field.maxSizeKb)
+    .flag('multiple', field.multiple, false)
+    .set('showWhen', field.showWhen)
+    .set('hideWhen', field.hideWhen)
     .set('default', p.default)
     .set('since', p.since)
     .object()
@@ -244,6 +258,7 @@ const SCHEMA_KIND: Record<TypeKind, SchemaTypeKind> = {
   page: 'document',
   block: 'document',
   composition: 'document',
+  form: 'document',
   media: 'media',
   member: 'member',
 }
@@ -251,12 +266,21 @@ const COMPOSES: Record<TypeKind, DefinedKind> = {
   page: 'composition',
   block: 'composition',
   composition: 'composition',
+  form: 'composition',
   media: 'media',
   member: 'member',
 }
 
 /** A setting a kind cannot hold, which a save would otherwise lose without a word. */
 function unsayable(kind: TypeKind, t: SchemaContentType): string | undefined {
+  if (kind === 'form') {
+    const property = t.properties.find((p) => notForField(p))
+    return (
+      notForForms(t) ??
+      (property && `\`${notForField(property)}\` on "${property.alias}" is not for a form's type`)
+    )
+  }
+  if (t.formType) return "a form's type is made with `formType`"
   const page = kind === 'page'
   const placed = page || kind === 'block' || kind === 'composition'
   if (placed && t.isElement !== (kind === 'block'))
@@ -291,6 +315,14 @@ function contentType(kind: TypeKind, t: SchemaContentType): Desired & { kind: 'o
     .set('description', t.description)
     .set('notes', t.notes)
     .flag('icon', t.icon, 'icon-document')
+  if (kind === 'form')
+    return out
+      .set('minimumSubmitSeconds', t.formType?.minimumSubmitSeconds)
+      .set('maxEntries', t.formType?.maxEntries)
+      .some('compositions', names(t.compositions, COMPOSES[kind]))
+      .set('since', t.since)
+      .some('properties', properties(t.properties, owner))
+      .object()
   if (tree || kind === 'member') out.flag('allowAtRoot', t.allowAtRoot, false)
   if (!page && kind !== 'composition') out.flag('allowInLibrary', t.allowInLibrary, false)
   out

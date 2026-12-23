@@ -45,7 +45,7 @@ export type DefinitionChange =
       model: SchemaContentType
       previousAlias?: string
       /** A new content type's kind, where it was chosen rather than given by its use (story 523). */
-      as?: 'page' | 'block' | 'composition'
+      as?: 'page' | 'block' | 'composition' | 'form'
     }
   | { kind: 'data'; model: SchemaDataType; previousAlias?: string }
 
@@ -56,6 +56,7 @@ const KEY_KIND: Record<DefinedKind, SchemaTypeKind | 'data'> = {
   page: 'document',
   block: 'document',
   composition: 'document',
+  form: 'document',
   media: 'media',
   member: 'member',
   data: 'data',
@@ -178,7 +179,11 @@ export function newDefinitionEdit(
   const kind: DefinedKind =
     change.kind === 'document'
       ? (('as' in change ? change.as : undefined) ??
-        ((change.model as SchemaContentType).isElement ? 'block' : 'page'))
+        ((change.model as SchemaContentType).formType
+          ? 'form'
+          : (change.model as SchemaContentType).isElement
+            ? 'block'
+            : 'page'))
       : change.kind
   const references = definitionPlaces(loaded, dirs)
   const places: DefinitionPlaces = {

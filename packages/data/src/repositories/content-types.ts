@@ -16,6 +16,7 @@ import {
   type ContentTypeAggregate,
   ContentVariation,
   ENVIRONMENT_VARIATION,
+  type FormTypeSettings,
   isFileFolderType,
   isFileTreeType,
   isFileType,
@@ -27,6 +28,7 @@ import {
   type PropertyTypeModel,
   type SeoMapping,
   type SiteSearchLevel,
+  type StoredFormField,
   SystemNodes,
   variationFlags,
   variesByCulture,
@@ -82,6 +84,19 @@ function seoColumn(mapping: SeoMapping | null): string | null {
     ([, value]) => typeof value === 'string' && value !== '',
   )
   return set.length > 0 ? JSON.stringify(Object.fromEntries(set)) : null
+}
+
+/** A form's type's settings, or a field's, as stored: JSON, or null for anything else. */
+const formColumn = (settings: object | null): string | null =>
+  settings === null ? null : JSON.stringify(settings)
+
+function formFromColumn<T extends object>(value: unknown): T | null {
+  if (typeof value !== 'string' || value === '') return null
+  try {
+    return JSON.parse(value) as T
+  } catch {
+    return null
+  }
 }
 
 function seoFromColumn(value: unknown): SeoMapping | null {
@@ -981,6 +996,12 @@ export class ContentTypeRepository {
           .set({ form_key: aggregate.formKey })
           .where('node_id', '=', nodeId)
           .execute()
+      if (aggregate.formType !== undefined)
+        await tx.q
+          .updateTable('content_type')
+          .set({ form_type: formColumn(aggregate.formType) })
+          .where('node_id', '=', nodeId)
+          .execute()
 
       // ---- groups: upsert by key
       const groupIdByKey = new Map<string, number>()
@@ -1126,6 +1147,12 @@ export class ContentTypeRepository {
               .set({ site_search: siteSearchColumn(property.siteSearch) })
               .where('id', '=', id)
               .execute()
+          if (property.formField !== undefined)
+            await tx.q
+              .updateTable('property_type')
+              .set({ form_field: formColumn(property.formField) })
+              .where('id', '=', id)
+              .execute()
         } else {
           await tx.q
             .insertInto('property_type')
@@ -1137,6 +1164,7 @@ export class ContentTypeRepository {
               after_version_id: latestVersion,
               searchable: bool(property.searchable !== false),
               site_search: siteSearchColumn(property.siteSearch),
+              form_field: formColumn(property.formField ?? null),
             })
             .execute()
         }
@@ -1472,7 +1500,7 @@ export class ContentTypeRepository {
     for (const candidate of all) {
       if (self && candidate.key === self.key) continue
       if (usesSelf.has(candidate.key)) continue
-      if (candidate.compositions.length > 0) continue
+      if (candidate.compositions.length > 0 || candidate.formType) continue
       if (request.isElement && !candidate.isElement) continue
       const clash =
         !selected.has(candidate.key) && candidate.properties.some((p) => taken.has(p.alias))
@@ -1634,6 +1662,7 @@ export class ContentTypeRepository {
         'ct.site_settings',
         'ct.seo',
         'ct.form_key',
+        'ct.form_type',
         'ss.version as since_v',
         'ss.revision as since_r',
       ])
@@ -1695,6 +1724,7 @@ export class ContentTypeRepository {
         'm.is_sensitive',
         'p.searchable',
         'p.site_search',
+        'p.form_field',
       ])
       .where('p.content_type_id', '=', nodeId)
       .where('p.retired_at', 'is', null)
@@ -1721,6 +1751,7 @@ export class ContentTypeRepository {
       pending: this.#pending(row),
       ...(fromDbBool(row.searchable) ? {} : { searchable: false }),
       siteSearch: siteSearchFromColumn(row.site_search),
+      ...(row.form_field ? { formField: formFromColumn<StoredFormField>(row.form_field) } : {}),
       ...(this.#kind === 'member'
         ? {
             memberCanEdit: fromDbBool(row.member_can_edit),
@@ -1762,6 +1793,7 @@ export class ContentTypeRepository {
       siteSettings: fromDbBool(type.site_settings),
       seo: seoFromColumn(type.seo),
       formKey: (type.form_key as string | null) ?? null,
+      ...(type.form_type ? { formType: formFromColumn<FormTypeSettings>(type.form_type) } : {}),
       collectionKey: type.list_view ? normaliseUuid(String(type.list_view)) : null,
       cleanup: {
         preventCleanup: fromDbBool(type.prevent_cleanup),

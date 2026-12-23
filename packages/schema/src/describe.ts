@@ -4,6 +4,7 @@
  * each one, read from a loaded `SchemaSet` alone. Pure, so stories 248 to 251
  * reuse it to say what a change touches.
  */
+import type { FormFieldSettings, FormTypeSettings } from '@crombolo/core'
 import { BUILTIN_DATA_TYPES } from './builtin.ts'
 import { composedProperties, type PlacedProperty, placedProperties } from './compositions.ts'
 import {
@@ -15,11 +16,12 @@ import {
 import { presetOf } from './presets.ts'
 
 /** What a definition is, as a person names it. */
-export type DescribedKind = 'content' | 'element' | 'media' | 'member' | 'data'
+export type DescribedKind = 'content' | 'element' | 'form' | 'media' | 'member' | 'data'
 
 export const DESCRIBED_KINDS: readonly DescribedKind[] = [
   'content',
   'element',
+  'form',
   'media',
   'member',
   'data',
@@ -66,6 +68,8 @@ export interface PropertyDetail {
   from: string | null
   /** The composition it comes through, when that is not the one defining it. */
   via: string | null
+  /** What a form's type says of the field (story 740); null where it says nothing, or for any other type. */
+  field: (FormFieldSettings & { sensitive?: true }) | null
 }
 
 export interface TypeDetail {
@@ -81,6 +85,8 @@ export interface TypeDetail {
   variesBySegment: boolean
   library: boolean
   listView: string | null
+  /** What a form's type says of itself (story 740); null for any other type. */
+  form: FormTypeSettings | null
   tabs: string[]
   properties: PropertyDetail[]
   usedBy: Use[]
@@ -120,10 +126,16 @@ const SETTING_LABELS: Record<string, string> = {
   gridColumns: 'Columns',
 }
 
+/** What a content type is, as a person names it: its template's kind, a block's, or a form's. */
+export const describedAs = (
+  type: Pick<SchemaContentType, 'isElement' | 'formType'>,
+): 'content' | 'element' | 'form' =>
+  type.formType ? 'form' : type.isElement ? 'element' : 'content'
+
 const typesOf = (set: SchemaSet) => [
   ...set.contentTypes.map((type) => ({
     type,
-    kind: (type.isElement ? 'element' : 'content') as Exclude<DescribedKind, 'data'>,
+    kind: describedAs(type),
   })),
   ...(set.mediaTypes ?? []).map((type) => ({ type, kind: 'media' as const })),
   ...(set.memberTypes ?? []).map((type) => ({ type, kind: 'member' as const })),
@@ -247,6 +259,10 @@ function propertyDetails(set: SchemaSet, type: SchemaContentType): PropertyDetai
     description: property.description ?? null,
     from,
     via,
+    field:
+      type.formType && (property.formField || property.sensitive)
+        ? { ...property.formField, ...(property.sensitive ? { sensitive: true } : {}) }
+        : null,
   })
   const all = [
     ...placedProperties(type).map((p) => detail(p, null, null)),
@@ -299,6 +315,7 @@ export function describeType(set: SchemaSet, alias: string, kind?: DescribedKind
         variesBySegment: type.variesBySegment,
         library: type.allowInLibrary,
         listView: type.collection ?? null,
+        form: type.formType ?? null,
         tabs: type.tabs.map((tab) => tab.name),
         properties: propertyDetails(set, type),
         usedBy: usesOf(set, type.alias),

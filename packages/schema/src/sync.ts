@@ -9,6 +9,7 @@ import {
   derivedKey,
   ObjectTypes,
   type PropertyTypeModel,
+  type StoredFormField,
 } from '@crombolo/core'
 import {
   appendCacheInstruction,
@@ -21,6 +22,7 @@ import {
   type Db,
   DbDate,
   DEFAULT_URL_OPTIONS,
+  EMAIL_DATA_TYPE_KEY,
   ensureSystemMediaTypes,
   FolderRepository,
   holdingItems,
@@ -368,7 +370,17 @@ export async function syncSchema(
 
           // ---- data types: built-ins are seeded; files add or override by alias
           for (const d of set.dataTypes) {
-            const existing = await dataTypes.byAlias(d.alias)
+            const found = await dataTypes.byAlias(d.alias)
+            // A site's own `email`, by the key it had before one shipped (story 740), is
+            // made in place of the built-in one while nothing uses that.
+            const gives =
+              !workspace &&
+              found?.key === EMAIL_DATA_TYPE_KEY &&
+              d.key !== undefined &&
+              d.key.toLowerCase() !== found.key &&
+              (await dataTypes.referencedBy(found.key)).length === 0
+            if (gives) await dataTypes.delete(found.key)
+            const existing = gives ? undefined : found
             const builtin = BUILTIN_DATA_TYPES.find((b) => b.alias === d.alias)
             // A key this site has never had, for an alias it has, is that data
             // type: the row keeps its key and the file is given it (story 105).
@@ -588,6 +600,7 @@ export async function syncSchema(
                   isSensitive: p.sensitive === true,
                   searchable: p.searchable !== false,
                   siteSearch: p.siteSearch ?? 'normal',
+                  formField: storedFormField(t, p),
                 }
               }
               // Groups have no key in the file; they match an existing group of the same name.
@@ -662,6 +675,7 @@ export async function syncSchema(
                   sinceVersion: t.since ?? null,
                   siteSearch: t.siteSearch !== false,
                   siteSettings: t.siteSettings === true,
+                  formType: t.formType ?? null,
                   seo: t.seo ?? null,
                   cleanup: {
                     preventCleanup: t.cleanup.prevent,
@@ -864,6 +878,12 @@ async function resolveTypeKey(
   }
   const key = (rekeyed ? existing?.key : t.key) ?? existing?.key ?? typeKeyFor(kind, t.alias)
   return { existing, key, rekeyed }
+}
+
+/** A field of a form's type as it is stored; null for one that says nothing more, or any other type's. */
+function storedFormField(type: SchemaContentType, p: SchemaProperty): StoredFormField | null {
+  if (!type.formType || (!p.formField && !p.sensitive)) return null
+  return { ...p.formField, ...(p.sensitive ? { sensitive: true } : {}) }
 }
 
 class DryRun extends Error {

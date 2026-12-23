@@ -19,6 +19,7 @@ import {
 } from './builtin.ts'
 import { composedProperties } from './compositions.ts'
 import { type ReferenceKind, resolveConfig } from './config-references.ts'
+import { formTypeProblems } from './form-types.ts'
 import {
   allProperties,
   type SchemaContentType,
@@ -114,8 +115,13 @@ export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {})
       const propertyAliases = new Set<string>()
       for (const p of allProperties(t)) {
         const path = `property "${p.alias}"`
-        if (dir !== 'member-types' && (p.memberCanView || p.memberCanEdit || p.sensitive))
-          add(file, path, 'member-can-view, member-can-edit and sensitive belong to member types')
+        if (dir !== 'member-types' && !t.formType && (p.memberCanView || p.memberCanEdit))
+          add(file, path, 'member-can-view and member-can-edit belong to member types')
+        if (dir !== 'member-types' && !t.formType && p.sensitive)
+          add(file, path, "sensitive belongs to member types and forms' types")
+        if (!t.formType)
+          for (const setting of Object.keys(p.formField ?? {}))
+            add(file, path, `${setting} belongs to a form's type`)
         if (propertyAliases.has(p.alias)) add(file, path, 'duplicate property alias')
         propertyAliases.add(p.alias)
         if (!dataTypeAliases.has(p.type)) add(file, `${path}.type`, `unknown data type "${p.type}"`)
@@ -186,6 +192,22 @@ export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {})
       }
       for (const message of compositionClashes(set, t, header))
         add(file, message.path, message.text)
+      if (t.formType)
+        for (const problem of formTypeProblems(set, t))
+          add(
+            file,
+            problem.path.startsWith('property ')
+              ? problem.path
+              : [header, problem.path].filter(Boolean).join('.'),
+            problem.message,
+          )
+      for (const [setting, aliases] of [
+        ['compositions', t.compositions],
+        ['allow-children', t.allowChildren],
+      ] as const)
+        for (const alias of aliases)
+          if (byAlias.get(alias)?.formType)
+            add(file, `${header}.${setting}`, `"${alias}" is a form's type`)
       for (const c of t.allowChildren)
         if (!known(c)) add(file, `${header}.allow-children`, `unknown type "${c}"`)
       if (t.collection && !dataTypeAliases.has(t.collection))

@@ -20,6 +20,7 @@ import {
 export type DefinitionKind =
   | 'content type'
   | 'element type'
+  | "form's type"
   | 'media type'
   | 'member type'
   | 'data type'
@@ -140,7 +141,9 @@ function readDefinitionFile(siteDir: string, file: string): DefinitionFile {
     (dir === `components/${CONTENT_TYPES_DIR}`
       ? syntax.helper === 'blockType'
         ? 'element type'
-        : 'content type'
+        : syntax.helper === 'formType'
+          ? "form's type"
+          : 'content type'
       : undefined)
   if (!kind) return { file, dir }
   const data = plain(syntax.argument) as Data

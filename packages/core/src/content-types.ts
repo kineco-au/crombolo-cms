@@ -12,6 +12,7 @@ import {
   FILE_CONTENT_TYPE_KEY,
   FILE_FOLDER_CONTENT_TYPE_KEY,
 } from './files.ts'
+import type { FormFieldSettings, FormTypeSettings } from './form-answers.ts'
 
 export interface PropertyTypeModel {
   key: string
@@ -51,7 +52,15 @@ export interface PropertyTypeModel {
    * Absent means unchanged on a save, as for `searchable`.
    */
   siteSearch?: SiteSearchLevel | false
+  /**
+   * A form's type only: what it says of the field beyond what every property says
+   * (story 740). Absent means unchanged on a save, as for `searchable`.
+   */
+  formField?: StoredFormField | null
 }
+
+/** A field's settings as they are kept, with whether its answers are sensitive. */
+export type StoredFormField = FormFieldSettings & { sensitive?: boolean }
 
 /** A property's weight in site search; the page name always ranks above all three. */
 export type SiteSearchLevel = 'high' | 'normal' | 'low'
@@ -129,6 +138,11 @@ export interface ContentTypeAggregate {
   seo?: SeoMapping | null
   /** The form a Library form type is made from (story 239); null for every other type. Absent means unchanged on a save. */
   formKey?: string | null
+  /**
+   * What a form's type says of itself (story 740), and that it is one; null for every
+   * other type. Absent means unchanged on a save.
+   */
+  formType?: FormTypeSettings | null
 }
 
 /**

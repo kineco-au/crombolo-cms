@@ -11,6 +11,7 @@ import { ROOT_ACCESS } from '@crombolo/core'
 import {
   ContentTypeRepository,
   cromboloPlan,
+  formTypesMigration,
   jobPlacesMigration,
   linkedWorkspacesMigration,
   migrate,
@@ -306,7 +307,7 @@ describe('groups with the Library and no folder', () => {
       } = await import('@crombolo/data')
       // Undoing 135 undoes what came after it too.
       await db.exec(
-        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           groupLibraryStartMigration.from,
           groupLibraryStartMigration.to,
@@ -332,6 +333,7 @@ describe('groups with the Library and no folder', () => {
           scratchRecordsMigration.to,
           scratchRecordPeopleMigration.to,
           linkedWorkspacesMigration.to,
+          formTypesMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

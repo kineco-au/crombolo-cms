@@ -15,6 +15,7 @@ import {
   type Span,
   type ValueNode,
 } from './definition-parse.ts'
+import { NOT_FOR_FIELDS } from './form-types.ts'
 import type { SchemaContentType, SchemaDataType, SchemaProblem, SchemaTypeKind } from './model.ts'
 import { TYPE_KIND_FILES } from './model.ts'
 import {
@@ -32,9 +33,10 @@ import {
   TAB_KEYS,
   TYPE_KEYS,
 } from './parse.ts'
+import { FORM_FIELD_KEYS } from './parse-form-types.ts'
 import { Reader, type Table } from './reader.ts'
 
-export type DefinedKind = 'page' | 'block' | 'composition' | 'data' | 'media' | 'member'
+export type DefinedKind = 'page' | 'block' | 'composition' | 'form' | 'data' | 'media' | 'member'
 
 /** Where the helpers and the built-in data types are imported from. */
 export const DEFINITIONS_MODULE = '@crombolo/crombolo/schema'
@@ -44,6 +46,7 @@ export const DEFINITION_HELPERS: Record<DefinedKind, string> = {
   page: 'pageType',
   block: 'blockType',
   composition: 'composition',
+  form: 'formType',
   data: 'dataType',
   media: 'mediaType',
   member: 'memberType',
@@ -53,6 +56,7 @@ const NOUN: Record<DefinedKind, { one: string; many: string }> = {
   page: { one: 'a page type', many: 'page types' },
   block: { one: 'a block type', many: 'block types' },
   composition: { one: 'a composition', many: 'compositions' },
+  form: { one: "a form's type", many: "forms' types" },
   data: { one: 'a data type', many: 'data types' },
   media: { one: 'a media type', many: 'media types' },
   member: { one: 'a member type', many: 'member types' },
@@ -119,10 +123,33 @@ const TYPE_KEYS_FOR: Record<Exclude<DefinedKind, 'data'>, string[]> = {
   page: [...COMMON, ...PAGE_ONLY, ...SHAPE],
   block: [...COMMON, 'allowInLibrary', ...SHAPE],
   composition: [...COMMON, ...SHAPE],
+  form: [
+    ...COMMON.filter((k) => !k.startsWith('variesBy')),
+    'minimumSubmitSeconds',
+    'maxEntries',
+    'properties',
+  ],
   media: [...written(MEDIA_TYPE_KEYS, [...DROPPED, 'folder']), ...SHAPE],
   member: [...written(MEMBER_TYPE_KEYS, [...DROPPED, 'folder']), ...SHAPE],
 }
 const PROPERTY = written(PROPERTY_KEYS, ['alias'])
+const FORM_FIELD = written(FORM_FIELD_KEYS)
+/** What a property may say, and why each thing it may not is refused. */
+const PROPERTY_FOR = {
+  form: {
+    allowed: [
+      ...PROPERTY.filter((k) => !(NOT_FOR_FIELDS as readonly string[]).includes(k)),
+      ...FORM_FIELD,
+    ],
+    said: Object.fromEntries(NOT_FOR_FIELDS.map((k) => [k, `\`${k}\` is not for a form's type`])),
+  },
+  other: {
+    allowed: PROPERTY,
+    said: Object.fromEntries(
+      FORM_FIELD.map((k) => [k, `\`${k}\` is for a form's type, made with \`formType\``]),
+    ),
+  },
+} as const
 const GROUP = written(GROUP_KEYS)
 const TAB = written(TAB_KEYS)
 const CLEANUP = written(CLEANUP_KEYS)
@@ -138,6 +165,7 @@ const SCHEMA_KIND: Record<Exclude<DefinedKind, 'data'>, SchemaTypeKind> = {
   page: 'document',
   block: 'document',
   composition: 'document',
+  form: 'document',
   media: 'media',
   member: 'member',
 }
@@ -147,6 +175,7 @@ const COMPOSES: Record<Exclude<DefinedKind, 'data'>, DefinedKind> = {
   page: 'composition',
   block: 'composition',
   composition: 'composition',
+  form: 'composition',
   media: 'media',
   member: 'member',
 }
@@ -157,7 +186,7 @@ export interface ReadDefinition {
 }
 
 /** The kinds `components/content-types/` holds, told apart by their call (story 520). */
-export const CONTENT_KINDS: readonly DefinedKind[] = ['page', 'block', 'composition']
+export const CONTENT_KINDS: readonly DefinedKind[] = ['page', 'block', 'composition', 'form']
 
 const listed = (kinds: readonly DefinedKind[], say: (kind: DefinedKind) => string) =>
   kinds.length === 1
@@ -471,8 +500,9 @@ class Shaper extends TableShaper {
       this.problem(node, shown, `${from} exports \`${other.alias}\`, not \`${node.name}\``)
       return undefined
     }
-    // A page type may be composed, as Umbraco allows (story 507).
-    if (other.kind !== takes && !(takes === 'composition' && other.kind === 'page')) {
+    // A page type may be composed, as Umbraco allows (story 507), though not by a form's type.
+    const composes = takes === 'composition' && this.type.kind !== 'form'
+    if (other.kind !== takes && !(composes && other.kind === 'page')) {
       this.problem(
         node,
         shown,
@@ -499,6 +529,7 @@ class Shaper extends TableShaper {
   properties(node: ValueNode, path: string, shown: string): Table[] {
     const object = this.object(node, shown)
     if (!object) return []
+    const { allowed, said } = PROPERTY_FOR[this.type.kind === 'form' ? 'form' : 'other']
     return object.entries.flatMap((entry, i) => {
       const at = `${shown}.${entry.key}`
       const body = this.object(entry.value, at)
@@ -506,11 +537,11 @@ class Shaper extends TableShaper {
       const to = `${path}[${i}]`
       const table = this.table(
         body,
-        PROPERTY,
+        allowed,
         to,
         at,
         { type: (value, where) => this.reference(value, where, 'data') },
-        { alias: "a property's alias is the key it is written under" },
+        { alias: "a property's alias is the key it is written under", ...said },
       )
       this.place(`${to}.alias`, entry.keySpan, at)
       return [{ alias: entry.key, ...table }]
@@ -531,13 +562,19 @@ class Shaper extends TableShaper {
   contentType(kind: Exclude<DefinedKind, 'data'>): Table {
     const header = TYPE_KIND_FILES[SCHEMA_KIND[kind]].header
     const root: Table = {}
-    const placed = kind === 'page' || kind === 'block' || kind === 'composition'
+    const placed = SCHEMA_KIND[kind] === 'document'
     const allowed = TYPE_KEYS_FOR[kind]
     // Every definition's folder is the folder its file is in (stories 520, 527).
     const said: Record<string, string> = { ...SAID_ELSEWHERE, folder: FOLDER_SAID }
     for (const other of ['page', 'block'] as const)
       for (const key of TYPE_KEYS_FOR[other])
         if (placed && !allowed.includes(key)) said[key] ??= `\`${key}\` is for ${NOUN[other].one}`
+    if (kind === 'form')
+      for (const key of ['tabs', 'groups'])
+        said[key] = "a form's type has no tabs or groups: the form's markup lays it out"
+    else
+      for (const key of ['minimumSubmitSeconds', 'maxEntries'])
+        said[key] = `\`${key}\` is for a form's type, made with \`formType\``
     const table = this.table(
       this.type.syntax.argument,
       allowed,
@@ -578,6 +615,7 @@ class Shaper extends TableShaper {
     root[header] = {
       alias: this.def.alias,
       ...(kind === 'block' ? { 'is-element': true } : {}),
+      ...(kind === 'form' ? { 'is-form': true } : {}),
       ...(this.type.folder ? { folder: this.type.folder } : {}),
       ...table,
     }

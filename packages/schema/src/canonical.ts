@@ -81,6 +81,19 @@ function writeProperty(
   line(out, 'sensitive', true, p.sensitive === true)
   line(out, 'searchable', false, p.searchable === false)
   line(out, 'site-search', p.siteSearch, p.siteSearch !== 'normal')
+  const field = p.formField ?? {}
+  line(out, 'autocomplete', field.autocomplete)
+  line(out, 'choices', field.choices)
+  line(out, 'source', field.source)
+  line(out, 'min', field.min)
+  line(out, 'max', field.max)
+  line(out, 'step', field.step)
+  line(out, 'maxlength', field.maxlength)
+  line(out, 'accept', field.accept)
+  line(out, 'max-size-kb', field.maxSizeKb)
+  line(out, 'multiple', true, field.multiple === true)
+  line(out, 'show-when', field.showWhen)
+  line(out, 'hide-when', field.hideWhen)
   line(out, 'default', p.default)
   line(out, 'since', p.since)
 }
@@ -125,6 +138,9 @@ export function canonicalContentType(
   line(out, 'since', t.since)
   line(out, 'site-search', false, t.siteSearch === false)
   line(out, 'site-settings', true, t.siteSettings === true)
+  line(out, 'is-form', true, t.formType !== undefined)
+  line(out, 'minimum-submit-seconds', t.formType?.minimumSubmitSeconds)
+  line(out, 'max-entries', t.formType?.maxEntries)
   if (
     t.cleanup.prevent ||
     t.cleanup.keepAllNewerThanDays !== undefined ||

@@ -12,6 +12,7 @@ import {
   cromboloPlan,
   type Db,
   DbDate,
+  formTypesMigration,
   jobPlacesMigration,
   linkedWorkspacesMigration,
   mergeChoicesMigration,
@@ -113,7 +114,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
 
     await undoOwnWorkspacesNamed(db)
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         approvalNoticesMigration.to,
         ownWorkspacesNamedMigration.to,
@@ -127,6 +128,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         scratchRecordsMigration.to,
         scratchRecordPeopleMigration.to,
         linkedWorkspacesMigration.to,
+        formTypesMigration.to,
       ],
     )
     await db.q

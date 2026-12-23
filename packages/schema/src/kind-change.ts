@@ -3,14 +3,29 @@
  * settings the new kind cannot hold are dropped; the rest of the file, its comments
  * included, is left as it was. Pure: what uses the type is the caller's to check.
  */
-import { DEFINITION_HELPERS, type DefinitionFile } from './definition.ts'
+import { DEFINITION_HELPERS, type DefinedKind, type DefinitionFile } from './definition.ts'
 import { parseDefinition } from './definition-parse.ts'
 import { type DefinitionPlaces, patchDefinition } from './definition-write.ts'
 import type { SchemaContentType } from './model.ts'
 import type { TypeKind } from './type-kind.ts'
 
 /** The kind a definition's call makes, by the tree's name for it. */
-export const DEFINED_KIND = { pages: 'page', blocks: 'block', compositions: 'composition' } as const
+export const DEFINED_KIND = {
+  pages: 'page',
+  blocks: 'block',
+  compositions: 'composition',
+  forms: 'form',
+} as const satisfies Record<TypeKind, DefinedKind>
+
+/**
+ * The kinds a type may become another of. A form's type stays one, and nothing becomes
+ * one: its fields say what no other property does.
+ */
+export const CHANGEABLE_KINDS = [
+  'pages',
+  'blocks',
+  'compositions',
+] as const satisfies readonly TypeKind[]
 
 /** Each setting only some kinds hold: its words, whether a type has it set, and the kinds that hold it. */
 const KIND_SETTINGS: ReadonlyArray<{

@@ -56,6 +56,9 @@ const DEFAULT_ICONS: Record<SchemaTypeKind, string> = {
   member: 'icon-user',
 }
 
+/** What a form's type is drawn with unless it says another, as a form is. */
+export const FORM_ICON = 'icon-notepad'
+
 /** A type as a new site would write it: no keys (sync derives them, story 161), nothing else assumed. */
 export function newType(
   options: NewTypeOptions,
@@ -118,11 +121,11 @@ export interface AddPropertyOptions {
 }
 
 export type AddPropertyResult =
-  | { ok: true; type: SchemaContentType; tab: string; property: SchemaProperty }
+  | { ok: true; type: SchemaContentType; tab: string | null; property: SchemaProperty }
   | { ok: false; reason: string }
 
 /**
- * Appends a property, at the end of a tab, because order in the file is order
+ * Appends a property, at the end of a tab or of a form's type, which has none, because order in the file is order
  * in the editor. Nothing is removed and nothing is reordered: this is an edit a
  * person should be able to read in a diff.
  */
@@ -146,6 +149,12 @@ export function addProperty(
     labelOnTop: false,
   }
 
+  if (type.formType) {
+    if (options.tab)
+      return { ok: false, reason: `"${type.alias}" is a form's type, which has no tabs` }
+    const next = { ...type, properties: [...type.properties, property] }
+    return { ok: true, type: next, tab: null, property }
+  }
   const wanted = options.tab ?? type.tabs[0]?.name ?? 'Content'
   const existing = type.tabs.find((tab) => tab.name === wanted)
   const tabs = existing
@@ -154,6 +163,27 @@ export function addProperty(
       )
     : [...type.tabs, { name: wanted, properties: [property], groups: [] }]
   return { ok: true, type: { ...type, tabs }, tab: wanted, property }
+}
+
+/** A form's type to start from (story 740), asking for a name and an email address. */
+export function newFormType(
+  options: Pick<NewTypeOptions, 'alias' | 'name' | 'description' | 'icon' | 'compose'>,
+): SchemaContentType {
+  const asked = (alias: string, name: string, type: string): SchemaProperty => ({
+    alias,
+    name,
+    type,
+    mandatory: true,
+    variesByCulture: false,
+    variesBySegment: false,
+    labelOnTop: false,
+    formField: { autocomplete: alias },
+  })
+  return {
+    ...newType({ ...options, icon: options.icon ?? FORM_ICON }),
+    formType: {},
+    properties: [asked('name', 'Name', 'textstring'), asked('email', 'Email', 'email')],
+  }
 }
 
 const field = (

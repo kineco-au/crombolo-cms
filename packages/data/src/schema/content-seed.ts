@@ -6,6 +6,7 @@
  * references a well-known data type still applies.
  */
 import {
+  derivedKey,
   FILE_BODY_DATA_TYPE_KEY,
   FILE_BODY_EDITOR_ALIAS,
   FILE_BODY_EDITOR_UI_ALIAS,
@@ -502,10 +503,24 @@ export async function seedContent(db: Db): Promise<boolean> {
 }
 
 /**
+ * The key a site's own `email.type.ts` has without saying one, so a site that made its
+ * own before this shipped (story 740) keeps it, and its file is left as it is.
+ */
+export const EMAIL_DATA_TYPE_KEY = derivedKey('data-type', 'email')
+
+/**
  * Data types this CMS adds, whose editor UIs come from our own plugin rather
  * than from the vendored client. Seeded and ensured exactly as Umbraco's are.
  */
 export const CROMBOLO_DATA_TYPES: readonly SeedDataType[] = [
+  {
+    key: EMAIL_DATA_TYPE_KEY,
+    alias: 'email',
+    name: 'Email address',
+    editorAlias: 'Umbraco.EmailAddress',
+    editorUiAlias: 'Umb.PropertyEditorUi.EmailAddress',
+    dbType: ValueStorageType.Nvarchar,
+  },
   // A menu's items and each item's own (story 141): blocks of the Menu item type.
   {
     key: MENU_ITEMS_DATA_TYPE_KEY,
@@ -603,7 +618,7 @@ async function insertDataType(db: Db, dataType: SeedDataType, sortOrder: number)
 
 /**
  * Inserts any built-in data type a database seeded by an older version lacks,
- * by its fixed key. Never changes one that exists. Idempotent; runs at boot.
+ * by its fixed key, unless the site has one of that alias. Never changes one that exists. Idempotent; runs at boot.
  */
 export async function ensureBuiltInDataTypes(db: Db): Promise<string[]> {
   const added: string[] = []
@@ -615,6 +630,11 @@ export async function ensureBuiltInDataTypes(db: Db): Promise<string[]> {
   for (const dataType of ALL_SEEDED_DATA_TYPES) {
     const found = await db.query('SELECT id FROM node WHERE unique_id = ?', [dataType.key])
     if (found.length > 0) continue
+    const own = await db.query(
+      'SELECT node_id FROM data_type WHERE alias = ? AND workspace_id IS NULL',
+      [dataType.alias],
+    )
+    if (own.length > 0) continue
     await insertDataType(db, dataType, sortOrder++)
     added.push(dataType.alias)
   }

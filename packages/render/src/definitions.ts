@@ -6,9 +6,9 @@
 
 declare const PROPERTIES: unique symbol
 
-/** A page type, block type, composition, media type or member type, as a template names it. */
+/** A page type, block type, composition, form's type, media type or member type, as a template names it. */
 export interface TypeDefinition<
-  Kind extends 'page' | 'block' | 'composition' | 'media' | 'member',
+  Kind extends 'page' | 'block' | 'composition' | 'form' | 'media' | 'member',
   Properties = unknown,
 > {
   readonly kind: Kind

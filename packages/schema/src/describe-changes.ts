@@ -149,7 +149,9 @@ function typeItems(
       item(
         'type-retired',
         before.alias,
-        `The type "${before.name}" is removed; its pages keep their values, and it can be brought back.`,
+        before.formType
+          ? `The form's type "${before.name}" is removed; the entries sent with it are kept, and it can be brought back.`
+          : `The type "${before.name}" is removed; its pages keep their values, and it can be brought back.`,
         { type: before.alias },
       ),
     ]
@@ -169,7 +171,8 @@ function typeItems(
   if (
     before.name !== after.name ||
     (before.description ?? '') !== (after.description ?? '') ||
-    before.icon !== after.icon
+    before.icon !== after.icon ||
+    JSON.stringify(before.formType) !== JSON.stringify(after.formType)
   )
     out.push(
       item('type-described', type, `The type "${after.name}" is described differently.`, { type }),
@@ -242,6 +245,8 @@ function typeItems(
           at,
         ),
       )
+    if (JSON.stringify(old.formField) !== JSON.stringify(p.formField))
+      out.push(item('form-field-changed', subject, `"${p.name}" is asked differently.`, at))
     if (old.name !== p.name || (old.description ?? '') !== (p.description ?? ''))
       out.push(item('property-described', subject, `"${p.name}" is described differently.`, at))
   }

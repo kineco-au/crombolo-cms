@@ -66,6 +66,7 @@ import { formHandlerNamesMigration } from './form-handler-names.ts'
 import { formLibraryMigration } from './form-library.ts'
 import { formPermissionPrefixMigration } from './form-permission-prefix.ts'
 import { formPermissionsMigration } from './form-permissions.ts'
+import { formTypesMigration } from './form-types.ts'
 import { formWorkflowSecretsMigration } from './form-workflow-secrets.ts'
 import { formWorkflowsMigration } from './form-workflows.ts'
 import { formsMigration } from './forms.ts'
@@ -329,4 +330,5 @@ export const cromboloPlan = new MigrationPlan([
   scratchRecordsMigration,
   scratchRecordPeopleMigration,
   linkedWorkspacesMigration,
+  formTypesMigration,
 ])

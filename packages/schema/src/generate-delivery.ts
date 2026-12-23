@@ -34,7 +34,9 @@ const keyAliases = (set: SchemaSet, keys: unknown): string[] =>
 
 export function generateDeliveryTypes(set: SchemaSet, options: DeliveryTypesOptions = {}): string {
   const serves = options.serves ?? (() => true)
-  const pages = set.contentTypes.filter((t) => !t.isElement && serves(t.alias)).sort(byAlias)
+  const pages = set.contentTypes
+    .filter((t) => !t.isElement && !t.formType && serves(t.alias))
+    .sort(byAlias)
   const elements = set.contentTypes.filter((t) => t.isElement).sort(byAlias)
   const settingsTypes = pages.filter((t) => t.siteSettings)
   const media = mediaTypes(set)

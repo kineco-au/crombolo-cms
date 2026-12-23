@@ -12,6 +12,8 @@
  */
 
 import { bareDictionaryWord, dictionaryWord, dictionaryWordNames } from './dictionary-words.ts'
+import type { AnswerKind } from './form-answers.ts'
+import type { ChoiceOption, ChoiceSource } from './form-choices.ts'
 
 /** A field type's name: a built-in one, or one a wired bundle provides. */
 export type FormFieldType = string
@@ -33,7 +35,7 @@ export type BuiltInFormFieldType =
   | 'hidden'
 
 /** How a submitted value is stored, which decides how an entry reads it back. */
-export type FormValueKind = 'string' | 'strings' | 'number' | 'boolean' | 'files' | 'none'
+export type FormValueKind = AnswerKind | 'none'
 
 /** What a declared setting holds, which is also the editor the designer draws for it. */
 export type FormSettingKind = 'text' | 'number' | 'boolean' | 'list'
@@ -311,26 +313,6 @@ export interface SchemaFormField {
   maxSizeKb?: number
   multiple?: boolean
   condition?: FormCondition
-}
-
-/** The kinds of list a choice field can draw its options from. */
-export const CHOICE_SOURCE_KINDS = ['content', 'dictionary'] as const
-
-export type ChoiceSourceKind = (typeof CHOICE_SOURCE_KINDS)[number]
-
-/**
- * A choice list kept somewhere else: the children of a content node (by key), or
- * the children of a dictionary item (by name). docs/forms.md, "Choices from a source".
- */
-export interface ChoiceSource {
-  kind: ChoiceSourceKind
-  parent: string
-}
-
-/** One option: what is stored when it is chosen, and what a visitor sees. */
-export interface ChoiceOption {
-  value: string
-  label: string
 }
 
 /** The options a choice field offers: its source's, once resolved, or its own values. */

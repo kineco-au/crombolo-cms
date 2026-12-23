@@ -1,4 +1,11 @@
-import type { SchemaForm, SchemaWorkflow, SeoMapping, SiteSearchLevel } from '@crombolo/core'
+import type {
+  FormFieldSettings,
+  FormTypeSettings,
+  SchemaForm,
+  SchemaWorkflow,
+  SeoMapping,
+  SiteSearchLevel,
+} from '@crombolo/core'
 import type { SchemaUserGroup } from './user-groups.ts'
 
 /**
@@ -27,8 +34,10 @@ export interface SchemaProperty {
   memberCanView?: boolean
   /** Member types only: editable by the member on their profile. */
   memberCanEdit?: boolean
-  /** Member types only: hidden from users without sensitive-data access. */
+  /** Member types and forms' types: hidden from users without sensitive-data access. */
   sensitive?: boolean
+  /** Forms' types only: its choices, its limits and when it is asked (story 740). */
+  formField?: FormFieldSettings
   /** False keeps the property's values out of backoffice search; searchable when absent. */
   searchable?: boolean
   /** Its weight in site search, or false to leave it out; `normal` when absent. */
@@ -80,6 +89,8 @@ export interface SchemaContentType {
   siteSearch?: false
   /** A site's settings (story 058): its page, a root's direct child, has no address. */
   siteSettings?: true
+  /** A form's type (story 740), and what it says of itself; absent for every other type. */
+  formType?: FormTypeSettings
   /** `[seo]`: where its pages take their search and sharing values from (story 317). */
   seo?: SeoMapping
   /** Properties outside any tab. */

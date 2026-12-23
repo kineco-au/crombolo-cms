@@ -343,8 +343,21 @@ export const LINKED_WORKSPACES_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddLinkedWorkspaces'",
 ]
 
+/** The statements that undo 158 (story 740): no type is a form's. */
+export const FORM_TYPES_REWIND: readonly string[] = [
+  'ALTER TABLE property_type DROP COLUMN form_field',
+  'ALTER TABLE content_type DROP COLUMN form_type',
+  "DELETE FROM migration_history WHERE name = 'AddFormTypes'",
+]
+
+/** Undoes 158 (story 740): what a form's type says. */
+export async function undoFormTypes(db: Db): Promise<void> {
+  for (const statement of FORM_TYPES_REWIND) await db.exec(statement)
+}
+
 /** Undoes 157 (story 730): the links between workspaces. */
 export async function undoLinkedWorkspaces(db: Db): Promise<void> {
+  await undoFormTypes(db)
   for (const statement of LINKED_WORKSPACES_REWIND) await db.exec(statement)
 }
 

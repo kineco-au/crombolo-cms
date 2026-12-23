@@ -253,6 +253,14 @@ export function moveProperty(
   if (!property) return refuse(`"${type.alias}" has no property "${alias}"`)
   if (!at.tab && !at.before && !at.after)
     return refuse('say where: a tab, or before or after a property')
+  if (type.formType) {
+    if (at.tab) return refuse(`"${type.alias}" is a form's type, which has no tabs`)
+    const rest = type.properties.filter((p) => p !== property)
+    const properties = place(rest, property, at, (p) => p.alias)
+    return typeof properties === 'string'
+      ? refuse(properties)
+      : { ok: true, type: { ...type, properties } }
+  }
   const anchor = at.before ?? at.after
   const anchorTab = anchor
     ? type.tabs.find((t) =>

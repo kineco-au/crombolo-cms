@@ -23,6 +23,12 @@ import {
   type SchemaUrls,
   TYPE_KIND_FILES,
 } from './model.ts'
+import {
+  FORM_FIELD_KEYS,
+  FORM_TYPE_KEYS,
+  formFieldFromTable,
+  formTypeFromTable,
+} from './parse-form-types.ts'
 import type { ParseResult, Reader, Table } from './reader.ts'
 
 export type { ParseResult }
@@ -188,7 +194,8 @@ function parseBlocks(r: Reader, t: Table, path: string): SchemaBlock[] | undefin
 const LANGUAGE_KEYS = ['iso', 'name', 'default', 'mandatory', 'fallback'] as const
 
 function property(r: Reader, t: Table, path: string): SchemaProperty {
-  r.unknown(t, PROPERTY_KEYS, path)
+  r.unknown(t, [...PROPERTY_KEYS, ...FORM_FIELD_KEYS], path)
+  const formField = formFieldFromTable(r, t, path)
   return {
     key: r.str(t, 'key', path),
     alias: r.str(t, 'alias', path, true) ?? '',
@@ -213,6 +220,7 @@ function property(r: Reader, t: Table, path: string): SchemaProperty {
     ...(t.sensitive !== undefined ? { sensitive: r.bool(t, 'sensitive', path, false) } : {}),
     ...(t.searchable !== undefined ? { searchable: r.bool(t, 'searchable', path, true) } : {}),
     ...(t['site-search'] !== undefined ? { siteSearch: siteSearchLevel(r, t, path) } : {}),
+    ...(formField ? { formField } : {}),
     default: t.default,
     since: r.str(t, 'since', path),
   }
@@ -278,11 +286,16 @@ export function contentTypeFromTable(
     }
   r.unknown(
     t,
-    kind === 'media' ? MEDIA_TYPE_KEYS : kind === 'member' ? MEMBER_TYPE_KEYS : TYPE_KEYS,
+    kind === 'media'
+      ? MEDIA_TYPE_KEYS
+      : kind === 'member'
+        ? MEMBER_TYPE_KEYS
+        : [...TYPE_KEYS, ...FORM_TYPE_KEYS],
     path,
   )
   const cleanupTable = t.cleanup === undefined ? undefined : r.table(t.cleanup, `${path}.cleanup`)
   if (cleanupTable) r.unknown(cleanupTable, CLEANUP_KEYS, `${path}.cleanup`)
+  const formType = formTypeFromTable(r, t, path)
   const value: SchemaContentType = {
     key: r.str(t, 'key', path),
     alias: r.str(t, 'alias', path, true) ?? '',
@@ -313,6 +326,7 @@ export function contentTypeFromTable(
       ? { siteSearch: false as const }
       : {}),
     ...(r.bool(t, 'site-settings', path, false) ? { siteSettings: true as const } : {}),
+    ...(formType ? { formType } : {}),
     ...seoMapping(r, root.seo),
     properties: r.tables(root.property, 'property').map((p, i) => property(r, p, `property[${i}]`)),
     tabs: r.tables(root.tab, 'tab').map((x, i) => tab(r, x, `tab[${i}]`)),

@@ -14,6 +14,7 @@ import {
   definitionPath,
   printDefinition,
 } from './definition-write.ts'
+import { DEFINED_KIND } from './kind-change.ts'
 import { builtInDefinitions } from './load.ts'
 import type { SchemaContentType, SchemaSet } from './model.ts'
 import { blockScaffold, viewScaffold } from './scaffold.ts'
@@ -72,6 +73,7 @@ const KEYED: Record<DefinedKind, string> = {
   page: 'document',
   block: 'document',
   composition: 'document',
+  form: 'document',
   data: 'data',
   media: 'media',
   member: 'member',
@@ -99,7 +101,7 @@ export function siteFiles(set: SchemaSet, options: SiteFilesOptions = {}): SiteF
   const kindOf = (type: SchemaContentType): DefinedKind => {
     if (told.has(type.alias)) return 'composition'
     const kind = kindByUse(type, composed, (alias) => alias in templates)
-    return kind === 'blocks' ? 'block' : kind === 'compositions' ? 'composition' : 'page'
+    return DEFINED_KIND[kind]
   }
   const written: Array<{
     kind: DefinedKind

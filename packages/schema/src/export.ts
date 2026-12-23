@@ -61,7 +61,11 @@ function toSchemaProperty(p: PropertyTypeModel, ctx: ExportContext): SchemaPrope
   if (p.regExMessage) property.regexMessage = p.regExMessage
   if (p.memberCanView) property.memberCanView = true
   if (p.memberCanEdit) property.memberCanEdit = true
-  if (p.isSensitive) property.sensitive = true
+  if (p.isSensitive || p.formField?.sensitive) property.sensitive = true
+  if (p.formField) {
+    const { sensitive: _sensitive, ...field } = p.formField
+    if (Object.keys(field).length > 0) property.formField = field
+  }
   if (p.searchable === false) property.searchable = false
   if (p.siteSearch !== undefined && p.siteSearch !== 'normal') property.siteSearch = p.siteSearch
   return property
@@ -104,6 +108,7 @@ export function toSchemaContentType(
   if (aggregate.siteSearch === false) type.siteSearch = false
   if (aggregate.seo && Object.keys(aggregate.seo).length > 0) type.seo = { ...aggregate.seo }
   if (aggregate.siteSettings) type.siteSettings = true
+  if (aggregate.formType) type.formType = { ...aggregate.formType }
   if (aggregate.collectionKey) {
     const alias = ctx.dataTypeAlias(aggregate.collectionKey)
     if (alias) type.collection = alias

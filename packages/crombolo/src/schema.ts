@@ -5,7 +5,14 @@
  * what they are given. See docs/schema-as-code.md, "Definitions in TypeScript".
  */
 
-import type { CollectionWithProducts, Product, SchemaForm } from '@crombolo/core'
+import type {
+  AnswerOperator,
+  ChoiceSource,
+  CollectionWithProducts,
+  Product,
+  RuleValue,
+  SchemaForm,
+} from '@crombolo/core'
 import type {
   BlockGridItem,
   BlockItem,
@@ -21,24 +28,26 @@ import type {
 
 declare const VALUE: unique symbol
 declare const WRITTEN: unique symbol
+declare const EDITOR: unique symbol
 
 /**
- * A data type; `Value` is what a property of it holds, and `Written` what a content
- * file writes for it (story 504).
+ * A data type; `Value` is what a property of it holds, `Written` what a content file
+ * writes for it (story 504), and `Editor` the editor it names, where that is known.
  */
-export interface DataType<Value = unknown, Written = unknown> {
+export interface DataType<Value = unknown, Written = unknown, Editor = unknown> {
   readonly kind: 'data'
   readonly [VALUE]?: Value
   readonly [WRITTEN]?: Written
+  readonly [EDITOR]?: Editor
 }
 
 /**
- * A page type, block type, composition, media type or member type. `Properties`
+ * A page type, block type, composition, form's type, media type or member type. `Properties`
  * is what a template reads from one: each property's alias and the value it holds.
  * `Written` is what a content file writes for each (story 504).
  */
 export type ContentType<
-  Kind extends 'page' | 'block' | 'composition' | 'media' | 'member',
+  Kind extends 'page' | 'block' | 'composition' | 'form' | 'media' | 'member',
   Properties = unknown,
   Written = unknown,
 > = Definition<Kind, Properties> & { readonly [WRITTEN]?: Written }
@@ -64,11 +73,13 @@ export type MediaType<Properties = unknown, Written = unknown> = ContentType<
   Written
 >
 export type MemberType<Properties = unknown> = ContentType<'member', Properties>
+/** What a visitor is asked (story 740); `Properties` is each answer, as an action is handed it. */
+export type FormType<Properties = unknown> = ContentType<'form', Properties>
 
 /** What a content file writes for each property of a type (story 504). */
 export type WrittenOfType<T> = T extends { readonly [WRITTEN]?: infer W } ? W : unknown
 
-export interface PropertyDefinition {
+interface EveryPropertyDefinition {
   type: DataType
   name: string
   key?: string
@@ -78,6 +89,47 @@ export interface PropertyDefinition {
   mandatoryMessage?: string
   regex?: string
   regexMessage?: string
+  since?: string
+}
+
+/** One rule: another field, by its alias, and one way its answer is compared. */
+export type FormRuleDefinition = {
+  [Operator in AnswerOperator]: { readonly field: string } & {
+    readonly [O in Operator]: O extends 'isEmpty' | 'isNotEmpty' ? true : RuleValue
+  } & { readonly [O in Exclude<AnswerOperator, Operator>]?: never }
+}[AnswerOperator]
+
+/** When a field is asked: a rule, or several under `all` or `any`. */
+export type FormRulesDefinition =
+  | FormRuleDefinition
+  | { readonly all: readonly FormRuleDefinition[] }
+  | { readonly any: readonly FormRuleDefinition[] }
+
+/** What a form's type says of a field beside what every property says (story 740). */
+export interface FormFieldSettingsDefinition {
+  /** What the answer is, as HTML's `autocomplete` names it: `email`, `postal-code`. */
+  autocomplete?: string
+  choices?: readonly string[]
+  /** Where the choices come from instead: a page's children or a dictionary item's. */
+  source?: Readonly<ChoiceSource>
+  /** A number, or a date as `2026-12-31`. */
+  min?: number | string
+  max?: number | string
+  step?: number
+  maxlength?: number
+  /** File extensions, with their dot. */
+  accept?: readonly string[]
+  maxSizeKb?: number
+  multiple?: boolean
+  /** The field is asked only when this holds of the ones before it; one of the two. */
+  showWhen?: FormRulesDefinition
+  hideWhen?: FormRulesDefinition
+}
+
+/** Refuses what only a form's type says of a property. */
+type NotAForms = { [K in keyof FormFieldSettingsDefinition | 'sensitive']?: never }
+
+export interface PropertyDefinition extends EveryPropertyDefinition, NotAForms {
   variesByCulture?: boolean
   variesBySegment?: boolean
   variesByEnvironment?: boolean
@@ -85,11 +137,18 @@ export interface PropertyDefinition {
   searchable?: boolean
   siteSearch?: 'high' | 'normal' | 'low' | false
   default?: unknown
-  since?: string
+}
+
+/** A field of a form's type: the answer's kind of input, its words and its limits. */
+export interface FormPropertyDefinition
+  extends EveryPropertyDefinition,
+    FormFieldSettingsDefinition {
+  /** Held back from anyone without the sensitive-data permission. */
+  sensitive?: boolean
 }
 
 /** A member type's property also says what the member sees of it. */
-export interface MemberPropertyDefinition extends PropertyDefinition {
+export interface MemberPropertyDefinition extends Omit<PropertyDefinition, 'sensitive'> {
   memberCanView?: boolean
   memberCanEdit?: boolean
   sensitive?: boolean
@@ -168,6 +227,22 @@ export interface MemberTypeDefinition extends TypeDefinition<MemberType, MemberP
   allowInLibrary?: boolean
   collection?: DataType
   folder?: string
+}
+
+/** What a visitor is asked: every property a field, laid out by the form's markup (story 740). */
+export interface FormTypeDefinition {
+  name: string
+  key?: string
+  description?: string
+  notes?: string
+  icon?: string
+  compositions?: readonly Composition[]
+  since?: string
+  /** A form sent sooner than this after it was drawn is marked as spam. */
+  minimumSubmitSeconds?: number
+  /** Refused once this many entries exist. */
+  maxEntries?: number
+  properties?: PropertiesDefinition<FormPropertyDefinition>
 }
 
 export interface BlockAllowance {
@@ -262,6 +337,93 @@ export type WrittenOf<D> = WOwn<D> & WInGroups<D> & WInTabs<D> & WComposed<D>
 /** The properties of a type made by one of the functions here. */
 export type PropertiesOfType<T> = T extends ContentType<infer _Kind, infer P> ? P : never
 
+/** The settings each editor's input takes; one that is not here cannot be asked. */
+interface InputSettings {
+  'Umbraco.TextBox': 'maxlength'
+  'Umbraco.TextArea': 'maxlength'
+  'Umbraco.EmailAddress': 'maxlength'
+  'Umbraco.Integer': 'min' | 'max' | 'step'
+  'Umbraco.Decimal': 'min' | 'max' | 'step'
+  'Umbraco.DateTime': 'min' | 'max'
+  'Umbraco.DateOnly': 'min' | 'max'
+  'Umbraco.DateTimeUnspecified': 'min' | 'max'
+  'Umbraco.TrueFalse': never
+  'Umbraco.DropDown.Single': 'choices' | 'source'
+  'Umbraco.DropDown.Flexible': 'choices' | 'source'
+  'Umbraco.RadioButtonList': 'choices' | 'source'
+  'Umbraco.CheckBoxList': 'choices' | 'source'
+  'Umbraco.UploadField': 'accept' | 'maxSizeKb' | 'multiple'
+}
+type EditorOf<P> = P extends { readonly type: DataType<infer _V, infer _W, infer E> } ? E : unknown
+type LimitSetting = InputSettings[keyof InputSettings]
+/** Where the editor is not known, as for a data type typed by hand, the check says instead. */
+type LimitsOf<P> =
+  unknown extends EditorOf<P>
+    ? LimitSetting
+    : EditorOf<P> extends keyof InputSettings
+      ? InputSettings[EditorOf<P>]
+      : never
+type BoundOf<P> =
+  unknown extends EditorOf<P>
+    ? number | string
+    : EditorOf<P> extends 'Umbraco.Integer' | 'Umbraco.Decimal'
+      ? number
+      : string
+
+/** Refuses an editor a visitor cannot fill, and a choice or a limit its input has no use for. */
+type Askable<P> = {
+  readonly [K in Exclude<LimitSetting & keyof P, LimitsOf<P>>]: never
+} & {
+  readonly [K in Extract<'min' | 'max', Extract<keyof P, LimitsOf<P>>>]: BoundOf<P>
+} & (P extends { readonly showWhen: unknown; readonly hideWhen: unknown }
+    ? { readonly hideWhen: never }
+    : unknown) &
+  (unknown extends EditorOf<P>
+    ? unknown
+    : EditorOf<P> extends keyof InputSettings
+      ? unknown
+      : { readonly type: never })
+type AskableProperties<D> = D extends { readonly properties: infer Ps }
+  ? { readonly properties: { readonly [K in keyof Ps]: Ps[K] & Askable<Ps[K]> } }
+  : unknown
+
+/** One answer: a choice is one of its choices, and several files or choices are a list. */
+type AnswerOf<P> =
+  EditorOf<P> extends infer E
+    ? unknown extends E
+      ? ValueOfProperty<P>
+      : E extends 'Umbraco.DropDown.Single' | 'Umbraco.RadioButtonList'
+        ? ChoiceOf<P>
+        : E extends 'Umbraco.DropDown.Flexible' | 'Umbraco.CheckBoxList'
+          ? ChoiceOf<P>[]
+          : E extends 'Umbraco.UploadField'
+            ? P extends { readonly multiple: true }
+              ? string[]
+              : string
+            : ValueOfProperty<P>
+    : never
+type ChoiceOf<P> = P extends { readonly choices: readonly (infer C)[] } ? C : string
+type Conditional = { readonly showWhen: unknown } | { readonly hideWhen: unknown }
+/** A box, and a list, answer whether or not anything was given; the rest only when mandatory. */
+type AlwaysAnswered<P> = P extends Conditional
+  ? false
+  : P extends { readonly mandatory: true }
+    ? true
+    : EditorOf<P> extends 'Umbraco.TrueFalse' | 'Umbraco.DropDown.Flexible' | 'Umbraco.CheckBoxList'
+      ? true
+      : false
+type Answered<Ps> = {
+  [K in keyof Ps]: AlwaysAnswered<Ps[K]> extends true ? K : never
+}[keyof Ps]
+type OwnAnswers<D> = D extends { readonly properties: infer Ps }
+  ? { [K in Answered<Ps>]: AnswerOf<Ps[K]> } & {
+      [K in Exclude<keyof Ps, Answered<Ps>>]?: AnswerOf<Ps[K]>
+    }
+  : unknown
+
+/** Every answer a form's type may be given: its own fields' and its compositions'. */
+export type AnswersOf<D> = OwnAnswers<D> & Composed<D>
+
 /** Refuses a key the kind does not take, which a plain constraint would let through. */
 type Only<D, Allowed> = D & { readonly [K in Exclude<keyof D, keyof Allowed>]: never }
 
@@ -294,6 +456,13 @@ export function mediaType<const D extends MediaTypeDefinition>(
 export function memberType<const D extends MemberTypeDefinition>(
   definition: Only<D, MemberTypeDefinition>,
 ): MemberType<PropertiesOf<D>> {
+  return made(definition)
+}
+
+/** What a visitor is asked: a form's type (story 740). See docs/forms.md. */
+export function formType<const D extends FormTypeDefinition>(
+  definition: Only<D, FormTypeDefinition> & AskableProperties<D>,
+): FormType<AnswersOf<D>> {
   return made(definition)
 }
 
@@ -484,15 +653,17 @@ export function dataType<Value = never, const D extends DataTypeDefinition = Dat
   definition: Only<D, DataTypeDefinition>,
 ): DataType<
   [Value] extends [never] ? ValueOfEditor<D> : Value,
-  [Value] extends [never] ? WrittenOfEditor<D> : unknown
+  [Value] extends [never] ? WrittenOfEditor<D> : unknown,
+  D['editor']
 > {
   return made(definition)
 }
 
-const builtIn = <Value = unknown, Editor extends keyof WrittenEditors | '' = ''>() =>
+const builtIn = <Value = unknown, Editor extends string = 'not asked'>() =>
   ({ kind: 'data' }) as DataType<
     Value,
-    Editor extends keyof WrittenEditors ? WrittenEditors[Editor] : unknown
+    Editor extends keyof WrittenEditors ? WrittenEditors[Editor] : unknown,
+    Editor
   >
 type Media = Promise<MediaWithCrops | null>
 type MediaList = Promise<MediaWithCrops[]>
@@ -508,14 +679,15 @@ export const labelTime = builtIn()
 export const labelDecimal = builtIn()
 export const labelBytes = builtIn()
 export const labelPixels = builtIn()
-export const upload = builtIn<string>()
-export const uploadVideo = builtIn<string>()
-export const uploadAudio = builtIn<string>()
-export const uploadArticle = builtIn<string>()
-export const uploadVectorGraphics = builtIn<string>()
+export const upload = builtIn<string, 'Umbraco.UploadField'>()
+export const uploadVideo = builtIn<string, 'Umbraco.UploadField'>()
+export const uploadAudio = builtIn<string, 'Umbraco.UploadField'>()
+export const uploadArticle = builtIn<string, 'Umbraco.UploadField'>()
+export const uploadVectorGraphics = builtIn<string, 'Umbraco.UploadField'>()
 export const textarea = builtIn<string, 'Umbraco.TextArea'>()
 export const textstring = builtIn<string, 'Umbraco.TextBox'>()
 export const richtext = builtIn<string | Promise<string>, 'Umbraco.RichText'>()
+export const email = builtIn<string, 'Umbraco.EmailAddress'>()
 export const numeric = builtIn<number, 'Umbraco.Integer'>()
 export const trueFalse = builtIn<boolean, 'Umbraco.TrueFalse'>()
 export const checkboxList = builtIn<string[], 'Umbraco.CheckBoxList'>()
@@ -700,7 +872,7 @@ export function webhook<const D extends WebhookDefinition>(
   return made(definition)
 }
 
-/** When a field, group or page is shown: its rules, on other fields by alias. */
+/** When a field, group or page of a form's file is shown: its rules, on other fields by alias. */
 export interface FormConditionDefinition {
   action?: 'show' | 'hide'
   match?: 'all' | 'any'

@@ -364,6 +364,7 @@ export interface CoreTables {
     allow_in_library: Bool
     description: string | null
     form_key: string | null
+    form_type: string | null
     icon: string | null
     is_element: Bool
     keep_all_versions_newer_than_days: number | null
@@ -803,6 +804,7 @@ export interface CoreTables {
     content_type_id: number
     data_type_id: number
     description: string | null
+    form_field: string | null
     id: Generated<number>
     label_on_top: Bool
     mandatory: Bool

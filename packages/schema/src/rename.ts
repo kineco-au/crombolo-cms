@@ -5,11 +5,13 @@
  * alias, so the sync moves the alias and the values stay. Every other
  * definition naming the old alias is listed, and rewritten when asked.
  */
+import { type WrittenCondition, type WrittenRule, writtenRules } from '@crombolo/core'
 import {
   BUILTIN_DATA_TYPE_ALIASES,
   SYSTEM_CONTENT_TYPE_ALIASES,
   SYSTEM_MEDIA_TYPE_ALIASES,
 } from './builtin.ts'
+import { composedProperties } from './compositions.ts'
 import { mapReferences, type ReferenceKind } from './config-references.ts'
 import { dataTypeKeyFor, propertyKeyFor, shippedPropertyKeys, typeKeyFor } from './keys.ts'
 import {
@@ -80,6 +82,31 @@ const mapProperties = (
     groups: t.groups.map((g) => ({ ...g, properties: g.properties.map(map) })),
   })),
 })
+
+/** A form's type with each rule of its conditions that names `from` naming `to` (story 740). */
+function withRulesRenamed(type: SchemaContentType, from: string, to: string) {
+  const named: string[] = []
+  const renamed = (rule: WrittenRule): WrittenRule =>
+    rule.field === from ? { ...rule, field: to } : rule
+  const next = mapProperties(type, (p) => {
+    const { showWhen, hideWhen } = p.formField ?? {}
+    const condition = showWhen ?? hideWhen
+    if (!condition || !writtenRules(condition).rules.some((rule) => rule.field === from)) return p
+    named.push(p.alias)
+    const { match, rules } = writtenRules(condition)
+    const written: WrittenCondition =
+      'all' in condition || 'any' in condition
+        ? match === 'any'
+          ? { any: rules.map(renamed) }
+          : { all: rules.map(renamed) }
+        : renamed(condition as WrittenRule)
+    return {
+      ...p,
+      formField: { ...p.formField, ...(showWhen ? { showWhen: written } : { hideWhen: written }) },
+    }
+  })
+  return { type: named.length > 0 ? next : type, named }
+}
 
 /** Every type of every kind, each with its kind's noun. */
 const allTypes = (set: SchemaSet) =>
@@ -225,6 +252,21 @@ export function renameProperty(
     kind,
     types.map((t) => (t === type ? renamed : t)),
   )
+  // A form's type's conditions name its own properties and its compositions' (story 740).
+  if (kind === 'document')
+    next = {
+      ...next,
+      contentTypes: next.contentTypes.map((t) => {
+        const carries =
+          t.alias === typeAlias || composedProperties(next, t).some((p) => p.from === typeAlias)
+        if (!t.formType || !carries) return t
+        const { type: changed, named } = withRulesRenamed(t, from, to)
+        // Its own conditions follow without being asked, as they are the type's.
+        for (const alias of t.alias === typeAlias ? [] : named)
+          references.push({ in: `form's type "${t.alias}"`, how: `condition on "${alias}"` })
+        return changed
+      }),
+    }
   // A block's label names an element type's properties: `{=heading}`, `{umbValue:heading}`.
   const label = new RegExp(`\\{(=\\s*|umbValue:\\s*)${from}\\b`, 'g')
   next = {
