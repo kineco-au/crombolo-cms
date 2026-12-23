@@ -91,7 +91,8 @@ Settled, told to the maintainer:
       and the browser suite pass.
 - [x] No doc at the root of `docs/` describes the old forms; `docs/forms.md` describes what exists.
 - [x] The release notes list everything removed and what an operator must have done first.
-- [ ] Tests on SQLite and Postgres.
+- [ ] Tests on SQLite and Postgres: SQLite passes; Postgres, the full suite, the browser suite and the
+      `beside` jobs are run with the release.
 
 Not ticked: the `beside` jobs, the full suite, the browser suite and Postgres run in CI at the release.
 
