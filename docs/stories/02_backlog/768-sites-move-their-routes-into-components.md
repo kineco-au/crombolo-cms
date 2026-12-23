@@ -25,6 +25,13 @@ Taken 2026-12-23.
 2. **A route is moved whole or left,** as a form is (story `751`). One that cannot be moved exactly is
    left as it was, with the reason and what to write, and the site does not start until none is left.
 3. **`fromRouteModule`** stays, and is written in the route's new module.
+4. **The site's own code that only routes use moves with them** (asked, 2026-12-23), to
+   `components/lib/routes/`, with what it imports in turn. A route is left where a file it needs is used
+   by anything else, such as a job. Leaving every such route, and moving shared files too, were offered
+   and not chosen.
+5. **The routes that can move do, beside those that are left,** which stay in the config and still stop
+   the start. The new files are checked as a save is (story `767`), then all are written or none.
+6. **An empty `routes: []` stops nothing,** and the fix takes it out.
 
 ## Acceptance criteria
 
@@ -33,9 +40,11 @@ Taken 2026-12-23.
 - [ ] `crombolo upgrade check --fix` writes each into `components/routes/`, with the imports it uses
       rewritten for its new place, and takes `routes` out of the config. Every file is written or
       none.
+- [ ] A file outside `components/` that only routes use, and each it imports, moves to
+      `components/lib/routes/` with every import of it rewritten, and is listed in the report.
 - [ ] A route is left, with every file as it was, where it cannot be moved exactly: its handler reads
-      something the config file itself declares, it imports the site's code from outside
-      `components/`, the config builds its list in a way that cannot be read, a module is already
+      something the config file itself declares, it needs a file of the site's from
+      outside `components/` that something else uses too, the config builds its list in a way that cannot be read, a module is already
       at the path it would take, or the list's order gives an address to another route than `767`'s
       decision 8 does. Each has its own reason and what to write.
 - [ ] A site whose config has `routes` is refused at start, naming the fix, on `crombolo start`'s
