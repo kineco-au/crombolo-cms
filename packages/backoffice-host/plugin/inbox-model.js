@@ -205,6 +205,9 @@ export function nextAfter(items, id) {
   return next && itemId(next)
 }
 
+/** Whether the list is one form's entries, which is a table (story 744). */
+export const isTable = (chosen) => chosen.kind === 'entry' && Boolean(chosen.form)
+
 /** What an empty list says. */
 export const emptySays = (chosen) =>
   chosen.show === 'you' && !ENTRY_FILTERS.some((name) => chosen[name])

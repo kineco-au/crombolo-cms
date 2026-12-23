@@ -55,13 +55,6 @@ const call = async (side, path, query, init) => {
 /** The forms with their counts, and what the person may do. */
 export const entriesOverview = (side = 'here') => call(side, '', {})
 
-/** The entries waiting for review, newest first. */
-export const entriesToReview = (query = {}, side = 'here') => call(side, '/review', query)
-
-/** One form's entries, filtered. */
-export const formEntries = (key, query = {}, side = 'here') =>
-  call(side, `/forms/${encodeURIComponent(key)}`, query)
-
 /** Approves, rejects or reopens an entry. */
 export const setEntryState = (id, state, side = 'here') =>
   call(

@@ -10,7 +10,7 @@ import { ask } from './ask.js'
 import { partsOf, placeOf } from './comments-model.js'
 import { commentsApi, commentsState } from './comments-state.js'
 import { deleteEntry, entryFileUrl, entryInFull, setEntryState } from './form-entries-client.js'
-import { entryShown } from './form-entries-words.js'
+import { answerSays, entryAbout, entryShown } from './form-entries-words.js'
 import { markHandoverRead, markNotApprovedRead, readItem } from './inbox-client.js'
 import { inboxChanged } from './inbox-count.js'
 import {
@@ -32,6 +32,8 @@ export class CromboloInboxItemElement extends UmbLitElement {
     item: { attribute: false },
     side: { attribute: false },
     manage: { type: Boolean },
+    /** Alone on the screen, opened from a table, and not beside its list (story 744). */
+    whole: { type: Boolean, reflect: true },
     libraryName: { attribute: false },
     _full: { state: true },
     _message: { state: true },
@@ -49,6 +51,15 @@ export class CromboloInboxItemElement extends UmbLitElement {
     this._full = undefined
     this._message = undefined
     this.#load()
+  }
+
+  /** Reads it again, once something was done to it. */
+  reload() {
+    return this.#load()
+  }
+
+  focus() {
+    this.renderRoot.querySelector('#back')?.focus()
   }
 
   async #load() {
@@ -104,22 +115,33 @@ export class CromboloInboxItemElement extends UmbLitElement {
     const named = itemNamed(this.#id)
     if (named?.kind === 'workspace')
       return html`${this.#backButton()}<crombolo-workspace-review .requestKey=${named.key}></crombolo-workspace-review>`
-    return html`<uui-button
-        id="back"
-        look="secondary"
-        compact
-        label="Back to the list"
-        @click=${() => this.dispatchEvent(new Event('crombolo-back'))}></uui-button>
+    if (this.whole) return this.#whole()
+    return html`${this.#backButton()}
       ${this._full ? this.#full() : this._message ? nothing : html`<uui-loader></uui-loader>`}
       ${this._message ? html`<p class="problem" role="alert">${this._message}</p>` : nothing}
       ${this._full ? this.#actions() : nothing}`
   }
 
+  #whole() {
+    return html`<div id="page">
+        ${this.#backButton()}
+        ${this._message ? html`<p class="problem" role="alert">${this._message}</p>` : nothing}
+        ${
+          this._full
+            ? html`<section>${this.#entry(this._full)}</section>`
+            : this._message
+              ? nothing
+              : html`<uui-loader></uui-loader>`
+        }
+      </div>
+      ${this._full ? this.#entryActions(this._full) : nothing}`
+  }
+
   #backButton() {
     return html`<uui-button
       id="back"
-      look="secondary"
-      compact
+      look=${this.whole ? 'outline' : 'secondary'}
+      ?compact=${!this.whole}
       label="Back to the list"
       @click=${() => this.dispatchEvent(new Event('crombolo-back'))}></uui-button>`
   }
@@ -199,24 +221,37 @@ export class CromboloInboxItemElement extends UmbLitElement {
             >${src.split('/').pop()}</a
           > `,
       )
-    return (value.labels ?? value.values).join(', ') || html`<em>Not answered</em>`
+    return answerSays(value) || html`<em>Not answered</em>`
   }
 
   #entry(entry) {
-    const reviewed = this.item?.reviewed
-    return html`${this.#head(
-      'entry',
-      entry.formName,
-      [when(entry.createDate), entry.culture, this.libraryName?.(entry.libraryKey)]
-        .filter(Boolean)
-        .join(', '),
-      stateTag({ kind: 'entry', state: entry.state, reviewed }),
-    )}
-      ${entry.spam ? html`<uui-tag color="danger" look="secondary">Spam</uui-tag>` : nothing}
+    const tag = stateTag({
+      kind: 'entry',
+      state: entry.state,
+      reviewed: entry.reviewed ?? this.item?.reviewed,
+    })
+    const about = entryAbout(entry, [this.libraryName?.(entry.libraryKey)])
+    const spam = entry.spam
+      ? html`<uui-tag color="danger" look="secondary">Spam</uui-tag>`
+      : nothing
+    return html`${
+      this.whole
+        ? html`<header>
+            <div id="title">
+              <h1>${entry.formName}</h1>
+              ${tag ? html`<uui-tag color=${tag[0]} look="secondary">${tag[1]}</uui-tag>` : nothing}
+              ${spam}
+            </div>
+            <small>${about}</small>
+          </header>`
+        : html`${this.#head('entry', entry.formName, about, tag)}${spam}`
+    }
       <dl>
         ${entry.values.map(
-          (value) => html`<dt>${value.fieldAlias}</dt>
-            <dd>${this.#value(entry, value)}</dd>`,
+          (value) => html`<div>
+            <dt>${value.label ?? value.fieldAlias}</dt>
+            <dd>${this.#value(entry, value)}</dd>
+          </div>`,
         )}
       </dl>`
   }
@@ -226,19 +261,16 @@ export class CromboloInboxItemElement extends UmbLitElement {
     const { approvable, rejectable } = entryShown(entry)
     const set = (state, said) =>
       this.#run(said, () => setEntryState(entry.id, state, this.side).then(inboxChanged))
-    return html`<footer>
-      ${
-        approvable
-          ? html`<uui-button look="primary" color="positive" label="Approve" ?disabled=${this._busy} @click=${() => set('approved', 'Approved')}></uui-button>`
-          : nothing
-      }
-      ${
-        rejectable
-          ? html`<uui-button look="secondary" label="Reject" ?disabled=${this._busy} @click=${() => set('rejected', 'Rejected')}></uui-button>`
-          : nothing
-      }
-      <uui-button look="secondary" color="danger" label="Delete" ?disabled=${this._busy} @click=${() => this.#remove(entry)}></uui-button>
-    </footer>`
+    const approve = approvable
+      ? html`<uui-button look="primary" color="positive" label="Approve" ?disabled=${this._busy} @click=${() => set('approved', 'Approved')}></uui-button>`
+      : nothing
+    const reject = rejectable
+      ? html`<uui-button look="secondary" label="Reject" ?disabled=${this._busy} @click=${() => set('rejected', 'Rejected')}></uui-button>`
+      : nothing
+    const remove = html`<uui-button look="secondary" color="danger" label="Delete" ?disabled=${this._busy} @click=${() => this.#remove(entry)}></uui-button>`
+    return this.whole
+      ? html`<footer>${remove}${reject}${approve}</footer>`
+      : html`<footer>${approve}${reject}${remove}</footer>`
   }
 
   #comment({ page, workspace, thread }) {
@@ -352,8 +384,15 @@ export class CromboloInboxItemElement extends UmbLitElement {
       }
       dl {
         display: grid;
-        grid-template-columns: minmax(90px, 1fr) 4fr;
-        gap: var(--uui-size-space-3) var(--uui-size-space-5);
+        gap: var(--uui-size-space-3);
+      }
+      dl > div {
+        display: grid;
+        grid-template-columns: minmax(90px, 1fr) 3fr;
+        gap: var(--uui-size-space-5);
+      }
+      dt {
+        overflow-wrap: anywhere;
       }
       dd,
       article p {
@@ -392,6 +431,63 @@ export class CromboloInboxItemElement extends UmbLitElement {
       }
       a {
         color: var(--uui-color-interactive-emphasis);
+      }
+      em {
+        color: var(--uui-color-text-alt);
+      }
+      :host([whole]) {
+        flex: 1;
+        gap: 0;
+        padding: 0;
+      }
+      #page {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: var(--uui-size-space-5);
+        padding: var(--uui-size-layout-1);
+      }
+      :host([whole]) #back {
+        display: inline-block;
+      }
+      section {
+        display: flex;
+        flex-direction: column;
+        gap: var(--uui-size-space-5);
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 860px;
+        padding: 22px 28px var(--uui-size-space-3);
+        background: var(--uui-color-surface);
+        border: 1px solid var(--uui-color-border);
+        border-radius: var(--uui-border-radius);
+      }
+      #title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 22px;
+        line-height: 1.3;
+      }
+      :host([whole]) dl {
+        gap: 0;
+      }
+      :host([whole]) dl > div {
+        grid-template-columns: minmax(90px, 220px) 1fr;
+        gap: 24px;
+        padding: 13px 0;
+        border-bottom: 1px solid var(--uui-color-divider-standalone);
+      }
+      :host([whole]) dl > div:last-child {
+        border-bottom: 0;
+      }
+      :host([whole]) footer {
+        justify-content: flex-end;
+        padding: 12px var(--uui-size-layout-1);
       }
       @container (max-width: 940px) {
         #back {

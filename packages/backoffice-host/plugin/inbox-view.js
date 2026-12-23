@@ -18,6 +18,7 @@ import {
   INBOX_PAGE,
   INBOX_VIEW,
   inboxHref,
+  isTable,
   itemId,
   itemNamed,
   kindWord,
@@ -31,6 +32,7 @@ import { tellProblem } from './live-reads.js'
 import { liveSiteState } from './live-site.js'
 import { currentSide } from './sides.js'
 import { approvalsActive } from './workflow-client.js'
+import './inbox-entries-table.js'
 import './inbox-item.js'
 import './received-files-view.js'
 
@@ -155,7 +157,30 @@ export default class CromboloInboxElement extends UmbLitElement {
     const item = items.find((each) => itemId(each) === named)
     if (item) return item
     if (named) return { ...itemNamed(named), id: named }
-    return items[0]
+    return isTable(this._chosen) ? undefined : items[0]
+  }
+
+  /** The entry stays open, as it is now; once deleted, its list is shown again. */
+  async #decidedWhole({ detail }) {
+    this._said = `${detail}.`
+    if (detail === 'Deleted') this.#go({ item: undefined }, true)
+    else await this.renderRoot.querySelector('crombolo-inbox-item')?.reload()
+    await this.#load()
+  }
+
+  async #openRow({ detail }) {
+    this.#go({ item: detail })
+    await this.updateComplete
+    this.renderRoot.querySelector('crombolo-inbox-item')?.focus()
+  }
+
+  async #backToTable() {
+    const { item } = this._chosen
+    this.#go({ item: undefined })
+    await this.updateComplete
+    const table = this.renderRoot.querySelector('crombolo-inbox-entries-table')
+    await table?.updateComplete
+    table?.focusRow(item)
   }
 
   async #decided({ detail }) {
@@ -173,6 +198,7 @@ export default class CromboloInboxElement extends UmbLitElement {
   render() {
     if (!this._chosen) return nothing
     const { kind } = this._chosen
+    if (isTable(this._chosen) && this._chosen.item) return this.#whole()
     return html`<div id="inbox" ?data-item=${Boolean(this._chosen.item)}>
       ${this.#bar()}
       <p class="said" role="status">${this._said}</p>
@@ -182,6 +208,25 @@ export default class CromboloInboxElement extends UmbLitElement {
           : html`${kind === 'entry' ? this.#filters() : nothing}${kind === 'approval' ? this.#noWorkflows() : nothing}${this.#items()}`
       }
     </div>`
+  }
+
+  /** An entry opened from its form's table, alone on the screen. */
+  #whole() {
+    return html`<div id="whole">
+      <p class="said" role="status">${this._said}</p>
+      ${this.#item(this.#open(), true)}
+    </div>`
+  }
+
+  #item(open, whole = false) {
+    return html`<crombolo-inbox-item
+      ?whole=${whole}
+      .item=${open}
+      .side=${this.#side}
+      .manage=${this._manage === true}
+      .libraryName=${(key) => key && (this._library.find((each) => each.key === key)?.name ?? 'A deleted Library form')}
+      @crombolo-decided=${whole ? this.#decidedWhole : this.#decided}
+      @crombolo-back=${whole ? this.#backToTable : () => this.#go({ item: undefined })}></crombolo-inbox-item>`
   }
 
   #bar() {
@@ -222,7 +267,8 @@ export default class CromboloInboxElement extends UmbLitElement {
 
   #filters() {
     const chosen = this._chosen
-    const form = chosen.form ?? this._list?.form ?? ''
+    const form = chosen.form ?? ''
+    const deleted = this._forms?.find((each) => each.key === form)?.deleted
     const set = (name) => (event) =>
       this.#go({ [name]: event.target.value, page: 1, item: undefined })
     const options = (pairs, value) =>
@@ -268,7 +314,7 @@ export default class CromboloInboxElement extends UmbLitElement {
         ?checked=${chosen.includeSpam === 'true'}
         @change=${(event) => this.#go({ includeSpam: event.target.checked ? 'true' : '', page: 1, item: undefined })}></uui-toggle>
       ${
-        form
+        form && !deleted
           ? html`<uui-button class="csv" look="secondary" label="Export CSV" @click=${() => this.#csv(form)}></uui-button>`
           : nothing
       }
@@ -287,7 +333,7 @@ export default class CromboloInboxElement extends UmbLitElement {
     if (!this._list) return html`<uui-loader></uui-loader>`
     const { items, total } = this._list
     const open = this.#open()
-    const pages = Math.ceil(total / INBOX_PAGE)
+    if (isTable(this._chosen)) return this.#table()
     return html`
       ${this._message ? html`<p class="problem" role="alert">${this._message}</p>` : nothing}
       ${
@@ -297,23 +343,39 @@ export default class CromboloInboxElement extends UmbLitElement {
               <div id="list">
                 <ul>${repeat(items, itemId, (item) => this.#row(item, open))}</ul>
                 ${items.length === 0 ? html`<p class="empty">${emptySays(this._chosen)}</p>` : nothing}
-                ${
-                  pages > 1
-                    ? html`<uui-pagination
-                        .current=${this._chosen.page}
-                        .total=${pages}
-                        @change=${(event) => this.#go({ page: event.target.current, item: undefined })}></uui-pagination>`
-                    : nothing
-                }
+                ${this.#pages(total)}
               </div>
-              <crombolo-inbox-item
-                .item=${open}
-                .side=${this.#side}
-                .manage=${this._manage === true}
-                .libraryName=${(key) => key && (this._library.find((each) => each.key === key)?.name ?? 'A deleted Library form')}
-                @crombolo-decided=${this.#decided}
-                @crombolo-back=${() => this.#go({ item: undefined })}></crombolo-inbox-item>
+              ${this.#item(open)}
             </div>`
+      }`
+  }
+
+  #pages(total) {
+    const pages = Math.ceil(total / INBOX_PAGE)
+    if (pages < 2) return nothing
+    return html`<uui-pagination
+      .current=${this._chosen.page}
+      .total=${pages}
+      @change=${(event) => this.#go({ page: event.target.current, item: undefined })}></uui-pagination>`
+  }
+
+  #table() {
+    const { items, total, columns } = this._list
+    const { form } = this._chosen
+    // The list as it was before a form was chosen has none of its columns.
+    if (!columns && items.length > 0 && !this._message) return html`<uui-loader></uui-loader>`
+    return html`
+      ${this._message ? html`<p class="problem" role="alert">${this._message}</p>` : nothing}
+      ${
+        items.length === 0
+          ? this.#empty()
+          : html`<crombolo-inbox-entries-table
+                .items=${items}
+                .columns=${columns ?? []}
+                .label=${items[0].form?.name ?? form}
+                .hrefOf=${(id) => inboxHref({ ...this._chosen, item: id }, this.#side, root())}
+                @crombolo-open=${this.#openRow}></crombolo-inbox-entries-table>
+              ${this.#pages(total)}`
       }`
   }
 
@@ -376,6 +438,12 @@ export default class CromboloInboxElement extends UmbLitElement {
       min-height: 100%;
       padding: var(--uui-size-layout-1);
       box-sizing: border-box;
+    }
+    #whole {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      min-height: 100%;
     }
     #bar,
     #filters {

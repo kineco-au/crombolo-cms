@@ -1,4 +1,5 @@
-/** What Approvals says of form entries (story 542). Pure. */
+/** What the Inbox says of form entries (stories 542, 744). Pure. */
+import { languageName } from './analytics-model.js'
 
 const STATE_WORDS = { submitted: 'Waiting', approved: 'Approved', rejected: 'Rejected' }
 
@@ -9,4 +10,75 @@ export function entryShown(entry) {
     approvable: entry.state !== 'approved',
     rejectable: entry.state !== 'rejected',
   }
+}
+
+const DAY = 24 * 60 * 60 * 1000
+const FAR = 183 * DAY
+
+/** An answer's date: a day alone is that day wherever it is read. */
+function dateSays(text, { time, short, now, locale }) {
+  const at = new Date(text)
+  if (Number.isNaN(at.getTime())) return text
+  const dayAlone = /^\d{4}-\d{2}-\d{2}$/.test(text)
+  const zone = dayAlone ? { timeZone: 'UTC' } : {}
+  const near = Math.abs(at.getTime() - now.getTime()) < FAR
+  const day = at.toLocaleDateString(locale, {
+    day: 'numeric',
+    month: short ? 'short' : 'long',
+    ...(short && near ? {} : { year: 'numeric' }),
+    ...zone,
+  })
+  if (!time || dayAlone) return day
+  return `${day}, ${at.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}`
+}
+
+/**
+ * An answer in words, '' for one not given. `short` is a column's, which leaves out the year of
+ * a day within half a year.
+ *
+ * @param {{ values: string[], labels?: string[], shows?: string }} value
+ * @param {{ short?: boolean, now?: Date, locale?: string }} [options]
+ */
+export function answerSays(value, { short = false, now = new Date(), locale } = {}) {
+  const { shows } = value
+  const held = (value.labels ?? value.values).filter((text) => text !== '')
+  if (shows === 'yesNo')
+    return held.map((text) => (/^(true|on|1|yes)$/i.test(text) ? 'Yes' : 'No')).join(', ')
+  if (shows === 'date' || shows === 'time')
+    return held
+      .map((text) => dateSays(text, { time: shows === 'time', short, now, locale }))
+      .join(', ')
+  return held.join(', ')
+}
+
+/** When an entry came: how long ago today, yesterday, or its day. */
+export function receivedSays(iso, now = new Date(), locale = undefined) {
+  const at = new Date(iso)
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  if (at >= midnight) {
+    const minutes = Math.floor((now.getTime() - at.getTime()) / 60_000)
+    if (minutes < 1) return 'Just now'
+    if (minutes < 60) return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ago`
+    const hours = Math.floor(minutes / 60)
+    return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`
+  }
+  if (at >= new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)) return 'Yesterday'
+  return at.toLocaleDateString(locale, {
+    day: 'numeric',
+    month: 'short',
+    ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+  })
+}
+
+/** When and in which language an opened entry came. */
+export function entryAbout(entry, more = [], locale = undefined) {
+  const at = new Date(entry.createDate)
+  return [
+    at.toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' }),
+    at.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }),
+    languageName(entry.culture),
+    ...more,
+  ]
+    .filter(Boolean)
+    .join(', ')
 }
