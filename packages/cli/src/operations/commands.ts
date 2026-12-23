@@ -67,7 +67,6 @@ import {
   checkBundleContent,
   checkSchemaDirectory,
   closeTables,
-  convertLibraryForms,
   createFileIntake,
   createMediaEventSink,
   createMediaPort,
@@ -781,8 +780,13 @@ export type UpgradeRunResult = UpgradeOlderServers &
   )
 
 /** What the forms of before a site's files or its database still hold, each as why no upgrade is made. */
-async function formsInTheWay(db: Db, config: CromboloConfig): Promise<string[]> {
-  const plan = planForms(config, await readFormsBefore(db, pagesFormsGoTo(config)))
+async function formsInTheWay(config: CromboloConfig): Promise<string[]> {
+  // Read apart, so that no database is made of a file that is not there.
+  const db = await connect({
+    file: existsSync(config.sqliteFile) ? config.sqliteFile : ':memory:',
+  })
+  const held = await readFormsBefore(db, pagesFormsGoTo(config)).finally(() => db.close())
+  const plan = planForms(config, held)
   const files = formsBeforeParts(plan.found)
   return [
     ...plan.stops.map(({ message }) => message),
@@ -813,6 +817,16 @@ export async function upgradeRun(
   config: CromboloConfig,
   input: { force?: string; set?: Record<string, unknown>; backupTaken?: boolean } = {},
 ): Promise<UpgradeRunResult> {
+  // Stories 751 and 765: what a form of before still holds is settled first, whatever is forced.
+  const forms = await formsInTheWay(config)
+  if (forms.length > 0)
+    return {
+      older: [],
+      breaking: [],
+      action: 'refused',
+      backup: { kind: 'none' },
+      reasons: forms.map((message) => ({ kind: 'blocking', message, link: null })),
+    }
   const backup = await backupBefore(config, { reason: 'upgrade', backupTaken: input.backupTaken })
   const { db, loaded, syncNode, checkOptions, chains } = await upgradeContext(
     config,
@@ -821,16 +835,6 @@ export async function upgradeRun(
   let servers: OlderServer[] = []
   let ran: string[] = []
   try {
-    // Story 751: what a form of before still holds is settled first, whatever is forced.
-    const forms = await formsInTheWay(db, config)
-    if (forms.length > 0)
-      return {
-        older: [],
-        breaking: [],
-        action: 'refused',
-        backup,
-        reasons: forms.map((message) => ({ kind: 'blocking', message, link: null })),
-      }
     // Read before anything runs: `installDatabase` applies core's steps and then
     // each bundle's, so this is what the upgrade itself applied.
     const coreSteps = await pendingMigrations(db, cromboloPlan)
@@ -862,7 +866,6 @@ export async function upgradeRun(
       policy: config.upgradePolicy,
       force: input.force,
     })
-    if (result.action !== 'refused') await convertLibraryForms(db)
     if (result.action === 'refused')
       return {
         ...seen,

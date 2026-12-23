@@ -990,12 +990,6 @@ export class ContentTypeRepository {
           .set({ site_settings: bool(aggregate.siteSettings) })
           .where('node_id', '=', nodeId)
           .execute()
-      if (aggregate.formKey !== undefined)
-        await tx.q
-          .updateTable('content_type')
-          .set({ form_key: aggregate.formKey })
-          .where('node_id', '=', nodeId)
-          .execute()
       if (aggregate.formType !== undefined)
         await tx.q
           .updateTable('content_type')
@@ -1661,7 +1655,6 @@ export class ContentTypeRepository {
         'ct.site_search',
         'ct.site_settings',
         'ct.seo',
-        'ct.form_key',
         'ct.form_type',
         'ss.version as since_v',
         'ss.revision as since_r',
@@ -1792,7 +1785,6 @@ export class ContentTypeRepository {
       siteSearch: fromDbBool(type.site_search),
       siteSettings: fromDbBool(type.site_settings),
       seo: seoFromColumn(type.seo),
-      formKey: (type.form_key as string | null) ?? null,
       ...(type.form_type ? { formType: formFromColumn<FormTypeSettings>(type.form_type) } : {}),
       collectionKey: type.list_view ? normaliseUuid(String(type.list_view)) : null,
       cleanup: {

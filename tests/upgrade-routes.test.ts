@@ -3,7 +3,7 @@
  * where each goes or why it is left, and `--fix` moves them with the code only they use.
  */
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { codeTokens, listsRoutes, routesBeforeIn } from '@crombolo/core'
 import {

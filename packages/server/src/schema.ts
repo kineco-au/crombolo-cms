@@ -8,7 +8,6 @@ import { existsSync, watch } from 'node:fs'
 import { discoverBundles } from '@crombolo/backoffice-host/registry'
 import {
   acknowledgeHolding,
-  adoptLibraryForms,
   CACHE_INSTRUCTION_CHANNEL,
   type CacheInstructionKind,
   cacheInstructionsAfter,
@@ -21,7 +20,6 @@ import {
   type Finding,
   type HoldingAck,
   type HoldingAnnouncement,
-  heldLibraryFormNames,
   instructionEffects,
   instructionsBetween,
   Locks,
@@ -33,7 +31,6 @@ import {
   pauseEnded,
   readHoldingAnnouncement,
   readWritesPaused,
-  retireLibraryFormTypes,
   stepsAsideFor,
   touchServer,
   updateSchemaStateHash,
@@ -195,22 +192,6 @@ export async function syncSchemaDirectory(
   })
 }
 
-/**
- * The Library forms of before made elements of the site's own type (story 751), and the types
- * they were made from retired.
- */
-export async function convertLibraryForms(db: Db): Promise<string[]> {
-  const converted = await adoptLibraryForms(db)
-  await retireLibraryFormTypes(db)
-  const left = await heldLibraryFormNames(db)
-  if (left.length > 0)
-    logger('schema').warning(
-      "The Library forms {names} are shown on no page: the site's code has no type for them. Run `crombolo upgrade check`.",
-      { names: left.map((name) => `"${name}"`).join(', ') },
-    )
-  return converted
-}
-
 export async function bootSchema(db: Db, config: CromboloConfig): Promise<SchemaBoot> {
   const nodeId = config.nodeId
   if (!existsSync(config.schemaDir)) {
@@ -237,7 +218,6 @@ export async function bootSchema(db: Db, config: CromboloConfig): Promise<Schema
   }
   const report = await syncSchemaDirectory(db, config, node)
   if (report.action === 'refused') throw new SchemaBootError(report)
-  await convertLibraryForms(db)
   await ensureSystemMemberTypes(db)
   await ensureSystemContentTypes(db, { commerce: Boolean(config.commerce) })
   const boot: SchemaBoot = {

@@ -629,6 +629,27 @@ export function workspaceRows({ current, workspaces }) {
   ]
 }
 
+/** The rows below Main, as the list draws them: filtered, found by name, grouped by colour. */
+export const listedRows = ({ current, workspaces, filter, query }) =>
+  groupedByColour(
+    workspaceRows({ current, workspaces: named(filtered(workspaces, filter), query) }).slice(1),
+  )
+
+/**
+ * The filter, search and page that show the workspace `key`, changing no more than they
+ * must; undefined for Main, and for one the list does not hold.
+ */
+export function placeOf(key, { current, workspaces, filter, query }) {
+  const workspace = workspaces.find((w) => w.key === key && w.state === 'open')
+  if (!workspace) return undefined
+  const shown = {
+    filter: workspace.member ? filter : 'all',
+    query: named([workspace], query).length > 0 ? query : '',
+  }
+  const at = listedRows({ current, workspaces, ...shown }).findIndex((row) => row.key === key)
+  return { ...shown, page: Math.floor(at / WORKSPACES_PER_PAGE) + 1 }
+}
+
 /** Story 730: what each side of a link has that the other lacks. Pure. */
 export const linkWords = (link) =>
   [

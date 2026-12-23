@@ -24,8 +24,8 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     why: "migration 140: a group's granular permission beside its own row for the same page, whatever workspace made it",
   },
   'packages/data/src/schema/form-elements.ts': {
-    count: 3,
-    why: "the name of a Library element an entry came through: Main's only, workspace_id IS NULL; and two content types, never workspace-made",
+    count: 2,
+    why: "the name of a Library element an entry came through: Main's only, workspace_id IS NULL; and a content type, never workspace-made",
   },
   'packages/data/src/schema/file-type-wording.ts': {
     count: 2,

@@ -131,6 +131,7 @@ import {
   inWorkspace,
   itemQuery,
   linkedValue,
+  listedRows,
   markOf,
   menuFor,
   mergedWithin,
@@ -140,6 +141,7 @@ import {
   onceKnown,
   PALETTE,
   pageOf,
+  placeOf,
   rereading,
   sideBySide,
   UPDATE_LABEL,
@@ -902,6 +904,51 @@ describe('who sees a workspace (story 451)', () => {
     ]
     expect(filtered(list, 'mine').map((w: { key: string }) => w.key)).toEqual(['a'])
     expect(filtered(list, 'all').map((w: { key: string }) => w.key)).toEqual(['a', 'b'])
+  })
+
+  describe('where a workspace is in the list', () => {
+    const workspaces = Array.from({ length: 34 }, (_, i) => ({
+      key: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+      name: `${i % 2 ? 'Sale' : 'Menu'} ${i}`,
+      state: 'open',
+      member: i % 3 !== 0,
+    }))
+    const list = { current: null, workspaces, filter: 'all', query: '' }
+    const own = workspaces[4] as (typeof workspaces)[number]
+    const others = workspaces[3] as (typeof workspaces)[number]
+
+    test('every one is on the page answered for it, in the order drawn, in Mine, All or a search', () => {
+      for (const filter of ['mine', 'all'])
+        for (const query of ['', 'sale'])
+          for (const { key } of workspaces) {
+            const place = placeOf(key, { ...list, filter, query }) as {
+              filter: string
+              query: string
+              page: number
+            }
+            const drawn = pageOf(listedRows({ ...list, ...place }), place.page)
+            expect(drawn.items.map((row: { key: string }) => row.key)).toContain(key)
+          }
+    })
+
+    test("Mine is left for one that is not the person's own, and All is not", () => {
+      expect(placeOf(own.key, { ...list, filter: 'mine' })?.filter).toBe('mine')
+      expect(placeOf(others.key, { ...list, filter: 'mine' })?.filter).toBe('all')
+      expect(placeOf(own.key, list)?.filter).toBe('all')
+    })
+
+    test('a search that shows it is kept, and one that hides it cleared', () => {
+      expect(placeOf(own.key, { ...list, query: 'menu' })?.query).toBe('menu')
+      expect(placeOf(own.key, { ...list, query: 'sale' })?.query).toBe('')
+    })
+
+    test('Main, one not in the list and one merged have no place in it', () => {
+      expect(placeOf('main', list)).toBeUndefined()
+      expect(placeOf(undefined, list)).toBeUndefined()
+      expect(placeOf('gone', list)).toBeUndefined()
+      const merged = workspaces.map((w) => (w === own ? { ...w, state: 'merged' } : w))
+      expect(placeOf(own.key, { ...list, workspaces: merged })).toBeUndefined()
+    })
   })
 
   test('who sees it is said in words: its owner and the administrators, then the rest', () => {

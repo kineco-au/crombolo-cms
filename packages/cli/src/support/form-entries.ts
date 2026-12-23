@@ -38,10 +38,6 @@ export interface ShownEntry {
   }>
 }
 
-/** Says a command goes, and what is in its place, where neither text nor JSON is read. */
-export const sayDeprecated = (io: Io, use: string) =>
-  io.warning(`This command is deprecated: use \`crombolo ${use}\`.`)
-
 /** A page of entries, a line each, and how many there are beside it. */
 export function entriesFound(
   io: Io,

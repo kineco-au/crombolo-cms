@@ -41,7 +41,7 @@ const posix = (path: string) => path.split(sep).join('/')
 /** The type, its file and definition, its kind, and its template on disk. */
 async function found(options: TypeFilesOptions, key: string) {
   const type = await new ContentTypeRepository(options.db).byKey(key)
-  if (!type || type.formKey) return undefined
+  if (!type) return undefined
   const loaded = loadSchemaDirectory(options.schemaDir, { componentsDir: options.componentsDir })
   const file = loaded.files.get(type.alias)
   const def = file && isDefinitionFile(file) ? loaded.definitions.get(file) : undefined

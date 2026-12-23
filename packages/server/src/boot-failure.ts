@@ -5,7 +5,7 @@
  * database only, never by its URL.
  */
 import { CONVERT_FORMS, MOVE_ROUTES } from '@crombolo/core'
-import { MigrationStepError } from '@crombolo/data'
+import { MigrationStepError, UpgradeRefusedError } from '@crombolo/data'
 import { ActionsBeforeError, actionsBeforeParts } from './actions-before.ts'
 import { DatabaseNotReadyError, UpgradePendingError } from './database.ts'
 import { FormsBeforeError, formsBeforeParts } from './forms-before.ts'
@@ -52,6 +52,12 @@ export function describeBootFailure(error: unknown, database: string): BootFailu
       title: 'The database has not been prepared yet',
       detail: `The database at ${database} is behind this version, and this server only reads.`,
       remedy: 'Start the server that edits the site first, or run `crombolo upgrade`.',
+    }
+  if (error instanceof UpgradeRefusedError)
+    return {
+      title: 'The upgrade cannot be made yet',
+      detail: `Nothing was changed.\n${error.reasons.join('\n')}`,
+      remedy: 'Settle each of these, then start this version again.',
     }
   if (error instanceof MigrationStepError)
     return {

@@ -3,11 +3,11 @@ import { BaseCommand } from '../../base.ts'
 import { dropped } from '../../support/jobs.ts'
 import { profileFlags } from '../../support/remote.ts'
 
-/** A background job, or a form's handler, that waits taken out of the queue (story 751). */
+/** A background job that waits taken out of the queue (story 751). */
 export default class JobsDrop extends BaseCommand {
   static override summary = 'take a waiting background job out of the queue, so that it never runs'
   static override description =
-    "A form's handler still waiting is dropped the same way, with the answers it held: `crombolo upgrade check` names each. Only one that waits can be dropped, not one that is running or has run. The audit log records who dropped it."
+    'Only one that waits can be dropped, not one that is running or has run. The audit log records who dropped it.'
   static override examples = ['<%= config.bin %> jobs drop 1a2b3c4d --profile production']
   static override args = {
     id: Args.string({
@@ -26,7 +26,7 @@ export default class JobsDrop extends BaseCommand {
       {
         name: 'owner',
         type: 'string',
-        description: '`site`, a bundle’s id, or `form` for a form’s handler',
+        description: '`site`, or a bundle’s id',
       },
       { name: 'name', type: 'string' },
     ],
