@@ -319,6 +319,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `745` | What runs when an entry is approved | should | M | done | 742, 744 |
 | `748` | A separate app draws and posts a form | should | M | done | 742 |
 | `749` | A page shows the form an editor picked, with their words around it | must | M | done | 741, 742 |
+| `747` | New form joins a type and an action, and writes the markup | must | M | done | 740, 741, 742, 760 |
 
 ### Epic K — Moving content
 
