@@ -40,17 +40,31 @@ const HEADLESS: readonly [RegExp, string][] = [
   [/\bevents\s*:\s*\{/, 'content event handlers'],
 ]
 
-const LISTED = /\b(fields|handlers|workflows)\s*:\s*\[([^\]]*)\]/g
+const LISTS = /\b(fields|handlers|workflows)\s*:\s*(?=\[)/g
 const FORMS = /\bforms\s*:\s*(?=\{\s*(?:\}|(?:fields|handlers|workflows)\b))/g
+const TYPED = /\btype\s*:\s*['"`](\w+)/
 
-/** Where the braces opened at `at` close. */
-function closing(text: string, at: number): number {
+/** What is between the bracket at `at` and the one that closes it. */
+function within(text: string, at: number): string {
   let depth = 0
   for (let i = at; i < text.length; i++) {
-    if (text[i] === '{') depth++
-    else if (text[i] === '}' && --depth === 0) return i + 1
+    if ('{[('.includes(text[i] as string)) depth++
+    else if ('}])'.includes(text[i] as string) && --depth === 0) return text.slice(at + 1, i)
   }
-  return text.length
+  return text.slice(at + 1)
+}
+
+/** A list's items as they are written: its commas that are in none of them. */
+function itemsOf(list: string): string[] {
+  const items: string[] = ['']
+  let depth = 0
+  for (const character of list) {
+    if ('{[('.includes(character)) depth++
+    else if ('}])'.includes(character)) depth--
+    if (character === ',' && depth === 0) items.push('')
+    else items[items.length - 1] += character
+  }
+  return items.map((item) => item.trim()).filter(Boolean)
 }
 
 /**
@@ -59,29 +73,26 @@ function closing(text: string, at: number): number {
  */
 export function retiredFormsIn(directory: string): RetiredForms | undefined {
   const sources = files(join(directory, SERVER_DIR)).map((file) => readFileSync(file, 'utf8'))
-  const typeOf = (name: string): string => {
-    const said = new RegExp(`\\b${name}\\b[^=;]*=\\s*\\{[^}]*?\\btype\\s*:\\s*['"\`](\\w+)`)
+  const typeOf = (item: string): string => {
+    if (!/^[A-Za-z_$][\w$]*$/.test(item)) return TYPED.exec(item)?.[1] ?? item.slice(0, 40)
+    const defined = new RegExp(`\\b${item.replaceAll('$', '\\$')}\\b[^=;]*=\\s*(?=\\{)`)
     for (const text of sources) {
-      const type = said.exec(text)?.[1]
+      const found = defined.exec(text)
+      const type = found && TYPED.exec(within(text, found.index + found[0].length))?.[1]
       if (type) return type
     }
-    return name
+    return item
   }
   const out: RetiredForms = { fields: [], handlers: [] }
   let declares = false
   for (const text of sources)
     for (const found of text.matchAll(FORMS)) {
       declares = true
-      const open = found.index + found[0].length
-      for (const [, list, items = ''] of text.slice(open, closing(text, open)).matchAll(LISTED)) {
-        const written = [...items.matchAll(/\btype\s*:\s*['"`](\w+)/g)].map(
-          ([, type]) => type ?? '',
+      const forms = within(text, found.index + found[0].length)
+      for (const list of forms.matchAll(LISTS))
+        out[list[1] === 'fields' ? 'fields' : 'handlers'].push(
+          ...itemsOf(within(forms, list.index + list[0].length)).map(typeOf),
         )
-        const named = [...items.matchAll(/(?:^|,)\s*([A-Za-z_$][\w$]*)\s*(?=,|$)/g)].map(
-          ([, name]) => typeOf(name ?? ''),
-        )
-        out[list === 'fields' ? 'fields' : 'handlers'].push(...written, ...named)
-      }
     }
   return declares ? out : undefined
 }

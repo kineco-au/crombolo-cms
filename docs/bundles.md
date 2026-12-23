@@ -1863,7 +1863,8 @@ export interface ServerBundle {
   routes?: readonly BundleRoute[] // below
   tables?: BundleTables   // Part 4
   media?: BundleMediaDeclaration // the media folders it uses, below
-  forms?: BundleForms     // form field and handler types, docs/forms.md
+  fields?: Record<string, BundleField>       // fields for forms' types, docs/forms.md
+  functions?: Record<string, BundleFunction> // functions for the site's actions
   events?: BundleEvents   // webhook event handlers, docs/webhooks.md
   middleware?: Middleware // offered to the site's chain, below
   jobs?: Record<string, BundleJob> // background jobs, below
@@ -1928,8 +1929,8 @@ a section of the bundle's own by its manifest alias (`Acme.Section.Design`).
 - **No back-office routes on a `web` node.** These are backoffice endpoints, so
   they answer only where `servesBackOffice`. Site routes answer where the site
   is served: `all` and `web` nodes, never `api` nodes. The bundle itself is
-  validated on every node, because its `forms` types are needed where forms
-  render and submit (story `095`).
+  validated on every node, because its `fields` are needed where forms
+  render and submit (story `750`).
 
 ### The layout
 

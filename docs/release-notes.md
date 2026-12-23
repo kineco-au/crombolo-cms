@@ -6,6 +6,24 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **An extension's fields and functions for forms (750).** An installed extension offers fields, drawn and
+  checked in its own process: a form's type names one with its settings, `extensionField('acme-forms/postcode',
+  { country: 'AU' })`, and the markup draws it as any field. What it stores is a built-in kind, so entries read,
+  filter and export with the extension gone. An answer its check does not take in five seconds is refused, never let
+  through, and while the extension is off its form is offered to no visitor and takes no post. An action calls an
+  extension's function, `site().extension('acme-crm').handoff({ … })`, which runs in the background once the action has
+  answered, tried five times, and is listed and not run off the live site. `crombolo extension show` lists what an
+  extension offers, the type designer and `crombolo types property add --type acme-forms/postcode --set
+  country=AU` name a field, `crombolo types check` refuses one no extension offers, and turning an extension off or removing
+  it names the forms that use it and asks, unless `--yes`. An app is told of the field over the Delivery API.
+  `docs/forms.md`, "A field from an extension" and "A function of an extension". No migration.
+
+  **For whoever writes or wires a bundle:** `forms`, with its `fields`, `handlers` and `workflows`, is gone, and a bundle
+  that still declares it is refused by name. An installed extension is left off; **a site whose `crombolo.config.ts`
+  imports one does not start.** `crombolo upgrade check` names each, with what to declare in its place: `fields` and
+  `functions` (`docs/forms.md`, "What a bundle adds"). `crombolo extension disable` now asks where forms use the
+  extension: pass `--yes` in a script.
+
 - **An app on another site draws and sends a form (748).** The Delivery API answers a form made by
   `defineForm` by its key or alias: its fields in order, with their words, choices, limits and conditions in the
   request's language. `POST forms/{key}` checks what a visitor answered and runs the form's action, as a page's post

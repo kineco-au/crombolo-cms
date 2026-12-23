@@ -59,6 +59,19 @@ export async function inTime<T>(ms: number, run: () => T | Promise<T>): Promise<
   }
 }
 
+/**
+ * Asks an extension once more where its process ended before it answered, as it does when another
+ * call has hung it: a visitor is not to lose what they typed for that.
+ */
+async function askedAgain<T>(run: () => T | Promise<T>): Promise<T> {
+  try {
+    return await run()
+  } catch (error) {
+    if (!(error instanceof Error) || error.name !== 'ExtensionStoppedError') throw error
+    return run()
+  }
+}
+
 export interface ExtensionFieldsDeps {
   /** The bundles as they are now, those of the site's config with them. */
   bundles(): readonly ServerBundle[]
@@ -166,7 +179,8 @@ export function createExtensionFields(deps: ExtensionFieldsDeps): ExtensionField
       if (typeof field === 'string') throw new Error(field)
       try {
         const drawn = await inTime(timeoutMs, async () => {
-          const markup = await field.input({ ...input, settings: named.settings ?? {} })
+          const props = { ...input, settings: named.settings ?? {} }
+          const markup = await askedAgain(() => field.input(props))
           // An extension's process answers with HTML, the site's own code with markup.
           return typeof markup === 'string' ? markup : renderToString(markup as never)
         })
@@ -195,7 +209,9 @@ export function createExtensionFields(deps: ExtensionFieldsDeps): ExtensionField
       const { validate } = field
       if (!validate) return undefined
       try {
-        const said: unknown = await inTime(timeoutMs, () => validate(value, named.settings ?? {}))
+        const said: unknown = await inTime(timeoutMs, () =>
+          askedAgain(() => validate(value, named.settings ?? {})),
+        )
         if (said === undefined || said === null) return undefined
         // Whatever else it answers is no yes.
         return typeof said === 'string' && said.trim()

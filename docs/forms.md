@@ -180,6 +180,59 @@ answer, `ruleHolds` for one rule, and `form-choices.ts`.
 
 The compiler refuses the same choices, limits, editors and operators where the file is written.
 
+### A field from an extension (story 750)
+
+An extension offers fields of its own, each with an input it draws and a check it makes. A form's type
+names one in place of a data type, with its settings:
+
+```ts
+import { extensionField, formType } from '@crombolo/crombolo/schema'
+
+postcode: { type: extensionField('acme-forms/postcode', { country: 'AU' }), name: 'Postcode' }
+```
+
+The markup draws it as any field, `{fields.postcode}`: its label, help and message are the form's, and
+its input the extension's. `crombolo extension show acme-forms` lists what an extension offers, and
+`crombolo types property add delivery postcode --type acme-forms/postcode --set country=AU` writes the
+line above. How an extension declares one is in [`extensions.md`](extensions.md#fields-and-functions).
+
+- **For a form's type alone.** A page's, a block's or a member's property is edited in the back office, which an
+  extension brings no editor to. The compiler and `crombolo types check` refuse it there, and on a composition.
+- **It says what every field may:** `mandatory`, `regex`, `sensitive`, `autocomplete` and a condition. It takes
+  none of an input's limits: what limits it is its own settings.
+- **What it stores is a built-in kind,** text, several texts, a number, or true or false, checked as that and
+  by `mandatory` first, then by the extension. So entries, their columns, the search, an export and a
+  condition on it read it with no call to the extension.
+- **In `entry.values`** it is any of those kinds. Say which with `extensionField<number>('acme-forms/stars')`.
+- **Not answered, not asked.** The extension checks an answer given; a box is always answered, `true` or `false`.
+
+**Nothing is taken unchecked.** An answer whose check throws, does not come within five seconds, or says anything
+but yes is refused beside its field, "This could not be checked. Please try again.", with what was
+typed kept. The same check runs on a step, on an app's post, in a workspace and for `site().entries.store`.
+
+**An extension that is gone, off or not granted `templates`,** or that no longer offers the field as the
+type sets it:
+
+- its form is not on the page for a visitor, nor offered to an app, and takes no post, not even one of a
+  page drawn before: "This form cannot be sent at the moment. Please try again later."
+- whoever is signed in to the back office sees the form, with "This field is unavailable." in the input's place;
+- the log says why, once until it is put right, and the page is kept in no cache meanwhile;
+- its entries read, filter and export as they did. What each field stored is kept in `key_value`
+  (`Crombolo.Forms.ExtensionFields`) as its extension starts.
+
+Turning an extension off, or removing it, names the forms that use its fields first, in Installed and from
+`crombolo extension disable` and `uninstall`, which ask unless told `--yes`.
+
+`crombolo types check` refuses a field or a setting that no extension here offers, by name. It starts
+each extension named, apart from any that is running, to ask it. One that is not granted is not started, and the
+check says that it could not be asked; with `--static`, which reads no database, only a grant in
+`crombolo.config.ts` counts. The type designer lists each extension's fields under its name, after the data
+types, and refuses the same.
+
+In the model a field an extension makes is a property of the data type `textstring` with
+`formField.extension`, `{ name, settings }`, which the database, an export and a change carry as they carry the
+rest of a field's settings (`EXTENSION_FIELD_TYPE`).
+
 ### Where it is kept
 
 Its file is in `components/content-types/`, told apart by its call, so a workspace holds its own
@@ -218,7 +271,7 @@ takes. *Show it when* names a field before it, and several rules hold together o
 
 Umbraco's client hands a type back as it models it, dropping what it does not know. Two objects it keeps
 whole: a type's `cleanup` and a property's `validation`. What a form's type says travels in them as `form`,
-both ways, over the Management API (`form-type-wire.ts`, `form-field-model.js`). A `cleanup.form` is what
+both ways, an extension's field and its settings included, over the Management API (`form-type-wire.ts`, `form-field-model.js`). A `cleanup.form` is what
 makes a new type a form's; a save that says none keeps what the type had, and none makes a page one.
 
 ## A form as a component (story 741)
@@ -857,6 +910,31 @@ one something, use `fetch`. The body is values, or an entry, which is sent as:
 
 Each answer is text as it is stored. Any address may be reached, a private one included, as an address in code always could.
 
+### A function of an extension (story 750)
+
+An action hands something to an extension by calling a function it offers:
+
+```ts
+await site().extension('acme-crm').handoff({ email: entry.values.email })
+await site().extension('acme-crm').handoff(entry)
+```
+
+It leaves when an e-mail does ([above](#when-it-leaves)) and is tried again as one is: once the action has answered
+without refusing, up to five times, 1, 5, 15 and 60 minutes apart. The extension may answer that trying again
+is no use, and then it is not. In Background jobs it is `extension.call`, with the extension's own words for
+what went wrong. The action cannot use what the function answers.
+
+- **What it is given is plain data,** as JSON: a date is text, and a file or a `FormData` is refused, 400. An entry,
+  given whole or anywhere in it, is what `site().http.post` sends of one: a sensitive answer only with
+  `{ includeSensitive: true }` as the second argument, and a password never.
+- **One that cannot be called** is a 404 naming it, before anything is queued: the extension is not here or is
+  off, or offers no such function. An extension that goes once it is queued is tried again, as it may
+  come back.
+- **Off the live site** it is listed as `acme-crm.handoff` with what it was given, and not run, unless an `interceptIn` performs
+  there. `crombolo components intercept` lists it too.
+- **It shares the queue of the site's e-mails,** which runs one thing at a time on each server. A function is
+  stopped after a minute, and has its answer to give in that time.
+
 ### What is left out
 
 - **A sensitive answer,** and a sensitive upload, are in no e-mail, template or post without `includeSensitive: true`. The plain
@@ -1069,8 +1147,8 @@ submitLabel: '{#contact.send}',
 
 ## Field types
 
-**Built.** The fourteen below are built in. A server bundle can add more, and
-can add handler types too: see "Types from a bundle", below.
+The fourteen below are built in, and are all a form's file may use. What a bundle adds is for a form's
+type and its action ([below](#what-a-bundle-adds-story-750)).
 
 | Type | Stores | Notes |
 | --- | --- | --- |
@@ -1092,73 +1170,25 @@ can add handler types too: see "Types from a bundle", below.
 Password is deliberately absent: a form that collects a password is a form that
 should not exist, and Umbraco only has it for legacy reasons.
 
-### Types from a bundle
+### What a bundle adds (story 750)
 
-A server bundle wired in `crombolo.config.ts` can add field types and handler
-types through its `forms` hook (story `095`). The contract is in
-`packages/server/src/form-types.ts`.
+A bundle offers forms two things, `fields` and `functions`: [a field](#a-field-from-an-extension-story-750) a
+form's type names, and [a function](#a-function-of-an-extension-story-750) an action calls. Both are the same
+from an installed extension, which runs in a process of its own, and from a bundle the site's config imports,
+which runs in the site's. The contract is in `packages/server/src/bundle-fields.ts`.
 
-```ts
-export const postcodeField: FormFieldTypeDefinition = {
-  type: 'postcode',             // camelCase, unique across built-ins and bundles
-  label: 'Postcode',
-  stores: 'string',             // string | strings | number | boolean | none
-  settings: [{ key: 'country', label: 'Country', kind: 'text', required: true }],
-  validate: (values, settings) => …,   // a message when the value is wrong
-  render: ({ field, values, id, name, shown }) => <input … />,
-}
+**`forms` is refused.** Until 0.109.0 a bundle's `forms` added field and handler types to a form's file. A bundle
+that still declares it is not started, and one the site's config imports stops the site, each naming what is in
+it and what to declare. `crombolo extension check` and `crombolo upgrade check` say so beforehand.
 
-export const crmHandoff: FormHandlerTypeDefinition = {
-  type: 'crmHandoff',
-  label: 'Hand off to the CRM',
-  settings: [{ key: 'endpoint', label: 'Endpoint', kind: 'text', required: true }],
-  validate: (settings) => …,
-  run: async ({ values, settings, fetch, sendEmail, log, signal, attempt }) =>
-    ({ ok: true }),             // or { ok: false, error, retry }
-}
+| Before | Now |
+| --- | --- |
+| `forms: { fields: [{ type: 'postcode', label, stores, settings, validate(values, settings), render }] }` | `fields: { postcode: { name, stores, settings, validate(value, settings), input } }`. `validate` is given the value as what it stores, and `stores: 'none'` is gone |
+| `render({ field, values, id, name, shown })` | `input({ name, id, value, settings, required, invalid, describedBy, autocomplete })` |
+| `forms: { handlers: [{ type: 'crmHandoff', settings, run({ values, settings, … }) }] }` | `functions: { crmHandoff: async (given, { fetch, sendEmail, log, signal, attempt }) => … }`. What was a setting is the action's to hand over |
+| `forms.workflows`, `FormWorkflowTypeDefinition` | gone with the rest |
 
-export const acmeForms = (): ServerBundle => ({
-  id: 'acme-forms', section: 'settings', capabilities: [], routes: [],
-  forms: { fields: [postcodeField], handlers: [crmHandoff] },
-})
-```
-
-**In the file,** a bundle field keeps its settings in a `settings` object:
-`settings: { country: 'AU' }`. A bundle handler uses its `settings`, as
-the built-ins do. Both are held to the declared settings: one it does not
-declare, one it requires that is missing, or a value of the wrong kind is
-refused by name. The type's own `validate` then runs. A built-in field still
-refuses `settings`, and any setting that does not apply to it.
-
-**A type no wired bundle provides is refused by name**, at boot, by `crombolo
-schema check`, and in the designer: "the field type "postcode" is not built in,
-and no wired bundle provides it". The known types are passed to the parser and
-validator, never held globally, so every caller names the types it knows.
-
-**The value is a built-in kind.** A bundle's field stores as `string`,
-`strings`, `number`, `boolean` or `none`. An entry is still a list of strings
-with optional labels, so entries, the CSV export, redaction and handlers read
-it like any other field. `validate` runs after the kind's own checks, on the
-server, on submit. If it throws, the field is refused, not the whole submission.
-
-**It renders through the bundle.** The renderer draws the control, and the form
-draws the label, help text and error around it, as it does for a built-in. A
-site's own `components` override still wins.
-
-**The designer edits its settings from the declarations,** and does the same
-for the built-ins. A bundle ships no browser code. The designer reads the types
-from `<backoffice>/crombolo/api/forms/available-types`.
-
-**A handler handler gets narrow capabilities:** the submission's values and
-labels by alias, its settings, the attempt number, `fetch` and `sendEmail`, a
-log named for the type, and a signal that aborts after a minute. It never gets
-the database. It runs on the built-ins' queue, with the same retries: up to five
-attempts, at 1, 5, 15 and 60 minutes. A throw counts as retryable. A run whose
-type no wired bundle provides fails at once, without retrying.
-
-**On every node.** A bundle's form types are honoured on `web` nodes too,
-because forms render and submit there. Its routes and tables still belong to
-the nodes that serve the backoffice.
+A `.form.ts` file may use the built-in types alone, until those files go (story `752`).
 
 ### Choices from a source
 
@@ -1468,8 +1498,7 @@ What a form does once it is sent, or once an entry is approved, is its **handler
 (story 511). They were called workflows before, which the approval workflows of
 [`workflows.md`](workflows.md) are. A form file names them as `handlers`; one
 written before 0.93 with `[[workflow]]` is converted by `crombolo upgrade definitions`.
-A bundle's `forms.workflows`, `FormWorkflowTypeDefinition` and `crombolo forms
-workflow …` still work, as deprecated names.
+`crombolo forms workflow …` still works, as a deprecated name.
 
 **Built.** Three, each a function over the submission:
 
@@ -1514,14 +1543,14 @@ export const checkContact = formValidator<typeof contactUs>((entry) =>
   `number`; checkbox and data consent are `boolean`; multiple choice and an upload are
   lists of text (an upload's files by their addresses). A presentational field is left
   out. A field that is mandatory with no condition on it, its group or its page is
-  always there; any other may be missing. A bundle's field type reads as text. A
+  always there; any other may be missing. A
   choice's label is in `entry.labels`. Reading a field the form has not got does not
   compile.
-- **A handler** is given what a bundle's is (`fetch`, `sendEmail`, `log`, `signal`,
+- **A handler** is given what an extension's function is (`fetch`, `sendEmail`, `log`, `signal`,
   `attempt`) and answers as one does: nothing, or `{ ok: true }`, when it is done;
   `{ ok: false, error, retry }` when it is not. A throw is a failure worth retrying. It
   runs from the queue, on submit or on approval, with the built-ins' retries. Its type
-  in the model is `site`, which no bundle may take, with `run` naming its file and
+  in the model is `site`, with `run` naming its file and
   export (`crm.ts#tellCrm`).
 - **The validator** runs after the fields' own checks and before anything is stored or
   uploaded files are kept. It answers nothing when the answers pass, a message for the
@@ -2087,7 +2116,7 @@ Built: definitions as files, the closed field-type set, whole-set validation,
 entries with states and sensitive-data redaction, `<Form>` and the submission
 endpoint, server-side validation and conditions, the honeypot and timing
 guards, uploads, choices from a source, the three handlers on a retrying
-queue, field and handler types from a bundle, TSX e-mail templates with
+queue, a bundle's fields and functions, TSX e-mail templates with
 the designer's handler editor, and Library forms (story 239).
 
 Not built yet:

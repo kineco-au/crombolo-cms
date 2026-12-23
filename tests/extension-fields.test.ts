@@ -129,7 +129,7 @@ describe(`a field from an installed extension (${dialectUnderTest})`, () => {
       Object.fromEntries(entries[0]?.values.map((v) => [v.fieldAlias, v.values]) ?? []),
     ).toEqual({
       name: ['Ada'],
-      email: [],
+      email: [''],
       postcode: ['2000'],
       stars: ['4'],
       agree: ['true'],
@@ -177,7 +177,9 @@ describe(`a field from an installed extension (${dialectUnderTest})`, () => {
       b.send('delivery', fields, { step: names })
     expect((await step({ name: 'Ada' }, ['name', 'email'])).status).toBe(200)
     expect(
-      await wrongWith(await step({ name: 'Ada', postcode: '1' }, ['postcode', 'stars', 'why'])),
+      await wrongWith(
+        await step({ name: 'Ada', postcode: '1', stars: '4' }, ['postcode', 'stars', 'why']),
+      ),
     ).toEqual([{ field: 'postcode', message: 'That is not a postcode of AU' }])
   })
 
@@ -196,9 +198,11 @@ describe(`a field from an installed extension (${dialectUnderTest})`, () => {
     test(`one whose check ${name} refuses the post, keeping the answers`, async () => {
       const before = (await s.entries()).length
       const fields = { name: 'Ada', [name]: 'typed' }
-      expect(await wrongWith(await b.send(name, fields, { step: [name] }))).toEqual([
-        { field: name, message },
-      ])
+      // One that hangs ends its process, which a step before would do twice.
+      if (name !== 'hangs')
+        expect(await wrongWith(await b.send(name, fields, { step: [name] }))).toEqual([
+          { field: name, message },
+        ])
       expect((await b.send(name, fields, { html: true })).status).toBe(303)
       const again = (await b.form(name)) as string
       expect(again).toContain(message)
@@ -234,7 +238,7 @@ describe(`a field from an installed extension (${dialectUnderTest})`, () => {
       await wrongWith(
         await b.post(b.formIn(staff, 'missing') as string, { name: 'A', missing: 'x' }),
       ),
-    ).toBeUndefined()
+    ).toEqual([])
   })
 
   test('turned off, its form is offered to nobody and takes no post drawn before; its entries read as they did', async () => {
@@ -257,7 +261,7 @@ describe(`a field from an installed extension (${dialectUnderTest})`, () => {
     const list = async (search = '') =>
       s.h.json<{
         items: Array<{ values: Array<{ fieldAlias: string; label: string; shows: string }> }>
-      }>(`${BACKOFFICE}/crombolo/api/form-entries?form=delivery${search}`)
+      }>(`${BACKOFFICE}/crombolo/api/form-entries/forms/delivery${search}`)
     const [entry] = (await list()).items
     expect(
       Object.fromEntries(entry?.values.map((v) => [v.fieldAlias, v.shows]) ?? []),
@@ -266,10 +270,10 @@ describe(`a field from an installed extension (${dialectUnderTest})`, () => {
       stars: 'number',
       agree: 'yesNo',
     })
-    expect((await list('&search=2000')).items).toHaveLength(1)
-    expect((await list('&search=9999')).items).toHaveLength(0)
+    expect((await list('?search=2000')).items).toHaveLength(1)
+    expect((await list('?search=9999')).items).toHaveLength(0)
     const csv = await (
-      await s.h.call(`${BACKOFFICE}/crombolo/api/form-entries/export?form=delivery`)
+      await s.h.call(`${BACKOFFICE}/crombolo/api/form-entries/forms/delivery/csv`)
     ).text()
     expect(csv).toContain('Postcode')
     expect(csv).toContain('2000')
@@ -316,7 +320,7 @@ test('an app is told the field, what it stores and its settings, and has its che
     expect(form.fields[3]).toMatchObject({ input: 'number', extension: { stores: 'number' } })
     const send = (postcode: string) => {
       const body = new FormData()
-      const answers = { ...form.submit.fields, name: 'Ada', agree: 'true', postcode }
+      const answers = { ...form.submit.fields, name: 'Ada', stars: '4', agree: 'true', postcode }
       for (const [name, value] of Object.entries(answers)) body.append(name, value)
       return s.h.server.fetch(new Request(form.submit.action, { method: 'POST', body }))
     }

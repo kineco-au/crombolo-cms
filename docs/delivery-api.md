@@ -586,6 +586,9 @@ else for (const { field, message } of sent.errors) showAt(field, message)
   `regex`, `choices`, limits, `accept` and `condition`: what its type says, in the form's own words where
   it gives them ([`forms.md`](forms.md#a-forms-type-story-740)). The words and choices are the request's
   language's, a choice's source resolved. What is not said is left out.
+- **A field an extension makes** (story `750`) has `extension` too: its `name`, `acme-forms/postcode`, what it `stores`,
+  which `input` says as well, and its `settings`. The app draws an input of its own, and the extension checks what
+  is posted. A form with one whose extension is off or gone is a 404.
 - **Never** its action, `maxEntries`, `minimumSubmitSeconds` or which answers are sensitive; and, over a
   type editors also use, no property the form does not name.
 - **No layout.** The button's words, the thank-you, steps, rows and placeholders are the app's.

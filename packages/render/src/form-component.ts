@@ -625,13 +625,14 @@ function drawInPage(
   }
   if (!drawn.fields.some((field) => field.extension)) return draw(drawn)
   return withExtensionInputs(drawn, scope.extensionFields).then((ready) =>
-    ready ? draw(ready) : state?.ok === false ? notTaken(state.message) : new RawHtml(''),
+    ready ? draw(ready) : state?.ok === false ? notTaken(drawn, state.message) : new RawHtml(''),
   )
 }
 
 /**
  * The form with the inputs its extensions draw; undefined where one cannot be asked, for whoever
- * is not signed in to the back office: to them the form is not offered. Such a page is kept
+ * is not signed in to the back office: to them the form is not offered, though one they have sent
+ * has its thanks. Such a page is kept
  * nowhere, so that the form is there again with its extension.
  */
 async function withExtensionInputs(
@@ -682,7 +683,7 @@ async function withExtensionInputs(
     markPersonal()
     const reads = commerceReads()
     if (reads) reads.incomplete = true
-    if (!(await port.staff())) return undefined
+    if (!drawn.sent && !(await port.staff())) return undefined
   }
   return { ...drawn, fields, inputs: new Map(inputs) }
 }
@@ -690,8 +691,12 @@ async function withExtensionInputs(
 const UNAVAILABLE = 'This field is unavailable.'
 
 /** In place of a form sent as its extension went, which is no longer offered. */
-const notTaken = (message: string | undefined) =>
-  element('div', { class: 'crombolo-form', role: 'alert', children: message ?? '' })
+const notTaken = ({ errors }: Drawn, message: string | undefined) =>
+  element('div', {
+    class: 'crombolo-form',
+    role: 'alert',
+    children: message ?? [...new Set(errors.map((error) => error.message))].join(' '),
+  })
 
 function formElement(
   { said, fields, errors, given }: Drawn,

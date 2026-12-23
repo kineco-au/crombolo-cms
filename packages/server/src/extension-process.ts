@@ -225,7 +225,12 @@ function processEnv(cacheDir: string): Record<string, string> {
 
 /** A call that did not finish: the extension failed, stopped or did not answer in time. */
 export class ExtensionCallError extends Error {
-  override readonly name = 'ExtensionCallError'
+  override readonly name: string = 'ExtensionCallError'
+}
+
+/** Its process ended with the call in flight, whichever call ended it: the next starts it again. */
+export class ExtensionStoppedError extends ExtensionCallError {
+  override readonly name = 'ExtensionStoppedError'
 }
 
 interface Pending {
@@ -429,7 +434,7 @@ export class ExtensionProcess {
         detail: this.#stderr.slice(-3).join(' | '),
       })
     }
-    const error = new ExtensionCallError(
+    const error = new ExtensionStoppedError(
       `The extension ${this.id} stopped before it answered.${this.#stderr.length > 0 ? ` ${this.#stderr.slice(-3).join(' ')}` : ''}`,
     )
     this.#replies.get(0)?.reject(error)

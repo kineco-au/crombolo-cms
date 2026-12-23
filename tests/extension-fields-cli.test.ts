@@ -243,7 +243,9 @@ describe('from the command line', () => {
     expect(written()).toBe(now)
     // To an ordinary field, which keeps nothing of the extension's.
     ok('types', 'property', 'update', 'delivery', 'billing', '--type', 'textstring', '--no-apply')
-    expect(written()).toMatch(/billing: \{ type: textstring, name: '[^']*', mandatory: true \}/)
+    expect(written()).toMatch(
+      /billing: \{\s+type: textstring,\s+name: 'Billing',\s+mandatory: true,\s+\}/,
+    )
     ok('types', 'property', 'remove', 'delivery', 'billing', '--no-apply')
   })
 

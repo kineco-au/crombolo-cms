@@ -121,3 +121,45 @@ Settled, told to the maintainer:
 - [ ] A test extension with one of each, end to end; `docs/forms.md`, `docs/extensions.md`,
       `docs/bundles.md`, `docs/extension-threat-model.md` and the release notes.
 - [ ] Tests on SQLite and Postgres.
+
+## Implementation
+
+Described in [`forms.md`](../../forms.md), "A field from an extension", "A function of an extension" and "What a
+bundle adds", and [`extensions.md`](../../extensions.md), "Fields and functions". Where it is:
+
+- **`packages/core/src/extension-fields.ts`**: what a type names, `{ name, settings }`, the kinds a field may store, and
+  `settingsProblems`, which was the forms' file's.
+- **`packages/schema`**: `extensionField(…)` is the one call a definition holds (`definition-parse.ts`,
+  `ExtensionFieldNode`), written back by `definition-write.ts`. In the model it is `formField.extension` on a property of
+  the data type `EXTENSION_FIELD_TYPE`.
+- **`packages/render/src/extension-fields.ts`**: `ExtensionFieldsPort`, `ready`, `draw` and `check`, which a form is drawn
+  and a post checked through; `sanitiseFieldHtml` (`safe-html.ts`) holds an input to its field.
+- **`packages/server/src/bundle-fields.ts`** is the contract, and `formsRetired` what is said of `forms`.
+  **`extension-fields.ts`** is the port on the node: every way a field can go wrong ends there. **`extension-offers.ts`**
+  asks an extension what it offers where no server runs it, and finds the forms that use one.
+- **`site-sends.ts`**: `extension.call`, a third job of `crombolo:sends`.
+- **`workspace-services.ts`**: `crombolo:extension-fields`, what a workspace's process asks of the node.
+- **`tests/extension-fields-host.test.ts`, `extension-fields.test.ts`, `extension-functions.test.ts`,
+  `extension-fields-cli.test.ts`, `extension-fields.types.tsx`**, over `tests/support/forms-extension.ts`. No migration.
+
+What a reader would not expect:
+
+- **What a field stores is not in the type's file,** so nothing knows it once the extension has gone. It is kept in
+  `key_value` as each extension starts, for entries alone: a post always asks the extension.
+- **An input is held to more than a component is,** since it stands in a form of the site's. A component may carry a form
+  of its own; an input may not send the answers elsewhere, nor answer another field, as a hidden `email` would.
+- **Anything but nothing refuses.** `validate` answering `false` or `''` is no yes.
+- **A function's `fetch` is held to the grant's origins,** where a form's handler's was the server's own and reached
+  anything.
+- **An extension that is off when its function's turn comes is tried again,** where an e-mail whose provider has gone is
+  not: it may be being upgraded.
+- **The command line builds an extension apart to ask it,** in a temporary folder, so as not to write over the build a
+  server beside it runs from.
+- **`crombolo extension uninstall --no-verify` is `--yes` now,** and is still taken.
+
+For the stories after it:
+
+- **`751`**: a `.form.ts` file naming a bundle's type is refused already, as no bundle can offer one. A field of one
+  becomes `extensionField('<bundle>/<type>', settings)`, and a handler a call in the form's action.
+- **`752`**: `formTypesFor` answers the built-in types whatever it is given, and goes with its callers; `bundle` on
+  `FormFieldTypeInfo` and `FormHandlerTypeInfo` is set by nothing.

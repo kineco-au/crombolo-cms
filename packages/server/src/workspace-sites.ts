@@ -112,6 +112,7 @@ export function createWorkspaceSites(options: {
           renderTimeoutMs: options.renderTimeoutMs,
         },
         cache: undefined as never,
+        ...(options.extensionFields ? { extensionFields: options.extensionFields } : {}),
         ...(options.stylesheet ? { stylesheet: options.stylesheet } : {}),
         ...(options.viteIslands ? { viteIslands: options.viteIslands } : {}),
         async buildIslands(workspace, hash) {

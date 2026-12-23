@@ -1,7 +1,8 @@
 /**
  * What `site().email.send` and `site().http.post` ask for (story 746), and the functions of
  * extensions an action calls (story 750), on the node: held until the work that asked stands, then
- * queued and sent or run in the background, or, off the live site, listed to whoever posted. docs/forms.md, "What a submission does".
+ * queued and sent or run in the background, or, off the live site, listed to whoever posted.
+ * docs/forms.md, "What a submission does".
  */
 import { Outcome, ok } from '@crombolo/core'
 import { type Db, keepScratchRecord } from '@crombolo/data'

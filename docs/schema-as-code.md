@@ -321,7 +321,8 @@ export const contentPage = pageType({
   `composition`, `formType`, `dataType`, `mediaType` or `memberType`, and must agree with
   the folder.
 - **Its argument is values written out:** strings, numbers, `true`, `false`, `null`,
-  lists, objects and imported names. No functions, calls, operators, spreads, computed
+  lists, objects and imported names, and, as the `type` of a form's field, `extensionField('acme-forms/postcode',
+  { … })` (story 750). No functions, other calls, operators, spreads, computed
   keys or `${}`.
 - **Properties are an object keyed by alias,** in the order written.
 - **A reference is an import:** a property's `type`, `compositions`, `collection`, a

@@ -11,6 +11,7 @@ import {
   createExtensionFields,
   extensionErrors,
 } from '../packages/server/src/extension-fields.ts'
+import { ExtensionStoppedError } from '../packages/server/src/extension-process.ts'
 
 const POSTCODE = { name: 'acme-forms/postcode', settings: { country: 'AU' } }
 const INPUT = { name: 'postcode', id: 'p', value: undefined, required: false, invalid: false }
@@ -115,6 +116,21 @@ describe('an answer its extension has to say yes to', () => {
     expect(await fields.check({ name: 'acme-forms/constructor' }, 'x')).toBe(
       EXTENSION_FIELD_UNCHECKED,
     )
+  })
+
+  test('one asked as its process ended, by another call or its own, is asked once more and no more', async () => {
+    let asked = 0
+    const stops = (times: number) => async () => {
+      asked++
+      if (asked <= times) throw new ExtensionStoppedError('It stopped.')
+    }
+    expect(await host({ validate: stops(1) }).fields.check(POSTCODE, '2000')).toBeUndefined()
+    expect(asked).toBe(2)
+    asked = 0
+    expect(await host({ validate: stops(9) }).fields.check(POSTCODE, '2000')).toBe(
+      EXTENSION_FIELD_UNCHECKED,
+    )
+    expect(asked).toBe(2)
   })
 
   test('its message is text of a length a page can hold', async () => {

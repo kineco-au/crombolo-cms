@@ -14,6 +14,7 @@ ask for is [`bundles.md`](bundles.md), "Permissions".
 | An installed extension the CMS starts (granted, listed under `extensions` or granted in Installed) | A Deno process per extension |
 | An extension the site's `crombolo.config.ts` still imports | The Bun process: importing a module runs it, so it is the site's own code, unconfined. The boot warns, and says to list it under `extensions` instead |
 | An extension's components (story 312) | Its Deno process: each is a `render` call, and its HTML goes in the page |
+| A field it makes for the site's forms, and a function an action calls (story 750) | Its Deno process: the input's HTML goes in the form, its check decides an answer, and a function runs from the queue |
 | An extension's described screens (story 323) | Its Deno process answers each as data; the back office draws it with its own element. Nothing of the extension's runs in the page |
 | An extension's back-office code | Nowhere: refused since story 431. Its screens are described |
 
@@ -48,7 +49,7 @@ dependency of the site is named and not started):
    `import()` of a module named at run time in its own code.
 3. **It describes itself:** the SDK's runner calls the factory `crombolo.server`
    names with the extension's settings, and sends back its id, section,
-   capabilities, routes, tables, media folders, form handler types, components and
+   capabilities, routes, tables, media folders, fields, functions, components and
    screens, and the names of any jobs, schedules and event handlers, so the start can
    refuse them (story 459).
 4. **It is mounted** (`isolatedBundle`): an ordinary `ServerBundle` built from
@@ -65,7 +66,8 @@ answer too. The reasons:
 - its factory throws;
 - it offers `middleware`, which only the site's own code may (it would put a
   round trip on every request);
-- it adds form field types, whose markup renders inside the page (story 312);
+- it still declares `forms`, which `fields` and `functions` took the place of in 0.109.0: the reason names
+  what is in it and what to declare (story 750);
 - it declares jobs, schedules or content event handlers, or asks for `events.content`,
   each named (story 459, "No headless work" below);
 - it answers routes on the site or ships pages, and declares no root; or it answers a
@@ -144,8 +146,8 @@ frames of JSON, each prefixed with its length (`@crombolo/extension/channel`).
 The extension's console is sent to the site's log, since standard output is the
 channel.
 
-- **Calls from the CMS:** a route, a screen, a component's render, a form handler's
-  run, a table step's backfill. Each carries what the handler is given, encoded:
+- **Calls from the CMS:** a route, a screen, a component's render, a form's field's
+  input or check, a function an action calls, a table step's backfill. Each carries what the handler is given, encoded:
   - data as data, dates, bytes, maps, URLs, errors and a route's `Result`
     tagged so they arrive as themselves;
   - each function (a capability method, `setCookie`, `member()`) as a number in
@@ -197,6 +199,61 @@ into the same file as its server half.
 - **Refused at build:** browser code (`'use client'`, `'use deferred'`), and
   importing any of the CMS's packages but `@crombolo/extension`,
   `@crombolo/crombolo/bundle`, `@crombolo/common` and the JSX runtime.
+
+## Fields and functions
+
+Story 750. What an extension adds to the site's forms: fields for their types to name, and functions
+for their actions to call.
+
+```tsx
+export function acmeForms() {
+  return {
+    id: 'acme-forms',
+    section: 'settings',
+    capabilities: [],
+    fields: {
+      postcode: {
+        name: 'Postcode',
+        stores: 'string', // string, strings, number or boolean
+        settings: [{ key: 'country', label: 'Country', kind: 'text', required: true }],
+        validate: (value, { country }) => (fits(value, country) ? undefined : 'That is not a postcode'),
+        input: ({ name, id, value, required, invalid, describedBy, autocomplete }) => (
+          <input
+            name={name} id={id} value={value ?? ''} required={required} autocomplete={autocomplete}
+            aria-invalid={invalid ? 'true' : undefined} aria-describedby={describedBy}
+          />
+        ),
+      },
+    },
+    functions: {
+      handoff: async (given, { fetch, sendEmail, log, signal, attempt }) => {
+        const answer = await fetch('https://crm.example/leads', { method: 'POST', body: JSON.stringify(given) })
+        if (answer.status >= 500) throw new Error(`The CRM answered ${answer.status}`)
+        if (!answer.ok) return { ok: false, error: `The CRM answered ${answer.status}`, retry: false }
+      },
+    },
+  }
+}
+```
+
+A field's name and a function's are camelCase. How the site uses each is in [`forms.md`](forms.md), "A field from an
+extension" and "A function of an extension".
+
+- **An input** must send its answer under `name`, and nothing else: that is all of it the form reads. It is
+  held to the safe baseline a component is, and to more, as it stands in a form of the site's: a `<form>`, a
+  `formaction` or `form` attribute, and a `name` that is not the field's are taken out too
+  (`sanitiseFieldHtml`). What was removed is logged once a boot. It asks for `templates`, without which none
+  of its fields is drawn.
+- **`validate`** answers a message, or nothing for an answer it takes. It has five seconds, as `input` has. Whatever
+  else happens refuses the answer.
+- **A function** is given the action's data, the attempt and a signal that aborts after a minute. A throw, or `{ ok: false,
+  error }`, is tried again; with `retry: false` it is not. `error` is shown in Background jobs, so put no answer of a
+  visitor's in it.
+- **Its `fetch`** reaches the origins its `http.outbound` names, as `bundle.fetch` does and is recorded, and `sendEmail`
+  sends through the site's own provider.
+- **It is told nothing else** of the post: not the form, who sent it, nor the other answers.
+
+`crombolo extension show <extension>` lists them, here and with `--profile`.
 
 ## Screens
 
@@ -547,10 +604,6 @@ the CMS supplies its own copy when it builds it). The API is
 Deno, so it uses web APIs, `node:` built-ins Deno supports, and the host's
 capabilities; not Bun's.
 
-A form handler type's `run` is called over the channel. Its `validate` is not,
-since the form designer checks settings synchronously: its settings are held to
-their declarations.
-
 **On a developer's machine**, an entry can widen what its process may read and
 reach while it is being worked on. The CMS refuses this when `NODE_ENV` is
 `production`:
@@ -588,6 +641,9 @@ Measured on macOS, arm64, Deno 2.9.6, with Simple Redirects (2026-11-09):
 
 ## Tests
 
+- `tests/extension-fields-host.test.ts`: an extension's field held to its limits, one test for each way it
+  can go wrong; `tests/extension-fields.test.ts` and `tests/extension-functions.test.ts`: both end to end, with the
+  extension of `tests/support/forms-extension.ts` (story 750).
 - `tests/extension-isolation.test.ts`: one test per threat the process answers
   (T1, T2, T7, T11, T14), and an extension that cannot run apart being left off,
   headless work and public routes with no root among them (story 459).
