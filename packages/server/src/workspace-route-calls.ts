@@ -82,6 +82,8 @@ export interface ChildRouted {
   }
   response?: CrossedAnswer
   error?: string
+  /** Where it was thrown, for the log. */
+  stack?: string
   cookies?: Array<[string, string, CookieOptions]>
   intercepted?: InterceptedOperation[]
 }
@@ -204,7 +206,8 @@ export function createChildRoutes(options: {
       if (!answered)
         answer({
           status: 'error',
-          error: error instanceof Error ? (error.stack ?? error.message) : String(error),
+          error: error instanceof Error ? error.message : String(error),
+          ...(error instanceof Error && error.stack ? { stack: error.stack } : {}),
         })
     } finally {
       running.delete(id)

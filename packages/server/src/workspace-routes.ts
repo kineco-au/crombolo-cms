@@ -70,8 +70,8 @@ function answerOf(workspace: string, answer: ProcessRoute): Response | Outcome {
       ...(outcome.location !== undefined ? { location: outcome.location } : {}),
     })
   }
-  const error = new Error(`In the workspace "${workspace}": the route failed.`)
-  error.stack = `In the workspace "${workspace}": ${answer.error ?? 'the route failed.'}`
+  const error = new Error(`In the workspace "${workspace}": ${answer.error ?? 'the route failed.'}`)
+  if (answer.stack) error.stack = `In the workspace "${workspace}": ${answer.stack}`
   throw error
 }
 
