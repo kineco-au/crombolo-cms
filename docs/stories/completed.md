@@ -661,6 +661,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `737` | The walkthroughs come in a command-line and a back-office way | must | L | done | 736 |
 | `729` | A pushed workspace keeps its name and can land open to work in | should | M | done | 457, 658 |
 | `731` | A copy of a site holds the changes its source holds | should | M | done | 383 |
+| `763` | A workspace command's JSON is only JSON | should | S | done | — |
 
 
 ### Epic T — Types and templates

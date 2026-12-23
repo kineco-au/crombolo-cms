@@ -43,4 +43,5 @@ Built 2026-12-23.
   an `api` node that ran the jobs said it too, for as long as it was up.
 - **Tests:** `tests/cli-output.test.ts`, and one in `tests/worker.test.ts`. On the old code all but the
   test of the source fail. Every command but `start`, `init`, `install`, `login`, `mcp` and `restart`
-  was run once by hand with `-o json` and the log on: 374, none printing anything but JSON or nothing.
+  was run once by hand with `-o json` and the log on: 374, none printing anything but JSON or nothing. Eight
+  of them were cut off at 30 seconds on a busy machine; one, `workspace list`, takes a second alone.
