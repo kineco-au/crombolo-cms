@@ -266,23 +266,8 @@ describe(`a field from an installed extension (${dialectUnderTest})`, () => {
     ).toEqual([])
   })
 
-  test('turned off, its form is offered to nobody and takes no post drawn before; its entries read as they did', async () => {
-    const drawn = (await b.form('delivery')) as string
-    const off = await s.h.post(`${BACKOFFICE}/crombolo/api/bundles/disable`, {
-      id: FORMS_EXTENSION,
-    })
-    expect(off.status, await off.clone().text()).toBe(200)
-    expect(await b.form('delivery')).toBeUndefined()
-    const before = (await s.entries()).length
-    const answer = await b.post(drawn, RIGHT)
-    expect(answer.status).toBe(422)
-    expect(await answer.json()).toMatchObject({ message: NOT_OFFERED })
-    expect((await b.post(drawn, RIGHT, { step: ['name'] })).status).toBe(422)
-    expect((await b.post(drawn, RIGHT, { html: true })).status).toBe(303)
-    expect(await b.page()).toContain(NOT_OFFERED)
-    expect(await s.entries()).toHaveLength(before)
-    expect(s.logged()).toContain('is turned off, or waits for a grant')
-
+  /** What the forms' entries say in the back office: listed, found and exported. */
+  const readsAsBefore = async () => {
     const list = async (search = '') =>
       s.h.json<{
         items: Array<{ values: Array<{ fieldAlias: string; label: string; shows: string }> }>
@@ -302,10 +287,40 @@ describe(`a field from an installed extension (${dialectUnderTest})`, () => {
     ).text()
     expect(csv).toContain('Postcode')
     expect(csv).toContain('2000')
+  }
+
+  test('turned off, its form is offered to nobody and takes no post drawn before; its entries read as they did', async () => {
+    const drawn = (await b.form('delivery')) as string
+    const off = await s.h.post(`${BACKOFFICE}/crombolo/api/bundles/disable`, {
+      id: FORMS_EXTENSION,
+    })
+    expect(off.status, await off.clone().text()).toBe(200)
+    expect(await b.form('delivery')).toBeUndefined()
+    const before = (await s.entries()).length
+    const answer = await b.post(drawn, RIGHT)
+    expect(answer.status).toBe(422)
+    expect(await answer.json()).toMatchObject({ message: NOT_OFFERED })
+    expect((await b.post(drawn, RIGHT, { step: ['name'] })).status).toBe(422)
+    expect((await b.post(drawn, RIGHT, { html: true })).status).toBe(303)
+    expect(await b.page()).toContain(NOT_OFFERED)
+    expect(await s.entries()).toHaveLength(before)
+    expect(s.logged()).toContain('is turned off, or waits for a grant')
+
+    await readsAsBefore()
 
     const on = await s.h.post(`${BACKOFFICE}/crombolo/api/bundles/enable`, { id: FORMS_EXTENSION })
     expect(on.status).toBe(200)
     expect(await b.form('delivery')).toContain('data-country="AU"')
+  })
+
+  test('removed, its entries still read, filter and export as they did', async () => {
+    const removed = await s.h.post(`${BACKOFFICE}/crombolo/api/extensions/uninstall`, {
+      name: '@acme/forms',
+    })
+    expect(removed.status, await removed.clone().text()).toBe(200)
+    expect(await b.form('delivery')).toBeUndefined()
+    expect(await b.form('plain')).toBeDefined()
+    await readsAsBefore()
   })
 })
 

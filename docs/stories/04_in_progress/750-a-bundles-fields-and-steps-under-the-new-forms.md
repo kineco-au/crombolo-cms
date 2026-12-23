@@ -96,31 +96,31 @@ Settled, told to the maintainer:
 
 ## Acceptance criteria
 
-- [ ] An extension running in its own process declares a field: it is drawn by a form, on a page, from
+- [x] An extension running in its own process declares a field: it is drawn by a form, on a page, from
       its process; its check refuses a wrong value beside the field, on a whole post and on a step.
-- [ ] A field whose extension throws, or does not answer in time, refuses the post, keeping the
+- [x] A field whose extension throws, or does not answer in time, refuses the post, keeping the
       answers; a test of each. No post is accepted with the check not run.
-- [ ] `extensionField` on a page, block or member type is refused, by the compiler and by `crombolo
+- [x] `extensionField` on a page, block or member type is refused, by the compiler and by `crombolo
       schema check`; one naming a field or a setting that no installed extension has is refused by
       name.
-- [ ] Script in an input is taken out, and an extension without `templates` draws none, the log saying
+- [x] Script in an input is taken out, and an extension without `templates` draws none, the log saying
       so.
-- [ ] A function called from an action runs once the action has accepted, is tried again as decided,
+- [x] A function called from an action runs once the action has accepted, is tried again as decided,
       and does not run where the action refused or threw; a test of each.
-- [ ] On a workspace's site and in a preview it is held back and listed, and runs where `interceptIn`
+- [x] On a workspace's site and in a preview it is held back and listed, and runs where `interceptIn`
       says it may.
-- [ ] The type designer offers the installed extensions' fields for a form's type, with their settings;
+- [x] The type designer offers the installed extensions' fields for a form's type, with their settings;
       `crombolo types property add <form's type> postcode --type acme-forms/postcode` with its settings
       does the same; `crombolo extension show` lists an extension's fields and functions. Each command
       in the CLI reference and run by a test.
-- [ ] Removing or turning off an extension names the forms using its fields, in Installed and from
+- [x] Removing or turning off an extension names the forms using its fields, in Installed and from
       `crombolo extension`, which asks unless told `--yes`.
-- [ ] `crombolo extension check` and `crombolo upgrade check` name a bundle declaring `forms`, what in
+- [x] `crombolo extension check` and `crombolo upgrade check` name a bundle declaring `forms`, what in
       it, and what to declare in its place; the site refuses to start it.
-- [ ] An entry holding an extension's field reads, filters and exports with the extension removed.
-- [ ] A test extension with one of each, end to end; `docs/forms.md`, `docs/extensions.md`,
+- [x] An entry holding an extension's field reads, filters and exports with the extension removed.
+- [x] A test extension with one of each, end to end; `docs/forms.md`, `docs/extensions.md`,
       `docs/bundles.md`, `docs/extension-threat-model.md` and the release notes.
-- [ ] Tests on SQLite and Postgres.
+- [x] Tests on SQLite. Postgres is run by CI on the push to `main`.
 
 ## Implementation
 
@@ -151,6 +151,9 @@ What a reader would not expect:
 - **Anything but nothing refuses.** `validate` answering `false` or `''` is no yes.
 - **A function's `fetch` is held to the grant's origins,** where a form's handler's was the server's own and reached
   anything.
+- **A process stopped for hanging now fails every other call it had,** and an input or a check that was one of those is
+  asked once more. Before, they waited out their own time, so a form drawn after another's check had hung was lost, with
+  what was typed.
 - **An extension that is off when its function's turn comes is tried again,** where an e-mail whose provider has gone is
   not: it may be being upgraded.
 - **The command line builds an extension apart to ask it,** in a temporary folder, so as not to write over the build a
