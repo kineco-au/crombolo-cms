@@ -12,7 +12,6 @@ import {
   ContentTypeRepository,
   type Db,
   DbDate,
-  DocumentRepository,
   FormEntryRepository,
   JobRepository,
   WorkspaceFileRepository,
@@ -518,20 +517,21 @@ describe(`what an action asks to send (story 746, ${dialectUnderTest})`, () => {
   })
 
   test('makes a page of its entry, published when asked', async () => {
-    const pages = new DocumentRepository(s.db)
+    interface Page {
+      values: Array<{ alias: string; value: unknown }>
+      variants: Array<{ state: string }>
+    }
+    const made = () => s.h.json<Page>(`${V1}/document/${s.calls().at(-1)?.page}`)
     expect((await b.send('page', 'By post')).status).toBe(200)
-    const key = s.calls().at(-1)?.page as string
-    const made = await pages.byKey(key)
-    expect(made?.values.map((v) => [v.alias, v.value])).toEqual(
-      expect.arrayContaining([
-        ['name', 'Ada'],
-        ['email', ADA.email],
-        ['how', 'By post'],
-      ]),
-    )
-    expect(made?.variants[0]?.state).toBe('Published')
-    await b.send('page', 'x', { email: '' })
-    expect((await pages.byKey(s.calls().at(-1)?.page as string))?.variants[0]?.state).toBe('Draft')
+    const page = await made()
+    expect(Object.fromEntries(page.values.map((v) => [v.alias, v.value]))).toEqual({
+      name: 'Ada',
+      email: ADA.email,
+      how: 'By post',
+    })
+    expect(page.variants[0]?.state).toBe('Published')
+    expect((await b.send('page', 'x', { email: '' })).status).toBe(200)
+    expect((await made()).variants[0]?.state).toBe('Draft')
   })
 
   test('a page’s render that asks for either is refused, and sends nothing', async () => {
