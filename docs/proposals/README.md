@@ -37,3 +37,4 @@ until a proposal is accepted.
 | [Server actions: changed in a workspace, with operations its developer can have intercepted off the live site](actions-in-workspaces.md) | accepted, stories `722`–`728`, `733` and `734`; decisions open in each | 2026-12-22 |
 | [Forms: a form is a component over a type and an action](forms-through-actions.md) | accepted, stories `740`–`753`; decisions open in each | 2026-12-23 |
 | [Preview: tools for a developer, behind a switch](developer-tools-in-preview.md) | proposed | 2026-12-23 |
+| [Recipes: start a page from a working example](page-recipes.md) | proposed | 2026-12-23 |
