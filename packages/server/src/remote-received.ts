@@ -441,7 +441,7 @@ export function createReceivedRoutes(options: ReceivedRouteOptions) {
     })
   }
 
-  /** Who copied a file to their Media, from which site: "Jo on Staging added cv.pdf to their Media". */
+  /** Who copied a file to their Media, from which site: "Jo on Staging added a file to their Media". */
   async function copied(principal: Principal, url: URL, found: Found, name: string) {
     const person =
       currentAuditContext()?.actingFor?.actor.name ??
@@ -449,8 +449,8 @@ export function createReceivedRoutes(options: ReceivedRouteOptions) {
       principal.name
     const site = url.searchParams.get('site')?.trim().slice(0, 100) || 'another site'
     const entry = found.kind === 'entry' ? found.file : undefined
-    // The audit log is read without See sensitive answers, and a file's name is one of them.
-    const withheld = entry?.sensitive === true
+    // A file's name is an answer: the audit is read without See sensitive answers, and outlives the entry.
+    const said = entry ? (entry.sensitive ? 'a sensitive file' : 'a file') : name
     await recordAudit(db, {
       category: entry ? 'content' : 'media',
       action: 'Received file added to Media',
@@ -459,8 +459,8 @@ export function createReceivedRoutes(options: ReceivedRouteOptions) {
       userName: principal.name,
       entityType: entry ? 'FormEntry' : 'Media',
       entityKey: entry ? entry.entry.id : (found.file as MediaFile).key,
-      entityName: withheld ? entry.form.name : name,
-      detail: `${person} on ${site} added ${withheld ? 'a sensitive file' : name} to their Media`,
+      entityName: entry ? entry.form.name : name,
+      detail: `${person} on ${site} added ${said} to their Media`,
     })
   }
 

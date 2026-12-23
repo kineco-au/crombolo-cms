@@ -993,8 +993,8 @@ An item is `{ id, name, bytes, mime, at, from, sensitive, mediaKey?, chain? }`:
   an audit entry, "Received file added to Media", on the entry or media item, detailed
   "<person> on <site> added <file> to their Media", the person from `Crombolo-Acting-For`
   where the account is trusted to name them (`forms.actorsFrom`, `members.actorsFrom`) and
-  `site` the asking site's name; a sensitive field's file is "a sensitive file" there, never
-  named (story `758`). Nothing else is written: a site whose content is locked
+  `site` the asking site's name; an entry's file is "a file" there, or "a sensitive file", never
+  named (stories `758`, `764`). Nothing else is written: a site whose content is locked
   answers it as any read.
 
 ## The site's own tables (`site-tables`, optional)

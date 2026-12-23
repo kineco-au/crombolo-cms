@@ -502,10 +502,12 @@ describe(`the live site's received-files routes (${dialectUnderTest}, story 548)
       category: 'content',
       entityType: 'FormEntry',
       entityKey: sent.id,
-      entityName: 'cv.txt',
+      entityName: 'Contact us',
       userName: 'Administrator',
     })
-    expect(entry?.detail).toStartWith('Administrator on Staging added cv.txt to their Media')
+    expect(entry?.detail).toStartWith('Administrator on Staging added a file to their Media')
+    // Its name is an answer, which would outlive the entry (story 764).
+    expect(JSON.stringify(entry)).not.toContain('cv.txt')
   }, 60_000)
 
   test('the audit does not name a sensitive field’s file (story 758)', async () => {
@@ -681,7 +683,7 @@ describe(`two sites: the live site's received files on its working copy (${diale
     )
     expect(there.total).toBe(1)
     expect(there.items[0]?.detail).toStartWith(
-      'Administrator on Staging added cv.txt to their Media',
+      'Administrator on Staging added a file to their Media',
     )
     expect(there.items[0]?.actor?.name).toBe('Administrator')
 

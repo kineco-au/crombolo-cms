@@ -310,15 +310,16 @@ point at `docs/stories/`.
   Now what was queued with an entry, an e-mail, a post, an extension's function, a job of the site's or what its
   approval runs, is deleted with it, and nothing still waiting is sent. So are its uploads, but for one that a page, a
   media item or another entry has too. A job that is done keeps nothing of what it was given, one that failed keeps it
-  while its entry is there, and an e-mail or a post that failed and is no entry's is dropped after a week, where
-  it stayed until someone ran it again. Trying one again no longer copies its error into the audit log. A page, a member
-  or a row that the site's own code made from an entry is not deleted: `docs/forms.md`, "Deleting an entry",
-  says what is not and how to have a job go with its entry. Migration 161 (`AddEntryWork`) adds a table and a column to
-  `job`, both empty.
+  while its entry is there, and an e-mail or a post that failed and is no entry's is dropped after a week. The audit
+  log no longer quotes what a job of an entry's failed with when it is tried again, nor names a file of an entry's
+  that another site adds to its Media. A page, a member or a row that the site's own code made from an entry is not
+  deleted: `docs/forms.md`, "Deleting an entry", says what is not and how to have a job go with its entry. Migration
+  161 (`AddEntryWork`) adds a table and a column to `job`, both empty.
 
   *Upgrade notes:* **a backup taken before the upgrade still holds those answers,** those of deleted entries too, the
   one the upgrade itself takes among them. Where someone asked for theirs to be erased, delete such backups or let
-  them run out. The uploads of entries deleted before the upgrade are not found by it.
+  them run out. The upgrade does not find the uploads of entries deleted before it, and audit entries already
+  written stay as they are.
 
 ### Upgrade notes
 

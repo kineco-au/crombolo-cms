@@ -81,7 +81,8 @@ What a reader would not expect:
   has each send go with the entry it names, and only what names none with the first deleted.
 - **An upload is left where anything else names it,** as an answer is a visitor's own text and may be the
   address of any file. That looks through every version of every page, once for each file.
-- **What a failed job said is not in the audit entry of its retry,** where it has a `work`: the audit outlives the entry.
+- **What a failed job said is not in the audit entry of its retry,** where it has a `work`: the audit outlives the entry. Nor is the name of an
+  entry's file that another site adds to its Media (`remote-received.ts`): only a sensitive one was left out.
 - **The log still has it,** where the site's own code throws an error that quotes an answer.
 
 For the stories after it:
