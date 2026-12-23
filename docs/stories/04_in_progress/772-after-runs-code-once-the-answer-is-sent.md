@@ -57,27 +57,58 @@ Taken 2026-12-23, and told to the maintainer.
 
 ## Acceptance criteria
 
-- [ ] `after(run)`, from `@crombolo/crombolo/server`, called in a middleware, a route handler or an
+- [x] `after(run)`, from `@crombolo/crombolo/server`, called in a middleware, a route handler or an
       action, runs `run` once the answer has been sent, failed or been cancelled, and not before:
       the visitor's answer does not wait for it, and it spends none of the middleware's or the
       route's time.
-- [ ] Several asked for by one request run in the order asked. It runs whatever the answer's status.
-- [ ] Called with no request, in a template or in a job, it throws, saying where it may be called.
-- [ ] Inside it `site()` is the request's: the same visitor, and the same workspace or preview. What
+- [x] Several asked for by one request run in the order asked. It runs whatever the answer's status.
+- [x] Called with no request, in a template or in a job, it throws, saying where it may be called.
+- [x] Inside it `site()` is the request's: the same visitor, and the same workspace or preview. What
       is wrapped in `interceptable` is intercepted there as in the request, and logged; nothing it
       intercepts is listed on a page.
-- [ ] It can set no cookie and no header: trying says the answer has gone.
-- [ ] One that throws is logged with the request's reference and stops nothing else. One that runs
+- [x] It can set no cookie and no header: trying says the answer has gone.
+- [x] One that throws is logged with the request's reference and stops nothing else. One that runs
       past its time limit is cut off, its `signal` aborted, and logged.
-- [ ] Past the limit on how many may wait, the oldest are dropped, and the log says how many.
-- [ ] A server that stops lets those waiting run for up to five seconds, before its database closes,
+- [x] Past the limit on how many may wait, the oldest are dropped, and the log says how many.
+- [x] A server that stops lets those waiting run for up to five seconds, before its database closes,
       then logs and counts what it cut off. The stop still ends within its ten seconds.
-- [ ] An e-mail sent or an extension called inside it is queued when the code finishes, and is retried as
+- [x] An e-mail sent or an extension called inside it is queued when the code finishes, and is retried as
       any other. Nothing is queued where the code throws, overruns or is cut off.
-- [ ] The site's status shows how many were lost since the server started, and
+- [x] The site's status shows how many were lost since the server started, and
       `crombolo status -o json` has the count.
-- [ ] `CROMBOLO_AFTER_TIMEOUT_MS` and `CROMBOLO_AFTER_LIMIT` set the limits, are in
+- [x] `CROMBOLO_AFTER_TIMEOUT_MS` and `CROMBOLO_AFTER_LIMIT` set the limits, are in
       `docs/configuration.md` and are listed by `tests/settings-list.test.ts`.
-- [ ] `docs/rendering.md` and `docs/actions.md`: what it is for, that it is not a job, what is lost
+- [x] `docs/rendering.md` and `docs/actions.md`: what it is for, that it is not a job, what is lost
       when a server stops, and that what must be sent is sent from the action or the route itself. The release notes.
-- [ ] Tests on SQLite and Postgres.
+- [ ] Tests on SQLite and Postgres. SQLite has passed; Postgres is CI's, at the push.
+
+## Implementation
+
+- **What the site calls** is `packages/render/src/after.ts`: `after()` hands its function to the port in scope,
+  and throws in a template or where there is none. `packages/common/src/answered.ts` is the mark
+  `setCookie()`, `withCookie()`, `NextResponse`'s cookies and the cart refuse by.
+- **The line** is `Afters` in `packages/server/src/after.ts`, one for each server. The site's `fetch` is wrapped in
+  `answering()`, which passes the body through a stream only where something was asked for, or a route answered a
+  `Response` of its own, whose body may still ask. It keeps the order, the time, the limit, the count and the stop.
+- **Who may call it** is whoever runs within `askingAfter()`: the middleware chain, a route's handler, an
+  action, and an action being tried by `intercept()`.
+- **In a workspace's process** (`workspace-afters.ts`) the function stays where it was given, and its
+  place in line is the node's: `within()` and `run()` in the process, `childAfters()` on the node.
+- **The count** is a row for each server in `key_value` (`packages/data/src/after-standing.ts`), so no migration;
+  `crombolo status` and the Servers status check read it.
+
+Taken as defaults:
+
+- `after()` inside `after()` is allowed: it joins the end of its request's line, and counts towards the limit.
+- `run` is given `{ signal }`, its own.
+- In a middleware's, `site()`, `cookies()` and `headers()` work though the middleware itself has only its
+  `context`, and what it writes is audited as `middleware GET /path`. A bundle's route may send nothing there, as in
+  the route.
+- `0` is no limit, for both settings.
+- Dropped work is one line of the log with how many and their references, a hundred named at most.
+- A request's lines in the log and its error page share one reference.
+- An answer something waits for is sent in chunks, with no `Content-Length`; any other is untouched.
+- The five seconds run beside the jobs' own ten, not before them, so the stop still ends within its ten.
+- The status leaves out a server that has lost none.
+
+Tests: `tests/after.test.ts`, `tests/workspace-afters.test.ts`, and one in `tests/intercept.test.ts`.

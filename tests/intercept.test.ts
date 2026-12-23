@@ -382,7 +382,11 @@ describe('on a site with a database', () => {
   test('what it gives after() runs once it has answered, and is listed (story 772)', async () => {
     const order: string[] = []
     const later = async () => {
-      after(() => interceptable('Tell the newsletter', () => order.push('performed')))
+      after(() =>
+        interceptable('Tell the newsletter', () => {
+          order.push('performed')
+        }),
+      )
       after(() => order.push('after'))
       order.push('answered')
       return ok('done')
