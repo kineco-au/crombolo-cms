@@ -29,7 +29,12 @@ import {
   serve,
   serveBefore,
 } from './support/converted-site.ts'
-import { dialectUnderTest, migratedDb, undoMigrationsSinceContentEditing } from './support/db.ts'
+import {
+  dialectUnderTest,
+  freshDb,
+  migratedDb,
+  undoMigrationsSinceContentEditing,
+} from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
@@ -646,6 +651,8 @@ describe(`what stops the conversion (story 751, ${dialectUnderTest})`, () => {
       expect(await readFormsBefore(db, [])).toMatchObject({ library: [], runs: [], workspaces: [] })
     } finally {
       await db.close()
+      // Postgres is shared, and still says it is up to date: the next test rebuilds it.
+      await (await freshDb()).close()
     }
   })
 

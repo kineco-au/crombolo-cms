@@ -115,7 +115,10 @@ export async function serveBefore(
   const which = (before: boolean) =>
     Object.fromEntries(Object.entries(files).filter(([path]) => isFormBefore(path) === before))
   const at = folder(name, which(false))
-  const old = await serve(at, { config })
+  // A cache of its own: it is still running when the converted site starts, which clears its cache.
+  const old = await serve(at, {
+    config: { componentsCacheDir: join(at.root, '.cache', 'before'), ...config },
+  })
   const arrive = () => writeFiles(at.root, which(true))
   return { at, old, arrive }
 }
@@ -242,19 +245,21 @@ export async function serve(
   }
 
   const entries = new FormEntryRepository(db)
-  /** What is stored, newest first, an upload by its file's name. */
+  /** What is stored, newest first, its answers in one order on either database. An upload is its file's name. */
   const stored = async () =>
     (await entries.list({ includeSpam: true })).items.map((entry) => ({
       form: entry.formAlias,
       key: entry.formKey,
       state: entry.state,
       spam: entry.spam,
-      values: entry.values.map(({ fieldAlias, values, labels, sensitive }) => ({
-        fieldAlias,
-        values: values.map((value) => value.replace(/^\/media\/[^/]+\//, '')),
-        ...(labels ? { labels } : {}),
-        sensitive: sensitive === true,
-      })),
+      values: entry.values
+        .map(({ fieldAlias, values, labels, sensitive }) => ({
+          fieldAlias,
+          values: values.map((value) => value.replace(/^\/media\/[^/]+\//, '')),
+          ...(labels ? { labels } : {}),
+          sensitive: sensitive === true,
+        }))
+        .sort((a, b) => a.fieldAlias.toLowerCase().localeCompare(b.fieldAlias.toLowerCase(), 'en')),
     }))
   const clear = async () => {
     for (const { id } of (await entries.list({ includeSpam: true })).items) await entries.remove(id)

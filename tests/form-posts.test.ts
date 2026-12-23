@@ -268,9 +268,11 @@ async function site(
   const entries = new FormEntryRepository(db)
   const kept = async () => (await entries.list({ includeSpam: true })).items
   const held = async () =>
-    (await db.query<{ data: string }>("SELECT data FROM scratch_record WHERE kind = 'entry'")).map(
-      ({ data }) => JSON.parse(data) as HeldEntry,
-    )
+    (
+      await db.query<{ data: string }>(
+        "SELECT data FROM scratch_record WHERE kind = 'entry' ORDER BY id",
+      )
+    ).map(({ data }) => JSON.parse(data) as HeldEntry)
   const heldFiles = async () =>
     (await db.query("SELECT data FROM scratch_record WHERE kind = 'file'")).length
   const under = (dir: string) =>
