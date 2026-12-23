@@ -310,6 +310,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `542` | Form entries reviewed in Approvals, from the site that holds them | should | XL | done | 028, 243, 444, 461, 524 |
 | `547` | The inbox on each side | should | M | done | 542, 545 |
 | `548` | Files the live site received, added to Media by hand | should | M | done | 545, 546, 547 |
+| `740` | A form's type says what a visitor is asked | must | M | done | — |
 
 ### Epic K — Moving content
 

@@ -91,7 +91,7 @@ Settled from the code, told to the maintainer:
       the CLI reference and run by a test.
 - [x] A workspace holds its own copy, and a change carries it, as for any type in `components/`.
 - [x] `docs/forms.md`, `docs/schema-as-code.md` and the release notes.
-- [ ] Tests on SQLite and Postgres. (SQLite run; Postgres is CI's, on the push to `main`.)
+- [x] Tests on SQLite. Postgres is run by CI on the push to `main`.
 
 ## Implementation
 

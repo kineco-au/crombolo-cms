@@ -57,6 +57,11 @@ with the editor as decision 5 has it.
 
 ## Acceptance criteria
 
+- [ ] Everything the designer sets on a form's field and type is set from the command line too:
+      `crombolo types property add|update <type> <field>` takes the choices or their source, the limits,
+      `sensitive`, `autocomplete` and one condition, and `crombolo types update <type>` takes
+      `--minimum-submit-seconds` and `--max-entries`; in the CLI reference and run by a test. (Story `740`
+      left them to be written in the file.)
 - [ ] *New form* writes a form that passes `crombolo components check` and the site's type check, is
       formatted, draws, sends and keeps its entry, and opens it in the editor.
 - [ ] Over the member type nothing is written that was not ticked, and *Create* waits for one to be.
