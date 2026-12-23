@@ -311,7 +311,7 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | ready | 368, 592, 714 |
 | `762` | The workspaces list shows the workspace that is open | could | S | ready | — |
-| `763` | A workspace command's JSON is only JSON | should | S | ready | — |
+| `763` | A workspace command's JSON is only JSON | should | S | in progress | — |
 
 ### Epic T — Types and templates
 
@@ -346,7 +346,6 @@ locked where the code is locked. The stories record decisions to settle before e
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `759` | Every component's code editor fills its column, with a panel that opens and closes | should | M | in progress | — |
 | `760` | The code editor knows the types a shop or a form is written with | should | S | ready | — |
 | `761` | A component saved in Main is taken at once, on every server | should | S | ready | — |
 

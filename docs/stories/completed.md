@@ -700,6 +700,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `532` | Every row of Components has its own icon and a count | should | S | done | 524, 525 |
 | `645` | Server actions in the back office | should | M | done | 644 |
 | `713` | An action is made from the Components tree | must | M | done | 645 |
+| `759` | Every component's code editor fills its column, with a panel that opens and closes | should | M | done | — |
 
 ### Epic V — Commerce
 
