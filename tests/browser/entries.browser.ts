@@ -46,6 +46,10 @@ test('an entry a visitor sent is in its form’s table, opens in its words, and 
   await signIn(page)
   const form = FORM
   const guest = `Ada ${Math.random().toString(36).slice(2, 7)}`
+  // Publishing reloads open pages in development, which would take the one-time message with it.
+  await page.route('**/crombolo/dev/live.js', (route) =>
+    route.fulfill({ contentType: 'text/javascript', body: '' }),
+  )
   await page.goto(await publishForm(page, form))
   await page.getByLabel('Your name').fill(guest)
   await page.getByLabel('Telephone').fill('01632 960001')

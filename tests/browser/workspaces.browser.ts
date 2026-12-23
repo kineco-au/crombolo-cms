@@ -313,7 +313,12 @@ test('deleting a page made in the workspace says how many pages go with it', asy
   await page.goto('/crombolo/section/content')
   await settle(page)
   const tree = page.locator('umb-section-sidebar')
-  await tree.locator(`uui-menu-item[label="${NAME}"] #caret-button`).first().click()
+  const parent = tree.locator(`uui-menu-item[label="${NAME}"]`).first()
+  // The tree lists a hundred pages at a time, and the suite makes about that many before this.
+  const more = tree.getByRole('button', { name: 'Show more' })
+  await expect(parent.or(more).first()).toBeVisible()
+  if (!(await parent.isVisible())) await more.click()
+  await parent.locator('#caret-button').first().click()
   await expect(async () => {
     await tree.getByRole('link', { name: `${NAME} section`, exact: true }).hover()
     await page
