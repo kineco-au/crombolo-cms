@@ -67,8 +67,8 @@ Settled, told to the maintainer:
 5. **A site whose code arrives by a deploy** is converted where its code is kept, and deployed.
 6. **A workspace that changed a form,** its component or a handler is named, and the upgrade refused
    until it is merged or the change undone. Every other workspace follows Main's files (story `558`).
-7. **Handler runs still waiting** are named, and the upgrade refused until they are done, or dropped by
-   `crombolo jobs`. Entries waiting for approval carry over.
+7. **Handler runs still waiting** are named, and the upgrade refused until they are done, or dropped
+   with `crombolo jobs drop <id>`, which is new. Entries waiting for approval carry over.
 8. **A validator** is a function the action calls, refusing with what it answers.
 9. **The built-in handlers:** `sendEmail` is `site().email.send`, `sendToUrl` is `site().http.post`,
    `saveAsContent` is `site().content.create`, each on submit in the action or on approval in
@@ -100,6 +100,8 @@ Settled, told to the maintainer:
       and without.
 - [ ] A workspace that changed a form, and a waiting handler run, each stop the upgrade and are named;
       a workspace that changed none shows the converted form.
+- [ ] `crombolo jobs drop <id>` takes a waiting run out of the queue, here and with `--profile`, audited,
+      in the CLI reference and run by a test; a running one is refused.
 - [ ] A bundle, an export and a change holding a `.form.ts` are refused by name.
 - [ ] The release notes say what an operator must do, and `docs/packaging-and-upgrades.md` walks through
       it.

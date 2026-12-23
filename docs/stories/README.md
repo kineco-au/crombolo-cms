@@ -310,6 +310,7 @@ it.
 | `715` | A page opened as it was at a version in its history | should | M | ready | 368, 592, 714 |
 | `736` | Server actions and interception are documented and walked through | must | M | in progress | 722–735 |
 | `762` | The workspaces list shows the workspace that is open | could | S | ready | — |
+| `763` | A workspace command's JSON is only JSON | should | S | ready | — |
 
 ### Epic T — Types and templates
 

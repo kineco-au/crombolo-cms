@@ -52,7 +52,8 @@ Open, each to be asked on its own when this story is planned:
    removed here or a release later.
 
 Taken 2026-12-22: **the release.** Stories `740`–`753` all ship together in 0.109.0,
-so there is no release in which both kinds of form work. Decision 1's second half and decision 3 are asked with that in mind.
+so there is no release in which both kinds of form work. Decision 1's second half and decision 3
+are asked with that in mind.
 
 ## Acceptance criteria
 
