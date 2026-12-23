@@ -22762,6 +22762,94 @@
           ]
         },
         {
+          "name": "routes",
+          "type": "object",
+          "nullable": true,
+          "description": "the routes the config lists: those that move, those left, the site's own files that go with them, and what in components/routes/ stops the site starting (story 768)",
+          "fields": [
+            {
+              "name": "moves",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "route",
+                    "type": "string"
+                  },
+                  {
+                    "name": "file",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "left",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "route",
+                    "type": "string"
+                  },
+                  {
+                    "name": "reason",
+                    "type": "string"
+                  },
+                  {
+                    "name": "write",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "files",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "from",
+                    "type": "string"
+                  },
+                  {
+                    "name": "to",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "rewritten",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "problems",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "moved",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        {
           "name": "renamed",
           "type": "object",
           "fields": [

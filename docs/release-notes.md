@@ -24,6 +24,10 @@ point at `docs/stories/`.
   off or hides a page asks first. Where two routes match one address the more exact answers, and two where neither is
   are refused. `crombolo components new routes/<name>` writes one, `crombolo components list --routes` lists them, and
   `crombolo components check` names what would be refused. `docs/rendering.md`, "Route handlers". No migration.
+- **A site's routes move out of its config (768).** `routes` in `crombolo.config.ts` is no longer read.
+  `crombolo upgrade check` names the file in `components/routes/` each becomes, or why it is left and what to write;
+  `--fix` moves them, with the code only they use, and rewrites the imports. `docs/packaging-and-upgrades.md`, "Routes in
+  the config". No migration.
 - **`after()` runs code once the answer is sent (772).** Called in a middleware, a route handler or a server
   action, `after(run)` from `@crombolo/crombolo/server` runs a few lines when the visitor has their answer, so
   nobody waits for them. It is not a background job: it runs once, and one that throws, overruns, is dropped or is
@@ -44,11 +48,15 @@ point at `docs/stories/`.
 - A script that runs `crombolo forms entries` uses `crombolo entries`.
 - **Migration 162** (`DropOldForms`), a contract: drops `form_handler_run`, `form_handler_secret` and
   `content_type.form_key`, and retires the content types forms made for their Library forms.
+- **A site with `routes` in `crombolo.config.ts` does not start (768)** until they are moved. Run `crombolo upgrade check`
+  where the site's code is kept, then with `--fix`, write by hand what it leaves, and commit the result before deploying.
+  A bundle, a site's export or a change made before that carries such a config is refused: upgrade the site it came from,
+  and make it again.
 - **Ordinary code in `components/routes/` has to move (767).** Every export of a module there is now a route, so a site
-  with any other export in that folder does not start, and `crombolo components check` names each file. Move that code
+  with any other export in that folder does not start, and `crombolo upgrade check` names each file. Move that code
   elsewhere under `components/`, to `components/shared/` say, and change what imports it.
 - **The more exact of two routes answers (767),** where the first listed did: `/api/records/new` now answers before a
-  `/api/records/:id` listed above it, in a config or an extension.
+  `/api/records/:id` listed above it, in an extension too.
 
 ## v0.109.0 — 2026-12-23
 

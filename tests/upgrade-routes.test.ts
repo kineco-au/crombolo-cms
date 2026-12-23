@@ -3,10 +3,11 @@
  * where each goes or why it is left, and `--fix` moves them with the code only they use.
  */
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { codeTokens, listsRoutes, routesBeforeIn } from '@crombolo/core'
 import {
+  buildAhead,
   createServer,
   describeBootFailure,
   loadConfig,
@@ -15,8 +16,10 @@ import {
   routesBefore,
   type ServerHandle,
 } from '@crombolo/server'
+import type { ChangeBundle } from '@crombolo/transfer'
 import { readModule } from '../packages/cli/src/support/upgrade-routes/module.ts'
 import { applyRoutes, planRoutes } from '../packages/cli/src/support/upgrade-routes/plan.ts'
+import { packChange, unpackChange } from '../packages/server/src/remote-changes.ts'
 import { componentRoutes } from './support/component-routes.ts'
 import { dialectUnderTest, resetPostgresSchema } from './support/db.ts'
 import { bootServer, ORIGIN } from './support/harness.ts'
@@ -627,6 +630,8 @@ describe(`the start refused (${dialectUnderTest})`, () => {
     expect(page.title).toBe("The site's routes are in its config")
     expect(page.detail).toContain('/api/one')
     expect(page.remedy).toContain('`crombolo upgrade check --fix`')
+    // `crombolo install` builds what a start would, so it says so too.
+    expect((await buildAhead(await configOf(one))).join()).toContain('still lists /api/one')
     // As a site's folder is read.
     expect(routesBefore(await loadSiteConfig(one.dir))).toHaveLength(1)
   })
@@ -644,6 +649,40 @@ describe('what was made before', () => {
     )
     expect(routesBeforeIn('site/crombolo.config.ts', 'export default {}')).toBeUndefined()
     expect(routesBeforeIn('components/x.ts', CONFIG)).toBeUndefined()
+  })
+})
+
+describe('a change made before', () => {
+  test('that carries such a config is refused by name', async () => {
+    const one = site({})
+    const read = async (after: string) => {
+      const file = join(one.dir, 'change.tgz')
+      const change = {
+        key: '0b6f3d6e-0751-4b2a-9f31-6d8e2c5a7b41',
+        name: 'Spring',
+        kind: 'merge',
+        madeBy: 'Ada',
+        createdAt: '2026-12-01T00:00:00.000Z',
+        source: 'elsewhere',
+        depends: [],
+        pages: [],
+        files: [
+          {
+            path: 'site/crombolo.config.ts',
+            kind: 'site',
+            class: 'additive',
+            before: 'export default {}',
+            after,
+            lastChange: null,
+          },
+        ],
+        media: [],
+      } as unknown as ChangeBundle
+      writeFileSync(file, packChange(change, new Map()))
+      return unpackChange(file)
+    }
+    await expect(read(CONFIG)).rejects.toThrow('site/crombolo.config.ts lists routes')
+    expect((await read('export default { port: 1 }')).change.files).toHaveLength(1)
   })
 })
 
