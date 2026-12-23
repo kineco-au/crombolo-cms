@@ -84,9 +84,10 @@ export const contentPage = pageType({
   properties: { contactForm: { type: formPicker, name: 'Form' } },
 })
 `
-const PAGE = `import { Form } from '@crombolo/crombolo'
+const PAGE = `import { Form, type PageProps } from '@crombolo/crombolo'
+import type { contentPage } from './contentPage.type.ts'
 
-export default function Page({ model, submission }) {
+export default function Page({ model, submission }: PageProps<typeof contentPage>) {
   return <main><Form form={model.value('contactForm')} submission={submission} /></main>
 }
 `
@@ -103,6 +104,10 @@ const FILES = {
   'components/forms/contactUs.form.ts': CONTACT,
   'components/content-types/contentPage.type.ts': PAGE_TYPE,
   'components/content-types/contentPage.tsx': PAGE,
+  'tsconfig.json': JSON.stringify({
+    extends: '../../tsconfig.json',
+    include: ['components', 'jobs', 'crombolo.config.ts'],
+  }),
 }
 
 function site(files: Record<string, string> = {}): LocalSite {
@@ -209,6 +214,7 @@ describe('losing nothing', () => {
     ])
     const checked = cli(local, ['components', 'check'])
     expect(checked.code, checked.out + checked.err).toBe(0)
+    expect(checked.out).not.toContain('not checked')
   })
 
   test('a backup that cannot be taken leaves every file as it was', () => {

@@ -141,6 +141,8 @@ What a reader would not expect:
   and a browser took what `step` said, which the form's own field would join into one rule.
 - **A page's frame and a group's are written out,** `<fieldset>` and `<div>` with their classes, as a site's stylesheet names
   them (Harbourstone's does).
+- **A field of a hidden page or group is hidden itself,** and not `required`, where its frame alone was: its condition is
+  the frame's too. A mandatory field a component leaves out is in a frame of its own (story `741`).
 - **Every form is given `values` and an action where the site has any Library form,** since an editor may pick any form
   in the new element and set its button, thanks, addresses and page to go to, as they could.
 - **Library elements are changed as the site starts, not by `--fix`,** since a deployed site's database is not where its

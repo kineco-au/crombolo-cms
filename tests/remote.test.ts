@@ -281,6 +281,7 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'users-list',
         // Story 359: background jobs, listed and a failed one run again.
         'background-jobs',
+        'background-job-drops',
         // Story 362: what an extension did, as Installed's Activity view reads it.
         'extension-activity',
         // Story 355: the media library, who may see media, and a page shown.

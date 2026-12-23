@@ -268,8 +268,12 @@ function same(html: string): string {
       )
       .replace(/&quot;operator&quot;:&quot;(\w+)&quot;/g, (_, one: string) => operators[one] ?? one)
       // A group of choices has no one input for a label to name.
-      .replace(/<(?:label|span) class="crombolo-form__label"[^>]*>/g, '<label>')
-      .replace(/<\/span><\/label>|<\/span><\/span>/g, '</span></label>')
+      .replace(
+        /<(label|span) class="crombolo-form__label"[^>]*>((?:[^<]|<span class="crombolo-form__required"[^>]*>\*<\/span>)*)<\/\1>/g,
+        '<label>$2</label>',
+      )
+      // The frame of what a form's markup leaves out.
+      .replace(/<div class="crombolo-form__left-out">([\s\S]*)<\/div>/, '$1')
       .replace(/ (?:data-page|id|for|aria-labelledby|aria-describedby|data-field)="[^"]*"/g, '')
       .replace(/ data-condition="[^"]*"| data-required="true"/g, '')
       .replace(/ role="(?:radiogroup|group)"/g, '')
@@ -384,10 +388,16 @@ describe(`a converted form beside the one it was (story 751, ${dialectUnderTest}
     test(`${alias}: is drawn with the markup it had`, () => {
       const now = elements(is.drawn[alias] as string)
       const then = elements(was.drawn[alias] as string)
+      // A field of a page or a group that is hidden is hidden itself now, and asks for no answer.
+      const asked = (list: string[]) =>
+        list.map((one) =>
+          one.replace(/^(div class=crombolo-form__field.*) hidden$/, '$1').replace(' required', ''),
+        )
+      if (alias === 'flat') return expect(asked(now)).toEqual(asked(then))
       if (alias !== 'stepped') return expect(now).toEqual(then)
       // A page is a step now, whose buttons are its own.
       const steps = (list: string[]) =>
-        list.filter(
+        asked(list).filter(
           (one) => !/fieldset|legend|button|step-actions|__actions|Go on|Back|^\/div/.test(one),
         )
       expect(steps(now)).toEqual(steps(then))

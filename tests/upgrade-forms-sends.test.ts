@@ -504,7 +504,15 @@ describe(`a site's Library forms (story 751, ${dialectUnderTest})`, () => {
 
   test('become elements of a type in its code, with the words they had, on each page showing them', async () => {
     const service = listener()
-    const at = folder('forms-library', files(service.url))
+    const { 'components/forms/contact.form.ts': contact, ...others } = files(service.url)
+    const at = folder('forms-library', {
+      ...others,
+      // An e-mail on approval to an address on a Library form is what a form is left for.
+      'components/forms/contact.form.ts': contact.replace(
+        / *\{ type: 'sendEmail', name: 'Yes'.*\n/,
+        '',
+      ),
+    })
     const old = await serve(at, { before: true })
     const sales = await libraryForm(old, 'Sales', {
       heading: 'Talk to sales',

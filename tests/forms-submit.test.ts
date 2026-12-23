@@ -335,8 +335,8 @@ describe('the guards', () => {
       { email: 'a@example.com', topic: 'Sales' },
       { key: '9c4a7d1e-00ff-4b2a-9f31-6d8e2c5a7b40' },
     )
-    // Unknown form first, which is the honest answer before any token check.
-    expect(response.status).toBe(404)
+    // Unknown form first, before any token check: the page is from before it went (story 751).
+    expect(response.status).toBe(410)
   })
 
   test('a form at its entry cap refuses rather than growing', async () => {
@@ -379,13 +379,13 @@ describe('the headless path', () => {
     expect(response.headers.get('set-cookie')).toBeNull()
   })
 
-  test('an unknown form is a 404 either way', async () => {
+  test('an unknown form is a 410, as a page from before it went is (751)', async () => {
     const { post } = await site()
     const response = await post(
       { email: 'a@example.com' },
       { json: true, key: '11111111-1111-1111-1111-111111111111' },
     )
-    expect(response.status).toBe(404)
+    expect(response.status).toBe(410)
   })
 })
 
