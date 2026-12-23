@@ -34,6 +34,10 @@ import { SCRATCH_MEMBER_WORDS, type ScratchMember } from './site-members.ts'
 /** What an intercepted e-mail is listed as. */
 export const SCRATCH_EMAIL_WORDS = 'Send an email'
 
+/** Who an intercepted e-mail is from: the site's sender, else the site by its name. Pure. */
+export const senderWords = (sender: EmailAddress | undefined, siteName: string): string =>
+  sender ? (sender.name ? `${sender.name} <${sender.email}>` : sender.email) : siteName
+
 /** An e-mail as the store holds it. */
 export interface HeldEmail {
   from: string
@@ -110,12 +114,7 @@ export function createScratchMembers(deps: ScratchMembersDeps) {
   }
 
   const keepEmail = async (place: ScratchPlace, to: string, mail: MemberEmail) => {
-    const sender = deps.from()
-    const from = !sender
-      ? deps.siteName
-      : sender.name
-        ? `${sender.name} <${sender.email}>`
-        : sender.email
+    const from = senderWords(deps.from(), deps.siteName)
     const id = crypto.randomUUID()
     const held: HeldEmail = { from, to, ...mail }
     await keepScratchRecord(db, place, { kind: 'email', key: id, data: held })

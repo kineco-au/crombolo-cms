@@ -49,7 +49,10 @@ export interface EmailMessage {
   attachments?: EmailAttachment[]
 }
 
-export type EmailResult = { ok: true; id: string | null } | { ok: false; error: string }
+/** `status` is what the provider answered, where it did; `error` may quote the message. */
+export type EmailResult =
+  | { ok: true; id: string | null }
+  | { ok: false; error: string; status?: number }
 
 /** Which adapter is in play; named in logs and in the availability report. */
 /** `none`: a port set up in Settings (story 340) that has nothing set up yet. */
@@ -166,6 +169,7 @@ export async function postToProvider(
     const detail = body.trim().slice(0, 500)
     return {
       ok: false,
+      status: response.status,
       error: `the provider answered ${response.status}${detail ? `: ${detail}` : ''}`,
     }
   }

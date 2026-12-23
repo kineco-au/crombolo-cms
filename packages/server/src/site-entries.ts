@@ -37,6 +37,7 @@ import {
   dictionaryWordIn,
   type EntryAsked,
   type EntryKept,
+  type EntrySent,
   isCarriedFile,
   listIntercepted,
   type PublishedCache,
@@ -263,6 +264,34 @@ export interface FormEntries {
   keep(asked: FormEntryToKeep): Promise<Result<KeptFormEntry, 403 | 422>>
   /** Takes back an entry whose action went on to refuse or fail, its uploads with it. */
   drop(kept: KeptFormEntry): Promise<void>
+}
+
+/**
+ * An entry as it may be sent on (story 746): what each field was answered, in the form's order,
+ * and never a password. Pure.
+ */
+export function entrySent(
+  of: Omit<EntrySent, 'fields'>,
+  fields: readonly AskedField[],
+  values: readonly FormValueToStore[],
+): EntrySent {
+  const answered = new Map(values.map((value) => [value.fieldAlias, value]))
+  return {
+    ...of,
+    fields: fields
+      .filter(({ alias, input }) => input !== 'password' && !PASSWORD.test(alias))
+      .map(({ alias, caption, input, sensitive }) => {
+        const answer = answered.get(alias)
+        return {
+          alias,
+          caption: caption || alias,
+          input,
+          sensitive,
+          ...(answer ? { values: answer.values } : {}),
+          ...(answer?.labels ? { labels: answer.labels } : {}),
+        }
+      }),
+  }
 }
 
 export type StoreEntry = ((asked: EntryAsked, extras?: EntryExtras) => Promise<Kept>) & {
@@ -610,7 +639,21 @@ export function createSiteEntries(deps: SiteEntriesDeps): StoreEntry {
     const kept = asked.intercepted
       ? await keepForVisit(form, values, files)
       : await keepForGood(form, values, files)
-    return ok({ key: kept.key, values: typedAnswers(fields, kept.values), ignored })
+    return ok({
+      key: kept.key,
+      values: typedAnswers(fields, kept.values),
+      ignored,
+      said: entrySent(
+        {
+          form: formAlias,
+          formName: form.formName,
+          id: kept.key,
+          submittedAt: new Date().toISOString(),
+        },
+        fields,
+        kept.values,
+      ),
+    })
   }
   return Object.assign(store, { forms })
 }

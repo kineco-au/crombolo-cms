@@ -1,8 +1,9 @@
 /**
  * Story 728: what each action has intercepted off the live site, read from its code: whether
  * it is wrapped in `interceptable`, and each operation it reaches, through its own module's
- * functions and its imports under `components/`, that is, or an entry it stores, which is
- * intercepted with nothing to wrap (stories 742 and 743). Nothing is run.
+ * functions and its imports under `components/`, that is, or an entry it stores, an e-mail it
+ * sends or a post to an address, intercepted with nothing to wrap (stories 742, 743 and 746).
+ * Nothing is run.
  * docs/writing-components.md, "Server actions in the back office".
  */
 import { posix } from 'node:path'
@@ -355,13 +356,15 @@ export function interceptionReader(files: ReadonlyMap<string, string>) {
         if (token.kind !== 'name') continue
         const [before, after] = [code[n - 1], code[n + 1]]
         const ofObject = is(before, '.') || is(before, '?.')
-        // Stories 742 and 743: an entry is Crombolo's own to intercept, wrapped or not.
-        if (
-          is(after, '(') &&
-          ((token.text === 'store' && ofObject && is(code[n - 2], 'entries')) ||
-            (token.text === 'accept' && takesEntry && !module.declared.has('accept')))
-        ) {
-          const does = STORES_WORDS
+        // Stories 742, 743 and 746: what is Crombolo's own to intercept, wrapped or not.
+        const does = !is(after, '(')
+          ? undefined
+          : token.text === 'accept' && takesEntry && !module.declared.has('accept')
+            ? STORES_WORDS
+            : ofObject
+              ? ofService(code, n, module)
+              : undefined
+        if (does) {
           if (!found.operations.some((op) => op.does === does && op.path === at))
             found.operations.push({ does, path: at })
           found.rule ??= 'default'
@@ -424,6 +427,25 @@ function isFunction(code: readonly Token[]): boolean {
 
 /** An entry an action stores, which form's it is said only as it runs. */
 export const STORES_WORDS = 'Store an entry'
+/** What of `site()` is intercepted with nothing to wrap, by its service and its call. */
+const SERVICE_WORDS: Readonly<Record<string, string>> = {
+  'entries.store': STORES_WORDS,
+  'email.send': 'Send an email',
+  'http.post': 'Post to an address',
+}
+
+/** What the call at `n` does where it is one of `site()`'s, and not of something the module has by the name. */
+function ofService(code: readonly Token[], n: number, module: ModuleCode): string | undefined {
+  const service = code[n - 2]
+  const does = SERVICE_WORDS[`${service?.text}.${code[n]?.text}`]
+  if (!service || !does) return undefined
+  const beneath = is(code[n - 3], '.') || is(code[n - 3], '?.')
+  const called = beneath && is(code[n - 4], ')')
+  const root = !beneath ? service : called ? code[n - 6] : code[n - 4]
+  if (is(root, 'site')) return does
+  const own = root && (module.imports.has(root.text) || module.declared.has(root.text))
+  return called || own ? undefined : does
+}
 /** What a wrapped action's own writes are called. */
 export const WHOLE_WORDS = 'Site and cart'
 /** An operation whose description is worked out in code. */

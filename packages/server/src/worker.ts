@@ -59,6 +59,8 @@ export interface WorkerHandle {
   jobs: BackgroundJobs
   /** The site's and bundles' jobs (story 187). */
   backgroundJobs: JobRunner
+  /** What the site's code asked to send (story 746), run apart from its jobs. */
+  sends: JobRunner
   /** Applies cache instructions other nodes appended; the interval calls this too. */
   poll(): Promise<number>
   /** Finishes or releases the running job, then closes the database. */
@@ -78,7 +80,7 @@ export async function createWorker(
     memory: options.memory,
     siteName: async () => (await seo?.siteDefaults())?.siteName ?? config.siteName,
   })
-  const { db, schema, poller, bundleGrants, bundlePackages, jobs, jobRunner } = core
+  const { db, schema, poller, bundleGrants, bundlePackages, jobs, jobRunner, sendsRunner } = core
   // For the site's name in the e-mails a form sends, as its settings give it.
   seo = createSeoHost({
     db,
@@ -142,6 +144,7 @@ export async function createWorker(
       }),
     jobs,
     backgroundJobs: jobRunner,
+    sends: sendsRunner,
     poll: () => poller.poll(),
     async close() {
       core.diagnostics.stop()

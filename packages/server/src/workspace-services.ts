@@ -13,6 +13,8 @@ import {
   askedInterceptionScope,
   carried,
   carriedEntry,
+  carriedSend,
+  type DrawEmail,
   type EntriesPort,
   entriesPortOf,
   type FormFieldRenderer,
@@ -24,6 +26,7 @@ import {
   type RequestMember,
   type RequestValues,
   renderToString,
+  type SendsPort,
   type SiteCarts,
   type SiteCommerce,
   type SiteContent,
@@ -32,6 +35,7 @@ import {
   type SiteQueries,
   type SiteServices,
   scratchScope,
+  sendsPortOf,
   servicesScope,
 } from '@crombolo/render'
 import type { CommerceCache } from './commerce-cache.ts'
@@ -125,6 +129,7 @@ function methodOf(
   if (!services) return undefined
   if (service === ENTRIES_SERVICE)
     return name === 'store' ? entriesPortOf(services.entries) : undefined
+  if (service === SENDS_SERVICE) return name === 'ask' ? sendsPortOf(services.email) : undefined
   if (service === 'queries') {
     const modules = services.queries as Record<string, Record<string, Call>>
     const module = Object.hasOwn(modules, name) ? modules[name] : undefined
@@ -228,6 +233,9 @@ const outcomeAnswer = (value: Outcome) => ({
 /** Story 743: the path an entry is kept on, laid out by the process that was handed it. */
 const ENTRIES_SERVICE = 'entries'
 
+/** Story 746: the path what a process's code asks to send is held on. */
+const SENDS_SERVICE = 'crombolo:sends'
+
 /** The path a process's questions of its place are asked on: never one of `site()`'s. */
 const INTERCEPTION_SERVICE = 'crombolo:interception'
 
@@ -276,6 +284,8 @@ export function createProcessServices(options: {
   return (
     member: RequestMember | undefined,
     ask: (call: ServiceCall) => Promise<ServiceAnswer>,
+    /** Draws an e-mail's template in the workspace's own views. */
+    drawEmail?: DrawEmail,
   ): (() => SiteServices) => {
     const call =
       (...path: string[]) =>
@@ -311,6 +321,11 @@ export function createProcessServices(options: {
         (await call(ENTRIES_SERVICE, 'store')(await carriedEntry(asked))) as Awaited<
           ReturnType<EntriesPort>
         >,
+      sends: async (asked) =>
+        (await call(SENDS_SERVICE, 'ask')(await carriedSend(asked))) as Awaited<
+          ReturnType<SendsPort>
+        >,
+      ...(drawEmail ? { drawEmail } : {}),
     })(member)
   }
 }

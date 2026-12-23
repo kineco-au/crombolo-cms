@@ -71,6 +71,25 @@ function rowOf(row: any): JobRow {
   }
 }
 
+const LISTED = [
+  'id',
+  'owner',
+  'name',
+  'state',
+  'attempts',
+  'max_attempts',
+  'next_attempt_at',
+  'claimed_by',
+  'claimed_at',
+  'progress',
+  'last_error',
+  'queued_by',
+  'created_at',
+  'finished_at',
+  'preview',
+  'workspace',
+] as const
+
 export class JobRepository {
   constructor(private readonly db: Db) {}
 
@@ -138,7 +157,10 @@ export class JobRepository {
     return rows.map(rowOf)
   }
 
-  /** The newest first, for the administrators' view; `owner` and `state` narrow it. */
+  /**
+   * The newest first, for the administrators' view; `owner` and `state` narrow it. What each
+   * carries is left out, as an e-mail's may hold its files (story 746).
+   */
   async list(
     options: { owner?: string; state?: JobState; skip?: number; take?: number } = {},
   ): Promise<{ total: number; items: JobRow[] }> {
@@ -147,7 +169,7 @@ export class JobRepository {
     if (options.state) query = query.where('state', '=', options.state)
     const counted = await query.select((eb) => eb.fn.countAll<number>().as('n')).executeTakeFirst()
     const rows = await query
-      .selectAll()
+      .select(LISTED)
       .orderBy('created_at', 'desc')
       .orderBy('id')
       .limit(options.take ?? 50)
@@ -212,17 +234,25 @@ export class JobRepository {
       .execute()
   }
 
-  async succeed(id: string): Promise<void> {
-    await this.db.q
+  /**
+   * Whether this is the run that finished it: one released while it went on may be finished by
+   * another node too. `forget` empties what it carried.
+   */
+  async succeed(id: string, options: { forget?: boolean } = {}): Promise<boolean> {
+    const rows = await this.db.q
       .updateTable('job')
       .set({
         state: 'succeeded',
         claimed_by: null,
         claimed_at: null,
         finished_at: DbDate.toDb(new Date()),
+        ...(options.forget ? { payload: 'null' } : {}),
       })
       .where('id', '=', id)
+      .where('state', '<>', 'succeeded')
+      .returning('id')
       .execute()
+    return rows.length > 0
   }
 
   /** A failed attempt: queued again at `retryAt`, or failed for good without one. */

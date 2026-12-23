@@ -749,6 +749,8 @@ export interface ServerHandle {
   bundleGrants: BundleGrants
   /** The site's and bundles' background jobs (story 187); started on a node that owns writes. */
   backgroundJobs: JobRunner
+  /** What the site's code asked to send (story 746), run apart from its jobs. */
+  sends: JobRunner
   /** The wired bundles an administrator has disabled, and who did. */
   disabledBundles(): { id: string; by: string | null }[]
   schema: SchemaBoot
@@ -2399,6 +2401,7 @@ export async function createServer(
     placeOf: (request) => requestPlace(request),
     interceptedCookie: (operations) => carryIntercepted(operations),
     interception: core.interception,
+    letGo: core.letGo,
   })
   // Story 346: an extension started while the site runs adds its routes here, checked as these were.
   core.setRouteTable({
@@ -2412,6 +2415,7 @@ export async function createServer(
   const siteActions = actionRoutes(core.currentActions, formSecret, config.secureCookies, {
     current: core.currentForms,
     entries: core.formEntries,
+    letGo: core.letGo,
     cache,
   })
 
@@ -4878,6 +4882,7 @@ export async function createServer(
   }
   core.setCheckout(checkoutOffLive)
   core.setCacheHere(() => cache)
+  core.setRendererHere(() => renderer)
 
   /**
    * Story 756: the same for a cart the Delivery API answers. An app previewing drafts, or a
@@ -9376,6 +9381,7 @@ export async function createServer(
     seededAdminPassword,
     bundleGrants,
     backgroundJobs: jobRunner,
+    sends: core.sendsRunner,
     disabledBundles: () =>
       config.bundles.flatMap((bundle) => {
         const pkg = bundlePackages.find((candidate) => candidate.id === bundle.id)

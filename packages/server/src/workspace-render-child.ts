@@ -42,6 +42,7 @@ import {
 } from '@crombolo/data'
 import {
   contentForNode,
+  type DrawEmail,
   type FormFieldRenderer,
   interceptionScope,
   MediaCache,
@@ -495,7 +496,11 @@ async function act(message: ChildAct) {
     const said = (message.post && (await views.formsFor(workspace, cache))) ?? NO_FORMS
     const posts = { said, cache, entries: processPostEntries((call) => ask(message.id, call)) }
     const headers = new Headers(message.request.headers)
-    const site = services(message.member, (call) => ask(message.id, call))
+    const drawEmail: DrawEmail = async (alias, props) =>
+      (await (
+        await views?.rendererFor(workspace as WorkspaceScope, cache)
+      )?.renderEmail(alias, props)) ?? { status: 'missing' }
+    const site = services(message.member, (call) => ask(message.id, call), drawEmail)
     const context = {
       url: new URL(message.request.url),
       cookies: requestCookies(new Request(message.request.url, { headers })),

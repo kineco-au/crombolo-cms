@@ -27,7 +27,8 @@ import {
   type SiteServices,
   triedScope,
 } from '@crombolo/render'
-import { entriesOfPost, type FormPostDeps, runPosted } from './form-posts.ts'
+import { entriesOfPost, type FormPostDeps, runPosted, settlingPost } from './form-posts.ts'
+import { HeldSends } from './held-sends.ts'
 import { requestCookies } from './middleware.ts'
 import type { Scratch } from './scratch.ts'
 import type { ScratchPorts } from './scratch-own.ts'
@@ -185,6 +186,8 @@ export function createIntercept(deps: InterceptDeps) {
         ? await formOf(name, action, options.form)
         : undefined
     const entries = entriesOfPost(deps.forms.entries)
+    const sends = new HeldSends()
+    const settle = settlingPost(entries, sends, async () => {})
     /** A form's is checked as its post would be, drawn long enough ago to be no robot's. */
     const posted = async () => {
       if (!its?.action) return action(form, context)
@@ -200,6 +203,20 @@ export function createIntercept(deps: InterceptDeps) {
       )
     }
     const intercepted: InterceptedOperation[] = []
+    /** Settled as its post would be, at its place, where what it asked to send is listed. */
+    const settled = async () => {
+      let stands = false
+      try {
+        const answer = await sends.within(() => triedScope(posted))
+        stands = !refusesPost(answer)
+        return answer
+      } catch (error) {
+        stands = isOutcome(error) && error.isRedirect
+        throw error
+      } finally {
+        await settle(stands)
+      }
+    }
     const run = () =>
       interceptionScope(
         {
@@ -212,27 +229,12 @@ export function createIntercept(deps: InterceptDeps) {
           requestScope(
             { headers: request.headers, host: 'localhost' },
             () => site,
-            () =>
-              withSiteWrites({ via: `action ${name}`, source: 'request' }, () =>
-                triedScope(posted),
-              ),
+            () => withSiteWrites({ via: `action ${name}`, source: 'request' }, settled),
           ),
       )
     let result: unknown
     try {
-      result = await deps.scratch.against(scratch, async () => {
-        let stands = false
-        try {
-          const answer = await run()
-          stands = !refusesPost(answer)
-          return answer
-        } catch (error) {
-          stands = isOutcome(error) && error.isRedirect
-          throw error
-        } finally {
-          await entries.settle(stands)
-        }
-      })
+      result = await deps.scratch.against(scratch, run)
     } catch (error) {
       // `redirect()` and `notFound()` throw their outcome, as in a post.
       if (!refused && !isOutcome(error)) throw error

@@ -17,20 +17,25 @@ import {
 } from '@crombolo/core'
 import { type Db, MediaAccessRepository } from '@crombolo/data'
 import {
+  type DrawEmail,
   type EntriesPort,
   markPersonal,
   type PublishedCache,
   type PublishedMedia,
   type QueryUser,
   type RequestMember,
+  type SendsPort,
   type SiteCommerce,
   type SiteContent,
+  type SiteEmail,
   type SiteEntries,
+  type SiteHttp,
   type SiteJobs,
   type SiteMembers,
   type SiteQueries,
   type SiteServices,
   siteEntries,
+  siteSends,
   unavailableServices,
 } from '@crombolo/render'
 import { siteCommerce } from './commerce-site.ts'
@@ -56,6 +61,10 @@ export interface SiteServicesDeps {
   contentAs?: (principal: Principal) => SiteContent
   /** What `site().entries` keeps its entries through (story 743): the same for every caller. */
   entries?: EntriesPort
+  /** What `site().email` and `site().http` send through (story 746): the same for every caller. */
+  sends?: SendsPort
+  /** Draws an e-mail's template, in the views of the code that asks. */
+  drawEmail?: DrawEmail
   /** `site().members` (story 207), for whoever is asking. */
   members?: (asking: () => Promise<MembersCaller | undefined>) => SiteMembers
 }
@@ -69,7 +78,14 @@ export function createSiteServices(deps: SiteServicesDeps) {
   const entries = deps.entries
     ? siteEntries(deps.entries)
     : unavailableServices<SiteEntries>('entries')
-  const forMember = memberServices(deps, entries)
+  const { email, http } = deps.sends
+    ? siteSends(deps.sends, deps.drawEmail)
+    : {
+        email: unavailableServices<SiteEmail>('email'),
+        http: unavailableServices<SiteHttp>('http'),
+      }
+  const shared = { entries, email, http }
+  const forMember = memberServices(deps, shared)
   const asUser = (principal: Principal): (() => SiteServices) => {
     const user: QueryUser = {
       key: principal.id,
@@ -88,14 +104,17 @@ export function createSiteServices(deps: SiteServicesDeps) {
         deps.members?.(async () => ({ kind: 'user', principal })) ??
         unavailableServices<SiteMembers>('members'),
       content: deps.contentAs?.(principal) ?? unavailableServices<SiteContent>('content'),
-      entries,
+      ...shared,
     }
     return () => services
   }
   return Object.assign(forMember, { asUser })
 }
 
-function memberServices(deps: SiteServicesDeps, entries: SiteEntries) {
+function memberServices(
+  deps: SiteServicesDeps,
+  shared: Pick<SiteServices, 'entries' | 'email' | 'http'>,
+) {
   const { db, cache } = deps
   const access = new MediaAccessRepository(db)
 
@@ -171,7 +190,7 @@ function memberServices(deps: SiteServicesDeps, entries: SiteEntries) {
           return who ? { kind: 'member', ...who } : undefined
         }) ?? unavailableServices<SiteMembers>('members'),
       content: deps.content ?? unavailableServices<SiteContent>('content'),
-      entries,
+      ...shared,
     }
     return () => services
   }

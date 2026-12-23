@@ -16,6 +16,7 @@ import {
 } from '@crombolo/data'
 import { currentInterceptPlace } from '@crombolo/render'
 import { type Cron, isTimezone, nextOccurrence, parseCron } from './cron.ts'
+import { HeldSends, queueSends, type SendToQueue } from './held-sends.ts'
 import { interceptIn, intercepts, type SiteInterception } from './intercepted.ts'
 import { logger } from './logging.ts'
 import { outsideVisit } from './scratch.ts'
@@ -118,7 +119,14 @@ export interface JobOwner {
   context(): Record<string, unknown>
   /** Whether it may run now: a bundle that is off waits (story 222). */
   on(): boolean
+  /** How long after a failed attempt to try again, in place of `retryDelayMs`. */
+  retryMs?(attempts: number): number
+  /** Empties what a job carried once it has succeeded. */
+  forgets?: true
 }
+
+/** Thrown by a job that failing again cannot help: it is failed for good, and may be run again by hand. */
+export class JobGivenUpError extends Error {}
 
 /** Every reason a set of handlers and schedules cannot be used. */
 export function jobProblems(
@@ -228,6 +236,8 @@ export function createJobRunner(options: {
   now?: () => Date
   /** Told after each job is queued, so whoever runs them can start on it. */
   onEnqueued?: () => void
+  /** Told once a site job that finished has let go what it asked to send (story 746). */
+  onSends?: () => void
   /** Jobs left in the queue for now, as the site is short of memory (story 699). */
   waiting?: () => readonly { owner: string; name: string }[]
   /** Story 727: the site's rule for where to intercept, and its workspaces' facts. */
@@ -307,6 +317,9 @@ export function createJobRunner(options: {
     const started = performance.now()
     const attributes = { 'crombolo.job.name': `${job.owner}/${job.name}` }
     let outcome = 'succeeded'
+    // Story 746: what the job asks to send leaves only as it succeeds.
+    const held = new HeldSends()
+    let sends: SendToQueue[] = []
     try {
       await inSpan(
         `job ${job.owner}/${job.name}`,
@@ -314,10 +327,13 @@ export function createJobRunner(options: {
         async () => {
           const call = () => handler(job.payload, { ...owner.context(), job: info })
           // The site's jobs may change content (story 298), named for the audit.
-          const run = () =>
-            owner.id === 'site'
-              ? withSiteWrites({ via: `job ${job.name}`, source: 'job' }, call)
-              : call()
+          const run = async () => {
+            if (owner.id !== 'site') return void (await call())
+            await held.within(() =>
+              withSiteWrites({ via: `job ${job.name}`, source: 'job' }, async () => call()),
+            )
+            sends = await held.end(true)
+          }
           // Story 725: where the post that queued it was made; the live site for any other.
           // Story 733: never the visit of a request that woke it.
           await outsideVisit(() =>
@@ -325,8 +341,14 @@ export function createJobRunner(options: {
           )
         },
       )
-      await jobs.succeed(job.id)
+      const last = await options.db.transaction(async (tx) => {
+        const finished = await new JobRepository(tx).succeed(job.id, { forget: owner.forgets })
+        if (finished) await queueSends(tx, sends)
+        return finished
+      })
+      if (last && sends.length > 0) options.onSends?.()
     } catch (error) {
+      await held.end(false)
       if (signal.aborted) {
         outcome = 'released'
         await jobs.release(job.id)
@@ -335,8 +357,8 @@ export function createJobRunner(options: {
       outcome = 'failed'
       const message = (error instanceof Error ? error.message : String(error)).slice(0, MAX_ERROR)
       const retryAt =
-        job.attempts < job.maxAttempts
-          ? new Date(now().getTime() + retryDelayMs(job.attempts))
+        job.attempts < job.maxAttempts && !(error instanceof JobGivenUpError)
+          ? new Date(now().getTime() + (owner.retryMs ?? retryDelayMs)(job.attempts))
           : undefined
       await jobs.fail(job.id, message, retryAt)
       log.warning('The job {job} failed on attempt {attempt}{retry}: {error}', {

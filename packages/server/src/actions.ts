@@ -36,8 +36,10 @@ import {
   type FormPostDeps,
   type PostEntries,
   runPosted,
+  settlingPost,
 } from './form-posts.ts'
 import { readSignedFlash, writeSignedFlash } from './form-submit.ts'
+import { HeldSends, type LetGo } from './held-sends.ts'
 import { liveInterceptions } from './intercepted.ts'
 import { hmac, sameSignature } from './preview-tokens.ts'
 import type { DeclaredRoute } from './routes.ts'
@@ -174,6 +176,8 @@ export function actionRoutes(
     /** What the forms of the generation serving now say. */
     current(): SiteForms
     entries: FormEntries
+    /** Story 746: sends what an action asked to, once its post stands. */
+    letGo: LetGo
   },
 ) {
   const untyped = ({ form }: ActionFlash) => (form ? { form: { ...form, values: {} } } : {})
@@ -218,10 +222,12 @@ export function actionRoutes(
         workspace: rest.workspace,
       } as ActionContext
       const entries = entriesOfPost(forms.entries)
+      const sends = new HeldSends()
+      const settle = settlingPost(entries, sends, forms.letGo)
       const inPost = AsyncLocalStorage.snapshot()
       // Answered already, as the time limit answers: what it kept goes, and it keeps no more.
       const overran = () => {
-        if (!request.signal.aborted) void inPost(() => entries.settle(false))
+        if (!request.signal.aborted) void inPost(() => settle(false))
       }
       rest.signal.addEventListener('abort', overran, { once: true })
       let answer: Response | Ok<unknown> | Outcome | unknown
@@ -233,20 +239,20 @@ export function actionRoutes(
             source: 'request',
             ...(page ? { sent: { url: new URL(page, request.url).href } } : {}),
           },
-          () => run(form, actionContext, post, entries),
+          () => sends.within(() => run(form, actionContext, post, entries)),
         )
       } catch (error) {
         if (error instanceof FormPostRefused) return error.outcome as never
         // `redirect()` and `notFound()` throw their outcome, as in a page.
         if (!isOutcome(error)) {
-          await entries.settle(false)
+          await settle(false)
           throw error
         }
         answer = error
       } finally {
         rest.signal.removeEventListener('abort', overran)
       }
-      await entries.settle(!refusesPost(answer))
+      await settle(!refusesPost(answer))
       if (answer instanceof Response) return answer
       // Story 725: an island's call is told what was intercepted; a form's page reads its cookie.
       const intercepted = interceptedSoFar()

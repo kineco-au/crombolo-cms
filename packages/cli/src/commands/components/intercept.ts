@@ -75,7 +75,8 @@ export default class ComponentsIntercept extends BaseCommand {
         name: 'intercepted',
         type: 'array',
         items: { type: 'object' },
-        description: 'each operation intercepted, in order: does, and shows where it gives one',
+        description:
+          'each operation intercepted, in order: does, and shows where it gives one; an e-mail has its id, from, to, subject and text',
       },
     ],
     errors: ['usage', 'auth', 'not_found', 'refused', 'io'],
@@ -118,14 +119,26 @@ export default class ComponentsIntercept extends BaseCommand {
         writeFileSync(flags.scratch, `${JSON.stringify(run.scratch, null, 2)}\n`, { mode: 0o600 })
       const result = await answerOf(run.result)
       const width = Math.max(0, ...run.intercepted.map((op) => op.does.length)) + 4
-      for (const { does, shows } of run.intercepted)
+      const texts = new Map(
+        run.scratch.records.flatMap((record) =>
+          record.kind === 'email' ? [[record.key, (record.data as { text?: string }).text]] : [],
+        ),
+      )
+      const intercepted = run.intercepted.map((op) => {
+        const text = op.email && texts.get(op.email.id)
+        return op.email && text !== undefined ? { ...op, email: { ...op.email, text } } : op
+      })
+      for (const { does, shows, email } of intercepted) {
         this.say(shows === undefined ? does : `${does.padEnd(width)}${shows}`)
+        if (email && 'text' in email)
+          for (const line of email.text.trimEnd().split('\n')) this.say(`  ${line}`.trimEnd())
+      }
       if (!result.ok) {
         this.say(['Refused', result.status, result.message].filter(Boolean).join(' '))
         for (const error of result.errors ?? []) this.say(`  ${error.field}: ${error.message}`)
       }
       this.say('Nothing intercepted is stored or sent.')
-      return { action: id, result, intercepted: run.intercepted }
+      return { action: id, result, intercepted }
     } finally {
       await site.close()
     }

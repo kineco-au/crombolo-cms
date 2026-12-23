@@ -20,6 +20,7 @@ import {
   type SiteRoute,
 } from '@crombolo/common'
 import { ANTIFORGERY_HEADER, type PageOutcome, requestScope } from '@crombolo/render'
+import { type LetGo, sendsOfRoute } from './held-sends.ts'
 import { answerIntercepted, interceptIn, type SiteInterception } from './intercepted.ts'
 import { isSitePath, requestCookies } from './middleware.ts'
 import { RateLimiter } from './rate-limit.ts'
@@ -61,6 +62,8 @@ export interface RouteDeps<Member extends RouteMember> {
   interceptedCookie?(operations: readonly { does: string; shows?: string }[]): string
   /** Story 727: the site's rule for where to intercept, and its workspaces' facts. */
   interception?: SiteInterception
+  /** Story 746: sends what one of the site's own routes asked to, once it has answered. */
+  letGo?: LetGo
 }
 
 /** A route with what it needs added to its context, such as a bundle's capabilities. */
@@ -73,6 +76,8 @@ export interface RouteInvokeOptions {
   /** Story 725: where it was posted from, as an action's signed field says. */
   place?: InterceptPlace
 }
+
+const NOTHING_SENT: LetGo = async () => {}
 
 /** Who the site's own routes are declared by; a bundle's say its id. */
 export const SITE_ROUTE_OWNER = 'the site'
@@ -406,7 +411,10 @@ export function createRoutes<Member extends RouteMember>(
                         via: `${entry.owner === SITE_ROUTE_OWNER ? 'route' : 'back-office route'} ${method} ${route.path}`,
                         source: 'request',
                       },
-                      () => handler(request, context as never),
+                      () =>
+                        sendsOfRoute(deps.letGo ?? NOTHING_SENT, request, signal, () =>
+                          handler(request, context as never),
+                        ),
                     )
                   : handler(request, context as never),
             ),

@@ -31,10 +31,13 @@ import {
   type PostedMemberEntry,
   type PublishedCache,
   refusalOf,
+  sayEntry,
 } from '@crombolo/render'
+import type { HeldSends, LetGo } from './held-sends.ts'
 import { logger } from './logging.ts'
 import {
   checkSent,
+  entrySent,
   type FormEntries,
   type FormEntryToKeep,
   FULL,
@@ -83,11 +86,46 @@ export function entriesOfPost(entries: FormEntries) {
       asked.push(kept)
       return kept
     },
+    /** The entry it has kept, if it has. */
+    async kept(): Promise<KeptFormEntry | undefined> {
+      for (const one of await Promise.allSettled(asked))
+        if (one.status === 'fulfilled' && one.value.isOk()) return one.value.value
+      return undefined
+    },
     /** Only the first call counts. */
     settle(stands: boolean): Promise<void> {
       settled ??= end(stands)
       return settled
     },
+  }
+}
+
+/**
+ * What ends a post, the first time it is called: what its action accepted is kept, and what it
+ * asked to send let go, or neither. One whose sends cannot be queued is taken back.
+ */
+export function settlingPost(
+  entries: ReturnType<typeof entriesOfPost>,
+  sends: HeldSends,
+  letGo: LetGo,
+): (stands: boolean) => Promise<void> {
+  let ended: Promise<void> | undefined
+  const end = async (stands: boolean) => {
+    if (!stands) {
+      await Promise.all([sends.end(false), entries.settle(false)])
+      return
+    }
+    try {
+      await letGo(await sends.end(true, await entries.kept()))
+    } catch (error) {
+      await entries.settle(false)
+      throw error
+    }
+    await entries.settle(true)
+  }
+  return (stands) => {
+    ended ??= end(stands)
+    return ended
   }
 }
 
@@ -170,12 +208,15 @@ export async function runPosted(
 
   const { applies, values } = checked
   const files = lists(checked.files, applies)
+  const sentFiles = files.flatMap(([field, all]) =>
+    all.map((file): [string, File] => [field, file]),
+  )
   const keep = (extra: Pick<FormEntryToKeep, 'intercepted' | 'spam'>) =>
     deps.entries.keep({
       form: { key, alias: form.alias, name: form.name },
       culture: post.form.culture,
       values: values.filter(({ fieldAlias }) => !PASSWORD.test(fieldAlias)),
-      files: files.flatMap(([field, all]) => all.map((file): [string, File] => [field, file])),
+      files: sentFiles,
       ...extra,
     })
   // Kept for someone to look at, whatever the action does, and answered as any other.
@@ -185,6 +226,23 @@ export async function runPosted(
   }
 
   let kept: ReturnType<typeof keep> | undefined
+  let stored: KeptFormEntry | undefined
+  const submittedAt = new Date(now).toISOString()
+  /** The entry as a call sends it, its id and its uploads' addresses with it once it is kept. */
+  const said = () => ({
+    ...entrySent(
+      {
+        form: form.alias,
+        formName: form.name,
+        id: stored?.key ?? null,
+        submittedAt,
+        ofPost: true,
+      },
+      fields,
+      stored?.values ?? values,
+    ),
+    files: sentFiles,
+  })
   const entry: PostedMemberEntry = {
     form: form.alias,
     values: typedAnswers(fields, values),
@@ -193,12 +251,14 @@ export async function runPosted(
       kept ??= interceptsHere().then((here) => keep({ intercepted: here }))
       const answer = await kept
       if (!answer.isOk()) return answer
+      stored = answer.value
       if (options.redirectTo !== undefined) return Outcome.seeOther(options.redirectTo)
       const { key, values } = answer.value
-      return ok({ key, values: typedAnswers(fields, values) })
+      return ok(sayEntry({ key, values: typedAnswers(fields, values) }, said))
     },
     refuse: refusalOf,
   }
+  sayEntry(entry, said)
   const password = fields.find(
     ({ alias, input }) => input === 'password' && applies.includes(alias),
   )

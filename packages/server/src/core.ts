@@ -127,6 +127,7 @@ import { createHandlerRunner } from './form-handlers.ts'
 import { createFormRegistry, formSigningSecret, signFormToken } from './form-submit.ts'
 import { formTypesOf } from './form-types.ts'
 import { switchOffUntrusted } from './grant-trust.ts'
+import { type LetGo, queueSends } from './held-sends.ts'
 import {
   createBundleIdentityProviders,
   IdentityProviderOverrides,
@@ -184,6 +185,7 @@ import { createRemoteSiteMembers } from './site-members-remote.ts'
 import { createSiteMemory, type MemoryHooks, type SiteMemory } from './site-memory.ts'
 import { createSiteQueries, queryProblems } from './site-queries.ts'
 import { removeOldSearches } from './site-searches.ts'
+import { createSendsPort, sendsOwner } from './site-sends.ts'
 import { createSiteServices } from './site-services.ts'
 import { useTableOwners } from './table-rows-files.ts'
 import { recordCacheLookup, startTelemetry, tracedDb, tracedEmail } from './telemetry.ts'
@@ -434,9 +436,20 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     onEnqueued: () => {
       if (!runsJobs(config)) wake('jobs')
     },
+    onSends: () => wake('jobs'),
     // Story 699: a translation waits while the site is short of memory.
     waiting: () =>
       memory?.paused() ? [{ owner: CORE_JOB_OWNER, name: TRANSLATION_SERVICE_JOB }] : [],
+  })
+  /**
+   * Story 746: what the site's code asked to send, on the same queue and a runner of its own,
+   * so that a long job holds none of it back.
+   */
+  const sendsRunner = createJobRunner({
+    db,
+    nodeId: config.nodeId,
+    interception,
+    owners: () => [sending],
   })
   for (const pkg of bundlePackages) {
     const entry = config.extensions?.[pkg.id]
@@ -712,6 +725,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     },
   })
   const toldSoon = new Set<JobWake>()
+  const wakeRunners = () => {
+    jobRunner.wake()
+    sendsRunner.wake()
+  }
   /**
    * Work a write left for the jobs: run now where the jobs run, or announced
    * to the worker that runs them when they do not run here (story 223).
@@ -720,7 +737,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     if (runsJobs(config)) {
       if (work === 'events') dispatcher.nudge()
       else if (work === 'search') jobs.kickSearchIndexing()
-      else jobRunner.wake()
+      else wakeRunners()
       return
     }
     // Told once of what is left together, as a merge's many pages are (story 615).
@@ -1407,10 +1424,31 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     scratch,
     development: config.development,
   })
+  // Story 746: a workspace's views draw its own action's e-mails, which the server knows.
+  let rendererHere = (): Renderer => renderer
+  const sendsDeps = {
+    db,
+    email,
+    mediaFiles,
+    site: async () => ({
+      name: (await hooks.siteName?.()) || config.siteName,
+      url: config.applicationUrl,
+    }),
+    scratch,
+    secretKey: config.secretKey,
+  }
+  const sending = sendsOwner(sendsDeps)
+  const letGo: LetGo = async (sends) => {
+    if (sends.length === 0) return
+    await db.transaction((tx) => queueSends(tx, sends))
+    wake('jobs')
+  }
   const siteServicesFor = createSiteServices({
     db,
     cache,
     entries: storeEntry,
+    sends: createSendsPort(sendsDeps),
+    drawEmail: (alias, props) => rendererHere().renderEmail(alias, props),
     commerce: siteCommerce(
       commerceCache,
       commerce
@@ -1543,10 +1581,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       outbound: { allowPrivateAddresses: config.allowPrivateAddresses },
       secretKey: config.secretKey,
       renderEmail: (alias, props) => renderer.renderEmail(alias, props),
-      site: async () => ({
-        name: (await hooks.siteName?.()) || config.siteName,
-        url: config.applicationUrl,
-      }),
+      site: sendsDeps.site,
     }),
     contentNotifications: email
       ? createContentNotificationRunner({
@@ -1584,7 +1619,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   async function holdJobs(hold: boolean) {
     if (!runsJobs(config)) return
     if (hold) {
-      await jobRunner.stop()
+      await Promise.all([jobRunner.stop(), sendsRunner.stop()])
       await jobs.stop()
       commerceHandles?.stop()
       customerSessions?.stop()
@@ -1593,6 +1628,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       commerceHandles?.start()
       customerSessions?.start()
       jobRunner.start()
+      sendsRunner.start()
     }
   }
   // Where jobs are left to a worker: whether one is running them (decision 4).
@@ -1636,6 +1672,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     setCacheHere(here: () => PublishedCache) {
       cacheHere = here
     },
+    /** Story 746: the views of the site a request is answered from. */
+    setRendererHere(here: () => Renderer) {
+      rendererHere = here
+    },
     storeEntry,
     setCheckout(checkout: CheckoutAddress) {
       checkoutAt = checkout
@@ -1652,6 +1692,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     seededAdminPassword,
     bundleGrants,
     jobRunner,
+    sendsRunner,
+    /** Queues what an action or a route asked to send, once it stands (story 746). */
+    letGo,
     /** Story 727: the site's rule for where to intercept, and its workspaces' facts. */
     interception,
     schema,
@@ -1725,11 +1768,12 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       commerceHandles?.start()
       customerSessions?.start()
       jobRunner.start()
+      sendsRunner.start()
       if (config.role === 'worker')
         listening = await listenForJobs(db, (work) => {
           if (work === 'events') void jobs.runEvents().catch(() => {})
           else if (work === 'search') jobs.kickSearchIndexing()
-          else jobRunner.wake()
+          else wakeRunners()
         })
     },
     /** Stops listening, the jobs and the runner, letting what is running finish or go back; then the extensions' processes. */
@@ -1739,7 +1783,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       backOfficeWatch.stop()
       await listening?.()
       listening = undefined
-      await jobRunner.stop()
+      await Promise.all([jobRunner.stop(), sendsRunner.stop()])
       await jobs.stop()
       await Promise.all(extensionProcesses.map((process) => process.stop()))
       await activity.stop()

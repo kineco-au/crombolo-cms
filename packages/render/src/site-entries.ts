@@ -7,6 +7,7 @@
 import { Outcome, ok, type Result } from '@crombolo/core'
 import type { TypeDefinition } from './definitions.ts'
 import { interceptsHere } from './interceptable.ts'
+import { type EntrySent, sayEntry } from './site-sends.ts'
 import { type CarriedFile, carried } from './visit-scratch.ts'
 
 /** A kind of type whose fields and entries' name the call says. */
@@ -102,7 +103,11 @@ export interface EntryAsked {
 }
 
 /** An entry kept, and the names it was given that are none of its fields. */
-export type EntryKept = StoredEntry & { ignored: string[] }
+export type EntryKept = StoredEntry & {
+  ignored: string[]
+  /** The entry for a call that sends it on (story 746). */
+  said: EntrySent
+}
 
 /** Keeps an entry: here, or on the node a workspace's process belongs to. */
 export type EntriesPort = (asked: EntryAsked) => Promise<Result<EntryKept, 400 | 403 | 404 | 422>>
@@ -177,9 +182,9 @@ export function siteEntries(port: EntriesPort): SiteEntries {
       ...(typeof name === 'string' ? { name } : {}),
       intercepted: await interceptsHere(),
     })
-    return kept.isOk()
-      ? ok({ key: kept.value.key, values: kept.value.values })
-      : (kept as Outcome<400 | 403 | 422>)
+    if (!kept.isOk()) return kept as Outcome<400 | 403 | 422>
+    const { key, values, said: sent } = kept.value
+    return ok(sayEntry({ key, values }, () => sent))
   }
   return Object.defineProperty({ store } as SiteEntries, PORT, { value: port })
 }
