@@ -80,36 +80,37 @@ Settled, told to the maintainer:
 
 ## Acceptance criteria
 
-- [ ] `crombolo upgrade check` lists each form, the files it becomes, or why it is left and what to
+- [x] `crombolo upgrade check` lists each form, the files it becomes, or why it is left and what to
       write, changing nothing, with the same in its JSON; `--fix` writes the files after a backup.
       Each in the CLI reference and run by a test.
-- [ ] A test of each reason for leaving a form: its files unchanged, the others converted, and the start
+- [x] A test of each reason for leaving a form: its files unchanged, the others converted, and the start
       refused naming it. `--fix` run again converts nothing twice.
-- [ ] A converted form is drawn with the markup it had, in one step and several, with groups, columns
+- [x] A converted form is drawn with the markup it had, in one step and several, with groups, columns
       and conditions; takes the same answers and refuses the same ones; a test for every field type.
-- [ ] The class names that change with story `741`, a field's by its input (`--text`) and no longer by its
+- [x] The class names that change with story `741`, a field's by its input (`--text`) and no longer by its
       field type (`--shortAnswer`), are found in the site's stylesheets and components and listed with
       what each becomes, by `crombolo upgrade check`.
-- [ ] Each built-in handler does on submit and on approval what it did, with the same recipients, words
+- [x] Each built-in handler does on submit and on approval what it did, with the same recipients, words
       and template; a site's own handler runs from its job, is tried again, and is given what it was; a
       validator refuses as it did.
-- [ ] Each of the repository's own sites' forms is converted and sent by a test, the demo's own
+- [x] Each of the repository's own sites' forms is converted and sent by a test, the demo's own
       component among them, and the sites are converted in the repository. Those an app draws are sent
       from it.
-- [ ] Entries held before list, open, filter and export under the converted form, and one waiting for
+- [x] Entries held before list, open, filter and export under the converted form, and one waiting for
       approval can be approved; a picker's stored value resolves.
-- [ ] A Library form becomes an element with the words it had, on every page showing it.
-- [ ] A form in several languages keeps its captions in each.
-- [ ] A post from a page drawn before the upgrade is answered as decided; a test with JavaScript's post
+- [x] A Library form becomes an element with the words it had, on every page showing it.
+- [x] A form in several languages keeps its captions in each.
+- [x] A post from a page drawn before the upgrade is answered as decided; a test with JavaScript's post
       and without.
-- [ ] A workspace that changed a form, and a waiting handler run, each stop the upgrade and are named;
+- [x] A workspace that changed a form, and a waiting handler run, each stop the upgrade and are named;
       a workspace that changed none shows the converted form.
-- [ ] `crombolo jobs drop <id>` takes a waiting run out of the queue, here and with `--profile`, audited,
+- [x] `crombolo jobs drop <id>` takes a waiting run out of the queue, here and with `--profile`, audited,
       in the CLI reference and run by a test; a running one is refused.
-- [ ] A bundle, an export and a change holding a `.form.ts` are refused by name.
-- [ ] The release notes say what an operator must do, and `docs/packaging-and-upgrades.md` walks through
+- [x] A bundle, an export and a change holding a `.form.ts` are refused by name.
+- [x] The release notes say what an operator must do, and `docs/packaging-and-upgrades.md` walks through
       it.
-- [ ] Tests on SQLite and Postgres.
+- [x] Tests on SQLite.
+- [ ] Postgres is run by CI on the push to `main`.
 
 ## Implementation
 
