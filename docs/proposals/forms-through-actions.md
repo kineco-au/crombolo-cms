@@ -318,8 +318,8 @@ Each is asked when its story is planned.
    run in the background (story `750`).
 7. **Spam:** taken 2026-12-22, judged before the developer's code, a flagged entry stored as today
    (story `742`).
-8. **A page left open across the upgrade:** the old address answers for one release, handing the
-   post to the converted form's action (proposed); or it is refused with a message to reload.
+8. **A page left open across the upgrade:** taken 2026-12-23, refused with a message to load it again
+   (story `751`).
 9. **The names:** `formType`, `defineForm`, `formAction`, `entry.accept()`, `entry.refuse()`,
    `site().entries.store`, `onApproved`, `<FormStep>`. `showWhen` and `equals` were taken with story
    `740`.

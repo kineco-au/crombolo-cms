@@ -18,7 +18,8 @@ Removed, with their tests, docs and words:
 
 - **Definitions:** `form()` and the `.form.ts` format, `parse-forms.ts` and `validate-forms.ts`
   in `@crombolo/schema`, the fourteen field types, pages, groups, columns and `stepPages`.
-- **The runtime:** `POST /crombolo/forms/<key>` (unless story `751` keeps it for a release), the
+- **The runtime:** `POST /crombolo/forms/<key>`, which only says the page has changed
+  (story `751`), the
   form's token and signed cookie, `submitForm`, and `<Form>`'s `layout`, `layoutProps`, `components`
   and `className`. `<Form form>` stays, for a picked form (story `749`).
 - **Handlers:** `sendEmail`, `sendToUrl` and `saveAsContent` as handlers, `formHandler`,
@@ -45,18 +46,18 @@ Open, each to be asked on its own when this story is planned:
 
 1. **Tables and columns no longer read** (handler names, handler secrets, the forms' place):
    dropped by a migration naming the release (proposed); or left, and dropped a release later.
-2. **A site that still has a `.form.ts`:** refused at start, naming the files and
-   `crombolo upgrade forms`, as story `646` did for actions (proposed).
+2. **A site that still has a `.form.ts`:** taken with story `751`, 2026-12-23. Refused at start, naming
+   the files and `crombolo upgrade check --fix`, as story `646` did for actions.
 3. **The deprecated command names** (`crombolo forms entries …`, if story `744` renamed them):
    removed here or a release later.
 
 Taken 2026-12-22: **the release.** Stories `740`–`753` all ship together in 0.109.0,
-so there is no release in which both kinds of form work. Decision 1's second half,
-decision 3 and story `751`'s decision about a page left open are asked with that in mind.
+so there is no release in which both kinds of form work. Decision 1's second half and decision 3 are asked with that in mind.
 
 ## Acceptance criteria
 
-- [ ] Nothing in `packages` reads a `.form.ts`, serves `/crombolo/forms/`, signs a form's token or
+- [ ] Nothing in `packages` reads a `.form.ts` but `crombolo upgrade check`, takes a post at
+      `/crombolo/forms/`, signs a form's token or
       runs a handler; `tests/api-surface.test.ts` shows the exports gone.
 - [ ] A site with a `.form.ts`, a `handlers/` folder or a bundle declaring the old types is refused
       at start as decided, and `crombolo upgrade check` says what to do.
