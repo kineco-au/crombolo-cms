@@ -49,7 +49,7 @@ export const isCarriedFile = (value: unknown): value is CarriedFile =>
   typeof value === 'object' && value !== null && 'crombolo:file' in value
 
 /** A value with each `File` in it carried by its bytes, plain enough to cross to another process. */
-async function carried(value: unknown): Promise<unknown> {
+export async function carried(value: unknown): Promise<unknown> {
   if (value instanceof Blob)
     return {
       'crombolo:file': {

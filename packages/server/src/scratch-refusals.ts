@@ -3,11 +3,14 @@
  * through Crombolo's own services, or a job, given the key of something only the visit's scratch
  * store has. A developer's own SQL cannot be read. docs/actions.md, "Following a journey".
  */
-import { type Db, type ScratchPlace, scratchRecords } from '@crombolo/data'
+import { type Db, type ScratchKind, type ScratchPlace, scratchRecords } from '@crombolo/data'
 import { listedRecord } from './scratch-listed.ts'
 
 export const temporaryRefusal = (name: string): string =>
   `${name} is a temporary record and can't be saved outside this preview.`
+
+/** What a refusal calls a record whose name in the list does not say which one it is. */
+const CALLED: Partial<Record<ScratchKind, string>> = { entry: 'The entry', order: 'The order' }
 
 const KEY = /[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}/gi
 const plain = (key: string) => key.replaceAll('-', '').toLowerCase()
@@ -38,7 +41,7 @@ export async function temporaryIn(
   for (const record of await scratchRecords(db, place)) {
     if (record.kind !== 'own' && !(record.data as { made?: boolean }).made) continue
     const listed = listedRecord(record)
-    if (keys.has(plain(listed.key))) return record.kind === 'order' ? 'The order' : listed.name
+    if (keys.has(plain(listed.key))) return CALLED[record.kind] ?? listed.name
   }
   return undefined
 }

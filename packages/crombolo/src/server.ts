@@ -19,6 +19,8 @@ export {
   Result,
 } from '@crombolo/core'
 export {
+  type AnswerGiven,
+  type AnswersGiven,
   type CartContext,
   type CartResult,
   cart,
@@ -47,6 +49,7 @@ export {
   type SiteDocument,
   type SiteDocumentChange,
   type SiteDocumentInput,
+  type SiteEntries,
   type SiteJobStatus,
   type SiteJobs,
   type SiteMedia,
@@ -58,6 +61,8 @@ export {
   type SiteMembers,
   type SiteQueries,
   type SiteServices,
+  type StoredAnswer,
+  type StoredEntry,
   site,
   type VisitorCart,
   type VisitScratch,

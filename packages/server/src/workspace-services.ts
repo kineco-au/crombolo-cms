@@ -11,6 +11,9 @@ import type { Db } from '@crombolo/data'
 import {
   answerInterceptionAsk,
   askedInterceptionScope,
+  carriedEntry,
+  type EntriesPort,
+  entriesPortOf,
   type FormFieldRenderer,
   type FormFieldRenderProps,
   type InterceptionAsk,
@@ -118,6 +121,8 @@ function methodOf(
     return draw && ((props: FormFieldRenderProps) => renderToString(draw(props)))
   }
   if (!services) return undefined
+  if (service === ENTRIES_SERVICE)
+    return name === 'store' ? entriesPortOf(services.entries) : undefined
   if (service === 'queries') {
     const modules = services.queries as Record<string, Record<string, Call>>
     const module = Object.hasOwn(modules, name) ? modules[name] : undefined
@@ -191,6 +196,9 @@ const outcomeAnswer = (value: Outcome) => ({
   ...(value.message === undefined ? {} : { message: value.message }),
   ...(value.location === undefined ? {} : { location: value.location }),
 })
+
+/** Story 743: the path an entry is kept on, laid out by the process that was handed it. */
+const ENTRIES_SERVICE = 'entries'
 
 /** The path a process's questions of its place are asked on: never one of `site()`'s. */
 const INTERCEPTION_SERVICE = 'crombolo:interception'
@@ -271,6 +279,10 @@ export function createProcessServices(options: {
       jobs: () => service<SiteJobs>('jobs'),
       members: () => service<SiteMembers>('members'),
       content: service<SiteContent>('content'),
+      entries: async (asked) =>
+        (await call(ENTRIES_SERVICE, 'store')(await carriedEntry(asked))) as Awaited<
+          ReturnType<EntriesPort>
+        >,
     })(member)
   }
 }

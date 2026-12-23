@@ -1708,6 +1708,11 @@ export async function createServer(
         })()
   // Story 542: form entries, as Approvals shows them and another site reads them.
   const entryDeps = {
+    store: core.storeEntry,
+    knownLanguage: async (culture: string) =>
+      (await cache.snapshot()).languages.find(
+        (language) => language.isoCode.toLowerCase() === culture.toLowerCase(),
+      )?.isoCode,
     forms: () => forms.all(),
     resolve: (form: SchemaForm) => cache.resolveForm(form),
     types: () => formTypes.types,
@@ -4869,6 +4874,7 @@ export async function createServer(
     )
   }
   core.setCheckout(checkoutOffLive)
+  core.setCacheHere(() => cache)
 
   /**
    * Story 756: the same for a cart the Delivery API answers. An app previewing drafts, or a

@@ -17,6 +17,7 @@ import {
 } from '@crombolo/core'
 import { type Db, MediaAccessRepository } from '@crombolo/data'
 import {
+  type EntriesPort,
   markPersonal,
   type PublishedCache,
   type PublishedMedia,
@@ -24,10 +25,12 @@ import {
   type RequestMember,
   type SiteCommerce,
   type SiteContent,
+  type SiteEntries,
   type SiteJobs,
   type SiteMembers,
   type SiteQueries,
   type SiteServices,
+  siteEntries,
   unavailableServices,
 } from '@crombolo/render'
 import { siteCommerce } from './commerce-site.ts'
@@ -51,6 +54,8 @@ export interface SiteServicesDeps {
   content?: SiteContent
   /** `site().content` acting as a signed-in user, on a staff screen's route (story 431). */
   contentAs?: (principal: Principal) => SiteContent
+  /** What `site().entries` keeps its entries through (story 743): the same for every caller. */
+  entries?: EntriesPort
   /** `site().members` (story 207), for whoever is asking. */
   members?: (asking: () => Promise<MembersCaller | undefined>) => SiteMembers
 }
@@ -61,7 +66,10 @@ export interface SiteServicesDeps {
  * (story 431): media as a visitor reads it, everything else as them.
  */
 export function createSiteServices(deps: SiteServicesDeps) {
-  const forMember = memberServices(deps)
+  const entries = deps.entries
+    ? siteEntries(deps.entries)
+    : unavailableServices<SiteEntries>('entries')
+  const forMember = memberServices(deps, entries)
   const asUser = (principal: Principal): (() => SiteServices) => {
     const user: QueryUser = {
       key: principal.id,
@@ -80,13 +88,14 @@ export function createSiteServices(deps: SiteServicesDeps) {
         deps.members?.(async () => ({ kind: 'user', principal })) ??
         unavailableServices<SiteMembers>('members'),
       content: deps.contentAs?.(principal) ?? unavailableServices<SiteContent>('content'),
+      entries,
     }
     return () => services
   }
   return Object.assign(forMember, { asUser })
 }
 
-function memberServices(deps: SiteServicesDeps) {
+function memberServices(deps: SiteServicesDeps, entries: SiteEntries) {
   const { db, cache } = deps
   const access = new MediaAccessRepository(db)
 
@@ -162,6 +171,7 @@ function memberServices(deps: SiteServicesDeps) {
           return who ? { kind: 'member', ...who } : undefined
         }) ?? unavailableServices<SiteMembers>('members'),
       content: deps.content ?? unavailableServices<SiteContent>('content'),
+      entries,
     }
     return () => services
   }

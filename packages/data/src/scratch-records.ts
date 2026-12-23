@@ -7,12 +7,13 @@ import type { Db } from './database.ts'
 import { DbDate } from './dialect.ts'
 
 /**
- * What a row is: a page or a member; an order a checkout made (story 738); a developer's own
+ * What a row is: a page or a member; an entry (story 743); an order a checkout made (story 738); a developer's own
  * record, `own` (story 733); and what goes with a visit but is nobody's record, so is never listed.
  */
 export type ScratchKind =
   | 'page'
   | 'member'
+  | 'entry'
   | 'order'
   | 'own'
   | 'file'

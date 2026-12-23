@@ -5,7 +5,7 @@ import { problemOf } from '../../remote/client.ts'
 import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
 
 interface Listed {
-  /** `member`, `order`, `page`, or a kind of the site's own code (story 733). */
+  /** `entry`, `member`, `order`, `page`, or a kind of the site's own code (story 733). */
   kind: string
   key: string
   name: string
@@ -29,7 +29,7 @@ export default class WorkspaceRecords extends BaseCommand {
     ...siteFlags,
     kind: Flags.string({
       summary:
-        "only records of this kind: member, page, order on a site with a shop, or one of the site's own code",
+        "only records of this kind: entry, member, page, order on a site with a shop, or one of the site's own code",
       exclusive: ['clear'],
     }),
     clear: Flags.boolean({ summary: 'destroy them, every kind' }),

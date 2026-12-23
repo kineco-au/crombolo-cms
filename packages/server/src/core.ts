@@ -109,6 +109,7 @@ import {
   tablesChains,
 } from './custom-tables.ts'
 import { attachDatabase, bootstrapDatabase, UpgradePendingError } from './database.ts'
+import { workspaceDefinitions } from './definition-tree.ts'
 import { createDiagnostics } from './diagnostics.ts'
 import { emailReady } from './email.ts'
 import { siteEmail } from './email-settings.ts'
@@ -168,7 +169,13 @@ import { temporaryIn, temporaryRefusal } from './scratch-refusals.ts'
 import { usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
 import { siteBackOfficeProblems } from './site-backoffice.ts'
-import { apiUserPrincipal, createSiteContent, userPrincipalByKey } from './site-content.ts'
+import {
+  apiUserPrincipal,
+  createSiteContent,
+  userPrincipalByKey,
+  workspaceInScope,
+} from './site-content.ts'
+import { createSiteEntries } from './site-entries.ts'
 import { SITE_EVENT_JOB, siteEventJob, siteEventProblems } from './site-events.ts'
 import { recordTableRows } from './site-files.ts'
 import { formTransform, signActionForm, siteFormsReader } from './site-forms.ts'
@@ -1379,9 +1386,31 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       : undefined
   // Story 738: where a cart checks out, which the server knows from the request.
   let checkoutAt: CheckoutAddress | undefined
+  // Story 743: a workspace's pages in its own action, which the server knows.
+  let cacheHere = (): PublishedCache => cache
+  const definitionsHere = async () => {
+    const workspace = workspaceInScope()
+    return workspace
+      ? workspaceDefinitions(db, workspace, config, formTypes.types)
+      : forms.definitions()
+  }
+  const storeEntry = createSiteEntries({
+    db,
+    definitions: definitionsHere,
+    refreshed: async () => {
+      forms.invalidate()
+      return definitionsHere()
+    },
+    cache: () => cacheHere(),
+    mediaFiles,
+    secret: formSecret,
+    scratch,
+    development: config.development,
+  })
   const siteServicesFor = createSiteServices({
     db,
     cache,
+    entries: storeEntry,
     commerce: siteCommerce(
       commerceCache,
       commerce
@@ -1603,6 +1632,11 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     setBundleDispatch(dispatch: (request: Request) => Promise<Response>) {
       bundleDispatch = dispatch
     },
+    /** Story 743: the published pages of the site a request is answered from. */
+    setCacheHere(here: () => PublishedCache) {
+      cacheHere = here
+    },
+    storeEntry,
     setCheckout(checkout: CheckoutAddress) {
       checkoutAt = checkout
     },

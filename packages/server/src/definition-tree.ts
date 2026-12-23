@@ -17,7 +17,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import type { FormTypes } from '@crombolo/core'
-import { isPlainKey } from '@crombolo/data'
+import { type Db, isPlainKey, WorkspaceFileRepository } from '@crombolo/data'
 import {
   builtInDefinitions,
   COMPONENT_DEFINITION_DIRS,
@@ -41,6 +41,7 @@ import {
   patchDefinition,
   readDefinition,
   type SchemaContentType,
+  type SchemaSet,
   type SchemaTypeKind,
   typeFileKey,
   WORKFLOWS_DIR,
@@ -287,6 +288,23 @@ export function withMainOnly(
   if (componentsDir)
     walk(join(componentsDir, WORKFLOWS_DIR), componentsDir, COMPONENTS_PREFIX, isSetupFile)
   return out
+}
+
+/** Story 743: the definitions a workspace has, read from its own copy of them. */
+export async function workspaceDefinitions(
+  db: Db,
+  workspace: { id: number },
+  layout: DefinitionLayout,
+  formTypes?: FormTypes,
+): Promise<SchemaSet> {
+  const held = [...(await new WorkspaceFileRepository(db).files(workspace.id))]
+  const own = new Map(held.filter(([key]) => isDefinitionKey(key)))
+  return withDefinitionTree(
+    withMainOnly(own, layout.schemaDir, layout.componentsDir),
+    layout,
+    { formTypes },
+    (tree) => tree.loaded.set,
+  )
 }
 
 /** The kind a key's `.type.ts` file holds, or may; undefined for any other file. */

@@ -38,7 +38,7 @@ import {
   validateSubmission,
 } from '@crombolo/core'
 import { type Db, ensureKeyValue, FormEntryRepository, FormHandlerRepository } from '@crombolo/data'
-import { loadSchemaDirectory } from '@crombolo/schema'
+import { loadSchemaDirectory, type SchemaSet } from '@crombolo/schema'
 import { formEntryOf, loadFormCode } from './form-site-code.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
@@ -58,6 +58,8 @@ const MAX_FLASH_BYTES = 3500
 export interface FormRegistry {
   all(): readonly SchemaForm[]
   byKey(key: string): SchemaForm | undefined
+  /** Every definition they were read with, the types an entry may be of among them (story 743). */
+  definitions(): SchemaSet
   /** Drops the memo, for a test or after a schema write. */
   invalidate(): void
   /** The field and handler types the forms were read with. */
@@ -79,17 +81,18 @@ export function createFormRegistry(
   const types = options.formTypes ?? BUILT_IN_FORM_TYPES
   const ttl = options.ttlMs ?? 1000
   let at = 0
+  let set: SchemaSet = { version: '', languages: [], dataTypes: [], contentTypes: [] }
   let forms: readonly SchemaForm[] = []
   let byKey = new Map<string, SchemaForm>()
 
   const refresh = () => {
     if (at !== 0 && Date.now() - at < ttl) return
     try {
-      forms =
-        loadSchemaDirectory(schemaDir, {
-          componentsDir: options.componentsDir,
-          formTypes: types,
-        }).set.forms ?? []
+      set = loadSchemaDirectory(schemaDir, {
+        componentsDir: options.componentsDir,
+        formTypes: types,
+      }).set
+      forms = set.forms ?? []
       byKey = new Map(forms.map((form) => [form.key ?? form.alias, form]))
     } catch (error) {
       // A broken schema directory fails the boot, so reaching here means it
@@ -110,6 +113,10 @@ export function createFormRegistry(
     byKey(key) {
       refresh()
       return byKey.get(key)
+    },
+    definitions() {
+      refresh()
+      return set
     },
     invalidate() {
       at = 0
@@ -297,7 +304,7 @@ export type FormSubmitOutcome =
     }
 
 /** A salted hash, never an address: enough to rate-limit, not a liability. */
-function hashIp(secret: string, ip: string | undefined): string | null {
+export function hashIp(secret: string, ip: string | undefined): string | null {
   if (!ip) return null
   return hmac(secret, `ip|${ip}`).slice(0, 32)
 }

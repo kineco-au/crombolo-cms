@@ -210,6 +210,7 @@ describe("the site's code at run time", () => {
     const forms: FormRegistry = {
       all: () => [form],
       byKey: () => form,
+      definitions: () => ({ version: '', languages: [], dataTypes: [], contentTypes: [] }),
       invalidate: () => {},
       types: BUILT_IN_FORM_TYPES,
     }

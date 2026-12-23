@@ -143,6 +143,7 @@ export function createWorkspaceViews(options: {
     const snapshots = new ViewSnapshots({
       sourceDir: src,
       cacheDir: generationsOf(options.config.componentsCacheDir, workspace.key),
+      componentsDir: options.config.componentsDir,
       // Story 644: its pages' forms name their actions by id, its own (story 722), run by its posts (724).
       check: (generation) => actions.check(generation),
       onSwap: (_hash, previous) => {

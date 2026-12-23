@@ -94,6 +94,11 @@ export function recordIntercepted(operation: InterceptedOperation): void {
   if (scratch.getStore() !== 'unlisted') list(operation)
 }
 
+/** As `recordIntercepted`, for what is intercepted whether or not an action wraps it. */
+export function listIntercepted(operation: InterceptedOperation): void {
+  list(operation)
+}
+
 function list(operation: InterceptedOperation): void {
   const scope = store.getStore()
   if (!scope) return
@@ -251,6 +256,15 @@ async function intercepts(
   if (ofAction) return interceptsAt(scope, ofAction, 'given to its action')
   if (scope.siteRule) return scope.siteRule()
   return !isLivePlace(scope.place)
+}
+
+/**
+ * Whether an operation of Crombolo's own that no code wraps, such as keeping an entry (story
+ * 743), is intercepted here: as one wrapped with no rule of its own would be.
+ */
+export async function interceptsHere(): Promise<boolean> {
+  const scope = store.getStore()
+  return scope !== undefined && intercepts(scope, undefined)
 }
 
 const NO_STORE: VisitScratchPort = async () => {

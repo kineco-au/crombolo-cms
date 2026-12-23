@@ -22,6 +22,7 @@ import type { Listing } from './commerce-listing.ts'
 import { currentSite, siteInScope } from './context.ts'
 import type { PublishedMedia } from './media.ts'
 import type { RequestMember } from './model.ts'
+import type { SiteEntries } from './site-entries.ts'
 import type { CommerceLookup } from './values.ts'
 
 /** Media this visitor may read; anything else answers `notFound`, as `/media/` does. */
@@ -325,6 +326,7 @@ export interface SiteServices {
   members: SiteMembers
   jobs: SiteJobs
   content: SiteContent
+  entries: SiteEntries
 }
 
 /** The site's services as the visitor; only while a page renders. */

@@ -114,6 +114,14 @@ export function returnPath(value: FormDataEntryValue | null): string {
   return value
 }
 
+/** The page of this site an island's call was made from, which carries no field to say so. */
+function refererPath(request: Request): string | undefined {
+  const referer = request.headers.get('referer')
+  if (!referer || !URL.canParse(referer)) return undefined
+  const from = new URL(referer)
+  return from.host === new URL(request.url).host ? `${from.pathname}${from.search}` : undefined
+}
+
 const wantsJson = (request: Request) =>
   (request.headers.get('accept') ?? '').includes('application/json')
 
@@ -175,6 +183,7 @@ export function actionRoutes(
           { status: 400 },
         )
       const to = returnPath(form.get(RETURN_FIELD))
+      const page = form.has(RETURN_FIELD) ? to : refererPath(request)
       form.delete(RETURN_FIELD)
       form.delete(ANTIFORGERY_FIELD)
       form.delete(PLACE_FIELD)
@@ -193,8 +202,13 @@ export function actionRoutes(
       let answer: Response | Ok<unknown> | Outcome | unknown
       try {
         // An action may change content (story 298), named for the audit.
-        answer = await withSiteWrites({ via: `action ${id}`, source: 'request' }, () =>
-          run(form, actionContext, post),
+        answer = await withSiteWrites(
+          {
+            via: `action ${id}`,
+            source: 'request',
+            ...(page ? { sent: { url: new URL(page, request.url).href } } : {}),
+          },
+          () => run(form, actionContext, post),
         )
       } catch (error) {
         // `redirect()` and `notFound()` throw their outcome, as in a page.

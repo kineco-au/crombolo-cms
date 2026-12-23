@@ -13,7 +13,12 @@ import {
   scratchRecord,
   scratchRecords,
 } from '@crombolo/data'
-import { isCarriedFile, type ScratchFile, type VisitScratchPort } from '@crombolo/render'
+import {
+  type CarriedFile,
+  isCarriedFile,
+  type ScratchFile,
+  type VisitScratchPort,
+} from '@crombolo/render'
 
 /** A developer's own record as the store holds it. */
 export interface OwnRecord {
@@ -30,7 +35,7 @@ export interface HeldFile {
 }
 
 /** Crombolo's own kinds, which a developer's are listed beside. */
-export const OWN_KINDS: readonly string[] = ['member', 'page', 'order']
+export const OWN_KINDS: readonly string[] = ['entry', 'member', 'page', 'order']
 
 const MOST_KIND = 64
 const MOST_KEY = 255
@@ -53,6 +58,23 @@ function checked(what: 'kind' | 'key', value: unknown): string {
   return value
 }
 
+/** Keeps an upload with a visit, and answers the address that shows it to that visit. */
+export async function keepFile(
+  db: Db,
+  at: ScratchPlace,
+  { name, type, data }: CarriedFile['crombolo:file'],
+): Promise<ScratchFile> {
+  const id = crypto.randomUUID()
+  const held: HeldFile = { name, type, data }
+  await keepScratchRecord(db, at, { kind: 'file', key: id, data: held })
+  return {
+    name,
+    type,
+    size: Buffer.byteLength(data, 'base64'),
+    url: `${SCRATCH_FILES_PATH}/${id}/${encodeURIComponent(name)}`,
+  }
+}
+
 export function scratchPorts(
   db: Db,
   scratch: { here(start: boolean): ScratchPlace | undefined },
@@ -65,18 +87,8 @@ export function scratchPorts(
       memory ??= { records: [] }
       return { visit: '', workspace: '', held: memory }
     }
-    const keptFile = async ({ name, type, data }: HeldFile): Promise<ScratchFile> => {
-      const id = crypto.randomUUID()
-      await keepScratchRecord(db, at(true), { kind: 'file', key: id, data: { name, type, data } })
-      return {
-        name,
-        type,
-        size: Buffer.byteLength(data, 'base64'),
-        url: `${SCRATCH_FILES_PATH}/${id}/${encodeURIComponent(name)}`,
-      }
-    }
     const kept = async (value: unknown): Promise<unknown> => {
-      if (isCarriedFile(value)) return keptFile(value['crombolo:file'])
+      if (isCarriedFile(value)) return keepFile(db, at(true), value['crombolo:file'])
       if (Array.isArray(value)) return Promise.all(value.map(kept))
       if (typeof value !== 'object' || value === null || 'toJSON' in value) return value
       const out: Record<string, unknown> = {}

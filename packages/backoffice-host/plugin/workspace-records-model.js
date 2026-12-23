@@ -6,6 +6,7 @@
 /** Each of Crombolo's kinds' names, alone and on its toggle; a developer's is as they named it. */
 export const KIND_NAMES = {
   __proto__: null,
+  entry: { one: 'Entry', many: 'Entries' },
   member: { one: 'Member', many: 'Members' },
   order: { one: 'Order', many: 'Orders' },
   page: { one: 'Page', many: 'Pages' },
@@ -29,13 +30,12 @@ export const shownRecords = (items = [], hidden = new Set()) =>
 
 /**
  * What a record is, after its name: "Member, ada@example.test" for a member the visit
- * registered, "Order" for one a checkout made (story 738), "Page, new", "Page, changed",
+ * registered, "Entry" and "Order" for one it stored or placed (stories 743, 738), "Page, new", "Page, changed",
  * "Member, ada@example.test, deleted".
  */
 export function recordWords(record) {
   const kind = KIND_NAMES[record.kind]?.one ?? record.kind
-  const plainlyNew =
-    (record.kind === 'member' || record.kind === 'order') && record.state === 'made'
+  const plainlyNew = ['entry', 'member', 'order'].includes(record.kind) && record.state === 'made'
   return [kind, record.detail, plainlyNew ? '' : STATE_WORDS[record.state]]
     .filter(Boolean)
     .join(', ')

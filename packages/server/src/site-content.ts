@@ -42,6 +42,13 @@ import { SENT_READ_ONLY, STAGED_READ_ONLY } from './workspaces.ts'
 interface WriteScope {
   via: string
   source: 'request' | 'job'
+  /** Story 743: the page an action was posted from, for an entry to record. */
+  sent?: SentFrom
+}
+
+/** The page a post came from, by its address. */
+export interface SentFrom {
+  url: string
 }
 
 const writes = new AsyncLocalStorage<WriteScope>()
@@ -66,6 +73,9 @@ const drafted = new AsyncLocalStorage<Workspace>()
 export function withWorkspaceContent<T>(workspace: Workspace, run: () => T): T {
   return drafted.run(workspace, run)
 }
+
+/** The workspace whose own action is running; undefined for Main's, and for a page. */
+export const workspaceInScope = (): Workspace | undefined => drafted.getStore()
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 

@@ -29,7 +29,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 
 export interface SnapshotLimits {
   /** How long a stat gate's answer is trusted before another render re-checks. */
@@ -98,6 +98,8 @@ export interface SnapshotOptions {
   sourceDir: string
   /** Where snapshots are written. Must be outside `sourceDir`. */
   cacheDir: string
+  /** Where the views are on the site, when `sourceDir` is a copy of them such as a workspace's. */
+  componentsDir?: string
   limits?: Partial<SnapshotLimits>
   /** Reported once per distinct problem, not per render. */
   onProblem?: (message: string) => void
@@ -197,6 +199,7 @@ function walk(dir: string, root = dir, out: FileEntry[] = []): FileEntry[] {
 
 export class ViewSnapshots {
   #sourceDir: string
+  #componentsDir: string
   #cacheDir: string
   #limits: SnapshotLimits
   #onProblem: (message: string) => void
@@ -228,6 +231,7 @@ export class ViewSnapshots {
 
   constructor(options: SnapshotOptions) {
     this.#sourceDir = options.sourceDir
+    this.#componentsDir = options.componentsDir ?? options.sourceDir
     this.#cacheDir = options.cacheDir
     this.#beside = options.beside === true
     this.#limits = { ...SNAPSHOT_LIMITS, ...options.limits }
@@ -480,7 +484,7 @@ export class ViewSnapshots {
         }
         taken.set(file.key, entry)
         if (written && !(written instanceof Uint8Array)) {
-          writeFileSync(at(written.beside), bytes)
+          writeFileSync(at(written.beside), withTypesOutside(file.key, bytes, this.#componentsDir))
           writeFileSync(target, written.bytes)
           entry.outputs.push(written.beside)
           continue
@@ -492,7 +496,7 @@ export class ViewSnapshots {
           entry.outputs.push(kept)
           entry.client = true
         }
-        writeFileSync(target, written ?? bytes)
+        writeFileSync(target, written ?? withTypesOutside(file.key, bytes, this.#componentsDir))
       }
       const hash = hasher.digest('hex').slice(0, 16)
 
@@ -608,6 +612,26 @@ export class ViewSnapshots {
     for (const stale of generations.slice(this.#limits.keep))
       rmSync(join(this.#cacheDir, stale.name), { recursive: true, force: true })
   }
+}
+
+const CODE = /\.[jt]sx?$/
+const TYPE_IMPORT = /(\bfrom\s*|\bimport\s*)(['"])(\.\.\/[^'"\n]+\.type(?:\.ts)?)\2/g
+
+/**
+ * A module with each type it imports from outside the components, as a member type is, named by
+ * where its file is on the site (story 743): a snapshot has only the components.
+ */
+function withTypesOutside(key: string, bytes: Uint8Array, componentsDir: string): Uint8Array {
+  if (!CODE.test(key)) return bytes
+  const source = Buffer.from(bytes).toString('utf8')
+  const root = resolve(componentsDir)
+  const moved = source.replace(TYPE_IMPORT, (whole, from: string, quote: string, spec: string) => {
+    const file = resolve(root, dirname(key), spec)
+    return relative(root, file).startsWith('..')
+      ? `${from}${quote}${file.split(sep).join('/')}${quote}`
+      : whole
+  })
+  return moved === source ? bytes : Buffer.from(moved)
 }
 
 function sameTree(before: FileEntry[], after: FileEntry[]): boolean {

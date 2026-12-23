@@ -7,6 +7,8 @@
 import type { Principal } from '@crombolo/api-management/domain'
 import { allFormFields, type FormTypes, type SchemaForm } from '@crombolo/core'
 import { type Db, FormEntryRepository, listLibraryForms } from '@crombolo/data'
+import type { EntryAsked } from '@crombolo/render'
+import { recordAudit } from './adapters/audit.ts'
 import {
   deleteFormEntries,
   EntryTargetRefused,
@@ -16,11 +18,15 @@ import {
 import { openFields, parseEntryState, redactSensitive } from './forms.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
+import { withSiteWrites } from './site-content.ts'
+import type { StoreEntry } from './site-entries.ts'
 
 interface Problem {
   code: string
   title: string
   detail?: string
+  /** What is wrong with each field, where an entry is refused. */
+  errors?: readonly { field: string; message: string }[]
 }
 
 export interface FormEntryRouteOptions {
@@ -40,6 +46,10 @@ export interface FormEntryRouteOptions {
     id: string,
     state: 'approved' | 'rejected' | 'submitted',
   ): Promise<{ id: string; state: string } | undefined>
+  /** Keeps an entry, as `site().entries.store` does (story 743). */
+  store?: StoreEntry
+  /** A language of the site's, as the site spells it; undefined for one it has not. */
+  knownLanguage?(culture: string): Promise<string | undefined>
   /** Asked before a route that may write runs (story 543). */
   gate?: Gate
 }
@@ -49,6 +59,31 @@ export const FORM_ENTRIES = 'form-entries'
 
 /** Story 542: entries approved and rejected from the command line. */
 export const FORM_ENTRY_DECISIONS = 'form-entry-decisions'
+
+/** Story 743: an entry added from the command line. */
+export const FORM_ENTRY_ADD = 'form-entry-add'
+
+const VIA = 'crombolo entries add'
+const REFUSED = { 400: 'bad-request', 403: 'forbidden', 404: 'not-found', 422: 'invalid' } as const
+
+const isText = (value: unknown): value is string => typeof value === 'string'
+
+/** An answer as it is sent: a field's name with its text, or with a file's bytes in base64. */
+function answersIn(value: unknown): EntryAsked['answers'] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const answers: EntryAsked['answers'] = []
+  for (const item of value) {
+    const [field, answer] = Array.isArray(item) ? (item as unknown[]) : []
+    if (!isText(field) || field === '') return undefined
+    if (isText(answer)) answers.push([field, answer])
+    else {
+      const { name, type, data } = (answer ?? {}) as Record<string, unknown>
+      if (!isText(name) || !isText(data)) return undefined
+      answers.push([field, { 'crombolo:file': { name, type: isText(type) ? type : '', data } }])
+    }
+  }
+  return answers
+}
 
 const dateParam = (value: string | null): Date | undefined | 'bad' => {
   if (value === null || value === '') return undefined
@@ -258,6 +293,65 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
     return Response.json({ decided, missing })
   }
 
+  /** Story 743: an entry kept as `site().entries.store` keeps one, its refusals the same. */
+  async function add(request: Request, principal: Principal, store: StoreEntry): Promise<Response> {
+    const said = (await request.json().catch(() => ({}))) as Record<string, unknown>
+    const answers = answersIn(said.answers)
+    if (!isText(said.type) || !answers)
+      return problem(400, {
+        code: 'bad-request',
+        title: 'Name the type, and give its answers as fields with their values',
+      })
+    const { type } = said
+    const asked = isText(said.language) ? said.language : undefined
+    const culture = asked && (await options.knownLanguage?.(asked))
+    if (asked && !culture)
+      return problem(400, { code: 'bad-request', title: `This site has no language "${asked}".` })
+    const kept = await withSiteWrites({ via: VIA, source: 'request' }, () =>
+      store(
+        {
+          type: { alias: type },
+          answers,
+          from: 'form',
+          ...(Array.isArray(said.fields) ? { fields: said.fields.filter(isText) } : {}),
+          ...(isText(said.name) ? { name: said.name } : {}),
+        },
+        { culture: culture ?? null },
+      ),
+    )
+    if (!kept.isOk())
+      return problem(kept.status, {
+        code: REFUSED[kept.status],
+        title: kept.message ?? 'The entry was refused',
+        ...(kept.errors.length > 0 ? { errors: kept.errors } : {}),
+      })
+    const entry = await new FormEntryRepository(db).byId(kept.value.key)
+    await recordAudit(db, {
+      category: 'content',
+      action: 'Added form entry',
+      source: 'request',
+      userKey: principal.id,
+      userName: principal.name,
+      entityType: 'FormEntry',
+      entityKey: kept.value.key,
+      entityName: entry?.formAlias ?? type,
+      forwardedFor: request.headers.get('x-forwarded-for'),
+    })
+    return Response.json(
+      {
+        entry: {
+          id: kept.value.key,
+          form: { key: entry?.formKey, alias: entry?.formAlias },
+          state: entry?.state,
+          culture: entry?.culture ?? null,
+          values: kept.value.values,
+        },
+        ignored: kept.value.ignored,
+      },
+      { status: 201 },
+    )
+  }
+
   const answer = async (
     { request, url, principal }: RemoteContext,
     named?: string,
@@ -284,6 +378,12 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
       if (level) return level
       return decideAll(request, principal, options.decide)
     }
+    if (named === 'add' && request.method === 'POST' && options.store) {
+      if (!access.manage) return forbidden('add form entries')
+      const level = options.levelRefusal()
+      if (level) return level
+      return add(request, principal, options.store)
+    }
     if (request.method !== 'GET') return new Response(null, { status: 405 })
     if (!access.read) return forbidden('read form entries')
     if (named === undefined || named === 'forms') return listForms()
@@ -299,7 +399,11 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
   ])
 
   return {
-    capabilities: [FORM_ENTRIES, ...(options.decide ? [FORM_ENTRY_DECISIONS] : [])],
+    capabilities: [
+      FORM_ENTRIES,
+      ...(options.decide ? [FORM_ENTRY_DECISIONS] : []),
+      ...(options.store ? [FORM_ENTRY_ADD] : []),
+    ],
     routes,
     /** Answers one of these routes, or undefined when `what` is none of them. */
     handle(

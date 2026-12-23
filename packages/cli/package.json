@@ -111,6 +111,9 @@
       "domains": {
         "description": "the hostnames this site answers on (domains.ts)"
       },
+      "entries": {
+        "description": "what visitors sent, kept by its form or its type"
+      },
       "events": {
         "description": "what is waiting to go out to webhooks and e-mail, and sending failures again"
       },
