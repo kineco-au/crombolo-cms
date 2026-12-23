@@ -464,6 +464,12 @@ describe('the Crombolo demo, in English', () => {
     const spanish = (await page('/es/documentacion/guias/forms')).html
     for (const words of ['Formularios', 'En esta página', 'Sugerir un cambio en esta página'])
       expect(spanish).toContain(words)
+    // Story 753: it has Spanish of its own; a guide that has none is in English there.
+    expect(linksIn(spanish)).toContain('#condiciones')
+    expect(spanish).toContain('bunx crombolo forms new tableBookings')
+    expect((await page('/es/documentacion/guias/remotes')).html).toContain('Sitios remotos')
+    const list = mainOf((await page('/es/documentacion/guias')).html)
+    expect(list).toContain('Describe los datos de un formulario')
     expect((await page('/documentation/configuration')).html).not.toContain('On this page')
   })
 
@@ -592,7 +598,9 @@ describe('the Crombolo demo, in English', () => {
   })
 
   test('every address the product site had still opens a page (story 614)', async () => {
-    const guides = readdirSync(join(SITE, 'docs', 'guides')).map((f) => f.replace('.md', ''))
+    const guides = readdirSync(join(SITE, 'docs', 'guides'))
+      .filter((f) => f.endsWith('.md'))
+      .map((f) => f.replace('.md', ''))
     const manifest = await buildManifest()
     const old = [
       '/developers/',
@@ -819,7 +827,8 @@ describe('the Crombolo demo, in English', () => {
     const { status, html } = await page('/contact')
     expect(status).toBe(200)
     const main = mainOf(html)
-    expect(main).toContain('>Come say Hi</h2>')
+    expect(main).toContain('>How can we help?</h2>')
+    expect(main).not.toContain('Come say Hi')
     expect(main).toContain('data-form="contact"')
     expect(main).toContain('>Send message</button>')
     // Handed to the form for its action, and not for a visitor to read.
@@ -834,7 +843,7 @@ describe('the Crombolo demo, in English', () => {
     const cookie = response.headers.get('set-cookie')?.split(';')[0] ?? ''
     const sent = await h.server.fetch(new Request(`${ORIGIN}/contact`, { headers: { cookie } }))
     expect(mainOf(await sent.text())).toContain(
-      'Thanks. Your message is in the back office, under Forms.',
+      'Thanks. Your message is in the back office, in the Inbox.',
     )
   })
 })
@@ -877,7 +886,7 @@ describe('the Crombolo demo, in Spanish at /es', () => {
 
   test('its contact page draws the Spanish form, its button the dictionary’s', async () => {
     const { html } = await page('/es/contacto')
-    expect(mainOf(html)).toContain('>Ven a saludarnos</h2>')
+    expect(mainOf(html)).toContain('>¿En qué podemos ayudarte?</h2>')
     expect(html).toContain('>Enviar mensaje</button>')
     expect(html).toContain('Correo electrónico')
     expect(html).not.toContain('Send message')

@@ -1,114 +1,242 @@
 ---
 title: Forms
-summary: Build a form from the command line — its fields, pages, conditions and what happens when it is sent — pick it on a page, and render it.
+summary: Describe a form's data, its layout and what sending it does, show it on a page, and read what people send.
 order: 3
 ---
 
-A form is part of the site's definitions, like a content type: it is built and changed with commands, checked before anything is written, and kept in files you commit. Its entries are content, kept in each environment's database and read in the back office's **Forms** section.
+A form is made of three things, each a file you commit:
+
+- **a type** says what it asks, as a page type says what a page holds;
+- **a component** draws it, with markup of your own;
+- **an action** says what sending it does. Without one, what people send is kept.
+
+What people send is content: each environment's database keeps its own, and people read it in the back office's **Inbox**.
 
 ## A first form
 
 ```sh
-bunx crombolo forms new contact --name "Contact us"
-bunx crombolo forms field add contact message --type long-answer --caption Message --mandatory
-bunx crombolo forms workflow add contact --type send-email --name "Tell the team" \
-  --to team@example.com --subject "New enquiry"
+bunx crombolo types new tableBooking --kind form --name "Table booking"
+bunx crombolo types property add tableBooking guests --type numeric --name Guests --mandatory --min 1 --max 20
+bunx crombolo forms new tableBookings --type tableBooking --name "Table bookings"
 ```
 
-A new form starts with a name and an e-mail field. `forms show contact` lists its pages, fieldsets and fields in order, and its workflows. `forms list` lists every form, with what uses it.
+A new form's type starts with a name and an e-mail address. `forms new` writes `components/forms/tableBookings.tsx`, which draws each question in turn and then a button. `forms list` lists every form, with its type, its action and how many entries it holds, and `forms show tableBookings` shows one.
 
-## Fields
+The back office makes the same files: **New content type…**, then **Form**, for the type, and **New form** for the form, both under **Components**.
+
+## What it asks
+
+Each question is a property of the type, and its data type decides what a visitor fills in:
+
+| Data type | A visitor gets | It takes |
+| --- | --- | --- |
+| `textstring`, `textarea`, `email` | a box, a larger box, an e-mail address | `--maxlength` |
+| `numeric` | a number | `--min`, `--max`, `--step` |
+| `datePicker` | a date | `--min`, `--max` |
+| `trueFalse` | a tick box | |
+| `dropdown`, `radiobox`, `checkboxList` | a list to choose from | `--choice` for each |
+| `upload` | a file to send | `--accept`, `--max-size-kb`, `--multiple` |
 
 ```sh
-bunx crombolo forms field add contact topic --type dropdown --option Sales --option Support --after email
-bunx crombolo forms field add contact company --type short-answer --caption Company
-bunx crombolo forms field update contact message --caption "Your message" --placeholder "How can we help?"
-bunx crombolo forms field move contact company --before message
-bunx crombolo forms field remove contact company
+bunx crombolo types property add tableBooking occasion --type dropdown --name Occasion \
+  --choice Birthday --choice Business
+bunx crombolo types property add tableBooking allergies --type textarea --name Allergies --sensitive
+bunx crombolo types property update tableBooking guests --name "How many of you?"
+bunx crombolo types property move tableBooking allergies --after guests
+bunx crombolo types property rename tableBooking allergies diet
+bunx crombolo types property remove tableBooking diet
 ```
 
-A field's type is one of `short-answer`, `long-answer`, `email`, `number`, `date`, `checkbox`, `dropdown`, `single-choice`, `multiple-choice`, `file-upload`, `data-consent`, `title-and-description`, `rich-text` or `hidden`, or one a bundle adds. The names written as one word, such as `longAnswer`, work too.
+Any question takes `--mandatory`, `--autocomplete` for what a browser fills in, and `--sensitive` for an answer only people allowed to see sensitive answers can read. A sensitive answer is in no list, and is left out of e-mails unless the code asks for it. `types property update` also takes `--regex` for what an answer must match, and `--mandatory-message` and `--regex-message` for your own words. A list's choices can be a page's child pages, with `--choices-from-page`, or a dictionary item's, with `--choices-from-dictionary`.
 
-A field takes `--mandatory`, a `--pattern` its answer must match, a `--default`, `--option` for each choice, and `--sensitive` for an answer only people allowed to see sensitive answers can read. `--set` stores any other setting by name, read as JSON when it parses, for a field type a bundle adds as much as a built-in one.
-
-## Pages and fieldsets
+`types update` sets what goes for the whole form:
 
 ```sh
-bunx crombolo forms page add contact --caption "About you"
-bunx crombolo forms field move contact company --page 2
-bunx crombolo forms group add contact --page 1 --caption Address --columns 2
-bunx crombolo forms page remove contact 2 --move-fields-to 1
+bunx crombolo types update tableBooking --minimum-submit-seconds 3 --max-entries 500
 ```
 
-A page or fieldset is named by its caption or its number, counting from 1. A fieldset is looked for on the first page unless `--page` says otherwise. A page that still holds fields is removed only with `--move-fields-to`.
+A form sent sooner than the first is kept as spam, and once it holds as many entries as the second it takes no more.
 
 ## Conditions
 
 ```sh
-bunx crombolo forms field add contact company --type short-answer --show-when topic=Sales
-bunx crombolo forms field update contact company --show-when topic=Sales --show-when-any --show-when topic=Partners
-bunx crombolo forms field update contact company --show-always
+bunx crombolo types property add tableBooking company --type textstring --name Company --mandatory \
+  --show-when occasion=Business
+bunx crombolo types property update tableBooking company --show-always
+bunx crombolo types property update tableBooking company --show-when occasion=Business \
+  --show-when "guests>6" --when-any
 ```
 
-`--show-when field=value`, or `field!=value`, shows a field, page or fieldset only when another field has that answer. Give several for all of them, add `--show-when-any` for any of them, and `--show-always` takes the condition away. A field a condition names is not removed until the condition goes.
+`--show-when` asks a question only when one before it has that answer: `field=value`, or with `!=`, `>` or `<`. Give several for all of them, and add `--when-any` for any of them. `--hide-when` is the other way round, and `--show-always` takes the condition away. A question that isn't asked is never kept, whatever is sent.
 
-## When it is sent
+The page's view needs one line for a question to come and go as a visitor answers, and for steps:
 
-A workflow runs when the form is sent, or when an entry is approved with `--on approve`:
+```tsx
+<script src="/crombolo/forms.js" defer></script>
+```
+
+## How it looks
+
+The form's file is a component. `{fields.name}` draws a question whole: its label, its help, its box and what is wrong with the answer. Put your own markup around them:
+
+```tsx
+import { defineForm, FormStep } from '@crombolo/crombolo'
+import { book } from '../actions/bookings.ts'
+import { tableBooking } from '../content-types/tableBooking.type.ts'
+
+export const TableBookings = defineForm(
+  { name: 'Table bookings', type: tableBooking, action: book },
+  ({ fields, submit, sent }) =>
+    sent ? (
+      <p>Thank you. We'll write to you about your table.</p>
+    ) : (
+      <>
+        <FormStep title="You">
+          <div class="row">
+            {fields.name}
+            {fields.email}
+          </div>
+        </FormStep>
+        <FormStep title="Your visit">
+          {fields.guests}
+          {fields.occasion}
+          {fields.company}
+        </FormStep>
+        {submit('Book')}
+      </>
+    ),
+)
+```
+
+- **Steps.** Each `<FormStep>` is shown on its own, and checked by the server before the next. A step whose questions are all hidden is skipped. Without the script, or without JavaScript, the whole form shows at once.
+- **A box of your own.** `fields.email.label`, `.input` and `.error` are the parts of a question, to place one by one.
+- **Nothing is lost.** A mandatory question the markup leaves out is drawn after it, and `components check` names it.
+- **One look for every form.** A form with no markup is drawn by `components/forms/default.tsx`, where the site has one.
+
+## What it does
+
+`formAction` makes the action a form is sent to. It runs once the answers have been checked, and is given them typed:
+
+```ts
+// components/actions/bookings.ts
+import { formAction } from '@crombolo/crombolo/server'
+import { tableBooking } from '../content-types/tableBooking.type.ts'
+
+export const book = formAction(tableBooking, async (entry, { site }) => {
+  const { email, guests } = entry.values
+  if (guests > 12) return entry.refuse({ guests: 'Ring us for a table for more than twelve.' })
+  await site().email.send({
+    to: 'bookings@example.com',
+    replyTo: email,
+    subject: `A table for ${guests}`,
+    entry,
+  })
+  await site().http.post('https://crm.example/bookings', entry)
+  return entry.accept()
+})
+```
+
+- `entry.accept()` keeps the entry and shows the thank-you. `entry.accept({ redirectTo: '/thanks' })` sends the visitor to a page instead.
+- `entry.refuse()` keeps nothing, and shows what is wrong beside the question, with everything the visitor typed.
+- **E-mails and posts wait** until the action has finished, and a refused form sends none. They are sent in the background and tried again if the other end is down. One that never gets there is listed in **Settings**, then **Background jobs**.
+- **Trying it** sends nothing and keeps nothing:
 
 ```sh
-bunx crombolo forms workflow add contact --type send-email --name "Tell the team" \
-  --to team@example.com --subject "New enquiry"
-bunx crombolo forms workflow add contact --type send-to-url --name "Into the CRM" --url https://crm.example/forms
-bunx crombolo forms workflow update contact "Tell the team" --set cc=sales@example.com --on approve
-bunx crombolo forms workflow remove contact "Into the CRM"
+bunx crombolo components intercept bookings.book name=Ada email=ada@example.com guests=4
 ```
 
-The built-in workflows are `send-email`, `send-to-url` and `save-as-content`; a bundle may add more. A workflow is named by its name. Each change is checked as the form is, so a setting a built-in workflow does not take is refused.
+`forms new` takes the action with `--action bookings.book`.
 
-The message shown after sending, or the page to go to instead, is the form's own:
+## Waiting for approval
 
 ```sh
-bunx crombolo forms update contact --message "Thanks, we will be in touch" --redirect-to /Home/Thanks
+bunx crombolo types update tableBooking --requires-approval
 ```
+
+Each entry now waits in the Inbox until someone approves or rejects it. What each decision does is a function beside the action:
+
+```ts
+// components/actions/bookingDecisions.ts
+import { onApproved, onRejected } from '@crombolo/crombolo/server'
+import { tableBooking } from '../content-types/tableBooking.type.ts'
+
+export const booked = onApproved(tableBooking, (entry, { site }) =>
+  site().email.send({
+    to: entry.values.email,
+    subject: 'Your table is booked',
+    body: `We look forward to seeing you, ${entry.values.name}.`,
+  }),
+)
+
+export const turnedDown = onRejected(tableBooking, (entry, { site }) =>
+  site().email.send({
+    to: entry.values.email,
+    subject: 'About your table',
+    body: `Sorry, ${entry.values.name}: we have no table for you this time.`,
+  }),
+)
+```
+
+They run in the background. One that keeps failing says so on the entry, with **Try again** beside it. Neither runs for an entry marked as spam. [An application form](/docs/walkthroughs/an-application-form/) builds one from start to finish.
 
 ## On a page
 
-A page picks a form with a property of the `formPicker` data type:
+A component draws a form by its name, `<TableBookings />`. To let editors choose which form a page shows, give the page a property that picks one:
 
 ```sh
-bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form"
-bunx crombolo content update "/Home/Visit us" --set contactForm=contact
+bunx crombolo types property add contentPage bookingForm --type formPicker --name "Booking form"
+bunx crombolo content update "/Home/Visit us" --set bookingForm=tableBookings
 ```
 
-The view renders it with `<Form>`:
+The view draws whichever was picked:
 
 ```tsx
-import { Form, type PageProps } from '@crombolo/crombolo'
-
-export default function ContentPage({ model, submission }: PageProps) {
-  return (
-    <main>
-      <h1>{model.text('title')}</h1>
-      <Form form={model.value('contactForm')} submission={submission} />
-    </main>
-  )
-}
+<Form form={model.value('bookingForm')} />
 ```
 
-`<Form>` draws every page, field and condition, checks the answers on the server, and shows the message once it is sent.
+Editors can write the words around a form too. Put a `formPicker` in a block type of your own, with a property for each of the words, and hand them to the form:
+
+```tsx
+<Form form={content.value('form')} values={{ button: content.text('button') }} />
+```
+
+The form lists the values it takes, `values: ['button']`, and says what to use where an editor leaves one empty: `submit(values.button || 'Book')`. The action has them as `entry.given`. A visitor can't change one, or read one the form doesn't draw.
+
+## Forms for members
+
+A form may be over a member type, to sign people up or let them change what the site holds about them. It names each thing it asks, and takes nothing else, whatever is sent:
+
+```sh
+bunx crombolo forms new signUp --type member --field name --field email --field password --action account.signUp
+```
+
+A password is held to the site's rules, handed to the action and kept nowhere else. [A sign-up form](/docs/walkthroughs/a-sign-up-form/) builds this one.
+
+## What people sent
+
+```sh
+bunx crombolo login
+bunx crombolo entries list tableBookings --state submitted
+bunx crombolo entries show <id>
+bunx crombolo entries approve --id <id>
+bunx crombolo entries export tableBookings --out bookings.csv
+bunx crombolo entries delete --all-forms --where email=ada@example.com --dry-run
+```
+
+Entries are read as you, so sign in first. `entries list` with no form lists every form's, and `--page "/Home/Visit us"` only those sent from that page. `entries delete` without `--dry-run` deletes them: the way to answer someone who asks for their details to be erased.
 
 ## Removing a form
 
 ```sh
-bunx crombolo forms remove oldSurvey
+bunx crombolo forms remove tableBookings
 ```
 
-A form a page or a Library form uses is not removed until nothing does.
+A form a page picks or a component draws is not removed until nothing does. Its entries are kept.
 
-Every change in this guide takes `--dry-run`, to say what would change and change nothing, and `-o json`.
+Every command here that changes a type or removes a form takes `--dry-run`, to say what would change and change nothing.
 
 ## Where next
 
+- [A contact form](/docs/walkthroughs/a-contact-form/), a step at a time.
 - [Users and groups](/docs/guides/users-and-groups/): who reads the entries.
-- [The `forms` commands](/docs/reference/command-line/types/), with every flag.
+- The [`types` and `forms`](/docs/reference/command-line/types/) commands and the [`entries`](/docs/reference/command-line/content/) commands, with every flag.

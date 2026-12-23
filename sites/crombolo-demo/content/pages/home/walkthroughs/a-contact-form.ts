@@ -14,36 +14,49 @@ export default page(walkthroughPage, {
     features: ['/home/features/forms-and-workflows'],
     'en-US': {
       title: 'A contact form',
-      intro: 'Build a form, put it on a page, and read what people send.',
-      body: html`<p>A form is built with commands and picked on a page, and what people send is kept for you to read.</p>
-<h2 id="build-the-form">Build the form</h2>
+      intro: 'Make a form, put it on a page, and read what people send.',
+      body: html`<p>A form is two files: one describes the data, the other describes the layout. You will make both with commands, pick the form on a page, and read what people send.</p>
+<h2 id="make-the-form">Make the form</h2>
 <h3 id="stop-the-site">Stop the site</h3>
 <p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>
 <blockquote>
 <p>You&#39;ll see the site stop, and the prompt return.</p>
 </blockquote>
-<h3 id="add-a-contact-form">Add a contact form</h3>
-<p>Make a form and pick it on the home page.</p>
-<pre><code class="language-sh">bunx crombolo forms new contact --name &quot;Contact us&quot;
-bunx crombolo forms field add contact message --type long-answer --caption Message --mandatory
-bunx crombolo types property add contentPage contactForm --type formPicker --name &quot;Contact form&quot;
+<h3 id="say-what-it-asks">Say what it asks</h3>
+<p>Make a type for the form. It starts with a name and an e-mail address, so add the message.</p>
+<pre><code class="language-sh">bunx crombolo types new contactMessage --kind form --name &quot;Contact message&quot;
+bunx crombolo types property add contactMessage message --type textarea --name Message --mandatory
+</code></pre>
+<blockquote>
+<p>You&#39;ll see <code>added the form&#39;s type &quot;Contact message&quot;</code>, then the message it gains.</p>
+</blockquote>
+<h3 id="make-the-form-from-it">Make the form from it</h3>
+<p>Write the form. It draws each question in turn, then a button.</p>
+<pre><code class="language-sh">bunx crombolo forms new contact --type contactMessage --name &quot;Contact us&quot;
+</code></pre>
+<blockquote>
+<p>You&#39;ll see <code>created components/forms/contact.tsx</code>.</p>
+</blockquote>
+<h2 id="show-it">Show it</h2>
+<h3 id="let-the-page-pick-a-form">Let the page pick a form</h3>
+<p>Give the page a field that picks a form, and pick yours on the home page.</p>
+<pre><code class="language-sh">bunx crombolo types property add contentPage contactForm --type formPicker --name &quot;Contact form&quot;
 bunx crombolo content update /Home --set contactForm=contact --publish
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>added the form &quot;Contact us&quot;</code>, the field it gains, then <code>saved /Home</code> and <code>published</code>.</p>
+<p>You&#39;ll see <code>saved /Home</code>, then <code>published</code>.</p>
 </blockquote>
-<h2 id="show-it">Show it</h2>
-<h3 id="show-the-form">Show the form</h3>
-<p>Change the page&#39;s view so it draws the form.</p>
+<h3 id="draw-it">Draw it</h3>
+<p>Change the page&#39;s view so it draws the form picked.</p>
 <pre><code class="language-tsx">import { Form, type PageProps } from &#39;@crombolo/crombolo&#39;
 import type { contentPage } from &#39;./contentPage.type.ts&#39;
 
-export default function Page({ model, submission }: PageProps&lt;typeof contentPage&gt;) {
+export default function Page({ model }: PageProps&lt;typeof contentPage&gt;) {
   return (
     &lt;html lang=&quot;en&quot;&gt;
       &lt;body&gt;
         &lt;h1&gt;{model.text(&#39;title&#39;)}&lt;/h1&gt;
-        &lt;Form form={model.value(&#39;contactForm&#39;)} submission={submission} /&gt;
+        &lt;Form form={model.value(&#39;contactForm&#39;)} /&gt;
       &lt;/body&gt;
     &lt;/html&gt;
   )
@@ -60,53 +73,89 @@ export default function Page({ model, submission }: PageProps&lt;typeof contentP
 <pre><code class="language-sh">bun start
 </code></pre>
 <blockquote>
-<p>You&#39;ll see the form at <a href="http://localhost:8080/">http://localhost:8080/</a>. Fill it in and send it.</p>
+<p>You&#39;ll see the form at <a href="http://localhost:8080/">http://localhost:8080/</a>. Fill it in and send it, and the page says &quot;Thank you.&quot;</p>
+</blockquote>
+<h3 id="make-it-yours">Make it yours</h3>
+<p>The form is a component, so its words and its markup are yours to change. Give it a thank-you and a button of your own.</p>
+<pre><code class="language-tsx">import { defineForm } from &#39;@crombolo/crombolo&#39;
+import { contactMessage } from &#39;../content-types/contactMessage.type.ts&#39;
+
+export const Contact = defineForm(
+  { name: &#39;Contact us&#39;, type: contactMessage },
+  ({ fields, submit, sent }) =&gt;
+    sent ? (
+      &lt;p&gt;Thank you. We&#39;ll write back once the bread is out.&lt;/p&gt;
+    ) : (
+      &lt;&gt;
+        {fields.name}
+        {fields.email}
+        {fields.message}
+        {submit(&#39;Send to the bakery&#39;)}
+      &lt;/&gt;
+    ),
+)
+</code></pre>
+<blockquote>
+<p>You&#39;ll see the new button on the page, without starting the site again.</p>
 </blockquote>
 <h2 id="read-what-comes-in">Read what comes in</h2>
 <h3 id="list-the-entries">List the entries</h3>
 <p>In another terminal, sign in, as entries are read as you, then list what people sent through the form.</p>
 <pre><code class="language-sh">bunx crombolo login
-bunx crombolo forms entries contact
+bunx crombolo entries list contact
 </code></pre>
 <blockquote>
-<p>You&#39;ll see where to approve the sign-in: approve it in the back office. Then you&#39;ll see the entry you sent, with its <code>message=</code>. <code>--csv entries.csv</code> writes them all to a file.</p>
+<p>You&#39;ll see where to approve the sign-in: approve it in the back office. Then you&#39;ll see the entry you sent, with its <code>message=</code>. They are in the back office&#39;s <strong>Inbox</strong> too.</p>
 </blockquote>
 <h3 id="where-next">Where next</h3>
-<p><a href="/documentation/guides/forms">Forms</a> covers every field type, pages, conditions, and sending an e-mail when a form comes in.</p>`,
-      walkthrough: `{"intro":"<p>A form is built with commands and picked on a page, and what people send is kept for you to read.</p>","stages":[{"id":"build-the-form","title":"Build the form","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"add-a-contact-form","title":"Add a contact form","text":"<p>Make a form and pick it on the home page.</p>","code":[{"lang":"sh","text":"bunx crombolo forms new contact --name \\"Contact us\\"\\nbunx crombolo forms field add contact message --type long-answer --caption Message --mandatory\\nbunx crombolo types property add contentPage contactForm --type formPicker --name \\"Contact form\\"\\nbunx crombolo content update /Home --set contactForm=contact --publish"}],"see":"<p>You&#39;ll see <code>added the form &quot;Contact us&quot;</code>, the field it gains, then <code>saved /Home</code> and <code>published</code>.</p>"}]},{"id":"show-it","title":"Show it","steps":[{"id":"show-the-form","title":"Show the form","text":"<p>Change the page&#39;s view so it draws the form.</p>","code":[{"lang":"tsx","file":"components/content-types/contentPage.tsx","text":"import { Form, type PageProps } from '@crombolo/crombolo'\\nimport type { contentPage } from './contentPage.type.ts'\\n\\nexport default function Page({ model, submission }: PageProps<typeof contentPage>) {\\n  return (\\n    <html lang=\\"en\\">\\n      <body>\\n        <h1>{model.text('title')}</h1>\\n        <Form form={model.value('contactForm')} submission={submission} />\\n      </body>\\n    </html>\\n  )\\n}"}],"see":"<p>You&#39;ll see nothing yet: the view is checked when the site starts.</p>","note":"<p><strong>Does your page show blocks already?</strong> Keep its <code>&lt;Blocks&gt;</code> line, and add the <code>&lt;Form&gt;</code> line below it.</p>"},{"id":"start-the-site","title":"Start the site","text":"<p>Start the site again, with a new password to note.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see the form at <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a>. Fill it in and send it.</p>"}]},{"id":"read-what-comes-in","title":"Read what comes in","steps":[{"id":"list-the-entries","title":"List the entries","text":"<p>In another terminal, sign in, as entries are read as you, then list what people sent through the form.</p>","code":[{"lang":"sh","text":"bunx crombolo login\\nbunx crombolo forms entries contact"}],"see":"<p>You&#39;ll see where to approve the sign-in: approve it in the back office. Then you&#39;ll see the entry you sent, with its <code>message=</code>. <code>--csv entries.csv</code> writes them all to a file.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/documentation/guides/forms\\">Forms</a> covers every field type, pages, conditions, and sending an e-mail when a form comes in.</p>","code":[]}]}]}`,
+<p><a href="/documentation/guides/forms">Forms</a> covers every kind of question, steps, conditions, and sending an e-mail when a form comes in. <a href="/walkthroughs/a-sign-up-form">A sign-up form</a> makes whoever sends it a member.</p>`,
+      walkthrough: `{"intro":"<p>A form is two files: one describes the data, the other describes the layout. You will make both with commands, pick the form on a page, and read what people send.</p>","stages":[{"id":"make-the-form","title":"Make the form","steps":[{"id":"stop-the-site","title":"Stop the site","text":"<p>Press Ctrl+C in the terminal running the site, so the next commands can change it.</p>","code":[],"see":"<p>You&#39;ll see the site stop, and the prompt return.</p>"},{"id":"say-what-it-asks","title":"Say what it asks","text":"<p>Make a type for the form. It starts with a name and an e-mail address, so add the message.</p>","code":[{"lang":"sh","text":"bunx crombolo types new contactMessage --kind form --name \\"Contact message\\"\\nbunx crombolo types property add contactMessage message --type textarea --name Message --mandatory"}],"see":"<p>You&#39;ll see <code>added the form&#39;s type &quot;Contact message&quot;</code>, then the message it gains.</p>"},{"id":"make-the-form-from-it","title":"Make the form from it","text":"<p>Write the form. It draws each question in turn, then a button.</p>","code":[{"lang":"sh","text":"bunx crombolo forms new contact --type contactMessage --name \\"Contact us\\""}],"see":"<p>You&#39;ll see <code>created components/forms/contact.tsx</code>.</p>"}]},{"id":"show-it","title":"Show it","steps":[{"id":"let-the-page-pick-a-form","title":"Let the page pick a form","text":"<p>Give the page a field that picks a form, and pick yours on the home page.</p>","code":[{"lang":"sh","text":"bunx crombolo types property add contentPage contactForm --type formPicker --name \\"Contact form\\"\\nbunx crombolo content update /Home --set contactForm=contact --publish"}],"see":"<p>You&#39;ll see <code>saved /Home</code>, then <code>published</code>.</p>"},{"id":"draw-it","title":"Draw it","text":"<p>Change the page&#39;s view so it draws the form picked.</p>","code":[{"lang":"tsx","file":"components/content-types/contentPage.tsx","text":"import { Form, type PageProps } from '@crombolo/crombolo'\\nimport type { contentPage } from './contentPage.type.ts'\\n\\nexport default function Page({ model }: PageProps<typeof contentPage>) {\\n  return (\\n    <html lang=\\"en\\">\\n      <body>\\n        <h1>{model.text('title')}</h1>\\n        <Form form={model.value('contactForm')} />\\n      </body>\\n    </html>\\n  )\\n}"}],"see":"<p>You&#39;ll see nothing yet: the view is checked when the site starts.</p>","note":"<p><strong>Does your page show blocks already?</strong> Keep its <code>&lt;Blocks&gt;</code> line, and add the <code>&lt;Form&gt;</code> line below it.</p>"},{"id":"start-the-site","title":"Start the site","text":"<p>Start the site again, with a new password to note.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see the form at <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a>. Fill it in and send it, and the page says &quot;Thank you.&quot;</p>"},{"id":"make-it-yours","title":"Make it yours","text":"<p>The form is a component, so its words and its markup are yours to change. Give it a thank-you and a button of your own.</p>","code":[{"lang":"tsx","file":"components/forms/contact.tsx","text":"import { defineForm } from '@crombolo/crombolo'\\nimport { contactMessage } from '../content-types/contactMessage.type.ts'\\n\\nexport const Contact = defineForm(\\n  { name: 'Contact us', type: contactMessage },\\n  ({ fields, submit, sent }) =>\\n    sent ? (\\n      <p>Thank you. We'll write back once the bread is out.</p>\\n    ) : (\\n      <>\\n        {fields.name}\\n        {fields.email}\\n        {fields.message}\\n        {submit('Send to the bakery')}\\n      </>\\n    ),\\n)"}],"see":"<p>You&#39;ll see the new button on the page, without starting the site again.</p>"}]},{"id":"read-what-comes-in","title":"Read what comes in","steps":[{"id":"list-the-entries","title":"List the entries","text":"<p>In another terminal, sign in, as entries are read as you, then list what people sent through the form.</p>","code":[{"lang":"sh","text":"bunx crombolo login\\nbunx crombolo entries list contact"}],"see":"<p>You&#39;ll see where to approve the sign-in: approve it in the back office. Then you&#39;ll see the entry you sent, with its <code>message=</code>. They are in the back office&#39;s <strong>Inbox</strong> too.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/documentation/guides/forms\\">Forms</a> covers every kind of question, steps, conditions, and sending an e-mail when a form comes in. <a href=\\"/walkthroughs/a-sign-up-form\\">A sign-up form</a> makes whoever sends it a member.</p>","code":[]}]}]}`,
     },
     'es-ES': {
       title: 'Un formulario de contacto',
       intro: 'Crea un formulario, ponlo en una página y lee lo que envía la gente.',
-      body: html`<p>Un formulario se crea con comandos y se elige en una página, y lo que envía la gente se guarda para que lo leas.</p>
+      body: html`<p>Un formulario son dos archivos: uno describe los datos y el otro describe el diseño. Crearás los dos con comandos, elegirás el formulario en una página y leerás lo que envía la gente.</p>
 <h2 id="crea-el-formulario">Crea el formulario</h2>
 <h3 id="deten-el-sitio">Detén el sitio</h3>
 <p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes comandos puedan cambiarlo.</p>
 <blockquote>
 <p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>
 </blockquote>
-<h3 id="anade-un-formulario-de-contacto">Añade un formulario de contacto</h3>
-<p>Crea un formulario y elígelo en la página de inicio.</p>
-<pre><code class="language-sh">bunx crombolo forms new contact --name &quot;Contact us&quot;
-bunx crombolo forms field add contact message --type long-answer --caption Message --mandatory
-bunx crombolo types property add contentPage contactForm --type formPicker --name &quot;Contact form&quot;
+<h3 id="indica-que-pregunta">Indica qué pregunta</h3>
+<p>Crea un tipo para el formulario. Empieza con un nombre y un correo, así que añade el mensaje.</p>
+<pre><code class="language-sh">bunx crombolo types new contactMessage --kind form --name &quot;Contact message&quot;
+bunx crombolo types property add contactMessage message --type textarea --name Message --mandatory
+</code></pre>
+<blockquote>
+<p>Verás <code>added the form&#39;s type &quot;Contact message&quot;</code> y después el mensaje que gana.</p>
+</blockquote>
+<h3 id="crea-el-formulario-a-partir-de-el">Crea el formulario a partir de él</h3>
+<p>Escribe el formulario. Muestra cada pregunta en orden y, al final, un botón.</p>
+<pre><code class="language-sh">bunx crombolo forms new contact --type contactMessage --name &quot;Contact us&quot;
+</code></pre>
+<blockquote>
+<p>Verás <code>created components/forms/contact.tsx</code>.</p>
+</blockquote>
+<h2 id="muestralo">Muéstralo</h2>
+<h3 id="deja-que-la-pagina-elija-un-formulario">Deja que la página elija un formulario</h3>
+<p>Dale a la página un campo para elegir un formulario y elige el tuyo en la página de inicio.</p>
+<pre><code class="language-sh">bunx crombolo types property add contentPage contactForm --type formPicker --name &quot;Contact form&quot;
 bunx crombolo content update /Home --set contactForm=contact --publish
 </code></pre>
 <blockquote>
-<p>Verás <code>added the form &quot;Contact us&quot;</code>, el campo que gana, y después <code>saved /Home</code> y <code>published</code>.</p>
+<p>Verás <code>saved /Home</code> y después <code>published</code>.</p>
 </blockquote>
-<h2 id="muestralo">Muéstralo</h2>
-<h3 id="muestra-el-formulario">Muestra el formulario</h3>
-<p>Cambia la vista de la página para que dibuje el formulario.</p>
+<h3 id="dibujalo">Dibújalo</h3>
+<p>Cambia la vista de la página para que dibuje el formulario elegido.</p>
 <pre><code class="language-tsx">import { Form, type PageProps } from &#39;@crombolo/crombolo&#39;
 import type { contentPage } from &#39;./contentPage.type.ts&#39;
 
-export default function Page({ model, submission }: PageProps&lt;typeof contentPage&gt;) {
+export default function Page({ model }: PageProps&lt;typeof contentPage&gt;) {
   return (
     &lt;html lang=&quot;en&quot;&gt;
       &lt;body&gt;
         &lt;h1&gt;{model.text(&#39;title&#39;)}&lt;/h1&gt;
-        &lt;Form form={model.value(&#39;contactForm&#39;)} submission={submission} /&gt;
+        &lt;Form form={model.value(&#39;contactForm&#39;)} /&gt;
       &lt;/body&gt;
     &lt;/html&gt;
   )
@@ -123,20 +172,43 @@ export default function Page({ model, submission }: PageProps&lt;typeof contentP
 <pre><code class="language-sh">bun start
 </code></pre>
 <blockquote>
-<p>Verás el formulario en <a href="http://localhost:8080/">http://localhost:8080/</a>. Rellénalo y envíalo.</p>
+<p>Verás el formulario en <a href="http://localhost:8080/">http://localhost:8080/</a>. Rellénalo y envíalo, y la página dice &quot;Thank you.&quot;</p>
+</blockquote>
+<h3 id="hazlo-tuyo">Hazlo tuyo</h3>
+<p>El formulario es un componente, así que puedes cambiar sus palabras y su marcado. Dale un agradecimiento y un botón propios.</p>
+<pre><code class="language-tsx">import { defineForm } from &#39;@crombolo/crombolo&#39;
+import { contactMessage } from &#39;../content-types/contactMessage.type.ts&#39;
+
+export const Contact = defineForm(
+  { name: &#39;Contact us&#39;, type: contactMessage },
+  ({ fields, submit, sent }) =&gt;
+    sent ? (
+      &lt;p&gt;Thank you. We&#39;ll write back once the bread is out.&lt;/p&gt;
+    ) : (
+      &lt;&gt;
+        {fields.name}
+        {fields.email}
+        {fields.message}
+        {submit(&#39;Send to the bakery&#39;)}
+      &lt;/&gt;
+    ),
+)
+</code></pre>
+<blockquote>
+<p>Verás el botón nuevo en la página, sin arrancar el sitio de nuevo.</p>
 </blockquote>
 <h2 id="lee-lo-que-llega">Lee lo que llega</h2>
 <h3 id="muestra-las-respuestas">Muestra las respuestas</h3>
 <p>En otra terminal, inicia sesión, ya que las respuestas se leen en tu nombre, y muestra después lo que ha enviado la gente con el formulario.</p>
 <pre><code class="language-sh">bunx crombolo login
-bunx crombolo forms entries contact
+bunx crombolo entries list contact
 </code></pre>
 <blockquote>
-<p>Verás dónde aprobar el inicio de sesión: apruébalo en el panel. Después verás la respuesta que enviaste, con su <code>message=</code>. <code>--csv entries.csv</code> las escribe todas en un archivo.</p>
+<p>Verás dónde aprobar el inicio de sesión: apruébalo en el panel. Después verás la respuesta que enviaste, con su <code>message=</code>. También están en el <strong>Inbox</strong> del panel.</p>
 </blockquote>
 <h3 id="y-ahora-que">Y ahora qué</h3>
-<p><a href="/es/documentacion/guias/forms">Formularios</a> explica todos los tipos de campo, las páginas, las condiciones y cómo enviar un correo cuando llega un formulario.</p>`,
-      walkthrough: `{"intro":"<p>Un formulario se crea con comandos y se elige en una página, y lo que envía la gente se guarda para que lo leas.</p>","stages":[{"id":"crea-el-formulario","title":"Crea el formulario","steps":[{"id":"deten-el-sitio","title":"Detén el sitio","text":"<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes comandos puedan cambiarlo.</p>","code":[],"see":"<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>"},{"id":"anade-un-formulario-de-contacto","title":"Añade un formulario de contacto","text":"<p>Crea un formulario y elígelo en la página de inicio.</p>","code":[{"lang":"sh","text":"bunx crombolo forms new contact --name \\"Contact us\\"\\nbunx crombolo forms field add contact message --type long-answer --caption Message --mandatory\\nbunx crombolo types property add contentPage contactForm --type formPicker --name \\"Contact form\\"\\nbunx crombolo content update /Home --set contactForm=contact --publish"}],"see":"<p>Verás <code>added the form &quot;Contact us&quot;</code>, el campo que gana, y después <code>saved /Home</code> y <code>published</code>.</p>"}]},{"id":"muestralo","title":"Muéstralo","steps":[{"id":"muestra-el-formulario","title":"Muestra el formulario","text":"<p>Cambia la vista de la página para que dibuje el formulario.</p>","code":[{"lang":"tsx","file":"components/content-types/contentPage.tsx","text":"import { Form, type PageProps } from '@crombolo/crombolo'\\nimport type { contentPage } from './contentPage.type.ts'\\n\\nexport default function Page({ model, submission }: PageProps<typeof contentPage>) {\\n  return (\\n    <html lang=\\"en\\">\\n      <body>\\n        <h1>{model.text('title')}</h1>\\n        <Form form={model.value('contactForm')} submission={submission} />\\n      </body>\\n    </html>\\n  )\\n}"}],"see":"<p>Todavía no verás nada: la vista se comprueba al arrancar el sitio.</p>","note":"<p><strong>¿Tu página ya muestra bloques?</strong> Conserva su línea <code>&lt;Blocks&gt;</code> y añade debajo la línea <code>&lt;Form&gt;</code>.</p>"},{"id":"arranca-el-sitio","title":"Arranca el sitio","text":"<p>Arranca el sitio de nuevo, con una contraseña nueva que anotar.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>Verás el formulario en <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a>. Rellénalo y envíalo.</p>"}]},{"id":"lee-lo-que-llega","title":"Lee lo que llega","steps":[{"id":"muestra-las-respuestas","title":"Muestra las respuestas","text":"<p>En otra terminal, inicia sesión, ya que las respuestas se leen en tu nombre, y muestra después lo que ha enviado la gente con el formulario.</p>","code":[{"lang":"sh","text":"bunx crombolo login\\nbunx crombolo forms entries contact"}],"see":"<p>Verás dónde aprobar el inicio de sesión: apruébalo en el panel. Después verás la respuesta que enviaste, con su <code>message=</code>. <code>--csv entries.csv</code> las escribe todas en un archivo.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/documentacion/guias/forms\\">Formularios</a> explica todos los tipos de campo, las páginas, las condiciones y cómo enviar un correo cuando llega un formulario.</p>","code":[]}]}]}`,
+<p><a href="/es/documentacion/guias/forms">Formularios</a> explica todos los tipos de pregunta, los pasos, las condiciones y cómo enviar un correo cuando llega un formulario. <a href="/es/tutoriales/a-sign-up-form">Un formulario de registro</a> convierte en miembro a quien lo envía.</p>`,
+      walkthrough: `{"intro":"<p>Un formulario son dos archivos: uno describe los datos y el otro describe el diseño. Crearás los dos con comandos, elegirás el formulario en una página y leerás lo que envía la gente.</p>","stages":[{"id":"crea-el-formulario","title":"Crea el formulario","steps":[{"id":"deten-el-sitio","title":"Detén el sitio","text":"<p>Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes comandos puedan cambiarlo.</p>","code":[],"see":"<p>Verás que el sitio se detiene y vuelve el símbolo del sistema.</p>"},{"id":"indica-que-pregunta","title":"Indica qué pregunta","text":"<p>Crea un tipo para el formulario. Empieza con un nombre y un correo, así que añade el mensaje.</p>","code":[{"lang":"sh","text":"bunx crombolo types new contactMessage --kind form --name \\"Contact message\\"\\nbunx crombolo types property add contactMessage message --type textarea --name Message --mandatory"}],"see":"<p>Verás <code>added the form&#39;s type &quot;Contact message&quot;</code> y después el mensaje que gana.</p>"},{"id":"crea-el-formulario-a-partir-de-el","title":"Crea el formulario a partir de él","text":"<p>Escribe el formulario. Muestra cada pregunta en orden y, al final, un botón.</p>","code":[{"lang":"sh","text":"bunx crombolo forms new contact --type contactMessage --name \\"Contact us\\""}],"see":"<p>Verás <code>created components/forms/contact.tsx</code>.</p>"}]},{"id":"muestralo","title":"Muéstralo","steps":[{"id":"deja-que-la-pagina-elija-un-formulario","title":"Deja que la página elija un formulario","text":"<p>Dale a la página un campo para elegir un formulario y elige el tuyo en la página de inicio.</p>","code":[{"lang":"sh","text":"bunx crombolo types property add contentPage contactForm --type formPicker --name \\"Contact form\\"\\nbunx crombolo content update /Home --set contactForm=contact --publish"}],"see":"<p>Verás <code>saved /Home</code> y después <code>published</code>.</p>"},{"id":"dibujalo","title":"Dibújalo","text":"<p>Cambia la vista de la página para que dibuje el formulario elegido.</p>","code":[{"lang":"tsx","file":"components/content-types/contentPage.tsx","text":"import { Form, type PageProps } from '@crombolo/crombolo'\\nimport type { contentPage } from './contentPage.type.ts'\\n\\nexport default function Page({ model }: PageProps<typeof contentPage>) {\\n  return (\\n    <html lang=\\"en\\">\\n      <body>\\n        <h1>{model.text('title')}</h1>\\n        <Form form={model.value('contactForm')} />\\n      </body>\\n    </html>\\n  )\\n}"}],"see":"<p>Todavía no verás nada: la vista se comprueba al arrancar el sitio.</p>","note":"<p><strong>¿Tu página ya muestra bloques?</strong> Conserva su línea <code>&lt;Blocks&gt;</code> y añade debajo la línea <code>&lt;Form&gt;</code>.</p>"},{"id":"arranca-el-sitio","title":"Arranca el sitio","text":"<p>Arranca el sitio de nuevo, con una contraseña nueva que anotar.</p>","code":[{"lang":"sh","text":"bun start"}],"see":"<p>Verás el formulario en <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a>. Rellénalo y envíalo, y la página dice &quot;Thank you.&quot;</p>"},{"id":"hazlo-tuyo","title":"Hazlo tuyo","text":"<p>El formulario es un componente, así que puedes cambiar sus palabras y su marcado. Dale un agradecimiento y un botón propios.</p>","code":[{"lang":"tsx","file":"components/forms/contact.tsx","text":"import { defineForm } from '@crombolo/crombolo'\\nimport { contactMessage } from '../content-types/contactMessage.type.ts'\\n\\nexport const Contact = defineForm(\\n  { name: 'Contact us', type: contactMessage },\\n  ({ fields, submit, sent }) =>\\n    sent ? (\\n      <p>Thank you. We'll write back once the bread is out.</p>\\n    ) : (\\n      <>\\n        {fields.name}\\n        {fields.email}\\n        {fields.message}\\n        {submit('Send to the bakery')}\\n      </>\\n    ),\\n)"}],"see":"<p>Verás el botón nuevo en la página, sin arrancar el sitio de nuevo.</p>"}]},{"id":"lee-lo-que-llega","title":"Lee lo que llega","steps":[{"id":"muestra-las-respuestas","title":"Muestra las respuestas","text":"<p>En otra terminal, inicia sesión, ya que las respuestas se leen en tu nombre, y muestra después lo que ha enviado la gente con el formulario.</p>","code":[{"lang":"sh","text":"bunx crombolo login\\nbunx crombolo entries list contact"}],"see":"<p>Verás dónde aprobar el inicio de sesión: apruébalo en el panel. Después verás la respuesta que enviaste, con su <code>message=</code>. También están en el <strong>Inbox</strong> del panel.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/documentacion/guias/forms\\">Formularios</a> explica todos los tipos de pregunta, los pasos, las condiciones y cómo enviar un correo cuando llega un formulario. <a href=\\"/es/tutoriales/a-sign-up-form\\">Un formulario de registro</a> convierte en miembro a quien lo envía.</p>","code":[]}]}]}`,
     },
   },
 })

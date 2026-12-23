@@ -65,7 +65,7 @@ Settled, told to the maintainer:
       `docs/workspaces.md`, `docs/writing-components.md`, `docs/actions.md`, `docs/bundles.md`,
       `docs/extensions.md`, `docs/schema-as-code.md`, `docs/building-a-site-from-the-cli.md`,
       `docs/features.md`, `docs/operations.md` and the Delivery API's.
-- [ ] The copy of decision 2 is approved before it is written.
+- [x] The copy of decision 2 is approved before it is written. (2026-12-23.)
 - [ ] The four walkthroughs, in both languages, follow it, are followed step by step on a new site, and
       pass the walkthroughs' own checks; the command-line ones are run by `cli-site.integration.ts`.
 - [ ] The demo site's own forms are the new kind, and its forms guide and pages say nothing of the old.
@@ -73,3 +73,52 @@ Settled, told to the maintainer:
 - [ ] Every command the stories added is in the CLI reference with an example.
 - [ ] The release notes for 0.109.0 open with what changed for forms, and what to do before upgrading.
 - [ ] Tests on SQLite and Postgres.
+
+## Still to write
+
+Approved 2026-12-23 with the rest of the copy, and left out of the site until the story each waits for is on `main`.
+The guide is `sites/crombolo-demo/docs/guides/forms.md`, and its Spanish `guides/es/forms.md`.
+
+**Story `750`,** the guide, *What it asks* / *Qué pregunta*, a paragraph after the one on `--mandatory`:
+
+- An installed extension may add kinds of question of its own, each used as any data type is.
+- Una extensión instalada puede añadir sus propias clases de pregunta, que se usan como cualquier tipo de datos.
+
+**Story `764`,** the guide, *What people sent* / *Lo que ha enviado la gente*, the last sentence, in place of "`entries delete` without `--dry-run` deletes them: the way to answer …":
+
+- `entries delete` without `--dry-run` deletes them, with every copy of their answers: the way to answer someone who asks for their details to be erased.
+- `entries delete` sin `--dry-run` las borra, con todas las copias de lo que contienen: es la forma de atender a quien pide que se borren sus datos.
+
+**Stories `751` and `752`,** the guide, a section before *Where next* / *Y ahora qué*:
+
+````markdown
+## Forms from before 0.109
+
+Forms used to be kept as `components/forms/<name>.form.ts`, with handlers for what sending one did. They aren't read now. Update the packages, then convert the site with one command before you start it:
+
+```sh
+bunx crombolo upgrade check          # each form, and what it becomes
+bunx crombolo upgrade check --fix
+```
+
+Entries stay where they are. A form that can't be converted whole is left as it was, with the reason and what to write.
+````
+
+````markdown
+## Formularios anteriores a la 0.109
+
+Antes, los formularios se guardaban en `components/forms/<name>.form.ts`, con controladores para lo que hacía el envío. Ahora no se leen. Actualiza los paquetes y convierte después el sitio con un comando, antes de arrancarlo:
+
+```sh
+bunx crombolo upgrade check          # each form, and what it becomes
+bunx crombolo upgrade check --fix
+```
+
+Las respuestas se quedan donde están. Un formulario que no se puede convertir entero se deja como estaba, con el motivo y lo que hay que escribir.
+````
+
+**Story `752`:**
+
+- `sites/crombolo-demo/docs/guides/schema-as-code.md`, *The files*, the tree: its two lines on `contact.form.ts` and `contact.tsx` become `│   └── contact.tsx          a form`.
+- `packages/server/src/settings.ts`, `CROMBOLO_ALLOW_PRIVATE_ADDRESSES`: "Lets webhooks and an identity provider's test reach loopback, private and link-local addresses, for an intranet."
+- The command line pages lose the removed commands by themselves, with `bun run build:template`.

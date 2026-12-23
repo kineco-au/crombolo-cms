@@ -3,7 +3,7 @@ title: Un formulario de contacto
 summary: Crea un formulario, ponlo en una página y lee lo que envía la gente.
 ---
 
-Un formulario se crea con comandos y se elige en una página, y lo que envía la gente se guarda para que lo leas.
+Un formulario son dos archivos: uno describe los datos y el otro describe el diseño. Crearás los dos con comandos, elegirás el formulario en una página y leerás lo que envía la gente.
 
 ## Crea el formulario
 
@@ -13,35 +13,54 @@ Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes c
 
 > Verás que el sitio se detiene y vuelve el símbolo del sistema.
 
-### Añade un formulario de contacto
+### Indica qué pregunta
 
-Crea un formulario y elígelo en la página de inicio.
+Crea un tipo para el formulario. Empieza con un nombre y un correo, así que añade el mensaje.
 
 ```sh
-bunx crombolo forms new contact --name "Contact us"
-bunx crombolo forms field add contact message --type long-answer --caption Message --mandatory
+bunx crombolo types new contactMessage --kind form --name "Contact message"
+bunx crombolo types property add contactMessage message --type textarea --name Message --mandatory
+```
+
+> Verás `added the form's type "Contact message"` y después el mensaje que gana.
+
+### Crea el formulario a partir de él
+
+Escribe el formulario. Muestra cada pregunta en orden y, al final, un botón.
+
+```sh
+bunx crombolo forms new contact --type contactMessage --name "Contact us"
+```
+
+> Verás `created components/forms/contact.tsx`.
+
+## Muéstralo
+
+### Deja que la página elija un formulario
+
+Dale a la página un campo para elegir un formulario y elige el tuyo en la página de inicio.
+
+```sh
 bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form"
 bunx crombolo content update /Home --set contactForm=contact --publish
 ```
 
-> Verás `added the form "Contact us"`, el campo que gana, y después `saved /Home` y `published`.
+> Verás `saved /Home` y después `published`.
 
-## Muéstralo
+### Dibújalo
 
-### Muestra el formulario
-
-Cambia la vista de la página para que dibuje el formulario.
+Cambia la vista de la página para que dibuje el formulario elegido.
 
 ```tsx components/content-types/contentPage.tsx
 import { Form, type PageProps } from '@crombolo/crombolo'
 import type { contentPage } from './contentPage.type.ts'
 
-export default function Page({ model, submission }: PageProps<typeof contentPage>) {
+export default function Page({ model }: PageProps<typeof contentPage>) {
   return (
     <html lang="en">
       <body>
         <h1>{model.text('title')}</h1>
-        <Form form={model.value('contactForm')} submission={submission} />
+        <Form form={model.value('contactForm')} />
       </body>
     </html>
   )
@@ -60,7 +79,33 @@ Arranca el sitio de nuevo, con una contraseña nueva que anotar.
 bun start
 ```
 
-> Verás el formulario en <http://localhost:8080/>. Rellénalo y envíalo.
+> Verás el formulario en <http://localhost:8080/>. Rellénalo y envíalo, y la página dice "Thank you."
+
+### Hazlo tuyo
+
+El formulario es un componente, así que puedes cambiar sus palabras y su marcado. Dale un agradecimiento y un botón propios.
+
+```tsx components/forms/contact.tsx
+import { defineForm } from '@crombolo/crombolo'
+import { contactMessage } from '../content-types/contactMessage.type.ts'
+
+export const Contact = defineForm(
+  { name: 'Contact us', type: contactMessage },
+  ({ fields, submit, sent }) =>
+    sent ? (
+      <p>Thank you. We'll write back once the bread is out.</p>
+    ) : (
+      <>
+        {fields.name}
+        {fields.email}
+        {fields.message}
+        {submit('Send to the bakery')}
+      </>
+    ),
+)
+```
+
+> Verás el botón nuevo en la página, sin arrancar el sitio de nuevo.
 
 ## Lee lo que llega
 
@@ -70,11 +115,11 @@ En otra terminal, inicia sesión, ya que las respuestas se leen en tu nombre, y 
 
 ```sh
 bunx crombolo login
-bunx crombolo forms entries contact
+bunx crombolo entries list contact
 ```
 
-> Verás dónde aprobar el inicio de sesión: apruébalo en el panel. Después verás la respuesta que enviaste, con su `message=`. `--csv entries.csv` las escribe todas en un archivo.
+> Verás dónde aprobar el inicio de sesión: apruébalo en el panel. Después verás la respuesta que enviaste, con su `message=`. También están en el **Inbox** del panel.
 
 ### Y ahora qué
 
-[Formularios](/docs/guides/forms/) explica todos los tipos de campo, las páginas, las condiciones y cómo enviar un correo cuando llega un formulario.
+[Formularios](/docs/guides/forms/) explica todos los tipos de pregunta, los pasos, las condiciones y cómo enviar un correo cuando llega un formulario. [Un formulario de registro](/docs/walkthroughs/a-sign-up-form/) convierte en miembro a quien lo envía.

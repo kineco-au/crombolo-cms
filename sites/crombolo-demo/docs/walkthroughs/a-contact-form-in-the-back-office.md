@@ -1,14 +1,14 @@
 ---
 title: A contact form in the back office
-summary: Build a form, put it on a page, and read what people send.
+summary: Make a form, put it on a page, and read what people send.
 order: 3
 start: your-first-site
-feature: forms-and-workflows
+feature: forms-and-workflows, the-inbox
 way: back-office
 pair: a-contact-form
 ---
 
-You will build a form in the back office, put it on the home page, and read what people send.
+You will say what a form asks, make the form, put it on the home page, and read what people send, all in the back office.
 
 ## Get the page ready
 
@@ -24,12 +24,12 @@ bunx crombolo types property add contentPage contactForm --type formPicker --nam
 import { Form, type PageProps } from '@crombolo/crombolo'
 import type { contentPage } from './contentPage.type.ts'
 
-export default function Page({ model, submission }: PageProps<typeof contentPage>) {
+export default function Page({ model }: PageProps<typeof contentPage>) {
   return (
     <html lang="en">
       <body>
         <h1>{model.text('title')}</h1>
-        <Form form={model.value('contactForm')} submission={submission} />
+        <Form form={model.value('contactForm')} />
       </body>
     </html>
   )
@@ -42,36 +42,44 @@ bun start
 
 > You'll see the site start, with a new password to note. Sign in to the back office with it.
 
-## Build the form
+## Make the form
 
-### Make the form
+### Say what it asks
 
-Open **Site**, then **Components**, then **Forms**, and choose **Create**. Name it *Contact us*. Choose **Add a field**, give it the caption *Message*, choose the type **Long answer** and switch on **Required**. Choose **Save**.
+Open **Site**, then **Components**. From the actions beside **Content types**, choose **New content type…**, then **Form**, and name it *Contact message*.
 
-> You'll see *Contact us* in the list of forms, with one field.
+Choose **Add a field** for each question: *Name*, with the data type **Textstring**; *Email*, with **Email address**; and *Message*, with **Textarea**. Tick **Mandatory** on each, and choose **Submit**. Then choose **Save**.
 
-### Give it its words
+> You'll see the three fields in the order a visitor meets them, each marked *Required*.
 
-Open **Library**, choose the plus beside **Elements**, then **Contact us...**. Name it *Contact us*, write its **Heading** and the **Thank-you message** people see once they send it, and choose **Save and publish**.
+### Make the form from it
 
-> You'll see it in the Library, published.
+From the actions beside **Forms**, choose **New form**. Name it *Contact us*, choose the type **Contact message**, leave **Action** at **Keep the entries**, and choose **Create**.
+
+> You'll see the form's code, and a panel beside it with its type, *Keep the entries*, *0 entries* and its three fields.
+
+### Give it your own words
+
+In the code, change *Thank you.* to *Thank you. We'll write back once the bread is out.*, and choose **Save**.
+
+> You'll see *Saved*. A field you take out of the code is marked *Not placed* in the panel.
 
 ## Show it
 
 ### Put it on the page
 
-Open **Content**, then **Home**. Under **Contact form**, choose the form you made in the Library, and choose **Save and publish**.
+Open **Content**, then **Home**. Under **Contact form**, choose *Contact us*, and choose **Save and publish**.
 
-> You'll see the form at <http://localhost:8080/>. Fill it in and send it.
+> You'll see the form at <http://localhost:8080/>. Fill it in and send it, and the page says your thank-you.
 
 ## Read what comes in
 
 ### Find the entry
 
-Open the **Inbox**, choose **Everything**, then **Form entries**.
+Open the **Inbox**, choose **Form entries**, then **Everything**. In place of **All forms**, choose *Contact us*.
 
-> You'll see the entry you sent, with its message. The form's own **Entries** tab, in **Forms**, opens the same list.
+> You'll see the entry you sent, in a table. Choose it to read the whole message. The *1 entry* link in the form's panel opens the same table.
 
 ### Where next
 
-[Forms](/docs/guides/forms/) covers every field type, pages, conditions, and sending an e-mail when a form comes in.
+[Forms](/docs/guides/forms/) covers every kind of question, steps, conditions, and sending an e-mail when a form comes in.

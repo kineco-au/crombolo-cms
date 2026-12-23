@@ -1,7 +1,7 @@
 /**
  * The Crombolo demo's generated pages, for `build:template` to write: the guides
  * and walkthroughs in `sites/crombolo-demo/docs/`, rendered from Markdown (the
- * walkthroughs' Spanish from `docs/walkthroughs/es/`), a page
+ * Spanish from the folder `es/` beside each), a page
  * for each template, and the command line and settings references.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -47,8 +47,8 @@ export interface DocsPage {
   way?: Way
   /** The walkthrough that reaches the same result the other way. */
   pair?: string
-  /** A walkthrough's words in Spanish, from a file of its own. */
-  spanish?: { title: string; summary: string; body: string; walkthrough: Walkthrough }
+  /** Its words in Spanish, from a file of its own: every walkthrough's, and a guide's where it has one. */
+  spanish?: { title: string; summary: string; body: string; walkthrough?: Walkthrough }
   generatedFrom?: string
   editUrl?: string
   children: DocsPage[]
@@ -286,15 +286,40 @@ function sameSteps(file: string, english: Walkthrough, translated: Walkthrough):
   }
 }
 
-/** A walkthrough's Spanish, from the file of its name in `es/`. */
-function inSpanish(dir: string, guide: Guide, english: Walkthrough): DocsPage['spanish'] {
-  const file = `walkthroughs/es/${guide.file}`
+/** Refuses a guide's translation that leaves out a heading, or changes its code or its links. */
+function sameGuide(file: string, english: string, translated: string): void {
+  const held = (html: string, part: RegExp) => String([...html.matchAll(part)].map(([, m]) => m))
+  for (const [what, part] of [
+    ['headings', /<(h\d) /g],
+    ['blocks of code', /<pre>([\s\S]*?)<\/pre>/g],
+    ['links', /href="([^"]*)"/g],
+  ] as const)
+    if (held(translated, part) !== held(english, part))
+      throw new Error(`${file}: it has not the same ${what} as in the English`)
+}
+
+/** A page's Spanish, from the file of its name in `es/`; a guide may have none. */
+function inSpanish(
+  folder: string,
+  dir: string,
+  guide: Guide,
+  english: Walkthrough | undefined,
+): DocsPage['spanish'] {
+  const file = `${folder}/es/${guide.file}`
   const path = join(dir, 'es', guide.file)
-  if (!existsSync(path)) throw new Error(`${file} is not there: a walkthrough is in Spanish too`)
+  if (!existsSync(path)) {
+    if (!english) return undefined
+    throw new Error(`${file} is not there: a walkthrough is in Spanish too`)
+  }
   const { fields, need, body } = readFrontMatter(file, readFileSync(path, 'utf8'))
+  const words = { title: need('title'), summary: need('summary'), body: renderMarkdown(body) }
+  if (!english) {
+    sameGuide(file, renderMarkdown(guide.body), words.body)
+    return words
+  }
   const walkthrough = walkthroughOf(file, body, fields.get('choice'))
   sameSteps(file, english, walkthrough)
-  return { title: need('title'), summary: need('summary'), body: renderMarkdown(body), walkthrough }
+  return { ...words, walkthrough }
 }
 
 const guidePage = (folder: string, guide: Guide, dir: string): DocsPage => {
@@ -302,6 +327,7 @@ const guidePage = (folder: string, guide: Guide, dir: string): DocsPage => {
   const relative = folder ? `${folder}/${guide.file}` : guide.file
   const walkthrough =
     folder === 'walkthroughs' ? walkthroughOf(relative, guide.body, guide.choice) : undefined
+  const spanish = inSpanish(folder, dir, guide, walkthrough)
   return {
     path: folder ? `${folder}/${slug}` : slug,
     name: guide.title,
@@ -313,7 +339,8 @@ const guidePage = (folder: string, guide: Guide, dir: string): DocsPage => {
     ...(guide.features ? { features: guide.features } : {}),
     ...(guide.way ? { way: guide.way as Way } : {}),
     ...(guide.pair ? { pair: guide.pair } : {}),
-    ...(walkthrough ? { walkthrough, spanish: inSpanish(dir, guide, walkthrough) } : {}),
+    ...(walkthrough ? { walkthrough } : {}),
+    ...(spanish ? { spanish } : {}),
     editUrl: `${EDIT_BASE}/${relative}`,
     children: [],
   }
@@ -663,8 +690,8 @@ const WALKTHROUGH_GROUPS: Record<
 }
 
 /**
- * The docs pages' Spanish titles, and introductions where they have one. The guides are in
- * English; a walkthrough's Spanish is a file of its own.
+ * The docs pages' Spanish titles, and introductions where they have one, but for a page whose
+ * Spanish is a file of its own: every walkthrough, and the forms guide.
  */
 const DOCS_IN_SPANISH: Record<string, { title: string; intro?: string }> = {
   walkthroughs: {
@@ -681,7 +708,6 @@ const DOCS_IN_SPANISH: Record<string, { title: string; intro?: string }> = {
   },
   'guides/schema-as-code': { title: 'Tipos de contenido' },
   'guides/content-files': { title: 'Archivos de contenido' },
-  'guides/forms': { title: 'Formularios' },
   'guides/users-and-groups': { title: 'Usuarios y grupos' },
   'guides/site-tables': { title: 'Tablas propias' },
   'guides/deploying': { title: 'Despliegue' },
@@ -991,7 +1017,7 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
           .map(guide)
           .map(
             (item) =>
-              `<li><a href="${DEMO_PLACES[culture].guides}/${item.slug}">${escapeHtml(titleOf(item, culture))}</a>: ${escapeHtml(item.standfirst ?? '')}</li>`,
+              `<li><a href="${DEMO_PLACES[culture].guides}/${item.slug}">${escapeHtml(titleOf(item, culture))}</a>: ${escapeHtml(summaryOf(item, culture) ?? '')}</li>`,
           )
           .join('')}</ul>`,
     ).join(''),

@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Try it without sending anything', 'es-ES': 'Probar sin enviar nada' },
-  order: 30,
+  order: 31,
   values: {
     umbracoUrlName: 'try-it-without-sending-anything',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/try-it-without-sending-anything.md`,

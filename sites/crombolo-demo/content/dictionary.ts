@@ -80,8 +80,8 @@ export default dictionary({
   'blog.page': { 'en-US': 'Page', 'es-ES': 'Página' },
   'contact.send': { 'en-US': 'Send message', 'es-ES': 'Enviar mensaje' },
   'contact.thanks': {
-    'en-US': 'Thanks. Your message is in the back office, under Forms.',
-    'es-ES': 'Gracias. Tu mensaje está en el panel, en Formularios.',
+    'en-US': 'Thanks. Your message is in the back office, in the Inbox.',
+    'es-ES': 'Gracias. Tu mensaje está en el panel, en la bandeja de entrada.',
   },
   'contact.name': { 'en-US': 'Name', 'es-ES': 'Nombre' },
   'contact.nameNeeded': {

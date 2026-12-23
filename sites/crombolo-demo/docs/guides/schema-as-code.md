@@ -169,7 +169,7 @@ A misspelt property is a compile error, which `crombolo types check` reports in 
 
 ## The files
 
-A page type, a block type, a composition, a data, media or member type, a form or a workflow is code: it sits under `components/`, in any folders you like, and a page type, block type or form sits beside its view. `schema/` keeps the site's own settings. One definition per file, named for its alias:
+A page type, a block type, a composition, a form's type, a data or media type, a form or a workflow is code: it sits under `components/`, in any folders you like, and a page type or block type sits beside its view. `schema/` keeps the site's own settings. One definition per file, named for its alias:
 
 ```text
 components/
@@ -177,7 +177,8 @@ components/
 │   ├── article.type.ts      a page type
 │   ├── article.tsx          its view
 │   ├── heroBlock.type.ts    a block type
-│   └── pageMeta.type.ts     a composition
+│   ├── pageMeta.type.ts     a composition
+│   └── enquiry.type.ts      what a form asks
 ├── data-types/
 ├── media-types/
 ├── forms/

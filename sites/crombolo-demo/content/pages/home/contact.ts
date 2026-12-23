@@ -12,7 +12,7 @@ export default page(contactPage, {
       form: {
         type: formBlock,
         values: {
-          heading: 'Come say Hi',
+          heading: 'How can we help?',
           form: 'contact',
           button: 'Send message',
           recipients: 'enquiries@example.com',
@@ -26,7 +26,7 @@ export default page(contactPage, {
       form: {
         type: formBlock,
         values: {
-          heading: 'Ven a saludarnos',
+          heading: '¿En qué podemos ayudarte?',
           form: 'contact',
           recipients: 'enquiries@example.com',
         },

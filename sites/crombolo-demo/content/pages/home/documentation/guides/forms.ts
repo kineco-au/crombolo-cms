@@ -11,150 +11,418 @@ export default page(contentPage, {
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/guides/forms.md`,
     'en-US': {
       title: 'Forms',
-      intro: `Build a form from the command line — its fields, pages, conditions and what happens when it is sent — pick it on a page, and render it.`,
-      body: html`<p>A form is part of the site&#39;s definitions, like a content type: it is built and changed with commands, checked before anything is written, and kept in files you commit. Its entries are content, kept in each environment&#39;s database and read in the back office&#39;s <strong>Forms</strong> section.</p>
+      intro: `Describe a form's data, its layout and what sending it does, show it on a page, and read what people send.`,
+      body: html`<p>A form is made of three things, each a file you commit:</p>
+<ul>
+<li><strong>a type</strong> says what it asks, as a page type says what a page holds;</li>
+<li><strong>a component</strong> draws it, with markup of your own;</li>
+<li><strong>an action</strong> says what sending it does. Without one, what people send is kept.</li>
+</ul>
+<p>What people send is content: each environment&#39;s database keeps its own, and people read it in the back office&#39;s <strong>Inbox</strong>.</p>
 <h2 id="a-first-form">A first form</h2>
-<pre><code class="language-sh">bunx crombolo forms new contact --name &quot;Contact us&quot;
-bunx crombolo forms field add contact message --type long-answer --caption Message --mandatory
-bunx crombolo forms workflow add contact --type send-email --name &quot;Tell the team&quot; \\
-  --to team@example.com --subject &quot;New enquiry&quot;
+<pre><code class="language-sh">bunx crombolo types new tableBooking --kind form --name &quot;Table booking&quot;
+bunx crombolo types property add tableBooking guests --type numeric --name Guests --mandatory --min 1 --max 20
+bunx crombolo forms new tableBookings --type tableBooking --name &quot;Table bookings&quot;
 </code></pre>
-<p>A new form starts with a name and an e-mail field. <code>forms show contact</code> lists its pages, fieldsets and fields in order, and its workflows. <code>forms list</code> lists every form, with what uses it.</p>
-<h2 id="fields">Fields</h2>
-<pre><code class="language-sh">bunx crombolo forms field add contact topic --type dropdown --option Sales --option Support --after email
-bunx crombolo forms field add contact company --type short-answer --caption Company
-bunx crombolo forms field update contact message --caption &quot;Your message&quot; --placeholder &quot;How can we help?&quot;
-bunx crombolo forms field move contact company --before message
-bunx crombolo forms field remove contact company
+<p>A new form&#39;s type starts with a name and an e-mail address. <code>forms new</code> writes <code>components/forms/tableBookings.tsx</code>, which draws each question in turn and then a button. <code>forms list</code> lists every form, with its type, its action and how many entries it holds, and <code>forms show tableBookings</code> shows one.</p>
+<p>The back office makes the same files: <strong>New content type…</strong>, then <strong>Form</strong>, for the type, and <strong>New form</strong> for the form, both under <strong>Components</strong>.</p>
+<h2 id="what-it-asks">What it asks</h2>
+<p>Each question is a property of the type, and its data type decides what a visitor fills in:</p>
+<table>
+<thead>
+<tr>
+<th>Data type</th>
+<th>A visitor gets</th>
+<th>It takes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>textstring</code>, <code>textarea</code>, <code>email</code></td>
+<td>a box, a larger box, an e-mail address</td>
+<td><code>--maxlength</code></td>
+</tr>
+<tr>
+<td><code>numeric</code></td>
+<td>a number</td>
+<td><code>--min</code>, <code>--max</code>, <code>--step</code></td>
+</tr>
+<tr>
+<td><code>datePicker</code></td>
+<td>a date</td>
+<td><code>--min</code>, <code>--max</code></td>
+</tr>
+<tr>
+<td><code>trueFalse</code></td>
+<td>a tick box</td>
+<td></td>
+</tr>
+<tr>
+<td><code>dropdown</code>, <code>radiobox</code>, <code>checkboxList</code></td>
+<td>a list to choose from</td>
+<td><code>--choice</code> for each</td>
+</tr>
+<tr>
+<td><code>upload</code></td>
+<td>a file to send</td>
+<td><code>--accept</code>, <code>--max-size-kb</code>, <code>--multiple</code></td>
+</tr>
+</tbody></table>
+<pre><code class="language-sh">bunx crombolo types property add tableBooking occasion --type dropdown --name Occasion \\
+  --choice Birthday --choice Business
+bunx crombolo types property add tableBooking allergies --type textarea --name Allergies --sensitive
+bunx crombolo types property update tableBooking guests --name &quot;How many of you?&quot;
+bunx crombolo types property move tableBooking allergies --after guests
+bunx crombolo types property rename tableBooking allergies diet
+bunx crombolo types property remove tableBooking diet
 </code></pre>
-<p>A field&#39;s type is one of <code>short-answer</code>, <code>long-answer</code>, <code>email</code>, <code>number</code>, <code>date</code>, <code>checkbox</code>, <code>dropdown</code>, <code>single-choice</code>, <code>multiple-choice</code>, <code>file-upload</code>, <code>data-consent</code>, <code>title-and-description</code>, <code>rich-text</code> or <code>hidden</code>, or one a bundle adds. The names written as one word, such as <code>longAnswer</code>, work too.</p>
-<p>A field takes <code>--mandatory</code>, a <code>--pattern</code> its answer must match, a <code>--default</code>, <code>--option</code> for each choice, and <code>--sensitive</code> for an answer only people allowed to see sensitive answers can read. <code>--set</code> stores any other setting by name, read as JSON when it parses, for a field type a bundle adds as much as a built-in one.</p>
-<h2 id="pages-and-fieldsets">Pages and fieldsets</h2>
-<pre><code class="language-sh">bunx crombolo forms page add contact --caption &quot;About you&quot;
-bunx crombolo forms field move contact company --page 2
-bunx crombolo forms group add contact --page 1 --caption Address --columns 2
-bunx crombolo forms page remove contact 2 --move-fields-to 1
+<p>Any question takes <code>--mandatory</code>, <code>--autocomplete</code> for what a browser fills in, and <code>--sensitive</code> for an answer only people allowed to see sensitive answers can read. A sensitive answer is in no list, and is left out of e-mails unless the code asks for it. <code>types property update</code> also takes <code>--regex</code> for what an answer must match, and <code>--mandatory-message</code> and <code>--regex-message</code> for your own words. A list&#39;s choices can be a page&#39;s child pages, with <code>--choices-from-page</code>, or a dictionary item&#39;s, with <code>--choices-from-dictionary</code>.</p>
+<p><code>types update</code> sets what goes for the whole form:</p>
+<pre><code class="language-sh">bunx crombolo types update tableBooking --minimum-submit-seconds 3 --max-entries 500
 </code></pre>
-<p>A page or fieldset is named by its caption or its number, counting from 1. A fieldset is looked for on the first page unless <code>--page</code> says otherwise. A page that still holds fields is removed only with <code>--move-fields-to</code>.</p>
+<p>A form sent sooner than the first is kept as spam, and once it holds as many entries as the second it takes no more.</p>
 <h2 id="conditions">Conditions</h2>
-<pre><code class="language-sh">bunx crombolo forms field add contact company --type short-answer --show-when topic=Sales
-bunx crombolo forms field update contact company --show-when topic=Sales --show-when-any --show-when topic=Partners
-bunx crombolo forms field update contact company --show-always
+<pre><code class="language-sh">bunx crombolo types property add tableBooking company --type textstring --name Company --mandatory \\
+  --show-when occasion=Business
+bunx crombolo types property update tableBooking company --show-always
+bunx crombolo types property update tableBooking company --show-when occasion=Business \\
+  --show-when &quot;guests&gt;6&quot; --when-any
 </code></pre>
-<p><code>--show-when field=value</code>, or <code>field!=value</code>, shows a field, page or fieldset only when another field has that answer. Give several for all of them, add <code>--show-when-any</code> for any of them, and <code>--show-always</code> takes the condition away. A field a condition names is not removed until the condition goes.</p>
-<h2 id="when-it-is-sent">When it is sent</h2>
-<p>A workflow runs when the form is sent, or when an entry is approved with <code>--on approve</code>:</p>
-<pre><code class="language-sh">bunx crombolo forms workflow add contact --type send-email --name &quot;Tell the team&quot; \\
-  --to team@example.com --subject &quot;New enquiry&quot;
-bunx crombolo forms workflow add contact --type send-to-url --name &quot;Into the CRM&quot; --url https://crm.example/forms
-bunx crombolo forms workflow update contact &quot;Tell the team&quot; --set cc=sales@example.com --on approve
-bunx crombolo forms workflow remove contact &quot;Into the CRM&quot;
+<p><code>--show-when</code> asks a question only when one before it has that answer: <code>field=value</code>, or with <code>!=</code>, <code>&gt;</code> or <code>&lt;</code>. Give several for all of them, and add <code>--when-any</code> for any of them. <code>--hide-when</code> is the other way round, and <code>--show-always</code> takes the condition away. A question that isn&#39;t asked is never kept, whatever is sent.</p>
+<p>The page&#39;s view needs one line for a question to come and go as a visitor answers, and for steps:</p>
+<pre><code class="language-tsx">&lt;script src=&quot;/crombolo/forms.js&quot; defer&gt;&lt;/script&gt;
 </code></pre>
-<p>The built-in workflows are <code>send-email</code>, <code>send-to-url</code> and <code>save-as-content</code>; a bundle may add more. A workflow is named by its name. Each change is checked as the form is, so a setting a built-in workflow does not take is refused.</p>
-<p>The message shown after sending, or the page to go to instead, is the form&#39;s own:</p>
-<pre><code class="language-sh">bunx crombolo forms update contact --message &quot;Thanks, we will be in touch&quot; --redirect-to /Home/Thanks
-</code></pre>
-<h2 id="on-a-page">On a page</h2>
-<p>A page picks a form with a property of the <code>formPicker</code> data type:</p>
-<pre><code class="language-sh">bunx crombolo types property add contentPage contactForm --type formPicker --name &quot;Contact form&quot;
-bunx crombolo content update &quot;/Home/Visit us&quot; --set contactForm=contact
-</code></pre>
-<p>The view renders it with <code>&lt;Form&gt;</code>:</p>
-<pre><code class="language-tsx">import { Form, type PageProps } from &#39;@crombolo/crombolo&#39;
+<h2 id="how-it-looks">How it looks</h2>
+<p>The form&#39;s file is a component. <code>{fields.name}</code> draws a question whole: its label, its help, its box and what is wrong with the answer. Put your own markup around them:</p>
+<pre><code class="language-tsx">import { defineForm, FormStep } from &#39;@crombolo/crombolo&#39;
+import { book } from &#39;../actions/bookings.ts&#39;
+import { tableBooking } from &#39;../content-types/tableBooking.type.ts&#39;
 
-export default function ContentPage({ model, submission }: PageProps) {
-  return (
-    &lt;main&gt;
-      &lt;h1&gt;{model.text(&#39;title&#39;)}&lt;/h1&gt;
-      &lt;Form form={model.value(&#39;contactForm&#39;)} submission={submission} /&gt;
-    &lt;/main&gt;
-  )
-}
+export const TableBookings = defineForm(
+  { name: &#39;Table bookings&#39;, type: tableBooking, action: book },
+  ({ fields, submit, sent }) =&gt;
+    sent ? (
+      &lt;p&gt;Thank you. We&#39;ll write to you about your table.&lt;/p&gt;
+    ) : (
+      &lt;&gt;
+        &lt;FormStep title=&quot;You&quot;&gt;
+          &lt;div class=&quot;row&quot;&gt;
+            {fields.name}
+            {fields.email}
+          &lt;/div&gt;
+        &lt;/FormStep&gt;
+        &lt;FormStep title=&quot;Your visit&quot;&gt;
+          {fields.guests}
+          {fields.occasion}
+          {fields.company}
+        &lt;/FormStep&gt;
+        {submit(&#39;Book&#39;)}
+      &lt;/&gt;
+    ),
+)
 </code></pre>
-<p><code>&lt;Form&gt;</code> draws every page, field and condition, checks the answers on the server, and shows the message once it is sent.</p>
+<ul>
+<li><strong>Steps.</strong> Each <code>&lt;FormStep&gt;</code> is shown on its own, and checked by the server before the next. A step whose questions are all hidden is skipped. Without the script, or without JavaScript, the whole form shows at once.</li>
+<li><strong>A box of your own.</strong> <code>fields.email.label</code>, <code>.input</code> and <code>.error</code> are the parts of a question, to place one by one.</li>
+<li><strong>Nothing is lost.</strong> A mandatory question the markup leaves out is drawn after it, and <code>components check</code> names it.</li>
+<li><strong>One look for every form.</strong> A form with no markup is drawn by <code>components/forms/default.tsx</code>, where the site has one.</li>
+</ul>
+<h2 id="what-it-does">What it does</h2>
+<p><code>formAction</code> makes the action a form is sent to. It runs once the answers have been checked, and is given them typed:</p>
+<pre><code class="language-ts">// components/actions/bookings.ts
+import { formAction } from &#39;@crombolo/crombolo/server&#39;
+import { tableBooking } from &#39;../content-types/tableBooking.type.ts&#39;
+
+export const book = formAction(tableBooking, async (entry, { site }) =&gt; {
+  const { email, guests } = entry.values
+  if (guests &gt; 12) return entry.refuse({ guests: &#39;Ring us for a table for more than twelve.&#39; })
+  await site().email.send({
+    to: &#39;bookings@example.com&#39;,
+    replyTo: email,
+    subject: \`A table for \${guests}\`,
+    entry,
+  })
+  await site().http.post(&#39;https://crm.example/bookings&#39;, entry)
+  return entry.accept()
+})
+</code></pre>
+<ul>
+<li><code>entry.accept()</code> keeps the entry and shows the thank-you. <code>entry.accept({ redirectTo: &#39;/thanks&#39; })</code> sends the visitor to a page instead.</li>
+<li><code>entry.refuse()</code> keeps nothing, and shows what is wrong beside the question, with everything the visitor typed.</li>
+<li><strong>E-mails and posts wait</strong> until the action has finished, and a refused form sends none. They are sent in the background and tried again if the other end is down. One that never gets there is listed in <strong>Settings</strong>, then <strong>Background jobs</strong>.</li>
+<li><strong>Trying it</strong> sends nothing and keeps nothing:</li>
+</ul>
+<pre><code class="language-sh">bunx crombolo components intercept bookings.book name=Ada email=ada@example.com guests=4
+</code></pre>
+<p><code>forms new</code> takes the action with <code>--action bookings.book</code>.</p>
+<h2 id="waiting-for-approval">Waiting for approval</h2>
+<pre><code class="language-sh">bunx crombolo types update tableBooking --requires-approval
+</code></pre>
+<p>Each entry now waits in the Inbox until someone approves or rejects it. What each decision does is a function beside the action:</p>
+<pre><code class="language-ts">// components/actions/bookingDecisions.ts
+import { onApproved, onRejected } from &#39;@crombolo/crombolo/server&#39;
+import { tableBooking } from &#39;../content-types/tableBooking.type.ts&#39;
+
+export const booked = onApproved(tableBooking, (entry, { site }) =&gt;
+  site().email.send({
+    to: entry.values.email,
+    subject: &#39;Your table is booked&#39;,
+    body: \`We look forward to seeing you, \${entry.values.name}.\`,
+  }),
+)
+
+export const turnedDown = onRejected(tableBooking, (entry, { site }) =&gt;
+  site().email.send({
+    to: entry.values.email,
+    subject: &#39;About your table&#39;,
+    body: \`Sorry, \${entry.values.name}: we have no table for you this time.\`,
+  }),
+)
+</code></pre>
+<p>They run in the background. One that keeps failing says so on the entry, with <strong>Try again</strong> beside it. Neither runs for an entry marked as spam. <a href="/walkthroughs/an-application-form">An application form</a> builds one from start to finish.</p>
+<h2 id="on-a-page">On a page</h2>
+<p>A component draws a form by its name, <code>&lt;TableBookings /&gt;</code>. To let editors choose which form a page shows, give the page a property that picks one:</p>
+<pre><code class="language-sh">bunx crombolo types property add contentPage bookingForm --type formPicker --name &quot;Booking form&quot;
+bunx crombolo content update &quot;/Home/Visit us&quot; --set bookingForm=tableBookings
+</code></pre>
+<p>The view draws whichever was picked:</p>
+<pre><code class="language-tsx">&lt;Form form={model.value(&#39;bookingForm&#39;)} /&gt;
+</code></pre>
+<p>Editors can write the words around a form too. Put a <code>formPicker</code> in a block type of your own, with a property for each of the words, and hand them to the form:</p>
+<pre><code class="language-tsx">&lt;Form form={content.value(&#39;form&#39;)} values={{ button: content.text(&#39;button&#39;) }} /&gt;
+</code></pre>
+<p>The form lists the values it takes, <code>values: [&#39;button&#39;]</code>, and says what to use where an editor leaves one empty: <code>submit(values.button || &#39;Book&#39;)</code>. The action has them as <code>entry.given</code>. A visitor can&#39;t change one, or read one the form doesn&#39;t draw.</p>
+<h2 id="forms-for-members">Forms for members</h2>
+<p>A form may be over a member type, to sign people up or let them change what the site holds about them. It names each thing it asks, and takes nothing else, whatever is sent:</p>
+<pre><code class="language-sh">bunx crombolo forms new signUp --type member --field name --field email --field password --action account.signUp
+</code></pre>
+<p>A password is held to the site&#39;s rules, handed to the action and kept nowhere else. <a href="/walkthroughs/a-sign-up-form">A sign-up form</a> builds this one.</p>
+<h2 id="what-people-sent">What people sent</h2>
+<pre><code class="language-sh">bunx crombolo login
+bunx crombolo entries list tableBookings --state submitted
+bunx crombolo entries show &lt;id&gt;
+bunx crombolo entries approve --id &lt;id&gt;
+bunx crombolo entries export tableBookings --out bookings.csv
+bunx crombolo entries delete --all-forms --where email=ada@example.com --dry-run
+</code></pre>
+<p>Entries are read as you, so sign in first. <code>entries list</code> with no form lists every form&#39;s, and <code>--page &quot;/Home/Visit us&quot;</code> only those sent from that page. <code>entries delete</code> without <code>--dry-run</code> deletes them: the way to answer someone who asks for their details to be erased.</p>
 <h2 id="removing-a-form">Removing a form</h2>
-<pre><code class="language-sh">bunx crombolo forms remove oldSurvey
+<pre><code class="language-sh">bunx crombolo forms remove tableBookings
 </code></pre>
-<p>A form a page or a Library form uses is not removed until nothing does.</p>
-<p>Every change in this guide takes <code>--dry-run</code>, to say what would change and change nothing, and <code>-o json</code>.</p>
+<p>A form a page picks or a component draws is not removed until nothing does. Its entries are kept.</p>
+<p>Every command here that changes a type or removes a form takes <code>--dry-run</code>, to say what would change and change nothing.</p>
 <h2 id="where-next">Where next</h2>
 <ul>
+<li><a href="/walkthroughs/a-contact-form">A contact form</a>, a step at a time.</li>
 <li><a href="/documentation/guides/users-and-groups">Users and groups</a>: who reads the entries.</li>
-<li><a href="/documentation/command-line/types">The <code>forms</code> commands</a>, with every flag.</li>
+<li>The <a href="/documentation/command-line/types"><code>types</code> and <code>forms</code></a> commands and the <a href="/documentation/command-line/content"><code>entries</code></a> commands, with every flag.</li>
 </ul>`,
     },
     'es-ES': {
       title: 'Formularios',
-      intro: `Build a form from the command line — its fields, pages, conditions and what happens when it is sent — pick it on a page, and render it.`,
-      body: html`<p>A form is part of the site&#39;s definitions, like a content type: it is built and changed with commands, checked before anything is written, and kept in files you commit. Its entries are content, kept in each environment&#39;s database and read in the back office&#39;s <strong>Forms</strong> section.</p>
-<h2 id="a-first-form">A first form</h2>
-<pre><code class="language-sh">bunx crombolo forms new contact --name &quot;Contact us&quot;
-bunx crombolo forms field add contact message --type long-answer --caption Message --mandatory
-bunx crombolo forms workflow add contact --type send-email --name &quot;Tell the team&quot; \\
-  --to team@example.com --subject &quot;New enquiry&quot;
-</code></pre>
-<p>A new form starts with a name and an e-mail field. <code>forms show contact</code> lists its pages, fieldsets and fields in order, and its workflows. <code>forms list</code> lists every form, with what uses it.</p>
-<h2 id="fields">Fields</h2>
-<pre><code class="language-sh">bunx crombolo forms field add contact topic --type dropdown --option Sales --option Support --after email
-bunx crombolo forms field add contact company --type short-answer --caption Company
-bunx crombolo forms field update contact message --caption &quot;Your message&quot; --placeholder &quot;How can we help?&quot;
-bunx crombolo forms field move contact company --before message
-bunx crombolo forms field remove contact company
-</code></pre>
-<p>A field&#39;s type is one of <code>short-answer</code>, <code>long-answer</code>, <code>email</code>, <code>number</code>, <code>date</code>, <code>checkbox</code>, <code>dropdown</code>, <code>single-choice</code>, <code>multiple-choice</code>, <code>file-upload</code>, <code>data-consent</code>, <code>title-and-description</code>, <code>rich-text</code> or <code>hidden</code>, or one a bundle adds. The names written as one word, such as <code>longAnswer</code>, work too.</p>
-<p>A field takes <code>--mandatory</code>, a <code>--pattern</code> its answer must match, a <code>--default</code>, <code>--option</code> for each choice, and <code>--sensitive</code> for an answer only people allowed to see sensitive answers can read. <code>--set</code> stores any other setting by name, read as JSON when it parses, for a field type a bundle adds as much as a built-in one.</p>
-<h2 id="pages-and-fieldsets">Pages and fieldsets</h2>
-<pre><code class="language-sh">bunx crombolo forms page add contact --caption &quot;About you&quot;
-bunx crombolo forms field move contact company --page 2
-bunx crombolo forms group add contact --page 1 --caption Address --columns 2
-bunx crombolo forms page remove contact 2 --move-fields-to 1
-</code></pre>
-<p>A page or fieldset is named by its caption or its number, counting from 1. A fieldset is looked for on the first page unless <code>--page</code> says otherwise. A page that still holds fields is removed only with <code>--move-fields-to</code>.</p>
-<h2 id="conditions">Conditions</h2>
-<pre><code class="language-sh">bunx crombolo forms field add contact company --type short-answer --show-when topic=Sales
-bunx crombolo forms field update contact company --show-when topic=Sales --show-when-any --show-when topic=Partners
-bunx crombolo forms field update contact company --show-always
-</code></pre>
-<p><code>--show-when field=value</code>, or <code>field!=value</code>, shows a field, page or fieldset only when another field has that answer. Give several for all of them, add <code>--show-when-any</code> for any of them, and <code>--show-always</code> takes the condition away. A field a condition names is not removed until the condition goes.</p>
-<h2 id="when-it-is-sent">When it is sent</h2>
-<p>A workflow runs when the form is sent, or when an entry is approved with <code>--on approve</code>:</p>
-<pre><code class="language-sh">bunx crombolo forms workflow add contact --type send-email --name &quot;Tell the team&quot; \\
-  --to team@example.com --subject &quot;New enquiry&quot;
-bunx crombolo forms workflow add contact --type send-to-url --name &quot;Into the CRM&quot; --url https://crm.example/forms
-bunx crombolo forms workflow update contact &quot;Tell the team&quot; --set cc=sales@example.com --on approve
-bunx crombolo forms workflow remove contact &quot;Into the CRM&quot;
-</code></pre>
-<p>The built-in workflows are <code>send-email</code>, <code>send-to-url</code> and <code>save-as-content</code>; a bundle may add more. A workflow is named by its name. Each change is checked as the form is, so a setting a built-in workflow does not take is refused.</p>
-<p>The message shown after sending, or the page to go to instead, is the form&#39;s own:</p>
-<pre><code class="language-sh">bunx crombolo forms update contact --message &quot;Thanks, we will be in touch&quot; --redirect-to /Home/Thanks
-</code></pre>
-<h2 id="on-a-page">On a page</h2>
-<p>A page picks a form with a property of the <code>formPicker</code> data type:</p>
-<pre><code class="language-sh">bunx crombolo types property add contentPage contactForm --type formPicker --name &quot;Contact form&quot;
-bunx crombolo content update &quot;/Home/Visit us&quot; --set contactForm=contact
-</code></pre>
-<p>The view renders it with <code>&lt;Form&gt;</code>:</p>
-<pre><code class="language-tsx">import { Form, type PageProps } from &#39;@crombolo/crombolo&#39;
-
-export default function ContentPage({ model, submission }: PageProps) {
-  return (
-    &lt;main&gt;
-      &lt;h1&gt;{model.text(&#39;title&#39;)}&lt;/h1&gt;
-      &lt;Form form={model.value(&#39;contactForm&#39;)} submission={submission} /&gt;
-    &lt;/main&gt;
-  )
-}
-</code></pre>
-<p><code>&lt;Form&gt;</code> draws every page, field and condition, checks the answers on the server, and shows the message once it is sent.</p>
-<h2 id="removing-a-form">Removing a form</h2>
-<pre><code class="language-sh">bunx crombolo forms remove oldSurvey
-</code></pre>
-<p>A form a page or a Library form uses is not removed until nothing does.</p>
-<p>Every change in this guide takes <code>--dry-run</code>, to say what would change and change nothing, and <code>-o json</code>.</p>
-<h2 id="where-next">Where next</h2>
+      intro: `Describe los datos de un formulario, su diseño y qué pasa al enviarlo, muéstralo en una página y lee lo que envía la gente.`,
+      body: html`<p>Un formulario se compone de tres cosas, cada una en un archivo que guardas en Git:</p>
 <ul>
-<li><a href="/es/documentacion/guias/users-and-groups">Users and groups</a>: who reads the entries.</li>
-<li><a href="/es/documentacion/linea-de-comandos/types">The <code>forms</code> commands</a>, with every flag.</li>
+<li><strong>un tipo</strong> dice qué pregunta, igual que un tipo de página dice qué contiene una página;</li>
+<li><strong>un componente</strong> lo dibuja, con tu propio marcado;</li>
+<li><strong>una acción</strong> dice qué pasa al enviarlo. Sin ella, se guarda lo que envía la gente.</li>
+</ul>
+<p>Lo que envía la gente es contenido: la base de datos de cada entorno guarda lo suyo, y se lee en el <strong>Inbox</strong> del panel.</p>
+<h2 id="un-primer-formulario">Un primer formulario</h2>
+<pre><code class="language-sh">bunx crombolo types new tableBooking --kind form --name &quot;Table booking&quot;
+bunx crombolo types property add tableBooking guests --type numeric --name Guests --mandatory --min 1 --max 20
+bunx crombolo forms new tableBookings --type tableBooking --name &quot;Table bookings&quot;
+</code></pre>
+<p>El tipo de un formulario nuevo empieza con un nombre y un correo. <code>forms new</code> escribe <code>components/forms/tableBookings.tsx</code>, que dibuja cada pregunta en orden y, al final, un botón. <code>forms list</code> muestra todos los formularios, con su tipo, su acción y cuántas respuestas guardan, y <code>forms show tableBookings</code> muestra uno.</p>
+<p>El panel crea los mismos archivos: <strong>New content type…</strong> y después <strong>Form</strong> para el tipo, y <strong>New form</strong> para el formulario, ambos en <strong>Components</strong>.</p>
+<h2 id="que-pregunta">Qué pregunta</h2>
+<p>Cada pregunta es una propiedad del tipo, y su tipo de datos decide qué rellena el visitante:</p>
+<table>
+<thead>
+<tr>
+<th>Tipo de datos</th>
+<th>El visitante ve</th>
+<th>Admite</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>textstring</code>, <code>textarea</code>, <code>email</code></td>
+<td>un cuadro de texto, uno más grande, un correo</td>
+<td><code>--maxlength</code></td>
+</tr>
+<tr>
+<td><code>numeric</code></td>
+<td>un número</td>
+<td><code>--min</code>, <code>--max</code>, <code>--step</code></td>
+</tr>
+<tr>
+<td><code>datePicker</code></td>
+<td>una fecha</td>
+<td><code>--min</code>, <code>--max</code></td>
+</tr>
+<tr>
+<td><code>trueFalse</code></td>
+<td>una casilla</td>
+<td></td>
+</tr>
+<tr>
+<td><code>dropdown</code>, <code>radiobox</code>, <code>checkboxList</code></td>
+<td>una lista en la que elegir</td>
+<td><code>--choice</code> para cada opción</td>
+</tr>
+<tr>
+<td><code>upload</code></td>
+<td>un archivo que enviar</td>
+<td><code>--accept</code>, <code>--max-size-kb</code>, <code>--multiple</code></td>
+</tr>
+</tbody></table>
+<pre><code class="language-sh">bunx crombolo types property add tableBooking occasion --type dropdown --name Occasion \\
+  --choice Birthday --choice Business
+bunx crombolo types property add tableBooking allergies --type textarea --name Allergies --sensitive
+bunx crombolo types property update tableBooking guests --name &quot;How many of you?&quot;
+bunx crombolo types property move tableBooking allergies --after guests
+bunx crombolo types property rename tableBooking allergies diet
+bunx crombolo types property remove tableBooking diet
+</code></pre>
+<p>Cualquier pregunta admite <code>--mandatory</code>, <code>--autocomplete</code> para lo que rellena el navegador y <code>--sensitive</code> para una respuesta que solo leen las personas autorizadas a ver respuestas sensibles. Una respuesta sensible no aparece en ninguna lista y no va en los correos, salvo que el código lo pida. <code>types property update</code> también admite <code>--regex</code> para lo que debe cumplir una respuesta, y <code>--mandatory-message</code> y <code>--regex-message</code> para decirlo con tus palabras. Las opciones de una lista pueden ser las páginas que hay debajo de otra, con <code>--choices-from-page</code>, o los elementos que hay debajo de uno del diccionario, con <code>--choices-from-dictionary</code>.</p>
+<p><code>types update</code> ajusta lo que vale para todo el formulario:</p>
+<pre><code class="language-sh">bunx crombolo types update tableBooking --minimum-submit-seconds 3 --max-entries 500
+</code></pre>
+<p>Un formulario enviado antes del primer valor se guarda como spam y, cuando tiene tantas respuestas como indica el segundo, no admite más.</p>
+<h2 id="condiciones">Condiciones</h2>
+<pre><code class="language-sh">bunx crombolo types property add tableBooking company --type textstring --name Company --mandatory \\
+  --show-when occasion=Business
+bunx crombolo types property update tableBooking company --show-always
+bunx crombolo types property update tableBooking company --show-when occasion=Business \\
+  --show-when &quot;guests&gt;6&quot; --when-any
+</code></pre>
+<p><code>--show-when</code> hace una pregunta solo cuando otra anterior tiene esa respuesta: <code>field=value</code>, o con <code>!=</code>, <code>&gt;</code> o <code>&lt;</code>. Da varias para que se cumplan todas, y añade <code>--when-any</code> para que baste con una. <code>--hide-when</code> hace lo contrario, y <code>--show-always</code> quita la condición. Una pregunta que no se hace nunca se guarda, se envíe lo que se envíe.</p>
+<p>La vista de la página necesita una línea para que las preguntas aparezcan y desaparezcan según responde el visitante, y para los pasos:</p>
+<pre><code class="language-tsx">&lt;script src=&quot;/crombolo/forms.js&quot; defer&gt;&lt;/script&gt;
+</code></pre>
+<h2 id="que-aspecto-tiene">Qué aspecto tiene</h2>
+<p>El archivo del formulario es un componente. <code>{fields.name}</code> dibuja una pregunta entera: su etiqueta, su ayuda, su cuadro y lo que falla en la respuesta. Pon tu propio marcado alrededor:</p>
+<pre><code class="language-tsx">import { defineForm, FormStep } from &#39;@crombolo/crombolo&#39;
+import { book } from &#39;../actions/bookings.ts&#39;
+import { tableBooking } from &#39;../content-types/tableBooking.type.ts&#39;
+
+export const TableBookings = defineForm(
+  { name: &#39;Table bookings&#39;, type: tableBooking, action: book },
+  ({ fields, submit, sent }) =&gt;
+    sent ? (
+      &lt;p&gt;Thank you. We&#39;ll write to you about your table.&lt;/p&gt;
+    ) : (
+      &lt;&gt;
+        &lt;FormStep title=&quot;You&quot;&gt;
+          &lt;div class=&quot;row&quot;&gt;
+            {fields.name}
+            {fields.email}
+          &lt;/div&gt;
+        &lt;/FormStep&gt;
+        &lt;FormStep title=&quot;Your visit&quot;&gt;
+          {fields.guests}
+          {fields.occasion}
+          {fields.company}
+        &lt;/FormStep&gt;
+        {submit(&#39;Book&#39;)}
+      &lt;/&gt;
+    ),
+)
+</code></pre>
+<ul>
+<li><strong>Pasos.</strong> Cada <code>&lt;FormStep&gt;</code> se muestra por separado, y el servidor lo comprueba antes del siguiente. Un paso con todas sus preguntas ocultas se salta. Sin el script, o sin JavaScript, el formulario se muestra entero.</li>
+<li><strong>Tu propio cuadro.</strong> <code>fields.email.label</code>, <code>.input</code> y <code>.error</code> son las partes de una pregunta, para colocarlas una a una.</li>
+<li><strong>No se pierde nada.</strong> Una pregunta obligatoria que el marcado no incluye se dibuja al final, y <code>components check</code> la nombra.</li>
+<li><strong>Un mismo aspecto para todos.</strong> Un formulario sin marcado lo dibuja <code>components/forms/default.tsx</code>, si el sitio lo tiene.</li>
+</ul>
+<h2 id="que-hace">Qué hace</h2>
+<p><code>formAction</code> crea la acción a la que se envía un formulario. Se ejecuta cuando las respuestas ya se han comprobado, y las recibe con su tipo:</p>
+<pre><code class="language-ts">// components/actions/bookings.ts
+import { formAction } from &#39;@crombolo/crombolo/server&#39;
+import { tableBooking } from &#39;../content-types/tableBooking.type.ts&#39;
+
+export const book = formAction(tableBooking, async (entry, { site }) =&gt; {
+  const { email, guests } = entry.values
+  if (guests &gt; 12) return entry.refuse({ guests: &#39;Ring us for a table for more than twelve.&#39; })
+  await site().email.send({
+    to: &#39;bookings@example.com&#39;,
+    replyTo: email,
+    subject: \`A table for \${guests}\`,
+    entry,
+  })
+  await site().http.post(&#39;https://crm.example/bookings&#39;, entry)
+  return entry.accept()
+})
+</code></pre>
+<ul>
+<li><code>entry.accept()</code> guarda la respuesta y muestra el agradecimiento. <code>entry.accept({ redirectTo: &#39;/thanks&#39; })</code> lleva al visitante a una página.</li>
+<li><code>entry.refuse()</code> no guarda nada, y muestra lo que falla junto a la pregunta, con todo lo que escribió el visitante.</li>
+<li><strong>Los correos y los envíos esperan</strong> a que la acción termine, y un formulario rechazado no envía ninguno. Salen en segundo plano y se reintentan si el otro lado no responde. El que nunca llega aparece en <strong>Settings</strong>, en <strong>Background jobs</strong>.</li>
+<li><strong>Una prueba</strong> no envía ni guarda nada:</li>
+</ul>
+<pre><code class="language-sh">bunx crombolo components intercept bookings.book name=Ada email=ada@example.com guests=4
+</code></pre>
+<p><code>forms new</code> recibe la acción con <code>--action bookings.book</code>.</p>
+<h2 id="esperar-una-aprobacion">Esperar una aprobación</h2>
+<pre><code class="language-sh">bunx crombolo types update tableBooking --requires-approval
+</code></pre>
+<p>Ahora cada respuesta espera en el Inbox hasta que alguien la aprueba o la rechaza. Lo que hace cada decisión es una función junto a la acción:</p>
+<pre><code class="language-ts">// components/actions/bookingDecisions.ts
+import { onApproved, onRejected } from &#39;@crombolo/crombolo/server&#39;
+import { tableBooking } from &#39;../content-types/tableBooking.type.ts&#39;
+
+export const booked = onApproved(tableBooking, (entry, { site }) =&gt;
+  site().email.send({
+    to: entry.values.email,
+    subject: &#39;Your table is booked&#39;,
+    body: \`We look forward to seeing you, \${entry.values.name}.\`,
+  }),
+)
+
+export const turnedDown = onRejected(tableBooking, (entry, { site }) =&gt;
+  site().email.send({
+    to: entry.values.email,
+    subject: &#39;About your table&#39;,
+    body: \`Sorry, \${entry.values.name}: we have no table for you this time.\`,
+  }),
+)
+</code></pre>
+<p>Se ejecutan en segundo plano. Si una sigue fallando, la respuesta lo dice, con <strong>Try again</strong> al lado. Ninguna se ejecuta con una respuesta marcada como spam. <a href="/es/tutoriales/an-application-form">Un formulario de solicitud</a> crea uno de principio a fin.</p>
+<h2 id="en-una-pagina">En una página</h2>
+<p>Un componente dibuja un formulario por su nombre, <code>&lt;TableBookings /&gt;</code>. Para que los editores elijan qué formulario muestra una página, dale una propiedad con la que elegirlo:</p>
+<pre><code class="language-sh">bunx crombolo types property add contentPage bookingForm --type formPicker --name &quot;Booking form&quot;
+bunx crombolo content update &quot;/Home/Visit us&quot; --set bookingForm=tableBookings
+</code></pre>
+<p>La vista dibuja el que se haya elegido:</p>
+<pre><code class="language-tsx">&lt;Form form={model.value(&#39;bookingForm&#39;)} /&gt;
+</code></pre>
+<p>Los editores también pueden escribir las palabras que rodean un formulario. Pon un <code>formPicker</code> en un tipo de bloque propio, con una propiedad para cada texto, y pásaselos al formulario:</p>
+<pre><code class="language-tsx">&lt;Form form={content.value(&#39;form&#39;)} values={{ button: content.text(&#39;button&#39;) }} /&gt;
+</code></pre>
+<p>El formulario indica los valores que admite, <code>values: [&#39;button&#39;]</code>, y qué usar cuando un editor deja uno vacío: <code>submit(values.button || &#39;Book&#39;)</code>. La acción los recibe en <code>entry.given</code>. Un visitante no puede cambiar ninguno, ni leer uno que el formulario no dibuje.</p>
+<h2 id="formularios-para-miembros">Formularios para miembros</h2>
+<p>Un formulario puede usar un tipo de miembro, para que la gente se registre o cambie lo que el sitio sabe de ella. Nombra cada cosa que pide y no acepta nada más, se envíe lo que se envíe:</p>
+<pre><code class="language-sh">bunx crombolo forms new signUp --type member --field name --field email --field password --action account.signUp
+</code></pre>
+<p>Una contraseña se comprueba con las reglas del sitio, se entrega a la acción y no se guarda en ningún otro lugar. <a href="/es/tutoriales/a-sign-up-form">Un formulario de registro</a> crea este.</p>
+<h2 id="lo-que-ha-enviado-la-gente">Lo que ha enviado la gente</h2>
+<pre><code class="language-sh">bunx crombolo login
+bunx crombolo entries list tableBookings --state submitted
+bunx crombolo entries show &lt;id&gt;
+bunx crombolo entries approve --id &lt;id&gt;
+bunx crombolo entries export tableBookings --out bookings.csv
+bunx crombolo entries delete --all-forms --where email=ada@example.com --dry-run
+</code></pre>
+<p>Las respuestas se leen en tu nombre, así que inicia sesión primero. <code>entries list</code> sin formulario muestra las de todos, y <code>--page &quot;/Home/Visit us&quot;</code> solo las enviadas desde esa página. <code>entries delete</code> sin <code>--dry-run</code> las borra: es la forma de atender a quien pide que se borren sus datos.</p>
+<h2 id="quitar-un-formulario">Quitar un formulario</h2>
+<pre><code class="language-sh">bunx crombolo forms remove tableBookings
+</code></pre>
+<p>Un formulario que elige una página o que dibuja un componente no se quita hasta que nada lo use. Sus respuestas se conservan.</p>
+<p>Todos los comandos de esta guía que cambian un tipo o quitan un formulario admiten <code>--dry-run</code>, para decir qué cambiaría sin cambiar nada.</p>
+<h2 id="y-ahora-que">Y ahora qué</h2>
+<ul>
+<li><a href="/es/tutoriales/a-contact-form">Un formulario de contacto</a>, paso a paso.</li>
+<li><a href="/es/documentacion/guias/users-and-groups">Usuarios y grupos</a>: quién lee las respuestas.</li>
+<li>Los comandos <a href="/es/documentacion/linea-de-comandos/types"><code>types</code> y <code>forms</code></a> y los comandos <a href="/es/documentacion/linea-de-comandos/content"><code>entries</code></a>, con todas sus opciones.</li>
 </ul>`,
     },
   },

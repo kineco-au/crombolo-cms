@@ -42,10 +42,10 @@ export default page(contentPage, {
             title: "What's in a site",
             body: html`<p>Every new site has these folders. Crombolo looks for them by name.</p><pre><code>my-site/
 ├── components/         views, in any folders you like
-│   ├── actions/        code your pages call on the server
-│   ├── content-types/  each type of page and block, beside its view
+│   ├── actions/        code your pages and forms call on the server
+│   ├── content-types/  what pages, blocks and forms hold, with their views
 │   ├── data-types/     the editors fields use
-│   ├── forms/          forms and their fields, beside their views
+│   ├── forms/          each form, and how it looks
 │   ├── media-types/    types of media
 │   └── workflows/      approvals
 ├── content/            content kept as files, if you want any
@@ -102,10 +102,10 @@ export default page(contentPage, {
             title: 'Qué hay en un sitio',
             body: html`<p>Todo sitio nuevo tiene estas carpetas. Crombolo las busca por su nombre.</p><pre><code>my-site/
 ├── components/         vistas, en las carpetas que quieras
-│   ├── actions/        código que tus páginas llaman en el servidor
-│   ├── content-types/  cada tipo de página y de bloque, junto a su vista
+│   ├── actions/        código que tus páginas y formularios llaman en el servidor
+│   ├── content-types/  lo que contienen páginas, bloques y formularios, con sus vistas
 │   ├── data-types/     los editores que usan los campos
-│   ├── forms/          formularios y sus campos, junto a sus vistas
+│   ├── forms/          cada formulario y su aspecto
 │   ├── media-types/    tipos de medios
 │   └── workflows/      aprobaciones
 ├── content/            contenido en archivos, si lo quieres

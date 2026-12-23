@@ -3,7 +3,7 @@ title: Un formulario de contacto en el panel
 summary: Crea un formulario, ponlo en una página y lee lo que envía la gente.
 ---
 
-Crearás un formulario en el panel, lo pondrás en la página de inicio y leerás lo que envía la gente.
+Indicarás qué pregunta un formulario, lo crearás, lo pondrás en la página de inicio y leerás lo que envía la gente, todo en el panel.
 
 ## Prepara la página
 
@@ -19,12 +19,12 @@ bunx crombolo types property add contentPage contactForm --type formPicker --nam
 import { Form, type PageProps } from '@crombolo/crombolo'
 import type { contentPage } from './contentPage.type.ts'
 
-export default function Page({ model, submission }: PageProps<typeof contentPage>) {
+export default function Page({ model }: PageProps<typeof contentPage>) {
   return (
     <html lang="en">
       <body>
         <h1>{model.text('title')}</h1>
-        <Form form={model.value('contactForm')} submission={submission} />
+        <Form form={model.value('contactForm')} />
       </body>
     </html>
   )
@@ -39,34 +39,42 @@ bun start
 
 ## Crea el formulario
 
-### Haz el formulario
+### Indica qué pregunta
 
-Abre **Site**, luego **Components**, luego **Forms**, y elige **Create**. Llámalo *Contact us*. Elige **Add a field**, ponle el texto *Message*, elige el tipo **Long answer** y activa **Required**. Elige **Save**.
+Abre **Site** y después **Components**. En las acciones junto a **Content types**, elige **New content type…**, luego **Form**, y llámalo *Contact message*.
 
-> Verás *Contact us* en la lista de formularios, con un campo.
+Elige **Add a field** para cada pregunta: *Name*, con el tipo de datos **Textstring**; *Email*, con **Email address**; y *Message*, con **Textarea**. Marca **Mandatory** en cada una y elige **Submit**. Después elige **Save**.
 
-### Dale sus palabras
+> Verás los tres campos en el orden en que los encuentra un visitante, cada uno con la marca *Required*.
 
-Abre **Library**, elige el signo más junto a **Elements** y después **Contact us...**. Llámalo *Contact us*, escribe su **Heading** y el **Thank-you message** que se ve al enviarlo, y elige **Save and publish**.
+### Crea el formulario a partir de él
 
-> Lo verás en la Biblioteca, publicado.
+En las acciones junto a **Forms**, elige **New form**. Llámalo *Contact us*, elige el tipo **Contact message**, deja **Action** en **Keep the entries** y elige **Create**.
+
+> Verás el código del formulario y, al lado, una ficha con su tipo, *Keep the entries*, *0 entries* y sus tres campos.
+
+### Dale tus propias palabras
+
+En el código, cambia *Thank you.* por *Thank you. We'll write back once the bread is out.* y elige **Save**.
+
+> Verás *Saved*. Un campo que quites del código aparece en la ficha con la marca *Not placed*.
 
 ## Muéstralo
 
 ### Ponlo en la página
 
-Abre **Content** y después **Home**. En **Contact form**, elige el formulario que creaste en la Biblioteca y elige **Save and publish**.
+Abre **Content** y después **Home**. En **Contact form**, elige *Contact us* y elige **Save and publish**.
 
-> Verás el formulario en <http://localhost:8080/>. Rellénalo y envíalo.
+> Verás el formulario en <http://localhost:8080/>. Rellénalo y envíalo, y la página muestra tu agradecimiento.
 
 ## Lee lo que llega
 
 ### Encuentra la respuesta
 
-Abre el **Inbox**, elige **Everything** y después **Form entries**.
+Abre el **Inbox**, elige **Form entries** y después **Everything**. En lugar de **All forms**, elige *Contact us*.
 
-> Verás la respuesta que enviaste, con su mensaje. La pestaña **Entries** del propio formulario, en **Forms**, abre la misma lista.
+> Verás la respuesta que enviaste, en una tabla. Elígela para leer el mensaje entero. El enlace *1 entry* de la ficha del formulario abre la misma tabla.
 
 ### Y ahora qué
 
-[Formularios](/docs/guides/forms/) explica todos los tipos de campo, las páginas, las condiciones y cómo enviar un correo cuando llega un formulario.
+[Formularios](/docs/guides/forms/) explica todos los tipos de pregunta, los pasos, las condiciones y cómo enviar un correo cuando llega un formulario.

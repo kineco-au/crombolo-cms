@@ -73,6 +73,33 @@ describe('the guides', () => {
   })
 })
 
+describe('a guide’s Spanish (story 753)', () => {
+  test('is a file of its own where it has one, with the same headings, code and links', () => {
+    const dir = mkdtempSync(join(ROOT, 'output', 'docs-sources-'))
+    const guide = (body: string) => `---\ntitle: T\nsummary: S\norder: 1\n---\n\n${body}\n`
+    const spanish = (body: string) =>
+      writeFileSync(join(dir, 'guides', 'es', 'a.md'), guide(body).replace('T\n', 'Título\n'))
+    try {
+      mkdirSync(join(dir, 'guides', 'es'), { recursive: true })
+      const text = '## One\n\n[Here](/docs/guides/a/).\n\n```sh\nbun start\n```'
+      writeFileSync(join(dir, 'guides', 'a.md'), guide(text))
+      expect(docsSections(dir).guides.children[0]?.spanish).toBeUndefined()
+      spanish(text.replace('One', 'Uno').replace('Here', 'Aquí'))
+      const [page] = docsSections(dir).guides.children
+      expect(page?.spanish).toMatchObject({ title: 'Título', summary: 'S' })
+      expect(page?.spanish?.body).toContain('<h2 id="uno">Uno</h2>')
+      spanish(text.replace('## One', 'One'))
+      expect(() => docsSections(dir)).toThrow('guides/es/a.md: it has not the same headings')
+      spanish(text.replace('start', 'dev'))
+      expect(() => docsSections(dir)).toThrow('not the same blocks of code')
+      spanish(text.replace('guides/a', 'guides/b'))
+      expect(() => docsSections(dir)).toThrow('not the same links')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('the generated pages', () => {
   test('the demo lists the templates there are today, in both languages', () => {
     const text = readFileSync(join(DEMO_PAGES_DIR, DEMO_TEMPLATES_PAGE), 'utf8')
@@ -251,6 +278,7 @@ describe('a walkthrough', () => {
       ['run-on-postgres', 'your-first-site'],
       ['back-up-and-restore', 'your-first-site'],
       ['deploy-from-ci', 'your-first-site'],
+      ['a-sign-up-form', 'members-only-pages'],
       ['harbourstone', undefined],
       ['harbourstone-with-nextjs', undefined],
       ['connect-shopify', 'harbourstone'],
@@ -258,6 +286,7 @@ describe('a walkthrough', () => {
       ['your-first-server-action', 'members-only-pages'],
       ['change-an-action-in-a-workspace', 'your-first-server-action'],
       ['try-it-without-sending-anything', 'change-an-action-in-a-workspace'],
+      ['an-application-form', 'members-only-pages'],
     ])
     for (const page of children)
       for (const step of page.walkthrough?.stages.flatMap((s) => s.steps) ?? [])

@@ -23,7 +23,7 @@ bunx crombolo users groups sections       # each section, and what it holds
 bunx crombolo users groups permissions    # each permission, and what it allows
 ```
 
-A permission is named for its area and its action: `pages:publish` publishes pages, `library:publish` publishes Library items, `media:update` changes media, `forms:manage` designs forms and `form-entries:read` reads their entries. A bare `publish` is refused with the areas it could mean. The names the back office keeps, such as `Umb.Document.Publish`, are accepted too; `users groups permissions --verbs` shows each one.
+A permission is named for its area and its action: `pages:publish` publishes pages, `library:publish` publishes Library items, `media:update` changes media, `form-entries:read` reads what people send, and `form-entries:manage` approves, rejects and deletes it. A bare `publish` is refused with the areas it could mean. The names the back office keeps, such as `Umb.Document.Publish`, are accepted too; `users groups permissions --verbs` shows each one.
 
 ## Changing a group
 

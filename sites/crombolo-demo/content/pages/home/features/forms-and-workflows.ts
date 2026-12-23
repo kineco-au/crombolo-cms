@@ -11,12 +11,12 @@ export default page(feature, {
     'en-US': {
       title: 'Forms and workflows',
       summary: 'Collect answers, and give each change the right reviewers.',
-      body: html`<p>Forms are built in the back office and drawn by the site, with answers checked as they arrive and kept under Forms.</p><p>A workflow sets out the stages your team's changes pass through before they go live, and who decides at each one.</p>`,
+      body: html`<p>Choose a form for a page, write the words around it, and read what people send in your Inbox. Answers are checked as they arrive, and a form can wait for someone to approve each one before anything is done about it.</p><p>A workflow sets out the stages your team's changes pass through before they go live, and who decides at each one.</p>`,
     },
     'es-ES': {
       title: 'Formularios y flujos de trabajo',
       summary: 'Recoge respuestas y da a cada cambio los revisores adecuados.',
-      body: html`<p>Los formularios se crean en el panel y los muestra el sitio; las respuestas se comprueban al llegar y se guardan en Formularios.</p><p>Un flujo de trabajo establece las etapas que recorren los cambios de tu equipo antes de publicarse y quién decide en cada una.</p>`,
+      body: html`<p>Elige un formulario para una página, escribe las palabras que lo rodean y lee en tu bandeja de entrada lo que envía la gente. Las respuestas se comprueban al llegar, y un formulario puede esperar a que alguien apruebe cada una antes de hacer nada con ella.</p><p>Un flujo de trabajo establece las etapas que recorren los cambios de tu equipo antes de publicarse y quién decide en cada una.</p>`,
     },
   },
 })

@@ -14,11 +14,11 @@ export default page(walkthroughPage, {
     way: ['back-office'],
     start: '/home/walkthroughs/your-first-site',
     pair: '/home/walkthroughs/a-contact-form',
-    features: ['/home/features/forms-and-workflows'],
+    features: ['/home/features/forms-and-workflows', '/home/features/the-inbox'],
     'en-US': {
       title: 'A contact form in the back office',
-      intro: 'Build a form, put it on a page, and read what people send.',
-      body: html`<p>You will build a form in the back office, put it on the home page, and read what people send.</p>
+      intro: 'Make a form, put it on a page, and read what people send.',
+      body: html`<p>You will say what a form asks, make the form, put it on the home page, and read what people send, all in the back office.</p>
 <h2 id="get-the-page-ready">Get the page ready</h2>
 <h3 id="let-the-page-show-a-form">Let the page show a form</h3>
 <p>A page shows a form through its view, which is code. Stop the site with Ctrl+C, give the page a field that picks a form, and start it again.</p>
@@ -27,12 +27,12 @@ export default page(walkthroughPage, {
 <pre><code class="language-tsx">import { Form, type PageProps } from &#39;@crombolo/crombolo&#39;
 import type { contentPage } from &#39;./contentPage.type.ts&#39;
 
-export default function Page({ model, submission }: PageProps&lt;typeof contentPage&gt;) {
+export default function Page({ model }: PageProps&lt;typeof contentPage&gt;) {
   return (
     &lt;html lang=&quot;en&quot;&gt;
       &lt;body&gt;
         &lt;h1&gt;{model.text(&#39;title&#39;)}&lt;/h1&gt;
-        &lt;Form form={model.value(&#39;contactForm&#39;)} submission={submission} /&gt;
+        &lt;Form form={model.value(&#39;contactForm&#39;)} /&gt;
       &lt;/body&gt;
     &lt;/html&gt;
   )
@@ -43,37 +43,43 @@ export default function Page({ model, submission }: PageProps&lt;typeof contentP
 <blockquote>
 <p>You&#39;ll see the site start, with a new password to note. Sign in to the back office with it.</p>
 </blockquote>
-<h2 id="build-the-form">Build the form</h2>
-<h3 id="make-the-form">Make the form</h3>
-<p>Open <strong>Site</strong>, then <strong>Components</strong>, then <strong>Forms</strong>, and choose <strong>Create</strong>. Name it <em>Contact us</em>. Choose <strong>Add a field</strong>, give it the caption <em>Message</em>, choose the type <strong>Long answer</strong> and switch on <strong>Required</strong>. Choose <strong>Save</strong>.</p>
+<h2 id="make-the-form">Make the form</h2>
+<h3 id="say-what-it-asks">Say what it asks</h3>
+<p>Open <strong>Site</strong>, then <strong>Components</strong>. From the actions beside <strong>Content types</strong>, choose <strong>New content type…</strong>, then <strong>Form</strong>, and name it <em>Contact message</em>.</p>
+<p>Choose <strong>Add a field</strong> for each question: <em>Name</em>, with the data type <strong>Textstring</strong>; <em>Email</em>, with <strong>Email address</strong>; and <em>Message</em>, with <strong>Textarea</strong>. Tick <strong>Mandatory</strong> on each, and choose <strong>Submit</strong>. Then choose <strong>Save</strong>.</p>
 <blockquote>
-<p>You&#39;ll see <em>Contact us</em> in the list of forms, with one field.</p>
+<p>You&#39;ll see the three fields in the order a visitor meets them, each marked <em>Required</em>.</p>
 </blockquote>
-<h3 id="give-it-its-words">Give it its words</h3>
-<p>Open <strong>Library</strong>, choose the plus beside <strong>Elements</strong>, then <strong>Contact us...</strong>. Name it <em>Contact us</em>, write its <strong>Heading</strong> and the <strong>Thank-you message</strong> people see once they send it, and choose <strong>Save and publish</strong>.</p>
+<h3 id="make-the-form-from-it">Make the form from it</h3>
+<p>From the actions beside <strong>Forms</strong>, choose <strong>New form</strong>. Name it <em>Contact us</em>, choose the type <strong>Contact message</strong>, leave <strong>Action</strong> at <strong>Keep the entries</strong>, and choose <strong>Create</strong>.</p>
 <blockquote>
-<p>You&#39;ll see it in the Library, published.</p>
+<p>You&#39;ll see the form&#39;s code, and a panel beside it with its type, <em>Keep the entries</em>, <em>0 entries</em> and its three fields.</p>
+</blockquote>
+<h3 id="give-it-your-own-words">Give it your own words</h3>
+<p>In the code, change <em>Thank you.</em> to <em>Thank you. We&#39;ll write back once the bread is out.</em>, and choose <strong>Save</strong>.</p>
+<blockquote>
+<p>You&#39;ll see <em>Saved</em>. A field you take out of the code is marked <em>Not placed</em> in the panel.</p>
 </blockquote>
 <h2 id="show-it">Show it</h2>
 <h3 id="put-it-on-the-page">Put it on the page</h3>
-<p>Open <strong>Content</strong>, then <strong>Home</strong>. Under <strong>Contact form</strong>, choose the form you made in the Library, and choose <strong>Save and publish</strong>.</p>
+<p>Open <strong>Content</strong>, then <strong>Home</strong>. Under <strong>Contact form</strong>, choose <em>Contact us</em>, and choose <strong>Save and publish</strong>.</p>
 <blockquote>
-<p>You&#39;ll see the form at <a href="http://localhost:8080/">http://localhost:8080/</a>. Fill it in and send it.</p>
+<p>You&#39;ll see the form at <a href="http://localhost:8080/">http://localhost:8080/</a>. Fill it in and send it, and the page says your thank-you.</p>
 </blockquote>
 <h2 id="read-what-comes-in">Read what comes in</h2>
 <h3 id="find-the-entry">Find the entry</h3>
-<p>Open the <strong>Inbox</strong>, choose <strong>Everything</strong>, then <strong>Form entries</strong>.</p>
+<p>Open the <strong>Inbox</strong>, choose <strong>Form entries</strong>, then <strong>Everything</strong>. In place of <strong>All forms</strong>, choose <em>Contact us</em>.</p>
 <blockquote>
-<p>You&#39;ll see the entry you sent, with its message. The form&#39;s own <strong>Entries</strong> tab, in <strong>Forms</strong>, opens the same list.</p>
+<p>You&#39;ll see the entry you sent, in a table. Choose it to read the whole message. The <em>1 entry</em> link in the form&#39;s panel opens the same table.</p>
 </blockquote>
 <h3 id="where-next">Where next</h3>
-<p><a href="/documentation/guides/forms">Forms</a> covers every field type, pages, conditions, and sending an e-mail when a form comes in.</p>`,
-      walkthrough: `{"intro":"<p>You will build a form in the back office, put it on the home page, and read what people send.</p>","stages":[{"id":"get-the-page-ready","title":"Get the page ready","steps":[{"id":"let-the-page-show-a-form","title":"Let the page show a form","text":"<p>A page shows a form through its view, which is code. Stop the site with Ctrl+C, give the page a field that picks a form, and start it again.</p>","code":[{"lang":"sh","text":"bunx crombolo types property add contentPage contactForm --type formPicker --name \\"Contact form\\""},{"lang":"tsx","file":"components/content-types/contentPage.tsx","text":"import { Form, type PageProps } from '@crombolo/crombolo'\\nimport type { contentPage } from './contentPage.type.ts'\\n\\nexport default function Page({ model, submission }: PageProps<typeof contentPage>) {\\n  return (\\n    <html lang=\\"en\\">\\n      <body>\\n        <h1>{model.text('title')}</h1>\\n        <Form form={model.value('contactForm')} submission={submission} />\\n      </body>\\n    </html>\\n  )\\n}"},{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see the site start, with a new password to note. Sign in to the back office with it.</p>"}]},{"id":"build-the-form","title":"Build the form","steps":[{"id":"make-the-form","title":"Make the form","text":"<p>Open <strong>Site</strong>, then <strong>Components</strong>, then <strong>Forms</strong>, and choose <strong>Create</strong>. Name it <em>Contact us</em>. Choose <strong>Add a field</strong>, give it the caption <em>Message</em>, choose the type <strong>Long answer</strong> and switch on <strong>Required</strong>. Choose <strong>Save</strong>.</p>","code":[],"see":"<p>You&#39;ll see <em>Contact us</em> in the list of forms, with one field.</p>"},{"id":"give-it-its-words","title":"Give it its words","text":"<p>Open <strong>Library</strong>, choose the plus beside <strong>Elements</strong>, then <strong>Contact us...</strong>. Name it <em>Contact us</em>, write its <strong>Heading</strong> and the <strong>Thank-you message</strong> people see once they send it, and choose <strong>Save and publish</strong>.</p>","code":[],"see":"<p>You&#39;ll see it in the Library, published.</p>"}]},{"id":"show-it","title":"Show it","steps":[{"id":"put-it-on-the-page","title":"Put it on the page","text":"<p>Open <strong>Content</strong>, then <strong>Home</strong>. Under <strong>Contact form</strong>, choose the form you made in the Library, and choose <strong>Save and publish</strong>.</p>","code":[],"see":"<p>You&#39;ll see the form at <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a>. Fill it in and send it.</p>"}]},{"id":"read-what-comes-in","title":"Read what comes in","steps":[{"id":"find-the-entry","title":"Find the entry","text":"<p>Open the <strong>Inbox</strong>, choose <strong>Everything</strong>, then <strong>Form entries</strong>.</p>","code":[],"see":"<p>You&#39;ll see the entry you sent, with its message. The form&#39;s own <strong>Entries</strong> tab, in <strong>Forms</strong>, opens the same list.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/documentation/guides/forms\\">Forms</a> covers every field type, pages, conditions, and sending an e-mail when a form comes in.</p>","code":[]}]}]}`,
+<p><a href="/documentation/guides/forms">Forms</a> covers every kind of question, steps, conditions, and sending an e-mail when a form comes in.</p>`,
+      walkthrough: `{"intro":"<p>You will say what a form asks, make the form, put it on the home page, and read what people send, all in the back office.</p>","stages":[{"id":"get-the-page-ready","title":"Get the page ready","steps":[{"id":"let-the-page-show-a-form","title":"Let the page show a form","text":"<p>A page shows a form through its view, which is code. Stop the site with Ctrl+C, give the page a field that picks a form, and start it again.</p>","code":[{"lang":"sh","text":"bunx crombolo types property add contentPage contactForm --type formPicker --name \\"Contact form\\""},{"lang":"tsx","file":"components/content-types/contentPage.tsx","text":"import { Form, type PageProps } from '@crombolo/crombolo'\\nimport type { contentPage } from './contentPage.type.ts'\\n\\nexport default function Page({ model }: PageProps<typeof contentPage>) {\\n  return (\\n    <html lang=\\"en\\">\\n      <body>\\n        <h1>{model.text('title')}</h1>\\n        <Form form={model.value('contactForm')} />\\n      </body>\\n    </html>\\n  )\\n}"},{"lang":"sh","text":"bun start"}],"see":"<p>You&#39;ll see the site start, with a new password to note. Sign in to the back office with it.</p>"}]},{"id":"make-the-form","title":"Make the form","steps":[{"id":"say-what-it-asks","title":"Say what it asks","text":"<p>Open <strong>Site</strong>, then <strong>Components</strong>. From the actions beside <strong>Content types</strong>, choose <strong>New content type…</strong>, then <strong>Form</strong>, and name it <em>Contact message</em>.</p>\\n<p>Choose <strong>Add a field</strong> for each question: <em>Name</em>, with the data type <strong>Textstring</strong>; <em>Email</em>, with <strong>Email address</strong>; and <em>Message</em>, with <strong>Textarea</strong>. Tick <strong>Mandatory</strong> on each, and choose <strong>Submit</strong>. Then choose <strong>Save</strong>.</p>","code":[],"see":"<p>You&#39;ll see the three fields in the order a visitor meets them, each marked <em>Required</em>.</p>"},{"id":"make-the-form-from-it","title":"Make the form from it","text":"<p>From the actions beside <strong>Forms</strong>, choose <strong>New form</strong>. Name it <em>Contact us</em>, choose the type <strong>Contact message</strong>, leave <strong>Action</strong> at <strong>Keep the entries</strong>, and choose <strong>Create</strong>.</p>","code":[],"see":"<p>You&#39;ll see the form&#39;s code, and a panel beside it with its type, <em>Keep the entries</em>, <em>0 entries</em> and its three fields.</p>"},{"id":"give-it-your-own-words","title":"Give it your own words","text":"<p>In the code, change <em>Thank you.</em> to <em>Thank you. We&#39;ll write back once the bread is out.</em>, and choose <strong>Save</strong>.</p>","code":[],"see":"<p>You&#39;ll see <em>Saved</em>. A field you take out of the code is marked <em>Not placed</em> in the panel.</p>"}]},{"id":"show-it","title":"Show it","steps":[{"id":"put-it-on-the-page","title":"Put it on the page","text":"<p>Open <strong>Content</strong>, then <strong>Home</strong>. Under <strong>Contact form</strong>, choose <em>Contact us</em>, and choose <strong>Save and publish</strong>.</p>","code":[],"see":"<p>You&#39;ll see the form at <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a>. Fill it in and send it, and the page says your thank-you.</p>"}]},{"id":"read-what-comes-in","title":"Read what comes in","steps":[{"id":"find-the-entry","title":"Find the entry","text":"<p>Open the <strong>Inbox</strong>, choose <strong>Form entries</strong>, then <strong>Everything</strong>. In place of <strong>All forms</strong>, choose <em>Contact us</em>.</p>","code":[],"see":"<p>You&#39;ll see the entry you sent, in a table. Choose it to read the whole message. The <em>1 entry</em> link in the form&#39;s panel opens the same table.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/documentation/guides/forms\\">Forms</a> covers every kind of question, steps, conditions, and sending an e-mail when a form comes in.</p>","code":[]}]}]}`,
     },
     'es-ES': {
       title: 'Un formulario de contacto en el panel',
       intro: 'Crea un formulario, ponlo en una página y lee lo que envía la gente.',
-      body: html`<p>Crearás un formulario en el panel, lo pondrás en la página de inicio y leerás lo que envía la gente.</p>
+      body: html`<p>Indicarás qué pregunta un formulario, lo crearás, lo pondrás en la página de inicio y leerás lo que envía la gente, todo en el panel.</p>
 <h2 id="prepara-la-pagina">Prepara la página</h2>
 <h3 id="deja-que-la-pagina-muestre-un-formulario">Deja que la página muestre un formulario</h3>
 <p>Una página muestra un formulario a través de su vista, que es código. Detén el sitio con Ctrl+C, dale a la página un campo para elegir un formulario y vuelve a arrancarlo.</p>
@@ -82,12 +88,12 @@ export default function Page({ model, submission }: PageProps&lt;typeof contentP
 <pre><code class="language-tsx">import { Form, type PageProps } from &#39;@crombolo/crombolo&#39;
 import type { contentPage } from &#39;./contentPage.type.ts&#39;
 
-export default function Page({ model, submission }: PageProps&lt;typeof contentPage&gt;) {
+export default function Page({ model }: PageProps&lt;typeof contentPage&gt;) {
   return (
     &lt;html lang=&quot;en&quot;&gt;
       &lt;body&gt;
         &lt;h1&gt;{model.text(&#39;title&#39;)}&lt;/h1&gt;
-        &lt;Form form={model.value(&#39;contactForm&#39;)} submission={submission} /&gt;
+        &lt;Form form={model.value(&#39;contactForm&#39;)} /&gt;
       &lt;/body&gt;
     &lt;/html&gt;
   )
@@ -99,31 +105,37 @@ export default function Page({ model, submission }: PageProps&lt;typeof contentP
 <p>Verás que el sitio arranca, con una contraseña nueva que anotar. Inicia sesión en el panel con ella.</p>
 </blockquote>
 <h2 id="crea-el-formulario">Crea el formulario</h2>
-<h3 id="haz-el-formulario">Haz el formulario</h3>
-<p>Abre <strong>Site</strong>, luego <strong>Components</strong>, luego <strong>Forms</strong>, y elige <strong>Create</strong>. Llámalo <em>Contact us</em>. Elige <strong>Add a field</strong>, ponle el texto <em>Message</em>, elige el tipo <strong>Long answer</strong> y activa <strong>Required</strong>. Elige <strong>Save</strong>.</p>
+<h3 id="indica-que-pregunta">Indica qué pregunta</h3>
+<p>Abre <strong>Site</strong> y después <strong>Components</strong>. En las acciones junto a <strong>Content types</strong>, elige <strong>New content type…</strong>, luego <strong>Form</strong>, y llámalo <em>Contact message</em>.</p>
+<p>Elige <strong>Add a field</strong> para cada pregunta: <em>Name</em>, con el tipo de datos <strong>Textstring</strong>; <em>Email</em>, con <strong>Email address</strong>; y <em>Message</em>, con <strong>Textarea</strong>. Marca <strong>Mandatory</strong> en cada una y elige <strong>Submit</strong>. Después elige <strong>Save</strong>.</p>
 <blockquote>
-<p>Verás <em>Contact us</em> en la lista de formularios, con un campo.</p>
+<p>Verás los tres campos en el orden en que los encuentra un visitante, cada uno con la marca <em>Required</em>.</p>
 </blockquote>
-<h3 id="dale-sus-palabras">Dale sus palabras</h3>
-<p>Abre <strong>Library</strong>, elige el signo más junto a <strong>Elements</strong> y después <strong>Contact us...</strong>. Llámalo <em>Contact us</em>, escribe su <strong>Heading</strong> y el <strong>Thank-you message</strong> que se ve al enviarlo, y elige <strong>Save and publish</strong>.</p>
+<h3 id="crea-el-formulario-a-partir-de-el">Crea el formulario a partir de él</h3>
+<p>En las acciones junto a <strong>Forms</strong>, elige <strong>New form</strong>. Llámalo <em>Contact us</em>, elige el tipo <strong>Contact message</strong>, deja <strong>Action</strong> en <strong>Keep the entries</strong> y elige <strong>Create</strong>.</p>
 <blockquote>
-<p>Lo verás en la Biblioteca, publicado.</p>
+<p>Verás el código del formulario y, al lado, una ficha con su tipo, <em>Keep the entries</em>, <em>0 entries</em> y sus tres campos.</p>
+</blockquote>
+<h3 id="dale-tus-propias-palabras">Dale tus propias palabras</h3>
+<p>En el código, cambia <em>Thank you.</em> por <em>Thank you. We&#39;ll write back once the bread is out.</em> y elige <strong>Save</strong>.</p>
+<blockquote>
+<p>Verás <em>Saved</em>. Un campo que quites del código aparece en la ficha con la marca <em>Not placed</em>.</p>
 </blockquote>
 <h2 id="muestralo">Muéstralo</h2>
 <h3 id="ponlo-en-la-pagina">Ponlo en la página</h3>
-<p>Abre <strong>Content</strong> y después <strong>Home</strong>. En <strong>Contact form</strong>, elige el formulario que creaste en la Biblioteca y elige <strong>Save and publish</strong>.</p>
+<p>Abre <strong>Content</strong> y después <strong>Home</strong>. En <strong>Contact form</strong>, elige <em>Contact us</em> y elige <strong>Save and publish</strong>.</p>
 <blockquote>
-<p>Verás el formulario en <a href="http://localhost:8080/">http://localhost:8080/</a>. Rellénalo y envíalo.</p>
+<p>Verás el formulario en <a href="http://localhost:8080/">http://localhost:8080/</a>. Rellénalo y envíalo, y la página muestra tu agradecimiento.</p>
 </blockquote>
 <h2 id="lee-lo-que-llega">Lee lo que llega</h2>
 <h3 id="encuentra-la-respuesta">Encuentra la respuesta</h3>
-<p>Abre el <strong>Inbox</strong>, elige <strong>Everything</strong> y después <strong>Form entries</strong>.</p>
+<p>Abre el <strong>Inbox</strong>, elige <strong>Form entries</strong> y después <strong>Everything</strong>. En lugar de <strong>All forms</strong>, elige <em>Contact us</em>.</p>
 <blockquote>
-<p>Verás la respuesta que enviaste, con su mensaje. La pestaña <strong>Entries</strong> del propio formulario, en <strong>Forms</strong>, abre la misma lista.</p>
+<p>Verás la respuesta que enviaste, en una tabla. Elígela para leer el mensaje entero. El enlace <em>1 entry</em> de la ficha del formulario abre la misma tabla.</p>
 </blockquote>
 <h3 id="y-ahora-que">Y ahora qué</h3>
-<p><a href="/es/documentacion/guias/forms">Formularios</a> explica todos los tipos de campo, las páginas, las condiciones y cómo enviar un correo cuando llega un formulario.</p>`,
-      walkthrough: `{"intro":"<p>Crearás un formulario en el panel, lo pondrás en la página de inicio y leerás lo que envía la gente.</p>","stages":[{"id":"prepara-la-pagina","title":"Prepara la página","steps":[{"id":"deja-que-la-pagina-muestre-un-formulario","title":"Deja que la página muestre un formulario","text":"<p>Una página muestra un formulario a través de su vista, que es código. Detén el sitio con Ctrl+C, dale a la página un campo para elegir un formulario y vuelve a arrancarlo.</p>","code":[{"lang":"sh","text":"bunx crombolo types property add contentPage contactForm --type formPicker --name \\"Contact form\\""},{"lang":"tsx","file":"components/content-types/contentPage.tsx","text":"import { Form, type PageProps } from '@crombolo/crombolo'\\nimport type { contentPage } from './contentPage.type.ts'\\n\\nexport default function Page({ model, submission }: PageProps<typeof contentPage>) {\\n  return (\\n    <html lang=\\"en\\">\\n      <body>\\n        <h1>{model.text('title')}</h1>\\n        <Form form={model.value('contactForm')} submission={submission} />\\n      </body>\\n    </html>\\n  )\\n}"},{"lang":"sh","text":"bun start"}],"see":"<p>Verás que el sitio arranca, con una contraseña nueva que anotar. Inicia sesión en el panel con ella.</p>"}]},{"id":"crea-el-formulario","title":"Crea el formulario","steps":[{"id":"haz-el-formulario","title":"Haz el formulario","text":"<p>Abre <strong>Site</strong>, luego <strong>Components</strong>, luego <strong>Forms</strong>, y elige <strong>Create</strong>. Llámalo <em>Contact us</em>. Elige <strong>Add a field</strong>, ponle el texto <em>Message</em>, elige el tipo <strong>Long answer</strong> y activa <strong>Required</strong>. Elige <strong>Save</strong>.</p>","code":[],"see":"<p>Verás <em>Contact us</em> en la lista de formularios, con un campo.</p>"},{"id":"dale-sus-palabras","title":"Dale sus palabras","text":"<p>Abre <strong>Library</strong>, elige el signo más junto a <strong>Elements</strong> y después <strong>Contact us...</strong>. Llámalo <em>Contact us</em>, escribe su <strong>Heading</strong> y el <strong>Thank-you message</strong> que se ve al enviarlo, y elige <strong>Save and publish</strong>.</p>","code":[],"see":"<p>Lo verás en la Biblioteca, publicado.</p>"}]},{"id":"muestralo","title":"Muéstralo","steps":[{"id":"ponlo-en-la-pagina","title":"Ponlo en la página","text":"<p>Abre <strong>Content</strong> y después <strong>Home</strong>. En <strong>Contact form</strong>, elige el formulario que creaste en la Biblioteca y elige <strong>Save and publish</strong>.</p>","code":[],"see":"<p>Verás el formulario en <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a>. Rellénalo y envíalo.</p>"}]},{"id":"lee-lo-que-llega","title":"Lee lo que llega","steps":[{"id":"encuentra-la-respuesta","title":"Encuentra la respuesta","text":"<p>Abre el <strong>Inbox</strong>, elige <strong>Everything</strong> y después <strong>Form entries</strong>.</p>","code":[],"see":"<p>Verás la respuesta que enviaste, con su mensaje. La pestaña <strong>Entries</strong> del propio formulario, en <strong>Forms</strong>, abre la misma lista.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/documentacion/guias/forms\\">Formularios</a> explica todos los tipos de campo, las páginas, las condiciones y cómo enviar un correo cuando llega un formulario.</p>","code":[]}]}]}`,
+<p><a href="/es/documentacion/guias/forms">Formularios</a> explica todos los tipos de pregunta, los pasos, las condiciones y cómo enviar un correo cuando llega un formulario.</p>`,
+      walkthrough: `{"intro":"<p>Indicarás qué pregunta un formulario, lo crearás, lo pondrás en la página de inicio y leerás lo que envía la gente, todo en el panel.</p>","stages":[{"id":"prepara-la-pagina","title":"Prepara la página","steps":[{"id":"deja-que-la-pagina-muestre-un-formulario","title":"Deja que la página muestre un formulario","text":"<p>Una página muestra un formulario a través de su vista, que es código. Detén el sitio con Ctrl+C, dale a la página un campo para elegir un formulario y vuelve a arrancarlo.</p>","code":[{"lang":"sh","text":"bunx crombolo types property add contentPage contactForm --type formPicker --name \\"Contact form\\""},{"lang":"tsx","file":"components/content-types/contentPage.tsx","text":"import { Form, type PageProps } from '@crombolo/crombolo'\\nimport type { contentPage } from './contentPage.type.ts'\\n\\nexport default function Page({ model }: PageProps<typeof contentPage>) {\\n  return (\\n    <html lang=\\"en\\">\\n      <body>\\n        <h1>{model.text('title')}</h1>\\n        <Form form={model.value('contactForm')} />\\n      </body>\\n    </html>\\n  )\\n}"},{"lang":"sh","text":"bun start"}],"see":"<p>Verás que el sitio arranca, con una contraseña nueva que anotar. Inicia sesión en el panel con ella.</p>"}]},{"id":"crea-el-formulario","title":"Crea el formulario","steps":[{"id":"indica-que-pregunta","title":"Indica qué pregunta","text":"<p>Abre <strong>Site</strong> y después <strong>Components</strong>. En las acciones junto a <strong>Content types</strong>, elige <strong>New content type…</strong>, luego <strong>Form</strong>, y llámalo <em>Contact message</em>.</p>\\n<p>Elige <strong>Add a field</strong> para cada pregunta: <em>Name</em>, con el tipo de datos <strong>Textstring</strong>; <em>Email</em>, con <strong>Email address</strong>; y <em>Message</em>, con <strong>Textarea</strong>. Marca <strong>Mandatory</strong> en cada una y elige <strong>Submit</strong>. Después elige <strong>Save</strong>.</p>","code":[],"see":"<p>Verás los tres campos en el orden en que los encuentra un visitante, cada uno con la marca <em>Required</em>.</p>"},{"id":"crea-el-formulario-a-partir-de-el","title":"Crea el formulario a partir de él","text":"<p>En las acciones junto a <strong>Forms</strong>, elige <strong>New form</strong>. Llámalo <em>Contact us</em>, elige el tipo <strong>Contact message</strong>, deja <strong>Action</strong> en <strong>Keep the entries</strong> y elige <strong>Create</strong>.</p>","code":[],"see":"<p>Verás el código del formulario y, al lado, una ficha con su tipo, <em>Keep the entries</em>, <em>0 entries</em> y sus tres campos.</p>"},{"id":"dale-tus-propias-palabras","title":"Dale tus propias palabras","text":"<p>En el código, cambia <em>Thank you.</em> por <em>Thank you. We&#39;ll write back once the bread is out.</em> y elige <strong>Save</strong>.</p>","code":[],"see":"<p>Verás <em>Saved</em>. Un campo que quites del código aparece en la ficha con la marca <em>Not placed</em>.</p>"}]},{"id":"muestralo","title":"Muéstralo","steps":[{"id":"ponlo-en-la-pagina","title":"Ponlo en la página","text":"<p>Abre <strong>Content</strong> y después <strong>Home</strong>. En <strong>Contact form</strong>, elige <em>Contact us</em> y elige <strong>Save and publish</strong>.</p>","code":[],"see":"<p>Verás el formulario en <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a>. Rellénalo y envíalo, y la página muestra tu agradecimiento.</p>"}]},{"id":"lee-lo-que-llega","title":"Lee lo que llega","steps":[{"id":"encuentra-la-respuesta","title":"Encuentra la respuesta","text":"<p>Abre el <strong>Inbox</strong>, elige <strong>Form entries</strong> y después <strong>Everything</strong>. En lugar de <strong>All forms</strong>, elige <em>Contact us</em>.</p>","code":[],"see":"<p>Verás la respuesta que enviaste, en una tabla. Elígela para leer el mensaje entero. El enlace <em>1 entry</em> de la ficha del formulario abre la misma tabla.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/documentacion/guias/forms\\">Formularios</a> explica todos los tipos de pregunta, los pasos, las condiciones y cómo enviar un correo cuando llega un formulario.</p>","code":[]}]}]}`,
     },
   },
 })

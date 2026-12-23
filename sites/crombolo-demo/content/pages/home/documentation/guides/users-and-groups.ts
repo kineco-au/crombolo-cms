@@ -24,7 +24,7 @@ bunx crombolo users groups list
 <pre><code class="language-sh">bunx crombolo users groups sections       # each section, and what it holds
 bunx crombolo users groups permissions    # each permission, and what it allows
 </code></pre>
-<p>A permission is named for its area and its action: <code>pages:publish</code> publishes pages, <code>library:publish</code> publishes Library items, <code>media:update</code> changes media, <code>forms:manage</code> designs forms and <code>form-entries:read</code> reads their entries. A bare <code>publish</code> is refused with the areas it could mean. The names the back office keeps, such as <code>Umb.Document.Publish</code>, are accepted too; <code>users groups permissions --verbs</code> shows each one.</p>
+<p>A permission is named for its area and its action: <code>pages:publish</code> publishes pages, <code>library:publish</code> publishes Library items, <code>media:update</code> changes media, <code>form-entries:read</code> reads what people send, and <code>form-entries:manage</code> approves, rejects and deletes it. A bare <code>publish</code> is refused with the areas it could mean. The names the back office keeps, such as <code>Umb.Document.Publish</code>, are accepted too; <code>users groups permissions --verbs</code> shows each one.</p>
 <h2 id="changing-a-group">Changing a group</h2>
 <pre><code class="language-sh">bunx crombolo users groups update editors --permission pages:delete --remove-section media
 bunx crombolo users groups update translators --no-all-languages --language fr-FR
@@ -81,7 +81,7 @@ bunx crombolo users groups list
 <pre><code class="language-sh">bunx crombolo users groups sections       # each section, and what it holds
 bunx crombolo users groups permissions    # each permission, and what it allows
 </code></pre>
-<p>A permission is named for its area and its action: <code>pages:publish</code> publishes pages, <code>library:publish</code> publishes Library items, <code>media:update</code> changes media, <code>forms:manage</code> designs forms and <code>form-entries:read</code> reads their entries. A bare <code>publish</code> is refused with the areas it could mean. The names the back office keeps, such as <code>Umb.Document.Publish</code>, are accepted too; <code>users groups permissions --verbs</code> shows each one.</p>
+<p>A permission is named for its area and its action: <code>pages:publish</code> publishes pages, <code>library:publish</code> publishes Library items, <code>media:update</code> changes media, <code>form-entries:read</code> reads what people send, and <code>form-entries:manage</code> approves, rejects and deletes it. A bare <code>publish</code> is refused with the areas it could mean. The names the back office keeps, such as <code>Umb.Document.Publish</code>, are accepted too; <code>users groups permissions --verbs</code> shows each one.</p>
 <h2 id="changing-a-group">Changing a group</h2>
 <pre><code class="language-sh">bunx crombolo users groups update editors --permission pages:delete --remove-section media
 bunx crombolo users groups update translators --no-all-languages --language fr-FR

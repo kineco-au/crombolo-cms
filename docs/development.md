@@ -225,6 +225,10 @@ English file's. Commands, code, output and the back office's labels stay in Engl
 refuses a walkthrough with no Spanish, or whose Spanish has other stages, steps, code, links or
 inline code: change both together.
 
+A guide may have its Spanish the same way, in `docs/guides/es`, with other headings, code or links
+refused; one without is in English on the Spanish site, under the Spanish title `DOCS_IN_SPANISH`
+gives it. The forms guide has one (story 753).
+
 They are for the live site. `leaveOut` in the demo's `site.json` names what `demo/crombolo` ships
 without, and the Documentation page lists only the sections that are there. Nothing written by hand
 may link to a page left out: `tests/sites.test.ts` checks it.

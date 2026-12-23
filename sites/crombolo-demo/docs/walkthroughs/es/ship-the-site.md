@@ -45,8 +45,8 @@ bunx crombolo start --bundle ../bakery-bundle --publish --replace-files
 Todo lo que has preparado está en tres carpetas, listo para confirmarlo en git.
 
 ```text
-schema/        the site's definitions: types, forms, groups, workflows, webhooks
-components/    its views
+schema/        the site's settings: languages, member types and user groups
+components/    its types, forms and workflows, and their views
 content/       its pages, exported as files
 ```
 
