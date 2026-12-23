@@ -103,9 +103,10 @@ export const send = formAction(enquiry, run)
 export const wrapped = interceptable(formAction(enquiry, run))
 export const forReal = interceptable(formAction(enquiry, run), { interceptIn: () => false })
 export const page = interceptable(formAction(enquiry, async (entry) => {
-  const { name, email } = entry.values
+  const { health, wifiPassword, ...values } = entry.values
+  const { name, email } = values
   const content = site().content
-  const made = await content.create({ parent: null, contentType: 'lead', name, values: { ...entry.values } })
+  const made = await content.create({ parent: null, contentType: 'lead', name, values })
   if (!made.isOk()) return made
   if (email) {
     const published = await content.publish(made.value.key)
@@ -311,6 +312,7 @@ async function site(
   await publish('Home')
   // What the page's own publishing queued is not the tests'.
   await h.server.jobs.runEvents()
+  await h.server.jobs.runWebhooks()
   await clear()
   const under = (dir: string) =>
     existsSync(join(root, dir))
@@ -895,8 +897,8 @@ describe(`what is asked for off the live site (story 746, ${dialectUnderTest})`,
     expect(answer.status).toBe(200)
     await s.h.server.backgroundJobs.runDue()
     expect(await s.queued()).toEqual([])
-    expect(s.logged()).toContain('from the job work.run')
-    expect(s.logged()).toContain('from the route POST /ask/:how')
+    expect(s.logged()).toContain('"from":"the job work.run"')
+    expect(s.logged()).toContain('"from":"the route POST /ask/:how"')
   })
 })
 

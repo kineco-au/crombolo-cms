@@ -660,7 +660,8 @@ export const keepAsPage = formAction(enquiry, async (entry, { site }) => {
 })
 ```
 
-Leave out `publish` for a draft. It is written at once, not in the background, as the API user `content.actAs` names; one
+An answer the page has no property for is refused, 422, naming it: leave it out, `const { terms, ...values } =
+entry.values`. Leave out `publish` for a draft. It is written at once, not in the background, as the API user `content.actAs` names; one
 made before a later refusal stays.
 
 ### Off the live site
