@@ -687,6 +687,16 @@ describe(`two sites, the working copy's live site holding its entries (${dialect
     const review = await copy.h.json<{ items: Shown[] }>(`${LIVE_ENTRIES}/review`)
     expect(review.items).toHaveLength(2)
 
+    // No list says a sensitive answer, whoever reads it; the entry does (story 744).
+    const table = await copy.h.call(`${LIVE_ENTRIES}/entries?show=everything&form=${CONTACT_KEY}`)
+    const held = (await table.json()) as { columns: unknown; items: Shown[] }
+    expect(held.columns).toEqual([{ field: 'email', label: 'Email address', shows: 'text' }])
+    expect(held.items).toHaveLength(2)
+    expect(JSON.stringify([held, listed, review])).not.toContain('A-1234')
+    const whole = await (await copy.h.call(`${LIVE_ENTRIES}/entries/${there.id}`)).text()
+    expect(whole).toContain('A-1234')
+    expect(whole).toContain('"label":"Order number"')
+
     // Someone here without sensitive answers sees none of the live site's.
     const reader = await asGroup(copy.h, 'entryReader', [
       'Crombolo.FormEntry.Read',

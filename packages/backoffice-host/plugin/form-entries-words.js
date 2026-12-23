@@ -51,8 +51,14 @@ export function answerSays(value, { short = false, now = new Date(), locale } = 
   return held.join(', ')
 }
 
-/** When an entry came: how long ago today, yesterday, or its day. */
-export function receivedSays(iso, now = new Date(), locale = undefined) {
+/**
+ * When an entry came: how long ago today, yesterday, or its day.
+ *
+ * @param {string} iso
+ * @param {Date} [now]
+ * @param {string} [locale]
+ */
+export function receivedSays(iso, now = new Date(), locale) {
   const at = new Date(iso)
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   if (at >= midnight) {
@@ -70,8 +76,14 @@ export function receivedSays(iso, now = new Date(), locale = undefined) {
   })
 }
 
-/** When and in which language an opened entry came. */
-export function entryAbout(entry, more = [], locale = undefined) {
+/**
+ * When and in which language an opened entry came, and what `more` says of it.
+ *
+ * @param {{ createDate: string, culture: string | null }} entry
+ * @param {(string | undefined)[]} [more]
+ * @param {string} [locale]
+ */
+export function entryAbout(entry, more = [], locale) {
   const at = new Date(entry.createDate)
   return [
     at.toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' }),

@@ -429,6 +429,9 @@ describe(`an entry stored on the live site (story 743, ${dialectUnderTest})`, ()
       allergies: [''],
     })
     expect(entry?.values.find((v) => v.fieldAlias === 'department')?.labels).toEqual(['Sales team'])
+    // Each says whether it was sensitive, for when its type is gone (story 744).
+    expect(entry?.values.filter((v) => v.sensitive).map((v) => v.fieldAlias)).toEqual(['allergies'])
+    expect(entry?.values.every((v) => v.sensitive !== undefined)).toBe(true)
   })
 
   test('an unticked box is false, and what was not answered is not there', async () => {

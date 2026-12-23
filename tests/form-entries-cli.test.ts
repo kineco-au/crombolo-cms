@@ -244,6 +244,180 @@ describe('form entries in a site folder (story 243)', () => {
   }, 60_000)
 })
 
+describe('crombolo entries (story 744)', () => {
+  let here: LocalSite
+  let ids: string[] = []
+  const run = (...args: string[]) => cli(here, args, { CROMBOLO_CLI_ACCESS: 'sign-in' })
+  const entries = <T>(...args: string[]) => json<T>(run('entries', ...args, '-o', 'json'))
+  type Listed = {
+    form: { alias: string; name: string } | null
+    total: number
+    items: Array<{ id: string; formName: string }>
+  }
+
+  beforeAll(async () => {
+    here = localSite('entries-744-cli')
+    writeFiles(here.dir, {
+      'components/content-types/tableBooking.type.ts': `import { formType, textstring } from '@crombolo/crombolo/schema'
+
+export const tableBooking = formType({
+  name: 'Table booking',
+  properties: { name: { type: textstring, name: 'Your name' } },
+})
+`,
+      'components/forms/tableBookings.tsx': `import { defineForm } from '@crombolo/crombolo'
+import { tableBooking } from '../content-types/tableBooking.type.ts'
+
+export default defineForm({ name: 'Table bookings', type: tableBooking })
+`,
+    })
+    const synced = cli(here, ['types', 'sync'])
+    expect(synced.code, synced.err).toBe(0)
+    ids = await withSiteDb(here, async (db) => {
+      const repo = new FormEntryRepository(db)
+      const made: string[] = []
+      for (const [name, culture] of [
+        ['Ada Lovelace', 'en-US'],
+        ['Grace Hopper', 'es-ES'],
+        ['Mary Jackson', null],
+      ] as const)
+        made.push(
+          (
+            await repo.create({
+              formKey: 'tableBookings',
+              formAlias: 'tableBookings',
+              culture,
+              pageKey: null,
+              ipHash: null,
+              userAgent: null,
+              values: [{ fieldAlias: 'name', values: [name], sensitive: false }],
+            })
+          ).id,
+        )
+      return made
+    })
+    await keepSignIn(here, await sessionFor(here, ADMIN.username))
+    const added = run('entries', 'add', 'tableBooking', 'name=Alan', '--name', 'Walk-ins')
+    expect(added.code, added.err).toBe(0)
+  }, 120_000)
+  afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
+
+  test('list every form’s, one form’s by its alias or name, and as they are narrowed', () => {
+    expect(entries<Listed>('list')).toMatchObject({ form: null, total: 4 })
+    const text = run('entries', 'list').out
+    expect(text).toContain('name=Ada Lovelace  (Table bookings)')
+    expect(text).toContain('name=Alan  (Walk-ins)')
+    for (const form of ['tableBookings', 'Table Bookings'])
+      expect(entries<Listed>('list', form)).toMatchObject({
+        form: { alias: 'tableBookings', name: 'Table bookings' },
+        total: 3,
+      })
+    expect(entries<Listed>('list', 'Walk-ins').total).toBe(1)
+    const narrowed = (...args: string[]) =>
+      entries<Listed>('list', ...args).items.map((item) => item.id)
+    expect(narrowed('--search', 'hopper')).toEqual([ids[1] as string])
+    expect(narrowed('--language', 'en-US')).toEqual([ids[0] as string])
+    expect(narrowed('tableBookings', '--state', 'approved')).toEqual([])
+    expect(narrowed('--since', '2100-01-01')).toEqual([])
+    expect(run('entries', 'list', '--take', '1').out).toContain('1 of 4')
+  }, 120_000)
+
+  test('show one in its form’s words, and refuse what is not there', () => {
+    const shown = run('entries', 'show', ids[0] as string)
+    expect(shown.out).toContain('Table bookings  submitted')
+    expect(shown.out).toContain('Your name: Ada Lovelace')
+    expect(entries('show', ids[0] as string)).toMatchObject({
+      entry: { id: ids[0], formName: 'Table bookings', values: [{ label: 'Your name' }] },
+    })
+    for (const args of [
+      ['show', '11111111-1111-4111-8111-111111111111'],
+      ['list', 'nothing'],
+      ['export', 'nothing'],
+      ['approve', '--id', '11111111-1111-4111-8111-111111111111'],
+    ])
+      expect(run('entries', ...args).code, args.join(' ')).toBe(ERROR_KINDS.not_found.exitCode)
+    for (const args of [['show'], ['export'], ['reject'], ['delete', 'tableBookings']])
+      expect(run('entries', ...args).code, args.join(' ')).toBe(ERROR_KINDS.usage.exitCode)
+  }, 120_000)
+
+  test('export, approve, reject and delete', async () => {
+    const file = join(here.dir, 'bookings.csv')
+    expect(entries('export', 'Table bookings', '--out', file)).toMatchObject({
+      out: file,
+      entries: 3,
+    })
+    expect(readFileSync(file, 'utf8')).toStartWith('Submitted,State,Spam,Your name')
+    expect(entries('approve', '--id', ids[0] as string)).toMatchObject({
+      decided: [{ id: ids[0], state: 'approved' }],
+    })
+    expect(entries('reject', '--id', ids[1] as string)).toMatchObject({
+      decided: [{ id: ids[1], state: 'rejected' }],
+    })
+    const target = ['delete', '--all-forms', '--where', 'name=mary jackson']
+    expect(entries(...target, '--dry-run')).toMatchObject({ dryRun: true, deleted: [{}] })
+    expect(run('entries', ...target).code).toBe(ERROR_KINDS.confirmation_required.exitCode)
+    expect(entries(...target, '--yes')).toMatchObject({ deleted: [{ id: ids[2] }] })
+    expect(entries<Listed>('list', 'tableBookings').total).toBe(2)
+  }, 120_000)
+
+  test('the old names work, and say once on standard error what to use', () => {
+    for (const [args, use] of [
+      [['tableBookings'], 'entries list'],
+      [['tableBookings', '--csv', join(here.dir, 'old.csv')], 'entries export'],
+      [['approve', '--id', ids[0] as string], 'entries approve'],
+      [['reject', '--id', ids[0] as string], 'entries reject'],
+      [['delete', 'tableBookings', '--where', 'name=nobody'], 'entries delete'],
+    ] as const)
+      for (const more of [[], ['-o', 'json']]) {
+        const old = run('forms', 'entries', ...args, ...more)
+        expect(old.code, old.err).toBe(0)
+        expect(old.err.split('This command is deprecated')).toHaveLength(2)
+        expect(old.err).toContain(`use \`crombolo ${use}\``)
+        expect(old.out).not.toContain('deprecated')
+      }
+  }, 120_000)
+
+  test('a site from before says it needs upgrading, and nobody signed in reads none', async () => {
+    const old: ReturnType<typeof Bun.serve> = Bun.serve({
+      port: 0,
+      fetch: (request): Response =>
+        new URL(request.url).pathname === '/.well-known/crombolo-remote'
+          ? Response.json({
+              protocol: 'crombolo-remote',
+              versions: ['1'],
+              name: 'Old site',
+              api: `http://localhost:${old.port}${REMOTE_API_PATH}`,
+              auth: {},
+              capabilities: ['form-entries'],
+              environments: [{ id: 'production', name: 'production', protected: false }],
+            })
+          : new Response('Not Found', { status: 404 }),
+    })
+    try {
+      const profiles = join(here.dir, 'old-profiles')
+      writeFileSync(profiles, `[old]\nurl = "http://localhost:${old.port}"\n`)
+      for (const args of [['list'], ['show', 'x'], ['export', 'contact']]) {
+        const proc = Bun.spawn(['bun', BIN, 'entries', ...args, '--profile', 'old'], {
+          cwd: here.dir,
+          stdin: 'ignore',
+          stdout: 'ignore',
+          stderr: 'pipe',
+          env: {
+            ...(process.env as Record<string, string>),
+            CROMBOLO_PROFILES_FILE: profiles,
+            CROMBOLO_TOKEN: 'crombolo_pat_unused',
+          },
+        })
+        const [err, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited])
+        expect(code, err).toBe(ERROR_KINDS.refused.exitCode)
+        expect(err).toContain('This site needs a newer crombolo to read its entries')
+      }
+    } finally {
+      old.stop(true)
+    }
+  }, 60_000)
+})
+
 describe('sensitive answers, from the command line and an agent (story 758)', () => {
   const CLINIC = '9c4a7d1e-0758-4b2a-9f31-6d8e2c5a7b41'
   const CLINIC_FORM = `import { form } from '@crombolo/crombolo/schema'
@@ -336,11 +510,54 @@ export const clinic = form({
       expect(refused.err).toContain('needs sensitive-data access')
     }
 
+    // A list holds none for someone who may see them either (story 744).
     await keepSignIn(here, await sessionFor(here, 'trusted@example.com'))
-    expect(run('forms', 'entries', 'clinic').out).toMatch(/phone=0400 111 222/)
-    expect(run(...inbox).out).toContain('0400 111 222')
+    expect(run('forms', 'entries', 'clinic').out).toContain('phone=(hidden)')
+    expect(run(...inbox).out).not.toMatch(SECRETS)
     const found = run(...deleting, 'phone=0400 111 222', 'clinic', '-o', 'json')
     expect(json<{ deleted: unknown[] }>(found).deleted).toHaveLength(1)
+  }, 120_000)
+
+  test('entries list, show, export and delete hold back the same (story 744)', async () => {
+    const run = (...args: string[]) =>
+      cli(here, ['entries', ...args], { CROMBOLO_CLI_ACCESS: 'sign-in' })
+    const file = join(here.dir, 'clinic-744.csv')
+    await keepSignIn(here, await sessionFor(here, 'reviewer@example.com'))
+    const { items } = json<{ items: Array<{ id: string; formName: string }> }>(
+      run('list', '-o', 'json'),
+    )
+    expect(items.map((item) => item.formName).sort()).toEqual(['Clinic', 'deleted'])
+    const [clinic, gone] = ['Clinic', 'deleted'].map(
+      (name) => items.find((item) => item.formName === name)?.id as string,
+    ) as [string, string]
+    const reads = [
+      ['list'],
+      ['list', 'clinic'],
+      ['list', 'deleted'],
+      ['show', clinic],
+      ['show', gone],
+    ]
+    for (const args of reads)
+      for (const more of [[], ['-o', 'json']]) {
+        const said = run(...args, ...more)
+        expect(said.code, said.err).toBe(0)
+        expect(said.out, args.join(' ')).not.toMatch(SECRETS)
+      }
+    expect(run('show', clinic).out).toContain('Phone: (withheld)')
+    expect(run('list', 'clinic', '--search', '0400').out).toContain('No entries.')
+    expect(run('export', 'clinic', '--out', file).code).toBe(ERROR_KINDS.refused.exitCode)
+    const byPhone = ['delete', 'clinic', '--where', 'phone=0400 111 222', '--dry-run']
+    expect(run(...byPhone).code).toBe(ERROR_KINDS.refused.exitCode)
+
+    await keepSignIn(here, await sessionFor(here, 'trusted@example.com'))
+    for (const args of [['list'], ['list', 'clinic', '-o', 'json'], ['list', 'deleted']])
+      expect(run(...args).out, args.join(' ')).not.toMatch(SECRETS)
+    expect(run('show', clinic).out).toContain('Phone: 0400 111 222')
+    expect(run('show', gone).out).toContain('nickname: Bluebell')
+    expect(run('list', 'clinic', '--search', '0400', '-o', 'json').out).toContain(clinic)
+    expect(run('export', 'clinic', '--out', file).code).toBe(0)
+    expect(readFileSync(file, 'utf8')).toContain('0400 111 222')
+    expect(json<{ deleted: unknown[] }>(run(...byPhone, '-o', 'json')).deleted).toHaveLength(1)
   }, 120_000)
 
   test('are hidden from an agent acting as someone without it, over MCP', async () => {
@@ -358,6 +575,7 @@ export const clinic = form({
     try {
       for (const [name, args] of [
         ['forms_entries', { form: 'clinic' }],
+        ['entries_list', { form: 'clinic' }],
         ['inbox', { kind: 'entry', show: 'everything' }],
       ] as const) {
         const said = await client.callTool({ name, arguments: args })

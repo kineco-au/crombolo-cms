@@ -212,6 +212,25 @@ describe('submitting a form', () => {
     expect(entry?.ipHash).toBeNull()
   })
 
+  test('each answer stored says whether it was sensitive, spam too (story 744)', async () => {
+    const { post, entries } = await site(
+      CONTACT.replace(
+        "caption: 'Email address', mandatory: true",
+        "caption: 'Email address', mandatory: true, sensitive: true",
+      ),
+    )
+    const answers = { email: 'someone@example.com', topic: 'Sales' }
+    await post(answers)
+    await post({ ...answers, _crombolo_hp: 'filled' })
+    const { items } = await entries.list({ formKey: FORM_KEY, includeSpam: true })
+    expect(items.map((entry) => entry.spam).sort()).toEqual([false, true])
+    for (const entry of items)
+      expect(entry.values.map((v) => [v.fieldAlias, v.sensitive])).toEqual([
+        ['email', true],
+        ['topic', false],
+      ])
+  })
+
   test('the thank-you comes back inside the page, and only once', async () => {
     const { post, visit } = await site()
     const cookie = (await post({ email: 'a@example.com', topic: 'Sales' })).headers.get(
