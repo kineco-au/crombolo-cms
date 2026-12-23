@@ -13,7 +13,7 @@ export const ContactEnquiry = defineForm(
   },
   ({ fields, submit, sent }) =>
     sent ? (
-      <p>{sent.message}</p>
+      <p>Received. We answer from the stillhouse office within two working days.</p>
     ) : (
       <>
         <div class="grid gap-5">{Object.values(fields)}</div>

@@ -4,12 +4,6 @@ import { cms } from '@/lib/cms'
 
 type Field = ApiForm['fields'][number]
 
-/** The words around the fields, which are this app's own. */
-const TOPIC = 'Book a distillery visit'
-const PLACEHOLDERS: Record<string, string> = {
-  message: 'Preferred dates, party size, or the bottling you are after.',
-}
-
 /** Whether a field's condition lets it show, given the answers so far. */
 function shown({ condition }: Field, answers: Record<string, string>): boolean {
   if (!condition) return true
@@ -28,7 +22,7 @@ function shown({ condition }: Field, answers: Record<string, string>): boolean {
 export function EnquiryForm({ form }: { form: ApiForm }) {
   const { fields } = form
   const [answers, setAnswers] = useState<Record<string, string>>(() =>
-    Object.fromEntries(fields.map(({ alias }) => [alias, alias === 'topic' ? TOPIC : ''])),
+    Object.fromEntries(fields.map(({ alias }) => [alias, ''])),
   )
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle')
@@ -85,7 +79,6 @@ export function EnquiryForm({ form }: { form: ApiForm }) {
               <textarea
                 {...common}
                 rows={5}
-                placeholder={PLACEHOLDERS[field.alias]}
                 value={answers[field.alias]}
                 onChange={(e) => set(field.alias, e.target.value)}
               />
@@ -95,6 +88,7 @@ export function EnquiryForm({ form }: { form: ApiForm }) {
                 value={answers[field.alias]}
                 onChange={(e) => set(field.alias, e.target.value)}
               >
+                <option value="" />
                 {(field.choices ?? []).map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
@@ -115,7 +109,6 @@ export function EnquiryForm({ form }: { form: ApiForm }) {
                 {...common}
                 type={field.input === 'email' ? 'email' : 'text'}
                 autoComplete={field.autocomplete}
-                placeholder={PLACEHOLDERS[field.alias]}
                 value={answers[field.alias]}
                 onChange={(e) => set(field.alias, e.target.value)}
               />

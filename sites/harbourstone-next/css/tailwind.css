@@ -98,13 +98,6 @@
   & > div {
     @apply font-display text-2xl leading-snug;
   }
-  /* a page's fields, and a group's caption */
-  & fieldset > div {
-    @apply grid gap-5;
-  }
-  & legend {
-    @apply caps mb-4 text-brass-deep;
-  }
   /* a field's label, the mark of a required one, and its help */
   & label {
     @apply block text-xs font-medium tracking-widest text-muted uppercase;
@@ -120,7 +113,7 @@
     @apply mt-2 w-full border border-line bg-card p-3 text-base text-ink outline-none focus-visible:border-brass aria-invalid:border-wine;
   }
   & textarea {
-    @apply resize-y;
+    @apply min-h-36 resize-y;
   }
   /* what went wrong: under a field, and the summary at the top */
   & :is(input, select, textarea) ~ p {

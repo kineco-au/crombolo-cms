@@ -53,6 +53,7 @@ export const enquiry = formType({
     message: {
       type: textarea,
       name: 'Message',
+      description: 'Preferred dates, party size, or the bottling you are after.',
       mandatory: true,
       mandatoryMessage: 'Tell us what you are after',
     },

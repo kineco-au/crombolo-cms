@@ -324,6 +324,7 @@ try {
       await page.goto(`${app}/contact`)
       await page.getByLabel('Name', { exact: true }).fill('Smoke Test')
       await page.getByLabel('Email', { exact: true }).fill('visitor@example.com')
+      await page.getByLabel('Subject', { exact: true }).selectOption('Something else')
       await page.getByLabel('Message', { exact: true }).fill('A bottle of Haar, please.')
       await page.getByLabel(/happy for Harbourstone/).check()
       // The form refuses an answer quicker than a person could give one.
