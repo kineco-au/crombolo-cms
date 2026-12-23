@@ -44,8 +44,7 @@ Proposed:
 - [x] After an entry is deleted, from the Inbox, a command, a bulk delete and a hosted site, no table
       holds an answer of it; a test that looks in every table, with an e-mail, a post, a site's job and
       an extension's function each done, waiting and failed.
-- [ ] The same after an upgrade from 0.108.0 with finished handler runs in the database (story `752`). Waits
-      for `752`, which empties `form_handler_run`.
+- [x] The same after an upgrade from 0.108.0 with finished handler runs in the database (story `752`).
 - [x] A waiting job whose entry is deleted is not run.
 - [x] `docs/forms.md`, and the release notes under Security: what 0.108.0 and earlier kept, and that
       backups taken before still hold it.
@@ -56,7 +55,7 @@ Proposed:
 Described in [`forms.md`](../../forms.md#deleting-an-entry-story-764), "Deleting an entry". Where it is:
 
 - **Migration 161, `AddEntryWork`:** `job.work`, the piece of work a job is of, and `entry_work`, the entries that
-  work was about. It follows 159 on this branch: `from` becomes 160's state once `752` is merged.
+  work was about. It follows 752's 160.
 - **`packages/data/src/repositories/entry-work.ts`** and `jobs.ts`: `enqueue({ of })`, `tie`, `workOf` and `pruneWork`;
   `succeed` empties a job that has a `work`, and `claimNext` drops one whose entry is gone.
 - **`FormEntryRepository.remove`** deletes the entry, its jobs and the e-mails a tester was shown of it, so every way to
@@ -64,7 +63,8 @@ Described in [`forms.md`](../../forms.md#deleting-an-entry-story-764), "Deleting
 - **`packages/server/src/entry-work.ts`**, `EntryWork`: which entries what is queued now goes with. Every `HeldSends`
   has one, so an action, a route and a job do; `site().jobs.enqueue`, a job's own `enqueue` and `queueSends` ask it.
 - **`deleteFormEntries`** (`form-entries-api.ts`) deletes the uploads, first.
-- **`tests/deleted-entries.test.ts`**, over `tests/support/every-table.ts`, which finds a word in every table there is.
+- **`tests/deleted-entries.test.ts`**, over `tests/support/every-table.ts`, which finds a word in every table there is,
+  as `handler-runs-emptied.test.ts` does too.
 
 What a reader would not expect:
 
@@ -88,5 +88,6 @@ What a reader would not expect:
 For the stories after it:
 
 - **`092`**: `deleteFormEntries`, or `FormEntryRepository.remove` with the uploads, is all a schedule has to call.
-- **`752`**: the copies in `form_handler_run` are its own to delete. The release note under Security says what
-  0.108.0 kept there, and does not yet say that the upgrade deletes them.
+- **`765`**: a handler's run that a server on 0.108.0 still has to finish keeps its answers, its entry deleted
+  or not, until that server finishes it and the daily pass deletes it: `FormEntryRepository.remove` leaves
+  `form_handler_run` alone.

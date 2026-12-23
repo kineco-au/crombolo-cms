@@ -376,12 +376,12 @@ export async function undoEntryWork(db: Db): Promise<void> {
 
 /** Undoes 160 (story 752): the finished runs of forms' handlers, deleted. */
 export async function undoHandlerRunsEmptied(db: Db): Promise<void> {
+  await undoEntryWork(db)
   for (const statement of HANDLER_RUNS_EMPTIED_REWIND) await db.exec(statement)
 }
 
 /** Undoes 159 (story 744): which answers were sensitive. */
 export async function undoEntryAnswersMarked(db: Db): Promise<void> {
-  await undoEntryWork(db)
   await undoHandlerRunsEmptied(db)
   for (const statement of ENTRY_ANSWERS_MARKED_REWIND) await db.exec(statement)
 }

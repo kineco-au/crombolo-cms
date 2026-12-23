@@ -307,6 +307,9 @@ point at `docs/stories/`.
     delete --all-forms` as well. No screen or command showed them. Whoever could read the database could;
   - **an entry's uploads** stayed in the media store, at an address the site does not answer.
 
+  The upgrade deletes the first, every run of a handler that has finished (migration 160, story 752); one still to run
+  goes once the server on 0.108.0 that queued it has finished it.
+
   Now what was queued with an entry, an e-mail, a post, an extension's function, a job of the site's or what its
   approval runs, is deleted with it, and nothing still waiting is sent. So are its uploads, but for one that a page, a
   media item or another entry has too. A job that is done keeps nothing of what it was given, one that failed keeps it

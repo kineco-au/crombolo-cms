@@ -14,6 +14,7 @@ import {
   STATE_ENTRY_ANSWERS_MARKED,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoHandlerRunsEmptied } from './support/db.ts'
+import { tablesHolding } from './support/every-table.ts'
 import { queueHandlerRun } from './support/handler-runs.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
 
@@ -27,18 +28,7 @@ afterEach(async () => {
 const SECRET = 'Zanzibar-752'
 const PAYLOAD = JSON.stringify([{ fieldAlias: 'health', values: [SECRET], sensitive: true }])
 
-/** Every table that holds the text, in any of its columns. */
-async function holding(db: Db, text: string): Promise<string[]> {
-  const tables = await db.query<{ name: string }>(
-    dialectUnderTest === 'postgres'
-      ? 'SELECT table_name AS name FROM information_schema.tables WHERE table_schema = current_schema()'
-      : "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '%_fts%'",
-  )
-  const found: string[] = []
-  for (const { name } of tables)
-    if (JSON.stringify(await db.query(`SELECT * FROM "${name}"`)).includes(text)) found.push(name)
-  return found.sort()
-}
+const holding = tablesHolding
 
 describe(`the runs of forms' handlers (${dialectUnderTest}, story 752)`, () => {
   test('are deleted once finished, so that an answer is in the entries alone', async () => {
@@ -64,7 +54,10 @@ describe(`the runs of forms' handlers (${dialectUnderTest}, story 752)`, () => {
     const running = await queueHandlerRun(db, { handler: 'Running', state: 'running' })
     expect(await holding(db, SECRET)).toEqual(['form_entry_value', 'form_handler_run'])
 
-    expect((await migrate(db, cromboloPlan)).applied).toEqual(['EmptyFormHandlerRuns'])
+    expect((await migrate(db, cromboloPlan)).applied).toEqual([
+      'EmptyFormHandlerRuns',
+      'AddEntryWork',
+    ])
     expect(await holding(db, SECRET)).toEqual(['form_entry_value'])
     // One still to finish is the server's that queued it, on the release before.
     expect(

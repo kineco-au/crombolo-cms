@@ -15,15 +15,24 @@ import {
 import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { Ok, route } from '@crombolo/common'
-import { DbDate, FormEntryRepository, JobRepository } from '@crombolo/data'
+import {
+  cromboloPlan,
+  DbDate,
+  FormEntryRepository,
+  JobRepository,
+  MIGRATION_STATE_KEY,
+  migrate,
+  STATE_ENTRY_ANSWERS_MARKED,
+} from '@crombolo/data'
 import type { SiteServices } from '@crombolo/render'
 import { type EmailResult, REMOTE_API_PATH, retryJob } from '@crombolo/server'
 import { HeldSends } from '../packages/server/src/held-sends.ts'
 import { withSiteWrites } from '../packages/server/src/site-content.ts'
 import { createSendsPort } from '../packages/server/src/site-sends.ts'
-import { dialectUnderTest } from './support/db.ts'
+import { dialectUnderTest, migratedDb, undoHandlerRunsEmptied } from './support/db.ts'
 import { tablesHolding } from './support/every-table.ts'
 import { crmService, type FormsSite, formsSite, visitor } from './support/forms-extension.ts'
+import { queueHandlerRun } from './support/handler-runs.ts'
 import { ADMIN, BACKOFFICE, ORIGIN } from './support/harness.ts'
 import {
   cli,
@@ -534,5 +543,43 @@ describe('crombolo entries delete (story 764)', () => {
       expect(await tablesHolding(db, ...WORDS)).toEqual([])
       expect((await new JobRepository(db).list()).items).toEqual([])
     })
+  })
+})
+
+describe(`an entry from 0.108.0, deleted after the upgrade (story 764, ${dialectUnderTest})`, () => {
+  test('its handlers’ finished runs are gone with the upgrade, and nothing holds an answer once it is deleted', async () => {
+    const db = await migratedDb()
+    try {
+      await undoHandlerRunsEmptied(db)
+      await db.exec('UPDATE key_value SET value = ? WHERE key = ?', [
+        STATE_ENTRY_ANSWERS_MARKED,
+        MIGRATION_STATE_KEY,
+      ])
+      const entry = await new FormEntryRepository(db).create({
+        formKey: 'contact',
+        formAlias: 'contact',
+        culture: null,
+        pageKey: null,
+        ipHash: null,
+        userAgent: null,
+        values: [
+          { fieldAlias: 'name', values: [ADA.name] },
+          { fieldAlias: 'health', values: [ADA.health], sensitive: true },
+        ],
+      })
+      const payload = JSON.stringify(entry.values)
+      for (const state of ['done', 'failed'] as const) await queueHandlerRun(db, { state, payload })
+      expect(await tablesHolding(db, ...WORDS)).toEqual(['form_entry_value', 'form_handler_run'])
+
+      expect((await migrate(db, cromboloPlan)).applied).toEqual([
+        'EmptyFormHandlerRuns',
+        'AddEntryWork',
+      ])
+      expect(await tablesHolding(db, ...WORDS)).toEqual(['form_entry_value'])
+      await new FormEntryRepository(db).remove(entry.id)
+      expect(await tablesHolding(db, ...WORDS)).toEqual([])
+    } finally {
+      await db.close().catch(() => {})
+    }
   })
 })
