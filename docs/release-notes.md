@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A command prints only its answer (763).** `crombolo workspace …`, and every other command that
+  works through the site itself, such as `changes`, `inbox`, `search` and `webhooks`, began standard
+  output with the site's log, `… INF crombolo·server Crombolo 0.108.0 started on node …`, so what read
+  `-o json` could not parse it. A command's log now goes to standard error; `crombolo start` logs as
+  before. The same commands warned "Background work is waiting" on every run, as did each `web` node
+  beside an `api` node that runs the jobs, with nothing wrong. Now only a node with
+  `CROMBOLO_JOBS=off` says so, when no worker is running. No migration.
+
 - **Every component's code opens the same way (759).** An action module, a type's Template and its
   Source fill their column edge to edge, as shared code does, with the name above and Save below. What
   stood beside the code is in one panel at the right: an action module's *Actions*, and a template's

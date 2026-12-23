@@ -1005,7 +1005,10 @@ store in the pipeline.
 
 Every command takes `-o json` (or the older `--json`): its result is one JSON
 document on stdout, and everything else — progress, warnings, questions — goes
-to stderr in either mode. Text stays the default when the output is piped, so
+to stderr in either mode. That includes the site's own log, which some commands
+write to as they work, `crombolo workspace` among them; `CROMBOLO_LOG_TO_CONSOLE=false`
+leaves it out. `crombolo start` is the exception: it serves the site, and logs as
+[`logging.md`](logging.md#the-console) says. Text stays the default when the output is piped, so
 nothing that reads it today changes. `crombolo schema` describes every command
 for a machine as a [clispec](https://clispec.dev) v0.3 document: its arguments,
 whether it changes anything, what it prints, how it fails. `crombolo schema
@@ -2136,7 +2139,9 @@ any data:
   - shows a warning on Settings → Background jobs, and on `crombolo jobs list
     --profile`;
   - logs one warning.
-  Nothing drains, so editors keep working.
+  Nothing drains, so editors keep working. A node that runs its own jobs, a `web`
+  node, and a command run in the site's folder never say it: none of them leaves
+  work to a worker.
 - **One worker.** The claims make more than one safe, but more than one worker
   is not what this story tested; run one.
 

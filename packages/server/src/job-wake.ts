@@ -11,6 +11,14 @@ export function runsJobs(config: Pick<CromboloConfig, 'role' | 'runJobs'>): bool
   return config.role !== 'web' && config.runJobs
 }
 
+/**
+ * Whether a node leaves its jobs to a worker, so is the one to say that none is running. A
+ * `web` node never ran any: its `api` node runs them, or watches for the worker.
+ */
+export function leavesJobs(config: Pick<CromboloConfig, 'role' | 'runJobs'>): boolean {
+  return (config.role === 'all' || config.role === 'api') && !config.runJobs
+}
+
 /** Calls `onWork` for each wake a writer sends; resolves to the way to stop listening. */
 export async function listenForJobs(
   db: Db,

@@ -827,7 +827,10 @@ export interface ServerOptions {
   lastRestart?: () => LastRestart | undefined
   /** Off, a node hears of file changes only through instructions, as on a network folder. */
   watchSiteFiles?: boolean
-  /** A command's server, in a folder whose site may be running: it leaves the site its views. */
+  /**
+   * A command's server, in a folder whose site may be running: it leaves the site its views,
+   * and logs to stderr, as stdout is the command's answer.
+   */
   besideSite?: boolean
   /** Opens the database in place of connecting to the configured one. */
   openDatabase?: () => Promise<Db>
@@ -855,6 +858,7 @@ export async function createServer(
     level: config.logLevel,
     console: config.logToConsole,
     consoleFormat: config.logConsoleFormat,
+    consoleOnStderr: serverOptions.besideSite,
   })
   const log = logger('server')
   const schemaLog = logger('schema')

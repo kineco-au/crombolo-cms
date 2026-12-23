@@ -57,6 +57,10 @@ splits an event. Everything goes to stdout: the level is in `@l`, and one stream
 error in order with the lines around it. The level filter (`CROMBOLO_LOG_LEVEL`) applies to
 both formats alike.
 
+**A command's log goes to stderr, all of it, in either format.** Its stdout is its answer and
+nothing else, so a script can read it (story 763). The same settings apply. Only
+`crombolo start`, which serves the site, logs as above.
+
 ### Why a container wants `json`
 
 In a container nobody reads the files. The platform's log driver takes stdout and stderr, and

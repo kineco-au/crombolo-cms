@@ -50,6 +50,12 @@ describe('the role and CROMBOLO_JOBS', () => {
     expect(loadConfig({ role: 'api', runJobs: false }).runJobs).toBe(false)
   })
 
+  test('a web node leaves it to the api node to say that work is waiting (story 763)', async () => {
+    // It never asks the database, so it is given none.
+    const watch = createWorkerWatch({ db: {} as never, config: loadConfig({ role: 'web' }) })
+    expect(await watch.check()).toEqual({ here: false, worker: null, waitingSince: null })
+  })
+
   test('CROMBOLO_JOBS is on or off, and anything else is refused', () => {
     const before = Bun.env.CROMBOLO_JOBS
     try {

@@ -5,7 +5,7 @@
  */
 import { type Db, liveNodes } from '@crombolo/data'
 import type { CromboloConfig } from './config.ts'
-import { runsJobs } from './job-wake.ts'
+import { leavesJobs, runsJobs } from './job-wake.ts'
 import { logger } from './logging.ts'
 
 /** A worker not seen in `server` for this long is not running. */
@@ -35,6 +35,7 @@ export function createWorkerWatch(options: {
   now?: () => Date
 }): WorkerWatch {
   const here = runsJobs(options.config)
+  const watches = leavesJobs(options.config)
   const now = options.now ?? (() => new Date())
   const log = logger('jobs')
   let status: JobsStatus = { here, worker: null, waitingSince: null }
@@ -42,7 +43,7 @@ export function createWorkerWatch(options: {
   const watch: WorkerWatch = {
     status: () => status,
     async check() {
-      if (here) return status
+      if (!watches) return status
       const workers = (await liveNodes(options.db, { seenWithinMs: WORKER_GONE_AFTER_MS })).filter(
         (node) => node.role === 'worker',
       )
@@ -59,7 +60,7 @@ export function createWorkerWatch(options: {
       return status
     },
     start() {
-      if (here || timer) return
+      if (!watches || timer) return
       void watch.check().catch(() => {})
       timer = setInterval(() => void watch.check().catch(() => {}), options.intervalMs ?? 60_000)
       timer.unref()

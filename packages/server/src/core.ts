@@ -1672,7 +1672,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
      */
     async startJobs(): Promise<void> {
       backOfficeWatch.start()
-      if (!runsJobs(config)) return workerWatch.start()
+      if (!runsJobs(config)) {
+        if (!hooks.besideSite) workerWatch.start()
+        return
+      }
       jobs.start()
       commerceHandles?.start()
       customerSessions?.start()

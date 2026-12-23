@@ -124,6 +124,25 @@ export interface LoggingOptions {
   console: boolean
   /** `text` for a person, the default; `json` for a log collector. */
   consoleFormat?: ConsoleFormat
+  /** Everything on stderr: a command's stdout is its answer alone (story 763). */
+  consoleOnStderr?: boolean
+}
+
+const ON_STDERR: Record<LogLevel, 'error'> = {
+  trace: 'error',
+  debug: 'error',
+  info: 'error',
+  warning: 'error',
+  error: 'error',
+  fatal: 'error',
+}
+
+function consoleSink(options: LoggingOptions): Sink {
+  if (options.consoleFormat === 'json')
+    return getClefConsoleSink(
+      options.consoleOnStderr ? (line) => process.stderr.write(line) : undefined,
+    )
+  return getConsoleSink(options.consoleOnStderr ? { levelMap: ON_STDERR } : {})
 }
 
 /**
@@ -137,7 +156,7 @@ export function configureLogging(options: LoggingOptions): void {
     reset: true,
     sinks: {
       file: getClefFileSink(options.logsDir),
-      console: json ? getClefConsoleSink() : getConsoleSink(),
+      console: consoleSink(options),
       // Story 262: sends nothing until telemetry has started with a collector to send to.
       telemetry: telemetryLogSink(),
     },
