@@ -73,6 +73,9 @@ In three stages. Each is worth having without the next.
 - **A route that hides a published page** names the page, as the "Routes and pages" status check
   does today.
 - **Read only.** A route from the site's files says so, and has no editor.
+- **The order a request goes through** is shown whole, Crombolo's own steps in their place and marked
+  as fixed: `request` middleware, public files, routes, redirects, the page found, `route`
+  middleware, public access, `page` middleware, the page.
 - **`crombolo components list --routes`** prints the same, and `--json`.
 
 Nothing about how a route is loaded changes.
@@ -215,6 +218,12 @@ can break every page, or lead every visitor somewhere else, and no check at a sa
   [`actions-in-workspaces.md`](actions-in-workspaces.md) lists as not covered ("Code that is not
   an action"). Much larger. Left for a proposal of its own once routes and middleware have shown
   whether the pattern holds.
+- **List page routing as an entry too,** last in the chain: `request: [securityHeaders(), pages()]`. The
+  order would then be read from one place. But it could only ever go last, as nothing after it would run;
+  leaving it out would take every page down; and public access and the redirect tables are part of it,
+  which no config should be able to leave out by accident. A middleware does what an entry would allow
+  already: acts before or after the pages round `next()`, answers a 404 from somewhere else, or keeps an
+  address from reaching them. The list in the back office shows the fixed steps in their place instead.
 - **Run whatever is in `components/middleware/` with no entry in the config.** Less to set up, but a
   site would gain the ability by upgrading, and nothing would say where the files' middleware goes among the
   config's.
