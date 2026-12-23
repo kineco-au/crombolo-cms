@@ -358,6 +358,38 @@ describe('the files beside the views', () => {
     })
   })
 
+  test('draws an e-mail template inside its layout, and says what one with no page may read', async () => {
+    const { componentsDir } = site({
+      'components/emails/shell.tsx':
+        'import type { EmailLayoutProps } from \'@crombolo/crombolo\'\nexport default ({ children, site }: EmailLayoutProps) => <html lang="en"><body><header>{site.name}</header>{children}</body></html>\n',
+      'components/emails/receipt.tsx':
+        "import type { EmailProps } from '@crombolo/crombolo'\nexport const layout = 'emails/shell'\nexport default ({ subject }: EmailProps) => <h1>{subject}</h1>\n",
+      'components/emails/asks-for-page.tsx':
+        "import { usePage } from '@crombolo/crombolo'\nexport default () => <p>{usePage().model.name}</p>\n",
+      'components/emails/broken.tsx':
+        "export default function Broken() {\n  throw new Error('the logo is missing')\n}\n",
+    })
+    const renderer = new Renderer({ cache: undefined as never, componentsDir })
+    const draw = (alias: string) =>
+      renderer.renderEmail(alias, {
+        site: { name: 'Harbour Books', url: 'https://harbour.example' },
+        subject: 'Hello',
+      } as never)
+    expect(await draw('emails/receipt')).toEqual({
+      status: 'ok',
+      html: '<!DOCTYPE html><html lang="en"><body><header>Harbour Books</header><h1>Hello</h1></body></html>',
+    })
+    expect(await draw('emails/asks-for-page')).toMatchObject({
+      status: 'error',
+      message: expect.stringContaining('an e-mail template has no page'),
+    })
+    expect(await draw('emails/broken')).toMatchObject({
+      status: 'error',
+      message: expect.stringContaining('the logo is missing'),
+    })
+    expect(await draw('emails/nothing-here')).toEqual({ status: 'missing' })
+  })
+
   test('lists stylesheets and scripts from the places the backoffice edits', () => {
     const { root } = site({
       'css/site.css': 'body { margin: 0 }',
