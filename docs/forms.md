@@ -44,7 +44,9 @@ Forms and handlers list in a tree beside the editor (story 289), and can sit in 
 folder is a real subfolder, `components/forms/contact/enquiry.form.ts`, so it travels with the code
 and shows in a diff, and it goes in bundles, `push` and `pull` like any other file.
 
-- **A form is found by its key or alias, never its path,** so moving one breaks nothing.
+- **A form is found by its key or alias, never its path,** so moving one breaks nothing. What draws a form
+  that is a component imports its file, so those are moved in the code; renaming a folder that holds one
+  first names what draws it.
 - **An alias is unique across folders.** Two files with one alias stop the schema loading, and
   the error names both.
 - **A saved form stays in its folder,** and a new one goes in the folder it was made from.

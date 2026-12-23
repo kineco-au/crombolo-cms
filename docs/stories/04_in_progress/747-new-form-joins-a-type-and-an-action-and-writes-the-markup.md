@@ -83,3 +83,43 @@ with the editor as decision 5 has it.
 - [ ] `docs/forms.md`, `docs/writing-components.md` and the release notes, which say that a form's
       e-mails are no longer set in the back office.
 - [ ] Tests on SQLite and Postgres.
+
+## Implementation
+
+Described in [`forms.md`](../../forms.md), "New form" and "In the type designer". Where it is:
+
+- **`packages/schema/src/new-site-form.ts`**: `siteFormText`, the one function that writes a form's file, and
+  `siteFormPath`. **`site-forms.ts`** there gains `fieldsLeftOut` (*Not placed*), and `siteFormsAmong`, the same reader
+  over text already read: a workspace's, or a file as it is typed.
+- **`packages/server/src/new-forms.ts`**: `newFormChoices`, `newSiteForm` (every refusal, then the file) and `formUsers`,
+  for the back office and `crombolo forms new` alike. `formActionReader` (`action-interceptions.ts`) says which type an
+  action is written for, from its code.
+- **`packages/server/src/site-forms-api.ts`**: `<back office>/crombolo/api/site-forms/new`, `/file` and `/inputs`.
+- **`packages/api-management/src/handlers/form-type-wire.ts`**: a form's type over the Management API.
+- **The back office:** `new-form.js`, `form-editor.js` (in `crombolo-code-layout`), `form-type-fields.js`,
+  `form-field-modal.js`, `form-type-settings.js`, and what each decides in `site-forms-model.js` and
+  `form-field-model.js`.
+- **`packages/cli/src/support/field-flags.ts`**: a field's flags.
+- **`tests/new-forms.test.ts`, `new-forms-backoffice.test.ts`**, and `tests/browser/new-form.browser.ts`.
+
+What a reader would not expect:
+
+- **The fork needed no change.** Umbraco's client drops what it does not know of a type, but hands `cleanup` and
+  each property's `validation` back whole, so a form's settings travel in those, as `form`.
+- **A form's type has a list of fields in place of Umbraco's design editor,** and a settings panel of its own, as drawn.
+  Each field moves by its row's buttons, not by dragging.
+- **A new form's type is known by its address** (`…/form`) until its first save, which marks it (`asFormType`).
+- **An ordinary action is not offered,** as it is not written for a form; `--action` and the file take one.
+- ***Not placed* errs towards saying nothing:** markup that hands its fields on is not followed.
+- **The new kinds are listed beside the old** (`components` in `GET …/api/forms`), so what reads `items`, the form
+  picker among them, is as it was.
+- **The type's writer breaks a list of several objects over lines,** as the formatter does: a condition of two rules.
+
+For the stories after it:
+
+- **`749`**: `siteFormText` is where the starting markup would change. `components` in `GET …/api/forms` has each form's
+  alias, name and file.
+- **`752`**: `forms-overview.js` is the list and the old designer; the list and its `?file=` stay. `createWithFolders`
+  is in `form-component-files.ts`, which goes with the Template tab. `crombolo forms new` without `--type` writes the
+  old kind.
+- **`753`**: `crombolo forms new contact` is in `building-a-site-from-the-cli.md` still.

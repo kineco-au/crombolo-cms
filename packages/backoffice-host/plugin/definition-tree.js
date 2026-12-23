@@ -12,7 +12,7 @@ import { actionButtons } from './dialog-actions.js'
 import { formsTree, moveForm, sendFormFolder } from './forms-client.js'
 import { askNewForm } from './new-form.js'
 import { deleteSiteForm, readSiteForm } from './site-forms-client.js'
-import { deletingWords, markedAs, siteFormHref } from './site-forms-model.js'
+import { deletingWords, markedAs, namesOf, siteFormHref } from './site-forms-model.js'
 import { countIn } from './type-tree-model.js'
 import { undoChoices, watchUndo } from './workspace-undo.js'
 
@@ -60,6 +60,9 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
     _problem: { state: true },
   }
 
+  /** The items that are components, by file. */
+  #files = []
+
   #follow = () => {
     const kind = this.kind ?? this.manifest?.meta?.kind ?? 'Forms'
     if (kind === this._kind) return
@@ -102,6 +105,7 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
     // A menu item names its tree after it is made: a load for the tree it had is dropped.
     if (kind !== this._kind) return
     this._tree = definitionTree(items, folders)
+    this.#files = items.filter((item) => item.path)
     this._folders = folders
     this._because = readOnlyBecause
   }
@@ -119,7 +123,7 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
     await this.#load()
   }
 
-  #submit(event) {
+  async #submit(event) {
     event.preventDefault()
     const name = new FormData(event.target).get('name')?.toString().trim()
     if (!name) return
@@ -130,6 +134,16 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
       this.#send(() => this.#config.folder('POST', { path: target }))
     } else {
       const to = parent ? `${parent}/${name}` : name
+      const drawn = await this.#drawnFrom(path)
+      if (
+        drawn.length > 0 &&
+        !(await ask(this, {
+          headline: `Rename "${path.split('/').pop()}"?`,
+          content: `Used by ${drawn.join(', ')}.`,
+          confirmLabel: 'Rename',
+        }))
+      )
+        return
       this.#send(() => this.#config.folder('PUT', { from: path, to }))
     }
   }
@@ -247,6 +261,13 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
   /** How the workspace's marks name an item. */
   #marked(item) {
     return item.path ? markedAs(item.path) : (item.key ?? `${this.#config.itemNoun}:${item.alias}`)
+  }
+
+  /** What draws the forms in a folder, by name: their imports of them are not rewritten. */
+  async #drawnFrom(folder) {
+    const inside = this.#files.filter((item) => `${item.folder}/`.startsWith(`${folder}/`))
+    const read = await Promise.all(inside.map((item) => readSiteForm(item.path)))
+    return namesOf(read.flatMap((form) => form.usedBy ?? []))
   }
 
   async #deleteFile(item) {

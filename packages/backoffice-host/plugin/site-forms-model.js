@@ -58,12 +58,15 @@ export const refusalLine = (message) => {
   return line ? { message, line: Number(line) } : undefined
 }
 
+/** Files by their names, each once. */
+export const namesOf = (paths) => [...new Set(paths.map((path) => path.split('/').pop()))]
+
 /** What is asked before a form's file is deleted, naming what draws it. */
 export const deletingWords = (form, usedBy) => ({
   headline: `Delete "${form.file}"?`,
   content:
     usedBy.length > 0
-      ? `Used by ${usedBy.map((path) => path.split('/').pop()).join(', ')}. Its entries are kept.`
+      ? `Used by ${namesOf(usedBy).join(', ')}. Its entries are kept.`
       : 'Its entries are kept.',
   confirmLabel: 'Delete',
 })
