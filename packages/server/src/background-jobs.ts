@@ -7,8 +7,6 @@
 import {
   type AuditSource,
   type Db,
-  type FormHandlerRun,
-  FormHandlerRunRepository,
   type JobProgress,
   JobRepository,
   type JobRow,
@@ -181,41 +179,21 @@ export async function retryJob(
 /** What was taken out of the queue. */
 export interface DroppedJob {
   id: string
-  /** `site`, a bundle's id, or `form` for a form's handler. */
+  /** `site`, or a bundle's id. */
   owner: string
   name: string
 }
 
-/** A form's handler still in the queue of before (story 751), named as a job is; undefined for none. */
-async function handlerRun(db: Db, named: string): Promise<FormHandlerRun | undefined> {
-  const wanted = idOf(named)
-  const found = await new FormHandlerRunRepository(db).byPrefix(wanted)
-  if (found.length > 1 && !found.some(({ id }) => id === wanted))
-    throw new BackgroundJobError(
-      'conflict',
-      `${named} names more than one handler of a form.`,
-      'Give more of its id.',
-    )
-  return found.find(({ id }) => id === wanted) ?? found[0]
-}
-
 /**
- * Takes a job that waits out of the queue, so that it never runs, and audits it: one of the
- * site's or a bundle's, or a form's handler of before. One that runs, or has, is refused.
+ * Takes a job that waits out of the queue, so that it never runs, and audits it. One that
+ * runs, or has, is refused.
  */
 export async function dropJob(db: Db, named: string, by: JobRetrier): Promise<DroppedJob> {
-  const run = await handlerRun(db, named)
-  const job = run ? undefined : await find(db, named)
-  const dropped: DroppedJob = run
-    ? { id: run.id, owner: 'form', name: `${run.formAlias}: ${run.handlerName}` }
-    : { id: (job as JobRow).id, owner: (job as JobRow).owner, name: (job as JobRow).name }
-  const gone = run
-    ? await new FormHandlerRunRepository(db).drop(run.id)
-    : await new JobRepository(db).drop(dropped.id)
-  if (!gone) {
-    const state = run
-      ? (await new FormHandlerRunRepository(db).byPrefix(run.id))[0]?.state
-      : (await new JobRepository(db).get(dropped.id))?.state
+  const { id, owner, name } = await find(db, named)
+  const dropped: DroppedJob = { id, owner, name }
+  const jobs = new JobRepository(db)
+  if (!(await jobs.drop(id))) {
+    const state = (await jobs.get(id))?.state
     throw new BackgroundJobError(
       'conflict',
       'Only a job that is waiting can be dropped.',

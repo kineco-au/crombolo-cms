@@ -136,8 +136,6 @@ export interface ContentTypeAggregate {
   siteSettings?: boolean
   /** Its pages' search and sharing values (story 317); null for none. Absent means unchanged on a save. */
   seo?: SeoMapping | null
-  /** The form a Library form type is made from (story 239); null for every other type. Absent means unchanged on a save. */
-  formKey?: string | null
   /**
    * What a form's type says of itself (story 740), and that it is one; null for every
    * other type. Absent means unchanged on a save.

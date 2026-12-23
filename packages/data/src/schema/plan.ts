@@ -73,6 +73,7 @@ import { formWorkflowSecretsMigration } from './form-workflow-secrets.ts'
 import { formWorkflowsMigration } from './form-workflows.ts'
 import { formsMigration } from './forms.ts'
 import { formsPlaceRetiredMigration } from './forms-place-retired.ts'
+import { formsTablesDroppedMigration } from './forms-tables-dropped.ts'
 import { groupLibraryStartMigration } from './group-library-start.ts'
 import { groupPermissionsMigration } from './group-permissions.ts'
 import { groupSharedFieldsMigration } from './group-shared-fields.ts'
@@ -337,4 +338,5 @@ export const cromboloPlan = new MigrationPlan([
   entryAnswersMarkedMigration,
   handlerRunsEmptiedMigration,
   entryWorkMigration,
+  formsTablesDroppedMigration,
 ])

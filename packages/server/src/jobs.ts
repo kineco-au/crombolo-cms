@@ -16,7 +16,6 @@ import {
   type Db,
   DocumentRepository,
   ExtensionActivityLog,
-  FormHandlerRunRepository,
   pruneCacheInstructions,
   removeKeptFigures,
   SearchIndex,
@@ -102,11 +101,6 @@ export interface ScheduledRun {
 
 export interface BackgroundJobs {
   runScheduledPublishing(now?: Date): Promise<ScheduledRun>
-  /**
-   * Deletes the runs of forms' handlers a server on the release before has finished with, which
-   * hold copies of entries' answers, and returns how many. Until 0.110.0 (story 765).
-   */
-  runHandlerRunsUpkeep(): Promise<number>
   /** Delivers the webhook and bundle events that are due. */
   runWebhooks(now?: Date): Promise<RunReport>
   /** Dispatches the content events waiting in the outbox (story 171). */
@@ -397,9 +391,6 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
   )
   const runVersionCleanup = tracedJob('version cleanup', runVersionCleanupUntraced)
   const runWebhooks = tracedJob('webhooks', runWebhooksUntraced)
-  const runHandlerRunsUpkeep = tracedJob('form handler runs', () =>
-    new FormHandlerRunRepository(options.db).removeFinished(),
-  )
 
   return {
     runScheduledPublishing,
@@ -407,7 +398,6 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
     runAuditRetention,
     runSearchesRetention,
     runActivityRetention,
-    runHandlerRunsUpkeep,
     runWebhooks,
     runEvents,
     runQueueUpkeep,
@@ -443,7 +433,6 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
       if (options.auditRetentionDays) hourly(runAuditRetention)
       if (options.removeOldSearches) hourly(runSearchesRetention)
       hourly(runActivityRetention)
-      hourly(runHandlerRunsUpkeep)
       // Story 602: an analytics tool's answers are kept a month, for when it is down.
       hourly(() => removeKeptFigures(options.db, new Date(Date.now() - 30 * 86_400_000)))
       // Story 726: a visit's scratch store goes an hour after its last request; a read already

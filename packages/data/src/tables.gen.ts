@@ -363,7 +363,6 @@ export interface CoreTables {
     allow_at_root: Bool
     allow_in_library: Bool
     description: string | null
-    form_key: string | null
     form_type: string | null
     icon: string | null
     is_element: Bool
@@ -601,31 +600,6 @@ export interface CoreTables {
     sensitive: Bool | null
     sort_order: number
     value: string | null
-  }
-  form_handler_run: {
-    attempts: number
-    create_date: Timestamp
-    entry_id: string | null
-    form_alias: string
-    form_key: string
-    handler_name: string
-    handler_type: string
-    id: string
-    last_error: string | null
-    payload: string
-    run_after: Timestamp
-    run_on: string
-    state: string
-    update_date: Timestamp
-  }
-  form_handler_secret: {
-    form_key: string
-    handler_key: string
-    header: string
-    sealed: string
-    set_at: Timestamp
-    set_by: string | null
-    url: string
   }
   job: {
     attempts: number

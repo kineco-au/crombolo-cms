@@ -107,6 +107,16 @@ describe('migration plan lint', () => {
     expect(() => new MigrationPlan([expand({ release: undefined }), contract])).toThrow(
       /declare a release/,
     )
+    // It may remove what several added (story 765): each is asked the same.
+    const more = expand({ from: S1, to: S2, name: 'AddMore', release: '1.1.0' })
+    const both = { ...contract, from: S2, to: S3, contracts: ['AddWidgets', 'AddMore'] }
+    expect(() => new MigrationPlan([expand(), more, both])).not.toThrow()
+    expect(
+      () => new MigrationPlan([expand(), more, { ...both, contracts: ['AddWidgets', 'Nothing'] }]),
+    ).toThrow(/must name the expand/)
+    expect(() => new MigrationPlan([expand(), { ...more, release: '2.0.0' }, both])).toThrow(
+      /earlier release/,
+    )
   })
 
   test('a contract only ships in a major release', () => {
@@ -186,7 +196,7 @@ describe('migration plan lint', () => {
     }
     // The first, in 0.26: the assistant's tables, gone with it (story 179).
     expect(cromboloPlan.migrations.filter((m) => m.kind === 'contract').map((m) => m.name)).toEqual(
-      ['DropAssistantTables', 'ConvertDataTypeSettings'],
+      ['DropAssistantTables', 'ConvertDataTypeSettings', 'DropOldForms'],
     )
   })
 
