@@ -1745,9 +1745,13 @@ crombolo forms list
   - `name` (string)
   - `fields` (integer)
   - `handlers` (integer)
+  - `type` (string)
+  - `asks` (array of string)
+  - `action` (string)
   - `pages` (integer)
   - `libraryForms` (integer)
   - `entries` (integer)
+- `problems` (array of object)
 
 **Fails with:** `usage`, `internal`, `not_found`.
 
@@ -1927,7 +1931,7 @@ crombolo forms remove <alias> [--dry-run] [--no-apply] [--workspace <workspace>]
 
 ### `crombolo forms show`
 
-One form: its pages, fieldsets, fields, handlers and what uses it. Changes nothing.
+One form: its type, fields and action, or its pages, fieldsets, fields and handlers, and what uses it. Changes nothing.
 
 ```
 crombolo forms show <alias>
@@ -1939,7 +1943,7 @@ crombolo forms show <alias>
 
 **Output** (single, with `-o json`): a JSON document.
 
-**Fails with:** `usage`, `internal`, `not_found`.
+**Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
 ### `crombolo forms update`
 

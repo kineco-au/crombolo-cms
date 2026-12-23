@@ -2,6 +2,7 @@
  * The forms `defineForm` makes (story 741), as each generation of the views says them, and
  * the check of one step of one. `docs/forms.md`, "A form as a component".
  */
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { type ActionForm, KEEP_ENTRIES_ACTION, type Ok, Outcome, ok } from '@crombolo/common'
 import {
@@ -17,9 +18,12 @@ import {
 } from '@crombolo/core'
 import { formMarkupProblems, type PublishedCache, type SnapshotTransform } from '@crombolo/render'
 import {
+  CONTENT_TYPES_DIR,
+  DATA_TYPES_DIR,
   FORM_SOURCES_DIR,
   FORMS_DIR,
   loadSchemaDirectory,
+  MEMBER_TYPES_DIR,
   type SchemaSet,
   siteFormsIn,
   withoutFormTypes,
@@ -28,22 +32,48 @@ import { hmac, sameSignature } from './preview-tokens.ts'
 
 // ------------------------------------------------------------------ what they say
 
-/** How long what a generation's forms say is kept: a member type is not one of its files. */
-const KEPT_MS = 1000
+/** How long it is before the files the forms are read from are looked at again. */
+const LOOK_MS = 1000
+
+/** Every file under some folders as it stands: its path, size and when it was written. */
+function standing(dirs: readonly string[]): string {
+  const out: string[] = []
+  const walk = (dir: string) => {
+    for (const entry of existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []) {
+      const path = join(dir, entry.name)
+      if (entry.isDirectory()) walk(path)
+      else {
+        const { size, mtimeMs } = statSync(path)
+        out.push(`${path} ${size} ${mtimeMs}`)
+      }
+    }
+  }
+  for (const dir of dirs) walk(dir)
+  return out.join('\n')
+}
 
 /**
- * What the forms under a folder of components say, read again a moment after it was last:
- * the views of a generation never change, and the site's member types may.
+ * What the forms under a folder of components say, kept until a file they are read from
+ * changes: a form, a type, or one of the site's member types, which are not among the views.
  */
-export function siteFormsReader(schemaDir: string, keptMs = KEPT_MS) {
-  let kept: { dir: string; at: number; said: SiteForms } | undefined
+export function siteFormsReader(schemaDir: string, lookMs = LOOK_MS) {
+  let kept: { dir: string; at: number; files: string; said: SiteForms } | undefined
   return (componentsDir: string): SiteForms => {
-    if (kept?.dir === componentsDir && Date.now() - kept.at < keptMs) return kept.said
+    const same = kept?.dir === componentsDir ? kept : undefined
+    if (same && Date.now() - same.at < lookMs) return same.said
+    const files = standing([
+      join(schemaDir, MEMBER_TYPES_DIR),
+      ...[FORMS_DIR, CONTENT_TYPES_DIR, DATA_TYPES_DIR].map((dir) => join(componentsDir, dir)),
+    ])
+    if (same?.files === files) {
+      same.at = Date.now()
+      return same.said
+    }
     const said = siteFormsIn(
       componentsDir,
       () => loadSchemaDirectory(schemaDir, { componentsDir }).set,
     )
-    kept = { dir: componentsDir, at: Date.now(), said }
+    kept = { dir: componentsDir, at: Date.now(), files, said }
     return said
   }
 }

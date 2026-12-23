@@ -194,7 +194,7 @@ export default page(contentPage, {
 <pre><code>crombolo forms remove &lt;alias&gt; [--dry-run] [--no-apply] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The form's alias. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave applying it to \`crombolo types sync\`.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
 <h2 id="forms-show"><code>crombolo forms show</code></h2>
-<p>One form: its pages, fieldsets, fields, handlers and what uses it. Changes nothing.</p>
+<p>One form: its type, fields and action, or its pages, fieldsets, fields and handlers, and what uses it. Changes nothing.</p>
 <pre><code>crombolo forms show &lt;alias&gt;</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The form's alias. Required.</td></tr></tbody></table>
 <h2 id="forms-update"><code>crombolo forms update</code></h2>
@@ -465,7 +465,7 @@ export default page(contentPage, {
 <pre><code>crombolo forms remove &lt;alias&gt; [--dry-run] [--no-apply] [--workspace &lt;workspace&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The form's alias. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave applying it to \`crombolo types sync\`.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, opened if there is none; main for the site.</td></tr><tr><td><code>--without-approval</code></td><td>Make it in Main, skipping the workflows covering it where each lets you; audited.</td></tr><tr><td><code>--reason</code></td><td>With --without-approval: an administrator goes past every workflow, saying why; told to its approvers.</td></tr></tbody></table>
 <h2 id="forms-show"><code>crombolo forms show</code></h2>
-<p>One form: its pages, fieldsets, fields, handlers and what uses it. Changes nothing.</p>
+<p>One form: its type, fields and action, or its pages, fieldsets, fields and handlers, and what uses it. Changes nothing.</p>
 <pre><code>crombolo forms show &lt;alias&gt;</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The form's alias. Required.</td></tr></tbody></table>
 <h2 id="forms-update"><code>crombolo forms update</code></h2>

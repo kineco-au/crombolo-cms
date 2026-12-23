@@ -34,7 +34,7 @@ import {
   setActionFormSigner,
 } from '@crombolo/render'
 import { loadSchemaDirectory, siteFormsIn, withoutFormTypes } from '@crombolo/schema'
-import { formTransform, readActionForm, signActionForm } from '@crombolo/server'
+import { formTransform, readActionForm, signActionForm, siteFormsReader } from '@crombolo/server'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const made: string[] = []
@@ -289,6 +289,24 @@ export const old = form({ name: 'Old', pages: [] })
     expect(formTransform('content-types/a.tsx', bytes)).toBeUndefined()
     expect(withoutFormTypes("import { a } from './a.type.ts'\n")).toBeUndefined()
     expect(existsSync(join(componentsDir, written.beside))).toBe(true)
+  })
+})
+
+describe('as they change', () => {
+  test('is read again when a form, its type or a member type is written, and not before', () => {
+    const forms = {
+      'components/forms/a.tsx': form("{ name: 'A', type: shopper, fields: ['tradingName'] }"),
+    }
+    const { root, componentsDir } = siteOf(forms)
+    const read = siteFormsReader(join(root, 'schema'), 0)
+    const first = read(componentsDir)
+    expect(first.forms[0]?.fields[0]?.caption).toBe('Trading name')
+    expect(read(componentsDir)).toBe(first)
+    const path = 'schema/member-types/shopper.type.ts' as const
+    writeFiles(root, { [path]: TYPES[path].replace("'Trading name'", "'Traded as'") })
+    expect(read(componentsDir).forms[0]?.fields[0]?.caption).toBe('Traded as')
+    writeFiles(root, { 'components/forms/a.tsx': form('{ type: shopper }') })
+    expect(read(componentsDir).problems).toHaveLength(1)
   })
 })
 

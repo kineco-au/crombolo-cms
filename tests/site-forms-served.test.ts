@@ -159,23 +159,24 @@ export default defineForm({ name: 'Suggestions', type: formsPage, fields: ['sugg
 `,
 }
 
-async function site(files: Record<string, string> = {}, workspaces = false) {
+async function site(options: { workspaces?: boolean; file?: boolean } = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'site-forms-'))
   made.push(root)
-  writeFiles(root, { ...FILES, ...files })
+  writeFiles(root, FILES)
   const h = await signedInServer({
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
       componentsCacheDir: join(root, '.cache', 'components'),
-      ...(workspaces
+      ...(options.workspaces
         ? {
             schemaWritable: true,
             workspaces: true,
             workspacesHost: '{workspace}.preview.test',
-            sqliteFile: join(root, 'site.sqlite'),
+            // A process of its own opens a database in a file; one in memory is drawn by the node.
+            ...(options.file ? { sqliteFile: join(root, 'site.sqlite') } : {}),
           }
         : {}),
     },
@@ -428,9 +429,12 @@ async function secretOf(h: Harness): Promise<string> {
   return formSigningSecret(h.server.db)
 }
 
-describe("in a workspace's own process", () => {
-  test('its form is drawn over its type, and a step checked against it', async () => {
-    const { h, db } = await site({}, true)
+describe('in a workspace', () => {
+  test.each([
+    ["in the workspace's own process", true],
+    ['on the node, where the database is in memory', false],
+  ])('its form is drawn over its type, and a step checked against it, %s', async (_, file) => {
+    const { h, db } = await site({ workspaces: true, file })
     const json = { 'content-type': 'application/json' }
     const call = (method: string, path: string, body: unknown, workspace?: string) =>
       h.call(path, {

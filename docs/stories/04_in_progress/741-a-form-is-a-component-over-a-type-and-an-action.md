@@ -78,29 +78,78 @@ Settled from the code, told to the maintainer:
 
 ## Acceptance criteria
 
-- [ ] `defineForm` draws a form's type with markup, without it and with `default.tsx`, each field
+- [x] `defineForm` draws a form's type with markup, without it and with `default.tsx`, each field
       whole or from its parts, `fields` typed from the type with nothing written by hand.
-- [ ] A form is shown by its component from a page and a block, twice on one page, and in a
+- [x] A form is shown by its component from a page and a block, twice on one page, and in a
       workspace's own process.
-- [ ] Over a type that is not a form's, `fields` is required, and refused without it by the compiler,
+- [x] Over a type that is not a form's, `fields` is required, and refused without it by the compiler,
       the render and `crombolo components check`, naming the form. A form with no name, or two of one
       alias, is refused.
-- [ ] `fields` takes a plain name or a property with a visitor's words, and a message about that
+- [x] `fields` takes a plain name or a property with a visitor's words, and a message about that
       field says the visitor's words; a test of each kind of message.
-- [ ] Over the member type `fields` takes the account's name, e-mail address, sign-in name and
+- [x] Over the member type `fields` takes the account's name, e-mail address, sign-in name and
       password. A password over any other type is refused the same ways. Its input is never drawn
       with a value, after an error included.
-- [ ] What a form says is read without running the file; one written so that it cannot be read (a
+- [x] What a form says is read without running the file; one written so that it cannot be read (a
       name worked out by code) is refused by the check, naming the line.
 - [ ] The markup is told that the form was sent and draws its own thank-you; a form without markup
-      says "Thank you".
-- [ ] `<FormStep>` shows one step at a time; *Next* has the server check the fields of the step
+      says "Thank you". (Built and tested for a form sent to an ordinary action; after a post that is
+      checked and kept, with `742`.)
+- [x] `<FormStep>` shows one step at a time; *Next* has the server check the fields of the step
       shown and no others, storing nothing; a step whose fields are all hidden is skipped; without
       JavaScript every step shows.
-- [ ] `showWhen` hides and shows in the browser, and a hidden field is in the markup, as today.
-- [ ] The honeypot, the timing guard and the upload rules hold, whatever the markup.
-- [ ] `crombolo forms list` and `crombolo forms show <alias>` say each form's type, fields and
+- [x] `showWhen` hides and shows in the browser, and a hidden field is in the markup, as today.
+- [ ] The honeypot, the timing guard and the upload rules hold, whatever the markup. (Drawn whatever
+      the markup, and the upload rules held to by a step's check; held to by the whole post with `742`.)
+- [x] `crombolo forms list` and `crombolo forms show <alias>` say each form's type, fields and
       action, with `-o json`; in the CLI reference and run by a test.
-- [ ] A browser test of a three-step form, a hidden step skipped, and a refused step.
-- [ ] `docs/forms.md`, `docs/rendering.md` and the release notes.
+- [x] A browser test of a three-step form, a hidden step skipped, and a refused step. (Written, not run:
+      CI runs it.)
+- [x] `docs/forms.md`, `docs/rendering.md` and the release notes.
 - [ ] Tests on SQLite and Postgres.
+
+## Implementation
+
+Described in [`forms.md`](../../forms.md), "A form as a component". Where it is:
+
+- **`packages/core/src/site-forms.ts`**: `SiteForm`, what a form says, and `ACCOUNT_FIELDS`, a member's
+  name, e-mail address, sign-in name and password as fields. `FormInput` has `password`.
+- **`packages/schema/src/site-forms.ts`**: `siteFormsIn(componentsDir, set)` reads every form, with a
+  problem at its file and line for each that cannot be. `parseCallObject` (`definition-parse.ts`) reads the
+  call's object alone, so the rest of the file may be any code.
+- **`packages/render/src/form-component.ts`**: `defineForm`, `FormStep`, `FormField`, and
+  `formMarkupProblems`, which draws a form's markup for the check. `packages/crombolo/src/forms.ts` types it.
+- **`packages/render/src/form-script.ts`**: steps, and the three operators renamed by story `740`.
+- **`packages/server/src/site-forms.ts`**: `siteFormsReader`, `formTransform`, the signed `__form` field,
+  `checkFormStep` and `siteFormFindings`.
+- **`tests/site-forms.test.tsx`, `site-forms-served.test.ts`, `site-forms.types.tsx`,
+  `tests/browser/site-forms.browser.ts`**.
+
+What a reader would not expect:
+
+- **The call's `type`, `fields` and `name` are not used as a form is drawn.** The renderer tells each
+  form the file it came from (`rememberFormFile`), and what it says is found by that. Only the markup and
+  the action's function are the call's.
+- **A generation of the views holds a form without the types it imports** (`withoutFormTypes`), as a
+  member type's file is in `schema/`, outside `components/`, and could not be imported from a copy of the
+  views. The source is kept in the generation's `.forms/`, and read from there.
+- **What is placed is found in the HTML,** by a field's name or `data-field`, not by which props were
+  read, so that destructuring `submit` does not count as drawing it.
+- **`{submit}` is a function whose prototype is `RawHtml`'s,** so it draws as it is and when called.
+- **A form with no action posts to `/crombolo/actions/keep-entries`,** which is no action's id, as an id
+  always has a dot. Only a step's check is answered there until story `742`.
+- **A step's check is a post to the form's action with `__step`.** `postToAction` never runs the action for
+  one, a workspace's is not audited, and it is always answered in JSON.
+
+For the stories after it:
+
+- **`742`**: `ActionRun` is given `post`, an `ActionPost`: the form's alias, which on the page, when it was
+  drawn and in which language, as signed, in Main and in a workspace's process. `currentForms()` (Main) and
+  `formsFor()` (a workspace's views) say what it asks. The honeypot is taken out before the action runs,
+  and nothing reads it yet; the timing is `post.form.at`. The flash has `form`, with what was typed as
+  lists and never `password`. `checkAnswers` leaves a password out of what to keep.
+- **`747`**: `markup` says whether a form has its own, and `formMarkupProblems` what it leaves out.
+- **`749`, `745`**: a setting more is a name in `FORM_SAYS`; a value may be `module.name`.
+- **`751`**: a field's class is by its input, `crombolo-form__field--text`, where a form's file gave its
+  field type, `--shortAnswer`. `default.tsx` is given `fields`, `submit` and `sent`: one written for
+  `pages` cannot draw a form of this kind.

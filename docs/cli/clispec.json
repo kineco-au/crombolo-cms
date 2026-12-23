@@ -10181,6 +10181,25 @@
                 "type": "integer"
               },
               {
+                "name": "type",
+                "type": "string",
+                "nullable": true,
+                "description": "the alias of its type; null for a form in a file of the forms designer's"
+              },
+              {
+                "name": "asks",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "action",
+                "type": "string",
+                "nullable": true,
+                "description": "the action it is sent to; null for one that keeps its entries"
+              },
+              {
                 "name": "pages",
                 "type": "integer",
                 "nullable": true
@@ -10196,6 +10215,14 @@
                 "nullable": true
               }
             ]
+          }
+        },
+        {
+          "name": "problems",
+          "type": "array",
+          "description": "each form that cannot be read, with its file, its line and why",
+          "items": {
+            "type": "object"
           }
         }
       ],
@@ -10664,7 +10691,7 @@
     },
     {
       "name": "forms show",
-      "description": "one form: its pages, fieldsets, fields, handlers and what uses it",
+      "description": "one form: its type, fields and action, or its pages, fieldsets, fields and handlers, and what uses it",
       "effects": "read_only",
       "cardinality": "single",
       "stdout_schema": {},
@@ -10676,7 +10703,7 @@
           "description": "the form's alias"
         }
       ],
-      "errors": ["usage", "internal", "not_found"]
+      "errors": ["usage", "internal", "not_found", "refused"]
     },
     {
       "name": "forms update",
