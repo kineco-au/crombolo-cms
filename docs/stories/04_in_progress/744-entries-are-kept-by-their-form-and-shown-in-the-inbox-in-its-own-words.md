@@ -87,9 +87,10 @@ with decision 7. The *Entries* kind on the Temporary records tab is a toggle lik
       Temporary records tab under *Entries*, in `crombolo workspace records --kind entry`, and
       gone with the visit.
 - [x] Entries held before the upgrade list and open as before.
-- [ ] A browser test of the list, an entry and an approval.
+- [x] A browser test of the list, an entry and an approval.
 - [x] `docs/forms.md`, `docs/workflows.md`, `docs/remote-protocol.md` and the release notes.
-- [ ] Tests on SQLite and Postgres.
+- [x] Tests on SQLite.
+- [ ] Tests on Postgres.
 
 ## Implementation
 
@@ -108,7 +109,7 @@ Described in [`forms.md`](../../forms.md), "Entries". Where it is:
   ones over them, with `sayDeprecated`.
 - **Capabilities**: `form-entry-reads` for the commands, `form-entries-worded` for another site's Inbox, which
   is what an older live site lacks and is told of.
-- **`tests/entries-by-form.test.ts`, `form-entries-words.test.ts`**, and more in `form-entries-cli.test.ts`,
+- **`tests/entries-by-form.test.ts`, `form-entries-words.test.ts`, `browser/entries.browser.ts`**, and more in `form-entries-cli.test.ts`,
   `form-entries-approvals.test.ts` (two sites), `sensitive-answers.test.ts` and
   `tests/browser/workflow-section.browser.ts`.
 

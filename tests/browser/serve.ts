@@ -116,6 +116,16 @@ export const contactFormTest = pageType({
 })
 `,
 )
+writeFileSync(
+  join(pages, 'contactFormTest.tsx'),
+  `import { Form } from '@crombolo/crombolo'
+
+export default function ContactFormTest({ model, submission }) {
+  const form = model.value('enquiryForm')
+  return <main>{form ? <Form form={form} submission={submission} /> : null}</main>
+}
+`,
+)
 
 // Story 741: a form as a component, in three steps, the second only for a business.
 writeFileSync(
