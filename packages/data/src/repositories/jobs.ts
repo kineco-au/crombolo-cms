@@ -158,7 +158,7 @@ export class JobRepository {
       .select('work')
       .where('id', '=', id)
       .executeTakeFirst()
-    return row && row.work
+    return row?.work
   }
 
   /** Has jobs queued before their work kept an entry be of that work after all. */
@@ -413,8 +413,7 @@ export class JobRepository {
     return rows.length > 0
   }
 
-  /** Drops finished jobs older than `before`; one that failed stays until it is
-   * tried again, or `pruneWork` drops it. */
+  /** Drops done jobs older than `before`; one that failed stays until tried again, or `pruneWork`. */
   async pruneSucceeded(before: Date): Promise<void> {
     await this.db.q
       .deleteFrom('job')

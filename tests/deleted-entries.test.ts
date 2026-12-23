@@ -15,9 +15,12 @@ import {
 import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { Ok, route } from '@crombolo/common'
-import { DbDate, FormEntryRepository, JobRepository, keepScratchRecord } from '@crombolo/data'
+import { DbDate, FormEntryRepository, JobRepository } from '@crombolo/data'
 import type { SiteServices } from '@crombolo/render'
 import { type EmailResult, REMOTE_API_PATH, retryJob } from '@crombolo/server'
+import { HeldSends } from '../packages/server/src/held-sends.ts'
+import { withSiteWrites } from '../packages/server/src/site-content.ts'
+import { createSendsPort } from '../packages/server/src/site-sends.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { tablesHolding } from './support/every-table.ts'
 import { crmService, type FormsSite, formsSite, visitor } from './support/forms-extension.ts'
@@ -465,14 +468,26 @@ describe(`an entry deleted (story 764, ${dialectUnderTest})`, () => {
     await s.send('before')
     const [id = ''] = await ids(s)
     const at = { visit: crypto.randomUUID(), workspace: '' }
-    const shown = (key: string, entries?: string[]) =>
-      keepScratchRecord(s.db, at, {
-        kind: 'email',
-        key,
-        data: { from: 'a', to: 'b', subject: entries ? ADA.name : 'Another', entries },
-      })
-    await shown(crypto.randomUUID(), [id])
-    await shown(crypto.randomUUID())
+    const port = createSendsPort({
+      db: s.db,
+      email: s.config.email ?? undefined,
+      mediaFiles: { open: async () => undefined },
+      site: async () => ({ name: 'The shop', url: ORIGIN }),
+      scratch: { here: () => at },
+    })
+    const kept = { key: id, values: [], intercepted: false, files: [] }
+    for (const [subject, its] of [
+      [ADA.name, kept],
+      ['Another', undefined],
+    ] as const) {
+      const held = new HeldSends()
+      await held.within(() =>
+        withSiteWrites({ via: 'action leads.send', source: 'request' }, () =>
+          port({ kind: 'email', intercepted: true, to: ['a@b.test'], cc: [], bcc: [], subject }),
+        ),
+      )
+      expect(await held.end(true, its)).toEqual([])
+    }
     expect(await s.holding()).toContain('scratch_record')
     await s.deleting.inInbox([id])
     expect(await s.holding()).toEqual([])

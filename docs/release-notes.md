@@ -298,6 +298,28 @@ point at `docs/stories/`.
   where sending one does more than keep it, an action. The demo's contact form e-mails each message to the addresses
   in *E-mail entries to*, and Harbourstone's reminder on a bottling is a form whose entries are kept. No migration.
 
+### Security
+
+- **Deleting a form entry deletes every copy of its answers (764).** It deleted the entry alone. **0.108.0 and
+  every release before it kept two copies:**
+  - **every answer sent to a form with a handler,** the sensitive ones too, stayed in the database, in
+    `form_handler_run`, after the handler had run and after the entry was deleted, by `crombolo forms entries
+    delete --all-forms` as well. No screen or command showed them. Whoever could read the database could;
+  - **an entry's uploads** stayed in the media store, at an address the site does not answer.
+
+  Now what was queued with an entry, an e-mail, a post, an extension's function, a job of the site's or what its
+  approval runs, is deleted with it, and nothing still waiting is sent. So are its uploads, but for one that a page, a
+  media item or another entry has too. A job that is done keeps nothing of what it was given, one that failed keeps it
+  while its entry is there, and an e-mail or a post that failed and is no entry's is dropped after a week, where
+  it stayed until someone ran it again. Trying one again no longer copies its error into the audit log. A page, a member
+  or a row that the site's own code made from an entry is not deleted: `docs/forms.md`, "Deleting an entry",
+  says what is not and how to have a job go with its entry. Migration 161 (`AddEntryWork`) adds a table and a column to
+  `job`, both empty.
+
+  *Upgrade notes:* **a backup taken before the upgrade still holds those answers,** those of deleted entries too, the
+  one the upgrade itself takes among them. Where someone asked for theirs to be erased, delete such backups or let
+  them run out. The uploads of entries deleted before the upgrade are not found by it.
+
 ### Upgrade notes
 
 - **Convert the site's forms (story 751).** Before upgrading, let the forms' handlers finish, and merge or discard

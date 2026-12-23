@@ -811,7 +811,7 @@ the Inbox with the others, and deciding it runs Main's function.
 ### How a failure is known
 
 Nothing is stored of it on the entry. The job carries the entry's id, the decision and when it was made, and
-no answer. A failed job is never cleared away, only one that succeeded is, so the entries shown are matched
+no answer. A failed job is there as long as its entry is, so the entries shown are matched
 with the failed jobs of exactly their latest decision (`JobRepository.failedCarrying`). One being tried
 again, one decided since and one that succeeded are therefore not failed, however that came about.
 
@@ -862,7 +862,8 @@ route, job or event that asked. One that failed for good waits there to be run a
 retry`. Neither there, nor in the log, is anything of what was sent: the error is the status answered and the
 service's host, never what it said, since that may quote an answer or an address.
 
-What is to be sent is emptied from the queue once it has gone, and stays with one that has failed. The address and the headers of a post,
+What is to be sent is emptied from the queue once it has gone, and stays with one that has failed, until its entry is deleted
+or, with no entry, for a week ([Deleting an entry](#deleting-an-entry-story-764)). The address and the headers of a post,
 which may hold a token, are sealed with `CROMBOLO_SECRET_KEY` where the site has one. A service whose answer was
 lost may be told twice, as with any retry: `entryId` says which entry it was.
 
@@ -1092,6 +1093,7 @@ to a row — a form is a file, so there is nothing to point at.
 form_entry        id, form_key, state, culture, created, updated,
                   ip_hash, user_agent, page_key
 form_entry_value  entry_id, field_alias, value (text), label, sort, sensitive
+entry_work        entry_id, work: what was queued with it (migration 161)
 ```
 
 ### Which form an entry is of (story 744)
@@ -1160,6 +1162,54 @@ not enough to be a personal-data liability by accident.
 **Deleting is audited** (story `243`): every deletion, from the Inbox, the command
 line or a hosted site, is one audit entry (`content`, `Deleted form entries`, entity type
 `FormEntry`) naming who, the forms, how many and their ids, never what they held.
+
+### Deleting an entry (story 764)
+
+Deleting an entry, from the Inbox, by `crombolo entries delete`, by id or many at once, here or on a hosted
+site, deletes every copy Crombolo made of its answers:
+
+| What held an answer | What becomes of it |
+| --- | --- |
+| The entry, `form_entry` and `form_entry_value` | deleted |
+| Its uploads, in the media store | deleted, first: one that cannot be leaves the entry there to delete again |
+| What was queued with it: an e-mail, a post, a call of an extension's function, a job of the site's, what its approval runs | its job is deleted, waiting, failed or done, with its error: nothing still waiting is sent |
+| An e-mail a tester was shown of it off the live site | deleted |
+
+An upload that another entry, a page, a member or a media item has too is left. The entries of a form that has been
+deleted go only by id or by the form's name, as `--all-forms` does not look in them.
+
+**A job is tied to the entry by the work that queued it.** `job.work` is one id for a post, a request or a job, and
+`entry_work` says which entries that work was about (migration 161):
+
+- **a form's post** and what it queues, in either order beside `accept()`, and whatever those jobs queue in their
+  turn, go with the entry it kept and any other the same action stored;
+- **a route, an action no form is sent to or a job** that stores an entry with `site().entries.store` has what it queues go
+  with it. One that stores several has a send or a payload that names an entry, by handing it over or by its key, go
+  with that entry alone; one that names none goes with the first of them deleted, as it may hold any one's answers;
+- **a payload with an entry's key in it** goes with that entry, whoever queued it.
+
+**Before it is deleted,** a job that is done has given up what it was given, its error and the note of its progress, and
+keeps its row for a week: its name, when, and how many it had done of how many. One that failed keeps what it was given
+while its entry is there, to be tried again. One a form's post queued that kept no entry, and any e-mail, post or call that is no
+entry's, is dropped a week after it failed for good.
+
+**One that is running** as its entry is deleted cannot be called back: an e-mail may have gone. That run goes on to its
+end, is not tried again, and what it asks to send or queue is not queued.
+
+**A post refused after `accept()`** has its entry taken back, not deleted: its sends are dropped as ever, and a job its
+action had queued still runs, then gives up what it was given.
+
+What Crombolo cannot find, and so does not delete:
+
+- **what has left:** an e-mail sent, what a service or an extension was told;
+- **what the site's code kept itself:** a page or a member made from the entry, a row of its own tables or an
+  extension's, a file someone added to Media from it. Delete each as well;
+- **a job handed answers in any other way,** with no entry's key in its payload: queued by a request that stored no
+  entry and was no form's post, or one that stores the entry itself from what such a request handed it. The second gives
+  them up once it is done. Put the entry's key in the payload (`kept.value.key`), or the key alone where the job can do
+  without the rest;
+- **the log's files,** where the site's code or an extension throws an error that quotes an answer. Do not quote one;
+- **a backup** taken before.
 
 ### Entries in the Inbox (story 542)
 
@@ -1277,7 +1327,8 @@ in [backoffice-hosting](backoffice-hosting.md#the-two-sides) and the
   - `--all-forms` looks in every form with those fields, for a request to delete someone's
     data, and in the entries no form sent. A deleted form is not among them: name it;
   - one whose answers are held back needs *See sensitive answers* (story `758`);
-  - it lists what it takes first, and without a terminal it needs `--yes`.
+  - it lists what it takes first, and without a terminal it needs `--yes`;
+  - every copy goes with it ([Deleting an entry](#deleting-an-entry-story-764)).
 - `crombolo entries approve --id <id>…` and `reject --id <id>…` decide entries as the Inbox does: approving
   runs the type's `onApproved`, and each is audited as the person.
 - `crombolo entries retry <id>` (story 745) tries again what failed once an entry was decided, and refuses one

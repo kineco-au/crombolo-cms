@@ -883,6 +883,10 @@ export default defineConfig({
 - **Settings → Background jobs** lists every owner's jobs, the site's and its
   bundles', newest first, with their progress and errors; a failed one can be
   run again by hand, which is audited. Done jobs are kept a week.
+- **One queued with a form's entry** goes with it: it is deleted with the entry, and once done keeps
+  nothing of what it was given. A payload that has an entry's key in it is that entry's
+  ([forms](forms.md#deleting-an-entry-story-764)). One deleted before it ran, or as it was queued, has no
+  status.
 
 ### Writing content
 

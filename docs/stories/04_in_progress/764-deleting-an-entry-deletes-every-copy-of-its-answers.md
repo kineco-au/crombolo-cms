@@ -41,11 +41,51 @@ Proposed:
 
 ## Acceptance criteria
 
-- [ ] After an entry is deleted, from the Inbox, a command, a bulk delete and a hosted site, no table
+- [x] After an entry is deleted, from the Inbox, a command, a bulk delete and a hosted site, no table
       holds an answer of it; a test that looks in every table, with an e-mail, a post, a site's job and
       an extension's function each done, waiting and failed.
-- [ ] The same after an upgrade from 0.108.0 with finished handler runs in the database (story `752`).
-- [ ] A waiting job whose entry is deleted is not run.
-- [ ] `docs/forms.md`, and the release notes under Security: what 0.108.0 and earlier kept, and that
+- [ ] The same after an upgrade from 0.108.0 with finished handler runs in the database (story `752`). Waits
+      for `752`, which empties `form_handler_run`.
+- [x] A waiting job whose entry is deleted is not run.
+- [x] `docs/forms.md`, and the release notes under Security: what 0.108.0 and earlier kept, and that
       backups taken before still hold it.
-- [ ] Tests on SQLite and Postgres.
+- [ ] Tests on SQLite and Postgres. Pass on SQLite; Postgres is CI's to run.
+
+## Implementation
+
+Described in [`forms.md`](../../forms.md#deleting-an-entry-story-764), "Deleting an entry". Where it is:
+
+- **Migration 161, `AddEntryWork`:** `job.work`, the piece of work a job is of, and `entry_work`, the entries that
+  work was about. It follows 159 on this branch: `from` becomes 160's state once `752` is merged.
+- **`packages/data/src/repositories/entry-work.ts`** and `jobs.ts`: `enqueue({ of })`, `tie`, `workOf` and `pruneWork`;
+  `succeed` empties a job that has a `work`, and `claimNext` drops one whose entry is gone.
+- **`FormEntryRepository.remove`** deletes the entry, its jobs and the e-mails a tester was shown of it, so every way to
+  delete one does; `takeBack` is for a post refused after `accept()`, and leaves the jobs.
+- **`packages/server/src/entry-work.ts`**, `EntryWork`: which entries what is queued now goes with. Every `HeldSends`
+  has one, so an action, a route and a job do; `site().jobs.enqueue`, a job's own `enqueue` and `queueSends` ask it.
+- **`deleteFormEntries`** (`form-entries-api.ts`) deletes the uploads, first.
+- **`tests/deleted-entries.test.ts`**, over `tests/support/every-table.ts`, which finds a word in every table there is.
+
+What a reader would not expect:
+
+- **A tie is to the work, not from job to entry.** An action may queue a job before it accepts, and that job others: with
+  one id for all of them, the entry kept later is one row, and nothing is left untied by a crash between the two.
+- **A job queued before a route or a job stored its entry** has no `work` yet, as most never come to one. It is given
+  it as the entry is stored (`tie`), and emptied then where it has run already.
+- **A job's work is read from its own row** each time it queues something. A row that has gone means that its entry was
+  deleted while it ran, so nothing it asks for is queued; its `enqueue` still answers an id, as if the job had been
+  queued and then deleted.
+- **The claim looks again.** On Postgres an entry deleted as its job is being queued is seen by neither, so a job
+  whose entry is gone is dropped as it is claimed, or by the runner's pass each minute.
+- **Several entries in one request** are several people's, but in a form's post they are one's. So a route that imports
+  has each send go with the entry it names, and only what names none with the first deleted.
+- **An upload is left where anything else names it,** as an answer is a visitor's own text and may be the
+  address of any file. That looks through every version of every page, once for each file.
+- **What a failed job said is not in the audit entry of its retry,** where it has a `work`: the audit outlives the entry.
+- **The log still has it,** where the site's own code throws an error that quotes an answer.
+
+For the stories after it:
+
+- **`092`**: `deleteFormEntries`, or `FormEntryRepository.remove` with the uploads, is all a schedule has to call.
+- **`752`**: the copies in `form_handler_run` are its own to delete. The release note under Security says what
+  0.108.0 kept there, and does not yet say that the upgrade deletes them.

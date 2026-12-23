@@ -2182,7 +2182,10 @@ crombolo jobs drop 1a2b3c4d                  # takes one that waits out of the q
 - **A retry** is for a failed job only, and starts it again from its first
   attempt. Each node running jobs looks every five seconds, so it runs within
   that on a running site, or when a stopped one next starts. The audit log records
-  it as the dashboard's button does, as the person signed in, or the command line.
+  it as the dashboard's button does, as the person signed in, or the command line. The entry quotes
+  what the job failed with, but not of one queued with a form's entry, whose answers that may repeat.
+- **One queued with a form's entry** is deleted with it, whatever its state, and an e-mail, a post or a
+  call of an extension's function that failed and is no entry's is dropped after a week (story 764).
 - **Output.** The states are the dashboard's words. `-o json` gives the stored
   state (`queued`, `running`, `succeeded`, `failed`), full ids and ISO dates, and
   `--fields`, `--limit` and `--offset` work on `jobs list`.
