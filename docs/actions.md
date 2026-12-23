@@ -1,8 +1,12 @@
 # Server actions
 
-A server action is a function under `components/actions/` that a form, or an island, posts to and
-the server runs. This is how to write one, change it in a workspace with the form that posts to it,
-and keep what it does from being performed anywhere but the live site.
+A server action is a function of your site's own that a page's form calls. It is a file in
+`components/actions/`: write a function, name it in a form, and it runs on the server when the form
+is sent. A form works with no JavaScript, and the page says what came back.
+
+An action is code, so a workspace holds its own copy of it, and it changes with the page that uses
+it. And because an action may send an e-mail or take a payment, you can wrap what it does, so that
+trying it in a preview or a workspace shows what you wrapped, and does none of that.
 
 The template that draws the form is in [`rendering.md`](rendering.md) and
 [`writing-components.md`](writing-components.md). The examples that begin with a file's name are
