@@ -33,7 +33,6 @@ To host the app, `cd web && bun run build` writes it to `web/out`, for any stati
 │   ├── actions/        what a form is sent to
 │   ├── forms/          forms, each over a type in content-types/
 │   ├── media-types/    types of media
-│   ├── routes/         addresses the site answers with code of its own
 │   ├── shared/         the view every page but the login page is sent to the app by
 │   └── workflows/      approvals
 ├── content/            the starting content, as files

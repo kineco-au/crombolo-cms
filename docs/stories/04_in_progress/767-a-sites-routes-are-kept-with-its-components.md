@@ -132,6 +132,8 @@ Defaults taken:
 - `members` taken away is said as "may be called by anyone"; changing one group for another asks nothing.
 - A row names three pages it hides, then "and N more"; so does the question.
 - An `audience: 'backoffice'` route is refused in `components/routes/`.
+- The two headless templates are made with no `components/routes/`, as with no empty `components/actions/`, so
+  their READMEs do not name it.
 - An extension's root is refused below a module's route as below the config's.
 
 Tests: `tests/route-paths.test.ts`, `tests/component-routes.test.ts`, `tests/routes-backoffice.test.ts`,
