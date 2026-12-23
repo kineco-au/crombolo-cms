@@ -49,9 +49,10 @@ export interface TypeChanges {
   disallowChild?: readonly string[]
   compose?: readonly string[]
   decompose?: readonly string[]
-  /** A form's type (story 740): null takes the limit away. */
+  /** A form's type (story 740): null takes the setting away. */
   minimumSubmitSeconds?: number | null
   maxEntries?: number | null
+  requiresApproval?: boolean | null
 }
 
 const added = (list: readonly string[], more: readonly string[] = []) => [
@@ -81,15 +82,16 @@ export function updateType(type: SchemaContentType, changes: TypeChanges): EditR
   for (const alias of changes.disallowChild ?? [])
     if (!type.allowChildren.includes(alias))
       return refuse(`"${type.alias}" does not allow "${alias}" beneath it`)
-  const limits = {
+  const settings = {
     minimumSubmitSeconds: changes.minimumSubmitSeconds,
     maxEntries: changes.maxEntries,
+    requiresApproval: changes.requiresApproval,
   }
-  const limited = Object.values(limits).some((limit) => limit !== undefined)
-  if (limited && !type.formType) return refuse(`"${type.alias}" is not a form's type`)
+  const forForms = Object.values(settings).some((setting) => setting !== undefined)
+  if (forForms && !type.formType) return refuse(`"${type.alias}" is not a form's type`)
   const next: SchemaContentType = {
     ...type,
-    ...(limited ? { formType: settled({ ...type.formType, ...definedIn(limits) }) } : {}),
+    ...(forForms ? { formType: settled({ ...type.formType, ...definedIn(settings) }) } : {}),
     ...(changes.name !== undefined ? { name: changes.name } : {}),
     ...(changes.description !== undefined ? { description: changes.description || undefined } : {}),
     ...(changes.icon !== undefined ? { icon: changes.icon } : {}),

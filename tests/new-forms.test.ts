@@ -737,7 +737,7 @@ describe('a form’s type in the type designer', () => {
         preventCleanup: false,
         keepAllVersionsNewerThanDays: null,
         keepLatestVersionPerDayForDays: null,
-        form: { minimumSubmitSeconds: 3, maxEntries: 200 },
+        form: { minimumSubmitSeconds: 3, maxEntries: 200, requiresApproval: true },
       },
       // The client calls whatever is no block or composition a page.
       crombolo: { kind: 'page', folder: 'forms' },
@@ -766,7 +766,11 @@ describe('a form’s type in the type designer', () => {
 
     // Read back, a field is changed, and one emptied loses what it said.
     const got = await json<typeof type>(await send('GET', `${V1}/document-type/${id}`))
-    expect(got.cleanup.form).toEqual({ minimumSubmitSeconds: 3, maxEntries: 200 })
+    expect(got.cleanup.form).toEqual({
+      minimumSubmitSeconds: 3,
+      maxEntries: 200,
+      requiresApproval: true,
+    })
     expect(got.properties[3]?.validation.form).toEqual(properties[3]?.validation.form)
     const saved = await send('PUT', `${V1}/document-type/${id}`, {
       ...got,
@@ -1077,6 +1081,10 @@ describe('from the command line', () => {
       '500',
     )
     expect(file(site, BOOKING)).toContain('  minimumSubmitSeconds: 3,\n  maxEntries: 500,\n')
+    ran(site, 'types', 'update', 'tableBooking', '--requires-approval')
+    expect(file(site, BOOKING)).toContain('  maxEntries: 500,\n  requiresApproval: true,\n')
+    ran(site, 'types', 'update', 'tableBooking', '--no-requires-approval')
+    expect(file(site, BOOKING)).not.toContain('requiresApproval')
     ran(site, 'types', 'update', 'tableBooking', '--max-entries', '0')
     expect(file(site, BOOKING)).not.toContain('maxEntries')
     expect(file(site, BOOKING)).toContain('minimumSubmitSeconds: 3')

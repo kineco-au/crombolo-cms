@@ -1112,7 +1112,7 @@ crombolo types tab rename <type> <name> <to> [--kind <kind>] [--dry-run] [--no-a
 Change a type's or a data type's settings. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types update <alias> [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--library] [--vary-by-culture] [--vary-by-segment] [--site-search] [--list-view <list-view>] [--allow-child <allow-child>] [--disallow-child <disallow-child>] [--compose <compose>] [--decompose <decompose>] [--minimum-submit-seconds <minimum-submit-seconds>] [--max-entries <max-entries>] [--set <set>] [--unset <unset>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--add-block <add-block>] [--block-label <block-label>] [--block-settings <block-settings>] [--remove-block <remove-block>] [--start-at <start-at>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
+crombolo types update <alias> [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--library] [--vary-by-culture] [--vary-by-segment] [--site-search] [--list-view <list-view>] [--allow-child <allow-child>] [--disallow-child <disallow-child>] [--compose <compose>] [--decompose <decompose>] [--minimum-submit-seconds <minimum-submit-seconds>] [--max-entries <max-entries>] [--requires-approval] [--set <set>] [--unset <unset>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--add-block <add-block>] [--block-label <block-label>] [--block-settings <block-settings>] [--remove-block <remove-block>] [--start-at <start-at>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1134,6 +1134,7 @@ crombolo types update <alias> [--name <name>] [--description <description>] [--i
 | `--decompose` | string[] | Types: stop composing it of this type. |
 | `--minimum-submit-seconds` | string | Forms: a form sent sooner than this is kept as spam; 0 for no limit. |
 | `--max-entries` | string | Forms: refuse entries once a form has this many; 0 for no limit. |
+| `--requires-approval` | boolean | Forms: entries wait until someone approves them; --no-requires-approval for the opposite. |
 | `--set` | string[] | Data types: store a setting as given; JSON when it parses. |
 | `--unset` | string[] | Data types: take a setting away. |
 | `--max-chars` | string | Data types: the most characters allowed. |

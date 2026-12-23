@@ -21,6 +21,7 @@ import {
   ruleField,
   takesChoices,
   valuesFor,
+  withApproval,
   withTypeLimit,
 } from '../packages/backoffice-host/plugin/form-field-model.js'
 import {
@@ -229,5 +230,8 @@ test('a new form’s type is one by its address, and says so as it is first save
   })
   const limited = withTypeLimit(type.cleanup, 'maxEntries', '200')
   expect(limited).toEqual({ preventCleanup: false, form: { maxEntries: 200 } })
+  const waits = withApproval(limited, true)
+  expect(waits.form).toEqual({ maxEntries: 200, requiresApproval: true })
+  expect(withApproval(waits, false)).toEqual(limited)
   expect(withTypeLimit(limited, 'maxEntries', '0')).toEqual({ preventCleanup: false, form: {} })
 })

@@ -124,3 +124,6 @@ For the stories after it:
   is in `form-component-files.ts`, which goes with the Template tab. `crombolo forms new` without `--type` writes the
   old kind.
 - **`753`**: `crombolo forms new contact` is in `building-a-site-from-the-cli.md` still.
+- **A form's type waits for approval** (`requiresApproval`, story `745`, built beside this one) is on the
+  Settings tab and is `crombolo types update --requires-approval`. It is part of what a save keeps: left out
+  of `sentFormType`, a save would have dropped it.

@@ -24169,6 +24169,11 @@
           "description": "forms: refuse entries once a form has this many; 0 for no limit"
         },
         {
+          "name": "--requires-approval",
+          "type": "boolean",
+          "description": "forms: entries wait until someone approves them; --no-requires-approval for the opposite"
+        },
+        {
           "name": "--set",
           "type": "string[]",
           "description": "data types: store a setting as given; JSON when it parses"

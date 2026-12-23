@@ -1,11 +1,11 @@
 /**
- * Story 747: the Settings tab of a form's type: the least time a form over it takes to send, and
- * the most entries it holds.
+ * Story 747: the Settings tab of a form's type: the least time a form over it takes to send,
+ * the most entries it holds, and whether they wait for approval.
  */
 import { UMB_CONTENT_TYPE_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/content-type'
 import { css, html } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
-import { withTypeLimit } from './form-field-model.js'
+import { withApproval, withTypeLimit } from './form-field-model.js'
 
 const LIMITS = [
   { key: 'minimumSubmitSeconds', label: 'Spam when sent within (seconds)' },
@@ -55,6 +55,18 @@ export default class CromboloFormTypeSettingsElement extends UmbLitElement {
           ></uui-input>
         </umb-property-layout>`,
       )}
+      <umb-property-layout label="Entries wait for approval">
+        <uui-toggle
+          slot="editor"
+          label="Entries wait for approval"
+          .checked=${this._cleanup?.form?.requiresApproval === true}
+          ?readonly=${this._readonly}
+          @change=${(event) =>
+            this.#workspace?.structure.updateOwnerContentType({
+              cleanup: withApproval(this._cleanup, event.target.checked),
+            })}
+        ></uui-toggle>
+      </umb-property-layout>
     </uui-box>`
   }
 

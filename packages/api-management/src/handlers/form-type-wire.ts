@@ -67,6 +67,7 @@ export function sentFormType(cleanup: unknown): FormTypeSettings | undefined {
     ? kept({
         minimumSubmitSeconds: number(said.minimumSubmitSeconds) || undefined,
         maxEntries: number(said.maxEntries) || undefined,
+        requiresApproval: said.requiresApproval === true || undefined,
       })
     : undefined
 }

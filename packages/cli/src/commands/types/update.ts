@@ -43,6 +43,7 @@ const TYPE_FLAGS = [
   'decompose',
   'minimum-submit-seconds',
   'max-entries',
+  'requires-approval',
 ] as const
 const DATA_FLAGS = [
   'set',
@@ -100,6 +101,7 @@ export default class TypesUpdate extends BaseCommand {
       summary: 'forms: refuse entries once a form has this many; 0 for no limit',
       min: 0,
     }),
+    'requires-approval': yesNo('forms: entries wait until someone approves them'),
     set: many('data types: store a setting as given; JSON when it parses', '<setting>=<value>'),
     unset: many('data types: take a setting away', '<setting>'),
     ...dataTypeFlags(true),
@@ -179,6 +181,7 @@ export default class TypesUpdate extends BaseCommand {
       decompose: flags.decompose,
       minimumSubmitSeconds: limit(seconds),
       maxEntries: limit(most),
+      requiresApproval: flags['requires-approval'] === false ? null : flags['requires-approval'],
     })
     const noun = KIND_NOUNS[found.described]
     const said = (flag: boolean | undefined, yes: string, no: string) =>
@@ -207,6 +210,11 @@ export default class TypesUpdate extends BaseCommand {
         ? []
         : [seconds ? `  spam when sent within ${seconds} second(s)` : '  no least time to send']),
       ...(most === undefined ? [] : [most ? `  at most ${most} entries` : '  no limit on entries']),
+      ...said(
+        flags['requires-approval'],
+        '  entries wait for approval',
+        '  entries need no approval',
+      ),
     ]
     return commitTypeEdit(this, found, result, change, flags)
   }

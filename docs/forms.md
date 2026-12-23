@@ -198,7 +198,7 @@ crombolo types property add tableBooking seat --type dropdown --choice Window --
   --sensitive --show-when "guests>1"
 crombolo types property update tableBooking guests --min 1 --max 12
 crombolo types property update tableBooking seat --show-always
-crombolo types update tableBooking --minimum-submit-seconds 3 --max-entries 500
+crombolo types update tableBooking --minimum-submit-seconds 3 --max-entries 500 --requires-approval
 ```
 
 A rule is `<field>=<value>`, with `!=`, `>` or `<` as well, or `'<field> <operator> <value>'` with one of

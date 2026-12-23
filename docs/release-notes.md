@@ -107,7 +107,8 @@ point at `docs/stories/`.
   list, each opening its settings: its choices or limits, *Sensitive*, *Autocomplete* and *Show it when*, with only
   the data types a visitor can fill in. `crombolo types property add|update` takes the same,
   `--choice`, `--min`, `--max`, `--accept`, `--autocomplete`, `--show-when "guests>1"` and the rest, and
-  `--mandatory-message` for any type; `crombolo types update` takes `--minimum-submit-seconds` and `--max-entries`.
+  `--mandatory-message` for any type; `crombolo types update` takes `--minimum-submit-seconds`, `--max-entries` and
+  `--requires-approval`.
   `docs/forms.md`, "In the type designer". No migration.
 
 - **The code editor knows every type a component may import (760).** `Product`, `Money`, `Customer` and the

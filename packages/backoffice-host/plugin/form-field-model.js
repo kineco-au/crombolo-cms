@@ -321,6 +321,12 @@ export const asFormType = (type) => ({
   icon: type.icon === 'icon-document' ? kindOfType('formTypes').icon : type.icon,
 })
 
+/** Whether entries of a form's type wait for someone to approve them (story 745). */
+export function withApproval(cleanup, on) {
+  const { requiresApproval: _, ...form } = cleanup?.form ?? {}
+  return { ...cleanup, form: on ? { ...form, requiresApproval: true } : form }
+}
+
 /** A type's own settings changed; a limit of nothing, or 0, is taken away. */
 export function withTypeLimit(cleanup, key, typed) {
   const form = { ...cleanup?.form }
