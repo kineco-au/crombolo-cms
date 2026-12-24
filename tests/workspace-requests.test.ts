@@ -35,6 +35,7 @@ import {
   V1,
 } from './support/harness.ts'
 import { allWaitingOnLocks, holdRow } from './support/held-row.ts'
+import { timeHeldInWorkspace } from './support/page-times.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
@@ -708,16 +709,8 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
   const inWorkspace = (s: Site, who: Harness, key: string) => ({
     edit: async (page: string, text: string) => s.ok(await s.edit(page, text, key, who)),
     bringBack: (page: string) => bringBack(who, page, key),
-    schedule: async (page: string, schedule: { publishTime: string }) =>
-      s.ok(
-        await s.call(
-          who,
-          'PUT',
-          `${V1}/document/${page}/publish`,
-          { publishSchedules: [{ culture: null, schedule }] },
-          key,
-        ),
-      ),
+    schedule: (page: string, schedule: { publishTime: string }) =>
+      timeHeldInWorkspace(s.db, key, page, schedule.publishTime),
     unpublish: async (page: string) =>
       s.ok(await s.call(who, 'PUT', `${V1}/document/${page}/unpublish`, {}, key)),
   })

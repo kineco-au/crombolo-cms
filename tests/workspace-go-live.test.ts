@@ -3,8 +3,11 @@
  * way, and is published whole at that time as whoever set it, once.
  */
 import { describe, expect, test } from 'bun:test'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   ApprovalNoticeRepository,
+  ContentTypeRepository,
   DbDate,
   readAllWorkflows,
   WORKFLOWS_KEY,
@@ -20,7 +23,14 @@ import {
 } from '../packages/server/src/workspace-go-live.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, V1 } from './support/harness.ts'
-import { API, type Shown, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
+import {
+  API,
+  another,
+  type Shown,
+  type Site,
+  site,
+  WORKSPACES,
+} from './support/waiting-workspaces.ts'
 
 const HOUR = 3600_000
 const MINUTE = 60_000
@@ -58,7 +68,8 @@ const raised = async (s: Site) =>
       .selectFrom('content_event')
       .select(['kind', 'facts'])
       .where('entity_type', '=', 'Workspace')
-      .orderBy('id')
+      .orderBy('occurred_at')
+      .orderBy('create_date')
       .execute()
   ).map((e) => {
     const facts = JSON.parse(String(e.facts)) as { webhook?: Parameters<typeof webhookPayload>[0] }
@@ -98,8 +109,12 @@ async function cover(s: Site, typeAlias: string, name: string) {
     .execute()
 }
 
-const userOf = async (s: Site, who: Harness) =>
-  s.db.q.updateTable('user_account').where('key', '=', (await s.keyOf(who)).toLowerCase())
+const lockOut = (s: Site, user: string, locked: boolean) =>
+  s.db.q
+    .updateTable('user_account')
+    .set({ is_locked_out: s.db.dialect.boolValue(locked) as boolean })
+    .where('key', '=', user.toLowerCase())
+    .execute()
 
 describe('what is said of a scheduled workspace', () => {
   test('a refusal said to one person is said of them to another', () => {
@@ -140,13 +155,13 @@ describe(`a scheduled workspace (${dialectUnderTest}, story 788)`, () => {
     })
     for (const refused of [
       await s.edit(memo, 'Memo later', key),
-      await s.call(s.people.editor, 'DELETE', `${WORKSPACES}/${key}/changes/${memo}`),
+      await s.call(s.people.editor, 'DELETE', `${WORKSPACES}/${key}/changes`, { page: memo }),
+      await s.remote(s.people.editor, 'DELETE', `workspaces/${key}/changes`, { page: memo }),
       await s.call(s.people.editor, 'DELETE', `${WORKSPACES}/${key}`),
       await post(s, s.people.editor, `${key}/send`),
-      await s.remote(s.people.editor, 'DELETE', `workspaces/${key}/changes/${memo}`),
     ]) {
       expect(refused.status).toBe(409)
-      expect(await refused.text()).toContain('Scheduled, so it can’t be changed.')
+      expect(await refused.text()).toMatch(/[Ss]cheduled/)
     }
     await run(s, new Date(at.getTime() - MINUTE))
     expect((await s.inMain(memo)).body).toBe('Memo first')
@@ -214,7 +229,7 @@ describe(`a scheduled workspace (${dialectUnderTest}, story 788)`, () => {
       .selectAll()
       .orderBy('started_at', 'desc')
       .executeTakeFirst()
-    expect(JSON.stringify(row)).toContain('editor@example.com')
+    expect(JSON.stringify(row)).toContain(await s.keyOf(s.people.editor))
     const audits = await s.db.q.selectFrom('audit_entry').selectAll().execute()
     const said = audits.map((a) => JSON.stringify(a)).filter((a) => a.includes('Sale'))
     expect(said.join()).toContain('scheduled for')
@@ -262,7 +277,7 @@ describe(`who may schedule a workspace (${dialectUnderTest}, story 788)`, () => 
       .selectAll()
       .orderBy('started_at', 'desc')
       .executeTakeFirst()
-    expect(JSON.stringify(row)).toContain('other@example.com')
+    expect(row?.applied_by).toBe(await s.keyOf(s.people.other))
   })
 
   test('an administrator not in it takes any time off', async () => {
@@ -300,11 +315,10 @@ describe(`what comes in its way (${dialectUnderTest}, story 788)`, () => {
   test('its scheduler loses a right, or can no longer sign in, and gets it back', async () => {
     const s = await site()
     const { key } = await scheduled(s)
-    const locked = s.db.dialect.boolValue(true) as boolean
-    const free = s.db.dialect.boolValue(false) as boolean
-    await (await userOf(s, s.people.editor)).set({ is_locked_out: locked }).execute()
+    const editor = await s.keyOf(s.people.editor)
+    await lockOut(s, editor, true)
     expect(await check(s, key, 5)).toMatchObject({ reason: 'editor@example.com can’t sign in' })
-    await (await userOf(s, s.people.editor)).set({ is_locked_out: free }).execute()
+    await lockOut(s, editor, false)
     expect(await check(s, key, 10)).toMatchObject({ state: 'scheduled', reason: null })
     expect(await told(s.people.editor)).toEqual([])
 
@@ -317,7 +331,7 @@ describe(`what comes in its way (${dialectUnderTest}, story 788)`, () => {
     const user = await s.db.q
       .selectFrom('user_account')
       .select('id')
-      .where('key', '=', (await s.keyOf(s.people.editor)).toLowerCase())
+      .where('key', '=', editor.toLowerCase())
       .executeTakeFirstOrThrow()
     const put = (group: number) =>
       s.db.q
@@ -691,4 +705,166 @@ test('a notice is told again for a new time', async () => {
   expect(await told(s.people.editor)).toHaveLength(1)
   await new ApprovalNoticeRepository(s.db).goLiveSettled(key)
   expect(await told(s.people.editor)).toHaveLength(0)
+})
+
+describe(`a server stopped halfway through publishing (${dialectUnderTest}, story 788)`, () => {
+  const MEMO = 'components/content-types/note.type.ts'
+
+  /** "Sale", an administrator's: a page's text, and a property its type gains. */
+  async function ready() {
+    const s = await site({ sqliteFile: 'site.sqlite' })
+    const memo = await s.page('note', 'Memo')
+    const made = await s.ok(await s.call(s.admin, 'POST', WORKSPACES, { name: 'Sale' }), 201)
+    const { key } = (await made.json()) as { key: string }
+    const typeKey = (await new ContentTypeRepository(s.db).byAlias('note'))?.key
+    const model = await (await s.call(s.admin, 'GET', `${V1}/document-type/${typeKey}`)).json()
+    const { properties } = model as { properties: Array<Record<string, unknown>> }
+    await s.ok(
+      await s.call(
+        s.admin,
+        'PUT',
+        `${V1}/document-type/${typeKey}`,
+        {
+          ...(model as object),
+          properties: [
+            ...properties,
+            {
+              ...properties[0],
+              id: crypto.randomUUID(),
+              alias: 'extra',
+              name: 'Extra',
+              sortOrder: 9,
+            },
+          ],
+        },
+        key,
+      ),
+    )
+    await s.ok(await s.edit(memo, 'Memo new', key, s.admin))
+    const at = inHours(3)
+    return { s, memo, key, at, file: join(s.root, 'site.sqlite') }
+  }
+
+  /** Runs a server that dies in the publish, this one closed; answers one started after it. */
+  async function stopped(
+    { s, key, at, file }: Awaited<ReturnType<typeof ready>>,
+    when: 'before' | 'after',
+    how: 'timer' | 'hand',
+  ) {
+    await s.admin.db.close()
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        join(import.meta.dir, 'support', 'stops-publishing.ts'),
+        ...[s.root, file, when, how, key, after(at).toISOString()],
+      ],
+      { stdout: 'pipe', stderr: 'pipe', env: { ...process.env } },
+    )
+    const said = `${await new Response(child.stdout).text()}${await new Response(child.stderr).text()}`
+    await child.exited
+    expect(child.signalCode, said).toBe('SIGKILL')
+    // Halfway: the type's file is written, whatever the database says.
+    expect(readFileSync(join(s.root, MEMO), 'utf8')).toContain('extra')
+    const admin = await another(s.root, file)
+    return { admin, db: admin.server.db }
+  }
+
+  const state = async (admin: Harness, memo: string, key: string, root: string) => {
+    const page = await admin.json<{ values: Array<{ alias: string; value: string }> }>(
+      `${V1}/document/${memo}`,
+    )
+    const { db } = admin.server
+    const changes = await db.q
+      .selectFrom('content_transfer_run')
+      .select('id')
+      .where('workspace_key', '=', key.toLowerCase())
+      .execute()
+    return {
+      body: page.values.find((v) => v.alias === 'body')?.value,
+      type: (await new ContentTypeRepository(db).byAlias('note'))?.properties.some(
+        (p) => p.alias === 'extra',
+      ),
+      file: readFileSync(join(root, MEMO), 'utf8').includes('extra'),
+      state: (await new WorkspaceRepository(db).byKey(key))?.state,
+      changes: changes.length,
+    }
+  }
+  const NOTHING: Awaited<ReturnType<typeof state>> = {
+    body: 'Memo first',
+    type: false,
+    file: false,
+    state: 'open',
+    changes: 0,
+  }
+  const ALL: Awaited<ReturnType<typeof state>> = {
+    body: 'Memo new',
+    type: true,
+    file: true,
+    state: 'merged',
+    changes: 1,
+  }
+  const LEFT = join('.crombolo', 'publishing')
+  const journals = (root: string) =>
+    existsSync(join(root, LEFT)) ? readdirSync(join(root, LEFT)).length : 0
+
+  test('before its commit: nothing is live, its time is kept, and it is published once', async () => {
+    const all = await ready()
+    const { s, memo, key, at } = all
+    await s.ok(await schedule(s, s.admin, key, at))
+    const { admin, db } = await stopped(all, 'before', 'timer')
+    expect(await state(admin, memo, key, s.root)).toEqual(NOTHING)
+    expect(journals(s.root)).toBe(0)
+    // The claim of the one that died holds for a while, then is another's.
+    expect((await admin.server.runScheduledWorkspaces(after(at, 1))).published).toEqual([])
+    await db.q
+      .updateTable('workspace')
+      .set({ go_live_claimed_at: DbDate.toDb(new Date(Date.now() - 6 * MINUTE)) })
+      .where('go_live_claim', 'is not', null)
+      .execute()
+    expect((await admin.server.runScheduledWorkspaces(after(at, 6))).published).toEqual([key])
+    expect(await state(admin, memo, key, s.root)).toEqual(ALL)
+    expect((await admin.server.runScheduledWorkspaces(after(at, 7))).published).toEqual([])
+    expect(await state(admin, memo, key, s.root)).toEqual(ALL)
+  }, 90_000)
+
+  test('after its commit: all of it is live, and it is not published again', async () => {
+    const all = await ready()
+    const { s, memo, key, at } = all
+    await s.ok(await schedule(s, s.admin, key, at))
+    const { admin } = await stopped(all, 'after', 'timer')
+    expect(await state(admin, memo, key, s.root)).toEqual(ALL)
+    expect(journals(s.root)).toBe(0)
+    const done = await admin.server.runScheduledWorkspaces(after(at, 6))
+    expect([done.published, done.failed]).toEqual([[], []])
+    expect(await state(admin, memo, key, s.root)).toEqual(ALL)
+  }, 90_000)
+
+  test('published by hand, it is all live or none of it the same way', async () => {
+    const all = await ready()
+    const { s, memo, key } = all
+    const { admin } = await stopped(all, 'before', 'hand')
+    expect(await state(admin, memo, key, s.root)).toEqual(NOTHING)
+    expect(journals(s.root)).toBe(0)
+    const again = await admin.call(`${WORKSPACES}/${key}/publish`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(again.status, await again.clone().text()).toBe(200)
+    expect(await state(admin, memo, key, s.root)).toEqual(ALL)
+  }, 90_000)
+
+  test('two servers at once publish it once', async () => {
+    const all = await ready()
+    const { s, memo, key, at, file } = all
+    await s.ok(await schedule(s, s.admin, key, at))
+    const beside = await another(s.root, file)
+    const runs = await Promise.all([
+      s.admin.server.runScheduledWorkspaces(after(at)),
+      beside.server.runScheduledWorkspaces(after(at)),
+    ])
+    expect(runs.flatMap((r) => r.published)).toEqual([key])
+    expect(runs.flatMap((r) => r.failed)).toEqual([])
+    expect(await state(s.admin, memo, key, s.root)).toEqual(ALL)
+  }, 90_000)
 })

@@ -239,7 +239,6 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 666: a workspace's request with its items, each marked.
         'workspace-marks',
         'workspace-holds',
-        'workspace-schedules',
         // Story 693: a workflow's route lists the workspaces in it.
         'workflow-workspaces',
         'workflows-switch',
@@ -302,6 +301,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'schema-edit',
         // Stories 386 and 420: workspaces, on unless turned off, and changes.
         'workspace-publish',
+        // Story 788: a workspace given a time.
+        'workspace-schedules',
         'workspaces',
         'changes',
         // Story 729: a change staged under its own name.

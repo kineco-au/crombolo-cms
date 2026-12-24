@@ -16,6 +16,7 @@ import { mergedPages, scheduledOutcomes } from '../packages/content/src/merged-p
 import { siteEventOf, webhookPayload } from '../packages/server/src/webhooks.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { timeHeldInWorkspace } from './support/page-times.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -148,8 +149,14 @@ async function site() {
       ws,
     )
   }
-  const schedule = (key: string, ws: string, schedules: unknown[]) =>
-    send('PUT', `${V1}/document/${key}/publish`, { publishSchedules: schedules }, ws)
+  const schedule = async (
+    key: string,
+    ws: string,
+    schedules: Array<{ culture: string; schedule: { publishTime: string } }>,
+  ) => {
+    for (const { culture, schedule } of schedules)
+      await timeHeldInWorkspace(h.server.db, ws, key, schedule.publishTime, culture)
+  }
   const opened = async (name: string) =>
     ((await (await send('POST', WORKSPACES, { name }, undefined, 201)).json()) as { key: string })
       .key

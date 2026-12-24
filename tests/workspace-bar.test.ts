@@ -96,9 +96,7 @@ describe("a page's bar in a workspace (story 793)", () => {
       Math.min(...actions.filter((a) => a.meta?.label === 'More').map((a) => a.weight as number)),
     )
     const items = manifests.filter((m) => m.type === 'workspaceActionMenuItem')
-    expect(new Set(items.map((i) => i.meta?.label))).toEqual(
-      new Set(['Unpublish', 'Bring back', 'Schedule publish']),
-    )
+    expect(new Set(items.map((i) => i.meta?.label))).toEqual(new Set(['Unpublish', 'Bring back']))
     expect(items.every((i) => i.conditions?.[0]?.alias === LIVE_CONDITION)).toBe(true)
     expect(PUBLISHES_ONE).toContain('Umb.WorkspaceAction.Document.SaveAndPublish')
     expect(PUBLISHES_ONE).toContain('Umb.EntityBulkAction.Element.Publish')

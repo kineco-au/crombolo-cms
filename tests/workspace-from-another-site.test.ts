@@ -10,6 +10,7 @@ import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import { exportSite } from '../packages/server/src/site-file.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { timeHeldInWorkspace } from './support/page-times.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -354,14 +355,7 @@ describe(`a change from another site (${dialectUnderTest}, story 793)`, () => {
     const ws = await source.opened('Launch')
     const launch = await source.page('Launch', [], ws)
     const publishTime = new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_000)
-    await source.send(
-      'PUT',
-      `${V1}/document/${launch}/publish`,
-      {
-        publishSchedules: [{ culture: null, schedule: { publishTime: publishTime.toISOString() } }],
-      },
-      ws,
-    )
+    await timeHeldInWorkspace(source.h.server.db, ws, launch, publishTime)
     await source.merge(ws)
     const bytes = await source.change()
     open.splice(open.indexOf(source.h), 1)

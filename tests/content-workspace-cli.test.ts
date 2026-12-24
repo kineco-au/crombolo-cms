@@ -164,7 +164,7 @@ describe('content commands in a named workspace', () => {
     refused(['content', 'unpublish', '/Home/Offers', ...IN], 'refused', 'goes live with it')
   }, 120_000)
 
-  test('unpublish, schedule, move, sort and delete act there and leave the site alone', () => {
+  test('unpublish, move, sort and delete act there and leave the site alone', () => {
     ok('content', 'unpublish', '/Home/One', ...IN)
     expect(show('/Home/One', ...IN).variants[0]?.state).toBe('Draft')
     expect(show('/Home/One').variants[0]?.state).toBe('Published')
@@ -172,11 +172,12 @@ describe('content commands in a named workspace', () => {
     expect(back.workspace).toBe('Spring')
     expect(show('/Home/One', ...IN).variants[0]?.state).toBe('Published')
 
-    ok('content', 'publish', '/Home/One', '--at', '2090-01-01T09:00', ...IN)
-    const cleared = json<{ changed: boolean; workspace: string }>(
-      ...['content', 'unschedule', '/Home/One', ...IN],
+    // Story 788: the workspace is what has a time.
+    refused(
+      ['content', 'publish', '/Home/One', '--at', '2090-01-01T09:00', ...IN],
+      'refused',
+      'Schedule the workspace instead',
     )
-    expect(cleared).toMatchObject({ changed: true, workspace: 'Spring' })
 
     const { key } = json<{ key: string }>(
       ...['content', 'new', '/Home/Rolls', '--type', 'contentPage', ...IN],

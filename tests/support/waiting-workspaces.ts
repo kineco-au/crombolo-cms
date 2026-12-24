@@ -7,6 +7,7 @@ import { type EmailMessage, REMOTE_API_PATH } from '@crombolo/server'
 import type { webhookPayload } from '../../packages/server/src/webhooks.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, signInAsGroup, V1 } from './harness.ts'
 import { SCHEMA_TS, writeFiles } from './schema-files.ts'
+import { siteOptions } from './waiting-options.ts'
 
 export const API = `${BACKOFFICE}/crombolo/api`
 export const WORKSPACES = `${API}/workspaces`
@@ -63,7 +64,14 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-export async function site() {
+/** Another server on the site's database and files, as one started again, or beside it. */
+export async function another(root: string, sqliteFile: string) {
+  const admin = await signedInServer({ keepDatabase: true, ...siteOptions(root, [], sqliteFile) })
+  open.push(admin)
+  return admin
+}
+
+export async function site(options: { sqliteFile?: string } = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-waits-'))
   dirs.push(root)
@@ -79,33 +87,9 @@ export async function site() {
     'components/workflows/brandReview.ts': workflow('brandReview', 'Brand', 'notice', 'brand'),
   })
   const emails: EmailMessage[] = []
-  const admin = await signedInServer({
-    server: { asBefore669: true },
-    config: {
-      siteDir: root,
-      schemaDir: join(root, 'schema'),
-      componentsDir: join(root, 'components'),
-      componentsCacheDir: join(root, '.cache', 'components'),
-      workspaces: true,
-      email: {
-        description: 'recorded',
-        provider: 'custom',
-        from: { email: 'site@example.com' },
-        send: async (message: EmailMessage) => {
-          emails.push(message)
-          return { ok: true, id: 'recorded' } as never
-        },
-      },
-      remote: {
-        enabled: true,
-        environment: 'production',
-        protected: false,
-        approvals: false,
-        maxUploadBytes: 16 * 1024 ** 2,
-        access: 'all',
-      },
-    },
-  })
+  const admin = await signedInServer(
+    siteOptions(root, emails, options.sqliteFile ? join(root, options.sqliteFile) : undefined),
+  )
   open.push(admin)
   const db = admin.server.db
   const groups = new UserGroupRepository(db)
@@ -236,7 +220,8 @@ export async function site() {
         .selectFrom('content_event')
         .select(['kind', 'facts'])
         .where('entity_type', '=', 'WorkspaceRequest')
-        .orderBy('id')
+        .orderBy('occurred_at')
+        .orderBy('create_date')
         .execute()
     ).map((e) => ({
       alias: String(e.kind).replace('approval:', ''),
