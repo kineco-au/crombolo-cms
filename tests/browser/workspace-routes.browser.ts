@@ -56,12 +56,12 @@ test('a merge lists an address taken away, names its caller and asks', async ({ 
 
     await page.getByRole('button', { name: 'Merge into Main' }).last().click()
     const dialog = page.locator('umb-confirm-modal')
-    await expect(dialog).toContainText(`Merge ${name}?`)
+    await expect(dialog).toContainText(`Publish ${name}?`)
     await expect(dialog).toContainText(`Nothing will answer /${word}/old/:id.`)
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     expect((await page.request.post(`/${word}/new`)).status()).toBe(404)
     await page.getByRole('button', { name: 'Merge into Main' }).last().click()
-    await dialog.getByRole('button', { name: 'Merge', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Publish', exact: true }).click()
     await expect
       .poll(async () => (await page.request.post(`/${word}/new`)).status(), { timeout: 20_000 })
       .toBe(200)

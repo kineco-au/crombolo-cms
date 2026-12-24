@@ -4,7 +4,7 @@
  * workspace* and *Save into workspace*. *Save and publish* is as it was.
  */
 import type { Page } from '@playwright/test'
-import { expect, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
+import { expect, saveInWorkspace, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
@@ -122,8 +122,8 @@ test('a page: Save saves in Main, and its menu saves into a new workspace or a c
   const first = await workspaceNamed(page, name)
   expect(await titleOf(page, key, first)).toBe('Can wait')
   expect(await titleOf(page, key)).toBe('Saved in Main')
-  // In the workspace the bar is Umbraco's.
-  await expect(main(page, SAVE)).toBeVisible({ timeout: 30_000 })
+  // In the workspace Save is the bar's one main button (story 793).
+  await expect(saveInWorkspace(page)).toBeVisible({ timeout: 30_000 })
   await expect(arrow(page, SAVE)).toHaveCount(0)
 
   const HARBOUR = unique('Harbour news')

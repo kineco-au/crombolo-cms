@@ -8,6 +8,7 @@
  */
 import type { Page } from '@playwright/test'
 import {
+  confirmPublish,
   expect,
   settle,
   signIn,
@@ -255,6 +256,7 @@ test('a workspace’s changed action is listed first in its merge, and merged in
       .locator('crombolo-workspaces-page')
       .getByRole('button', { name: 'Merge into Main', exact: true })
       .click()
+    await confirmPublish(page)
     await expect(page).toHaveURL(/view=merged&change=[0-9a-f-]+/, { timeout: 15_000 })
     expect(await read()).toBe(changed)
   } finally {

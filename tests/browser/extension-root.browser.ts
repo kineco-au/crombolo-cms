@@ -7,11 +7,13 @@
  */
 import type { Page } from '@playwright/test'
 import {
+  confirmPublish,
   EXTENSION_ROOT_CHILD,
   EXTENSION_SITE_URL,
   EXTENSION_WEB_URL,
   expect,
   goToSection,
+  saveInWorkspace,
   settle,
   signIn,
   test,
@@ -133,7 +135,7 @@ test("an extension's root: edited in a workspace and merged, its route written o
     .filter({ visible: true })
     .first()
     .fill('Everything we sell')
-  await page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.Save').click()
+  await saveInWorkspace(page).click()
   await expect(page.locator('uui-toast-notification').filter({ hasText: /saved/i })).toBeVisible()
   expect(await titleOf(page, key)).not.toBe('Everything we sell')
 
@@ -146,6 +148,7 @@ test("an extension's root: edited in a workspace and merged, its route written o
     'shop',
   )
   await place.getByRole('button', { name: 'Merge into Main', exact: true }).click()
+  await confirmPublish(page)
   await expect(page).toHaveURL(/view=merged&change=[0-9a-f-]+/, { timeout: 15_000 })
   await expect.poll(() => titleOf(page, key), { timeout: 10_000 }).toBe('Everything we sell')
 

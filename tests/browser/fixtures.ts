@@ -303,6 +303,17 @@ export async function saveAndPublish(page: Page, culture: string): Promise<void>
   await expect(page.getByRole('heading', { name: 'Save and publish' })).toHaveCount(0)
 }
 
+/** Story 793: a page's main button in a workspace. */
+export const saveInWorkspace = (page: Page) =>
+  page.getByTestId('workspace-action:Crombolo.WorkspaceAction.Document.SaveInWorkspace')
+
+/** Story 793: yes to what publishing a workspace says it does. */
+export async function confirmPublish(page: Page, name: string | RegExp = /^Publish .+\?$/) {
+  const asked = page.locator('umb-confirm-modal')
+  await expect(asked).toContainText(name)
+  await asked.getByRole('button', { name: 'Publish', exact: true }).click()
+}
+
 /** The switch at the head of Content, which names the workspace the tab is in. */
 export const workspaceSwitch = (page: Page) =>
   page.locator('crombolo-workspace-switch button[aria-haspopup="menu"]')
