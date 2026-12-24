@@ -74,12 +74,24 @@ The pages for approving a command-line sign-in, an agent or a push are story `81
 - [ ] A person with two-factor, and one who signs in with an identity provider, sign in as before.
 - [ ] At a phone's width, in a short window and at 200% zoom, every field and button can be reached and
       the picture covers none of them.
-- [ ] Text and controls meet WCAG AA on every band of the sky they stand on. High contrast
+- [x] Text and controls meet WCAG AA on every band of the sky they stand on. High contrast
       has no picture.
-- [ ] With the picture blocked, the page is still readable on a dark ground.
+- [x] With the picture blocked, the page is still readable on a dark ground.
 - [ ] Password managers fill the page as before.
 - [ ] Nothing on either names Umbraco (`tests/branding.test.ts`, `sign-in-dialog.browser.ts`).
 - [ ] Browser tests for the page and the dialog, `docs/brand.md`, release notes.
+
+## What was built
+
+- **Shared by the page and the dialog:** `plugin/sign-in/sunrise.js`, the pastry and the colours of the
+  fields, links and buttons. The tokens are `--crombolo-sunrise-*` in `theme.css`.
+- **The page** (`assets/login.js`): the bands are CSS, and the pastry is a background picture apart from
+  them, so its drawing or its size can change alone. It takes only the room a step leaves, and goes when
+  there is less than 40px. The shell (`src/shell.ts`) is dark before any script has loaded.
+- **The dialog** (`plugin/sign-in/sign-in-dialog.js`): the card and the logo. How it signs in is untouched.
+- **The pastry** is `plugin/branding/cromboloni.svg`, served as `login-pastry`. Its drawing is still to
+  be settled. `backdrop.svg` stays, as the client's own error screen uses it.
+- **The focus ring** is the text's cream: the terracotta drawn is 2.3:1 on the lightest band.
 
 ## Notes
 
