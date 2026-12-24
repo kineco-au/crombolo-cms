@@ -356,15 +356,14 @@ else but the grammar it needs. `…` stands for what the message fills in.
       names" if it changes.
 - [x] The audit log's entries from before are as written, and its filter finds both.
 - [x] `docs/` says publish, the reference included; `clispec.json` and `surface.json` updated.
-- [ ] The walkthroughs and the demo site say publish, in both languages, as approved, and
+- [x] The walkthroughs and the demo site say publish, in both languages, as approved, and
       `cli-site.integration.ts` still follows them.
 - [x] Nothing a screen reader is told still says merge.
 - [x] Browser and other tests look for the new words and names, and nothing else of them changes.
 - [x] Tests on SQLite and Postgres, and release notes under breaking changes: a table of every old name
       and its new one, and what an operator must do before and after upgrading.
 
-The one left waits for the maintainer: until the walkthroughs change, `tests/docs-commands.test.ts` fails, as they
-name `crombolo workspace merge`, which is gone.
+The walkthrough and demo site lines were approved by the maintainer, 2026-12-24.
 
 Tried between releases on 2026-12-24: 0.110.0 from npm and this checkout, each as the command line and as the site there. Both
 ways, a workspace pushed, pushed again and pulled by its link, published there and its link ended here, what was published
