@@ -1,6 +1,6 @@
 # Debugging: breakpoints in a site's own code, on the developer's machine
 
-**Status:** proposed · **Date:** 2026-12-24
+**Status:** parked by the maintainer 2026-12-24, before its trial · **Date:** 2026-12-24
 
 Let a developer stop a site's template, action or route at a breakpoint set in their own editor, on
 their own machine. Bun has the debugger. What is missing is that the code Crombolo runs is not at the

@@ -41,4 +41,4 @@ until a proposal is accepted.
 | [Route handlers and middleware: listed in the back office, then kept with the site's components](routes-in-components.md) | accepted, stories `767`–`773` | 2026-12-23 |
 | [Scheduled releases: a workspace merged at a time, and several together](scheduled-releases.md) | accepted, stories `787`–`792`; decisions open in each | 2026-12-24 |
 | [Publishing from a site's own back-office code](publishing-in-back-office-code.md) | the calls accepted, story `785`; the rest proposed | 2026-12-24 |
-| [Debugging: breakpoints in a site's own code, on the developer's machine](debugging-a-site-locally.md) | proposed, a trial first | 2026-12-24 |
+| [Debugging: breakpoints in a site's own code, on the developer's machine](debugging-a-site-locally.md) | parked, before its trial | 2026-12-24 |

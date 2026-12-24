@@ -19,8 +19,7 @@ already serves a script as a file.
 
 Open, with what is recommended, to be put to the maintainer when this is planned:
 
-1. **What the switch is called.** "Developer tools" says what it opens. "Development mode" suggests
-   the site itself behaves differently, which it does not. No recommendation.
+1. **What the switch is called.** Taken with the design, 2026-12-24: "Developer tools", as drawn.
 2. **Where the panel may be.** Recommended: at the side, at the bottom, or in a window of its own, with
    its place and size remembered in that browser.
 3. **A file opened on disk** from the tree in development (`vscode://file/…`), beside the link to the
@@ -48,8 +47,7 @@ Open, with what is recommended, to be put to the maintainer when this is planned
 
 ## Design
 
-Drawn 2026-12-24, not yet approved: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboards 48 and 49.
-It is approved by the maintainer before it is built.
+Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboards 48 and 49.
 
 ## Acceptance criteria
 

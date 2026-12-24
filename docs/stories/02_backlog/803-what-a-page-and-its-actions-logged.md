@@ -32,8 +32,7 @@ Open, with what is recommended, to be put to the maintainer when this is planned
 
 ## Design
 
-Drawn 2026-12-24, not yet approved: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 52.
-It is approved by the maintainer before it is built. A tab of story `800`'s panel.
+Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 52. A tab of story `800`'s panel.
 
 ## Acceptance criteria
 
