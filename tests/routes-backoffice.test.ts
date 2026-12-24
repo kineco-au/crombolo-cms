@@ -14,12 +14,15 @@ import {
   afterCheck,
   answersWords,
   hiddenPages,
+  lostRoutes,
   mayCallWords,
   ROUTES,
   routeChoices,
+  routeQuiet,
   routesCount,
   routesReadOnlyWords,
   routesUnder,
+  routeWord,
 } from '../packages/backoffice-host/plugin/routes-model.js'
 import { ACTION_NAME_SAID } from '../packages/server/src/action-modules.ts'
 import {
@@ -185,8 +188,20 @@ describe('the Routes row’s words', () => {
       kind: 'list',
     })
     expect(routesReadOnlyWords('locked')).toContain("can't be changed on this site")
-    expect(routesReadOnlyWords('workspace')).toBe('Routes are changed in Main.')
     expect(routesReadOnlyWords(null)).toBeUndefined()
+  })
+
+  test('what a merge does to an address (story 769)', () => {
+    const now = { methods: ['GET', 'POST'], callers: 'Members' }
+    expect(routeWord({ change: 'added' })).toBe('Added')
+    expect(routeWord({ change: 'removed' })).toBe('Taken away')
+    expect(routeQuiet(now)).toBe('GET, POST, members')
+    expect(routeQuiet({ ...now, was: { methods: ['GET'], callers: 'Anyone' } })).toBe(
+      'GET, POST, members, was GET, anyone',
+    )
+    const lost = { address: '/a', accept: 'route-removed:/a' }
+    expect(lostRoutes([{ address: '/b' }, lost])).toEqual([lost])
+    expect(lostRoutes(undefined)).toEqual([])
   })
 
   test('the pages a row names, and how many more', () => {
@@ -406,11 +421,11 @@ describe('changing a route in the back office', () => {
     expect((await as('PUT', s.file('records.ts'), { content: body.content })).status).toBe(403)
   })
 
-  test('with a workspace chosen the list is Main’s, read only', async () => {
+  test('with a workspace chosen its folders stay the site’s', async () => {
     const s = await site()
     const made = await s.send('POST', `${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Try' })
     const { key } = (await made.json()) as { key: string }
-    expect(await s.list(key)).toMatchObject({ editable: false, readOnlyBecause: 'workspace' })
+    expect(await s.list(key)).toMatchObject({ editable: true, foldersEditable: false })
     expect((await s.send('POST', `${API}/folders`, { path: 'x' }, key)).status).toBe(409)
   })
 })

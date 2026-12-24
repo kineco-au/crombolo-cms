@@ -3,8 +3,10 @@ import { BaseCommand } from '../../base.ts'
 import { workSite } from '../../support/work-site.ts'
 import {
   type ChangedActions,
+  type ChangedRoutes,
   onSite,
   sayActions,
+  sayRoutes,
   siteFlags,
   whereField,
   workspaceArg,
@@ -41,6 +43,8 @@ export default class WorkspaceDiff extends BaseCommand {
       { name: 'against', type: 'string' },
       { name: 'pages', type: 'array', items: { type: 'object' } },
       { name: 'files', type: 'array', items: { type: 'object' } },
+      // Story 769: the addresses a merge adds, takes away or changes.
+      { name: 'routes', type: 'array', items: { type: 'object' } },
       // Story 645: the action modules among the files, with their actions' ids.
       { name: 'actions', type: 'array', items: { type: 'object' } },
       { name: 'conflicts', type: 'array', items: { type: 'object' } },
@@ -55,8 +59,10 @@ export default class WorkspaceDiff extends BaseCommand {
         const diff = await site.json<{
           pages: Array<{ name: string; fields: Array<{ field: string }> }>
           files: Array<{ path: string }>
+          routes?: ChangedRoutes
           actions?: ChangedActions
         }>('GET', `workspaces/${chosen?.key}/diff?against=${flags.against}`)
+        sayRoutes(this, diff.routes)
         for (const p of diff.pages)
           for (const f of p.fields) this.say(`  page  ${p.name}  ${f.field.split('|')[0]}`)
         sayActions(this, diff.actions)
@@ -65,6 +71,7 @@ export default class WorkspaceDiff extends BaseCommand {
           against: flags.against,
           pages: diff.pages,
           files: diff.files,
+          routes: diff.routes ?? [],
           actions: diff.actions ?? [],
           conflicts: [],
         }
@@ -94,6 +101,7 @@ export default class WorkspaceDiff extends BaseCommand {
           against: there.where(),
           pages: body.pages ?? [],
           files: body.files ?? [],
+          routes: [],
           actions: body.actions ?? [],
           conflicts: body.conflicts ?? [],
         }

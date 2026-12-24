@@ -37,6 +37,23 @@ point at `docs/stories/`.
   `crombolo upgrade check` names the file in `components/routes/` each becomes, or why it is left and what to write;
   `--fix` moves them, with the code only they use, and rewrites the imports. `docs/packaging-and-upgrades.md`, "Routes in
   the config". No migration.
+- **A site's middleware can be kept in `components/middleware/` (770).** Where the config lists `componentMiddleware()`,
+  every middleware there of that stage runs in its place, lowest `order` first, and a save changes what every node runs
+  with no restart. `defineRequestMiddleware`, `definePageMiddleware` and `defineMiddleware`, from
+  `@crombolo/crombolo/middleware`, make one. Components has a Middleware row that lists what runs, in order, the config's too; the site's own are
+  made, edited, moved, renamed and deleted there with the Code permission. One is turned off and on there or with
+  `crombolo components middleware disable` and `enable`, on every node at once and while code is locked, and
+  `CROMBOLO_COMPONENT_MIDDLEWARE=off` turns all of them off. `crombolo components new middleware/<name>` writes one, and
+  `crombolo components list --middleware` lists them. A new site's config has the entry for `request` and `page`.
+  `docs/rendering.md`, "Middleware kept with the components". No migration.
+- **A workspace holds and answers its own routes (769).** It takes a copy of `components/routes/`, listed and changed in
+  the Routes row with the workspace chosen, and its site and previews answer from it: a route added, changed or taken
+  away there is so there alone, and pages a route writes are the workspace's changes. A workspace that cannot answer
+  says so with a 503, and never answers with Main's routes. The merge view, `crombolo workspace diff` and
+  `workspace merge --dry-run` list the addresses it adds, takes away or changes first, with each protection turned
+  off. One that nothing will answer stops the merge, naming the files that may still call it: the back office asks, as
+  it does when a route is deleted, and the command line wants `--accept-lossy route-removed`. No migration.
+  `docs/workspaces.md`, "Components, stylesheets and scripts".
 - **`after()` runs code once the answer is sent (772).** Called in a middleware, a route handler or a server
   action, `after(run)` from `@crombolo/crombolo/server` runs a few lines when the visitor has their answer, so
   nobody waits for them. It is not a background job: it runs once, and one that throws, overruns, is dropped or is
@@ -64,6 +81,13 @@ point at `docs/stories/`.
 - **Ordinary code in `components/routes/` has to move (767).** Every export of a module there is now a route, so a site
   with any other export in that folder does not start, and `crombolo upgrade check` names each file. Move that code
   elsewhere under `components/`, to `components/shared/` say, and change what imports it.
+- **Ordinary code in `components/middleware/` has to move (770).** Every export of a module there is now a middleware, so
+  a site with any other export in that folder does not start, and `crombolo upgrade check` and `crombolo components check`
+  name each file. Move that code elsewhere under `components/`, to `components/shared/` say, and change what imports it.
+- **To keep middleware in `components/middleware/` (770),** add `componentMiddleware()` to the config's `middleware`, for each
+  stage it may run in: an upgrade does not. A change there clears the pages the site has kept, but not a CDN's, which
+  its operator clears, and a permanent redirect (`301`, `308`) stays in a visitor's browser whatever is done after.
+- **A route called on a workspace's site writes that workspace's pages (769),** where it wrote Main's.
 - **The more exact of two routes answers (767),** where the first listed did: `/api/records/new` now answers before a
   `/api/records/:id` listed above it, in an extension too.
 

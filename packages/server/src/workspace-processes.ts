@@ -9,6 +9,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { fileURLToPath } from 'node:url'
+import type { InterceptedOperation } from '@crombolo/common'
 import { Outcome, type OutcomeStatus, type SiteForms } from '@crombolo/core'
 import {
   type Db,
@@ -45,15 +46,25 @@ import type {
   ChildBuilt,
   ChildInit,
   ChildRender,
+  ChildTriedRoutes,
+  ChildTryRoutes,
   ChildViews,
   PlainRequest,
 } from './workspace-render-child.ts'
+import type { ChildRoute, ChildRouteCut, ChildRouted, PlainRoute } from './workspace-route-calls.ts'
 import {
   answerService,
   type ServiceAnswer,
   type ServiceCall,
   type ServicesInit,
 } from './workspace-services.ts'
+import {
+  type Bodies,
+  createBodies,
+  isBodyMessage,
+  offerRequest,
+  receivedAnswer,
+} from './workspace-streams.ts'
 import { workspaceGeneration } from './workspace-views.ts'
 
 const CHILD = fileURLToPath(new URL('./workspace-render-child.ts', import.meta.url))
@@ -66,6 +77,39 @@ export type ProcessRender = Extract<ChildAnswer, { type: 'rendered' }> & { pause
  * render that did not finish says it, why its process could not answer.
  */
 export type ProcessAct = ChildActed | ProcessRender
+
+/**
+ * What a request to one of its routes came to (story 769): what the handler answered, its
+ * `Response` arriving as it is read; or why its process could not answer.
+ */
+export type ProcessRoute =
+  | (Omit<ChildRouted, 'type' | 'id' | 'response'> & { type: 'routed'; response?: Response })
+  | ProcessRender
+
+/** What a request to a route needs besides the route: its signals, services and `after()`. */
+export interface RouteCall {
+  request: Request
+  /** The request's headers, as the site's code may see them. */
+  headers: Headers
+  address?: string
+  /** Aborted as the visitor leaves, its time runs out, or its answer has been sent. */
+  signal: AbortSignal
+  serving: Serve
+  asked: ChildAfterAsker
+  /** Told of what is intercepted once the answer has begun. */
+  intercepted(operations: readonly InterceptedOperation[]): void
+}
+
+/** A request to a route which its process has not finished with. */
+interface OpenRoute {
+  answer(routed: ChildRouted | ProcessRender): void
+  /** The visitor has left, or its answer is over: it no longer holds the process. */
+  cut: boolean
+  /** Its process has not yet said it heard so. */
+  unheard?: ReturnType<typeof setTimeout>
+  over(): void
+  intercepted: RouteCall['intercepted']
+}
 
 export const PREVIEWS_PAUSED = 'Previews are off for now'
 
@@ -89,7 +133,13 @@ interface Running {
   workspace: WorkspaceScope & { name: string }
   proc: ReturnType<typeof Bun.spawn>
   ready: Promise<void>
-  waiting: Map<number, (answer: ProcessRender | ChildActed | ChildAfterRan) => void>
+  waiting: Map<
+    number,
+    (answer: ProcessRender | ChildActed | ChildAfterRan | ChildTriedRoutes) => void
+  >
+  /** Story 769: the requests to its routes, each until its answer has ended. */
+  routes: Map<number, OpenRoute>
+  bodies: Bodies
   /** The site's services for each page rendering, as whoever asked for it (story 717). */
   serving: Map<number, Serve>
   /** Story 772: who is told of each `after()` of a request, by the request's id. */
@@ -116,6 +166,8 @@ export interface WorkspaceProcessOptions {
   componentsDir: string
   /** The site's definitions, for the member types a form may be over (story 741). */
   schemaDir: string
+  /** Where the back office is, which no route may take. */
+  backOfficePath: string
   /** The stylesheet the pages it renders link (story 452), which the node makes. */
   stylesheet?: () => string | undefined
   /** How many run at once on this node. */
@@ -170,6 +222,14 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     for (const answer of one.waiting.values())
       answer(rested ? pausedAnswer() : { type: 'rendered', id: 0, status: 'error', error: why })
     one.waiting.clear()
+    for (const open of [...one.routes.values()]) {
+      open.answer(
+        rested ? pausedAnswer() : { type: 'rendered', id: 0, status: 'error', error: why },
+      )
+      open.over()
+    }
+    one.routes.clear()
+    one.bodies.close(why)
     one.serving.clear()
     one.asking.clear()
     one.afters.clear()
@@ -181,7 +241,8 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     const now = Date.now()
     for (const [key, one] of running) {
       if (one.waiting.size > 0 || one.afters.size > 0) continue
-      if (now - one.usedAt > options.idleMs) stop(key, 'It was left idle.')
+      const answering = [...one.routes.values()].some((open) => !open.cut)
+      if (now - one.usedAt > options.idleMs && !answering) stop(key, 'It was left idle.')
       else if (one.rss > options.memoryMb * 1024 * 1024) stop(key, 'It grew past its memory.')
     }
     while (running.size > Math.max(1, options.limit)) {
@@ -272,8 +333,8 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       signal.addEventListener('abort', cut, { once: true })
       one.serving.set(id, serving)
       one.asking.set(id, asked)
-      const answer = await new Promise<ProcessRender | ChildActed | ChildAfterRan>((resolve) => {
-        one.waiting.set(id, resolve)
+      const answer = await new Promise<ProcessRender | ChildAfterRan>((resolve) => {
+        one.waiting.set(id, resolve as never)
         one.proc.send({ type: 'after', id, task } satisfies ChildAfter)
       })
       signal.removeEventListener('abort', cut)
@@ -294,6 +355,15 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       serving: new Map(),
       asking: new Map(),
       afters: new Set(),
+      routes: new Map(),
+      bodies: createBodies((message) => {
+        one.usedAt = Date.now()
+        try {
+          one.proc.send(message)
+        } catch {
+          // It has gone, and its bodies are ended as it is stopped.
+        }
+      }),
       ready: new Promise<void>((resolve) => {
         ready = resolve
       }),
@@ -303,19 +373,31 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
         stderr: 'ignore',
         env: { ...process.env },
         ipc(message: ChildAnswer) {
-          if (message.type === 'ready') {
+          if (isBodyMessage(message)) one.bodies.take(message)
+          else if (message.type === 'ready') {
             one.started = true
             ready()
           } else if (message.type === 'memory') one.rss = message.rss
           else if (message.type === 'ask') void serve(one, message).catch(() => {})
           else if (message.type === 'build') void build(one, message.hash).catch(() => {})
           else if (message.type === 'after-asked') keepAfter(one, message)
-          else {
+          else if (message.type === 'routed') {
+            const open = one.routes.get(message.id)
+            if (open) open.answer(message)
+            else if (message.response?.body !== undefined)
+              one.bodies.refuse(message.response.body, 'It has been answered.')
+          } else if (message.type === 'route-heard') {
+            clearTimeout(one.routes.get(message.id)?.unheard)
+          } else if (message.type === 'route-over') {
+            const open = one.routes.get(message.id)
+            if (message.intercepted) open?.intercepted(message.intercepted)
+            open?.over()
+          } else {
             const answer = one.waiting.get(message.id)
             one.waiting.delete(message.id)
             one.serving.delete(message.id)
             one.asking.delete(message.id)
-            answer?.(message as ProcessRender | ChildActed | ChildAfterRan)
+            answer?.(message)
           }
         },
         onExit(_proc, exitCode, signal) {
@@ -339,6 +421,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       componentsCacheDir: options.componentsCacheDir,
       componentsDir: options.componentsDir,
       schemaDir: options.schemaDir,
+      backOfficePath: options.backOfficePath,
       renderTimeoutMs: options.renderMs,
       services: options.services ?? { queries: {} },
       ...(options.siteRule ? { siteRule: true } : {}),
@@ -451,9 +534,163 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     return Promise.race([answered, limit])
   }
 
+  /** Sends it a message; one that has gone hears nothing, and is stopped as it exits. */
+  const tell = (one: Running, message: ChildRoute | ChildRouteCut) => {
+    try {
+      one.proc.send(message)
+    } catch {}
+  }
+
+  /** Waits for its process to be up, for as long as a render has; undefined once it is. */
+  async function up(one: Running): Promise<ProcessRender | undefined> {
+    if (one.started) return undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const limit = new Promise<'late'>((resolve) => {
+      timer = setTimeout(() => resolve('late'), options.renderMs)
+    })
+    const gone = new Promise<'gone'>((resolve) => {
+      one.stopped.signal.addEventListener('abort', () => resolve('gone'), { once: true })
+    })
+    const came = await Promise.race([one.ready, limit, gone])
+    clearTimeout(timer)
+    const { key, name } = one.workspace
+    if (came === 'late' && running.get(key) === one)
+      stop(
+        key,
+        `The workspace "${name}" did not start within ${Math.round(options.renderMs / 1000)} seconds.`,
+        true,
+      )
+    return running.get(key) === one
+      ? undefined
+      : {
+          type: 'rendered',
+          id: 0,
+          status: 'error',
+          error: `The workspace "${name}" stopped before it answered.`,
+        }
+  }
+
+  /**
+   * Story 769: a request to one of the workspace's own routes, in its process, starting it if
+   * it is not running. Both bodies are streamed, each no faster than it is read. Its caller
+   * times it; a process that never hears that one is over is stopped as hung.
+   */
+  async function route(
+    workspace: WorkspaceScope & { name: string },
+    asked: Omit<ChildRoute, 'type' | 'id' | 'request'>,
+    call: RouteCall,
+  ): Promise<ProcessRoute> {
+    if (paused) return pausedAnswer()
+    const one = running.get(workspace.key) ?? start(workspace)
+    one.usedAt = Date.now()
+    const failed = await up(one)
+    if (failed) return failed
+    const id = next++
+    const { crossed, body } = offerRequest(one.bodies, call.request, call.headers)
+    one.serving.set(id, call.serving)
+    one.asking.set(id, call.asked)
+    let arriving: { stop(why: string): void } | undefined
+    const why = () => {
+      const { reason } = call.signal
+      return reason instanceof Error ? reason.message : 'The visitor has left.'
+    }
+    const cut = () => {
+      const open = one.routes.get(id)
+      if (!open) return
+      open.cut = true
+      body?.stop(why())
+      arriving?.stop(why())
+      open.unheard = setTimeout(
+        () => stop(workspace.key, `The workspace "${workspace.name}" stopped answering.`, true),
+        options.renderMs,
+      )
+      open.unheard.unref?.()
+      tell(one, {
+        type: 'route-cut',
+        id,
+        left: call.request.signal.aborted,
+        why: why(),
+      })
+    }
+    const answered = new Promise<ChildRouted | ProcessRender>((resolve) => {
+      one.routes.set(id, {
+        answer: resolve,
+        cut: false,
+        intercepted: call.intercepted,
+        over() {
+          clearTimeout(this.unheard)
+          call.signal.removeEventListener('abort', cut)
+          one.routes.delete(id)
+          one.serving.delete(id)
+          one.asking.delete(id)
+          body?.stop('It has been answered.')
+        },
+      })
+    })
+    tell(one, {
+      type: 'route',
+      id,
+      ...asked,
+      request: {
+        ...crossed,
+        ...(call.address ? { address: call.address } : {}),
+        host: new URL(call.request.url).host,
+      },
+    })
+    if (call.signal.aborted) cut()
+    else call.signal.addEventListener('abort', cut, { once: true })
+    const answer = await answered
+    if (answer.type === 'rendered') return answer
+    const { response, id: _id, ...said } = answer
+    if (!response) return said
+    const received = receivedAnswer(one.bodies, response)
+    arriving = received.body
+    if (one.routes.get(id)?.cut) arriving?.stop(why())
+    return { ...said, response: received.response }
+  }
+
   return {
     render,
     act,
+    route,
+
+    /** Story 769: its routes as its files are now, or why none can answer. */
+    async routesOf(
+      workspace: WorkspaceScope & { name: string },
+    ): Promise<{ generation: string; routes: PlainRoute[] } | { unloaded: string }> {
+      const answer = await render(workspace, undefined, NO_PAGE)
+      return answer.siteRoutes ?? { unloaded: answer.error ?? 'It stopped.' }
+    },
+
+    /** Its routes as they would be with these files changed, by path under `components/`. */
+    async tryRoutes(
+      workspace: WorkspaceScope & { name: string },
+      changes: ReadonlyMap<string, string | null>,
+    ): Promise<{ routes: PlainRoute[]; problems: string[] }> {
+      if (paused) throw new PreviewsPausedError()
+      const one = running.get(workspace.key) ?? start(workspace)
+      one.usedAt = Date.now()
+      const failed = await up(one)
+      if (failed) throw new Error(failed.error)
+      const id = next++
+      const timer = setTimeout(
+        () =>
+          stop(
+            workspace.key,
+            `The workspace "${workspace.name}" took longer than ${Math.round(options.renderMs / 1000)} seconds to load its routes.`,
+            true,
+          ),
+        options.renderMs,
+      )
+      const answer = await new Promise<ProcessRender | ChildTriedRoutes>((resolve) => {
+        one.waiting.set(id, resolve as never)
+        one.proc.send({ type: 'try-routes', id, changes: [...changes] } satisfies ChildTryRoutes)
+      })
+      clearTimeout(timer)
+      if (answer.type === 'rendered' || answer.error !== undefined)
+        throw new Error(answer.error ?? 'It stopped.')
+      return answer
+    },
 
     /** Its views and islands on this node as its files are now (story 755). */
     async bringViews(workspace: WorkspaceScope & { name: string }): Promise<void> {

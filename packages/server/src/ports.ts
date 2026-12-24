@@ -32,7 +32,7 @@ import {
   type SectionSide,
   toResponseModels,
 } from '@crombolo/backoffice-host'
-import { ROUTES_DIR } from '@crombolo/common'
+import { MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
 import type { EventSink } from '@crombolo/content'
 import {
   CORE_SECTION_ALIASES,
@@ -522,6 +522,10 @@ export interface DepsOptions {
   onViewsChange?: (alias: string) => void | Promise<void>
   /** Tries a change to the site's routes, and serves it once written (story 767). */
   routeTrial?: RouteTrial
+  /** The same for a workspace's own, by its id (story 769). */
+  workspaceRouteTrial?: (workspace: number) => RouteTrial
+  /** Tries a change to the site's middleware, and runs it once written (story 770). */
+  middlewareTrial?: RouteTrial
   /** Whether a page type has a template (story 498); the site's own files when not given. */
   hasTemplate?: (typeAlias: string) => boolean
   /** Items were queued for the search index; the indexer can start on them now. */
@@ -631,30 +635,42 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
     shared: FileSystemPort,
     area: Omit<WorkspaceFileAreaOptions, 'readOnly'>,
     /** What a workspace's copy is held to besides, as Main's is: its actions' names (story 722). */
-    own?: (port: FileSystemPort) => FileSystemPort,
+    own?: (port: FileSystemPort, workspace: number) => FileSystemPort,
   ) =>
     options.db
       ? inWorkspaces(recordingFilePort(options.db, area.prefix, shared), (w) =>
           (own ?? ((port: FileSystemPort) => port))(
             createWorkspaceFilePort(options.db as Db, w.id, { ...area, readOnly }),
+            w.id,
           ),
         )
       : shared
-  // Story 767: a route is loaded to be checked, so never where the code is locked.
-  const { routeTrial } = options
-  const triedRoutes = (port: FileSystemPort) =>
-    routeTrial && !readOnly ? routeFilePort(port, routeTrial) : port
+  // Stories 767, 770: a route or a middleware is loaded to be checked, so never where the code is locked.
+  const triedRoutes = (port: FileSystemPort, workspace?: number) => {
+    const trial =
+      workspace === undefined ? options.routeTrial : options.workspaceRouteTrial?.(workspace)
+    return trial && !readOnly ? routeFilePort(port, trial) : port
+  }
+  const { middlewareTrial } = options
+  const triedMiddleware = (port: FileSystemPort) =>
+    middlewareTrial && !readOnly ? routeFilePort(port, middlewareTrial, MIDDLEWARE_DIR) : port
   deps.components = workspaceFiles(
     withoutFolder(
       actionFilePort(
         actionFilePort(
-          compilingFilePort(
-            triedRoutes(createComponentsPort(options.config.componentsDir, readOnly)),
+          actionFilePort(
+            compilingFilePort(
+              triedMiddleware(
+                triedRoutes(createComponentsPort(options.config.componentsDir, readOnly)),
+              ),
+            ),
+            options.config.componentsDir,
           ),
           options.config.componentsDir,
+          ROUTES_DIR,
         ),
         options.config.componentsDir,
-        ROUTES_DIR,
+        MIDDLEWARE_DIR,
       ),
       `${WORKFLOWS_DIR}/`,
       workflowInMainDetail,
@@ -668,7 +684,14 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       compiles: true,
       mainOnly: { [`${WORKFLOWS_DIR}/`]: workflowInMainDetail },
     },
-    (port) => workspaceActionFilePort(workspaceActionFilePort(port), ROUTES_DIR),
+    (port, workspace) =>
+      workspaceActionFilePort(
+        workspaceActionFilePort(
+          workspaceActionFilePort(compilingFilePort(triedRoutes(port, workspace))),
+          ROUTES_DIR,
+        ),
+        MIDDLEWARE_DIR,
+      ),
   )
   deps.componentSnippets = COMPONENT_SNIPPETS
   deps.stylesheets = workspaceFiles(

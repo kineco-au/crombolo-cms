@@ -6,10 +6,11 @@
  * as Main's views are. One that changed none renders with Main's, on the node.
  * Its tree holds its own actions (story 722), so a template importing one it made or
  * changed compiles and the generation's checks run on them; a post from its site runs them
- * (story 724). Its islands are built with each generation, as Main's are (story 755).
+ * (story 724). Its islands are built with each generation, as Main's are (story 755), and its
+ * routes are loaded with each, for its site to answer (story 769).
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import type { SiteForms } from '@crombolo/core'
 import {
   type Db,
@@ -29,7 +30,9 @@ import {
 import { type ActionRegistry, actionGenerations } from './actions.ts'
 import type { CromboloConfig } from './config.ts'
 import { builtIslandFile, changesBrowserCode, hasIslands } from './islands.ts'
+import type { DeclaredRoute } from './routes.ts'
 import { formTransform, siteFormsReader } from './site-forms.ts'
+import { type CheckedRoutes, routeGenerations } from './site-routes.ts'
 
 const PREFIX = 'components/'
 
@@ -48,6 +51,11 @@ interface Tree {
   /** Settled once its files, views and islands are what was last asked of them. */
   upToDate: Promise<unknown>
 }
+
+/** Story 769: a workspace's own routes, or why none of them can answer. */
+export type WorkspaceRoutes =
+  | { generation: string; routes: readonly DeclaredRoute[] }
+  | { unloaded: string }
 
 /** Whether a workspace changed any view: only then does it render in a process of its own. */
 export async function changedViews(db: Db, workspace: number): Promise<boolean> {
@@ -90,7 +98,10 @@ export const workspaceIslandFile = (
 
 export function createWorkspaceViews(options: {
   db: Db
-  config: Pick<CromboloConfig, 'componentsCacheDir' | 'componentsDir' | 'schemaDir'> & {
+  config: Pick<
+    CromboloConfig,
+    'componentsCacheDir' | 'componentsDir' | 'schemaDir' | 'backOfficePath'
+  > & {
     renderTimeoutMs?: number
   }
   cache: PublishedCache
@@ -106,6 +117,13 @@ export function createWorkspaceViews(options: {
   const trees = new Map<string, Tree>()
   // Story 724: each generation's actions, kept as its check loads them, for a post to run.
   const actions = actionGenerations({ warn: () => {}, error: () => {} })
+  // Story 769: and its routes, which the node checks beside the extensions'.
+  const routes = routeGenerations({
+    warn: () => {},
+    error: () => {},
+    backOfficePath: options.config.backOfficePath,
+    beside: () => [],
+  })
   const base = treesOf(options.config.componentsCacheDir)
   const store = new WorkspaceFileRepository(options.db)
   // Member types are Main's (story 540); every other type a form is over is among its files.
@@ -128,13 +146,18 @@ export function createWorkspaceViews(options: {
     cache: PublishedCache = options.cache,
   ): Promise<Renderer | undefined> {
     if ((await store.changes(workspace.id, PREFIX)).length === 0) return undefined
+    return (await treeOf(workspace, cache)).renderer
+  }
+
+  /** The workspace's tree, brought up to its files whether or not it changed any. */
+  async function treeOf(workspace: WorkspaceScope, cache: PublishedCache): Promise<Tree> {
     const tree = trees.get(workspace.key) ?? plant(workspace, cache)
     // One at a time: a page asked for while the views or their islands are made waits for them.
     const updated = tree.upToDate.then(() => bringUpToDate(workspace, tree))
     tree.upToDate = updated.catch(() => {})
     await updated
     tree.usedAt = Date.now()
-    return tree.renderer
+    return tree
   }
 
   /** A workspace's tree, nothing in it yet. */
@@ -150,9 +173,14 @@ export function createWorkspaceViews(options: {
       cacheDir: generationsOf(options.config.componentsCacheDir, workspace.key),
       componentsDir: options.config.componentsDir,
       // Story 644: its pages' forms name their actions by id, its own (story 722), run by its posts (724).
-      check: (generation) => actions.check(generation),
+      check: async (generation) => [
+        ...(await actions.check(generation)),
+        ...(await routes.check(generation)),
+      ],
       onSwap: (_hash, previous) => {
-        if (previous) void actions.retire(join(root, 'gen', previous))
+        if (!previous) return
+        void actions.retire(join(root, 'gen', previous))
+        void routes.retire(join(root, 'gen', previous))
       },
       transform: (key, bytes) => islandTransform(key, bytes) ?? formTransform(key, bytes),
       beforeSwap: async ({ dir, hash, transformed }) => {
@@ -249,6 +277,45 @@ export function createWorkspaceViews(options: {
       if (!(await rendererFor(workspace, cache))) return undefined
       const dir = trees.get(workspace.key)?.snapshots.directory()
       return dir === undefined ? undefined : siteForms(dir)
+    },
+
+    /**
+     * Story 769: the routes of the generation its pages are drawn with now; undefined when it
+     * changed no view. `unloaded` says why there are none to answer with.
+     */
+    async routesFor(
+      workspace: WorkspaceScope,
+      cache: PublishedCache = options.cache,
+    ): Promise<WorkspaceRoutes | undefined> {
+      if (!(await rendererFor(workspace, cache))) return undefined
+      const snapshots = trees.get(workspace.key)?.snapshots
+      const dir = snapshots?.directory()
+      const found = routes.of(dir)
+      return dir !== undefined && found
+        ? { generation: basename(dir), routes: found }
+        : { unloaded: snapshots?.status().refused ?? 'They could not be read.' }
+    },
+
+    /** A route of a generation taken since this process began, by its file and name. */
+    routeIn(
+      workspace: WorkspaceScope,
+      generation: string,
+      file: string,
+      name: string,
+    ): DeclaredRoute | undefined {
+      return routes
+        .of(join(base, workspace.key, 'gen', generation))
+        ?.find((one) => one.file === file && one.name === name)
+    },
+
+    /** Its routes as they would be with these files changed, by path under `components/`. */
+    async tryRoutes(
+      workspace: WorkspaceScope,
+      changes: ReadonlyMap<string, string | null>,
+      cache: PublishedCache = options.cache,
+    ): Promise<CheckedRoutes> {
+      const { snapshots } = await treeOf(workspace, cache)
+      return snapshots.trial(changes, ({ dir }) => routes.read(dir))
     },
 
     /** Forgets a workspace's tree: it was merged or discarded. */

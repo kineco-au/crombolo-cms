@@ -361,6 +361,51 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
     action, and its entry is kept by the node ([`forms.md`](forms.md#sending-a-form-to-its-action-story-742)).
   - **No command:** a post comes from a page. `crombolo components intercept` tries an action of the
     folder's, as Main's preview would run it ([`actions.md`](actions.md#trying-an-action)).
+- **Its routes (story 769).** `components/routes/` is copied, followed, marked, undone, copied, updated
+  from Main, compared and settled as its actions are (above): `isRoutePath` in `action-modules.ts`. The
+  site's own request for a route follows Main's too, once each time Main's change, so a workspace opened
+  before it held routes has them. With the header the Routes row lists the workspace's
+  (`GET <plugin>/api/routes`), and a save, rename or delete there is tried first with the workspace's
+  files (`workspaceRouteTrial` in `ports.ts`), refused where its routes would not serve, and asks what a
+  save in Main asks. Folders are the site's. `crombolo components new routes/<name> --workspace <name>`
+  writes one.
+  - **Who answers.** A request on the workspace's site, or in its preview, that no page, file or API of
+    Crombolo's answers first is matched against the workspace's routes and its extensions' and bundles',
+    which are Main's (`workspaceRouted` in `server.ts`, `workspace-routes.ts`). A path the workspace took
+    away is 404 there. One that changed no component is answered by Main's code, as the workspace.
+  - **Where it runs.** In the workspace's process, or on the node where it has none. The node keeps the
+    route's rules: members, the anti-forgery check, CORS, the time limit (`CROMBOLO_ROUTE_TIMEOUT_MS`)
+    and the rate limit, counted for each workspace apart from the live site. Bodies cross both ways in
+    pieces of at most 64 KB, each sent when the other side asks for it (`workspace-streams.ts`), so a
+    route's answer is made no faster than the visitor reads it, whatever its type or size. A visitor who
+    leaves aborts the route's `signal`.
+  - **When it cannot answer:** 503 naming the workspace, "The workspace "Spring sale" could not answer:
+    its routes could not be loaded.", where its process is stopped, its routes do not load or clash, or
+    the route runs over its time (504 on the live site). Never Main's answer. A process that ends partway
+    through an answer ends that answer. Its pages, stylesheets and scripts are still served.
+  - **Who may call one:** whoever its site or preview lets in. Each `POST`, `PUT`, `PATCH` and `DELETE` is
+    audited, `RoutePosted` on the workspace, "The route POST /api/records", with ", from a preview" and
+    ", through a link made by Ada" as an action's is. A read is not. A pre-flight to a workspace's host
+    is answered alike for a workspace that is there and one that is not.
+  - **What it reaches** is what an action reaches ([Posts to its actions](#components-stylesheets-and-scripts-story-377)):
+    pages through `site().content` are the workspace's changes, refused in one waiting for approval or
+    holding a staged change; the rest is real unless wrapped in `interceptable`.
+- **Its routes merge with it (story 769).** Before anything is written the merge loads Main's routes as
+  they would be after it, beside its extensions' and bundles', and is refused, naming the route, where
+  they would not load or would clash (`componentProblems` in `workspace-schema.ts`). `route-changes.ts`
+  says what changes of the addresses, `routes` in the diff: added, taken away, changed in its methods or
+  callers, and each protection turned off, in the words of a save. A module whose code alone changed is
+  listed as a file only.
+  - **An address nothing will answer** is an item, `route-removed:<address>`, that stops the merge until
+    it is accepted by that or by `route-removed`: "Nothing will answer /api/records/:species.
+    records-list.tsx may still call it." The files are the components and scripts, as merged, whose text
+    has the address, or for one with parameters what is before the first: a text search, so one that
+    builds the address from pieces is not found. An address another route answers is not one.
+  - **Asked** in the back office at *Merge*, *Send for approval* and a merge without approval, and as a
+    route is deleted in the Routes row. A merge from the list of workspaces opens the merge view instead
+    where an address goes or a protection is turned off.
+  - `crombolo workspace diff` and `workspace merge`, its `--dry-run` too, print `route` lines first and
+    answer `routes`. `workspace merge --yes` stops without `--accept-lossy route-removed`.
 - **Its own views.** A workspace that changed a component renders with a tree of its
   own (`workspace-views.ts`): its whole copy of the components written into a folder
   under `<componentsCacheDir>-workspaces/<key>/`, with a snapshot over it, so an
@@ -456,13 +501,13 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   page the path resolves to: one they may not read is 404, however the path is written
   (story `662`).
 - **Files the site reads only as it starts** (its `package.json` and lockfile,
-  `crombolo.config.ts`, routes, jobs and middleware) are carried by an administrator with
+  `crombolo.config.ts`, jobs and middleware) are carried by an administrator with
   `PUT /{key}/site-files { path, text }` and listed as taking effect at merge.
 - **Merging** merges each file three ways as for definitions, then compiles and imports
   Main's components with the merged ones laid over them, refusing where one would
   break and saying where; then writes every file where it lives, put back if the merge is
   undone, and tells every node to take a new generation of the views. Merging
-  templates, actions, stylesheets or scripts needs Code; a file the site reads at start, an
+  templates, actions, routes, stylesheets or scripts needs Code; a file the site reads at start, an
   administrator.
 
 ## Rolling back in a workspace (story 691)
@@ -662,8 +707,8 @@ written there from any workspace. [`changes.md`](changes.md#settings-in-a-change
   to the workspace's draft of the page, on the site's own address
   ([Previews in a workspace](#previews-in-a-workspace-story-721)). It no longer opens the page
   on the workspace's site (story 721): `open` and the workspace's links do that.
-- **The site's own code runs as on the site:** a route on a workspace's host writes to Main, and a
-  form's entry is a real one. A server action's page writes are the workspace's and the rest is Main's
+- **The site's own code runs as on the site:** a form's entry is a real one. The page writes of a
+  route or a server action are the workspace's and the rest is Main's
   ([Posts to its actions](#components-stylesheets-and-scripts-story-377)), and what either wraps in
   `interceptable` is intercepted.
 - **An extension's public routes** (story 459) read the workspace's content there: what

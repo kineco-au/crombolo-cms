@@ -1220,7 +1220,7 @@ export const SignUp = defineForm({ name: 'Sign up', type: trader, fields: ['name
     })
     expect(refused.status).toBe(403)
     expect(((await refused.json()) as { refusals: string[] }).refusals).toContain(
-      'You may not change the site’s templates, actions, stylesheets or scripts.',
+      'You may not change the site’s templates, actions, routes, stylesheets or scripts.',
     )
     expect(MAIN_CART()).toBe(CART)
   })
@@ -1264,6 +1264,7 @@ describe('crombolo components new actions/<name> (story 713)', () => {
       form: false,
       action: true,
       route: false,
+      middleware: false,
     })
     const dir = join(here.dir, 'components', 'actions')
     expect(readFileSync(join(dir, 'shop', 'contact.ts'), 'utf8')).toBe(actionScaffold())

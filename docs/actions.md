@@ -244,7 +244,9 @@ that reads it are changed, tried and merged together (stories 722 to 724).
 
 ### What it writes there
 
-An action that is not wrapped does what it does, wherever it is posted from:
+An action that is not wrapped does what it does, wherever it is posted from. A route
+([`rendering.md`](rendering.md#route-handlers)) called on a workspace's site or in its preview
+follows the same table:
 
 | What it does | From a workspace's site or preview | From Main's preview |
 |---|---|---|

@@ -189,6 +189,7 @@ import { formTransform, signActionForm, siteFormsReader } from './site-forms.ts'
 import { createSiteMembers, unknownMemberGroups } from './site-members.ts'
 import { createRemoteSiteMembers } from './site-members-remote.ts'
 import { createSiteMemory, type MemoryHooks, type SiteMemory } from './site-memory.ts'
+import { chainProblems, createSiteMiddleware, middlewareGenerations } from './site-middleware.ts'
 import { createSiteQueries, queryProblems } from './site-queries.ts'
 import { bundleSiteRoutes, routeGenerations, routesBeside, servesRoutes } from './site-routes.ts'
 import { removeOldSearches } from './site-searches.ts'
@@ -355,6 +356,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     ]
     if (problems.length > 0)
       throw new Error(`The configured bundles cannot be mounted:\n- ${problems.join('\n- ')}`)
+    const twice = chainProblems(config.middleware)
+    if (twice.length > 0)
+      throw new Error(`The site's middleware cannot be run:\n- ${twice.join('\n- ')}`)
     const site = [
       ...siteTablesProblems(config),
       ...queryProblems(config),
@@ -636,6 +640,12 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     backOfficePath: config.backOfficePath,
     beside: () => routesBeside(config),
   })
+  // Story 770: its middleware, run where the config lists `componentMiddleware()`.
+  const middleware = middlewareGenerations({
+    on: config.componentMiddleware,
+    warn: (message) => renderLog.warning('{message}', { message }),
+    error: (message) => renderLog.error('{message}', { message }),
+  })
   const snapshots = new ViewSnapshots({
     sourceDir: config.componentsDir,
     cacheDir: config.componentsCacheDir,
@@ -648,6 +658,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       if (!previous) return
       void actions.retire(join(config.componentsCacheDir, previous))
       void routes.retire(join(config.componentsCacheDir, previous))
+      void middleware.retire(join(config.componentsCacheDir, previous))
+      void followMiddleware()
       renderLog.info('Views changed: generation {previous} to {hash}', {
         previous: previous.slice(0, 8),
         hash: hash.slice(0, 8),
@@ -661,7 +673,11 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     transform: (key, bytes) =>
       islandTransform(key, bytes) ?? deferredTransform(key, bytes) ?? formTransform(key, bytes),
     check: async (generation) => {
-      const problems = [...(await actions.check(generation)), ...(await routes.check(generation))]
+      const problems = [
+        ...(await actions.check(generation)),
+        ...(await routes.check(generation)),
+        ...(await middleware.check(generation)),
+      ]
       if (problems.length > 0 && !snapshots.status().hash) bootRefused = true
       return problems
     },
@@ -683,9 +699,31 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       }
     },
   })
+  const siteMiddleware = createSiteMiddleware({
+    db,
+    nodeId: schema.nodeId,
+    chain: config.middleware,
+    on: config.componentMiddleware,
+    componentsDir: config.componentsDir,
+    generation: () => {
+      const dir = snapshots.directory()
+      const { hash } = snapshots.status()
+      return { ...(hash ? { hash } : {}), ...(dir ? { dir } : {}), loaded: middleware.of(dir) }
+    },
+    error: (message) => renderLog.error('{message}', { message }),
+  })
+  // A command run beside the site has its files too, but the site's own servers follow a rename.
+  const followMiddleware = () =>
+    (hooks.besideSite ? siteMiddleware.load() : siteMiddleware.follow()).catch((error: unknown) =>
+      renderLog.error('What is turned off of the middleware could not be followed: {error}', {
+        error,
+      }),
+    )
   await snapshots.prepare()
+  await followMiddleware()
   const views = snapshots.status()
-  // A first generation whose actions or routes are broken stops the boot; one over the size limits does not.
+  // A first generation whose actions, routes or middleware are broken stops the boot; one over the
+  // size limits does not.
   if (bootRefused && !views.hash && views.refused) throw new Error(views.refused)
   // Before the poller, which tells it to look again on a `views` instruction
   // from another node: a closure over a `const` declared later would be a
@@ -1310,6 +1348,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       // of the bytes this node reads, so a superseded one is harmless.
       snapshots.announce(typeof payload.hash === 'string' ? payload.hash : undefined)
       snapshots.look()
+      if (payload.middleware === true) void siteMiddleware.load()
       hooks.onSiteFiles?.('assets')
     },
     holding: {
@@ -1326,6 +1365,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       },
     },
     onMissed: () => {
+      void siteMiddleware.load()
       snapshots.announce()
       snapshots.look()
       hooks.onSiteFiles?.('assets')
@@ -1728,16 +1768,22 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     /** Story 767: the site's routes were these files changed, and what would refuse them. */
     tryRoutes: (changes: ReadonlyMap<string, string | null>) =>
       snapshots.trial(changes, ({ dir }) => routes.read(dir)),
+    /** Story 770: the middleware the generation serving now has, and what is turned off. */
+    siteMiddleware,
+    /** Story 770: the site's middleware were these files changed, and what would refuse it. */
+    tryMiddleware: (changes: ReadonlyMap<string, string | null>) =>
+      snapshots.trial(changes, ({ dir }) => middleware.read(dir)),
     /** What the forms of the generation serving now say (story 741). */
     currentForms,
     /** What a decision on an entry runs, and what of it has failed (story 745). */
     entryDecisions,
-    /** Stops what the serving generation's actions and routes started, as the node stops. */
+    /** Stops what the serving generation's actions, routes and middleware started, as the node stops. */
     disposeActions: async () => {
       const dir = snapshots.directory()
       if (!dir) return
       await actions.retire(dir)
       await routes.retire(dir)
+      await middleware.retire(dir)
     },
     renderer,
     mediaStore,

@@ -524,6 +524,36 @@ describe(`a workspace changing a kind a workflow covers (${dialectUnderTest}, st
     expect(readFileSync(join(s.root, 'components/actions/gift.ts'), 'utf8')).toBe(GIFT_ACTION)
   })
 
+  test('Types and code stops a workspace of a route, and its approval merges it (story 769)', async () => {
+    const routed = (path: string) =>
+      `import { ok, route } from '@crombolo/common'\n\nexport const one = route('${path}', { GET: () => ok('one') })\n`
+    const s = await site({
+      'components/workflows/codeReview.ts': CODE_REVIEW,
+      'components/routes/one.ts': routed('/api/one'),
+    })
+    const key = await s.opened('Routes')
+    await s.ok(
+      await s.call(
+        'PUT',
+        `${V1}/partial-view/${encodeURIComponent('/routes/one.ts')}`,
+        { content: routed('/api/two') },
+        key,
+      ),
+    )
+    const answers = async (path: string) =>
+      (await s.admin.server.fetch(new Request(`${ORIGIN}${path}`))).status
+    expect((await s.call('POST', `${WORKSPACES}/${key}/merge`, {})).status).toBe(409)
+    // Sent without accepting that /api/one goes, it is refused.
+    expect((await s.call('POST', `${WORKSPACES}/${key}/send`, {})).status).toBe(409)
+    await s.ok(
+      await s.call('POST', `${WORKSPACES}/${key}/send`, { accept: ['route-removed:/api/one'] }),
+      201,
+    )
+    expect(await answers('/api/two')).toBe(404)
+    expect((await s.approve('code', key)).state).toBe('merged')
+    expect([await answers('/api/one'), await answers('/api/two')]).toEqual([404, 200])
+  })
+
   test('a workflow of pages only lets an action ride along (story 723)', async () => {
     const s = await site({
       'components/workflows/legalReview.ts': LEGAL,

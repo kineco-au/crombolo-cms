@@ -252,6 +252,8 @@ export function cacheable(
     tags?: Iterable<string>
     tagHeader?: string
     etag?: string
+    /** What else the answer was made from that its body does not show, for an ETag over the body. */
+    salt?: string
     /** With `check`, how long a copy whose ETag is over its body is kept (story 259). */
     checkFloor?: number
   },
@@ -259,7 +261,8 @@ export function cacheable(
   const headers = new Headers(response.headers)
   const control = cacheControl(options.lifetime, options.etag ? undefined : options.checkFloor)
   if (control) headers.set('cache-control', control)
-  const etag = options.etag ?? etagFor(body)
+  const etag =
+    options.etag ?? (options.salt ? publishedEtag([options.salt, etagFor(body)]) : etagFor(body))
   headers.set('etag', etag)
   if (options.tagHeader && options.tags) {
     const tags = tagValue(options.tagHeader, options.tags)

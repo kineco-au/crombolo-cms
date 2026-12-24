@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync 
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { ACTIONS_DIR } from '@crombolo/common'
-import { isClientModule, loadActions } from '@crombolo/render'
+import { isClientModule, loadActions, loadMiddleware } from '@crombolo/render'
 import {
   CONTENT_TYPES_DIR,
   DATA_TYPES_DIR,
@@ -18,6 +18,7 @@ import { type LiveInterceptions, liveInterceptions } from './intercepted.ts'
 import { isServerOnly, serverImportRefusal } from './islands.ts'
 import type { DeclaredRoute } from './routes.ts'
 import { siteFormFindings } from './site-forms.ts'
+import { chainProblems, notRunWords } from './site-middleware.ts'
 import { checkRoutes } from './site-routes.ts'
 
 /**
@@ -117,15 +118,17 @@ export interface ComponentCheckReport {
   types: { checked: boolean; problems: string[]; note?: string }
   /** The gaps marked in the templates: work left, never a problem. */
   gaps: ComponentGap[]
-  /** Something a server action or route module starts as it loads (story 644): warned of, never refused. */
+  /** Something a server action, route or middleware module starts as it loads (story 644): warned of, never refused. */
   actionWarnings: string[]
   /** The site's own routes, as its files have them (story 767). */
   routes: readonly DeclaredRoute[]
+  /** Why middleware kept in the site's files is not run (story 770): said, never refused. */
+  middlewareNotRun: string[]
   /** Story 727: what would be intercepted on the live site, by the config's rule and each action's. */
   interceptOnLive: LiveInterceptions
 }
 
-/** A problem with an action or route module, as `loadActions` and `loadRoutes` word it: its file first. */
+/** A problem with an action, route or middleware module, as each is loaded and worded: its file first. */
 function actionProblem(siteDir: string, componentsDir: string, text: string): ComponentProblem {
   const found = /^components\/(\S+?\.[jt]sx?)(?::| did not load| and )/.exec(text)
   const file = found
@@ -153,6 +156,9 @@ export async function checkComponents(options: {
   /** What else answers on the site, which its own routes may not clash with (story 767). */
   routesBeside?: readonly DeclaredRoute[]
   backOfficePath?: string
+  /** Story 770: the site's `middleware` as its config has it, and whether the files' may run. */
+  middleware?: Parameters<typeof chainProblems>[0]
+  componentMiddleware?: boolean
 }): Promise<ComponentCheckReport> {
   const components = listComponents(options.componentsDir)
   const problems: ComponentProblem[] = []
@@ -242,6 +248,12 @@ export async function checkComponents(options: {
   )
   for (const problem of routes.problems)
     problems.push(actionProblem(options.siteDir, options.componentsDir, problem))
+  // Story 770: the middleware kept beside them.
+  const middleware = await loadMiddleware(options.componentsDir)
+  for (const problem of middleware.problems)
+    problems.push(actionProblem(options.siteDir, options.componentsDir, problem))
+  for (const message of chainProblems(options.middleware))
+    problems.push({ file: 'crombolo.config.ts', message })
   const { componentsDir, siteDir } = options
   const schemaDir = options.schemaDir ?? join(componentsDir, '..', 'schema')
   // Story 745: what runs on a decision, whose type has to ask for one.
@@ -289,8 +301,13 @@ export async function checkComponents(options: {
     problems,
     types: await checkTypes(options.siteDir),
     gaps: findGaps(options.componentsDir, options.siteDir),
-    actionWarnings: [...actions.warnings, ...routes.warnings],
+    actionWarnings: [...actions.warnings, ...routes.warnings, ...middleware.warnings],
     routes: routes.routes,
+    middlewareNotRun: notRunWords(
+      options.middleware,
+      middleware.middleware,
+      options.componentMiddleware ?? true,
+    ),
     interceptOnLive: liveInterceptions(options.siteRule, actions),
   }
 }

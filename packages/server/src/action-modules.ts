@@ -7,7 +7,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, posix, relative, sep } from 'node:path'
-import { ACTIONS_DIR, ROUTES_DIR } from '@crombolo/common'
+import { ACTIONS_DIR, MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
 import { type EntryDecision, isActionName } from '@crombolo/render'
 import { type ActionInterception, interceptionReader } from './action-interceptions.ts'
 import { foldersIn } from './definition-folders.ts'
@@ -19,6 +19,10 @@ const DISPOSE = 'dispose'
 export const isActionPath = (path: string): boolean =>
   path.startsWith(`components/${ACTIONS_DIR}/`) && MODULE.test(path) && !path.endsWith('.d.ts')
 
+/** Whether a path as a change or a workspace names it (`components/routes/…`) is a route module (story 769). */
+export const isRoutePath = (path: string): boolean =>
+  path.startsWith(`components/${ROUTES_DIR}/`) && MODULE.test(path) && !path.endsWith('.d.ts')
+
 /** A module's key, its path under `components/actions/` without its extension: `shop/cart`. */
 export const actionModuleKey = (path: string): string =>
   path
@@ -26,10 +30,14 @@ export const actionModuleKey = (path: string): string =>
     .replace(new RegExp(`^(components/)?${ACTIONS_DIR}/`), '')
     .replace(MODULE, '')
 
-const A_MODULE = { [ACTIONS_DIR]: 'an action', [ROUTES_DIR]: 'a route' }
+const A_MODULE = {
+  [ACTIONS_DIR]: 'an action',
+  [ROUTES_DIR]: 'a route',
+  [MIDDLEWARE_DIR]: 'a middleware',
+}
 
 /** A folder of `components/` whose modules are server code reached by its name or address. */
-export type ModuleFolder = typeof ACTIONS_DIR | typeof ROUTES_DIR
+export type ModuleFolder = keyof typeof A_MODULE
 
 /** What a name no action module or folder can have is told (story 713). */
 export const ACTION_NAME_SAID = 'A name may hold only letters, digits, - and _.'
@@ -303,7 +311,7 @@ export function actionModulesOf(files: ReadonlyMap<string, string>): ActionModul
 }
 
 /** The folders that hold a workspace's action modules, by their path under `actions/`. */
-export function actionFoldersOf(modules: readonly ActionModule[]): string[] {
+export function actionFoldersOf(modules: readonly { folder: string }[]): string[] {
   const out = new Set<string>()
   for (const { folder } of modules) {
     const parts = folder ? folder.split('/') : []

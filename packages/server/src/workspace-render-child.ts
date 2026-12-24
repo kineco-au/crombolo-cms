@@ -16,6 +16,9 @@
  * them, or could not.
  * Story 772: `after-asked` tells of an `after()`, which `after` has it run once the node has sent
  * the answer (`workspace-afters.ts`).
+ * Story 769: `route` runs one of the workspace's own routes, answered by `routed` before its body,
+ * which is streamed (`workspace-streams.ts`), and by `route-over` once it has ended; `try-routes`
+ * says what its routes would be with files changed.
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -72,6 +75,16 @@ import {
 } from './workspace-afters.ts'
 import { FormPostRefused } from './workspace-posts.ts'
 import {
+  type ChildRoute,
+  type ChildRouteCut,
+  type ChildRouted,
+  type ChildRouteHeard,
+  type ChildRouteOver,
+  createChildRoutes,
+  type PlainRoute,
+  plainRoute,
+} from './workspace-route-calls.ts'
+import {
   askStaff,
   createProcessServices,
   processExtensionFields,
@@ -81,6 +94,7 @@ import {
   type ServiceCall,
   type ServicesInit,
 } from './workspace-services.ts'
+import { type BodyMessage, createBodies, isBodyMessage } from './workspace-streams.ts'
 import { createWorkspaceViews } from './workspace-views.ts'
 
 /** The media a process keeps: a workspace's few pages, not a site's. */
@@ -100,6 +114,8 @@ export interface ChildInit {
   componentsDir: string
   /** The site's definitions, which hold its member types. */
   schemaDir: string
+  /** Where the back office is, which no route may take. */
+  backOfficePath: string
   renderTimeoutMs: number
   services: ServicesInit
   /** Story 727: the site's config gives a rule for where to intercept, which the node asks. */
@@ -190,6 +206,22 @@ export interface ChildViews {
   id: number
 }
 
+/** Story 769: its routes with files changed, by path under `components/`; nothing is kept. */
+export interface ChildTryRoutes {
+  type: 'try-routes'
+  id: number
+  changes: Array<[string, string | null]>
+}
+
+/** What `try-routes` came to; `error` where its views could not be read at all. */
+export interface ChildTriedRoutes {
+  type: 'tried-routes'
+  id: number
+  routes: PlainRoute[]
+  problems: string[]
+  error?: string
+}
+
 /** The node's answer to a `build`: the islands are in place, or it logged why not. */
 export interface ChildBuilt {
   type: 'built'
@@ -212,8 +244,17 @@ type ChildMessage =
   | ChildAnswered
   | ChildAfter
   | ChildAfterOver
+  | ChildRoute
+  | ChildRouteCut
+  | ChildTryRoutes
+  | BodyMessage
 
 export type ChildAnswer =
+  | BodyMessage
+  | ChildRouted
+  | ChildRouteOver
+  | ChildRouteHeard
+  | ChildTriedRoutes
   | ChildActed
   | ChildAfterAsked
   | ChildAfterRan
@@ -236,6 +277,8 @@ export type ChildAnswer =
       intercepted?: InterceptedOperation[]
       /** Story 748: what the forms of its views say, where only they were asked for. */
       siteForms?: SiteForms
+      /** Story 769: its routes, asked for the same way, or why none can answer. */
+      siteRoutes?: { generation: string; routes: PlainRoute[] } | { unloaded: string }
     }
 
 let db: Db | undefined
@@ -254,6 +297,7 @@ const building = new Map<string, () => void>()
 
 const send = (answer: ChildAnswer) => process.send?.(answer)
 const afters = createChildAfters(send)
+const bodies = createBodies(send)
 
 /** One call of the site's services, made on the node for the page rendering here. */
 function ask(id: number, call: ServiceCall): Promise<ServiceAnswer> {
@@ -308,6 +352,7 @@ async function init(message: ChildInit) {
       componentsCacheDir: message.componentsCacheDir,
       componentsDir: message.componentsDir,
       schemaDir: message.schemaDir,
+      backOfficePath: message.backOfficePath,
       renderTimeoutMs: message.renderTimeoutMs,
     },
     cache,
@@ -415,11 +460,75 @@ async function render(message: ChildRender) {
 async function bringViews(message: ChildViews) {
   if (!cache || !views || !workspace) return
   const answer = { type: 'rendered', id: message.id } as const
-  await views.formsFor(workspace, cache).then(
-    (siteForms) => send({ ...answer, status: 'ok', siteForms: siteForms ?? NO_FORMS }),
-    (error: unknown) => send({ ...answer, status: 'error', error: String(error) }),
-  )
+  try {
+    const siteForms = (await views.formsFor(workspace, cache)) ?? NO_FORMS
+    const own = await views.routesFor(workspace, cache)
+    const siteRoutes =
+      own && 'routes' in own
+        ? { generation: own.generation, routes: own.routes.map(plainRoute) }
+        : own
+    send({ ...answer, status: 'ok', siteForms, ...(siteRoutes ? { siteRoutes } : {}) })
+  } catch (error) {
+    send({ ...answer, status: 'error', error: String(error) })
+  }
 }
+
+/** Story 769: what the workspace's routes would be with these files changed. */
+async function tryRoutes({ id, changes }: ChildTryRoutes) {
+  if (!cache || !views || !workspace) return
+  try {
+    const { routes, problems } = await views.tryRoutes(workspace, new Map(changes), cache)
+    send({ type: 'tried-routes', id, routes: routes.map(plainRoute), problems })
+  } catch (error) {
+    send({ type: 'tried-routes', id, routes: [], problems: [], error: String(error) })
+  }
+}
+
+/** Story 769: the workspace's own routes, each run in the place and with the services of its caller. */
+const routes = createChildRoutes({
+  bodies,
+  send,
+  async prepare(message, intercepted) {
+    if (!cache || !views || !workspace || !services) return undefined
+    if (message.revision !== revision) {
+      cache.invalidate()
+      revision = message.revision
+    }
+    const asked = [workspace, message.generation, message.file, message.name] as const
+    let route = views.routeIn(...asked)
+    if (!route) {
+      // Started again since the node read them: its files have not been read yet.
+      await views.routesFor(workspace, cache)
+      route = views.routeIn(...asked)
+    }
+    if (!route) return undefined
+    const { address, host, headers } = message.request
+    const site = services(message.member, (call) => ask(message.id, call), drawEmail)
+    return {
+      route,
+      site,
+      scoped: (run) =>
+        interceptionScope(
+          processInterceptionScope(
+            placeHere({ preview: message.preview, workspace: message.workspace }),
+            intercepted,
+            siteRule,
+            (call) => ask(message.id, call),
+          ),
+          () =>
+            requestScope(
+              {
+                headers: new Headers(headers),
+                ...(address ? { address } : {}),
+                ...(host ? { host } : {}),
+              },
+              site,
+              () => afters.within(message.id, run),
+            ),
+        ),
+    }
+  },
+})
 
 /** The form as it was posted, files and all. */
 function formOf(fields: readonly PlainField[]): FormData {
@@ -435,6 +544,12 @@ function formOf(fields: readonly PlainField[]): FormData {
 }
 
 const NO_FORMS: SiteForms = { forms: [], problems: [] }
+
+/** An e-mail one of its actions or routes sends, drawn with its own views. */
+const drawEmail: DrawEmail = async (alias, props) =>
+  (await (
+    await views?.rendererFor(workspace as WorkspaceScope, cache)
+  )?.renderEmail(alias, props)) ?? { status: 'missing' }
 
 /** Story 724: one of the workspace's own actions, run for a post its site took. */
 async function act(message: ChildAct) {
@@ -476,10 +591,6 @@ async function act(message: ChildAct) {
       extensionFields: processExtensionFields((call) => ask(message.id, call)),
     }
     const headers = new Headers(message.request.headers)
-    const drawEmail: DrawEmail = async (alias, props) =>
-      (await (
-        await views?.rendererFor(workspace as WorkspaceScope, cache)
-      )?.renderEmail(alias, props)) ?? { status: 'missing' }
     const site = services(message.member, (call) => ask(message.id, call), drawEmail)
     const context = {
       url: new URL(message.request.url),
@@ -567,7 +678,11 @@ async function act(message: ChildAct) {
 }
 
 process.on('message', (message: ChildMessage) => {
-  if (message.type === 'init') void init(message)
+  if (isBodyMessage(message)) bodies.take(message)
+  else if (message.type === 'init') void init(message)
+  else if (message.type === 'route') void routes.run(message)
+  else if (message.type === 'route-cut') routes.cut(message)
+  else if (message.type === 'try-routes') void tryRoutes(message)
   else if (message.type === 'render') void render(message)
   else if (message.type === 'act') void act(message)
   else if (message.type === 'views') void bringViews(message)

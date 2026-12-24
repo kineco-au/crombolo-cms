@@ -1,5 +1,16 @@
-export { ACTIONS_DIR, ROUTES_DIR } from '@crombolo/common'
-export { duplicateTemplates, isInterceptableAction, templatesIn } from '@crombolo/render'
+export {
+  ACTIONS_DIR,
+  MIDDLEWARE_DIR,
+  MIDDLEWARE_STAGES,
+  type MiddlewareStage,
+  ROUTES_DIR,
+} from '@crombolo/common'
+export {
+  duplicateTemplates,
+  isInterceptableAction,
+  loadMiddleware,
+  templatesIn,
+} from '@crombolo/render'
 export { createNodeLookup } from './access.ts'
 export {
   type ActionInterception,
@@ -249,6 +260,8 @@ export {
 } from './memory-watch.ts'
 export * from './merge-choices.ts'
 export * from './middleware.ts'
+export { COMPONENT_MIDDLEWARE } from './middleware-api.ts'
+export { middlewareOffline } from './middleware-offline.ts'
 export * from './models-builder.ts'
 export {
   type FormsPlace,
@@ -320,6 +333,15 @@ export * from './site-files.ts'
 export * from './site-forms.ts'
 export { createSiteMembers, shapeProblem } from './site-members.ts'
 export { createRemoteSiteMembers } from './site-members-remote.ts'
+export {
+  chainProblems,
+  type ListedMiddleware,
+  listedMiddleware,
+  listsComponents,
+  middlewareModulePaths,
+  middlewareScaffold,
+  notRunWords,
+} from './site-middleware.ts'
 export * from './site-public.ts'
 export * from './site-queries.ts'
 export * from './site-replace.ts'

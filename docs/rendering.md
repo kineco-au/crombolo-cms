@@ -920,6 +920,7 @@ if (made.isOk()) await site().content.publish(made.value.key)
   approval; `notFound` for a page the API user cannot see.
 - **Where it writes:** a route, an action, a job or an event handler. A page render only reads,
   and a write from one answers `forbidden`. A bundle's routes do not act as the site.
+  On a workspace's site a route's and an action's writes are the workspace's changes.
 - **Audited** as the API user, the entry naming the code: `Through route POST /listings`,
   `Through action listings.publish`, `Through job imports.nightly`,
   `Through event Crombolo.ContentPublish`. Notifications say the same.
@@ -2235,6 +2236,87 @@ Each stage is an onion, outermost first:
 The runner is `packages/server/src/middleware.ts`, and the stages are wired in
 `server.ts` (`siteRequest`, `renderSite`, `pageStage`).
 
+### Middleware kept with the components
+
+`componentMiddleware()` in the config's list stands for every middleware of that stage kept in
+`components/middleware/` (story 770), which changes with no restart:
+
+```ts
+// crombolo.config.ts
+import { componentMiddleware } from '@crombolo/crombolo/middleware'
+
+export default defineConfig({
+  middleware: {
+    request: [securityHeaders(), componentMiddleware(), regionRedirect()],
+    page: [componentMiddleware()],
+  },
+})
+```
+
+```ts
+// components/middleware/oldShop.ts
+import { defineRequestMiddleware } from '@crombolo/crombolo/middleware'
+
+export const oldShop = defineRequestMiddleware(
+  { name: 'Old shop', matcher: '/shop/:path*', order: 20 },
+  (_request, _next, { url }) =>
+    Response.redirect(new URL(url.pathname.replace('/shop', '/store'), url), 308),
+)
+```
+
+A new site's config lists it for `request` and `page`. A site made before adds the lines itself.
+What is listed before the entry wraps the files' middleware, and what is listed after runs only for
+what they let through. A stage whose list has no entry runs no file of that stage, and the entry
+listed twice in one stage is refused at start.
+
+**A module** holds as many as it exports, and nothing else: an export that is not a middleware, and a
+default export, are refused. Code they share is a module elsewhere, in `components/shared/` say, and
+browser code cannot import one.
+
+| Made with | Stage | Its context |
+|---|---|---|
+| `defineRequestMiddleware(options, handler)` | `request` | no `page` or `member`: reading either is a type error |
+| `definePageMiddleware(options, handler)` | `page` | both |
+| `defineMiddleware({ stage, … }, handler)` | the one named, and the only way to write one for `route` | as its stage has |
+
+`options` are `name`, which no other in the folder may have, `matcher` and `order`. **The order** in a
+stage is the lowest `order` first, then by name, and one with no number runs after those with one.
+Each keeps its own matcher and its own name in the log, and all share the chain's one time limit.
+
+**When it changes.** They are read with each snapshot of the components, as routes are: a save changes
+what every node runs, and a snapshot that has one which cannot run is not taken. The site does not
+start with one. A request runs one set from its first stage to its last, whatever is saved
+meanwhile. A module may export `dispose()`, called as its snapshot is retired.
+
+**One that throws or overruns answers the error page,** as the config's does, and so does every request
+where the files could not be loaded at all. None is ever passed over: one that guards pages would let
+everybody in.
+
+**Caches.** A change to one, and turning one off or on, clears the pages the site has kept, and a browser
+that asks whether its copy is current is sent the page again. Two things are out of the site's
+reach: a CDN's copies are its operator's to clear, and a permanent redirect (`301`, `308`) stays in a
+visitor's browser whatever is done after. Answer `302` or `307` until one is sure.
+
+**In the back office,** the Middleware row of Components lists what runs by stage, in order, the config's
+too, beside the order a request goes through. The site's own are made, saved, renamed and deleted
+there under an action's rules: with the Code permission, never while `CROMBOLO_CODE=locked`, compiled
+first, audited, and by a merge where Main takes changes only by one. Moving one up or down rewrites
+the numbers in the files, and is refused where one's `order` is worked out in place of written. With a
+workspace chosen the row is read-only.
+
+**Turning one off** changes no code. It is kept with the site's settings, holds on every node at once, and
+stays through a rename. It asks for the Code permission alone, so it can be done on a site whose code
+is locked: from the list, or with `crombolo components middleware disable <name>` and `enable <name>`,
+here or with `--profile`. `CROMBOLO_COMPONENT_MIDDLEWARE=off` turns all of them off, for whoever has the
+server: with it, files that could not run do not stop the start.
+
+`crombolo components new middleware/<name> --stage <stage>` writes one, `crombolo components list
+--middleware` prints the list, and `crombolo components check` names what a save would be refused for and
+says why one is not run.
+
+The files are read by `packages/render/src/middleware.ts`, and put in the entry's place by
+`packages/server/src/site-middleware.ts`.
+
 ## Route handlers
 
 A site's own endpoints are modules in `components/routes/` (stories 211, 767). Each named export
@@ -2272,6 +2354,10 @@ says why. The site does not start with one. A caller's count towards a rate limi
 Code replaced stays in memory until the process stops, and a module is run again with each
 snapshot that is loaded, so a timer or a connection started at its top level is started again: the
 check warns of one, and a module may export `dispose()`, called as its snapshot is retired.
+
+**In a workspace** (story 769) routes are the workspace's own: its site and its previews answer from
+them, in its process, and they reach the live site at the merge, which says first what it does to the
+addresses ([`workspaces.md`](workspaces.md#components-stylesheets-and-scripts-story-377)).
 
 ### Which route answers
 

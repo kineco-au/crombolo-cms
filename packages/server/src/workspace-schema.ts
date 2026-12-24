@@ -22,9 +22,9 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { ACTIONS_DIR } from '@crombolo/common'
+import { ACTIONS_DIR, ROUTES_DIR } from '@crombolo/common'
 import type { MergeUndo } from '@crombolo/content'
-import { costlier, isMemberTypeBefore, oldLayoutFolder } from '@crombolo/core'
+import { CHANGE_CLASSES, costlier, isMemberTypeBefore, oldLayoutFolder } from '@crombolo/core'
 import {
   appendCacheInstruction,
   type ChangeItemInput,
@@ -60,7 +60,7 @@ import {
 } from '@crombolo/schema'
 import { isPlainFilePath } from '@crombolo/transfer'
 import { merge as mergeLines } from 'node-diff3'
-import { isActionPath, removedActionsInUse } from './action-modules.ts'
+import { isActionPath, isRoutePath, removedActionsInUse } from './action-modules.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { applyDictionaryLines, WORKSPACE_DICTIONARY } from './adapters/workspace-dictionary.ts'
 import { WORKSPACE_FILE_LIMIT } from './adapters/workspace-file-port.ts'
@@ -93,12 +93,19 @@ import {
 } from './definition-tree.ts'
 import { logger } from './logging.ts'
 import { markRestartPending } from './restart-pending.ts'
+import {
+  addressesLost,
+  lostItem,
+  lostWords,
+  type RouteChange,
+  routeChanges,
+} from './route-changes.ts'
 import { syncOptionsFor } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { schemaFilesIn, schemaPathOf } from './schema-transfer.ts'
 import { mergeSynonyms, settingsLabel } from './settings-files.ts'
 import { reconcileSiteFiles } from './site-files.ts'
-import { routesBeside } from './site-routes.ts'
+import { routesBeside, siteRoutesNow } from './site-routes.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
 import { withLosses } from './workspace-losses.ts'
 import {
@@ -127,6 +134,8 @@ export interface FileMergePlan {
   conflicts: FileConflict[]
   /** What the merged components would break (story 377), each saying where. */
   problems: string[]
+  /** Story 769: the addresses the merge adds, takes away or changes. */
+  routes: RouteChange[]
   /** Why Main's definitions would refuse the merged ones, each problem named. */
   refusals: string[]
   /** The greatest class of the workspace's changes to definitions, which the version moves by. */
@@ -215,9 +224,12 @@ export function changeFileProblem(key: string): string | undefined {
     : `is not a file ${prefix} takes (${takes.join(', ')})`
 }
 
-/** What a workspace follows Main's of while it has not changed it: its definitions (story 558) and actions (story 722). */
+/** A module of server code: an action (story 722) or a route (story 769), which build no rows. */
+const isModuleKey = (key: string): boolean => isActionPath(key) || isRoutePath(key)
+
+/** What a workspace follows Main's of while it has not changed it: its definitions (story 558), actions and routes. */
 const isFollowedKey = (key: string): boolean =>
-  (isDefinitionKey(key) || isActionPath(key)) && !isMainOnlyKey(key)
+  (isDefinitionKey(key) || isModuleKey(key)) && !isMainOnlyKey(key)
 
 const RANK: Record<ChangeClass, number> = {
   none: 0,
@@ -249,7 +261,7 @@ function mergeFile(
 }
 
 /** Every file of an area on disk, by its `/`-separated path in it; dot folders and packages left out. */
-function filesOfArea(area: FileArea): Map<string, string> {
+export function filesOfArea(area: FileArea): Map<string, string> {
   const out = new Map<string, string>()
   const walk = (at: string) => {
     if (!existsSync(at)) return
@@ -353,19 +365,21 @@ export function createWorkspaceSchema(
     }
     for (const [key, text] of await sharedDefinitions(handle))
       if (isFollowedKey(key)) out.set(key, { text })
-    // Story 722: Main's actions, as its folder has them.
-    const actions: FileArea = {
-      prefix: `components/${ACTIONS_DIR}/`,
-      dir: join(config.componentsDir, ACTIONS_DIR),
-      extensions: AREA_EXTENSIONS['components/'],
-      copied: true,
+    // Stories 722, 769: Main's actions and routes, as its folders have them.
+    for (const folder of [ACTIONS_DIR, ROUTES_DIR]) {
+      const modules: FileArea = {
+        prefix: `components/${folder}/`,
+        dir: join(config.componentsDir, folder),
+        extensions: AREA_EXTENSIONS['components/'],
+        copied: true,
+      }
+      for (const [path, text] of filesOfArea(modules))
+        if (isModuleKey(`${modules.prefix}${path}`)) out.set(`${modules.prefix}${path}`, { text })
     }
-    for (const [path, text] of filesOfArea(actions))
-      if (isActionPath(`${actions.prefix}${path}`)) out.set(`${actions.prefix}${path}`, { text })
     return out
   }
 
-  /** The definitions and actions a workspace has not changed that Main has since, each with Main's now. */
+  /** The definitions, actions and routes a workspace has not changed that Main has since, each with Main's now. */
   async function behindShared(
     handle: Db,
     workspaceId: number,
@@ -474,12 +488,15 @@ export function createWorkspaceSchema(
   /**
    * What Main's components would be with the merge's laid over them: compiled
    * and imported, as a render does, so a component that no longer works with
-   * Main's is found before anything is written (story 377).
+   * Main's is found before anything is written (story 377). Story 769: and what of the site's
+   * routes would change.
    */
-  async function componentProblems(writes: Record<string, string | null>): Promise<string[]> {
+  async function componentProblems(
+    writes: Record<string, string | null>,
+  ): Promise<{ problems: string[]; routes: RouteChange[]; lost: string[] }> {
     const area = areas.find((a) => a.prefix === 'components/') as FileArea
     const own = Object.entries(writes).filter(([key]) => key.startsWith(area.prefix))
-    if (own.length === 0) return []
+    if (own.length === 0) return { problems: [], routes: [], lost: [] }
     mkdirSync(join(process.cwd(), 'output'), { recursive: true })
     const dir = mkdtempSync(join(process.cwd(), 'output', 'workspace-merge-views-'))
     try {
@@ -517,9 +534,32 @@ export function createWorkspaceSchema(
               message: `imports ${o.module}, which this merge removes.`,
             }))
       const named = new Set(orphans.map((o) => o.file))
-      return [...orphans, ...report.problems.filter((p) => !named.has(p.file))].map(
+      const problems = [...orphans, ...report.problems.filter((p) => !named.has(p.file))].map(
         (p) => `${p.file}: ${p.message}`,
       )
+      if (problems.length > 0) return { problems, routes: [], lost: [] }
+      const before = await siteRoutesNow(config)
+      const others = routesBeside(config)
+      // What of the site may call an address: its components as merged, and its scripts.
+      const scripts = areas.find((a) => a.prefix === 'scripts/')
+      const files = new Map<string, string>([
+        ...[...filesOfArea({ ...area, dir: components })].map(
+          ([path, text]) => [`components/${path}`, text] as const,
+        ),
+        ...[...(scripts ? filesOfArea(scripts) : [])].map(
+          ([path, text]) => [`scripts/${path}`, text] as const,
+        ),
+      ])
+      for (const [key, text] of Object.entries(writes))
+        if (key.startsWith('scripts/')) {
+          if (text === null) files.delete(key)
+          else files.set(key, text)
+        }
+      return {
+        problems,
+        routes: routeChanges(before, report.routes, others, files),
+        lost: addressesLost(before, report.routes, others),
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -866,22 +906,22 @@ export function createWorkspaceSchema(
      * its own until it is updated from Main. Answers whether anything moved. Where Main's
      * would not build with the workspace's changes, no definition moves and the workspace
      * keeps its types as they were. Story 722: its actions follow Main's the same way, and
-     * build nothing, so they move whether or not its types can.
+     * build nothing, so they move whether or not its types can; and so do its routes (story 769).
      */
     async follow(workspace: WorkspaceScope): Promise<boolean> {
       const behind = await behindShared(db, workspace.id)
       if (behind.length === 0) return false
-      const move = (actionsOnly: boolean) =>
+      const move = (modulesOnly: boolean) =>
         db.locks.withLock(Locks.Schema, () =>
           db.transaction(async (tx) => {
             const files = (await behindShared(tx, workspace.id)).filter(
-              ([key]) => !actionsOnly || isActionPath(key),
+              ([key]) => !modulesOnly || isModuleKey(key),
             )
             if (files.length === 0) return false
             const store = new WorkspaceFileRepository(tx)
             for (const [key, now] of files) await store.follow(workspace.id, key, now)
             if (
-              files.some(([key]) => !isActionPath(key)) &&
+              files.some(([key]) => !isModuleKey(key)) &&
               (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
             )
               await build(workspace, tx)
@@ -896,7 +936,7 @@ export function createWorkspaceSchema(
           'The workspace {key} keeps its types: Main’s do not build with its changes',
           { key: workspace.key },
         )
-        return behind.some(([key]) => isActionPath(key)) ? move(true) : false
+        return behind.some(([key]) => isModuleKey(key)) ? move(true) : false
       }
     },
 
@@ -1003,6 +1043,24 @@ export function createWorkspaceSchema(
           accept: false,
           says,
         })
+      const components = await componentProblems(writes)
+      for (const address of components.lost)
+        costed.push({
+          id: lostItem(address),
+          kind: 'route-removed',
+          class: CHANGE_CLASSES['route-removed'],
+          subject: address,
+          accept: true,
+          says: lostWords(
+            address,
+            components.routes.find((one) => one.address === address)?.files ?? [],
+          ),
+        })
+      for (const found of costed) {
+        // Story 769: a route module gone or moved costs the addresses it answered, said as those.
+        if (['file-removed', 'file-moved'].includes(found.kind) && isRoutePath(found.subject))
+          found.accept = false
+      }
       for (const found of costed)
         if (RANK[found.class as ChangeClass] > RANK[change]) change = found.class as ChangeClass
       // What Main's definitions would refuse of the merged ones, found before anything is written.
@@ -1043,7 +1101,8 @@ export function createWorkspaceSchema(
       return {
         writes,
         conflicts,
-        problems: await componentProblems(writes),
+        problems: components.problems,
+        routes: components.routes,
         refusals,
         change,
         items: costed,

@@ -433,6 +433,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `772` | `after()` runs code once the answer is sent | should | M | done | — |
 | `767` | A site's routes are kept with its components | should | L | done | — |
 | `768` | Sites move their routes into components | should | M | done | 767 |
+| `770` | A site's middleware is kept with its components | should | L | done | 767 |
 
 ### Epic P — The command line
 
@@ -686,6 +687,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `762` | The workspaces list shows the workspace that is open | could | S | done | — |
 | `777` | Save offers a workspace where Main can be changed | should | M | done | — |
 | `778` | *Publish to Main* schedules, publishes with descendants and unpublishes | should | M | done | — |
+| `769` | A workspace holds and answers its own routes | should | L | done | 767 |
 
 
 ### Epic T — Types and templates

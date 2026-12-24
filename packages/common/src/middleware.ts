@@ -19,8 +19,12 @@ export interface RequestCookie {
   value: string
 }
 
-/** Where in a site's handling a middleware runs. */
-export type MiddlewareStage = 'request' | 'route' | 'page'
+/** The folder under `components/` the site's middleware modules live in (story 770). */
+export const MIDDLEWARE_DIR = 'middleware'
+
+/** Where in a site's handling a middleware runs, in order. */
+export const MIDDLEWARE_STAGES = ['request', 'route', 'page'] as const
+export type MiddlewareStage = (typeof MIDDLEWARE_STAGES)[number]
 
 /** What crombolo gives a middleware besides the request. */
 export interface MiddlewareContext<Site = unknown, Page = unknown, Member = unknown> {
@@ -77,14 +81,117 @@ export type Middleware<Site = unknown, Page = unknown, Member = unknown> =
       handle: MiddlewareHandler<Site, Page, Member>
     }
 
+// Registered symbols, so a site's copy of this package and the server's know each other's.
+const DEFINED: unique symbol = Symbol.for('crombolo.defined-middleware') as never
+const ENTRY: unique symbol = Symbol.for('crombolo.component-middleware') as never
+
+/** What a middleware kept as a file says of itself (story 770). */
+export interface MiddlewareOptions {
+  /** For the list, the log and errors: `Old shop`. No two of a site share one. */
+  name: string
+  /** The paths it runs for; every site path when left out. */
+  matcher?: Matcher | Matcher[]
+  /** Its place in its stage, lowest first; one without a number runs after those with one. */
+  order?: number
+}
+
+/** The context as its stage has it: no page is found, and no member known, in `request`. */
+export type StageContext<
+  Stage extends MiddlewareStage,
+  Site = unknown,
+  Page = unknown,
+  Member = unknown,
+> = Omit<
+  MiddlewareContext<Site, Page, Member>,
+  Stage extends 'request' ? 'page' | 'member' : Stage extends 'route' ? 'member' : never
+>
+
+export type StageHandler<
+  Stage extends MiddlewareStage,
+  Site = unknown,
+  Page = unknown,
+  Member = unknown,
+> = (
+  request: Request,
+  next: (request?: Request) => Promise<Response>,
+  context: StageContext<Stage, Site, Page, Member>,
+) => Response | Promise<Response>
+
+/** A middleware that says its own stage and place, as `defineMiddleware` makes one. */
+export interface DefinedMiddleware<Site = unknown, Page = unknown, Member = unknown>
+  extends MiddlewareOptions {
+  readonly [DEFINED]: true
+  stage: MiddlewareStage
+  handle: MiddlewareHandler<Site, Page, Member>
+}
+
+/** A middleware kept under `components/middleware/`, run where the config lists `componentMiddleware()`. */
+export function defineMiddleware<
+  Stage extends MiddlewareStage,
+  Site = unknown,
+  Page = unknown,
+  Member = unknown,
+>(
+  options: MiddlewareOptions & { stage: Stage },
+  handler: StageHandler<Stage, Site, Page, Member>,
+): DefinedMiddleware<Site, Page, Member> {
+  const { name, stage, matcher, order } = options
+  return {
+    [DEFINED]: true,
+    name,
+    stage,
+    ...(matcher === undefined ? {} : { matcher }),
+    ...(order === undefined ? {} : { order }),
+    handle: handler as MiddlewareHandler<Site, Page, Member>,
+  }
+}
+
+const stageSaid = (made: string, stage: MiddlewareStage, options: object) => {
+  if ('stage' in options)
+    throw new Error(`${made}() takes no stage: it is always '${stage}'. Take the stage out.`)
+}
+
+/** `defineMiddleware` for the `request` stage. */
+export function defineRequestMiddleware<Site = unknown>(
+  options: MiddlewareOptions & { stage?: never },
+  handler: StageHandler<'request', Site>,
+): DefinedMiddleware<Site> {
+  stageSaid('defineRequestMiddleware', 'request', options)
+  return defineMiddleware({ ...options, stage: 'request' }, handler)
+}
+
+/** `defineMiddleware` for the `page` stage. */
+export function definePageMiddleware<Site = unknown, Page = unknown, Member = unknown>(
+  options: MiddlewareOptions & { stage?: never },
+  handler: StageHandler<'page', Site, Page, Member>,
+): DefinedMiddleware<Site, Page, Member> {
+  stageSaid('definePageMiddleware', 'page', options)
+  return defineMiddleware({ ...options, stage: 'page' }, handler)
+}
+
+/** Whether a value is what `defineMiddleware` makes, whichever copy of this package made it. */
+export const isDefinedMiddleware = (value: unknown): value is DefinedMiddleware =>
+  typeof value === 'object' && value !== null && (value as DefinedMiddleware)[DEFINED] === true
+
+/** The place in a stage's list where the site's middleware files run. */
+export interface ComponentMiddleware {
+  readonly [ENTRY]: true
+}
+
+/** Stands for every middleware in `components/middleware/` of the stage it is listed in. */
+export const componentMiddleware = (): ComponentMiddleware => ({ [ENTRY]: true })
+
+export const isComponentMiddleware = (value: unknown): value is ComponentMiddleware =>
+  typeof value === 'object' && value !== null && (value as ComponentMiddleware)[ENTRY] === true
+
 /** A site's chain, by stage, each run in the order listed. */
 export interface MiddlewareChain<Site = unknown, Page = unknown, Member = unknown> {
   /** First, before the redirect tables and content finding. */
-  request?: Middleware<Site, Page, Member>[]
+  request?: (Middleware<Site, Page, Member> | ComponentMiddleware)[]
   /** After content finding, with `context.page`; a rewrite is resolved again. */
-  route?: Middleware<Site, Page, Member>[]
+  route?: (Middleware<Site, Page, Member> | ComponentMiddleware)[]
   /** After public access, with `context.page` and `context.member`; no rewrites. */
-  page?: Middleware<Site, Page, Member>[]
+  page?: (Middleware<Site, Page, Member> | ComponentMiddleware)[]
 }
 
 /**

@@ -90,6 +90,9 @@
       "components": {
         "description": "the components in components/: check, list, new, intercept"
       },
+      "components:middleware": {
+        "description": "the middleware in components/middleware/, turned off and on"
+      },
       "content": {
         "description": "pages and Library elements: make them, change their values and blocks, move and publish them"
       },

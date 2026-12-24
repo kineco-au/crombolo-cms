@@ -13,6 +13,7 @@ import { actionButtons, actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
 import { choiceGroupStyles, choiceGroups } from './merge-choices.js'
 import { choicesBody } from './merge-choices-model.js'
+import { askLost } from './route-changes.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import { colourOf, tabWorkspace, workspacesApi } from './workspace-client.js'
 import { readMarks } from './workspace-marks.js'
@@ -272,7 +273,10 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     this._busy = true
     this._said = ''
     try {
+      const accept = await this.#lost(`Send ${this.workspace.name} for approval?`, SEND_LABEL)
+      if (!accept) return
       const sent = await workspacesApi.send(this.workspace.key, {
+        accept,
         ...sendBody({ note: this.#note, when: this._when, at: this._at, skip: this._skip }),
         ...choicesBody(this._choices, this._picks),
       })
@@ -284,6 +288,12 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     } finally {
       this._busy = false
     }
+  }
+
+  /** Story 769: asked where an address goes that nothing will answer, and what that accepts. */
+  async #lost(headline, confirmLabel) {
+    const { routes } = await workspacesApi.diff(this.workspace.key).catch(() => ({}))
+    return askLost(this, routes, { headline, confirmLabel })
   }
 
   async #withdraw() {
@@ -301,7 +311,9 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     const reason = await askWithoutApproval(request)
     if (!reason) return
     try {
-      await workspacesApi.mergeWithoutApproval(this.workspace.key, reason)
+      const accept = await this.#lost(`Merge ${this.workspace.name}?`, 'Merge')
+      if (!accept) return
+      await workspacesApi.mergeWithoutApproval(this.workspace.key, reason, accept)
       if (tabWorkspace()?.key === this.workspace.key)
         await switchWorkspace(null, { force: true, reopen: false }).catch(() => {})
       changed()

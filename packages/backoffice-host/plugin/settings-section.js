@@ -350,6 +350,12 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
               forms('actions', 'crombolo-actions-overview', () => import('./actions-overview.js')),
               // Story 767: every address the site answers, and a route module.
               forms('routes', 'crombolo-routes-overview', () => import('./routes-overview.js')),
+              // Story 770: everything that runs around the site's pages, and a module of it.
+              forms(
+                'middleware',
+                'crombolo-middleware-overview',
+                () => import('./middleware-overview.js'),
+              ),
             ]
           : []),
         ...this.#sectionRoutes,

@@ -202,6 +202,7 @@ export function createChangesApi(
               befores: Object.fromEntries(items.map((item) => [item.path, item.after])),
               conflicts: [],
               problems: [],
+              routes: [],
               refusals: [],
               change: 'breaking',
               items: [],

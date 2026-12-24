@@ -6,10 +6,10 @@
  */
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
-import { ROUTES_DIR } from '@crombolo/common'
+import { type MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
 import type { Db } from '@crombolo/data'
 import { isActionName } from '@crombolo/render'
-import { ACTION_NAME_SAID } from './action-modules.ts'
+import { ACTION_NAME_SAID, actionFoldersOf, isRoutePath } from './action-modules.ts'
 import { recordEdit } from './adapters/change-recording.ts'
 import { newRouteProblems, type RouteTrial } from './adapters/route-file-port.ts'
 import {
@@ -20,6 +20,7 @@ import {
   foldersIn,
   renameFolder,
 } from './definition-folders.ts'
+import { addressesLost, filesCalling } from './route-changes.ts'
 import type { DeclaredRoute } from './routes.ts'
 import {
   listedRoutes,
@@ -30,9 +31,16 @@ import {
   routeModulesOf,
 } from './site-routes.ts'
 
-/** Main's text of one route module, by its path under `routes/`; undefined for none. */
-export function routeModuleText(componentsDir: string, path: string): string | undefined {
-  const root = resolve(componentsDir, ROUTES_DIR)
+/** The folders whose modules are read and moved here: a middleware's are as a route's (story 770). */
+type Top = typeof ROUTES_DIR | typeof MIDDLEWARE_DIR
+
+/** Main's text of one module, by its path under `routes/` or `middleware/`; undefined for none. */
+export function routeModuleText(
+  componentsDir: string,
+  path: string,
+  top: Top = ROUTES_DIR,
+): string | undefined {
+  const root = resolve(componentsDir, top)
   const file = resolve(root, ...path.split('/'))
   if (!file.startsWith(`${root}${sep}`) || !/\.(ts|tsx|js|jsx)$/.test(file)) return undefined
   if (!existsSync(file) || !statSync(file).isFile()) return undefined
@@ -41,28 +49,69 @@ export function routeModuleText(componentsDir: string, path: string): string | u
 
 type Pages = ReadonlyMap<string, { key: string; name: string }>
 
-/** The site's route modules and its addresses, as they are served now. */
+const PREFIX = `${ROUTES_DIR}/`
+
+/** A workspace's text of one route module, from its files by path under `components/`. */
+export function workspaceRouteText(
+  files: ReadonlyMap<string, string>,
+  path: string,
+): string | undefined {
+  const key = `${PREFIX}${path.replace(/^\/+/, '')}`
+  return isRoutePath(`components/${key}`) ? files.get(key) : undefined
+}
+
+/** The site's route modules and its addresses, as they are served now, or as a workspace has them. */
 export function readRoutes(options: {
   componentsDir: string
+  /** A workspace's files, by path under `components/`: its own modules (story 769). */
+  workspaceFiles?: ReadonlyMap<string, string>
   routes: readonly DeclaredRoute[]
   pages: Pages
   nameOf: (extension: string) => string | undefined
-  /** `workspace`: routes are changed in Main. */
-  readOnlyBecause: 'locked' | 'workspace' | null
+  readOnlyBecause: 'locked' | null
 }) {
   const addresses = listedRoutes(options.routes, {
     nameOf: options.nameOf,
     hidden: pagesHidden(options.routes, options.pages),
   })
   const editable = options.readOnlyBecause === null
+  const held = options.workspaceFiles
+  const modules = routeModulesOf(
+    held
+      ? [...held.keys()]
+          .filter((path) => isRoutePath(`components/${path}`))
+          .map((path) => path.slice(PREFIX.length))
+      : routeModulePaths(options.componentsDir),
+    addresses,
+  )
   return {
-    modules: routeModulesOf(routeModulePaths(options.componentsDir), addresses),
-    folders: foldersIn(options.componentsDir, 'routes'),
+    modules,
+    folders: held ? actionFoldersOf(modules) : foldersIn(options.componentsDir, 'routes'),
     addresses,
     editable,
     readOnlyBecause: options.readOnlyBecause,
-    foldersEditable: editable,
+    // Folders are the site's: a workspace's are those its modules are in.
+    foldersEditable: editable && !held,
   }
+}
+
+/**
+ * Story 769: the addresses nothing would answer were the module at `path`, or every one in the
+ * folder there, deleted, each with the site's files that may still call it.
+ */
+export function routesLeaving(
+  path: string,
+  routes: readonly DeclaredRoute[],
+  files: ReadonlyMap<string, string>,
+): Array<{ address: string; files: string[] }> {
+  const at = `components/${PREFIX}${path}`
+  const going = (file: string | undefined) => file === at || file?.startsWith(`${at}/`) === true
+  const kept = new Map([...files].filter(([file]) => !going(file)))
+  return addressesLost(
+    routes.filter(({ file }) => going(file)),
+    routes.filter(({ file }) => !going(file)),
+    [],
+  ).map((address) => ({ address, files: filesCalling(kept, address) }))
 }
 
 /** What saving `content` at `path` would be refused for, and what it asks first. */
@@ -92,7 +141,7 @@ export async function checkRouteSave(
   const problems = await newRouteProblems(
     { problems: async (of) => (await options.tried(of)).problems },
     changes,
-  )
+  ).catch((error: unknown) => [error instanceof Error ? error.message : String(error)])
   if (problems.length > 0) return { problems, asks: [] }
   const { routes } = await options.tried(changes)
   const beside = options.routes.filter(({ file }) => !file)
@@ -107,6 +156,7 @@ export async function changeRouteFolder(
   method: string,
   body: { path?: unknown; from?: unknown; to?: unknown },
   options: { db: Db; componentsDir: string; writable: boolean; by?: string; trial: RouteTrial },
+  top: Top = ROUTES_DIR,
 ): Promise<FolderResult> {
   const { db, by, componentsDir, trial } = options
   const named = method === 'PUT' ? body.to : body.path
@@ -117,16 +167,16 @@ export async function changeRouteFolder(
       .every(isActionName)
   )
     return { ok: false, status: 'invalid', message: ACTION_NAME_SAID }
-  if (method === 'POST') return createFolder('routes', body.path, options)
-  if (method === 'DELETE') return deleteFolder('routes', body.path, options)
+  if (method === 'POST') return createFolder(top, body.path, options)
+  if (method === 'DELETE') return deleteFolder(top, body.path, options)
   const from = folderPath(body.from)
   const to = folderPath(body.to)
-  const moved = routeModulePaths(componentsDir)
+  const moved = routeModulePaths(componentsDir, top)
     .filter((path) => from && path.startsWith(`${from}/`))
     .map((path) => ({
-      from: `${ROUTES_DIR}/${path}`,
-      to: `${ROUTES_DIR}/${to}${path.slice((from as string).length)}`,
-      text: readFileSync(join(componentsDir, ROUTES_DIR, path), 'utf8'),
+      from: `${top}/${path}`,
+      to: `${top}/${to}${path.slice((from as string).length)}`,
+      text: readFileSync(join(componentsDir, top, path), 'utf8'),
     }))
   // A module's own imports can break as its folder moves.
   if (options.writable && moved.length > 0) {
@@ -136,7 +186,7 @@ export async function changeRouteFolder(
     )
     if (problems.length > 0) return { ok: false, status: 'conflict', message: problems.join('\n') }
   }
-  const result = await renameFolder('routes', from, to, options)
+  const result = await renameFolder(top, from, to, options)
   if (!result.ok) return result
   for (const one of moved) {
     await recordEdit(db, by, `components/${one.from}`, one.text, null)
