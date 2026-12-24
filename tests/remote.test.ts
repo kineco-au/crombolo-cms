@@ -223,6 +223,7 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'site-searches',
         // Story 770: a middleware turned off and on.
         'component-middleware',
+        'component-middleware-workspaces',
         // Story 602: the analytics setup, a page's figures and the top pages.
         'analytics',
         // Story 596: the words that mean the same, and the search indexes.
