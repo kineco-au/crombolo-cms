@@ -71,10 +71,14 @@ Taken as defaults, not asked:
 
 ## Design
 
-Drawn 2026-12-24 and waiting for approval: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 45.
+Drawn 2026-12-24 and waiting for approval: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboards 45 and 47.
 
-- *New release* asks for a name. *Add workspace* lists those the person may add; a workspace's own page
-  has *Add to release*, and in one says "In release <name>" with *Take out*.
+- *New release* is a view in the *Releases* tab, not a dialog: a name, and the workspaces the person may
+  publish, to tick. One in another release says "In release <name>" and can't be ticked. None need be.
+  *Create* opens the release; with none ticked it says "No workspaces". A name in use: "<name> is already
+  used".
+- *Add workspace* on a release lists the same. A workspace's own page has *Add to release*, and in one says
+  "In release <name>" with *Take out*.
 - A release says "Waiting for <n> workspaces", *Ready* or *Scheduled*, and each workspace in it
   *Approved*, "Waiting for <stage>" or *No approval needed*, with *Take out*.
 - *Publish* offers *Now* or *At a scheduled time*, as a workspace's does. *Schedule*, beside it, goes
@@ -87,6 +91,8 @@ Drawn 2026-12-24 and waiting for approval: <https://claude.ai/artifact/9x9PyZHA1
 - [ ] A release is made, named, renamed and deleted, and workspaces added and taken out, by those decision
       2 names and refused to anyone else, in the back office, the API and the command line. A workspace in
       one release is refused by another, saying which to those who may see it.
+- [ ] A release is made with its workspaces in one step, all or none: one that can't be added makes no
+      release. `crombolo release new <name> --add <workspaces>` does the same.
 - [ ] It says, for each workspace, what it waits for, to each person as far as they may see.
 - [ ] A workspace in a release is approved and waiting after its last approval, and is refused a publish
       of its own, by every way there is of publishing one, saying which release it is in.
