@@ -3,6 +3,7 @@ import { removeLanguage } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { setupFileEdit } from '../../support/setup-edit.ts'
 import {
   pagesIn,
@@ -22,6 +23,7 @@ export default class LanguagesRemove extends BaseCommand {
     iso: Args.string({ required: true, description: 'the language code, such as fr-FR' }),
   }
   static override flags = {
+    accept: acceptFlag,
     'dry-run': Flags.boolean({ summary: 'say what would change, and change nothing' }),
     'no-apply': Flags.boolean({ summary: 'change it, and leave the database as it is' }),
   }

@@ -1,5 +1,6 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { profileFlags } from '../../support/remote.ts'
 import { TOP } from '../../support/tree.ts'
 import { pickBinItem, refuseGonePlace, withUndo } from '../../support/undo.ts'
@@ -23,6 +24,7 @@ export default class RecycleBinRestore extends BaseCommand {
     }),
   }
   static override flags = {
+    accept: acceptFlag,
     to: Flags.string({
       summary: `restore it here instead: a path or uuid, or ${TOP} for the top level; a uuid on a hosted site`,
       helpValue: '<parent>',

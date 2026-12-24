@@ -5,6 +5,7 @@
  * An item is named by its labels from the top, `About/Our team`, as `menu show`
  * prints them, or by its key. docs/rendering.md, "Menus".
  */
+
 import {
   BLOCK_LIST_EDITOR_ALIAS,
   type DocumentAggregate,
@@ -17,6 +18,7 @@ import { looksLikeKey, NodeRepository } from '@crombolo/data'
 import { menuByAlias, namedPath } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
+import { acceptFlag } from './accept.ts'
 import {
   draftNote,
   type LibrarySite,
@@ -390,6 +392,7 @@ export const placeFlags = {
 }
 
 export const menuWriteFlags = {
+  accept: acceptFlag,
   publish: Flags.boolean({
     summary: 'publish the menu too, so templates and the Delivery API follow',
   }),

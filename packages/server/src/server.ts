@@ -9694,10 +9694,19 @@ export async function createServer(
       mergedFrom: (bundleId) => importStaging.mergedFrom(bundleId),
     },
     async remoteAs(request, principal) {
-      return (
-        (await remote.handleAs(request, new URL(request.url), principal)) ??
-        new Response(null, { status: 404 })
-      )
+      const writer = { asked: principal, goesAhead: goesAheadOf(request), since: new Date() }
+      try {
+        return await asMainWriter(
+          writer,
+          async () =>
+            (await remote.handleAs(request, new URL(request.url), principal)) ??
+            new Response(null, { status: 404 }),
+        )
+      } catch (error) {
+        const refused = inTheWayResponse(error)
+        if (refused) return refused
+        throw error
+      }
     },
     snapshots,
     commerce: core.commerce,

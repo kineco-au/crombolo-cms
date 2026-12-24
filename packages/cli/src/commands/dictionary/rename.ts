@@ -1,5 +1,6 @@
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { changeDictionaryItem } from '../../support/dictionary.ts'
 import { dryRun } from '../../support/flags.ts'
 
@@ -13,7 +14,7 @@ export default class DictionaryRename extends BaseCommand {
     name: Args.string({ required: true, description: "the item's name" }),
     'new-name': Args.string({ required: true, description: 'what it is called from now on' }),
   }
-  static override flags = { 'dry-run': dryRun }
+  static override flags = { accept: acceptFlag, 'dry-run': dryRun }
   static override audit = {
     category: 'settings',
     action: 'Save',

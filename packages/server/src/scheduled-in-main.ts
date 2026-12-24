@@ -5,6 +5,7 @@
  * program not yet told is refused, saying what and when; the site's own code is let through, and
  * the scheduler told. docs/workspaces.md, "In the way".
  */
+import { existsSync } from 'node:fs'
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import {
   clashesBetween,
@@ -24,6 +25,7 @@ import { type DocumentValue, problemDetails, problemResponse, sameValue } from '
 import {
   afterWrite,
   ChangeRepository,
+  connect,
   type Db,
   DbDate,
   DocumentRepository,
@@ -50,6 +52,8 @@ import {
   WorkspaceGoLiveRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
+import type { CromboloConfig } from './config.ts'
+import { siteFileSchemaFor } from './site-file-source.ts'
 import { approverIn } from './workspace-approvers.ts'
 import type { WorkspaceSchema } from './workspace-schema.ts'
 
@@ -736,6 +740,28 @@ export async function filesInTheWay(db: Db, writes: readonly FileWrite[]): Promi
   await decide(db, writer, found)
   const ids = found.flatMap(({ workspace }) => (workspace.state === 'open' ? [workspace.id] : []))
   if (ids.length > 0) afterWrite(() => given.get(db.locks)?.told?.(ids))
+}
+
+/**
+ * Asked before a command writes the site's own files, where nothing has opened its database. One
+ * there is none of, or that this release has not brought up to date, holds nothing scheduled.
+ */
+export async function siteFilesInTheWay(
+  config: CromboloConfig,
+  writes: readonly FileWrite[],
+): Promise<void> {
+  if (config.dialect === 'sqlite' && !existsSync(config.sqliteFile)) return
+  const db = await connect({ dialect: config.dialect, file: config.sqliteFile }).catch(
+    () => undefined,
+  )
+  if (!db) return
+  try {
+    watchScheduled(db, { makeSchema: () => siteFileSchemaFor(db, config) })
+    if (!(await anythingScheduled(db).catch(() => false))) return
+    await filesInTheWay(db, writes)
+  } finally {
+    await db.close()
+  }
 }
 
 /** What an item of Main's is about to serve: a version of it, or values as an editor sends them. */

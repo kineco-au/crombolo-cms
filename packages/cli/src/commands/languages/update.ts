@@ -2,6 +2,7 @@ import { updateLanguage } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { setupFileEdit } from '../../support/setup-edit.ts'
 import { siteDefinitions } from '../../support/site-definitions.ts'
 import { commitDefinitionEdit, editSpec } from '../../support/type-edit.ts'
@@ -18,6 +19,7 @@ export default class LanguagesUpdate extends BaseCommand {
     iso: Args.string({ required: true, description: 'the language code, such as fr-FR' }),
   }
   static override flags = {
+    accept: acceptFlag,
     name: Flags.string({ summary: 'its name', helpValue: '<name>' }),
     fallback: Flags.string({
       summary: 'the language shown when this one is empty; none for none',

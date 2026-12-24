@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { whereField } from '../../support/site-flags.ts'
 import {
   type JobDetail,
@@ -28,7 +29,7 @@ export default class TranslationImport extends BaseCommand {
     job: optionalJobArg(),
     file: Args.string({ description: 'the translated XLIFF file' }),
   }
-  static override flags = { ...translationFlags, ...jobFlags }
+  static override flags = { accept: acceptFlag, ...translationFlags, ...jobFlags }
   static override access = 'site' as const
   static override section = 'site' as const
   static override spec = {

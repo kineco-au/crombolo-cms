@@ -1,5 +1,6 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { dryRun } from '../../support/flags.ts'
 import { workspaceField, workspaceFlag } from '../../support/in-workspace.ts'
 import { libraryInWorkspace, needSection, oneKind, refersToLibrary } from '../../support/library.ts'
@@ -29,6 +30,7 @@ export default class ContentMove extends BaseCommand {
   static override usage = 'content move PAGE... --to <path|uuid|/|library:/…>'
   static override args = { page: itemsArg('content') }
   static override flags = {
+    accept: acceptFlag,
     to: Flags.string({
       required: true,
       summary:

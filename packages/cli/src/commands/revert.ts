@@ -1,5 +1,6 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
+import { acceptFlag } from '../support/accept.ts'
 import { onSite, siteFlags, whereField } from '../support/workspace-commands.ts'
 
 export default class Revert extends BaseCommand {
@@ -13,6 +14,7 @@ export default class Revert extends BaseCommand {
     change: Args.string({ required: true, description: 'the change, by its id' }),
   }
   static override flags = {
+    accept: acceptFlag,
     ...siteFlags,
     'to-workspace': Flags.string({
       summary: 'reopen its work in a workspace of this name',

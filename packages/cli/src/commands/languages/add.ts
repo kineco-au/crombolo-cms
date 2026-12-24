@@ -2,7 +2,9 @@ import { writeFile } from 'node:fs/promises'
 import type { SchemaLanguage } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { describeSync, here } from '../../support/describe.ts'
+import { askOfFiles } from '../../support/kinds.ts'
 import { setupFileEdit } from '../../support/setup-edit.ts'
 import { siteConfig } from '../../support/site.ts'
 import { applySchema, loadTypes, needSchemaDir, refuseOwnProblems } from '../../support/types.ts'
@@ -33,6 +35,7 @@ export default class LanguagesAdd extends BaseCommand {
     iso: Args.string({ required: true, description: 'the language code, such as fr-FR' }),
   }
   static override flags = {
+    accept: acceptFlag,
     name: Flags.string({ summary: 'its name; from the code when absent', helpValue: '<name>' }),
     default: Flags.boolean({ summary: 'make it the default language' }),
     mandatory: Flags.boolean({ summary: 'a page must be filled in this language to publish' }),
@@ -79,6 +82,7 @@ export default class LanguagesAdd extends BaseCommand {
     refuseOwnProblems({ ...loaded.set, languages }, 'schema/languages', config.schemaDir)
     const edit = setupFileEdit(config, loaded, { kind: 'languages', languages })
     const file = edit.file
+    await askOfFiles(config, [edit])
     await writeFile(file, edit.next)
     this.say(`  added    ${added.name} (${added.iso}) to the site's languages`)
     const report = await applySchema(this, config)

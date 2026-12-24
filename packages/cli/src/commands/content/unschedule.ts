@@ -2,6 +2,7 @@ import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { chooseSite } from '../../profiles/choose.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { many } from '../../support/flags.ts'
 import {
   reasonFlag,
@@ -28,6 +29,7 @@ export default class ContentUnschedule extends BaseCommand {
   ]
   static override args = publishArgs
   static override flags = {
+    accept: acceptFlag,
     descendants: Flags.boolean({ summary: 'the branch below it too' }),
     culture: many('only this culture; repeatable', '<iso>'),
     only: Flags.string({

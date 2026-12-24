@@ -6,8 +6,12 @@
 
 import { CliError } from '../errors.ts'
 import { problemOf } from '../remote/client.ts'
+import { SCHEDULED_CHANGE, SCHEDULED_HINT } from './accept.ts'
 import type { Io } from './site.ts'
 import type { WorkSite } from './work-site.ts'
+
+/** `--settle all=mine`: every conflict there is. */
+const EVERY = 'all'
 
 /** A minute as a person reads it, in UTC. Pure. */
 export const minute = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`
@@ -257,7 +261,89 @@ async function plannedGoes(site: WorkSite, key: string): Promise<Goes> {
   return goesOfPlan(plan?.pages ?? [])
 }
 
+/** A conflict with a workspace scheduled before one being scheduled (story 789). */
+export interface ScheduledConflictShown {
+  id: string
+  name: string
+  what?: string
+  with: { at: string; by: string; workspace?: { key: string; name: string } }
+  mine: unknown
+  /** Absent for a workspace they may not open. */
+  theirs?: unknown
+}
+
+/** What a scheduled workspace changes that this is in the way of (story 789). */
+export interface InTheWayShown {
+  at: string
+  by: string
+  workspace?: { key: string; name: string }
+  items: Array<{ kind: string; key: string; name: string; field?: string; what?: string }>
+}
+
+export const scheduledFields = [
+  {
+    name: 'inTheWay',
+    type: 'array',
+    items: { type: 'object' },
+    description:
+      'each scheduled workspace it is in the way of (story 789): at, by, workspace where you may open it, and items; --accept scheduled goes ahead',
+  },
+  {
+    name: 'scheduledConflicts',
+    type: 'array',
+    items: { type: 'object' },
+    description:
+      'with --at: each conflict with one scheduled before it (story 789): id, name, what, with, mine and theirs; --settle answers each',
+  },
+] as const
+
+const shownValue = (value: unknown): string =>
+  value === undefined || value === null || value === ''
+    ? '(empty)'
+    : typeof value === 'string'
+      ? value
+      : JSON.stringify(value)
+
+const itemShown = (item: { name: string; what?: string }) =>
+  item.what ? `${item.name}: ${item.what}` : item.name
+
+/** Says each scheduled workspace it is in the way of, and each conflict with one, a line for each. */
+export function sayScheduled(
+  io: Io,
+  inTheWay: readonly InTheWayShown[],
+  conflicts: readonly ScheduledConflictShown[],
+): void {
+  for (const c of inTheWay)
+    io.say(
+      `  ${c.workspace?.name ?? c.by} changes these ${minute(c.at)}: ${[...new Set(c.items.map(itemShown))].join(', ')}`,
+    )
+  if (inTheWay.length > 0) io.say(`  ${SCHEDULED_HINT}`)
+  for (const c of conflicts) {
+    const who = c.with.workspace?.name ?? c.with.by
+    io.say(`  conflict  ${itemShown(c)}  ${c.id}`)
+    io.say(`    mine    ${shownValue(c.mine)}`)
+    io.say(
+      `    theirs  ${'theirs' in c ? shownValue(c.theirs) : ''}  (${who}, ${minute(c.with.at)})`,
+    )
+  }
+}
+
+/** `--settle <conflict>=mine|theirs`, or `all=mine|theirs`, as the site is asked. */
+export function settlesOf(given: readonly string[] | undefined): Map<string, 'mine' | 'theirs'> {
+  return new Map(
+    (given ?? []).map((each) => {
+      const at = each.lastIndexOf('=')
+      const take = each.slice(at + 1)
+      if (at < 1 || (take !== 'mine' && take !== 'theirs'))
+        throw new CliError('usage', `"${each}" is not <conflict>=mine or <conflict>=theirs.`)
+      return [each.slice(0, at), take]
+    }),
+  )
+}
+
 export interface Published extends Goes {
+  inTheWay?: InTheWayShown[]
+  scheduledConflicts?: ScheduledConflictShown[]
   published: boolean
   blockers: string[]
   changeId: string | null
@@ -278,7 +364,7 @@ export async function publishWorkspaces(
   io: Io,
   site: WorkSite,
   keys: string[],
-  flags: { 'dry-run'?: boolean; yes?: boolean; 'accept-lossy'?: string[] },
+  flags: { 'dry-run'?: boolean; yes?: boolean; 'accept-lossy'?: string[]; settle?: string[] },
   /** Story 788: scheduled for then, rather than published now. */
   at?: Date,
 ): Promise<Published> {
@@ -292,11 +378,26 @@ export async function publishWorkspaces(
   }
   // One published on its approvals answers with its request, not with the pages.
   const planned = keys.length === 1 ? await plannedGoes(site, keys[0] as string) : NOTHING_GOES
-  const response = await site.call(
-    'POST',
-    keys.length === 1 ? `workspaces/${keys[0]}/publish` : 'workspaces/publish',
-    body,
-  )
+  const send = (answers?: Record<string, string>) =>
+    site.call(
+      'POST',
+      keys.length === 1 ? `workspaces/${keys[0]}/publish` : 'workspaces/publish',
+      answers ? { ...body, answers } : body,
+    )
+  const settles = settlesOf(flags.settle)
+  const every = settles.get(EVERY)
+  settles.delete(EVERY)
+  let response = await send(settles.size > 0 ? Object.fromEntries(settles) : undefined)
+  if (every && response.status === 409) {
+    const asked = (await response
+      .clone()
+      .json()
+      .catch(() => ({}))) as { conflicts?: ScheduledConflictShown[] }
+    if (asked.conflicts?.length)
+      response = await send(
+        Object.fromEntries([...asked.conflicts.map((c) => [c.id, every]), ...settles]),
+      )
+  }
   const answer = (await response.json().catch(() => ({}))) as {
     items?: string[]
     blockers?: string[]
@@ -306,13 +407,21 @@ export async function publishWorkspaces(
     warnings?: string[]
     nothingToDo?: boolean
     published?: PublishedAnswer[]
+    scheduled?: InTheWayShown[]
+    conflicts?: ScheduledConflictShown[]
+    reopened?: boolean
   }
   if (response.status === 400)
     throw new CliError('usage', answer.message ?? answer.title ?? 'The site refused it.')
   if (!response.ok) {
+    const inTheWay = Array.isArray(answer.scheduled) ? answer.scheduled : []
+    const scheduledConflicts = Array.isArray(answer.conflicts) ? answer.conflicts : []
     const blockers = answer.items ??
-      answer.blockers ?? [answer.title ?? `refused (${response.status})`]
-    for (const b of blockers) io.say(`  ${b}`)
+      answer.blockers ?? [answer.message ?? answer.title ?? `refused (${response.status})`]
+    if (scheduledConflicts.length > 0) io.say(`  ${answer.message ?? answer.title}`)
+    if (inTheWay.length + scheduledConflicts.length === 0)
+      for (const b of blockers) io.say(`  ${b}`)
+    sayScheduled(io, inTheWay, scheduledConflicts)
     return {
       published: false,
       blockers,
@@ -321,6 +430,8 @@ export async function publishWorkspaces(
       goesLiveAt: null,
       changedNothing: true,
       ...NOTHING_GOES,
+      inTheWay,
+      scheduledConflicts,
     }
   }
   const warnings = answer.warnings ?? []
@@ -348,13 +459,17 @@ export async function publishWorkspaces(
     }
   }
   if (goesLiveAt) {
-    io.say(`  goes live ${minute(goesLiveAt)}`)
+    io.say(
+      answer.reopened
+        ? '  settled: send it for approval again'
+        : `  goes live ${minute(goesLiveAt)}`,
+    )
     for (const warning of warnings) io.say(`  ${warning}`)
     return {
       published: false,
       blockers: [],
       changeId: null,
-      goesLiveAt,
+      goesLiveAt: answer.reopened ? null : goesLiveAt,
       changedNothing: false,
       warnings,
       ...goes,
@@ -400,6 +515,7 @@ export async function publishWithoutApproval(
   if (!response.ok) {
     const problem = await problemOf(response)
     if (response.status === 400) throw new CliError('usage', problem.message)
+    if (problem.problem.code === SCHEDULED_CHANGE) throw problem
     const blockers = (problem.problem.items ?? []).map(String)
     if (blockers.length === 0)
       throw new CliError(

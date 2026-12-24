@@ -18,6 +18,7 @@ import {
   type NotFoundRule,
   namedPath,
   readSeoSettings,
+  recordSettingsEdit,
   type SeoSettings,
   type SeoSettingsState,
   type SettingSource,
@@ -122,7 +123,9 @@ export async function saveSeo(
 }
 
 const saveHere = async (site: SeoSite, changes: Record<string, unknown>) => {
-  const saved = await saveSeoSettings(site.db, site.config, changes)
+  const saved = await recordSettingsEdit(site.db, SETTINGS_SEO_FILE, undefined, (tx) =>
+    saveSeoSettings(tx, site.config, changes),
+  )
   if (!saved.ok) throw new CliError('usage', saved.message)
   site.settings = saved.settings
   return saved.settings

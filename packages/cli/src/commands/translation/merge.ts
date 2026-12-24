@@ -1,6 +1,7 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { whereField } from '../../support/site-flags.ts'
 import {
   type JobDetail,
@@ -29,6 +30,7 @@ export default class TranslationMerge extends BaseCommand {
   ]
   static override args = { job: jobArg() }
   static override flags = {
+    accept: acceptFlag,
     ...translationFlags,
     ...jobFlags,
     'dry-run': Flags.boolean({ summary: 'say what it would do, changing nothing' }),

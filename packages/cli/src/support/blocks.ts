@@ -4,11 +4,13 @@
  * was. A block is named by its alias or its key. A block list, a single block, and a block
  * grid's top level; a grid's areas and blocks inside a block are not reached.
  */
+
 import type { ContentTypeAggregate, DocumentValue } from '@crombolo/core'
 import { BLOCK_VALUE_EDITORS, normaliseUuid, SINGLE_BLOCK_EDITOR_ALIAS } from '@crombolo/core'
 import { BLOCK_ALIAS } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
+import { acceptFlag } from './accept.ts'
 import { workspaceField } from './in-workspace.ts'
 import {
   type FoundPage,
@@ -255,6 +257,7 @@ export const placeFlags = {
 
 /** The flags every block command takes. */
 export const blockFlags = {
+  accept: acceptFlag,
   culture: pageFlags.culture,
   publish: pageFlags.publish,
   'skip-approval': pageFlags['skip-approval'],

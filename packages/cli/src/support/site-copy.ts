@@ -10,6 +10,7 @@
  * Whichever way it is reached, the receiving site's own rules hold: a folder's
  * check and backup, a hosted site's protection, approvals and sign-in.
  */
+
 import { existsSync, realpathSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -39,6 +40,7 @@ import {
   referencedBlobs,
   transferPassphrase,
 } from '../remote/transfer.ts'
+import { acceptFlag } from './accept.ts'
 import {
   fetchGuide,
   readAgentsFile,
@@ -97,6 +99,7 @@ export interface CopyFlags {
 
 /** The flags `push` and `pull` share: the same copy, with mirrored defaults. */
 export const copyFlags = {
+  accept: acceptFlag,
   from: Flags.string({ summary: 'the site to copy, by its profile', helpValue: '<profile>' }),
   to: Flags.string({ summary: 'the site to replace, by its profile', helpValue: '<profile>' }),
   'from-env': Flags.string({ summary: "the hosted --from site's environment", helpValue: '<id>' }),

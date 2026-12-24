@@ -3,6 +3,7 @@ import { CommerceReferenceRepository, ContentTypeRepository } from '@crombolo/da
 import { bootstrapDatabase, schemaLookup, siteDocumentOperations } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import {
   isProductPicker,
   matchPage,
@@ -33,6 +34,7 @@ export default class CommerceMatch extends BaseCommand {
     '<%= config.bin %> commerce match --by sku --property sku --into products --workspace "Imported shop"',
   ]
   static override flags = {
+    accept: acceptFlag,
     by: Flags.string({
       summary: 'what pages and products are matched by',
       options: ['sku'],

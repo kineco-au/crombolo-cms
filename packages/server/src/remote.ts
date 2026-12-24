@@ -304,6 +304,8 @@ interface Problem {
   title: string
   detail?: string
   items?: string[]
+  /** Each conflict with one scheduled before it (story 789). */
+  conflicts?: unknown[]
 }
 
 const problem = (status: number, body: Problem) =>

@@ -4,6 +4,7 @@
  */
 import {
   classifyContention,
+  InTheWayError,
   MigrationStepError,
   UpgradeRefusedError,
   UpgradeStateError,
@@ -18,8 +19,10 @@ import {
 } from '@crombolo/server'
 import { CliError, ERROR_KINDS, type ErrorKind } from './errors.ts'
 import { RemoteError, TimedOut } from './remote/client.ts'
+import { SCHEDULED_CHANGE, SCHEDULED_HINT } from './support/accept.ts'
 
 const REMOTE_CODES: Record<string, ErrorKind> = {
+  [SCHEDULED_CHANGE]: 'refused',
   'sign-in-required': 'auth',
   'ci-sign-in-refused': 'auth',
   'ci-identity-unavailable': 'auth',
@@ -79,7 +82,13 @@ export function classify(error: unknown): CliError {
     })
   if (error instanceof RemoteError)
     return new CliError(remoteKind(error), error.message, {
-      details: error.problem.items,
+      details: error.problem.scheduled ?? error.problem.items,
+      ...(error.problem.code === SCHEDULED_CHANGE ? { hint: SCHEDULED_HINT } : {}),
+    })
+  if (error instanceof InTheWayError)
+    return new CliError('refused', `${error.message}.`, {
+      hint: SCHEDULED_HINT,
+      details: error.changes,
     })
   if (error instanceof PassphraseError)
     return new CliError('auth', error.message, { details: error.problems })

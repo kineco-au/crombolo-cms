@@ -729,4 +729,18 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
     expect(await trash(true)).toMatchObject({ ok: true })
     expect(queued).toEqual(['media.trash'])
   })
+
+  test('one scheduled before it that Main has moved on from is still settled with', async () => {
+    const s = await site()
+    const { page, key } = await sale(s)
+    await s.ok(await save(s, page, { body: 'fix', more: 'first' }))
+    await s.ok(await publish(s, page, s.people.editor, { 'crombolo-accept': 'scheduled' }))
+    const two = await workspace(s, 'Two', [[page, { body: 'two', more: 'first' }]])
+    const at = inHours(40)
+    const asked = await schedule(s, two, at)
+    const conflicts = await conflictsOf(asked)
+    expect(conflicts).toMatchObject([{ what: 'Body', mine: 'two', theirs: 'sale' }])
+    await s.ok(await schedule(s, two, at, { answers: { [conflicts[0]?.id as string]: 'mine' } }))
+    expect(await goLive(s, key)).toBeDefined()
+  })
 })

@@ -1,5 +1,6 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { dryRun } from '../../support/flags.ts'
 import {
   refuseLibraryInWorkspace,
@@ -27,6 +28,7 @@ export default class ContentCopy extends BaseCommand {
     }),
   }
   static override flags = {
+    accept: acceptFlag,
     to: Flags.string({
       required: true,
       summary: 'the page to copy it under; / for the top level',
