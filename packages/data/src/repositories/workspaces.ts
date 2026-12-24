@@ -1071,7 +1071,8 @@ export class WorkspaceRepository {
       (
         await this.#db.q
           .selectFrom('workspace_request')
-          .select(['workspace_id', 'state', 'approved_at'])
+          // Every column: read before the upgrade too, when `approved_at` is not there yet.
+          .selectAll()
           .where(
             'workspace_id',
             'in',
