@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.111.0 — 2026-12-24
+
+Tried beside 0.110.0.
+
 - **A workspace is scheduled, and published at its time (788).** *Publish* asks *Go live*: *Now*, or *At a scheduled
   time*. All of the workspace goes live together then, its pages, media, types and code, as whoever set the time and on
   the rights they have at that moment. Until then it is read only. It is checked while it waits: when something comes in its way it says
