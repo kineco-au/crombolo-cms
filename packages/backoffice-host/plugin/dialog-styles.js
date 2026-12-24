@@ -109,7 +109,7 @@ dialog.crombolo-release-dialog .tick .words { flex: 1; }
 dialog.crombolo-release-dialog .tick .words span, dialog.crombolo-release-dialog .tick .in { color: var(--uui-color-text-alt, #515054); }
 dialog.crombolo-release-dialog .tick.held { cursor: default; color: var(--uui-color-text-alt, #515054); }
 dialog.crombolo-release-dialog .tag { padding: 3px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; }
-dialog.crombolo-release-dialog input:is([type='checkbox'], [type='radio']) { min-width: 0; width: 20px; height: 20px; margin: 0; }
+dialog.crombolo-release-dialog input:is([type='checkbox'], [type='radio']) { min-width: 0; width: 20px; height: 20px; margin: 0; accent-color: var(--uui-color-positive, #0b8152); }
 dialog.crombolo-release-dialog fieldset { min-width: 0; margin: 0 0 var(--uui-size-space-5, 20px); padding: 0; border: 0; }
 dialog.crombolo-release-dialog legend { padding: 0 0 10px; color: var(--uui-color-text-alt, #515054); }
 dialog.crombolo-release-dialog legend strong { color: var(--uui-color-text, #060606); }

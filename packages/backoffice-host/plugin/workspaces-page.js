@@ -1002,7 +1002,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         }
         ${view.goLive ? goLiveTagged(view.goLive) : view.approvedAt ? html`<uui-tag look="secondary" color="positive">${APPROVED_LABEL}</uui-tag>` : nothing}
       </div>
-      ${view.release ? html`<div>In release <a href=${releasesHref({ key: view.release.key })}>${view.release.name}</a></div>` : nothing}
+      ${view.release ? html`<div class="in-release">In release <a href=${releasesHref({ key: view.release.key })}>${view.release.name}</a></div>` : nothing}
       ${view.goLive ? html`<crombolo-workspace-go-live .workspace=${view}></crombolo-workspace-go-live>` : view.approvedAt ? html`<crombolo-approved-workspace .workspace=${view}></crombolo-approved-workspace>` : nothing}
       ${
         view.conflicts === 0 && changes.length > 0
@@ -1780,6 +1780,10 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       flex: 1;
       min-width: 0;
       overflow-wrap: anywhere;
+    }
+    .in-release a {
+      color: var(--uui-color-interactive-emphasis);
+      font-weight: 700;
     }
     .merged-list a {
       color: var(--uui-color-interactive);

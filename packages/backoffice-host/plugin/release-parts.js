@@ -281,7 +281,7 @@ export async function addToRelease(host, workspace) {
 export function settleRelease(release) {
   let picks = {}
   let again = () => {}
-  writing(counted(release.conflicts.length, 'conflict'), WORDS.settle, {
+  writing(WORDS.settle, WORDS.settle, {
     start: (draw) => {
       again = draw
     },
