@@ -31,6 +31,7 @@ import {
   raisedAsNow,
   webhookPayload,
 } from '@crombolo/server'
+import { eventAliases } from '../packages/cli/src/support/names.ts'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup } from './support/harness.ts'
 import { cli, type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
@@ -192,7 +193,13 @@ describe(`migration 165, publishing a workspace by its name of now (${dialectUnd
     for (const [was, now] of EVENTS_RENAMED_IN_165) {
       expect(eventNameProblem(was)).toContain(`"${was}" is now "${now}"`)
       expect(eventNameProblem(now)).toBeUndefined()
+      expect(() => eventAliases([was])).toThrow(`"${was}" is now "${now}".`)
+      expect(eventAliases([now])).toEqual([now])
     }
+    expect(() => eventAliases(['workspace-merged'])).toThrow(
+      '"workspace-merged" is now "workspace-published".',
+    )
+    expect(eventAliases(['workspace-published'])).toEqual(['Crombolo.WorkspacePublished'])
   })
 
   test('moves each webhook to the events of now, named beforehand by `upgrade check`', async () => {

@@ -20,7 +20,12 @@ export interface PageCommentRouteOptions {
   levelRefusal?(): Response | undefined
 }
 
-const CODES: Record<number, string> = { 400: 'invalid', 403: 'forbidden', 404: 'not-found', 410: 'gone' }
+const CODES: Record<number, string> = {
+  400: 'invalid',
+  403: 'forbidden',
+  404: 'not-found',
+  410: 'gone',
+}
 
 export function createPageCommentRoutes(options: PageCommentRouteOptions) {
   const { comments, problem } = options

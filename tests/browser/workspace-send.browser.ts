@@ -245,7 +245,7 @@ test('every workflow skipped on the send view, Send is Merge and it merges at on
     await expect(view.getByRole('button', { name: 'Send', exact: true })).toBeVisible()
     await skip.check()
     await expect(asked).toContainText('Skipped')
-    const merge = view.getByRole('button', { name: 'Merge', exact: true })
+    const merge = view.getByRole('button', { name: 'Publish', exact: true })
     await expect(merge).toBeEnabled({ timeout: 30_000 })
     await merge.click()
     await expect(switchButton(page)).not.toContainText('Waiting for approval', { timeout: 30_000 })

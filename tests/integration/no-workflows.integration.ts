@@ -158,7 +158,7 @@ async function harbour(name: string, workflows: (site: StartedSite) => Promise<v
       'approval-stalled',
       'approval-finished',
       'approval-skipped',
-      'merged-without-approval',
+      'published-without-approval',
     ].flatMap((e) => ['--event', e]),
   )
   await workflows(site)

@@ -215,7 +215,7 @@ beforeAll(async () => {
       'sent-back',
       'approval-finished',
       'approval-skipped',
-      'merged-without-approval',
+      'published-without-approval',
     ].flatMap((e) => ['--event', e]),
   )
 }, 600_000)
