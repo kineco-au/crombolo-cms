@@ -17,9 +17,8 @@ old look.
 
 ## Design
 
-Not drawn. The sign-in page's is approved: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboards 60 to 63. These pages say what is being
-allowed and by whom, which is more to read than a password. They are drawn and approved by the
-maintainer before they are built.
+Drawn 2026-12-24, not yet approved: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 64.
+The words are today's. It is approved by the maintainer before it is built.
 
 ## Decisions
 
