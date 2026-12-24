@@ -81,12 +81,11 @@ artboard 43.
 
 - "Publish <workspace>?" gains *Go live*: *Now*, or *At a scheduled time* with a date, a time and the zone.
   With a time its button is *Schedule*.
-- The workspace: *Scheduled*, "Goes live <when>", "Scheduled by <name>", with *Change time* and *Take off
-  schedule*. *Change time* asks the date and the time, with *Save* and *Cancel*.
+- The workspace: *Scheduled*, "Goes live <when>", "Scheduled by <name>", with *Change time* and *Unschedule*. *Change time* asks the date and the time, with *Save* and *Cancel*.
 - Something in its way: *Can't be published*, and "Can't be published: <reason>", such as "Main has changed
   <items> since" or "<name> can't publish <pages>".
 - Not published at its time: *Not published*, and "Not published <when>: <reason>", such as "the site was
-  down", with *Publish*, *Change time* and *Take off schedule*.
+  down", with *Publish*, *Change time* and *Unschedule*.
 - Told: "<workspace> can't be published <when>: <reason>" and "<workspace> was not published at <time>:
   <reason>", each with *Open*.
 - The list: the time, the number of changes, and *Scheduled*, *Can't be published* or *Not published*.
