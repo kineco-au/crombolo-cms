@@ -45,6 +45,7 @@ down. A workspace never leaves a page live with a newer draft behind it.
 | A live page taken down there | Comes down |
 | A page taken down in Main, changed there | Stays down, with the change |
 | A page taken down in Main, brought back there | Live |
+| A page staged from another site, not live there | Not live here: it stays down until brought back |
 | Media, types, templates, code | Live, as today |
 | A change put back (story `677`) | Not part of it |
 
@@ -74,10 +75,13 @@ Taken by the maintainer, 2026-12-24:
    will now go live when it is published. A request waiting for approval shows its approvers the same,
    and `crombolo upgrade check` counts such workspaces. Keeping the old rule for workspaces opened
    before, and saying it in the release notes alone, were offered and not chosen.
-8. **Drafts from another site are left behind.** What is staged from another copy of the site is what
-   was live there. A page that was only a draft where it came from is not carried, and the staged
-   workspace says which were left out. Arriving as it was sent, and everything going live here, were
-   offered and not chosen.
+8. **What was not live at another site arrives not live.** First decided as "drafts are left behind";
+   changed the same day, once people who host Crombolo showed what that loses: a bundle says of a page
+   only whether it was live, so a page taken down on purpose reads as a draft does, and a whole site
+   restored or moved through a workspace would arrive without them. So a page not live where it came
+   from is staged as one that stays down, named so, and is brought back when wanted. It is the one case
+   of a page new here and not live. Leaving drafts out of a change but not of a whole-site import, and
+   leaving them behind everywhere, were offered and not chosen.
 9. **Publishing a page is taken away in a workspace,** from the command line and a site's own code as
    from the back office. `content publish --workspace` goes, with a new command to bring back a page
    that is taken down, and `publish()` (story `785`) is refused in a workspace. Keeping them to mean
@@ -134,16 +138,19 @@ screen.
 
 ## From another site
 
-- **A workspace's change from a site on an earlier release** may hold pages only saved (`publishes:
-  null`, story `782`). Those are not staged, and the staged workspace names them.
-- **An import staged into a workspace** (story `695`) takes what the bundle says was live at its source.
-  A page that was only a draft there is not staged, and is named. A bundle made of drafts is staged as
-  its published pages alone.
+- **A page not live where it came from is staged as one that stays down,** in a workspace's change from
+  another site (`publishes: null`, story `782`, from an earlier release included) and in an import
+  staged into a workspace (story `695`), a replace of the whole site included. It is named under *Stays
+  down*, and nothing is deleted for not having been live.
+- **A page with its own schedule is carried with its times,** live yet or not, and this site publishes
+  and takes it down at them, as today.
 - **A take-down is carried as one:** a page live here and taken down by the change comes down.
+- **A page live at the source with a newer draft never goes live with the draft's values.** Best is the
+  bundle carrying what was live. Failing that the page is named and this site's own version is left as
+  it is, and a replace is refused before anything is taken out. Which of the two is settled in the
+  build, and comes back if neither holds.
 - **An import written straight into Main,** where a site allows that, is as it is: its pages arrive as
   drafts there.
-- To settle in the build, and to come back if it is not clear-cut: a page live at the source with a
-  newer draft, where the bundle holds only the draft's values.
 
 ## Design
 
@@ -159,7 +166,7 @@ artboard 42.
 - Someone who may not publish a page in it: "You can't publish <pages>".
 - Once, in a workspace open at the upgrade: "<n> pages now go live with <workspace>", naming them, and
   *OK*.
-- A staged workspace: "<n> drafts left out: <pages>".
+- A staged workspace: "<n> arrive not live: <pages>".
 
 ## Acceptance criteria
 
@@ -177,8 +184,12 @@ artboard 42.
 - [ ] A workspace open at the upgrade that holds pages only saved says once which will now go live, a
       request waiting for approval shows the same to its approvers, and `crombolo upgrade check` counts
       them, with a test of each.
-- [ ] What is staged from another site holds no draft: each case under "From another site" has a test,
-      and the staged workspace names what was left out.
+- [ ] Each case under "From another site" has a test, and the staged workspace names what arrives not
+      live.
+- [ ] A site exported and put back with a replace, through a workspace, has every page it had, each live
+      or not as it was, in each language, and nothing is deleted for not having been live.
+- [ ] A new page with a publish time to come, passed to another site as a change, goes live there at that
+      time with the first site stopped.
 - [ ] Where Main is changed directly, *Save* and *Save and publish* there are as they are.
 - [ ] **The command line and code** are as the table says: `content publish --workspace` and `publish()`
       in a workspace refused with the reason, `content bring-back` and `bringBack()` added, a new page's
