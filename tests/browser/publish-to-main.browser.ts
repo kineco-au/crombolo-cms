@@ -132,7 +132,7 @@ test('Publish to Main takes the place of Save and publish, and the tab stays in 
       items: Array<{ name: string; state: string }>
     }
   ).items.filter((w) => w.name === MERGE_ONLY_PAGE)
-  expect(merged.every((w) => w.state === 'merged')).toBe(true)
+  expect(merged.every((w) => w.state === 'published')).toBe(true)
 })
 
 test('Save holds the two choices, with no plain Save even for an administrator (story 716)', async ({

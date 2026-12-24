@@ -93,14 +93,14 @@ describe('a workspace’s actions from the command line (story 723)', () => {
     expect(json<{ actions: unknown[] }>(siteA(), 'workspace', 'diff', key).actions).toEqual(LISTED)
     expect(ok(siteA(), 'workspace', 'diff', key).out).toMatch(LINE)
 
-    const dry = json<{ merged: boolean; actions: unknown[] }>(
+    const dry = json<{ published: boolean; actions: unknown[] }>(
       siteA(),
       'workspace',
       'publish',
       key,
       '--dry-run',
     )
-    expect(dry).toMatchObject({ merged: false, actions: LISTED })
+    expect(dry).toMatchObject({ published: false, actions: LISTED })
     expect(ok(siteA(), 'workspace', 'publish', key, '--dry-run').out).toMatch(LINE)
     expect(existsSync(join(siteA(), GIFT))).toBe(false)
 
@@ -127,14 +127,14 @@ describe('a workspace’s actions from the command line (story 723)', () => {
     ok(siteB(), 'workspace', 'publish', pushed.workspace, '--yes')
     expect(readFileSync(join(siteB(), GIFT), 'utf8')).toBe(actionScaffold())
 
-    const merged = json<{ merged: boolean; actions: unknown[] }>(
+    const merged = json<{ published: boolean; actions: unknown[] }>(
       siteA(),
       'workspace',
       'publish',
       key,
       '--yes',
     )
-    expect(merged).toMatchObject({ merged: true, actions: LISTED })
+    expect(merged).toMatchObject({ published: true, actions: LISTED })
     expect(readFileSync(join(siteA(), GIFT), 'utf8')).toBe(actionScaffold())
   }, 240_000)
 })

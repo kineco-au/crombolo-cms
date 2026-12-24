@@ -243,7 +243,7 @@ describe('the switch, in the browser', () => {
       'enter',
       'enter',
       'changes',
-      'merge',
+      'publish',
       'address',
     ])
     // Story 650: each workspace says whether its person may merge it.
@@ -289,7 +289,7 @@ describe('the switch, in the browser', () => {
     })
     // Nothing to merge, or not theirs to merge.
     expect(at('a', { changes: 0 }).merge.why).toContain('no changes')
-    expect(at('d', { changes: 2 }).merge.why).toContain('may not merge')
+    expect(at('d', { changes: 2 }).merge.why).toContain('may not publish')
     // Someone else's: only its owner shares it; the site says who may delete it.
     expect(at('b').share).toEqual({ enabled: false, why: expect.stringContaining('owner') })
     expect(at('b').remove).toEqual({ enabled: true })
@@ -301,7 +301,7 @@ describe('the switch, in the browser', () => {
       menuFor({ current: { key: 'a', name: 'Sale' }, workspaces, changes: held } as never).map(
         (i: { action: string }) => i.action,
       ),
-    ).toContain('merge')
+    ).toContain('publish')
     expect(heldCount({ items: [{ key: 'p' }] }, undefined)).toBe(1)
     expect(heldCount(undefined, undefined)).toBe(0)
   })
@@ -808,7 +808,7 @@ describe("a workspace's colour and Main's grid", () => {
       { ...at, key: 'e', name: 'Gone', state: 'published' },
     ])
     expect(rows.map((r: Row) => [r.name, r.status.icon, r.status.label, r.merge.enabled])).toEqual([
-      ['Ready', 'icon-check', 'Ready to merge', true],
+      ['Ready', 'icon-check', 'Ready to publish', true],
       ['Clashing', 'icon-alert', '2 conflicts with Main', false],
       ['Imported', 'icon-download-alt', 'Staged from another site', true],
       ['Theirs', 'icon-eye', 'Yours to look at', true],
@@ -817,7 +817,7 @@ describe("a workspace's colour and Main's grid", () => {
     expect(rows[0]?.colour).toBe(colourOf('a') as string)
     expect(mergeRows([{ ...at, key: 'a', name: 'Ready', mayPublish: false }])[0].merge).toEqual({
       enabled: false,
-      why: 'You may not merge this workspace.',
+      why: 'You may not publish this workspace.',
     })
   })
 })
@@ -874,10 +874,10 @@ describe('who sees a workspace (story 451)', () => {
     const now = Date.parse('2026-11-28T12:00:00Z')
     const ago = (days: number) => new Date(now - days * 24 * 60 * 60 * 1000).toISOString()
     const changes = [
-      { id: 'a', kind: 'merge', startedAt: ago(40) },
-      { id: 'b', kind: 'merge', startedAt: ago(2) },
+      { id: 'a', kind: 'published-workspace', startedAt: ago(40) },
+      { id: 'b', kind: 'published-workspace', startedAt: ago(2) },
       { id: 'c', kind: 'edit', startedAt: ago(1) },
-      { id: 'd', kind: 'merge', startedAt: ago(200) },
+      { id: 'd', kind: 'published-workspace', startedAt: ago(200) },
     ]
     const ids = (days: number) => mergedWithin(changes, days, now).map((c: { id: string }) => c.id)
     expect(ids(30)).toEqual(['b'])

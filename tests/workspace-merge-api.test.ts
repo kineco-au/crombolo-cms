@@ -161,7 +161,7 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
       .selectFrom('audit_entry')
       .select(['action', 'detail'])
       .where('entity_key', '=', sale.key)
-      .where('action', '=', 'Merge')
+      .where('action', '=', 'Publish')
       .execute()
     expect(audited).toHaveLength(1)
 
@@ -378,7 +378,7 @@ describe(`a host merges a workspace through the remote (${dialectUnderTest})`, (
     }
     const { h, page, opened, save, titleOf } = await site({ remote } as Partial<CromboloConfig>)
     const discovery = await h.json<{ capabilities: string[] }>(REMOTE_DISCOVERY_PATH)
-    expect(discovery.capabilities).toContain('workspace-merge')
+    expect(discovery.capabilities).toContain('workspace-publish')
     const home = await page('Home', 'Welcome')
     const sale = await opened(h, 'Spring sale')
     expect((await save(h, home, 'Sale on', sale.key)).status).toBe(200)

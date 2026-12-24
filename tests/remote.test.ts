@@ -300,7 +300,7 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'schema-files',
         'schema-edit',
         // Stories 386 and 420: workspaces, on unless turned off, and changes.
-        'workspace-merge',
+        'workspace-publish',
         'workspaces',
         'changes',
         // Story 729: a change staged under its own name.

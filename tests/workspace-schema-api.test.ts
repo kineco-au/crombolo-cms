@@ -787,7 +787,7 @@ describe(`the same type made in two workspaces (${dialectUnderTest})`, () => {
     const refused = await send('POST', `${WORKSPACES}/${rebrand.key}/publish`, {})
     expect(refused.status, await refused.clone().text()).toBe(409)
     expect(await blockers(refused)).toEqual([
-      'The definition components/content-types/article.type.ts is a type Main also made, under the same alias. Update the workspace from Main to join them, then merge.',
+      'The definition components/content-types/article.type.ts is a type Main also made, under the same alias. Update the workspace from Main to join them, then publish.',
     ])
 
     const updated = await send('POST', `${WORKSPACES}/${rebrand.key}/update`, {})

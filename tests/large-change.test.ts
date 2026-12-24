@@ -382,7 +382,7 @@ describe('a command cut off while a site stages or merges', () => {
     const merge = await asked('POST', 'workspaces/1/publish', dropped)
     expect(merge).toMatchObject({
       kind: 'timeout',
-      message: expect.stringContaining('The merge may still be running there'),
+      message: expect.stringContaining('It may still be publishing there'),
       hint: expect.stringContaining('crombolo changes --profile riverside'),
     })
     const stage = await asked(

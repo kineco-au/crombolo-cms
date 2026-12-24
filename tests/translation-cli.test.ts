@@ -132,7 +132,7 @@ describe('translation in a site folder (story 585)', () => {
     const { job } = json<{ job: JobDetail }>(translation('import', file, '-o', 'json'))
     expect(job).toMatchObject({ id, state: 'review', items: [{ texts: 2, returned: 2 }] })
     expect(translation('import', file).code).toBe(conflict.exitCode)
-    expect(translation('merge', '/Dock', '--to', 'fr-FR').out).toContain('--yes merges it')
+    expect(translation('merge', '/Dock', '--to', 'fr-FR').out).toContain('--yes publishes it')
     expect(translation('show', id).out).toContain('in review')
     const merged = json<{ merged: boolean }>(
       translation('merge', '/Dock', '--to', 'fr-FR', '--yes', '-o', 'json'),

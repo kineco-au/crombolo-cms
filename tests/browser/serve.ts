@@ -632,7 +632,7 @@ class Publishing extends HTMLElement {
       button('Try publish', () => publish(page.value, { dryRun: true })),
       button('Schedule', () => schedule(page.value, { publishAt: at.value })),
       button('Unpublish', () => unpublish(page.value)),
-      button('Merge workspace', () => publishWorkspace(workspace.value)),
+      button('Publish workspace', () => publishWorkspace(workspace.value)),
       said,
     )
   }

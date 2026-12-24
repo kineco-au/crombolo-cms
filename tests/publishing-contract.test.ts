@@ -91,7 +91,7 @@ describe('the calls (story 785)', () => {
       ['/umbraco/crombolo/api/publishing/unpublish', { page: PAGE, send: false, dryRun: true }],
       ['/umbraco/crombolo/api/publishing/save-draft', { into: { name: 'Spring' }, page: PAGE }],
       [
-        '/umbraco/crombolo/api/publishing/publish',
+        '/umbraco/crombolo/api/publishing/workspace',
         { workspace: 'a1b2', withoutApproval: 'Recall' },
       ],
     ])

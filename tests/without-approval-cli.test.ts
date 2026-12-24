@@ -112,7 +112,7 @@ describe('publishing without approval from the command line (story 672)', () => 
     const asked = ok(
       run('workspace', 'publish', 'Recall notice', '--without-approval', '--reason', 'Recall'),
     )
-    expect(asked.out).toContain('it would merge without the approval of "Legal"')
+    expect(asked.out).toContain('it would be published without the approval of "Legal"')
     const done = ok(
       run(
         'workspace',
@@ -124,7 +124,7 @@ describe('publishing without approval from the command line (story 672)', () => 
         '--yes',
       ),
     )
-    expect(done.out).toContain('merged without the approval of "Legal"')
+    expect(done.out).toContain('published without the approval of "Legal"')
     expect(ok(run('content', 'show', '/Recall')).out).toContain('published')
 
     await as('legal@example.com')

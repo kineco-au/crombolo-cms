@@ -391,11 +391,11 @@ describe('on a hosted site, with --profile', () => {
 
     const before = await hosted(async (path, answer) => {
       if (!path.endsWith('/history')) return answer
-      const { merges: _merges, ...said } = (await answer.json()) as {
-        merges: unknown
+      const { workspaces: _workspaces, ...said } = (await answer.json()) as {
+        workspaces: unknown
         versions: Array<Record<string, unknown>>
       }
-      const versions = said.versions.map(({ merge: _merge, before: _before, ...v }) => v)
+      const versions = said.versions.map(({ workspace: _workspace, before: _before, ...v }) => v)
       return Response.json({ ...said, versions })
     })
     const older = await mergedHome(before.site)

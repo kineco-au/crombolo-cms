@@ -243,7 +243,7 @@ test('workflows are turned off and on from the card, and a workflow opens as its
     await expect(designer.getByText('Also include')).toBeVisible()
     await designer.getByRole('tab', { name: 'Stages' }).click()
     await expect(designer.getByRole('button', { name: 'Add a stage' })).toBeVisible()
-    await expect(designer.getByText('Merged', { exact: true })).toBeVisible()
+    await expect(designer.getByText('Published', { exact: true })).toBeVisible()
     await designer.getByRole('tab', { name: 'Settings' }).click()
     await expect(designer.getByText('Publishing', { exact: true })).toBeVisible()
     await expect(designer.getByText('Decisions', { exact: true })).toBeVisible()

@@ -86,7 +86,7 @@ describe('a workspace’s middleware from the command line (story 771)', () => {
 
     const lines = [
       /middleware {2}changed {4}Old shop {2}Request, \/shop\/:path\*/,
-      /Old shop is off on the live site, and stays off after the merge\./,
+      /Old shop is off on the live site, and stays off once it is published\./,
       /middleware {2}added {6}\S.* {2}Page/,
       /runs on every page\./,
     ]

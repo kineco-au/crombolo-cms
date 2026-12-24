@@ -583,7 +583,7 @@ describe(`who may publish a workspace (${dialectUnderTest}, story 793)`, () => {
       const answer = await s.send('POST', path, body, { as: editor, status: 403 })
       expect(await answer.text(), name).toContain(said)
     }
-    const asked = await s.send('POST', `${PUBLISHING}/publish`, { workspace: ws }, { as: editor })
+    const asked = await s.send('POST', `${PUBLISHING}/workspace`, { workspace: ws }, { as: editor })
     expect(await asked.json()).toMatchObject({ outcome: 'refused' })
     expect(await s.live(home)).toEqual({ all: 'News' })
     // Nor may they bring one back, which would go live.

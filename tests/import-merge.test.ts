@@ -179,7 +179,7 @@ describe(`an import merged at once under Main merge-only (story 700, ${dialectUn
     const audit = await h.server.db.q
       .selectFrom('audit_entry')
       .select('detail')
-      .where('action', '=', 'Merge')
+      .where('action', '=', 'Publish')
       .execute()
     expect(audit.map((a) => String(a.detail)).join('\n')).toContain('as it was imported')
   }, 90_000)

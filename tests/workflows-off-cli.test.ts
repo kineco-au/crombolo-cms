@@ -118,7 +118,7 @@ describe('turning workflows off and on from the command line (story 687)', () =>
     const done = ok(
       run('workflows', 'off', '--accept', 'Spring campaign', '--reject', 'Gift cards', '--keep'),
     )
-    expect(done.out).toContain('merged     Spring campaign')
+    expect(done.out).toContain('published  Spring campaign')
     expect(done.out).toContain('sent back  Gift cards')
     expect(done.out).toContain('Workflows are off.')
     expect(ok(run('content', 'show', '/Spring')).out).toContain('published')

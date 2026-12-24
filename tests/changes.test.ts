@@ -171,7 +171,7 @@ describe(`changes (${dialectUnderTest})`, () => {
     ).toBe(200)
 
     const [latest] = await list(h)
-    expect(latest).toMatchObject({ kind: 'merge', name: 'Spring sale' })
+    expect(latest).toMatchObject({ kind: 'published-workspace', name: 'Spring sale' })
     const change = await detail(h, latest?.id as string)
     expect(change.files).toEqual([
       expect.objectContaining({
@@ -274,7 +274,7 @@ describe(`changes (${dialectUnderTest})`, () => {
     const versions = await h.json<{ versions: Array<{ changeId: string; kind: string }> }>(
       `${CHANGES}/versions?path=${encodeURIComponent('components/parts/heading.tsx')}`,
     )
-    expect(versions.versions.map((v) => v.kind)).toEqual(['merge', 'edit'])
+    expect(versions.versions.map((v) => v.kind)).toEqual(['published-workspace', 'edit'])
     const compared = await h.json<{ version: string; current: string; same: boolean }>(
       `${CHANGES}/${versions.versions[0]?.changeId}/compare?path=${encodeURIComponent('components/parts/heading.tsx')}`,
     )

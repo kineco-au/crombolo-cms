@@ -324,8 +324,8 @@ describe(`one workflow turned off (${dialectUnderTest}, story 687)`, () => {
       await s.ok(
         await s.turn(s.admin, { on: false, accept: ['Spring campaign', 'Menu photos'] }, 'legal'),
       )
-    ).json()) as { merged: string[]; carriedOn: string[] }
-    expect(done).toMatchObject({ merged: ['Menu photos'], carriedOn: ['Spring campaign'] })
+    ).json()) as { published: string[]; carriedOn: string[] }
+    expect(done).toMatchObject({ published: ['Menu photos'], carriedOn: ['Spring campaign'] })
     expect(await s.published(alone.pages[0] as string)).toBe('Published')
     expect((await s.lastRequest(alone.key))?.outcome).toContain('Not approved')
 
@@ -411,8 +411,12 @@ describe(`every workflow turned off (${dialectUnderTest}, story 687)`, () => {
           configuration: 'keep',
         }),
       )
-    ).json()) as { merged: string[]; sentBack: string[]; on: boolean }
-    expect(done).toMatchObject({ merged: ['Spring campaign'], sentBack: ['Gift cards'], on: false })
+    ).json()) as { published: string[]; sentBack: string[]; on: boolean }
+    expect(done).toMatchObject({
+      published: ['Spring campaign'],
+      sentBack: ['Gift cards'],
+      on: false,
+    })
     expect(await s.published(merged.pages[0] as string)).toBe('Published')
     expect((await s.lastRequest(back.key))?.state).toBe('sent-back')
     const audit = await s.db.q

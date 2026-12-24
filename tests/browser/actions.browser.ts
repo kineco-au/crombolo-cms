@@ -250,7 +250,7 @@ test('a workspace’s changed action is listed first in its merge, and merged in
     // Its actions are all it holds: listed first, with no empty heading and no "0 pages".
     expect(await merging.locator('.field.wide h3').allTextContents()).toEqual(['Actions'])
     await expect(merging.locator('.chip')).toHaveCount(0)
-    await expect(merging).not.toContainText('is not merged')
+    await expect(merging).not.toContainText('is not published')
 
     await page
       .locator('crombolo-workspaces-page')

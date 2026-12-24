@@ -205,7 +205,7 @@ test('the command line merges asking nothing, and a site’s refusal is a usage 
     },
   )
   expect(sent[0]).not.toHaveProperty('choices')
-  expect(merged).toMatchObject({ merged: true, changeId: 'c' })
+  expect(merged).toMatchObject({ published: true, changeId: 'c' })
   expect(merged).not.toHaveProperty('choices')
   await expect(
     publishWorkspaces(io, answering(400, { message: 'Not like that.' }), ['k'], { yes: true }),

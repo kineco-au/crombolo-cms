@@ -250,7 +250,7 @@ describe(`migration 162 (${dialectUnderTest}, story 765)`, () => {
       'AddPublishedNames',
     ])
     expect(await readState(db)).toBe(STATE_PUBLISHED_NAMES)
-    expect((await readLedger(db)).at(-3)).toMatchObject({ name: 'DropOldForms', kind: 'contract' })
+    expect((await readLedger(db)).at(-4)).toMatchObject({ name: 'DropOldForms', kind: 'contract' })
     await gone(db)
     expect(await oldFormsHeld(db)).toEqual({ library: [], runs: [] })
   })

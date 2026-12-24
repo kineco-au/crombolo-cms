@@ -503,7 +503,7 @@ describe('a change moved between two running copies of a site', () => {
     const merged = await merge([finding])
     expect(merged.status, await merged.clone().text()).toBe(200)
     expect(await merged.json()).toMatchObject({
-      merged: [{ key: news, name: 'News', published: true }],
+      published: [{ key: news, name: 'News', published: true }],
     })
     for (let n = 0; n < 60 && !(await served.live('/news/')).includes('Latest'); n++)
       await Bun.sleep(500)

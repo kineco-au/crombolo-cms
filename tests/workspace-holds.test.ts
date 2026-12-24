@@ -552,7 +552,7 @@ describe(`merging a held workspace by hand (${dialectUnderTest}, story 787)`, ()
       workspaces: [key, plain],
     })
     expect(refused.status).toBe(409)
-    expect(await refused.text()).toContain('is approved: merge it on its own')
+    expect(await refused.text()).toContain('is approved: publish it on its own')
     expect((await s.inMain(privacy)).body).toBe('Privacy first')
     expect((await s.inMain(note)).body).toBe('Note first')
   })

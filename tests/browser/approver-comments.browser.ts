@@ -149,14 +149,14 @@ test('an approver answers in the panel while it waits, and the merge is in Histo
           ).past[0]?.state,
         { timeout: 30_000 },
       )
-      .toBe('merged')
+      .toBe('published')
     await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
     await settle(page)
     await page.getByRole('tab', { name: 'History' }).click()
     const tab = page.locator('crombolo-history-tab')
     await tab.getByRole('button', { name: WORKSPACE }).click({ timeout: 30_000 })
     const merged = tab.getByRole('region', { name: 'Compare' })
-    await expect(merged).toContainText(/Merged .+ by .+ · sent by /)
+    await expect(merged).toContainText(/Published .+ by .+ · sent by /)
     await expect(merged).toContainText('Every day, 9 to 7', { timeout: 30_000 })
     await expect(merged).toContainText('Yes, every day through August.', { timeout: 30_000 })
     await expect(merged).toContainText('Resolved')

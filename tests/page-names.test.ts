@@ -168,7 +168,7 @@ async function site() {
     expect(response.status, await response.clone().text()).toBe(200)
     return (await response.json()) as {
       changeId: string
-      merged: Array<{ key: string; name: string }>
+      published: Array<{ key: string; name: string }>
       warnings?: string[]
     }
   }
@@ -426,7 +426,7 @@ describe(`a page beside one of its name (${dialectUnderTest})`, () => {
       said('Team', 'Team (2)'),
       said('Contact', 'Contact (1)'),
     ])
-    expect(merged.merged.find((m) => m.key === made.id)?.name).toBe('Team (2)')
+    expect(merged.published.find((m) => m.key === made.id)?.name).toBe('Team (2)')
     expect(await here.nameOf(next.id)).toBe('Team (1)')
     expect(await here.nameOf(renamed.id)).toBe('Offers (1)')
     expect((await here.read(moved.id)).variants[0]).toMatchObject({

@@ -39,7 +39,7 @@ describe('the supported surface', () => {
   test('marks what may change in a minor release (story 785)', () => {
     const { names, mayChange } = readSurface(join(UMBRELLA, 'src', 'publishing.ts')).surface
     expect(mayChange).toEqual(names.map((n) => n.replace(/^type /, '')))
-    expect(mayChange).toContain('mergeWorkspace')
+    expect(mayChange).toContain('publishWorkspace')
     expect(mayChange).toHaveLength(14)
     expect(readSurface(join(UMBRELLA, 'src', 'workspace.ts')).surface.mayChange).toBeUndefined()
   })

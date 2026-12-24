@@ -122,7 +122,7 @@ describe('the command line on the publishing request (story 785)', () => {
     const sourceOf = (action: string, type: string) =>
       entries.filter((e) => e.action === action && e.entity_type === type).map((e) => e.source)
     expect(sourceOf('Open', 'Workspace')).toEqual(['cli'])
-    expect(sourceOf('Merge', 'Workspace')).toEqual(['request'])
+    expect(sourceOf('Publish', 'Workspace')).toEqual(['request'])
     const writes = entries.filter((e) =>
       String(e.detail ?? '').startsWith('In the workspace "Hours"'),
     )
@@ -139,7 +139,7 @@ describe('the command line on the publishing request (story 785)', () => {
     const down = ok(run('content', 'unpublish', '/Hours', '--to-main', '--dry-run', '--json'))
     expect(JSON.parse(down.out)).toMatchObject({
       pages: [{ name: 'Hours' }],
-      merged: null,
+      published: null,
       dryRun: true,
     })
     const direct = run('content', 'publish', '/Hours', '--dry-run')

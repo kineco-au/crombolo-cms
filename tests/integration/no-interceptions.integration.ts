@@ -242,7 +242,7 @@ describe('a site that wraps nothing (story 735)', () => {
     expect(pages.map((p) => p.name)).toEqual(['Barn'])
     expect((await site.visitor().fetch('/barn')).status).toBe(404)
     expect(await site.done('workspace', 'records', 'Spring')).toContain('no temporary records')
-    expect(await site.done('workspace', 'publish', 'Spring', '--yes')).toContain('merged')
+    expect(await site.done('workspace', 'publish', 'Spring', '--yes')).toContain('published')
     await site.serves('/barn', 'Barn')
   }, 180_000)
 

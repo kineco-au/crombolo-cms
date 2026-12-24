@@ -212,7 +212,7 @@ describe('a file a workspace carries asks what changing it directly does (story 
     const rows = { 'data/site/bottlings.jsonl': 'x' }
     const all = person(Object.keys(SECTION_ALIASES))
     expect(fileRefusals(all, rows)).toEqual([
-      'Only an administrator merges a change to the site’s own tables.',
+      'Only an administrator publishes a change to the site’s own tables.',
     ])
     expect(fileRefusals(all, rows, true)).toEqual([])
     expect(fileRefusals({ ...all, isAdmin: true }, rows)).toEqual([])

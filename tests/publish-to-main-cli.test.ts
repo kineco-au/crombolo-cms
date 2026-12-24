@@ -131,11 +131,11 @@ describe('--merge from the command line (story 703)', () => {
     const json = JSON.parse(
       ok(run('content', 'publish', '/Hours', '--to-main', '-o', 'json')).out,
     ) as {
-      merged: { workspace: string; changeId: string }
+      published: { workspace: string; changeId: string }
     }
-    expect(json.merged).toEqual({ workspace: 'Hours', changeId: expect.any(String) })
+    expect(json.published).toEqual({ workspace: 'Hours', changeId: expect.any(String) })
     const change = await withSiteDb(here, (db) =>
-      new ChangeRepository(db).byId(json.merged.changeId),
+      new ChangeRepository(db).byId(json.published.changeId),
     )
     expect(change?.name).toBe('Hours')
   }, 120_000)
@@ -197,7 +197,7 @@ describe('--merge from the command line (story 703)', () => {
 
     const off = cli(here, ['content', 'unpublish', '/Hours', '--to-main', '-o', 'json'], base)
     expect(off.code, off.out + off.err).toBe(0)
-    expect(JSON.parse(off.out).merged).toBeNull()
+    expect(JSON.parse(off.out).published).toBeNull()
     expect(await workspaces()).toEqual(before)
     ok(run('content', 'publish', '/Hours', '--to-main'))
   }, 120_000)
@@ -252,7 +252,7 @@ describe('--merge from the command line (story 703)', () => {
     const before = await workspaces()
     const off = cli(here, ['content', 'publish', '/Hours', '--to-main', '-o', 'json'], base)
     expect(off.code, off.out + off.err).toBe(0)
-    expect(JSON.parse(off.out).merged).toBeNull()
+    expect(JSON.parse(off.out).published).toBeNull()
     expect(await workspaces()).toEqual(before)
   }, 120_000)
 })

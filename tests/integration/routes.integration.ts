@@ -344,7 +344,7 @@ describe('a site’s routes and middleware, end to end (story 773)', () => {
     expect(await answer(visitor, '/api/price-list')).toEqual([200, { rye: 4 }])
 
     const merge = ['workspace', 'publish', 'No prices', '--yes', '--accept-lossy', 'route-removed']
-    expect(await site.done(...merge)).toContain('merged')
+    expect(await site.done(...merge)).toContain('published')
     expect(existsSync(mainFile('routes/prices.ts'))).toBe(false)
     await until(
       'nothing answers it',
@@ -418,7 +418,7 @@ describe('a site’s routes and middleware, end to end (story 773)', () => {
     expect(await sent(visitor)).toEqual([404, null])
     const merged = await site.done('workspace', 'publish', space, '--yes')
     expect(merged).toMatch(added)
-    expect(merged).toContain('merged')
+    expect(merged).toContain('published')
     await until('the live site sends a visitor on', async () => (await sent(visitor))[0] === 307)
     expect(await sent(visitor)).toEqual([307, '/bread'])
 

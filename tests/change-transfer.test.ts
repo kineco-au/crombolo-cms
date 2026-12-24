@@ -3140,7 +3140,7 @@ export const landing = pageType({ key: '${LANDING}', name: 'Landing', allowAtRoo
       trashed: true,
       type: false,
       template: false,
-      statuses: ['revert applied', 'merge reverted', ...before.statuses.slice(1)],
+      statuses: ['revert applied', 'published-workspace reverted', ...before.statuses.slice(1)],
     })
 
     const { revertId } = (await undone.json()) as { revertId: string }
@@ -3812,7 +3812,7 @@ export const varied = pageType({
         const asks = page === 'never published'
         expect(taken).toMatchObject({ staged: 200, status: asks ? 409 : 200 })
         const answer = asks ? await taken.merge([FINDING]) : taken
-        expect(answer.body).toMatchObject({ ok: true, merged: LIVE })
+        expect(answer.body).toMatchObject({ ok: true, published: LIVE })
         expect(answer.body.nothingToDo).toBeUndefined()
         expect(await states(target)).toEqual({ all: 'Published' })
         await target.close()
@@ -3833,7 +3833,10 @@ export const varied = pageType({
     const target = await holding(earlier as Bytes[])
     await publish(target)
     const taken = await stagedAndMerged(target, change)
-    expect(taken).toMatchObject({ status: 200, body: { merged: [], done: [], nothingToDo: true } })
+    expect(taken).toMatchObject({
+      status: 200,
+      body: { published: [], done: [], nothingToDo: true },
+    })
     await target.close()
 
     const atOnce = await holding(earlier as Bytes[])
@@ -3892,7 +3895,7 @@ export const varied = pageType({
     const target = await holding([earlier])
     expect(await stagedAndMerged(target, change)).toMatchObject({
       status: 200,
-      body: { merged: [{ key: PAGE, name: 'News', published: false, unpublished: true }] },
+      body: { published: [{ key: PAGE, name: 'News', published: false, unpublished: true }] },
     })
     expect(await states(target)).toEqual({ all: 'Draft' })
     await target.close()
@@ -3901,7 +3904,7 @@ export const varied = pageType({
     await unpublish(down)
     expect(await stagedAndMerged(down, change)).toMatchObject({
       status: 200,
-      body: { merged: [], nothingToDo: true },
+      body: { published: [], nothingToDo: true },
     })
   }, 60_000)
 
@@ -3931,7 +3934,7 @@ export const varied = pageType({
     }
     expect(await stagedAndMerged(target, sent)).toMatchObject({
       status: 200,
-      body: { merged: [], nothingToDo: true },
+      body: { published: [], nothingToDo: true },
     })
   }, 60_000)
 })

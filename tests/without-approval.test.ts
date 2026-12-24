@@ -254,7 +254,7 @@ describe('who may publish without approval, by the rule alone (story 672)', () =
     })
     expect(words.subject).toBe('Not approved: Recall notice')
     expect(words.text).toBe(
-      'Ada merged "Recall notice" without the approval of "Legal" and "Brand".\n\nReason: Product recall',
+      'Ada published "Recall notice" without the approval of "Legal" and "Brand".\n\nReason: Product recall',
     )
   })
 })
@@ -315,10 +315,10 @@ describe(`a waiting workspace merged without approval (${dialectUnderTest}, stor
     const audited = await s.audit(key)
     const merged = audited.find((a) => a.action === 'Published without approval')
     expect(merged?.detail).toBe(
-      'Merged "Recall notice" without the approval of "Legal": Product recall',
+      'Published "Recall notice" without the approval of "Legal": Product recall',
     )
     expect(audited.map((a) => a.action)).not.toContain('Published on approval')
-    expect(audited.find((a) => a.action === 'Merge')?.detail).toContain('without the approval of')
+    expect(audited.find((a) => a.action === 'Publish')?.detail).toContain('without the approval of')
 
     // Its approver is told once, in their Inbox; the administrator is not.
     const inbox = await s.told(s.people.legal)

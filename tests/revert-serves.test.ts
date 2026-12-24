@@ -292,7 +292,7 @@ describe(`a reverted change leaves a page served as it was (${dialectUnderTest},
     expect(merged.status, await merged.clone().text()).toBe(200)
     expect(await s.serves(key)).toEqual({ page: 'Mine' })
     const merge = await s.latest()
-    expect(merge.kind).toBe('merge')
+    expect(merge.kind).toBe('published-workspace')
     await s.revert(merge.id)
     expect(await s.serves(key)).toEqual({ page: 'Live' })
     expect(await s.draft(key)).toEqual({ title: 'Live' })

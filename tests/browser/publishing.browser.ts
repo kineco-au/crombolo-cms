@@ -152,7 +152,7 @@ test('where Main is changed directly, each call does its work in Main', async ({
   })
   expect(put.status(), await put.text()).toBe(200)
   await panel.fill('Workspace key', workspace)
-  expect(await panel.run('Merge workspace')).toMatchObject({ outcome: 'done', route: 'to-main' })
+  expect(await panel.run('Publish workspace')).toMatchObject({ outcome: 'done', route: 'to-main' })
   expect(titleOf(await read(page, '', key))).toBe(`Merged ${word}`)
 })
 
@@ -208,7 +208,7 @@ test('where Main takes changes only from a workspace, each call goes there by on
   })
   const { key: workspace } = (await opened.json()) as { key: string }
   await panel.fill('Workspace key', workspace)
-  expect(await panel.run('Merge workspace')).toMatchObject({ outcome: 'done', route: 'to-main' })
+  expect(await panel.run('Publish workspace')).toMatchObject({ outcome: 'done', route: 'to-main' })
   expect(await openWorkspaces()).toBe(left)
 })
 

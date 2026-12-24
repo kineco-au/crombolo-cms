@@ -167,7 +167,7 @@ describe('a workspace sent for approval from the command line (story 664)', () =
       run('approvals', 'list', '--history', '-o', 'json'),
     )
     expect(history.workspaces.map((w) => [w.workspace.name, w.state])).toEqual([
-      ['Spring sale', 'merged'],
+      ['Spring sale', 'published'],
     ])
   }, 120_000)
 
@@ -180,7 +180,7 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     const approved = run('approvals', 'approve', 'Held')
     expect(approved.code, approved.err).toBe(0)
     expect(approved.out).toContain('approved since')
-    expect(approved.out).not.toContain('merged')
+    expect(approved.out).not.toContain('published')
 
     await as('editor@example.com')
     expect(run('workspace', 'list').out).toMatch(/Held .*approved since/)

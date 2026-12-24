@@ -401,7 +401,7 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
     const audited = await s.audit(key)
     expect(audited).toContain('Sent for approval')
     expect(audited).toContain('Published on approval')
-    expect(audited).toContain('Merge')
+    expect(audited).toContain('Publish')
     expect(audited.filter((a) => a === 'Approved')).toHaveLength(2)
   })
 

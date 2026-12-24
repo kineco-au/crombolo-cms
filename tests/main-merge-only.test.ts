@@ -45,7 +45,7 @@ import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 const PLUGIN = `${BACKOFFICE}/crombolo/api`
 const WORKSPACES = `${PLUGIN}/workspaces`
 const TITLE = 'Main takes changes only from a workspace'
-const WORDS = 'Main takes changes only from a workspace: make this change in a workspace.'
+const WORDS = 'Main takes changes only from a workspace: make this change in one.'
 const REASON = {
   'crombolo-without-approval': 'true',
   'crombolo-without-approval-reason': 'launch day',
@@ -764,7 +764,7 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
       .selectFrom('audit_entry')
       .select('action')
       .where('entity_key', '=', space)
-      .where('action', '=', 'Merge')
+      .where('action', '=', 'Publish')
       .execute()
     expect(audited).toHaveLength(1)
     const events = await s.admin.server.db.q

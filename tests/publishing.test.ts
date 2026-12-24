@@ -283,7 +283,7 @@ describe('each action does the whole job, wherever Main takes it (story 785)', (
       .execute()
     const actions = audit.map((a) => String(a.action))
     expect(actions).toContain('Open')
-    expect(actions).toContain('Merge')
+    expect(actions).toContain('Publish')
     expect(audit.some((a) => String(a.detail ?? '').startsWith('In the workspace "Hours"'))).toBe(
       true,
     )
@@ -552,7 +552,7 @@ describe('a time is not part of a merge (story 785)', () => {
       { 'crombolo-workspace': spring.key },
     )
     for (const at of ['publishAt', 'unpublishAt']) {
-      const refused = await s.editor.call(`${PUBLISHING}/publish`, {
+      const refused = await s.editor.call(`${PUBLISHING}/workspace`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -562,7 +562,7 @@ describe('a time is not part of a merge (story 785)', () => {
       })
       expect(refused.status).toBe(400)
       expect(((await refused.json()) as { message: string }).message).toBe(
-        'A merge takes no time: it goes into Main now.',
+        'A workspace is published now: leave out the time.',
       )
     }
     expect((await s.openWorkspaces()).map((w) => w.name)).toEqual(['Spring'])
@@ -787,12 +787,12 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
     type Wrote = [action: string, on: 'Workspace' | 'Document', name: string, detail: string]
     const OPENED: Wrote = ['Open', 'Workspace', '<page>', 'Opened "<page>"']
     const THERE = 'In the workspace "<page>"'
-    const MERGED = 'Through a merge of the workspace "<page>"'
+    const MERGED = 'Through publishing the workspace "<page>"'
     const merge = (pages: number): Wrote => [
-      'Merge',
+      'Publish',
       'Workspace',
       '<page>',
-      `Merged "<page>": ${pages} page(s), 0 move(s) or delete(s)`,
+      `Published "<page>": ${pages} page(s), 0 move(s) or delete(s)`,
     ]
     /** What each wrote when the browser sent its steps one at a time, as recorded in 0.110.0. */
     const before: Record<string, { audit: Wrote[]; events: string[]; nodes: number }> = {

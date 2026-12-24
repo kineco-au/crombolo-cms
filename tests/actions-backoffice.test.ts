@@ -1193,8 +1193,8 @@ export const SignUp = defineForm({ name: 'Sign up', type: trader, fields: ['name
     ).toBe(200)
     const blockers = await refusedWith(send, four.key)
     expect(blockers.filter((b) => b.startsWith('A component would break'))).toEqual([
-      'A component would break: components/content-types/contentPage.tsx: imports components/actions/cart.ts, which publishing this removes.',
-      'A component would break: components/parts/add-button.tsx: imports components/actions/cart.ts, which publishing this removes.',
+      'A component would break: components/content-types/contentPage.tsx: imports components/actions/cart.ts, which publishing it removes.',
+      'A component would break: components/parts/add-button.tsx: imports components/actions/cart.ts, which publishing it removes.',
     ])
     unchanged()
     for (const { key } of [one, two, three, four])

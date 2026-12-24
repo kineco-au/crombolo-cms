@@ -133,10 +133,10 @@ describe('merges in the list (story 714)', () => {
         by,
         changes: [],
         restorable: false,
-        merge: 'm',
+        workspace: 'm',
       },
     ],
-    merges: [
+    workspaces: [
       merge('m', '2026-12-15T10:00:02Z', {
         sentBy: { key: 'p', name: 'Priya' },
         goesLiveAt: '2026-12-20T06:00:00Z',
@@ -156,9 +156,9 @@ describe('merges in the list (story 714)', () => {
       version: '4',
       changes: [{ language: '', names: 'Hours' }],
     })
-    expect(entries[1]?.line).toMatch(/^Merged .+ by Ada · sent by Priya$/)
+    expect(entries[1]?.line).toMatch(/^Published .+ by Ada · sent by Priya$/)
     expect(entries[1]?.goesLive).not.toBe('')
-    expect(entries[2]?.line).toMatch(/^Merged .+ by Ada$/)
+    expect(entries[2]?.line).toMatch(/^Published .+ by Ada$/)
     expect(entries[2]?.version).toBeUndefined()
   })
 
@@ -227,7 +227,7 @@ describe('the bar at the foot (story 714)', () => {
 
   test('offers nothing for the draft, nor for a merge with no version kept', () => {
     expect(labels({ ...entry, draft: true })).toEqual([])
-    expect(labels({ ...entry, type: 'merge', version: undefined })).toEqual([])
+    expect(labels({ ...entry, type: 'workspace', version: undefined })).toEqual([])
     expect(labels(undefined)).toEqual([])
   })
 

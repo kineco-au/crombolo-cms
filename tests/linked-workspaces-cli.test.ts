@@ -350,8 +350,9 @@ describe('a linked workspace from the command line (story 730)', () => {
       '--yes',
     )
     edit('a', 'Spring', 'intro=More since')
-    expect(linkOf('a', 'Spring')).toMatchObject({ ended: 'merged' })
-    const ended = '"Spring there" was merged on b.example, so "Spring" is no longer linked to it.'
+    expect(linkOf('a', 'Spring')).toMatchObject({ ended: 'published' })
+    const ended =
+      '"Spring there" was published on b.example, so "Spring" is no longer linked to it.'
     const dry = cli('a', push())
     expect(dry.code, dry.all).toBe(8)
     expect(dry.all).toContain(ended)

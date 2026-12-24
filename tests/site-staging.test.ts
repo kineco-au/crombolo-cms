@@ -209,7 +209,7 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     // The first staging from a source names its base.
     const refused = await s.stage(first, 'source=ci&into=CI')
     expect(refused.status).toBe(409)
-    expect(refused.body.message).toContain('Nothing has been merged from ci yet')
+    expect(refused.body.message).toContain('Nothing has been published from ci yet')
 
     await s.edit(home, { title: 'Draft' })
     const staged = await s.stage(first, 'source=ci&into=CI&base=now')

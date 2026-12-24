@@ -146,7 +146,7 @@ test('a merge is one entry, compared with the version before it, its comments be
   await expect(compare.getByRole('heading', { name: 'Comments' })).toHaveCount(0)
   await list.getByRole('button', { name: `Summer ${suffix}` }).click()
   await expect(compare.getByRole('heading', { name: `Summer ${suffix}` })).toBeVisible()
-  await expect(compare).toContainText(/Merged .+ by /)
+  await expect(compare).toContainText(/Published .+ by /)
   await expect(compare.locator('table')).toContainText('Nine to five')
   await expect(compare.locator('table')).toContainText('Seven to nine')
   await expect(compare).toContainText('Sundays too?')

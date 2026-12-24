@@ -311,8 +311,8 @@ describe('a workspace from the command line, to a running site', () => {
       '--env',
       'production',
       '--yes',
-    )) as { merged: boolean; where: string }
-    expect(merged.merged).toBe(true)
+    )) as { published: boolean; where: string }
+    expect(merged.published).toBe(true)
     expect(merged.where).toContain('served › production › workspace')
     await served.liveSays('Spring sale, extended')
   }, 120_000)

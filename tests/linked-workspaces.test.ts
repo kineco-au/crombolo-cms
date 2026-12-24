@@ -757,7 +757,7 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
   test('merged at the other end, the link ends there and says so; it is never skipped as held after', async () => {
     const { here, there, mine, theirs } = await linkedPair()
     await there.merge(theirs)
-    expect(await there.link(theirs)).toMatchObject({ link: null, ended: { how: 'merged' } })
+    expect(await there.link(theirs)).toMatchObject({ link: null, ended: { how: 'published' } })
     expect((await exchange(here, mine, there)).code).toBe('not-found')
     // Told, neither end is linked, and the workspace here keeps its work.
     await there.ok(await there.send('DELETE', `${WORKSPACES}/${theirs}/link`), 204)
@@ -778,6 +778,16 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
       await here.remote(`changes/held?keys=${items.map((c) => c.key).join(',')}`)
     ).json()) as { held: string[] }
     expect(held.held).toEqual([])
+    // Asked as 0.110 asks before it pulls, and as nothing else does, it is told that site's word.
+    const kindOf = async (query: string) =>
+      (
+        (await (await there.remote(`changes${query}`)).json()) as {
+          items: Array<{ name: string; kind: string }>
+        }
+      ).items.find((c) => c.name === 'Spring')?.kind
+    expect(await kindOf('?take=500')).toBe('merge')
+    for (const query of ['', '?take=5', '?skip=0&take=500'])
+      expect(await kindOf(query)).toBe('published-workspace')
   }, 120_000)
 
   test('discarded at either end, whoever was in it is told, and nobody else', async () => {

@@ -271,11 +271,11 @@ describe('workspaces from the command line', () => {
     ok(siteA(), 'workspace', 'resolve', mine.key, items[0]?.item as string, '--mine')
     expect(cli(siteA(), ['workspace', 'conflicts', mine.key]).code).toBe(0)
 
-    const dry = json<{ merged: boolean }>(siteA(), 'workspace', 'publish', mine.key, '--dry-run')
-    expect(dry.merged).toBe(false)
+    const dry = json<{ published: boolean }>(siteA(), 'workspace', 'publish', mine.key, '--dry-run')
+    expect(dry.published).toBe(false)
     expect(await titleIn(siteA(), HOME())).toBe('Edited in Main')
-    const merged = json<{ merged: boolean }>(siteA(), 'workspace', 'publish', mine.key, '--yes')
-    expect(merged.merged).toBe(true)
+    const merged = json<{ published: boolean }>(siteA(), 'workspace', 'publish', mine.key, '--yes')
+    expect(merged.published).toBe(true)
     expect(await titleIn(siteA(), HOME())).toBe('Spring sale')
   }, 120_000)
 
@@ -376,26 +376,26 @@ describe('workspaces from the command line', () => {
     expect(ok(siteA(), 'workspace', 'publish', key, '--dry-run').out).toContain(
       'it would change nothing in Main',
     )
-    const merged = json<{ merged: boolean; nothingToDo?: boolean }>(
+    const merged = json<{ published: boolean; nothingToDo?: boolean }>(
       siteA(),
       'workspace',
       'publish',
       key,
       '--yes',
     )
-    expect(merged).toMatchObject({ merged: true, nothingToDo: true })
+    expect(merged).toMatchObject({ published: true, nothingToDo: true })
   }, 120_000)
 
   test('a workspace named with a comma is merged by its name, as a translation job’s is (story 613)', () => {
     ok(siteA(), 'workspace', 'open', 'Translation: Home, French (France)')
-    const merged = json<{ merged: boolean }>(
+    const merged = json<{ published: boolean }>(
       siteA(),
       'workspace',
       'publish',
       'Translation: Home, French (France)',
       '--yes',
     )
-    expect(merged.merged).toBe(true)
+    expect(merged.published).toBe(true)
   }, 120_000)
 
   test('main names Main: listed first, read and checked, and refused what only a workspace does (story 447)', () => {

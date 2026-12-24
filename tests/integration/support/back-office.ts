@@ -73,7 +73,7 @@ export class BackOffice {
     return roots.items[0]?.id as string
   }
 
-  /** Sets Home's title and publishes it, in a workspace when one is named. */
+  /** Sets Home's title and publishes it; in a workspace named, saves it to go live with that. */
   async title(value: string, workspace?: string) {
     const home = await this.home()
     const document = (await (
@@ -89,12 +89,10 @@ export class BackOffice {
       workspace,
     )
     expect(saved.status, await saved.clone().text()).toBe(200)
-    const published = await this.call(
-      'PUT',
-      `${API}/document/${home}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      workspace,
-    )
+    if (workspace) return
+    const published = await this.call('PUT', `${API}/document/${home}/publish`, {
+      publishSchedules: [{ culture: null }],
+    })
     expect(published.status).toBe(200)
   }
 }
