@@ -700,6 +700,39 @@
     "names": ["brandPalette", "type BrandPalette", "faviconSvg", "logoSvg"],
     "deprecated": []
   },
+  "@crombolo/crombolo/publishing": {
+    "names": [
+      "mergeWorkspace",
+      "type PageValues",
+      "publish",
+      "type PublishedPage",
+      "type PublishingAnswer",
+      "type PublishingDone",
+      "type PublishingOptions",
+      "type PublishingPlace",
+      "type PublishingRefused",
+      "type PublishingWaits",
+      "saveDraft",
+      "schedule",
+      "unpublish"
+    ],
+    "deprecated": [],
+    "mayChange": [
+      "mergeWorkspace",
+      "PageValues",
+      "publish",
+      "PublishedPage",
+      "PublishingAnswer",
+      "PublishingDone",
+      "PublishingOptions",
+      "PublishingPlace",
+      "PublishingRefused",
+      "PublishingWaits",
+      "saveDraft",
+      "schedule",
+      "unpublish"
+    ]
+  },
   "@crombolo/crombolo/workspace": {
     "names": ["chooseWorkspace", "type ChosenWorkspace", "currentWorkspace", "WORKSPACE_CHOSEN"],
     "deprecated": []

@@ -65,6 +65,7 @@ import {
   MERGE_ONLY_MENU_CHILD,
   MERGE_ONLY_MENU_PAGE,
   MERGE_ONLY_PAGE,
+  MERGE_ONLY_SCREEN_PAGE,
   PLAUSIBLE_URL,
 } from './fixtures.ts'
 import { servePlausible } from './plausible.ts'
@@ -578,6 +579,75 @@ export default Tasks
 `,
 )
 
+// Story 785: a panel of the site's own that publishes through `@crombolo/crombolo/publishing`,
+// on this site and the one whose Main takes changes only by a merge; publishing.browser.ts.
+const PUBLISHING_PANEL = `import {
+  mergeWorkspace,
+  publish,
+  saveDraft,
+  schedule,
+  unpublish,
+} from '@crombolo/crombolo/publishing'
+class Publishing extends HTMLElement {
+  connectedCallback() {
+    if (this.childElementCount > 0) return
+    const field = (label: string) => {
+      const input = document.createElement('input')
+      input.setAttribute('aria-label', label)
+      return input
+    }
+    const page = field('Page key')
+    const title = field('Title')
+    const at = field('At')
+    const workspace = field('Workspace key')
+    const said = document.createElement('output')
+    said.dataset.mark = 'answer'
+    const button = (label: string, run: () => Promise<unknown>) => {
+      const it = document.createElement('button')
+      it.textContent = label
+      it.addEventListener('click', () => {
+        said.textContent = ''
+        run().then(
+          (answer) => {
+            said.textContent = JSON.stringify(answer)
+          },
+          (error) => {
+            said.textContent = 'Threw ' + error.message
+          },
+        )
+      })
+      return it
+    }
+    const typed = () => ({
+      values: [{ alias: 'title', culture: null, segment: null, value: title.value }],
+      variants: [{ culture: null, segment: null, name: title.value }],
+    })
+    this.append(
+      page,
+      title,
+      at,
+      workspace,
+      button('Save draft', () => saveDraft(page.value, title.value ? { values: typed() } : {})),
+      button('Publish', () => publish(page.value)),
+      button('Try publish', () => publish(page.value, { dryRun: true })),
+      button('Schedule', () => schedule(page.value, { publishAt: at.value })),
+      button('Unpublish', () => unpublish(page.value)),
+      button('Merge workspace', () => mergeWorkspace(workspace.value)),
+      said,
+    )
+  }
+}
+customElements.define('site-publishing', Publishing)
+export default Publishing
+`
+writeFileSync(join(root, 'backoffice', 'publishing.ts'), PUBLISHING_PANEL)
+const PUBLISHING_PANEL_CONFIG = {
+  alias: 'publishing',
+  label: 'Publishing',
+  icon: 'icon-globe',
+  module: './backoffice/publishing.ts',
+}
+
 // Links the site "e-mails", for the invitation and password-reset tests to follow
 const LINKS = join(repo, 'output', 'browser-links.jsonl')
 writeFileSync(LINKS, '')
@@ -636,6 +706,7 @@ const server = await createServer(
       backoffice: {
         panels: [
           { alias: 'help', label: 'Help', icon: 'icon-help', module: './backoffice/help.ts' },
+          PUBLISHING_PANEL_CONFIG,
         ],
         entryPoints: ['./backoffice/start.ts'],
         sections: [
@@ -733,6 +804,7 @@ const server = await createServer(
           'Site.Section.observations',
           'Site.Section.tasks',
           'Site.Panel.help',
+          'Site.Panel.publishing',
         ]),
       ],
     })
@@ -1089,6 +1161,8 @@ console.log(`its cart site on http://127.0.0.1:${port + 6} (site ${cartRoot})`)
 const mergeOnlyRoot = mkdtempSync(join(repo, 'output', 'browser-site-'))
 cpSync(join(repo, 'apps/site/schema'), join(mergeOnlyRoot, 'schema'), { recursive: true })
 cpSync(join(repo, 'apps/site/components'), join(mergeOnlyRoot, 'components'), { recursive: true })
+mkdirSync(join(mergeOnlyRoot, 'backoffice'), { recursive: true })
+writeFileSync(join(mergeOnlyRoot, 'backoffice', 'publishing.ts'), PUBLISHING_PANEL)
 const mergeOnlySite = await createServer(
   loadConfig(
     {
@@ -1106,6 +1180,7 @@ const mergeOnlySite = await createServer(
       secureCookies: false,
       workspaces: true,
       mainMergeOnly: true,
+      backoffice: { panels: [PUBLISHING_PANEL_CONFIG] },
     },
     mergeOnlyRoot,
   ),
@@ -1116,7 +1191,12 @@ const mergeOnlySite = await createServer(
   })
   const home = (await new ContentTypeRepository(mergeOnlySite.db).byAlias('homePage'))
     ?.key as string
-  for (const name of [MERGE_ONLY_PAGE, MERGE_ONLY_FAILING_PAGE, MERGE_ONLY_MENU_PAGE]) {
+  for (const name of [
+    MERGE_ONLY_PAGE,
+    MERGE_ONLY_FAILING_PAGE,
+    MERGE_ONLY_MENU_PAGE,
+    MERGE_ONLY_SCREEN_PAGE,
+  ]) {
     const made = await docs.create({
       key: crypto.randomUUID(),
       contentTypeKey: home,
@@ -1134,6 +1214,13 @@ const mergeOnlySite = await createServer(
         values: [{ alias: 'title', culture: null, segment: null, value: MERGE_ONLY_MENU_CHILD }],
       })
   }
+  const groups = new UserGroupRepository(mergeOnlySite.db)
+  const admin = await groups.byAlias('admin')
+  if (admin)
+    await groups.save({
+      ...admin,
+      sections: [...new Set([...admin.sections, 'Site.Panel.publishing'])],
+    })
   mergeOnlySite.cache.invalidate()
 }
 Bun.serve(mergeOnlySite.serveOptions)

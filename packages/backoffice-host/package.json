@@ -23,6 +23,7 @@
     "./branding": "./src/branding.ts",
     "./file-kinds": "./plugin/file-kinds.js",
     "./media-access-rules": "./plugin/media-access-rules.js",
+    "./publishing": "./plugin/publishing-contract.js",
     "./registry": "./src/registry.ts",
     "./workspace": "./plugin/workspace-contract.js"
   },

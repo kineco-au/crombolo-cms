@@ -158,6 +158,12 @@
     },
     {
       "type": "backofficeEntryPoint",
+      "alias": "Crombolo.EntryPoint.Publishing",
+      "name": "Crombolo Publishing",
+      "js": "/crombolo-plugin/publishing.js"
+    },
+    {
+      "type": "backofficeEntryPoint",
       "alias": "Crombolo.EntryPoint.ContentLocked",
       "name": "Crombolo Content Locked",
       "js": "/crombolo-plugin/content-locked.js"

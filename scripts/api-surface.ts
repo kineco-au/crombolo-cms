@@ -25,6 +25,8 @@ export interface EntrySurface {
   names: string[]
   /** The names marked `@deprecated` where they are exported. */
   deprecated: string[]
+  /** Story 785: the names marked `@mayChange`, which a minor release may change; absent where none. */
+  mayChange?: string[]
 }
 
 export type Surface = Record<string, EntrySurface>
@@ -52,12 +54,14 @@ export function readSurface(file: string): { surface: EntrySurface; problems: st
   const source = readFileSync(file, 'utf8').replace(/\/\/[^\n]*/g, '')
   const names: string[] = []
   const deprecated: string[] = []
+  const mayChange: string[] = []
   const problems: string[] = []
   for (const match of source.matchAll(STATEMENT)) {
     const doc = match[1]
     const typeOnly = match[2]
     const what = match[3] as string
     const isDeprecated = Boolean(doc?.includes('@deprecated'))
+    const changes = Boolean(doc?.includes('@mayChange'))
     if (what === '*') {
       problems.push(`${file} exports * from another module: list the names instead`)
       continue
@@ -85,13 +89,21 @@ export function readSurface(file: string): { surface: EntrySurface; problems: st
     for (const name of found) {
       names.push(name)
       if (isDeprecated) deprecated.push(name.replace(/^type /, ''))
+      if (changes) mayChange.push(name.replace(/^type /, ''))
     }
   }
   const sort = (list: string[]) =>
     [...new Set(list)].sort((a, b) =>
       a.replace(/^type /, '').localeCompare(b.replace(/^type /, '')),
     )
-  return { surface: { names: sort(names), deprecated: sort(deprecated) }, problems }
+  return {
+    surface: {
+      names: sort(names),
+      deprecated: sort(deprecated),
+      ...(mayChange.length > 0 ? { mayChange: sort(mayChange) } : {}),
+    },
+    problems,
+  }
 }
 
 /** The whole supported surface, read now. */

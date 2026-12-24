@@ -6,6 +6,16 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A site's own code publishes as the back office's buttons do (785).** `@crombolo/crombolo/publishing` exports
+  `saveDraft`, `publish`, `schedule`, `unpublish` and `mergeWorkspace`. Each is one request, taking the route the
+  site's buttons take: in Main, by a merge where Main takes changes only by one, or in the tab's workspace, and
+  sending what a workflow covers for approval. A page open in the editor beside it is saved first with what is
+  typed. Each answers `done`, `sent`, `needs-approval` or `refused`; `dryRun` writes nothing. The calls may change
+  in a minor release until 1.0, marked `mayChange` in `docs/api/surface.json`. The server's request is
+  `POST <backoffice>/crombolo/api/publishing/{action}`, and `publishing/{action}` on the remote protocol;
+  `--merge` on `content publish`, `content unpublish` and `content update` now uses it, with the same words and
+  exit codes, and `content publish` and `content unpublish` gain `--dry-run`. The audit log's entries for a
+  `--merge` now carry the source `request`. No migration.
 - **A page leads back to your own drafts of it (784).** A page, media item or Library item says at the top of its
   screen which of your workspaces change it, latest first, with *Open it there*, and who else changed it in the last
   week, naming their workspace only where you may open it. *Save as new workspace* says when you have one already.

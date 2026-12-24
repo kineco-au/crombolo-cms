@@ -325,6 +325,9 @@ workspace, so the dialog above no longer follows a button that promised somethin
   *Reason* first (story 672). Nobody else sees a publish button.
 - **Where Main takes changes only by a merge**, every page's *Save* is the menu, an
   administrator's too, and the publish button is story 703's.
+- **A site's own code and the command line** publish through one request that keeps the same
+  rules (story 785, [`workspaces.md`](workspaces.md), "One request for each publishing action"):
+  what a workflow covers is sent for approval or refused, never published past it.
 - **The server's answer.** `GET <backoffice>/crombolo/api/workspaces/save-choices?page=<key>`, or
   `?parent=<key>&type=<key>&name=<name>` for a page being made, answers `{ covered, saveInMain,
   publish, offered, into }`: `publish` is `keep` (the bar as it is), `skip`, `reason` or `none`, and
