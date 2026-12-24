@@ -104,14 +104,10 @@ async function site(options: { mainMergeOnly?: boolean } = {}) {
     )
   const inWorkspace = (workspace?: string): Record<string, string> =>
     workspace ? { 'crombolo-workspace': workspace } : {}
-  const publish = async (key: string, workspace?: string) => {
-    const published = await send(
-      h,
-      'PUT',
-      `${V1}/document/${key}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      inWorkspace(workspace),
-    )
+  const publish = async (key: string) => {
+    const published = await send(h, 'PUT', `${V1}/document/${key}/publish`, {
+      publishSchedules: [{ culture: null }],
+    })
     expect(published.status, await published.clone().text()).toBe(200)
   }
   // Where Main takes changes only by a merge, Home is made in a workspace and merged.
@@ -132,7 +128,7 @@ async function site(options: { mainMergeOnly?: boolean } = {}) {
     inWorkspace(begun),
   )
   expect(created.status, await created.clone().text()).toBe(201)
-  await publish(HOME, begun)
+  if (!begun) await publish(HOME)
   if (begun) {
     const merged = await send(h, 'POST', `${WORKSPACES}/${begun}/merge`, { accept: [] })
     expect(merged.status, await merged.clone().text()).toBe(200)
@@ -145,7 +141,7 @@ async function site(options: { mainMergeOnly?: boolean } = {}) {
     }
   const field = async (alias: string, workspace?: string) =>
     (await read(workspace)).values.find((v) => v.alias === alias)?.value
-  /** Saves Home's values, in a workspace when one is named, and publishes it there. */
+  /** Saves Home's values, in a workspace when one is named, or published in Main. */
   const edit = async (values: Record<string, string>, workspace?: string) => {
     const document = (await read(workspace)) as Record<string, unknown> & {
       values: Array<{ alias: string; value: unknown }>
@@ -164,7 +160,7 @@ async function site(options: { mainMergeOnly?: boolean } = {}) {
       inWorkspace(workspace),
     )
     expect(saved.status, await saved.clone().text()).toBe(200)
-    await publish(HOME, workspace)
+    if (!workspace) await publish(HOME)
   }
   const opened = async (name: string) => {
     const response = await send(h, 'POST', WORKSPACES, { name })

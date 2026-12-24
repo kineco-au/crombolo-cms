@@ -73,6 +73,7 @@ import {
   type WorkspaceApprovalFacts,
 } from './workspace-approval-webhooks.ts'
 import { fileName, shownPath } from './workspace-marks.ts'
+import { nowLivePages } from './workspace-now-live.ts'
 import { peopleOf, standingOf, type WorkspaceStanding } from './workspace-standing.ts'
 
 /** What a workspace does to an item, as coverage reads it. */
@@ -690,6 +691,8 @@ export interface WorkspaceRequestView {
   approvedAt: string | null
   /** The time it was to go live at, where that passed before it was merged. */
   passedAt: string | null
+  /** Story 793: sent before the upgrade: the pages only saved in it, which now go live with it. */
+  nowLive?: string[]
   /** For one approved and waiting: the items Main changed since, in the way of its merge. */
   changedInMain?: string[]
   /** Each covering workflow's part, with its stages. */
@@ -1189,6 +1192,10 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     const passed = passedOf(request)
     const decides = waiting && parts.some((p) => p.can.approve.length + p.can.sendBack.length > 0)
     const sender = normaliseUuid(principal.id) === request.sentBy
+    const nowLive =
+      (waiting || approved) && found?.nowLive
+        ? nowLivePages(found, await options.preview(found)).map((p) => p.name)
+        : []
     return {
       key: request.key,
       workspace: { key: found?.key ?? '', name: found?.name ?? '' },
@@ -1202,6 +1209,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       finishedAt: request.finishedAt?.toISOString() ?? null,
       heldBy: request.heldBy ? person(request.heldBy) : null,
       approvedAt: request.approvedAt?.toISOString() ?? null,
+      ...(nowLive.length > 0 ? { nowLive } : {}),
       passedAt: passed?.toISOString() ?? null,
       workflows: parts.map((part) => ({
         key: part.key,

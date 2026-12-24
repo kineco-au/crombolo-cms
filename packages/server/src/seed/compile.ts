@@ -596,6 +596,8 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
       createdBy: 'crombolo site apply',
       integrity: '',
       snapshot: 'drafts',
+      // Each file says what its page is, live or not.
+      saysLive: true,
       provenance: {
         siteName: config.siteName,
         schemaVersion: state.version,

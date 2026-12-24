@@ -43,6 +43,8 @@ export interface ChangePageState {
   /** Names per language, for a page that varies by language. */
   names?: Record<string, string>
   published: boolean
+  /** Story 793: the languages it is live in, where that is some of them; absent when all or none. */
+  live?: string[]
   /** Story 395: when it goes live and comes down, per language, as the change set it. */
   schedule?: PageSchedule
   /**
@@ -90,6 +92,8 @@ export interface ChangeBundlePage {
    * Absent when it did not, and before 0.110.0.
    */
   publishes?: { cultures: string[] | null }
+  /** Story 793: it has a newer draft at the source, left there: `after` is what is live. */
+  newerDraft?: true
 }
 
 /** A folder of the Library or of blueprints (story 616): a name and a place. */

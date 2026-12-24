@@ -10,6 +10,7 @@ import { DbDate, fromDbBool } from '../dialect.ts'
 import { Locks } from '../locks.ts'
 import { deleteKeyValue } from '../migrations.ts'
 import { inChunks } from '../read-ahead.ts'
+import { nowLiveOf } from '../schema/workspace-now-live.ts'
 import { ChangeSourceRepository } from './change-sources.ts'
 import type { ChangeApproval } from './changes.ts'
 import { type ContentKind, deleteNodeRows } from './documents.ts'
@@ -125,6 +126,13 @@ export interface Workspace {
   description: string | null
   /** The colour its owner chose, `#rrggbb`; null for the one the back office gives it. */
   colour: string | null
+  /** Story 793: open at the upgrade, the pages only saved in it, and whether it has said so. */
+  nowLive?: { pages: string[]; said: boolean }
+  /**
+   * Story 793: opened by the publishing request to be merged at once, so only what the request
+   * published goes live. Never stored: one that is kept is published whole.
+   */
+  asPublished?: boolean
 }
 
 /** Story 784: a workspace that changes an item, and when it last did. */
@@ -736,6 +744,22 @@ export class WorkspaceRepository {
     await this.setStaged(id, changes, staged.stagedReadOnly)
   }
 
+  /** Story 793: a workspace open at the upgrade has said which pages now go live with it. */
+  async saidNowLive(id: number): Promise<void> {
+    const row = await this.#db.q
+      .selectFrom('workspace')
+      .select('now_live')
+      .where('id', '=', id)
+      .executeTakeFirst()
+    if (!row?.now_live) return
+    const { pages } = nowLiveOf(row.now_live)
+    await this.#db.q
+      .updateTable('workspace')
+      .set({ now_live: JSON.stringify({ pages, said: true }) })
+      .where('id', '=', id)
+      .execute()
+  }
+
   async schemaBuilt(id: number): Promise<boolean> {
     const rows = await this.#db.q
       .selectFrom('workspace')
@@ -1042,6 +1066,7 @@ export class WorkspaceRepository {
       tell_others?: unknown
       description?: string | null
       colour?: string | null
+      now_live?: string | null
     }>,
   ): Promise<Workspace[]> {
     if (rows.length === 0) return []
@@ -1106,6 +1131,7 @@ export class WorkspaceRepository {
       tellOthers: row.tell_others === undefined ? true : fromDbBool(row.tell_others),
       description: row.description ?? null,
       colour: row.colour ?? null,
+      ...(row.now_live ? { nowLive: nowLiveOf(row.now_live) } : {}),
     }))
   }
 }

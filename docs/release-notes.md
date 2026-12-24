@@ -6,6 +6,21 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A workspace is published whole (793).** Every page in a workspace goes live when it is merged: one made there,
+  and a live one changed there. A page taken down in Main stays down, with its changes, until it is brought back; one
+  taken down in the workspace comes down. Each language follows the same rule by itself, and Library items are as
+  pages. No page is left live with a newer draft behind it. In a workspace a page has *Save*, *Save and preview* and a
+  menu with *Unpublish* or *Bring back*; *Save and publish* and *Publish with descendants* are Main's alone, and
+  *Schedule publish* stays in the menu for now. Merging says first what goes live, comes down and stays down, and
+  afterwards what did; `crombolo workspace merge --dry-run` and `workspace status` say the same (`goesLive`,
+  `comesDown`, `staysDown`, `scheduled`). New: `crombolo content bring-back <page> --workspace <name>`, `bringBack(page)`
+  in `@crombolo/crombolo/publishing`, `publishing/bring-back`, and `stays` and `scheduled` on each page of a merge's
+  plan. Where Main can be changed directly, *Save* there keeps a draft as before. `docs/workspaces.md`, "What goes live".
+- **What was not live on another site arrives not live (793).** A change or a whole site staged into a workspace keeps
+  every page: one not live where it came from stays down and is named, a page's schedule keeps its times, and a live page
+  with a newer draft arrives as it was live, the draft left where it was. A site file made with `--drafts` now carries
+  what is live too.
+- **Migration 164** (`AddWorkspaceNowLive`) only adds: `now_live` on `workspace`.
 - **An approved workspace can wait to be merged (787).** Whoever sends a workspace, or any approver at any stage,
   can hold it: *Hold once approved* in *Send for approval* and in the Inbox, `--hold` on `crombolo workspace send`
   and `approvals approve`. Its last approval then leaves it approved and read only, with nothing in Main, until
@@ -46,6 +61,18 @@ point at `docs/stories/`.
 
 ### Upgrade notes
 
+- **What breaks (793): a page saved and not published in a workspace now goes live with it.** Run `crombolo upgrade
+  check` first: it names each open workspace holding such pages (`nowLive` in its JSON). Each says so once in the back
+  office, and a waiting request shows its approvers. Take out what is not ready with *Undo change* before merging.
+- **Publishing a page in a workspace is refused (793),** through the Management API, the remote protocol, an API client,
+  a site's own code, `publish()` and the command line: `content publish --workspace`, and `--publish` with `--workspace`
+  on `content new`, `update` and `rollback`. Take it out of your scripts, as saving is enough, and use `content
+  bring-back` for a page that is down. `--at` and `--until` still set a time there. Taking down a page made in the
+  workspace is refused too.
+- **Merging needs Publish on each page it makes live (793),** and Unpublish on each it takes down. Someone who may only
+  update works in the workspace, and someone who may publish merges it. A workflow's approval lets it through as before.
+- **A whole site staged in place of this one from a file of drafts made before 0.111.0 is refused (793)** where it holds
+  live pages, as it cannot say what was live: export it again.
 - **Reading a request's state (787).** An integration that reads `state` from a workspace's request may now find
   `approved`: approved, and not merged yet. Without a hold or a time that passed, the last approval still merges.
 - **What breaks (786).** An extension or a site's code that read an answer finds none: `Choices` is gone from

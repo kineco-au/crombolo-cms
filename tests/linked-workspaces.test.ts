@@ -19,7 +19,7 @@ import {
   UserGroupRepository,
   WorkspaceFileRepository,
   WorkspaceRepository,
-  workspaceHoldsMigration,
+  workspaceNowLiveMigration,
 } from '@crombolo/data'
 import { encodePng, REMOTE_API_PATH } from '@crombolo/server'
 import { beside, dropBesides } from './support/beside.ts'
@@ -165,14 +165,9 @@ async function site(name: string, options: { mainMergeOnly?: boolean; review?: b
         headers: { cookie: who.cookie(), ...(init.headers as Record<string, string>) },
       }),
     )
-  const publish = async (key: string, workspace?: string) =>
+  const publish = async (key: string) =>
     ok(
-      await send(
-        'PUT',
-        `${V1}/document/${key}/publish`,
-        { publishSchedules: [{ culture: null }] },
-        workspace,
-      ),
+      await send('PUT', `${V1}/document/${key}/publish`, { publishSchedules: [{ culture: null }] }),
     )
   const make = async (
     key: string,
@@ -202,7 +197,7 @@ async function site(name: string, options: { mainMergeOnly?: boolean; review?: b
       ),
       201,
     )
-    if (live) await publish(key, workspace)
+    if (live && !workspace) await publish(key)
   }
   const openWorkspace = async (called: string) =>
     (
@@ -231,7 +226,7 @@ async function site(name: string, options: { mainMergeOnly?: boolean; review?: b
   }
   const field = async (alias: string, workspace?: string, key = HOME) =>
     (await read(workspace, key))?.values.find((v) => v.alias === alias)?.value
-  /** Saves values, in a workspace when one is named, and publishes them there. */
+  /** Saves values, in a workspace when one is named, or published in Main. */
   const edit = async (values: Record<string, string>, workspace?: string, key = HOME) => {
     const document = await read(workspace, key)
     if (!document) throw new Error('no page')
@@ -255,7 +250,7 @@ async function site(name: string, options: { mainMergeOnly?: boolean; review?: b
         workspace,
       ),
     )
-    await publish(key, workspace)
+    if (!workspace) await publish(key)
   }
   /** An image made in a workspace: its address, as its file has it. */
   const image = async (called: string, workspace: string) => {
@@ -437,7 +432,7 @@ describe(`migration 157, linked workspaces (${dialectUnderTest})`, () => {
       await undoLinkedWorkspaces(db)
       await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
         linkedWorkspacesMigration.from,
-        workspaceHoldsMigration.to,
+        workspaceNowLiveMigration.to,
       ])
       await expect(new LinkedWorkspaceRepository(db).ended()).rejects.toThrow()
       await migrate(db, cromboloPlan, { by: 'test' })
@@ -723,7 +718,6 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
         theirs,
       ),
     )
-    await there.publish(own, theirs)
     const pulled = await exchange(there, theirs, here)
     expect(pulled.conflicts).toEqual([])
     expect(await counts(here, mine)).toEqual(EVEN)

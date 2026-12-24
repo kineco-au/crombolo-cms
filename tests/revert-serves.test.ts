@@ -126,11 +126,11 @@ async function site() {
         body: JSON.stringify({ template: null, ...bodyOf(words) }),
       }),
     )
-  const publish = (key: string, cultures: Array<string | null> = [null], workspace?: string) =>
+  const publish = (key: string, cultures: Array<string | null> = [null]) =>
     ok(
       h.call(`${V1}/document/${key}/publish`, {
         method: 'PUT',
-        headers: headers(workspace),
+        headers: headers(),
         body: JSON.stringify({ publishSchedules: cultures.map((culture) => ({ culture })) }),
       }),
     )
@@ -288,7 +288,6 @@ describe(`a reverted change leaves a page served as it was (${dialectUnderTest},
     const opened = await s.h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Mine' })
     const workspace = ((await opened.json()) as { key: string }).key
     await s.save(key, 'Mine', workspace)
-    await s.publish(key, [null], workspace)
     const merged = await s.h.post(`${BACKOFFICE}/crombolo/api/workspaces/${workspace}/merge`, {})
     expect(merged.status, await merged.clone().text()).toBe(200)
     expect(await s.serves(key)).toEqual({ page: 'Mine' })

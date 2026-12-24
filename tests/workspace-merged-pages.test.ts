@@ -148,7 +148,7 @@ async function site() {
       ws,
     )
   }
-  const publish = (key: string, ws: string, schedules: unknown[]) =>
+  const schedule = (key: string, ws: string, schedules: unknown[]) =>
     send('PUT', `${V1}/document/${key}/publish`, { publishSchedules: schedules }, ws)
   const opened = async (name: string) =>
     ((await (await send('POST', WORKSPACES, { name }, undefined, 201)).json()) as { key: string })
@@ -177,7 +177,7 @@ async function site() {
         .orderBy('id')
         .execute()
     ).map((e) => (JSON.parse(String(e.facts)) as { webhook: Raised }).webhook)
-  return { h, db, send, page, save, publish, opened, merge, merged }
+  return { h, db, send, page, save, schedule, opened, merge, merged }
 }
 
 /** Entries in an order that does not depend on the merge's. Pure. */
@@ -199,23 +199,24 @@ describe(`what a workspace's merge did to each page (${dialectUnderTest}, story 
     const hours = await s.page('Hours', true)
     const offer = await s.page('Old offer')
     const about = await s.page('About')
+    const paused = await s.page('Paused')
+    await s.send('PUT', `${V1}/document/${paused}/unpublish`, {})
     const contact = await s.page('Contact')
     const archive = await s.page('Archive')
     const [soon, later] = [inHours(1), inHours(2)]
     const ws = await s.opened('Spring')
     await s.save(prices, ws)
-    await s.publish(prices, ws, [
-      { culture: 'en-US' },
-      { culture: 'de-DE' },
+    await s.schedule(prices, ws, [
       { culture: 'da-DK', schedule: { publishTime: soon.toISOString() } },
     ])
-    await s.publish(hours, ws, [
+    await s.schedule(hours, ws, [
       { culture: 'en-US', schedule: { publishTime: soon.toISOString() } },
       { culture: 'de-DE', schedule: { publishTime: soon.toISOString() } },
       { culture: 'da-DK', schedule: { publishTime: later.toISOString() } },
     ])
     await s.send('PUT', `${V1}/document/${offer}/unpublish`, {}, ws)
     await s.save(about, ws)
+    await s.save(paused, ws)
     await s.send('PUT', `${V1}/document/${contact}/move`, { target: { id: about } }, ws)
     await s.send('PUT', `${V1}/document/${archive}/move-to-recycle-bin`, {}, ws)
     await s.merge(ws)
@@ -224,7 +225,7 @@ describe(`what a workspace's merge did to each page (${dialectUnderTest}, story 
     expect(event?.change).toEqual({ key: expect.any(String), name: 'Spring' })
     const k = (key: string) => key.toLowerCase()
     expect(sorted(event?.pages)).toEqual([
-      { key: k(about), name: 'About', did: 'changed' },
+      { key: k(about), name: 'About', did: 'published' },
       { key: k(archive), name: 'Archive', did: 'deleted' },
       { key: k(contact), name: 'Contact', did: 'moved' },
       {
@@ -242,6 +243,8 @@ describe(`what a workspace's merge did to each page (${dialectUnderTest}, story 
         publishAt: later.toISOString(),
       },
       { key: k(offer), name: 'Old offer', did: 'unpublished' },
+      // Not live in Main, and changed: it stays down.
+      { key: k(paused), name: 'Paused', did: 'changed' },
       { key: k(prices), name: 'Prices', did: 'published', cultures: ['de-DE', 'en-US'] },
       {
         key: k(prices),
@@ -261,7 +264,6 @@ describe(`what a workspace's merge did to each page (${dialectUnderTest}, story 
     const sale = await s.opened('Spring sale')
     const rebrand = await s.opened('Rebrand')
     await s.save(about, sale)
-    await s.publish(about, sale, [{ culture: null }])
     await s.send('PUT', `${V1}/document/${offer}/unpublish`, {}, rebrand)
     await s.send('POST', `${WORKSPACES}/merge`, { workspaces: [sale, rebrand] })
 
@@ -279,7 +281,6 @@ describe(`what a workspace's merge did to each page (${dialectUnderTest}, story 
     const news = await s.page('News')
     const ws = await s.opened('Tidy')
     await s.save(news, ws)
-    await s.publish(news, ws, [{ culture: null }])
     await s.send('PUT', `${V1}/document/${news}/move-to-recycle-bin`, {}, ws)
     await s.merge(ws)
     const [event] = await s.merged()

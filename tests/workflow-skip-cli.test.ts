@@ -64,7 +64,7 @@ describe('skipping a workflow from the command line (story 671)', () => {
   const env = { CROMBOLO_CLI_ACCESS: 'sign-in', CROMBOLO_WORKSPACES: 'true' }
   const run = (...args: string[]) => cli(here, args, env)
   const as = async (login: string) => keepSignIn(here, await sessionFor(here, login))
-  /** A page made and published in the workspace, opened by the first page made in it. */
+  /** A page made in the workspace, opened by the first page made in it. */
   const made = (workspace: string, typeAlias: string, page: string) => {
     for (const args of [
       [
@@ -77,7 +77,6 @@ describe('skipping a workflow from the command line (story 671)', () => {
         'body=New',
         '--workspace',
         workspace,
-        '--publish',
       ],
     ]) {
       const done = run(...args)

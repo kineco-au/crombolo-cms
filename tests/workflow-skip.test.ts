@@ -185,7 +185,7 @@ async function site() {
     values: values(`${name} text`),
     variants: [{ culture: null, segment: null, name }],
   })
-  /** A workspace of this person's with a new page of each type in it, published there. */
+  /** A workspace of this person's with a new page of each type in it. */
   const workspace = async (who: Harness, name: string, pages: Array<[string, string]>) => {
     const made = await ok(await call(who, 'POST', WORKSPACES, { name }), 201)
     const key = ((await made.json()) as { key: string }).key
@@ -199,15 +199,6 @@ async function site() {
       )
       const pageKey = done.headers.get('umb-generated-resource') as string
       keys.push(pageKey)
-      await ok(
-        await call(
-          who,
-          'PUT',
-          `${V1}/document/${pageKey}/publish`,
-          { publishSchedules: [{ culture: null }] },
-          { 'crombolo-workspace': key },
-        ),
-      )
     }
     return { key, pages: keys }
   }

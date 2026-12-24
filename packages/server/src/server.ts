@@ -3113,6 +3113,7 @@ export async function createServer(
     // Story 785: the publishing request's page operations, in Main or a workspace.
     documents: (workspace) =>
       workspace ? core.operations.documentsIn(workspace) : core.operations.documents,
+    elements: (workspace) => core.operations.elementsIn(workspace),
     nodeState: core.schema.nodeState,
     schema: () => workspaceSchema,
     // From the workspace's own site: its published pages, with its views (stories 377, 379).

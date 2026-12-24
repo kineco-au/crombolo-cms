@@ -63,11 +63,12 @@ describe('a workspace sent for approval from the command line (story 664)', () =
   const env = { CROMBOLO_CLI_ACCESS: 'sign-in', CROMBOLO_WORKSPACES: 'true' }
   const run = (...args: string[]) => cli(here, args, env)
   const as = async (login: string) => keepSignIn(here, await sessionFor(here, login))
-  /** A workspace with /<page>, a draft in Main, changed and published in it. */
+  /** A workspace with /<page>, a draft in Main, changed and brought back in it. */
   const changed = (workspace: string, page: string) => {
     for (const args of [
       ['workspace', 'open', workspace],
-      ['content', 'update', `/${page}`, '--set', 'body=New', '--workspace', workspace, '--publish'],
+      ['content', 'update', `/${page}`, '--set', 'body=New', '--workspace', workspace],
+      ['content', 'bring-back', `/${page}`, '--workspace', workspace],
     ]) {
       const done = run(...args)
       expect(done.code, `${args.join(' ')}\n${done.out}${done.err}`).toBe(0)
@@ -334,9 +335,9 @@ describe('a workspace sent for approval from the command line (story 664)', () =
       'body=Later',
       '--workspace',
       'Reviewed',
-      '--publish',
     )
     expect(second.code, second.out + second.err).toBe(0)
+    expect(run('content', 'bring-back', '/Hours', '--workspace', 'Reviewed').code).toBe(0)
     const before = run('workspace', 'status', 'Reviewed')
     expect(before.code, before.err).toBe(0)
     expect(before.out).not.toContain('Not marked')

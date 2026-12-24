@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
+import { bringBack } from './support/bring-back.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -188,15 +189,7 @@ async function site() {
       },
       workspace,
     )
-  const publish = (key: string, workspace: string) =>
-    call(
-      people.editor,
-      'PUT',
-      `${V1}/document/${key}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      workspace,
-    )
-  /** The editor's workspace with each page changed and published in it. */
+  /** The editor's workspace with each page changed and going live with it. */
   const workspace = async (name: string, pages: Array<[string, string]>) => {
     const made = await ok(await call(people.editor, 'POST', WORKSPACES, { name }), 201)
     const key = ((await made.json()) as { key: string }).key
@@ -206,7 +199,7 @@ async function site() {
   const change = async (key: string, page: string, text: string) => {
     const shown = await admin.json<{ variants: Array<{ name: string }> }>(`${V1}/document/${page}`)
     await ok(await edit(page, shown.variants[0]?.name as string, text, key))
-    await ok(await publish(page, key))
+    await bringBack(people.editor, page, key)
   }
   const send = async (key: string, note?: string) => {
     const findings = (

@@ -106,14 +106,10 @@ async function site(options: { host?: string | null } = {}) {
     const saved = await send(h, 'PUT', `${V1}/document/${key}`, body(name, value), workspace)
     expect(saved.status, await saved.clone().text()).toBe(200)
   }
-  const publish = async (key: string, workspace?: string) => {
-    const published = await send(
-      h,
-      'PUT',
-      `${V1}/document/${key}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      workspace,
-    )
+  const publish = async (key: string) => {
+    const published = await send(h, 'PUT', `${V1}/document/${key}/publish`, {
+      publishSchedules: [{ culture: null }],
+    })
     expect(published.status, await published.clone().text()).toBe(200)
   }
   const page = async (name: string, parent: string | null, workspace?: string) => {
@@ -142,12 +138,11 @@ async function site(options: { host?: string | null } = {}) {
     expect(response.status).toBe(201)
     return ((await response.json()) as { key: string }).key
   }
-  /** A workspace that published Home as "Sale published", then saved "Sale draft" over it. */
+  /** A workspace that saved Home as "Sale published", then as "Sale draft": it goes live as that. */
   const sale = async (by: Harness = h) => {
     const key = await opened('Spring sale', by)
     if (by !== h) await share(key, h, by)
     await title(home, 'Home', 'Sale published', key)
-    await publish(home, key)
     await title(home, 'Home', 'Sale draft', key)
     const view = await send(
       h,
@@ -247,7 +242,7 @@ describe(`a preview from a workspace (${dialectUnderTest})`, () => {
     expect(await text(h.call('/css/site.css'))).toContain('black')
   })
 
-  test('its site keeps showing what would go live, the preview cookie or not', async () => {
+  test('its site shows what would go live, the preview cookie or not', async () => {
     const { h, send, home, sale, enter } = await site({ host: null })
     const key = await sale()
     expect((await enter(h, home)).status).toBe(200)
@@ -258,8 +253,8 @@ describe(`a preview from a workspace (${dialectUnderTest})`, () => {
       303,
     )
     const shown = await text(h.call('/'))
-    expect(shown).toContain('Sale published')
-    expect(shown).not.toContain('draft')
+    expect(shown).toContain('Sale draft')
+    expect(shown).not.toContain('Sale published')
 
     // Asked in the workspace, the preview is its draft, at the site's own address too.
     expect((await enter(h, home, key)).status).toBe(200)

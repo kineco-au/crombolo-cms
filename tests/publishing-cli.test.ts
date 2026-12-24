@@ -71,9 +71,11 @@ describe('the command line on the publishing request (story 785)', () => {
   }, 120_000)
   afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
 
-  test('a page made in a workspace and merged, not published', async () => {
-    ok(run('content', 'new', '/Prices', '--type', 'note', '--workspace', 'Spring'))
+  test('a page made in a workspace goes live with its merge; one made in Main is a draft', async () => {
+    ok(run('content', 'new', '/Offers', '--type', 'note', '--workspace', 'Spring'))
     ok(run('workspace', 'merge', 'Spring', '--yes'))
+    expect((await page('/Offers')).published).toBe(true)
+    ok(cli(here, ['content', 'new', '/Prices', '--type', 'note'], base))
     expect((await page('/Prices')).published).toBe(false)
   }, 120_000)
 

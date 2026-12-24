@@ -6,9 +6,11 @@
  */
 import type { Page, Route } from '@playwright/test'
 import {
+  confirmPublish,
   workspaceControl as controlButton,
   expect,
   goToSection,
+  saveInWorkspace,
   settle,
   signIn,
   workspaceSwitch as switchButton,
@@ -167,7 +169,7 @@ test('a workspace opened from the switch takes a change apart from Main, and mer
   // The page changed in it is changed there only.
   await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
   await page.locator('#name-input input').fill(`${NAME} sale`)
-  await page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.Save').click()
+  await saveInWorkspace(page).click()
   await expect(page.locator('uui-toast-notification').filter({ hasText: /saved/i })).toBeVisible()
   expect(await sharedName(page, key)).toBe(NAME)
   // In the tree, the page it changed is marked in its colour, after its name; the rest are not.
@@ -206,10 +208,12 @@ test('a workspace opened from the switch takes a change apart from Main, and mer
   )
   await expect(place.getByRole('button', { name: /Keep/ })).toHaveCount(0)
   await place.getByRole('button', { name: 'Merge into Main', exact: true }).click()
+  await confirmPublish(page)
   // Merged, it stays on the workspace: what it merged, each page with a link to it.
   await expect(page).toHaveURL(/view=merged&change=[0-9a-f-]+/, { timeout: 15_000 })
   const summary = page.locator('crombolo-workspaces-page .summary')
-  await expect(summary.locator('.merged-badge')).toHaveText('Merged into Main')
+  await expect(summary.locator('.merged-badge')).toHaveText('Published')
+  await summary.locator('summary', { hasText: 'Live' }).click()
   const merged = summary.locator('.merged-list li', { hasText: `${NAME} sale` })
   await expect(merged).toBeVisible()
   await expect(merged.getByRole('link', { name: 'Open' })).toHaveAttribute(
@@ -257,7 +261,7 @@ test('a fresh load straight into an editor reads and saves the page in the works
 
   await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
   await page.locator('#name-input input').fill(`${NAME} later`)
-  await page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.Save').click()
+  await saveInWorkspace(page).click()
   await expect(page.locator('uui-toast-notification').filter({ hasText: /saved/i })).toBeVisible()
   expect(reads.length).toBeGreaterThan(0)
   expect(reads.every((header) => header !== undefined && header !== 'shared')).toBe(true)

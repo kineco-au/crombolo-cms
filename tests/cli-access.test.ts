@@ -183,6 +183,7 @@ describe('what each command declares', () => {
       'content:delete',
       'content:publish',
       'content:unpublish',
+      'content:bring-back',
     ])
       expect(declared(id), id).toEqual({
         access: 'site',

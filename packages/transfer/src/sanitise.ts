@@ -88,6 +88,14 @@ export function sanitise(input: SanitiseInput): SanitiseResult {
     ...n,
     variants: deep(n.variants) as BundleNode['variants'],
     values: n.values.map((v: BundleValue) => ({ ...v, value: deep(v.value) })),
+    ...(n.live
+      ? {
+          live: {
+            variants: deep(n.live.variants) as BundleNode['variants'],
+            values: n.live.values.map((v: BundleValue) => ({ ...v, value: deep(v.value) })),
+          },
+        }
+      : {}),
     ...(n.access
       ? {
           access: {

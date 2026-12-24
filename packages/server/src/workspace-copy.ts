@@ -241,22 +241,7 @@ export function createWorkspaceCopy(
     const listed = (await workspaces.changes(from.id)).filter((c) => c.key === page.page)
     const versioned = listed.some((c) => c.kind === 'changed' || c.kind === 'made')
     const found = versioned ? await source.byKey(page.page) : undefined
-    const state = await db.q
-      .selectFrom('workspace_document')
-      .select(['published', 'edited', 'base_published', 'published_event_id'])
-      .where('workspace_id', '=', from.id)
-      .where('node_id', '=', node.id)
-      .executeTakeFirst()
-    const publishedHere =
-      state?.published_event_id !== null && state?.published_event_id !== undefined
-        ? (
-            await db.q
-              .selectFrom('content_version')
-              .select('workspace_id')
-              .where('id', '=', Number(state.published_event_id))
-              .executeTakeFirst()
-          )?.workspace_id === from.id
-        : false
+    const stands = versioned ? await source.workspaceLiveness(page.page) : undefined
     const access = versioned ? await source.workspaceAccess(page.page) : undefined
     const pending = (await workspaces.pending(from.id)).filter((p) => p.nodeId === node.id)
     const parentKeys = new Map<number, string>()
@@ -295,11 +280,22 @@ export function createWorkspaceCopy(
         }
         if (there) await repo.update(input, { answer: false })
         else await repo.make(input)
-        // Published there as it stands: one edited since it was published arrives as a draft.
-        if (state?.published && !state.edited && publishedHere)
-          await repo.publish(page.page, null, { answer: false })
-        else if (state && !state.published && state.base_published && there)
-          await repo.unpublish(page.page, null)
+        // Story 793: taken down, brought back or arrived not live there as it is here.
+        if (stands) {
+          const { cultures } = stands
+          const which = (some: (c: (typeof cultures)[number]) => boolean) =>
+            cultures.filter(some).map((c) => c.culture)
+          const whole = cultures.length === 0
+          const arrived = which((c) => !c.was && !c.made)
+          if (!there && !stands.made) await repo.arrivesDown(page.page)
+          else if (!there && arrived.length > 0) await repo.arrivesDown(page.page, arrived)
+          const down = which((c) => c.was && !c.live)
+          if (there && (whole ? stands.was && !stands.live : down.length > 0))
+            await repo.unpublish(page.page, whole ? null : down)
+          const back = which((c) => !c.was && !c.made && c.live)
+          if (whole ? !stands.was && !stands.made && stands.live : back.length > 0)
+            await repo.bringBack(page.page, whole ? null : back, { beneathUnpublished: true })
+        }
         if (access !== undefined) await repo.setWorkspaceAccess(page.page, access)
       }
       for (const p of pending)

@@ -13,7 +13,7 @@
  */
 
 import type { ElementAuthor, ElementPort } from '@crombolo/api-management/domain'
-import { branchKeys } from '@crombolo/content'
+import { branchKeys, type ElementStore } from '@crombolo/content'
 import {
   type ElementTreeItem,
   MENU_ALIAS_PROPERTY,
@@ -83,7 +83,7 @@ export function createElementPort(
     /** A workspace's Library (story 390): its changes are announced nowhere else. */
     workspace?: number
   } = {},
-): ElementPort {
+): ElementPort & Pick<ElementStore, 'bringBack' | 'madeHere'> {
   const repo = new DocumentRepository(db, { ...options, kind: 'element' })
   // Story 436: a key the workspace holds its own of answers its own.
   const nodes = new NodeRepository(db, { workspace: options.workspace })
@@ -309,7 +309,9 @@ export function createElementPort(
       const later = (s: { publishTime: Date | null }) =>
         s.publishTime !== null && s.publishTime.getTime() > now
       const immediate = schedules.filter((s) => !later(s))
-      const scheduledOnly = schedules.length > 0 && immediate.length === 0
+      // Story 793: in a workspace only its times are set: it goes live with it, or by them.
+      const scheduledOnly =
+        options.workspace !== undefined || (schedules.length > 0 && immediate.length === 0)
       const publishing = immediate.some((s) => s.culture !== null)
         ? immediate.flatMap((s) => (s.culture === null ? [] : [s.culture]))
         : cultures
@@ -330,6 +332,21 @@ export function createElementPort(
       } catch (error) {
         return failure(error)
       }
+    },
+
+    async bringBack(key, cultures) {
+      try {
+        const result = await repo.bringBack(key, cultures)
+        if (!result) return notFound()
+        await changed()
+        return { ok: true as const }
+      } catch (error) {
+        return failure(error)
+      }
+    },
+
+    async madeHere(key) {
+      return (await repo.workspaceLiveness(key))?.made === true
     },
 
     async unpublish(key, cultures) {

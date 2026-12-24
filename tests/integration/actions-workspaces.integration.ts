@@ -160,8 +160,7 @@ export async function write(form: FormData, { site }: any) {
     values: { title },
   })
   if (!made.isOk()) return made
-  const published = await content.publish(made.value.key)
-  return published.isOk() ? ok({ by, key: made.value.key }) : published
+  return ok({ by, key: made.value.key })
 }
 `
 
@@ -216,9 +215,7 @@ export const subscribe = interceptable(async (_form: FormData, { site, member }:
 export const reprice = interceptable(async (form: FormData, { site }: any) => {
   const { content } = site()
   const changed = await content.update(text(form, 'key'), { values: { price: text(form, 'price') } })
-  if (!changed.isOk()) return changed
-  const published = await content.publish(text(form, 'key'))
-  return published.isOk() ? ok({ key: text(form, 'key') }) : published
+  return changed.isOk() ? ok({ key: text(form, 'key') }) : changed
 })
 
 /** Not wrapped: a real page pointed at a member. */
@@ -589,7 +586,7 @@ describe('an action changed in a workspace, end to end (stories 722 to 724)', ()
     await site.save('/actions/greeting.ts', GREETING('beside'), await open('Beside'))
     await site.done(
       ...['content', 'update', '/Home/Account', '--set', 'title=Your account'],
-      ...['--publish', '--workspace', 'Beside'],
+      ...['--workspace', 'Beside'],
     )
     const sentWith = await site.json<{ workflows: Array<{ workflow: { alias: string } }> }>(
       ...['workspace', 'send', 'Beside'],

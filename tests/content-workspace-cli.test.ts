@@ -31,6 +31,7 @@ import {
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
+  workspaceNowLiveMigration,
 } from '@crombolo/data'
 import { type CromboloConfig, STAGED_WHOLE } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
@@ -121,17 +122,21 @@ afterAll(() => {
 })
 
 describe('content commands in a named workspace', () => {
-  test('a page is changed and published there, and the site keeps its own', () => {
+  test('a page is changed there, going live with it, and the site keeps its own', () => {
     const dry = ok('content', 'update', '/Home', '--set', 'title=Sale', ...IN, '--dry-run')
     expect(dry).toContain('Nothing was changed')
     expect(title(show('/Home', ...IN))).toBe('Welcome')
 
     const draft = ok('content', 'update', '/Home', '--set', 'title=Sale', ...IN)
     expect(draft).toContain('In the workspace "Spring"')
-    const saved = json<{ workspace: string; published: boolean }>(
-      ...['content', 'update', '/Home', '--set', 'title=Spring sale', '--publish', ...IN],
-    )
-    expect(saved).toMatchObject({ workspace: 'Spring', published: true })
+    const update = ['content', 'update', '/Home', '--set', 'title=Spring sale']
+    for (const args of [
+      [...update, '--publish'],
+      ['content', 'publish', '/Home'],
+    ])
+      refused([...args, ...IN], 'refused', 'content bring-back')
+    expect(title(show('/Home', ...IN))).toBe('Sale')
+    expect(json<{ workspace: string }>(...update, ...IN)).toMatchObject({ workspace: 'Spring' })
     const there = show('/Home', '--workspace', 'spring')
     expect(title(there)).toBe('Spring sale')
     expect(there.workspace).toBe('Spring')
@@ -141,7 +146,7 @@ describe('content commands in a named workspace', () => {
 
   test('a page made there is found by its path there, takes pages under it, and is nowhere else', () => {
     const made = json<{ key: string; workspace: string }>(
-      ...['content', 'new', '/Home/Offers', '--type', 'contentPage', '--publish', ...IN],
+      ...['content', 'new', '/Home/Offers', '--type', 'contentPage', ...IN],
     )
     expect(made.workspace).toBe('Spring')
     ok('content', 'new', '/Home/Offers/Bread', '--type', 'contentPage', ...IN)
@@ -151,18 +156,21 @@ describe('content commands in a named workspace', () => {
     refused(['content', 'show', made.key], 'not_found', 'is not a page')
     const second = ok('content', 'new', '/Home/Offers', '--type', 'contentPage', '--dry-run', ...IN)
     expect(second).toContain('would make  /Home/Offers (1)')
-    const branch = json<{ pages: Array<{ name: string }>; workspace: string }>(
-      ...['content', 'publish', '/Home/Offers', '--descendants', ...IN],
+    refused(
+      ['content', 'publish', '/Home/Offers', '--descendants', ...IN],
+      'refused',
+      'content bring-back',
     )
-    expect(branch.pages.map((p) => p.name)).toEqual(['Offers', 'Bread'])
-    expect(branch.workspace).toBe('Spring')
-    expect(show('/Home/Offers/Bread', ...IN).variants[0]?.state).toBe('Published')
+    refused(['content', 'unpublish', '/Home/Offers', ...IN], 'refused', 'goes live with it')
   }, 120_000)
 
   test('unpublish, schedule, move, sort and delete act there and leave the site alone', () => {
     ok('content', 'unpublish', '/Home/One', ...IN)
     expect(show('/Home/One', ...IN).variants[0]?.state).toBe('Draft')
     expect(show('/Home/One').variants[0]?.state).toBe('Published')
+    const back = json<{ workspace: string }>('content', 'bring-back', '/Home/One', ...IN)
+    expect(back.workspace).toBe('Spring')
+    expect(show('/Home/One', ...IN).variants[0]?.state).toBe('Published')
 
     ok('content', 'publish', '/Home/One', '--at', '2090-01-01T09:00', ...IN)
     const cleared = json<{ changed: boolean; workspace: string }>(
@@ -183,10 +191,10 @@ describe('content commands in a named workspace', () => {
     expect(moved.workspace).toBe('Spring')
     expect(show('/Home/Two').path).toBe('/Home/Two')
     // Moved back, it is where Main has it, and the merge moves nothing.
-    const back = json<{ changed: boolean }>(
+    const returned = json<{ changed: boolean }>(
       ...['content', 'move', '/Home/Two', '--to', '/Home', ...IN],
     )
-    expect(back.changed).toBe(true)
+    expect(returned.changed).toBe(true)
     const again = json<{ changed: boolean }>(
       ...['content', 'move', '/Home/Two', '--to', '/Home', ...IN],
     )
@@ -253,9 +261,9 @@ describe('content commands in a named workspace', () => {
   })
 
   test('a page renamed there is found by its new name there, and by its own in Main (story 766)', () => {
-    const page = ['--type', 'contentPage', '--publish']
+    const page = ['--type', 'contentPage']
     for (const path of ['/Names', '/Names/One', '/Names/One/Below', '/Names/Last'])
-      ok('content', 'new', path, ...page)
+      ok('content', 'new', path, ...page, '--publish')
     ok('workspace', 'open', 'Renames')
     const there = ['--workspace', 'Renames']
     const { key } = show('/Names/One')
@@ -281,10 +289,6 @@ describe('content commands in a named workspace', () => {
     expect(show('/Names/One', ...there).key).toBe(made.key)
     expect(made.key).not.toBe(key)
 
-    const published = json<{ pages: Array<{ key: string; name: string }> }>(
-      ...['content', 'publish', '/Names/Three', '--descendants', ...there],
-    )
-    expect(published.pages.map(({ name }) => name)).toEqual(['Three', 'Under'])
     expect(ok('content', 'unpublish', '/Names/Three/Under', ...there)).toContain('Under')
     expect(ok('content', 'sort', '/Names', 'Last', 'Three', '--dry-run', ...there)).toContain(
       'Three',
@@ -301,7 +305,7 @@ describe('content commands in a named workspace', () => {
     ok('workspace', 'discard', 'Renames', '--yes')
   }, 180_000)
 
-  test('its merge takes live what was published there', () => {
+  test('its merge takes live what was changed and made there', () => {
     ok('workspace', 'merge', 'Spring', '--yes')
     const home = show('/Home')
     expect(title(home)).toBe('Spring sale')
@@ -359,7 +363,7 @@ describe('content commands in a named workspace', () => {
       await undoRolledBackTo(db)
       await db.exec("DELETE FROM migration_history WHERE name = 'NameOwnWorkspaces'")
       await db.exec(
-        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           approvalNoticesMigration.to,
           rolledBackToMigration.to,
@@ -378,6 +382,7 @@ describe('content commands in a named workspace', () => {
           entryWorkMigration.to,
           formsTablesDroppedMigration.to,
           workspaceHoldsMigration.to,
+          workspaceNowLiveMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

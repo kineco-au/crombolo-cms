@@ -1,7 +1,7 @@
 /**
  * Running a workspace's merge into Main (story 380): in one transaction under
  * the content tree's lock, each page the workspace changed is saved in Main
- * with the fields it takes, published as the workspace left it, and each move,
+ * with the fields it takes, made live unless it stays down, and each move,
  * reorder and delete is done; then the workspace is closed. Anything refused
  * undoes all of it. A rehearsal runs the same and undoes it on purpose.
  */
@@ -27,6 +27,7 @@ import {
   type PageAccess,
   PagesInHand,
   PublicAccessRepository,
+  PublishBlockedError,
   ReadAhead,
   type SaveDocumentInput,
   type ScheduleEntryAt,
@@ -159,7 +160,18 @@ export class MergeUndo {
 export type WorkspaceMergeOutcome =
   | {
       ok: true
-      merged: Array<{ key: string; name: string; published: boolean; unpublished: boolean }>
+      merged: Array<{
+        key: string
+        name: string
+        published: boolean
+        unpublished: boolean
+        /** Story 793: changed and still not live. */
+        down?: boolean
+        /** Story 793: goes live, or comes down, at a time of its own. */
+        scheduled?: boolean
+        /** Story 793: the languages of each, for a page that varies by language. */
+        languages?: { published?: string[]; unpublished?: string[]; down?: string[] }
+      }>
       done: Array<{ key: string | null; name: string; kind: string }>
       rehearsed: boolean
       /** The change it was recorded as (story 381). */
@@ -309,6 +321,20 @@ async function planFor(
   const pages = []
   for (const kind of KINDS)
     pages.push(...(await shared.ofKind(kind).inWorkspace(workspace.id).workspaceMergePages()))
+  // Story 793: a page with a publish time of its own goes live then, not with the merge.
+  const times = new Map<string, ScheduleEntryAt[]>()
+  for (const row of await workspaces.scheduled(workspace.id))
+    times.set(
+      normaliseUuid(row.key),
+      await shared.inWorkspace(workspace.id).scheduleEntries(row.key),
+    )
+  for (const change of workspace.stagedChanges ?? [])
+    for (const page of change.schedules ?? [])
+      if (!times.has(normaliseUuid(page.key))) times.set(normaliseUuid(page.key), page.entries)
+  for (const page of pages) {
+    const schedule = times.get(normaliseUuid(page.key))
+    if (schedule) page.schedule = schedule
+  }
   const pending = await workspaces.pending(workspace.id)
   const where = new Map<number, { parentId: number; head: number | null }>()
   const reads = new ReadAhead()
@@ -335,7 +361,12 @@ async function planFor(
         head: await reader.ofKind(kind).sharedHeadEvent(node.id),
       })
   }
-  const plan = planWorkspaceMerge(pages, pending, where)
+  const plan = planWorkspaceMerge(
+    pages,
+    pending,
+    where,
+    workspace.asPublished ? { asPublished: true } : {},
+  )
   plan.findings.push(...(await sharedNoLongerFits(reader, db, plan)))
   plan.findings.push(...(await stillBeside(shared, workspace, plan)))
   const linked = await linkedConflicts(shared, db, workspace, plan)
@@ -789,6 +820,7 @@ export async function runWorkspaceMerge(
             said: saying,
             named,
             together: broughtTogether(workspace),
+            asPublished: workspace.asPublished === true,
             pages,
             removed: items,
             refuse: (says) =>
@@ -1029,6 +1061,8 @@ async function apply(
     /** Story 739: the names it could not have, and the pages staged with others of their name. */
     named: NameTaken[]
     together: ReadonlySet<string>
+    /** Story 793: the publishing request's own workspace, held to what a publish in Main is. */
+    asPublished: boolean
     /** Story 664: what is published or taken down later, by page, as its schedule. */
     timed: Map<string, { key: string; name: string; entries: ScheduleEntryAt[] }>
     pages: PageChange[]
@@ -1136,14 +1170,17 @@ async function apply(
         for (const culture of cultures ?? [null])
           out.said.push({ key: page.key, name: called, did, culture })
       }
+      let invalid = false
       if (page.made || names || pagePlan.take.some((f) => f.field !== '@access')) {
         const save: SaveDocumentInput = { ...saveOf(pagePlan, options.userId), keepNames: true }
         if (names) save.variants = names.map((name) => ({ ...name, segment: null }))
         // Story 456: blocks the merged definitions no longer offer where the workspace put them.
         const taken = new Set(pagePlan.take.flatMap((f) => (f.value ? [f.value.alias] : [])))
         for (const error of await shared.validate(save, null, 'blocks'))
-          if (page.made || taken.has(error.alias))
+          if (page.made || taken.has(error.alias)) {
+            invalid = true
             out.refuse(`"${pagePlan.name}": ${error.alias}: ${error.messages.join(' ')}`)
+          }
         await shared.update(save, { answer: false })
         await out.later({ type: page.made ? 'created' : 'saved', key: page.key })
         say('changed', null)
@@ -1168,12 +1205,21 @@ async function apply(
         out.timed.set(page.key, held)
       }
       if (pagePlan.publish && at) timed(pagePlan.publish.cultures, 'publish')
-      else if (pagePlan.publish) {
+      else if (pagePlan.publish && !invalid) {
         const cultures = pagePlan.publish.cultures
         const why = await refusal(page.key, 'publish')
         if (why) out.refuse(`"${pagePlan.name}": ${why}`)
         else {
-          await shared.publish(page.key, cultures, { answer: false })
+          try {
+            await shared.publish(page.key, cultures, {
+              answer: false,
+              beneathUnpublished: !out.asPublished,
+            })
+          } catch (error) {
+            if (!(error instanceof PublishBlockedError)) throw error
+            out.refuse(`"${pagePlan.name}": ${error.message}`)
+            continue
+          }
           await out.later({ type: 'published', key: page.key, cultures })
           say('published', cultures)
           published = true
@@ -1192,7 +1238,23 @@ async function apply(
           takenDown.push(page.key)
         }
       }
-      out.merged.push({ key: page.key, name: called, published, unpublished })
+      out.merged.push({
+        key: page.key,
+        name: called,
+        published,
+        unpublished,
+        ...(pagePlan.stays ? { down: true } : {}),
+        ...(pagePlan.later || out.timed.has(page.key) ? { scheduled: true } : {}),
+        ...(page.cultures.length > 0
+          ? {
+              languages: {
+                ...(published ? { published: pagePlan.publish?.cultures ?? [] } : {}),
+                ...(unpublished ? { unpublished: pagePlan.unpublish?.cultures ?? [] } : {}),
+                ...(pagePlan.stays ? { down: pagePlan.stays.cultures ?? [] } : {}),
+              },
+            }
+          : {}),
+      })
       out.pages.push({
         key: page.key,
         kind: page.kind,

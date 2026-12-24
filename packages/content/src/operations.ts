@@ -273,7 +273,26 @@ export interface DocumentOperationsOptions {
    * off the live site is checked as the real one is, then kept in the scratch store instead.
    */
   checkOnly?: boolean
+  /**
+   * Story 793: these write a page as published in the workspace: the publishing request's own,
+   * merged at once. Any other workspace's publish is refused, its pages going live with it.
+   */
+  publishesHere?: boolean
 }
+
+/** Story 793: what a publish of a page in a workspace is answered. */
+export const LIVE_WITH_WORKSPACE =
+  "A workspace's pages go live when it is published. Save the page, or bring it back if it is taken down."
+
+/** Story 793: what taking down a page made in the workspace is answered. */
+export const MADE_IN_WORKSPACE =
+  'This page is made in the workspace, so it goes live with it and can’t be taken down there. Delete it to leave it out.'
+
+/** The same of a Library item. */
+export const ITEM_LIVE_WITH_WORKSPACE =
+  "A workspace's Library items go live when it is published. Save it, or bring it back if it is taken down."
+export const ITEM_MADE_IN_WORKSPACE =
+  'This is made in the workspace, so it goes live with it and can’t be taken down there. Delete it to leave it out.'
 
 /** What a protected page is refused. */
 export type ProtectedAction = 'move' | 'trash' | 'delete'
@@ -368,6 +387,15 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   const repo = new DocumentRepository(db, options.repository)
   /** Set for a workspace's operations (story 375): nothing they write reaches Main. */
   const workspace = options.repository?.workspace
+  /** Story 793: why a publish, or the take-down of a page made here, is refused in a workspace. */
+  const whole = workspace !== undefined && !options.publishesHere && !options.checkOnly
+  const wholeRefusal = async (key: string | null, act: 'publish' | 'unpublish') => {
+    if (!whole) return undefined
+    if (act === 'publish') return refuse('conflict', 409, LIVE_WITH_WORKSPACE)
+    return key && (await repo.workspaceLiveness(key))?.made
+      ? refuse('conflict', 409, MADE_IN_WORKSPACE)
+      : undefined
+  }
   // Story 436: a key the workspace holds its own of answers its own.
   const nodes = new NodeRepository(db, { workspace })
   const types = new ContentTypeRepository(db, {
@@ -1022,6 +1050,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       cultures: string[] | null,
     ): Promise<Result<{ key: string }>> {
       if (!(await permits(actor, 'publish', input.parentKey ?? 'root'))) return forbidden()
+      const inWhole = await wholeRefusal(null, 'publish')
+      if (inWhole) return inWhole
       if (!languagesAllowed(actor, cultures) || !languagesAllowed(actor, culturesSaved(input)))
         return forbidden()
       const covered = await coveredRefusal(actor, made(input))
@@ -1085,6 +1115,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const existing = await repo.byKey(key)
       if (!existing) return refuse('notFound', 404, NOT_FOUND)
       if (!(await permits(actor, 'publish', key))) return forbidden()
+      const inWhole = await wholeRefusal(key, 'publish')
+      if (inWhole) return inWhole
       if (!languagesAllowed(actor, cultures) || !languagesAllowed(actor, culturesSaved(input)))
         return forbidden()
       const covered = await coveredRefusal(actor, { key, does: 'change' }, { key, does: 'publish' })
@@ -1163,6 +1195,12 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
       if (!(await permits(actor, 'publish', key))) return forbidden()
       const schedules = request.schedules ?? []
+      const timed = schedules.some((s) => s.publishTime !== null || s.unpublishTime !== null)
+      // Story 793: in a workspace its times are set, and it goes live with the workspace or by them.
+      const timesOnly =
+        whole && schedules.length > 0 && (timed || (await repo.schedules(key)).length > 0)
+      const inWhole = timesOnly ? undefined : await wholeRefusal(key, 'publish')
+      if (inWhole) return inWhole
       const named = [
         ...(request.cultures ?? []),
         ...schedules.flatMap((s) => (s.culture ? [s.culture] : [])),
@@ -1184,7 +1222,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const later = (s: ScheduleEntry) => s.publishTime !== null && s.publishTime.getTime() > now
       try {
         const immediate = schedules.filter((s) => !later(s))
-        const scheduledOnly = schedules.length > 0 && immediate.length === 0
+        const scheduledOnly = timesOnly || (schedules.length > 0 && immediate.length === 0)
         const cultures = immediate.some((s) => s.culture !== null)
           ? immediate.flatMap((s) => (s.culture === null ? [] : [s.culture]))
           : request.cultures
@@ -1237,9 +1275,37 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       }
     },
 
+    /** Story 793: a page taken down is live again when the workspace is published. */
+    async bringBack(actor: Actor, key: string, cultures: string[] | null): Promise<Result> {
+      if (workspace === undefined)
+        return refuse(
+          'conflict',
+          409,
+          'A page is brought back in a workspace. In Main, publish it.',
+        )
+      if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
+      if (!(await permits(actor, 'publish', key))) return forbidden()
+      if (!languagesAllowed(actor, cultures)) return forbidden()
+      try {
+        const done = await commit(
+          actor,
+          (tx) => tx.bringBack(key, cultures),
+          (page) => (page ? [{ type: 'broughtBack', key, cultures }] : []),
+          [key],
+        )
+        if (!done) return refuse('notFound', 404, NOT_FOUND)
+        changed()
+        return { ok: true }
+      } catch (error) {
+        return refusalFrom(error, options.refusalReason)
+      }
+    },
+
     async unpublish(actor: Actor, key: string, cultures: string[] | null): Promise<Result> {
       if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
       if (!(await permits(actor, 'unpublish', key))) return forbidden()
+      const inWhole = await wholeRefusal(key, 'unpublish')
+      if (inWhole) return inWhole
       if (!languagesAllowed(actor, cultures)) return forbidden()
       const covered = await coveredRefusal(actor, { key, does: 'unpublish' })
       if (covered) return covered
@@ -1286,6 +1352,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       }
       targets.sort((a, b) => a.level - b.level)
       for (const node of targets) if (!(await permits(actor, action, node.key))) return forbidden()
+      for (const node of targets) {
+        const inWhole = await wholeRefusal(node.key, action)
+        if (inWhole) return inWhole
+      }
       if (!languagesAllowed(actor, cultures)) return forbidden()
       const covered = await coveredRefusal(
         actor,
@@ -1405,6 +1475,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
             return forbidden()
       }
       if (!languagesAllowed(actor, cultures)) return forbidden()
+      const inWhole = await wholeRefusal(key, 'publish')
+      if (inWhole) return inWhole
       if (workspace === undefined && options.coveredBy) {
         const below = await db.q
           .selectFrom('node')
@@ -1897,6 +1969,7 @@ export function createWorkspaceOperations(
     | 'protectedPage'
     | 'approvedHere'
     | 'checkOnly'
+    | 'publishesHere'
   >,
   workspace: { id: number; name: string },
 ): DocumentOperations {
@@ -1909,6 +1982,7 @@ export function createWorkspaceOperations(
     protectedPage: options.protectedPage,
     ...(options.approvedHere ? { approvedHere: options.approvedHere } : {}),
     ...(options.checkOnly ? { checkOnly: true } : {}),
+    ...(options.publishesHere ? { publishesHere: true } : {}),
   })
 }
 

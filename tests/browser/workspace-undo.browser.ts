@@ -8,6 +8,7 @@ import {
   workspaceControl as controlButton,
   expect,
   goToSection,
+  saveInWorkspace,
   settle,
   signIn,
   workspaceSwitch as switchButton,
@@ -52,7 +53,7 @@ test('the Changes panel’s Undo change asks, then puts the page back as Main ha
 
   await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
   await page.locator('#name-input input').fill(`${NAME} sale`)
-  await page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.Save').click()
+  await saveInWorkspace(page).click()
   await expect(page.locator('uui-toast-notification').filter({ hasText: /saved/i })).toBeVisible()
   await settle(page)
 

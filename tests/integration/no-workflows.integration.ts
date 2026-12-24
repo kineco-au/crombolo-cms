@@ -219,16 +219,7 @@ function asBefore(name: string, workflows: (site: StartedSite) => Promise<void>)
 
   test('a workspace is merged directly, with no send and nothing of approvals in its status', async () => {
     site.as(ADA)
-    await site.done(
-      'content',
-      'update',
-      '/Home',
-      '--set',
-      'title=Spring',
-      '--publish',
-      '--workspace',
-      'Spring',
-    )
+    await site.done('content', 'update', '/Home', '--set', 'title=Spring', '--workspace', 'Spring')
     nothingOfApprovals(await site.done('workspace', 'status', 'Spring'))
     const send = await site.refused(ERROR_KINDS.conflict.exitCode, 'workspace', 'send', 'Spring')
     expect(send).toContain('No workflow covers this workspace: merge it instead.')
@@ -244,7 +235,6 @@ function asBefore(name: string, workflows: (site: StartedSite) => Promise<void>)
       '/Home/News',
       '--set',
       'title=News, by Wren',
-      '--publish',
       '--workspace',
       'Wren',
     )

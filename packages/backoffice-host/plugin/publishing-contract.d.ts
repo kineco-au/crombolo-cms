@@ -96,6 +96,10 @@ export function unpublish(
   page: string,
   options?: PublishingOptions & { cultures?: string[] },
 ): Promise<PublishingAnswer>
+export function bringBack(
+  page: string,
+  options?: { cultures?: string[]; dryRun?: boolean },
+): Promise<PublishingAnswer>
 export function mergeWorkspace(
   workspace: string,
   options?: PublishingOptions,

@@ -250,6 +250,8 @@ describe(`migrations (${dialectUnderTest})`, () => {
       'NameOwnWorkspaces',
       // Reads whether a page's own request is still open, which stops the upgrade (story 692).
       'RemoveRequestsForOnePage',
+      // Reads which pages a workspace only saved, to say what goes live now (story 793).
+      'AddWorkspaceNowLive',
     ])
     expect(steps[2]?.statements?.some((sql) => /CREATE TABLE property_value/.test(sql))).toBe(true)
     // Nothing ran

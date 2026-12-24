@@ -1455,7 +1455,7 @@ level is `content`:
 
 | | |
 | --- | --- |
-| `GET <api>/environments/{id}/workspaces/{key}/merge` | what the merge would do: `{ pages, pending, conflicts, findings, mayMerge, refusals }` |
+| `GET <api>/environments/{id}/workspaces/{key}/merge` | what the merge would do: `{ pages, pending, conflicts, findings, mayMerge, refusals }`; each page says `publish`, `unpublish`, `stays` or `scheduled` (story 793) |
 | `POST <api>/environments/{id}/workspaces/{key}/merge` `{ accept?, rehearse? }` | merges it, all or nothing: `{ merged, forApproval, done, rehearsed, nothingToDo? }` |
 
 - **By the same rules as the back office's** (story 650): the person must own or be a
@@ -1579,6 +1579,11 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
 - **A page the change published** (story 782, from 0.110.0) says so in `change.json`: `publishes:
   { cultures }` on the page, the languages it published, or null for a page in none. A site on
   0.109.0 ignores it, and publishes such a page only where it was not live before the change.
+- **What was live before a change** (story 793, from 0.111.0): a page's `before.live` in
+  `change.json` lists the languages live before it, and `newerDraft: true` says the page has a newer
+  draft at its source, which is left there: `after` is what is live. A page not live at its source is
+  staged as one that arrives down. A change from an earlier release is read as before; one that says
+  a page was live before "as now" leaves a page that is down here down, and names it.
 - **A body that does not match its hash,** or is not a whole change bundle, is 400.
 - **A slow answer** (story 607): a change's bundle, a workspace's change, staging, and the merge
   and its preview (`workspaces/{key}/merge`) may go 30 seconds without sending anything. A caller

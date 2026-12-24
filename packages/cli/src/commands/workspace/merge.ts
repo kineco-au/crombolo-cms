@@ -6,6 +6,7 @@ import {
   type ChangedActions,
   type ChangedMiddleware,
   type ChangedRoutes,
+  goesFields,
   mergeWithoutApproval,
   mergeWorkspaces,
   onSite,
@@ -64,6 +65,7 @@ export default class WorkspaceMerge extends BaseCommand {
       { name: 'merged', type: 'boolean' },
       { name: 'blockers', type: 'array', items: { type: 'string' } },
       { name: 'changeId', type: 'string', nullable: true },
+      ...goesFields,
       // Story 769: the addresses it adds, takes away or changes, or would.
       { name: 'routes', type: 'array', items: { type: 'object' } },
       // Story 771: the middleware it adds, takes away or changes, or would, and the order they run in.

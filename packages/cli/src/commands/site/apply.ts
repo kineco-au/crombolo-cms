@@ -233,6 +233,7 @@ export default class SiteApply extends BaseCommand {
         request: result.staged?.request ?? null,
         notSent: result.staged?.notSent,
         notStaged: result.staged?.notStaged,
+        notes: result.staged?.notes,
         merged: result.staged?.merged,
       })
       return {

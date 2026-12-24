@@ -8,6 +8,7 @@ import {
   workspaceControl as controlButton,
   expect,
   goToSection,
+  saveInWorkspace,
   settle,
   signIn,
   workspaceSwitch as switchButton,
@@ -57,7 +58,7 @@ test('Copy to workspace moves a page into another workspace, and says where it i
 
   await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
   await page.locator('#name-input input').fill(`${NAME} spring`)
-  await page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.Save').click()
+  await saveInWorkspace(page).click()
   await expect(page.locator('uui-toast-notification').filter({ hasText: /saved/i })).toBeVisible()
   await settle(page)
 

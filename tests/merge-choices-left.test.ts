@@ -194,6 +194,7 @@ test('the command line merges asking nothing, and a site’s refusal is a usage 
         sent.push(asked)
         return Response.json(body, { status })
       },
+      json: async () => ({ pages: [] }),
     }) as never
   const merged = await mergeWorkspaces(
     io,
@@ -350,14 +351,6 @@ async function site() {
       'PUT',
       page,
       { template: null, values: values('Changed'), variants },
-      200,
-      key,
-    )
-    await call(
-      editor,
-      'PUT',
-      `${page}/publish`,
-      { publishSchedules: [{ culture: null }] },
       200,
       key,
     )

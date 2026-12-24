@@ -135,7 +135,7 @@ async function site() {
     expect(made.status, await made.clone().text()).toBe(201)
     return ((await made.json()) as { key: string }).key
   }
-  /** Pages made and published in a workspace, sent, and approved: in Main, as a workflow lets them. */
+  /** Pages made in a workspace, sent, and approved: in Main, as a workflow lets them. */
   const approved = async (...pages: Array<string | [string, string]>) => {
     const space = await workspace(`Make ${crypto.randomUUID().slice(0, 8)}`)
     const keys: string[] = []
@@ -144,14 +144,6 @@ async function site() {
       const made = await call(editor, 'POST', `${V1}/document`, newPage(name, parent), space)
       expect(made.status, await made.clone().text()).toBe(201)
       const key = made.headers.get('umb-generated-resource') as string
-      const published = await call(
-        editor,
-        'PUT',
-        `${V1}/document/${key}/publish`,
-        { publishSchedules: [{ culture: null }] },
-        space,
-      )
-      expect(published.status, await published.clone().text()).toBe(200)
       keys.push(key)
     }
     const sent = await call(editor, 'POST', `${WORKSPACES}/${space}/send`, { accept: [] })

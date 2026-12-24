@@ -153,8 +153,7 @@ async function site(config: Record<string, unknown> = {}, workflows = true) {
     values: [{ alias: 'body', culture: null, segment: null, value: `${name} text` }],
     variants: [{ culture: null, segment: null, name }],
   })
-  const publish = { publishSchedules: [{ culture: null }] }
-  /** A workspace of the editor's with a published page of each type named in it. */
+  /** A workspace of the editor's with a new page of each type named in it. */
   const workspace = async (name: string, pages: Array<[string, string]>) => {
     const made = await ok(await call(people.editor, 'POST', WORKSPACES, { name }), 201)
     const key = ((await made.json()) as { key: string }).key
@@ -166,7 +165,6 @@ async function site(config: Record<string, unknown> = {}, workflows = true) {
         201,
       )
       const pageKey = done.headers.get('umb-generated-resource') as string
-      await ok(await call(people.editor, 'PUT', `${V1}/document/${pageKey}/publish`, publish, inIt))
       keys.push(pageKey)
     }
     return { key, pages: keys }

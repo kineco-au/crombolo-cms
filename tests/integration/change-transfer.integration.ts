@@ -185,7 +185,7 @@ class Site {
     return roots.items[0]?.id as string
   }
 
-  /** Sets Home's title and publishes it, in a workspace when one is named. */
+  /** Sets Home's title, in a workspace when one is named, or published in Main. */
   async title(value: string, workspace?: string) {
     const home = await this.home()
     const document = (await (
@@ -201,13 +201,7 @@ class Site {
       workspace,
     )
     expect(saved.status, await saved.clone().text()).toBe(200)
-    const published = await this.call(
-      'PUT',
-      `${API}/document/${home}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      workspace,
-    )
-    expect(published.status).toBe(200)
+    if (!workspace) await this.publish(home)
   }
 
   /** A change made in a workspace and merged here, taken over the remote protocol. */
@@ -215,7 +209,7 @@ class Site {
     return this.changeOf(name, (workspace) => this.title(title, workspace))
   }
 
-  /** A new page at the top, its title set and published, in a workspace; its key. */
+  /** A new page at the top, its title set, in a workspace; its key. */
   async newPage(name: string, title: string, workspace: string): Promise<string> {
     const roots = (await (
       await this.call(
@@ -244,14 +238,13 @@ class Site {
       workspace,
     )
     expect(made.status, await made.clone().text()).toBe(201)
-    await this.publish(key, workspace)
     return key
   }
 
-  /** A page's title set and published, in a workspace when one is named. */
+  /** A page's title set, in a workspace when one is named, or published in Main. */
   async retitle(key: string, value: string, workspace?: string) {
     await this.draft(key, value, workspace)
-    await this.publish(key, workspace)
+    if (!workspace) await this.publish(key)
   }
 
   /** A page's title set and left unpublished, in a workspace when one is named. */
@@ -271,14 +264,31 @@ class Site {
     expect(saved.status, await saved.clone().text()).toBe(200)
   }
 
-  async publish(key: string, workspace?: string) {
-    const published = await this.call(
+  async publish(key: string) {
+    const published = await this.call('PUT', `${API}/document/${key}/publish`, {
+      publishSchedules: [{ culture: null }],
+    })
+    expect(published.status, await published.clone().text()).toBe(200)
+  }
+
+  async unpublish(key: string, workspace: string) {
+    const down = await this.call(
       'PUT',
-      `${API}/document/${key}/publish`,
-      { publishSchedules: [{ culture: null }] },
+      `${API}/document/${key}/unpublish`,
+      { cultures: null },
       workspace,
     )
-    expect(published.status, await published.clone().text()).toBe(200)
+    expect(down.status, await down.clone().text()).toBe(200)
+  }
+
+  async bringBack(key: string, workspace: string) {
+    const back = await this.call(
+      'POST',
+      `${DEFAULT_BACKOFFICE_PATH}/crombolo/api/publishing/bring-back`,
+      { page: key },
+      workspace,
+    )
+    expect(await back.json()).toMatchObject({ outcome: 'done' })
   }
 
   /** Whatever `work` does in a workspace, merged here and taken as a change. */
@@ -472,10 +482,12 @@ describe('a change moved between two running copies of a site', () => {
       news = await made.newPage('News', 'News', w)
     })
     expect((await served.put(live)).status).toBe(200)
+    const down = await made.changeOf('News down', (w) => made.unpublish(news, w))
+    expect((await served.put(down)).status).toBe(200)
     const drafted = await made.changeOf('News drafted', (w) => made.draft(news, 'Latest', w))
     expect((await served.put(drafted)).status).toBe(200)
     const finding = `publishes-shared-draft:${news}`
-    const change = await made.changeOf('News live', (w) => made.publish(news, w), [finding])
+    const change = await made.changeOf('News live', (w) => made.bringBack(news, w), [finding])
     expect(await served.live('/news/')).not.toContain('Latest')
 
     const staged = await served.put(change, '?stage=true')

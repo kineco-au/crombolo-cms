@@ -172,26 +172,26 @@ artboard 42.
 
 - [ ] In a workspace a page and a Library item offer *Save* and *Save and preview*, with *Unpublish* or
       *Bring back* in a menu, and nothing else that publishes, for everyone.
-- [ ] Publishing a workspace does what each row of the rule says, in each language, and leaves no page
+- [x] Publishing a workspace does what each row of the rule says, in each language, and leaves no page
       live with a newer draft behind it.
-- [ ] A change put back (story `677`) is not published.
-- [ ] Publishing a workspace is refused for someone who may not publish a page in it, naming the pages,
+- [x] A change put back (story `677`) is not published.
+- [x] Publishing a workspace is refused for someone who may not publish a page in it, naming the pages,
       in the back office, the API and the command line, and its dry run says so first.
-- [ ] A workspace sent for approval, approved and merged at the last approval follows the same rule, and
+- [x] A workspace sent for approval, approved and merged at the last approval follows the same rule, and
       a test holds that each workflow covers what it did before.
-- [ ] The summary of a publish has no "saved as drafts", and `Crombolo.WorkspaceMerged`'s `Pages` (story
+- [x] The summary of a publish has no "saved as drafts", and `Crombolo.WorkspaceMerged`'s `Pages` (story
       `783`) says `changed` only of a page that stays down.
-- [ ] A workspace open at the upgrade that holds pages only saved says once which will now go live, a
+- [x] A workspace open at the upgrade that holds pages only saved says once which will now go live, a
       request waiting for approval shows the same to its approvers, and `crombolo upgrade check` counts
       them, with a test of each.
-- [ ] Each case under "From another site" has a test, and the staged workspace names what arrives not
+- [x] Each case under "From another site" has a test, and the staged workspace names what arrives not
       live.
-- [ ] A site exported and put back with a replace, through a workspace, has every page it had, each live
+- [x] A site exported and put back with a replace, through a workspace, has every page it had, each live
       or not as it was, in each language, and nothing is deleted for not having been live.
-- [ ] A new page with a publish time to come, passed to another site as a change, goes live there at that
+- [x] A new page with a publish time to come, passed to another site as a change, goes live there at that
       time with the first site stopped.
-- [ ] Where Main is changed directly, *Save* and *Save and publish* there are as they are.
-- [ ] **The command line and code** are as the table says: `content publish --workspace` and `publish()`
+- [x] Where Main is changed directly, *Save* and *Save and publish* there are as they are.
+- [x] **The command line and code** are as the table says: `content publish --workspace` and `publish()`
       in a workspace refused with the reason, `content bring-back` and `bringBack()` added, a new page's
       take-down refused, and `workspace merge --dry-run` saying what goes live, comes down and stays
       down. The same refusal through the Management API and the remote protocol. `cli:spec` and
@@ -217,3 +217,24 @@ artboard 42.
 - Saying something once for each workspace needs it remembered. A migration for that names the release
   it ships in.
 - `packages/transfer` has a bundle's snapshot as `published` or `drafts`, and each variant's `published`.
+
+## Implementation
+
+How it behaves is in [`workspaces.md`](../../workspaces.md), "What goes live" and "Open at the upgrade".
+
+- **The rule** is `liveness` in `workspace-merge.ts`, made with the merge's plan (`planPage`), so every way of
+  merging has it. `base_published` on `workspace_document` and its languages holds what Main had when the
+  workspace first touched the page, and nothing on one made there.
+- **Rights:** the plan lists what each merge makes live and takes down, and each is checked for whoever the
+  merge is made as; `planView` answers `refusals` before it, and the dry run says them.
+- **The publishing request's own workspace** carries `asPublished`, so *Publish to Main*, `--merge` and a
+  publish with descendants do what they did when merged at once. Kept or sent, it follows the rule.
+- **Bring back** is `bringBack` in `documents.ts`, reached by `publishing/bring-back`, `bringBack(page)` and
+  `content bring-back`, for pages and Library items.
+- **From another site:** `liveOn` in `change-transfer.ts`. A bundle carries what is live; one of drafts says it
+  beside the draft (`live` on a node, `saysLive` in the manifest).
+- **Open at the upgrade:** migration 164, `AddWorkspaceNowLive`, keeps the pages in `workspace.now_live`.
+- **The back office:** `workspace-bar.js` and its model, `workspace-live-line.js`, `workspace-now-live.js`, and the
+  dialog and summary in `workspaces-page.js`.
+- **Kept for now:** *Schedule publish* in a page's menu until story `788`; the walkthroughs' text, which waits for
+  the maintainer's approval.

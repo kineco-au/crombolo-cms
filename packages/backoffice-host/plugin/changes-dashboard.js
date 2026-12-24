@@ -552,14 +552,17 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
       label="Open the workspace"
       @click=${() => switchWorkspace(workspace.key, { force: true })}
     >Open the workspace</uui-button>`
+    const notes = (outcome.notes ?? []).map((note) => html`<p>${note}</p>`)
     if (outcome.request)
       return html`<div class="outcome sent">
         <h4>Sent for approval</h4>
+        ${notes}
         <p>${sentSays(workspace.name, outcome.request.workflows)}</p>
         <div class="actions">${open}</div>
       </div>`
     return html`<div class="outcome sent">
       ${outcome.notSent ? html`<p><uui-tag color="warning">${outcome.notSent.message}</uui-tag></p>` : nothing}
+      ${notes}
       <p>${heldSays(workspace.name)}</p>
       <div class="actions">${open}</div>
     </div>`

@@ -87,8 +87,7 @@ export async function send(_form, { preview, workspace }) {
 
 export const reprice = interceptable(async (form, { site }) => {
   const changed = await site().content.update(String(form.get('key')), { values: { price: String(form.get('price')) } })
-  const live = changed.isOk() ? await site().content.publish(String(form.get('key'))) : changed
-  return ok({ ok: live.isOk() })
+  return ok({ ok: changed.isOk() })
 })
 
 export async function add(_form, context) {
@@ -157,10 +156,10 @@ async function site(config: Record<string, unknown> = {}) {
     values: [{ alias: 'price', culture: null, segment: null, value: price }],
     variants: [{ culture: null, segment: null, name }],
   })
-  const publish = async (key: string, workspace?: string) => {
+  const publish = async (key: string) => {
     const published = await h.call(`${V1}/document/${key}/publish`, {
       method: 'PUT',
-      headers: inside(workspace),
+      headers: inside(),
       body: JSON.stringify({ publishSchedules: [{ culture: null }] }),
     })
     expect(published.status, await published.clone().text()).toBe(200)
@@ -182,7 +181,7 @@ async function site(config: Record<string, unknown> = {}) {
     })
     expect(created.status, await created.clone().text()).toBe(201)
     const key = created.headers.get('umb-generated-resource') as string
-    if (live) await publish(key, workspace)
+    if (live && !workspace) await publish(key)
     return key
   }
   const save = async (key: string, name: string, price: string, workspace?: string) => {
@@ -494,7 +493,6 @@ describe(`Exit preview, for a link's holder (${dialectUnderTest})`, () => {
     const s = await site()
     const [spring, summer] = [await s.opened('Spring'), await s.opened('Summer')]
     await s.save(s.cottage, 'Lodge', '70', spring)
-    await s.publish(s.cottage, spring)
     const made = await s.page('Marquee', s.home, { workspace: spring })
 
     const holder = await linked(s, s.cottage, spring)

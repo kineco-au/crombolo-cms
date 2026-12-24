@@ -23,6 +23,7 @@ import {
   sectionCount,
 } from '../packages/backoffice-host/plugin/inbox-count.js'
 import { type EntryForm, saysOf } from '../packages/server/src/entry-forms.ts'
+import { bringBack } from './support/bring-back.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -163,12 +164,7 @@ async function site() {
     const made = await people.writer.post(WORKSPACES, { name })
     expect(made.status, await made.clone().text()).toBe(201)
     const space = ((await made.json()) as { key: string }).key
-    const published = await people.writer.call(`${V1}/document/${key}/publish`, {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json', 'crombolo-workspace': space },
-      body: JSON.stringify({ publishSchedules: [{ culture: null }] }),
-    })
-    expect(published.status, await published.clone().text()).toBe(200)
+    await bringBack(people.writer, key, space)
     const sent = await people.writer.post(`${WORKSPACES}/${space}/send`, {
       accept: (
         await people.writer.json<{ findings: Array<{ id: string }> }>(

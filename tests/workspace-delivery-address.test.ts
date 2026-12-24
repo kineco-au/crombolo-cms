@@ -95,13 +95,10 @@ async function site(host: string | null = '{workspace}.preview.test') {
     await publish(key)
     return key
   }
-  const publish = async (key: string, workspace?: string) => {
-    const published = await send(
-      'PUT',
-      `${V1}/document/${key}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      workspace,
-    )
+  const publish = async (key: string) => {
+    const published = await send('PUT', `${V1}/document/${key}/publish`, {
+      publishSchedules: [{ culture: null }],
+    })
     expect(published.status, await published.clone().text()).toBe(200)
   }
   const change = async (key: string, workspace: string, name: string, values?: unknown[]) => {
@@ -119,7 +116,6 @@ async function site(host: string | null = '{workspace}.preview.test') {
       workspace,
     )
     expect(saved.status, await saved.clone().text()).toBe(200)
-    await publish(key, workspace)
   }
   const phone = (value: string) => [{ alias: 'phone', culture: null, segment: null, value }]
 

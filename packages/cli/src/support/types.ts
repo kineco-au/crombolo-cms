@@ -176,6 +176,10 @@ export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<s
     io.say(
       `  workflows  the workspace "${held.workspace}" changes ${held.files.join(', ')}: the upgrade takes its changes out, since workflows are set in Main`,
     )
+  for (const held of report.nowLive)
+    io.say(
+      `  workspace  ${held.pages.length === 1 ? '1 page now goes' : `${held.pages.length} pages now go`} live with "${held.workspace}": ${held.pages.join(', ')}`,
+    )
   for (const held of report.webhookChanges)
     io.say(
       `  webhooks  the workspace "${held.workspace}" changes ${held.files.join(', ')}: the upgrade takes its changes out, since a webhook is made on each environment`,

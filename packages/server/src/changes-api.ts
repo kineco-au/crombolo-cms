@@ -9,7 +9,7 @@
  */
 import type { Principal } from '@crombolo/api-management/domain'
 import { MergeUndo } from '@crombolo/content'
-import { normaliseUuid } from '@crombolo/core'
+import { normaliseUuid, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   ChangeRepository,
   type Db,
@@ -66,6 +66,69 @@ class RevertRefused extends Error {
   }
 }
 
+/** Rows for keys, some at a time. */
+async function byParts<T>(keys: readonly string[], read: (part: string[]) => Promise<T[]>) {
+  const out: T[] = []
+  for (let at = 0; at < keys.length; at += 500) out.push(...(await read(keys.slice(at, at + 500))))
+  return out
+}
+
+/** Story 793: which of these media are images. */
+export async function imagesAmong(db: Db, keys: readonly string[]): Promise<Set<string>> {
+  const rows = await byParts(keys, (part) =>
+    db.q
+      .selectFrom('node as n')
+      .innerJoin('content as c', 'c.node_id', 'n.id')
+      .innerJoin('node as type', 'type.id', 'c.content_type_id')
+      .select(['n.unique_id'])
+      .where('n.unique_id', 'in', part)
+      .where('type.unique_id', '=', SYSTEM_MEDIA_TYPE_KEYS.Image)
+      .execute(),
+  )
+  return new Set(rows.map((row) => normaliseUuid(String(row.unique_id))))
+}
+
+/** Story 793: what a change's summary says of each page: what it is, and whether it is live. */
+async function pagesSaid(db: Db, pages: readonly TransferChange[]) {
+  const keys = [...new Set(pages.map((p) => normaliseUuid(p.nodeKey)))]
+  const nodes = new Map(
+    (await new NodeRepository(db).byKeys(keys)).map((n) => [normaliseUuid(n.key), n]),
+  )
+  const live = new Set(
+    (
+      await byParts(keys, (part) =>
+        db.q
+          .selectFrom('node as n')
+          .innerJoin('document as d', 'd.node_id', 'n.id')
+          .select(['n.unique_id'])
+          .where('n.unique_id', 'in', part)
+          .where('d.published', '=', db.dialect.boolValue(true) as boolean)
+          .execute(),
+      )
+    ).map((row) => normaliseUuid(String(row.unique_id))),
+  )
+  const images = await imagesAmong(
+    db,
+    pages.filter((p) => p.kind === 'media').map((p) => normaliseUuid(p.nodeKey)),
+  )
+  return pages.map((p) => {
+    const key = normaliseUuid(p.nodeKey)
+    const node = nodes.get(key)
+    return {
+      key: p.nodeKey,
+      action: p.action,
+      kind: p.kind,
+      name: node?.text ?? null,
+      live: live.has(key),
+      wasLive: p.servedBefore
+        ? p.servedBefore.some((served) => served.eventId !== null)
+        : p.beforePublishedEventId !== null,
+      ...(node?.trashed ? { trashed: true } : {}),
+      ...(images.has(key) ? { image: true } : {}),
+    }
+  })
+}
+
 type Client = { ipAddress: string | null; forwardedFor: string | null }
 
 export function createChangesApi(
@@ -110,7 +173,7 @@ export function createChangesApi(
       })),
       // Story 645: its action modules apart, each action an endpoint anyone can post to.
       actions: changedActions(items),
-      pageChanges: pages.map((p) => ({ key: p.nodeKey, action: p.action })),
+      pageChanges: await pagesSaid(db, pages),
       // Story 492: what an applied site file wrote that this change does not carry.
       leftOut: (await changes.itemsOf(id, { pages: true }))
         .filter((i) => i.path.startsWith(LEFT_OUT_PREFIX))

@@ -14,8 +14,7 @@ import { bootstrapDatabase } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { approvalHint } from './acting.ts'
-import { heldIn, refusalWords } from './in-workspace.ts'
-import { DRAFT_HERE, DRAFT_THERE } from './pages.ts'
+import { refusalWords } from './in-workspace.ts'
 import { type Io, siteConfig } from './site.ts'
 import { workSite } from './work-site.ts'
 
@@ -94,17 +93,6 @@ export interface PublishingRequest<T> {
 export function refuseLibraryMerge(merge: boolean | undefined): void {
   if (merge) throw new CliError('usage', '--merge is for pages, not Library items.')
 }
-
-/** Says what `work` says, but not that the change waits in its workspace: it is merged next. */
-const quieter = (io: Io, workspace: Place): Io => ({
-  ...io,
-  say: (line?: string) => {
-    if (line === heldIn(workspace)) return
-    io.say(line === DRAFT_THERE ? DRAFT_HERE : line)
-  },
-  progress: (line) => io.progress(line),
-  warning: (line) => io.warning(line),
-})
 
 /** The page's key in Main, by its path or key. */
 export async function pageKeyInMain(ref: string): Promise<string> {
@@ -219,7 +207,7 @@ export async function withMergeAtOnce<T extends object>(
   if (answer.outcome === 'refused') throw refusedError(answer)
   if (answer.outcome !== 'done' || !answer.workspace)
     throw new CliError('refused', 'It was not merged into Main.')
-  const done = await asked.done(quieter(io, answer.workspace), answer)
+  const done = await asked.done(io, answer)
   io.say(`\n  ${answer.workspace.name} was merged into Main.`)
   return {
     ...done,

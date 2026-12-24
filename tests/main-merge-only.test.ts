@@ -191,7 +191,7 @@ async function site(options: { mergeOnly: boolean; workflow?: boolean; leftover?
     expect(answer.status, await answer.clone().text()).toBe(201)
     return ((await answer.json()) as { key: string }).key
   }
-  /** Pages made and published in a workspace, its key and theirs. */
+  /** Pages made in a workspace, its key and theirs. */
   const staged = async (
     pages: Array<{ name: string; type?: string; parent?: string }>,
     who = admin,
@@ -208,14 +208,6 @@ async function site(options: { mergeOnly: boolean; workflow?: boolean; leftover?
       )
       expect(answer.status, await answer.clone().text()).toBe(201)
       const key = answer.headers.get('umb-generated-resource') as string
-      const published = await call(
-        who,
-        'PUT',
-        `${V1}/document/${key}/publish`,
-        { publishSchedules: [{ culture: null }] },
-        inside(space),
-      )
-      expect(published.status, await published.clone().text()).toBe(200)
       keys.push(key)
     }
     return { space, keys }
@@ -691,8 +683,7 @@ describe(`Publish to Main in one step (${dialectUnderTest}, story 703)`, () => {
       'Sign-off',
     )
 
-    // The one step as the back office makes it: a workspace named after the page, the save and
-    // publish made there, merged at once.
+    // The one step by hand: a workspace named after the page, saved there and merged at once.
     const space = await s.workspace('Hours', editor)
     const update = {
       template: null,
@@ -701,14 +692,6 @@ describe(`Publish to Main in one step (${dialectUnderTest}, story 703)`, () => {
     }
     const saved = await s.call(editor, 'PUT', `${V1}/document/${hours}`, update, s.inside(space))
     expect(saved.status, await saved.clone().text()).toBe(200)
-    const published = await s.call(
-      editor,
-      'PUT',
-      `${V1}/document/${hours}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      s.inside(space),
-    )
-    expect(published.status, await published.clone().text()).toBe(200)
     const merged = await s.call(editor, 'POST', `${WORKSPACES}/${space}/merge`, { accept: [] })
     expect(merged.status, await merged.clone().text()).toBe(200)
     expect(await s.body(hours)).toBe('Mon–Fri 8:00–20:00')
@@ -763,7 +746,8 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
         },
       ],
     })
-    const docs = new DocumentRepository(s.admin.server.db)
+    const { db, schema } = s.admin.server
+    const docs = new DocumentRepository(db, { nodeState: schema.nodeState })
     expect(await docs.scheduleEntries(hours)).toEqual([])
     const merged = await s.call(s.admin, 'POST', `${WORKSPACES}/${space}/merge`, { accept: [] })
     expect(merged.status, await merged.clone().text()).toBe(200)
@@ -836,32 +820,33 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
     const s = await site({ mergeOnly: true, workflow: true })
     const [top] = (await s.merged({ name: 'Top' })) as [string]
     const [below] = (await s.merged({ name: 'Below', parent: top })) as [string]
-    const branch = async (name: string) => {
-      const space = await s.workspace(name)
-      const answer = await work(s, space, `${top}/publish-with-descendants`, {
-        cultures: [],
-        includeUnpublishedDescendants: true,
-      })
-      expect(((await answer.json()) as { isComplete: boolean }).isComplete).toBe(true)
-      return space
+    const branch = async () => {
+      const answer = await s.call(
+        s.admin,
+        'POST',
+        `${BACKOFFICE}/crombolo/api/publishing/publish`,
+        {
+          page: top,
+          below: true,
+          includeUnpublished: true,
+          send: false,
+        },
+      )
+      return { status: answer.status, body: await answer.text() }
     }
-    // A draft below, held in Main.
-    const drafted = await s.workspace('Draft')
-    await work(s, drafted, below, {
-      template: null,
+    // A draft below, held in Main from before a merge made everything live.
+    const { db, schema } = s.admin.server
+    const docs = new DocumentRepository(db, { nodeState: schema.nodeState })
+    const held = (await docs.byKey(below)) as NonNullable<Awaited<ReturnType<typeof docs.byKey>>>
+    await docs.update({
+      key: below,
+      contentTypeKey: held.contentTypeKey,
+      parentKey: held.parentKey,
       values: s.values('New below'),
-      variants: [{ culture: null, segment: null, name: 'Below' }],
+      variants: held.variants.map(({ culture, segment, name }) => ({ culture, segment, name })),
     })
-    expect((await s.merge(drafted)).status).toBe(200)
-    const branched = await branch('Top')
-    const asked = await s.merge(branched)
-    expect(asked.status).toBe(409)
-    const { findings } = (await asked.json()) as { findings: Array<{ id: string }> }
-    expect(findings.map((f) => f.id)).toEqual([`publishes-shared-draft:${below}`])
-    const first = await s.call(s.admin, 'POST', `${WORKSPACES}/${branched}/merge`, {
-      accept: ['publishes-shared-draft'],
-    })
-    expect(first.status, await first.clone().text()).toBe(200)
+    const first = await branch()
+    expect(first.status, first.body).toBe(200)
     expect(await s.body(below)).toBe('New below')
     expect(await published(s, below)).toBe(true)
 
@@ -876,10 +861,6 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
     )
     expect(made.status, await made.clone().text()).toBe(201)
     const privacy = made.headers.get('umb-generated-resource') as string
-    await work(s, covered, `${top}/publish-with-descendants`, {
-      cultures: [],
-      includeUnpublishedDescendants: true,
-    })
     const refused = await s.merge(covered)
     expect(refused.status).toBeGreaterThanOrEqual(400)
     expect(await refused.text()).toContain('workflow covers')

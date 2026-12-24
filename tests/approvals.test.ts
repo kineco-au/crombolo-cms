@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ChangeRepository, ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
+import { bringBack } from './support/bring-back.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -192,14 +193,15 @@ async function site(workflow: string | null = WORKFLOW()) {
     const made = await by.post(WORKSPACES, { name })
     expect(made.status, await made.clone().text()).toBe(201)
     const space = ((await made.json()) as { key: string }).key
-    const done = await by.call(`${V1}/document/${key}/${action}`, {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json', 'crombolo-workspace': space },
-      body: JSON.stringify(
-        action === 'publish' ? { publishSchedules: [{ culture: null }] } : { cultures: null },
-      ),
-    })
-    expect(done.status, await done.clone().text()).toBe(200)
+    if (action === 'publish') await bringBack(by, key, space)
+    else {
+      const done = await by.call(`${V1}/document/${key}/${action}`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', 'crombolo-workspace': space },
+        body: JSON.stringify({ cultures: null }),
+      })
+      expect(done.status, await done.clone().text()).toBe(200)
+    }
     const response = await by.post(`${WORKSPACES}/${space}/send`, {
       accept: (
         await by.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${space}/merge`)
@@ -642,12 +644,6 @@ describe(`a workspace taken elsewhere (${dialectUnderTest}, stories 593, 695)`, 
     })
     expect(made.status, await made.clone().text()).toBe(201)
     const key = made.headers.get('umb-generated-resource') as string
-    const published = await people.editor.call(`${V1}/document/${key}/publish`, {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({ publishSchedules: [{ culture: null }] }),
-    })
-    expect(published.status, await published.clone().text()).toBe(200)
     const taken = await remote(people.admin, `workspaces/${workspace}/change`)
     expect(taken.status, await taken.clone().text()).toBe(200)
     const out = {

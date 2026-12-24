@@ -128,7 +128,133 @@ export function sayMiddleware(io: Io, middleware: ChangedMiddleware | undefined)
   }
 }
 
-export interface Merged {
+/** Story 793: what a merge makes live, takes down and leaves down. */
+export interface Goes {
+  goesLive: GoesPage[]
+  comesDown: GoesPage[]
+  staysDown: GoesPage[]
+  scheduled: GoesPage[]
+}
+interface GoesPage {
+  key: string
+  name: string
+  /** The languages, for a page that varies by language. */
+  cultures?: string[]
+}
+
+const goesPage = {
+  type: 'object',
+  fields: [
+    { name: 'key', type: 'string' },
+    { name: 'name', type: 'string' },
+    { name: 'cultures', type: 'array', items: { type: 'string' } },
+  ],
+} as const
+
+export const goesFields = [
+  {
+    name: 'goesLive',
+    type: 'array',
+    items: goesPage,
+    description: 'the pages it makes live (story 793)',
+  },
+  { name: 'comesDown', type: 'array', items: goesPage, description: 'the pages it takes down' },
+  {
+    name: 'staysDown',
+    type: 'array',
+    items: goesPage,
+    description: 'the pages it changes that stay down',
+  },
+  {
+    name: 'scheduled',
+    type: 'array',
+    items: goesPage,
+    description: 'the pages with a time of their own',
+  },
+] as const
+
+const GOES: Array<[keyof Goes, string]> = [
+  ['goesLive', 'goes live'],
+  ['comesDown', 'comes down'],
+  ['staysDown', 'stays down'],
+  ['scheduled', 'scheduled'],
+]
+
+/** Says each page a merge makes live, takes down or leaves down, a line for each that has any. */
+export function sayGoes(io: Io, goes: Goes): void {
+  for (const [which, word] of GOES)
+    if (goes[which].length > 0)
+      io.say(
+        `  ${word.padEnd(10)}  ${goes[which].map((p) => `${p.name}${p.cultures ? ` (${p.cultures.join(', ')})` : ''}`).join(', ')}`,
+      )
+}
+
+interface MergedAnswer {
+  key: string
+  name: string
+  published: boolean
+  unpublished: boolean
+  down?: boolean
+  scheduled?: boolean
+  languages?: { published?: string[]; unpublished?: string[]; down?: string[] }
+}
+
+function goesOf(merged: readonly MergedAnswer[]): Goes {
+  const of = (
+    which: (m: MergedAnswer) => boolean | undefined,
+    languages?: keyof NonNullable<MergedAnswer['languages']>,
+  ) =>
+    merged.filter(which).map((m): GoesPage => {
+      const cultures = languages && m.languages?.[languages]
+      return { key: m.key, name: m.name, ...(cultures ? { cultures } : {}) }
+    })
+  return {
+    goesLive: of((m) => m.published, 'published'),
+    comesDown: of((m) => m.unpublished, 'unpublished'),
+    staysDown: of((m) => m.down, 'down'),
+    scheduled: of((m) => m.scheduled),
+  }
+}
+
+const NOTHING_GOES: Goes = goesOf([])
+
+type Languages = { cultures: string[] | null } | null
+/** A page of a merge's plan, as the site answers it. */
+export interface PlannedPage {
+  key: string
+  name: string
+  publish: Languages
+  unpublish: Languages
+  stays?: Languages
+  scheduled?: Languages
+}
+
+/** What a merge's plan makes live, takes down and leaves down. */
+export function goesOfPlan(pages: readonly PlannedPage[]): Goes {
+  const of = (which: 'publish' | 'unpublish' | 'stays' | 'scheduled') =>
+    pages.flatMap((p): GoesPage[] => {
+      const languages = p[which]
+      if (!languages) return []
+      const { cultures } = languages
+      return [{ key: p.key, name: p.name, ...(cultures ? { cultures } : {}) }]
+    })
+  return {
+    goesLive: of('publish'),
+    comesDown: of('unpublish'),
+    staysDown: of('stays'),
+    scheduled: of('scheduled'),
+  }
+}
+
+/** One workspace's plan as `goesOfPlan` reads it; nothing where the site gives none. */
+async function plannedGoes(site: WorkSite, key: string): Promise<Goes> {
+  const plan = await site
+    .json<{ pages?: PlannedPage[] }>('GET', `workspaces/${key}/merge`)
+    .catch(() => undefined)
+  return goesOfPlan(plan?.pages ?? [])
+}
+
+export interface Merged extends Goes {
   merged: boolean
   blockers: string[]
   changeId: string | null
@@ -151,6 +277,8 @@ export async function mergeWorkspaces(
 ): Promise<Merged> {
   const rehearse = flags['dry-run'] || !flags.yes
   const body = { accept: flags['accept-lossy'] ?? [], rehearse, workspaces: keys }
+  // One merged on its approvals answers with its request, not with the pages.
+  const planned = keys.length === 1 ? await plannedGoes(site, keys[0] as string) : NOTHING_GOES
   const response = await site.call(
     'POST',
     keys.length === 1 ? `workspaces/${keys[0]}/merge` : 'workspaces/merge',
@@ -164,6 +292,7 @@ export async function mergeWorkspaces(
     changeId?: string
     warnings?: string[]
     nothingToDo?: boolean
+    merged?: MergedAnswer[]
   }
   if (response.status === 400)
     throw new CliError('usage', answer.message ?? answer.title ?? 'The site refused it.')
@@ -177,9 +306,12 @@ export async function mergeWorkspaces(
       changeId: null,
       outcome: blockers.some((b) => /accept/i.test(b)) ? 'lossy_unaccepted' : 'conflicts_found',
       changedNothing: true,
+      ...NOTHING_GOES,
     }
   }
   const warnings = answer.warnings ?? []
+  const goes = answer.merged ? goesOf(answer.merged) : planned
+  sayGoes(io, goes)
   const nothing = answer.nothingToDo ? { nothingToDo: true as const } : {}
   if (rehearse) {
     io.say(
@@ -194,6 +326,7 @@ export async function mergeWorkspaces(
       changeId: null,
       changedNothing: true,
       warnings,
+      ...goes,
       ...nothing,
     }
   }
@@ -205,6 +338,7 @@ export async function mergeWorkspaces(
     changeId: answer.changeId ?? null,
     changedNothing: false,
     warnings,
+    ...goes,
     ...nothing,
   }
 }
@@ -225,6 +359,7 @@ export async function mergeWithoutApproval(
   },
 ): Promise<Merged> {
   const rehearse = flags['dry-run'] || !flags.yes
+  const goes = await plannedGoes(site, key)
   const response = await site.call('POST', `workspaces/${key}/without-approval`, {
     reason: flags.reason,
     accept: flags['accept-lossy'] ?? [],
@@ -247,8 +382,10 @@ export async function mergeWithoutApproval(
       changeId: null,
       outcome: blockers.some((b) => /accept/i.test(b)) ? 'lossy_unaccepted' : 'conflicts_found',
       changedNothing: true,
+      ...NOTHING_GOES,
     }
   }
+  sayGoes(io, goes)
   const answer = (await response.json()) as {
     workflows?: string[]
     request?: { changeKey: string | null } | null
@@ -259,7 +396,7 @@ export async function mergeWithoutApproval(
     io.say(
       `  it would merge without the approval of ${without}${flags.yes ? '' : ': --yes merges it'}`,
     )
-    return { merged: false, blockers: [], changeId: null, changedNothing: true }
+    return { merged: false, blockers: [], changeId: null, changedNothing: true, ...goes }
   }
   io.say(`  merged without the approval of ${without}`)
   for (const warning of answer.warnings ?? []) io.say(`  ${warning}`)
@@ -269,5 +406,6 @@ export async function mergeWithoutApproval(
     changeId: answer.request?.changeKey ?? null,
     changedNothing: false,
     warnings: answer.warnings ?? [],
+    ...goes,
   }
 }

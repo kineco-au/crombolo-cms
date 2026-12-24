@@ -76,13 +76,8 @@ export const contentPage = pageType({
   })
   expect(created.status).toBe(201)
   const home = created.headers.get('umb-generated-resource') as string
-  const publish = (workspace?: string) =>
-    send(
-      'PUT',
-      `${V1}/document/${home}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      workspace,
-    )
+  const publish = () =>
+    send('PUT', `${V1}/document/${home}/publish`, { publishSchedules: [{ culture: null }] })
   expect((await publish()).status).toBe(200)
 
   /** A workspace whose home page throws as it renders. */
@@ -106,7 +101,6 @@ export const contentPage = pageType({
         )
       ).status,
     ).toBe(200)
-    expect((await publish(key)).status).toBe(200)
     return key
   }
   const errors = async (key: string, since?: string) =>

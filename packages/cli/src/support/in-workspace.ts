@@ -3,6 +3,7 @@
  * workspace it names, for whoever is at this command line.
  */
 
+import { ITEM_LIVE_WITH_WORKSPACE, LIVE_WITH_WORKSPACE } from '@crombolo/content'
 import type { Db } from '@crombolo/data'
 import { isWorkspaceMember, type Workspace, WorkspaceRepository } from '@crombolo/data'
 import { type CromboloConfig, openWorkspaceFor, STAGED_WHOLE, sentReadOnly } from '@crombolo/server'
@@ -127,3 +128,15 @@ export const COVERED_HINT =
 /** The words a refusal is given in: a covered page's with `--workspace` named. */
 export const refusalWords = (result: { kind: string; reason: string }): string =>
   result.kind === 'covered' ? `${result.reason} ${COVERED_HINT}` : result.reason
+
+/** Story 793: a publish asked in a workspace, refused before one is opened for it. */
+export function refusePublishThere(
+  flags: { workspace?: string; publish?: boolean },
+  library = false,
+): void {
+  if (!flags.publish || flags.workspace === undefined) return
+  if (flags.workspace.trim().toLowerCase() === MAIN) return
+  throw new CliError('refused', library ? ITEM_LIVE_WITH_WORKSPACE : LIVE_WITH_WORKSPACE, {
+    hint: '`crombolo content update` saves it, and `crombolo content bring-back` brings it back.',
+  })
+}

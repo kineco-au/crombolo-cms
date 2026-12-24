@@ -1,6 +1,15 @@
 import { BaseCommand } from '../../base.ts'
 import { linkReader, standingWords } from '../../support/linked-workspaces.ts'
-import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
+import {
+  goesFields,
+  goesOfPlan,
+  onSite,
+  type PlannedPage,
+  sayGoes,
+  siteFlags,
+  whereField,
+  workspaceArg,
+} from '../../support/workspace-commands.ts'
 import {
   type ItemReview,
   reviewRow,
@@ -29,6 +38,7 @@ export default class WorkspaceStatus extends BaseCommand {
         description:
           'each change: key, name, kind; once sent for approval, its workflows, mark (accepted, rejected or null), note, by, at and changedSince',
       },
+      ...goesFields,
       { name: 'conflicts', type: 'integer' },
       { name: 'findings', type: 'integer' },
       { name: 'notes', type: 'array', items: { type: 'string' } },
@@ -79,6 +89,7 @@ export default class WorkspaceStatus extends BaseCommand {
           .map((f) => ({ kind: 'file', item: f.path, name: f.name ?? f.path })),
       ]
       const plan = await site.json<{
+        pages?: PlannedPage[]
         conflicts: unknown[]
         linked?: unknown[]
         findings: unknown[]
@@ -94,6 +105,8 @@ export default class WorkspaceStatus extends BaseCommand {
         const r = reviewed.get(c.key)
         this.say(`  ${c.kind.padEnd(8)} ${c.name}${r ? `  ${reviewWords(r)}` : ''}`)
       }
+      const goes = goesOfPlan(plan.pages ?? [])
+      sayGoes(this, goes)
       this.say(`  ${plan.conflicts.length} conflict(s), ${plan.findings.length} to accept`)
       for (const says of notes) this.say(`  note  ${says}`)
       for (const c of changedInMain) this.say(`  Changed in Main  ${c.name}`)
@@ -118,6 +131,7 @@ export default class WorkspaceStatus extends BaseCommand {
           const r = reviewed.get(c.key)
           return r ? { ...c, ...r } : c
         }),
+        ...goes,
         conflicts: plan.conflicts.length,
         findings: plan.findings.length,
         notes,

@@ -4,7 +4,7 @@
  * waits for the merge, it says what the merge takes, publishes and does, what
  * conflicts, and what must be accepted by name before it goes ahead.
  */
-import { threeWay } from '@crombolo/core'
+import { sameValue, threeWay } from '@crombolo/core'
 import {
   type MergeField,
   mergeBlockLanguages,
@@ -58,6 +58,20 @@ export interface PageMergePlan {
   /** Publish or unpublish in Main, with the languages; null for an invariant page. */
   publish: { cultures: string[] | null } | null
   unpublish: { cultures: string[] | null } | null
+  /** Story 793: changed and not live, so it stays down. */
+  stays: { cultures: string[] | null } | null
+  /** Story 793: goes live at the time its own schedule gives, not with the merge. */
+  later: { cultures: string[] | null } | null
+}
+
+/** How a plan is made, where it is not a whole workspace's. */
+export interface MergePlanOptions {
+  /**
+   * Story 793: only what was published there goes live, the rest saved as a draft: a workspace
+   * the publishing request opened for one page and merges at once.
+   */
+  asPublished?: boolean
+  now?: Date
 }
 
 /** What waits for the merge, and whether it can go. */
@@ -95,9 +109,31 @@ export const mergedField = (
   theirs: unknown,
 ): unknown => (culture === null ? mergeBlockLanguages(base, mine, theirs) : undefined)
 
+/**
+ * Whether a page is in the bin once the merge is done, by its own delete, that of one above
+ * it, or as Main has it; a move of its own or of one between them takes it out.
+ */
+const goingBy = (pending: readonly WorkspacePending[]) => {
+  const kinds = new Map<number, Set<WorkspacePending['kind']>>()
+  for (const p of pending) kinds.set(p.nodeId, (kinds.get(p.nodeId) ?? new Set()).add(p.kind))
+  return (page: WorkspacePageMerge): boolean => {
+    for (const id of [page.nodeId, ...(page.above ?? [])]) {
+      const kind = kinds.get(id)
+      if (kind?.has('trash') || kind?.has('delete')) return true
+      if (kind?.has('move')) return false
+    }
+    return page.trashed === true
+  }
+}
+
 /** A page made in the workspace takes every field; a changed one, field by field, three ways. */
-function planPage(stored: WorkspacePageMerge, conflicts: MergeConflict[]): PageMergePlan {
+function planPage(
+  stored: WorkspacePageMerge,
+  conflicts: MergeConflict[],
+  options: MergePlanOptions & { going?: boolean },
+): PageMergePlan {
   const name = nameOf(stored)
+  const asked = new Set<string>()
   const page = { ...stored, fields: [...stored.fields] }
   const take: MergeField[] = []
   for (const [at, field] of stored.fields.entries()) {
@@ -118,6 +154,7 @@ function planPage(stored: WorkspacePageMerge, conflicts: MergeConflict[]): PageM
         take.push(merged)
         continue
       }
+      asked.add(field.field)
       conflicts.push({
         key: page.key,
         name,
@@ -129,19 +166,92 @@ function planPage(stored: WorkspacePageMerge, conflicts: MergeConflict[]): PageM
     }
   }
 
-  // Published state: what the workspace did to it is what the merge does.
-  const varies = page.cultures.length > 0
-  let publish: PageMergePlan['publish'] = null
-  let unpublish: PageMergePlan['unpublish'] = null
-  if (varies) {
-    const on = page.cultures.filter((c) => c.here).map((c) => c.iso)
-    const off = page.cultures.filter((c) => !c.mine && c.base === true).map((c) => c.iso)
-    if (on.length > 0) publish = { cultures: on }
-    if (off.length > 0) unpublish = { cultures: off }
-  } else if (page.published.here) publish = { cultures: null }
-  else if (!page.published.mine && page.published.base === true && page.published.theirs)
-    unpublish = { cultures: null }
-  return { page, name, take, publish, unpublish }
+  return { page, name, take, ...liveness(page, take, asked, options) }
+}
+
+const cultureOf = (field: MergeField): string | null =>
+  field.value ? field.value.culture : field.field.startsWith('@name:') ? field.field.slice(6) : null
+
+/**
+ * Story 793: what a merge makes live, takes down and leaves down, each language by itself.
+ * docs/workspaces.md, "What goes live".
+ */
+function liveness(
+  page: WorkspacePageMerge,
+  take: readonly MergeField[],
+  asked: ReadonlySet<string>,
+  options: MergePlanOptions & { going?: boolean },
+): Pick<PageMergePlan, 'publish' | 'unpublish' | 'stays' | 'later'> {
+  const pages = page.kind === 'document' || page.kind === 'element'
+  const whole = pages && !options.asPublished && !options.going
+  const taken = new Set(take.map((f) => f.field))
+  const changed = page.fields.filter(
+    (f) =>
+      f.field !== '@access' &&
+      (taken.has(f.field) ||
+        asked.has(f.field) ||
+        // Main holds the same change unpublished: the workspace's makes it live.
+        (page.published.sharedEdited &&
+          !sameValue(f.mine ?? null, f.base ?? null) &&
+          sameValue(f.mine ?? null, f.theirs ?? null))),
+  )
+  const now = (options.now ?? new Date()).getTime()
+  const waits = (iso: string | null) =>
+    (page.schedule ?? []).some(
+      (e) =>
+        (e.culture === null || iso === null || e.culture.toLowerCase() === iso.toLowerCase()) &&
+        e.publishTime !== null &&
+        new Date(e.publishTime).getTime() > now,
+    )
+
+  if (page.cultures.length === 0) {
+    const one = { cultures: null }
+    const none = { publish: null, unpublish: null, stays: null, later: null }
+    const { base, mine, theirs, here } = page.published
+    if (here) return { ...none, publish: one }
+    if (!mine && base === true) return theirs ? { ...none, unpublish: one } : none
+    if (!whole || (!page.made && changed.length === 0)) return none
+    if (waits(null)) return { ...none, later: one }
+    return (page.made ? base === null : theirs)
+      ? { ...none, publish: one }
+      : { ...none, stays: one }
+  }
+
+  const everywhere = changed.some((f) => cultureOf(f) === null)
+  const down = (c: WorkspacePageMerge['cultures'][number]) => !c.mine && c.base === true
+  // Its type varies by language here alone: Main has the page in none, live as its first language.
+  const varied =
+    page.published.theirs &&
+    page.fields.every((f) => !f.field.startsWith('@name:') || f.theirs === null)
+  const theirs = (c: WorkspacePageMerge['cultures'][number]) =>
+    c.theirs || (varied && c.base === true)
+  const pageLive = page.made
+    ? page.published.base === null
+    : page.cultures.some((c) => c.here || (theirs(c) && !down(c)))
+  const on: string[] = []
+  const off: string[] = []
+  const stays: string[] = []
+  const later: string[] = []
+  for (const c of page.cultures) {
+    if (c.here) on.push(c.iso)
+    else if (down(c)) {
+      if (theirs(c)) off.push(c.iso)
+    } else if (
+      whole &&
+      (page.made ||
+        everywhere ||
+        changed.some((f) => cultureOf(f)?.toLowerCase() === c.iso.toLowerCase()))
+    ) {
+      const added =
+        c.base === null &&
+        (page.made || page.fields.some((f) => f.field === `@name:${c.iso}` && f.theirs === null))
+      if (waits(c.iso)) later.push(c.iso)
+      else if (added ? pageLive : theirs(c)) on.push(c.iso)
+      else stays.push(c.iso)
+    }
+  }
+  const some = (cultures: string[]) => (cultures.length > 0 ? { cultures } : null)
+  return { publish: some(on), unpublish: some(off), stays: some(stays), later: some(later) }
 }
 
 /** A pending move, reorder or delete, against where Main has the page now. */
@@ -180,12 +290,16 @@ export function planWorkspaceMerge(
   pages: readonly WorkspacePageMerge[],
   pending: readonly WorkspacePending[],
   shared: ReadonlyMap<number, { parentId: number; head: number | null }>,
+  options: MergePlanOptions = {},
 ): MergePlan {
   const conflicts: MergeConflict[] = []
   const findings: MergeFinding[] = []
   // Pages a workspace made go in before the pages beneath them.
   const ordered = [...pages].sort((a, b) => a.level - b.level)
-  const planned = ordered.map((page) => planPage(page, conflicts))
+  const goes = goingBy(pending)
+  const planned = ordered.map((page) =>
+    planPage(page, conflicts, { ...options, going: goes(page) }),
+  )
   for (const plan of planned) {
     const { page } = plan
     if (plan.publish && page.published.sharedEdited)

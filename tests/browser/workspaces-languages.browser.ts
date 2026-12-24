@@ -2,14 +2,15 @@
  * Story 470: workspaces on a site in two languages. The suite's site has Danish beside
  * English from boot. A page renamed in one language merges with nothing to settle; renamed
  * in the same language in Main too, that language alone conflicts; a translation
- * published in a workspace is published by its merge; a rollback brings back each
+ * added in a workspace is published by its merge; a rollback brings back each
  * language's name; and the back office finds a page by its Danish name.
  */
 import type { Page } from '@playwright/test'
 import {
+  confirmPublish,
   expect,
   goToSection,
-  saveAndPublish,
+  saveInWorkspace,
   settle,
   signIn,
   test,
@@ -97,7 +98,7 @@ async function renameInEditor(page: Page, key: string, name: string) {
   await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
   await settle(page)
   await page.locator('#name-input input').fill(name)
-  await page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.Save').click()
+  await saveInWorkspace(page).click()
   // A page in two languages asks which to save; English is the one being edited.
   const choose = page.locator('uui-dialog-layout').filter({ hasText: 'Select all' }).first()
   await choose.getByRole('button', { name: 'Save', exact: true }).click()
@@ -115,6 +116,7 @@ async function mergeView(page: Page) {
 async function mergeIt(page: Page) {
   const place = page.locator('crombolo-workspaces-page')
   await place.getByRole('button', { name: 'Merge into Main', exact: true }).click()
+  await confirmPublish(page)
   await expect(page).toHaveURL(/view=merged&change=[0-9a-f-]+/, { timeout: 15_000 })
 }
 
@@ -159,13 +161,15 @@ test('renamed in the same language in Main too, that language alone conflicts', 
   await expect(cards.first()).toContainText(`Start ${id}`)
   await cards.first().getByRole('button', { name: "Keep the workspace's" }).click()
   await expect(cards).toHaveCount(0)
+  // Main's rename was only saved, so publishing over it is asked about (story 782).
+  await place.getByRole('checkbox').check()
   await mergeIt(page)
   await expect
     .poll(() => sharedNames(page, key))
     .toEqual({ 'en-US': `Summer home ${id}`, 'da-DK': `Hjem ${id}` })
 })
 
-test('a translation published in a workspace is published by its merge', async ({
+test('a translation added in a workspace is published by its merge', async ({
   page,
   diagnostics,
 }) => {
@@ -186,7 +190,10 @@ test('a translation published in a workspace is published by its merge', async (
     'Danish',
   )
   await page.locator('#name-input input').fill(`Hjem ${id}`)
-  await saveAndPublish(page, 'Danish')
+  await saveInWorkspace(page).click()
+  const choose = page.locator('uui-dialog-layout').filter({ hasText: 'Select all' }).first()
+  await choose.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.locator('uui-toast-notification').filter({ hasText: /saved/i })).toBeVisible()
   // Not in Main until it merges.
   const states = async () =>
     Object.fromEntries((await detail(page, key)).variants.map((v) => [v.culture, v.state]))

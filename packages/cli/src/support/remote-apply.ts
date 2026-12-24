@@ -166,6 +166,7 @@ export async function applyToRemote(
       request: report.request ?? null,
       notSent: report.notSent,
       notStaged: report.notStaged,
+      notes: report.notes,
       merged: report.merged,
     })
   } else if (report.dryRun) {

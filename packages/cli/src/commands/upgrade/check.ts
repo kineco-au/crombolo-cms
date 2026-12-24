@@ -276,6 +276,19 @@ export default class UpgradeCheck extends BaseCommand {
         },
       },
       {
+        name: 'nowLive',
+        type: 'array',
+        description:
+          'each open workspace holding pages only saved, which go live with it from this release (story 793)',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'workspace', type: 'string' },
+            { name: 'pages', type: 'array', items: { type: 'string' } },
+          ],
+        },
+      },
+      {
         name: 'webhookChanges',
         type: 'array',
         description:
@@ -434,6 +447,7 @@ export default class UpgradeCheck extends BaseCommand {
         ciWithoutGroup: report.ciWithoutGroup,
         perPageRequests: report.perPageRequests,
         workflowChanges: report.workflowChanges,
+        nowLive: report.nowLive,
         webhookChanges: report.webhookChanges,
         webhookFiles: report.webhookFiles,
         sameNames: report.sameNames,

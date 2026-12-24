@@ -24,6 +24,7 @@ import {
   REMOTE_API_PATH,
   workspaceCoverage,
 } from '@crombolo/server'
+import { bringBack } from './support/bring-back.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -228,17 +229,8 @@ async function site(files: Record<string, string> = {}, extraGroups: string[] = 
       },
       workspace,
     )
-  const publish = async (key: string, workspace: string) =>
-    ok(
-      await call(
-        people.editor,
-        'PUT',
-        `${V1}/document/${key}/publish`,
-        { publishSchedules: [{ culture: null }] },
-        workspace,
-      ),
-    )
-  /** The editor's workspace with each page changed and published in it. */
+  const publish = async (key: string, workspace: string) => bringBack(people.editor, key, workspace)
+  /** The editor's workspace with each page changed and going live with it. */
   const workspace = async (name: string, pages: Array<[string, string]>) => {
     const made = await ok(await call(people.editor, 'POST', WORKSPACES, { name }), 201)
     const key = ((await made.json()) as { key: string }).key
@@ -411,6 +403,44 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
     expect(audited).toContain('Merged on approval')
     expect(audited).toContain('Merge')
     expect(audited.filter((a) => a === 'Approved')).toHaveLength(2)
+  })
+
+  test('one open at the upgrade tells its approvers which pages now go live, and the last approval publishes them (story 793)', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const key = await s.workspace('Spring sale', [[privacy, 'Privacy new']])
+    const type = await new ContentTypeRepository(s.db).byAlias('policy')
+    const made = await s.ok(
+      await s.call(
+        s.people.editor,
+        'POST',
+        `${V1}/document`,
+        {
+          documentType: { id: type?.key },
+          template: null,
+          parent: null,
+          values: [{ alias: 'body', culture: null, segment: null, value: 'Returns first' }],
+          variants: [{ culture: null, segment: null, name: 'Returns' }],
+        },
+        key,
+      ),
+      201,
+    )
+    const returns = made.headers.get('umb-generated-resource') as string
+    await s.db.q
+      .updateTable('workspace')
+      .set({ now_live: JSON.stringify({ pages: [returns] }) })
+      .where('key', '=', key)
+      .execute()
+    await s.ok(await s.send(key), 201)
+    expect((await s.request(key)).request).toMatchObject({ nowLive: ['Returns'] })
+    const shown = (await (
+      await s.remote(s.people.legal, 'GET', `approvals/workspaces/${key}`)
+    ).json()) as { nowLive?: string[] }
+    expect(shown.nowLive).toEqual(['Returns'])
+    await s.ok(await s.decide(s.people.legal, key, 'approve'))
+    expect(await s.inMain(returns)).toEqual({ body: 'Returns first', state: 'Published' })
+    expect((await s.request(key)).past[0]).not.toHaveProperty('nowLive')
   })
 
   test('any workflow sending it back sends all of it back, and it opens again', async () => {
@@ -678,13 +708,14 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
   }
   const inWorkspace = (s: Site, who: Harness, key: string) => ({
     edit: async (page: string, text: string) => s.ok(await s.edit(page, text, key, who)),
-    publish: async (page: string, schedule?: { publishTime: string }) =>
+    bringBack: (page: string) => bringBack(who, page, key),
+    schedule: async (page: string, schedule: { publishTime: string }) =>
       s.ok(
         await s.call(
           who,
           'PUT',
           `${V1}/document/${page}/publish`,
-          { publishSchedules: [{ culture: null, ...(schedule ? { schedule } : {}) }] },
+          { publishSchedules: [{ culture: null, schedule }] },
           key,
         ),
       ),
@@ -737,7 +768,7 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     const here = inWorkspace(s, w.who, key)
     await here.edit(privacy, 'Privacy new')
     // In the workspace the approval stands in for Publish; in Main it does not.
-    await here.publish(privacy)
+    await here.bringBack(privacy)
     expect((await asked(s, w.who, privacy, 'publish')).status).toBe(403)
 
     // Checked, nothing sent.
@@ -772,16 +803,23 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     const key = await shared(s, 'Mixed', w.key)
     const here = inWorkspace(s, w.who, key)
     await here.edit(privacy, 'Privacy new')
-    await here.publish(privacy)
+    await here.bringBack(privacy)
     await here.edit(memo, 'Memo new')
     // No workflow covers Memo: publishing it needs Publish, in the workspace too.
-    expect((await asked(s, w.who, memo, 'publish', key)).status).toBe(403)
-    await inWorkspace(s, s.admin, key).publish(memo)
+    const back = await s.call(
+      w.who,
+      'POST',
+      `${BACKOFFICE}/crombolo/api/publishing/bring-back`,
+      { page: memo },
+      key,
+    )
+    expect(await back.json()).toMatchObject({ outcome: 'refused', kind: 'forbidden' })
+    await inWorkspace(s, s.admin, key).bringBack(memo)
     const refused = await refusalOf(await sendAs(s, w.who, key))
     expect(refused).toEqual({
       status: 403,
       message: 'You may not make every change it holds.',
-      blockers: ['You may not make these changes to the page "Memo".'],
+      blockers: ['You can’t publish Memo'],
       // Story 668: who it would go to, beside what to settle; Memo is no workflow's.
       workflows: [
         {
@@ -819,7 +857,7 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     const key = await shared(s, 'Down', w.key)
     const here = inWorkspace(s, w.who, key)
     await here.edit(terms, 'Terms new')
-    await here.publish(terms)
+    await here.bringBack(terms)
     expect((await asked(s, w.who, privacy, 'unpublish', key)).status).toBe(403)
     await inWorkspace(s, s.admin, key).unpublish(privacy)
     expect((await refusalOf(await sendAs(s, w.who, key))).blockers).toEqual([
@@ -846,7 +884,7 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     const here = inWorkspace(s, w.who, key)
     const at = inAnHour()
     await here.edit(privacy, 'Privacy new')
-    await here.publish(privacy, { publishTime: at.toISOString() })
+    await here.schedule(privacy, { publishTime: at.toISOString() })
     await s.ok(await sendAs(s, w.who, key), 201)
     const merged = (await (
       await s.ok(await s.decide(s.people.legal, 'Later', 'approve'))
@@ -863,7 +901,7 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     const w = await writer(s, 'savers', WRITES)
     const key = await shared(s, 'Only later', w.key)
     const at = inAnHour()
-    await inWorkspace(s, w.who, key).publish(privacy, { publishTime: at.toISOString() })
+    await inWorkspace(s, w.who, key).schedule(privacy, { publishTime: at.toISOString() })
     const checked = await s.ok(await sendAs(s, w.who, key, { check: true }))
     expect(await checked.json()).toEqual({
       workflows: [
@@ -892,7 +930,7 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     const key = await shared(s, 'Lost', w.key)
     const here = inWorkspace(s, w.who, key)
     await here.edit(privacy, 'Privacy new')
-    await here.publish(privacy)
+    await here.bringBack(privacy)
     await s.ok(await sendAs(s, w.who, key), 201)
     await w.regrant([D.Read])
     const decided = (await (

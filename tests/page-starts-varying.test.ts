@@ -221,7 +221,7 @@ describe(`a workspace as its pages start varying (${dialectUnderTest}, story 628
     expect((await previewWorkspaceMerge(s.db, undefined, spring)).conflicts).toEqual([])
     expect(await s.merge(spring)).toMatchObject({ ok: true })
     expect(await s.languages(home)).toEqual({ [EN]: ['Spring', 'Published'] })
-    expect(await s.languages(made.key)).toEqual({ [EN]: ['Offers', 'Draft'] })
+    expect(await s.languages(made.key)).toEqual({ [EN]: ['Offers', 'Published'] })
   })
 })
 
@@ -264,7 +264,6 @@ test(`a type varying only in a workspace, and Danish added there: English is sti
       { alias: 'footer', culture: null, segment: null, value: 'Footer' },
     ],
   })
-  await there('PUT', `/document/${home}/publish`, { publishSchedules: [{ culture: DA }] })
   const seen = (await (await there('GET', `/document/${home}`)).json()) as {
     variants: Array<{ culture: string; name: string; state: string }>
   }

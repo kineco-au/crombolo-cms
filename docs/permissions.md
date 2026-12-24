@@ -228,6 +228,11 @@ function per kind, used both ways (`mayChangeAt` and `mayChangeArea`,
 | `site/` code, `schema/schema.ts`, user groups | An administrator | The same |
 | A schedule on a page | Publish at its place, in its languages | The same |
 
+**Every page a merge makes live needs Publish** (story 793), though nobody published it in the
+workspace: one made there, a live one changed there, and one brought back. Someone who may only
+update works there, and someone who may publish its pages merges it. Refused, it names them: "You can’t
+publish News or Events". A page that stays down needs Update alone.
+
 A workspace a workflow covers is not merged: it is sent for approval
 ([workspaces](workspaces.md#sent-for-approval-story-664)).
 
@@ -244,7 +249,7 @@ A workspace a workflow covers is not merged: it is sent for approval
 - **Checked as it is sent,** so a refusal comes before an approver's time is spent, and
   **again at the last approval**, as the sender: a permission lost while it waited sends it
   back, naming each change.
-- **Inside a workspace, too:** publishing, scheduling or taking down a page a workflow
+- **Inside a workspace, too:** bringing back, scheduling or taking down a page a workflow
   covers needs Update rather than Publish or Unpublish of someone working in the workspace,
   since nothing goes live until its approvers decide; a take-down only where the workflow
   covers take-downs. A page no workflow covers still needs Publish and Unpublish, and in

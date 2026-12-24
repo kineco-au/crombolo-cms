@@ -17,6 +17,7 @@ import {
   WorkspaceRepository,
   WorkspaceRequestRepository,
   workspaceHoldsMigration,
+  workspaceNowLiveMigration,
 } from '@crombolo/data'
 import { type EmailMessage, REMOTE_API_PATH } from '@crombolo/server'
 import { webhookPayload } from '../packages/server/src/webhooks.ts'
@@ -181,7 +182,13 @@ async function site() {
       }),
       201,
     )
-    return made.headers.get('umb-generated-resource') as string
+    const key = made.headers.get('umb-generated-resource') as string
+    await ok(
+      await call(admin, 'PUT', `${V1}/document/${key}/publish`, {
+        publishSchedules: [{ culture: null }],
+      }),
+    )
+    return key
   }
   const edit = (key: string, text: string, workspace?: string, who: Harness = people.editor) =>
     call(
@@ -195,22 +202,11 @@ async function site() {
       },
       workspace,
     )
-  /** The editor's workspace with each page changed and published in it. */
+  /** The editor's workspace with each page changed in it. */
   const workspace = async (name: string, pages: Array<[string, string]>) => {
     const made = await ok(await call(people.editor, 'POST', WORKSPACES, { name }), 201)
     const key = ((await made.json()) as { key: string }).key
-    for (const [each, text] of pages) {
-      await ok(await edit(each, text, key))
-      await ok(
-        await call(
-          people.editor,
-          'PUT',
-          `${V1}/document/${each}/publish`,
-          { publishSchedules: [{ culture: null }] },
-          key,
-        ),
-      )
-    }
+    for (const [each, text] of pages) await ok(await edit(each, text, key))
     return key
   }
   const send = async (key: string, body: Record<string, unknown> = {}) => {
@@ -723,10 +719,11 @@ describe(`migration 163 (${dialectUnderTest}, story 787)`, () => {
     await undoWorkspaceHolds(s.db)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceHoldsMigration.from,
-      workspaceHoldsMigration.to,
+      workspaceNowLiveMigration.to,
     ])
     expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddWorkspaceHolds',
+      'AddWorkspaceNowLive',
     ])
     const [waiting] = await new WorkspaceRequestRepository(s.db).waiting()
     expect(waiting).toMatchObject({ heldBy: null, approvedAt: null, passedAt: null })

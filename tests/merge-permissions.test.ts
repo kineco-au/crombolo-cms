@@ -208,13 +208,19 @@ describe(`a merge checks each kind as it is checked directly (${dialectUnderTest
     expect(made.status, await made.clone().text()).toBe(201)
     const pagesOnly = await person('pagesonly', PAGES, Object.values(D), sale.key)
     expect(await refusals(pagesOnly, sale.key)).toEqual([
+      'You can’t publish Promo',
       'You may not make these changes to the Library item "Promo".',
     ])
     const reader = await person('libraryreader', LIBRARY, [E.Read], sale.key)
     expect(await refusals(reader, sale.key)).toEqual([
+      'You can’t publish Promo',
       'You may not make these changes to the Library item "Promo".',
     ])
-    const library = await person('librarypeople', LIBRARY, [E.Read, E.Create], sale.key)
+    // Story 793: it goes live with the workspace, so making it is not enough.
+    const maker = await person('librarymakers', LIBRARY, [E.Read, E.Create], sale.key)
+    expect(await refusals(maker, sale.key)).toEqual(['You can’t publish Promo'])
+    expect((await send(maker, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(403)
+    const library = await person('librarypeople', LIBRARY, [E.Read, E.Create, E.Publish], sale.key)
     expect(await refusals(library, sale.key)).toEqual([])
     expect((await send(library, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
   })

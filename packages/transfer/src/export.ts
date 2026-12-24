@@ -7,8 +7,9 @@
  *
  * The snapshot rule: a published node carries its **published** values, because
  * a bundle should hold what the source site actually serves; an unpublished one
- * carries its draft and says so. `--drafts` takes the current draft throughout,
- * for the case where the point is to move work in progress.
+ * carries its draft and says so, as does a language that is not live on a page
+ * that is. `--drafts` takes the current draft throughout, for the case where
+ * the point is to move work in progress, and says beside it what is live.
  */
 
 import type { DocumentAggregate, DocumentValue, MediaItemAccess } from '@crombolo/core'
@@ -33,6 +34,7 @@ import {
   type BundleDependency,
   type BundleFolderKind,
   type BundleKind,
+  type BundleLive,
   type BundleMediaAccess,
   type BundleNode,
   type BundleSnapshot,
@@ -132,6 +134,7 @@ function toBundleNode(
   aggregate: DocumentAggregate,
   parentKeyByNodeId: (id: number) => string | null,
   candidates: Map<DocumentValue, string[]>,
+  live?: DocumentAggregate,
 ): BundleNode {
   return {
     key: node.key,
@@ -139,14 +142,34 @@ function toBundleNode(
     contentType: { key: aggregate.contentTypeKey, alias: aggregate.contentTypeAlias },
     parent: parentKeyByNodeId(node.parentId),
     sortOrder: node.sortOrder,
-    variants: aggregate.variants.map((v) => ({
-      culture: v.culture,
-      segment: v.segment,
-      name: v.name,
-      published: v.state === 'Published' || v.state === 'PublishedPendingChanges',
-    })),
-    values: aggregate.values.map((v) => toBundleValue(v, candidates.get(v) ?? [])),
+    ...contentOf(aggregate, candidates),
+    ...(live ? { live: contentOf(live, candidates) } : {}),
   }
+}
+
+const contentOf = (
+  aggregate: DocumentAggregate,
+  candidates: ReadonlyMap<DocumentValue, string[]>,
+): BundleLive => ({
+  variants: aggregate.variants.map((v) => ({
+    culture: v.culture,
+    segment: v.segment,
+    name: v.name,
+    published: v.state === 'Published' || v.state === 'PublishedPendingChanges',
+  })),
+  values: aggregate.values.map((v) => toBundleValue(v, candidates.get(v) ?? [])),
+})
+
+/** Whether two readings of a page hold the same names and values, in any order. Pure. */
+const sameContent = (a: DocumentAggregate, b: DocumentAggregate) => {
+  const said = (page: DocumentAggregate) =>
+    JSON.stringify([
+      page.variants.map((v) => [v.culture, v.segment, v.name].join('|')).sort(),
+      page.values
+        .map((v) => JSON.stringify([v.alias, v.culture, v.segment, v.environment ?? null, v.value]))
+        .sort(),
+    ])
+  return said(a) === said(b)
 }
 
 /** A folder: a name and a place, with no type, values or versions. */
@@ -288,22 +311,22 @@ export async function exportBundle(db: Db, options: ExportOptions): Promise<Expo
 
     const repo = repoFor(kind)
     // Media is never published, so there is no published snapshot to prefer.
-    const published =
-      options.snapshot === 'published' && kind !== 'media'
-        ? await repo.byKeyPublished(node.key)
-        : undefined
-    const aggregate = published ?? (await repo.byKey(node.key))
+    const published = kind !== 'media' ? await repo.byKeyLive(node.key) : undefined
+    const draft =
+      published && options.snapshot === 'published' ? undefined : await repo.byKey(node.key)
+    const aggregate = draft ?? published
     if (!aggregate) continue
+    const live = draft && published && !sameContent(draft, published) ? published : undefined
 
     const candidates = new Map<DocumentValue, string[]>()
-    for (const value of aggregate.values) {
+    for (const value of [...aggregate.values, ...(live?.values ?? [])]) {
       const keys = referenceCandidates(value.value)
       if (keys.length > 0) candidates.set(value, keys)
       for (const key of keys) referenced.add(key)
     }
 
     // A page is drawn by its type's template (stories 498, 505), so it carries none.
-    bundleNodes.push(toBundleNode(node, kind, aggregate, () => parentKey, candidates))
+    bundleNodes.push(toBundleNode(node, kind, aggregate, () => parentKey, candidates, live))
     counts[kind] = (counts[kind] ?? 0) + 1
     contentTypes.set(aggregate.contentTypeAlias, aggregate.contentTypeKey)
     for (const variant of aggregate.variants) if (variant.culture) languages.add(variant.culture)
@@ -311,7 +334,9 @@ export async function exportBundle(db: Db, options: ExportOptions): Promise<Expo
       for (const key of blobKeysOf(
         kind === 'media'
           ? aggregate.values
-          : aggregate.values.filter((v) => v.editorAlias === FILE_BODY_EDITOR_ALIAS),
+          : [...aggregate.values, ...(live?.values ?? [])].filter(
+              (v) => v.editorAlias === FILE_BODY_EDITOR_ALIAS,
+            ),
       ))
         blobs.push({ key, node: node.key, etag: null, size: null, included: false })
   }
@@ -414,6 +439,7 @@ export async function exportBundle(db: Db, options: ExportOptions): Promise<Expo
         // writeBundle recomputes this over the node files it emits.
         integrity: '',
         snapshot: options.snapshot,
+        ...(options.snapshot === 'drafts' ? { saysLive: true as const } : {}),
         provenance: {
           siteName: options.siteName,
           schemaVersion: state.version,

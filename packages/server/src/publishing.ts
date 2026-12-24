@@ -13,6 +13,9 @@ import {
   type ActorOrigin,
   type DocumentInput,
   type DocumentOperations,
+  type ElementOperations,
+  LIVE_WITH_WORKSPACE,
+  MADE_IN_WORKSPACE,
   type Refusal,
   type ScheduleEntry,
   userActor,
@@ -26,6 +29,7 @@ export const PUBLISHING_ACTIONS = [
   'publish',
   'schedule',
   'unpublish',
+  'bring-back',
   'merge',
 ] as const
 export type PublishingAction = (typeof PUBLISHING_ACTIONS)[number]
@@ -229,6 +233,8 @@ export interface PublishingDeps {
   /** Where the request came from, for the audit log: the back office's or the command line's. */
   origin?: Omit<ActorOrigin, 'via'>
   documents(workspace?: Workspace): DocumentOperations | undefined
+  /** A workspace's Library operations: an item there is brought back as a page is. */
+  elements(workspace: Workspace): ElementOperations | undefined
   mergeOnly(): boolean
   withoutApprovalOn(): boolean
   /** Why this person may not work in workspaces here, if not. */
@@ -327,6 +333,9 @@ const verbsOf = (
 const doesOf = (action: PublishingAction): 'change' | 'publish' | 'unpublish' =>
   action === 'unpublish' ? 'unpublish' : action === 'save-draft' ? 'change' : 'publish'
 
+/** Story 793: a page is brought back in a workspace alone. */
+const BRING_BACK_IN_MAIN = 'A page is brought back in a workspace. In Main, publish it.'
+
 export function createPublishing(deps: PublishingDeps) {
   const { db } = deps
   const nodes = new NodeRepository(db)
@@ -411,7 +420,11 @@ export function createPublishing(deps: PublishingDeps) {
     const targets =
       (await targetsOf(pageKey, asked.below && action !== 'save-draft', workspaceId)) ?? []
     let changed = new Set<string>(done || action === 'save-draft' ? [pageKey] : [])
-    if (!done && action === 'publish' && asked.below && asked.includeUnpublished !== null) {
+    if (action === 'bring-back') {
+      const result = await ops.bringBack(actor, pageKey, cultures)
+      if (!result.ok) return { ok: false, saved, refusal: result }
+      changed.add(pageKey)
+    } else if (!done && action === 'publish' && asked.below && asked.includeUnpublished !== null) {
       const result = await ops.publishBranch(actor, pageKey, cultures, asked.includeUnpublished)
       if (!result.ok) return { ok: false, saved, refusal: result }
       changed = new Set(result.published.map(normaliseUuid))
@@ -495,6 +508,8 @@ export function createPublishing(deps: PublishingDeps) {
       if (already) return refusedAnswer([already], 'check', { ...dry, kind: 'conflict' })
       return inWorkspace(principal, action, asked, found, false)
     }
+    if (action === 'bring-back')
+      return refusedAnswer([BRING_BACK_IN_MAIN], 'check', { ...dry, kind: 'conflict' })
     const key = asked.page ?? normaliseUuid(String(asked.values?.id ?? crypto.randomUUID()))
     const exists = asked.page !== null
     const targets = exists ? await targetsOf(key, asked.below && action !== 'save-draft') : []
@@ -653,10 +668,16 @@ export function createPublishing(deps: PublishingDeps) {
           // The covered page below was a draft left out of the branch, so nothing here is covered.
           if (mergeOnly && asked.includeUnpublished === false && !(await deps.covered(w)))
             return intoMain(w, (await draftsTaken(pages, action, asked)).pages)
-          const workflows = await deps.workflowsOf(w)
+          const { asPublished: _, ...kept } = w
+          const workflows = await deps.workflowsOf(kept)
           const first = workflows[0] ?? covered.workflow
           if (asked.send)
-            await deps.send(principal, w, { note: asked.note, at: null, check: false, accept: [] })
+            await deps.send(principal, kept, {
+              note: asked.note,
+              at: null,
+              check: false,
+              accept: [],
+            })
           return {
             outcome: asked.send ? 'sent' : 'needs-approval',
             name,
@@ -766,6 +787,57 @@ export function createPublishing(deps: PublishingDeps) {
     }
   }
 
+  /** Story 793: why a workspace's pages are not published in it, nor one made there taken down. */
+  async function inWhole(
+    action: PublishingAction,
+    workspace: Workspace,
+    pages: readonly string[],
+  ): Promise<string | undefined> {
+    if (action === 'publish') return LIVE_WITH_WORKSPACE
+    if (action !== 'unpublish') return undefined
+    const docs = new DocumentRepository(db).inWorkspace(workspace.id)
+    for (const page of pages)
+      if ((await docs.workspaceLiveness(page))?.made) return MADE_IN_WORKSPACE
+    return undefined
+  }
+
+  /** Story 793: a Library item taken down, live again when the workspace is published. */
+  async function itemBroughtBack(
+    principal: Principal,
+    asked: PublishingAsked,
+    workspace: Workspace,
+    item: { key: string; name: string },
+  ): Promise<PublishingAnswer> {
+    const dry = asked.dryRun ? { dryRun: true as const } : {}
+    if (!mayChangeAt(principal, 'element', await chainOf(item.key), ['publish']))
+      return refusedAnswer(['You may not do that to this item.'], 'check', {
+        ...dry,
+        kind: 'forbidden',
+      })
+    if (!asked.dryRun) {
+      const ops = deps.elements(workspace)
+      if (!ops) return refusedAnswer(['Publishing is not available here.'], 'check')
+      const cultures = asked.cultures && asked.cultures.length > 0 ? asked.cultures : null
+      const back = await ops.bringBack(
+        userActor(principal, deps.origin ?? {}, {}),
+        item.key,
+        cultures,
+      )
+      if (!back.ok) return refusedAnswer([back.reason], 'work', { kind: back.kind })
+    }
+    return {
+      outcome: 'done',
+      route: 'workspace',
+      name: item.name,
+      pages: [{ ...item, changed: !asked.dryRun }],
+      workspace: placeOf(workspace),
+      changeId: null,
+      takes: [],
+      warnings: [],
+      ...dry,
+    }
+  }
+
   /** The work done in a workspace the caller already works in, held there. */
   async function inWorkspace(
     principal: Principal,
@@ -777,11 +849,23 @@ export function createPublishing(deps: PublishingDeps) {
     const dry = asked.dryRun ? { dryRun: true as const } : {}
     const key = asked.page ?? normaliseUuid(String(asked.values?.id ?? crypto.randomUUID()))
     const exists = asked.page !== null
+    if (action === 'bring-back') {
+      const node = await new NodeRepository(db, { workspace: workspace.id }).byKey(key)
+      if (
+        node &&
+        !node.trashed &&
+        (node.objectType === ObjectTypes.Element ||
+          node.objectType === ObjectTypes.WorkspaceElement)
+      )
+        return itemBroughtBack(principal, asked, workspace, { key, name: node.text ?? key })
+    }
     const pages = exists
       ? await targetsOf(key, asked.below && action !== 'save-draft', workspace.id)
       : []
     if (exists && !pages)
       return refusedAnswer(['There is no such page.'], 'check', { ...dry, kind: 'notFound' })
+    const refusal = await inWhole(action, workspace, pages?.map((p) => p.key) ?? [])
+    if (refusal) return refusedAnswer([refusal], 'check', { ...dry, kind: 'conflict' })
     const name =
       pages?.[0]?.name ??
       (inputOf(key, asked.values ?? {}).variants.find((v) => v.name)?.name || 'New page')
@@ -863,7 +947,9 @@ export function createPublishing(deps: PublishingDeps) {
         ...dry,
       }
     }
-    const workspace = await deps.open(name, principal)
+    const opened = await deps.open(name, principal)
+    // Story 793: merged at once, only what this publishes goes live; kept, it is published whole.
+    const workspace: Workspace = { ...opened, asPublished: true }
     let holds = false
     try {
       const ops = deps.documents(workspace)

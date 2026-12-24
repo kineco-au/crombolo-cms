@@ -304,12 +304,11 @@ describe(`a change of many pages (${dialectUnderTest})`, () => {
     expect((await s.docs().byKey(keyOf(2)))?.values[0]?.value).toBe('edited')
   }, 30_000)
 
-  test('a staged page that may not be published is made all the same, as a draft', async () => {
+  test('a staged page under one that is down goes live with its workspace, seen once that one is', async () => {
     const source = await site()
     await source.merged(await written(source, 1, 'made'))
     const workspace = await source.opened('A child')
     await source.docs(workspace.id).create(source.input(7, 'child', keyOf(0)))
-    await source.docs(workspace.id).publish(keyOf(7), null)
     await source.merged(workspace.key)
     const bundle = await source.remote(await source.latest())
     open.splice(open.indexOf(source.h), 1)
@@ -317,15 +316,16 @@ describe(`a change of many pages (${dialectUnderTest})`, () => {
 
     const target = await site()
     await target.docs().create(target.input(0, 'never published'))
-    const staged = await target.stage(bundle, 409)
-    expect(staged.conflicts).toHaveLength(1)
+    const staged = await target.stage(bundle)
+    expect(staged.conflicts).toEqual([])
     const row = await target.db.q
       .selectFrom('workspace')
       .select('id')
       .where('key', '=', normaliseUuid(staged.workspace))
       .executeTakeFirstOrThrow()
-    const page = await target.docs(Number(row.id)).byKey(keyOf(7))
-    expect([page?.published, page?.values[0]?.value]).toEqual([false, 'child'])
+    const there = target.docs(Number(row.id))
+    expect((await there.byKey(keyOf(7)))?.values[0]?.value).toBe('child')
+    expect((await there.workspaceLiveness(keyOf(7)))?.live).toBe(true)
   }, 30_000)
 
   test('only a request that moves a change may go 30 seconds without an answer', async () => {

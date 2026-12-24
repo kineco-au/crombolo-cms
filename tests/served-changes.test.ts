@@ -423,13 +423,6 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
         { 'if-match': copy.headers.get('etag') as string, ...inside },
       )
       expect(saved.status, await saved.clone().text()).toBe(200)
-      const published = await s.send(
-        'PUT',
-        `${V1}/document/${HOME}/publish`,
-        { publishSchedules: [{ culture: null }] },
-        inside,
-      )
-      expect(published.status, await published.clone().text()).toBe(200)
     }
 
     const workspace = await s.send('POST', `${PLUGIN}/workspaces`, { name: 'Autumn release' })

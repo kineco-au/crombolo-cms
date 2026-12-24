@@ -129,7 +129,14 @@ type ChangeView = {
   name: string | null
   madeBy: string | null
   files: Array<{ path: string; before: string | null; after: string | null; class: string }>
-  pageChanges: Array<{ key: string; action: string }>
+  pageChanges: Array<{
+    key: string
+    action: string
+    kind: string
+    name: string | null
+    live: boolean
+    wasLive: boolean
+  }>
   pageEdits?: number
 }
 
@@ -173,7 +180,16 @@ describe(`changes (${dialectUnderTest})`, () => {
         after: expect.stringContaining('Sale on'),
       }),
     ])
-    expect(change.pageChanges).toEqual([{ key: home, action: 'update' }])
+    expect(change.pageChanges).toEqual([
+      {
+        key: home,
+        action: 'update',
+        kind: 'document',
+        name: 'Sale home',
+        live: true,
+        wasLive: true,
+      },
+    ])
   })
 
   test('a type, data type and file edited straight in Main are a change by their author', async () => {

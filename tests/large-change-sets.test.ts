@@ -421,12 +421,12 @@ async function changes(): Promise<Change[]> {
   const s = await site()
   const made = await change(s, 'Made', async (docs) => {
     for (let n = 0; n < 12; n++) await save(s, docs, n, { values: n })
-    // Deep, in two languages, a draft, and one beneath a page the other site has its own way.
+    // Deep, in two languages, one only saved, and one beneath a page the other site has its own way.
     await save(s, docs, 20, { parent: 3 })
     await save(s, docs, 21, { parent: 20 })
     await save(s, docs, 23, { danish: 'Side 23' })
     await save(s, docs, 22, { parent: 23, danish: 'Side 22' })
-    await docs.create(s.input(24, { title: null }))
+    await docs.create(s.input(24))
     await save(s, docs, 25, { parent: 4 })
     // Out of the order they were made in.
     await docs.sort(
@@ -614,7 +614,7 @@ describe(`a large change saved in sets (${dialectUnderTest})`, () => {
       expect(JSON.stringify(staged.conflicts)).toContain('Page 3')
       const docs = target.docs(await target.idOf(staged.workspace))
       const found = await Promise.all(
-        Array.from({ length: 8 }, async (_, n) => (await docs.byKey(keyOf(n)))?.published),
+        Array.from({ length: 8 }, async (_, n) => (await docs.workspaceLiveness(keyOf(n)))?.live),
       )
       expect(found).toEqual([true, true, true, undefined, true, true, true, true])
     } finally {

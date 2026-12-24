@@ -413,8 +413,20 @@ export const WORKSPACE_HOLDS_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddWorkspaceHolds'",
 ]
 
+/** The statements that undo 164 on SQLite and Postgres (story 793). */
+export const WORKSPACE_NOW_LIVE_REWIND: readonly string[] = [
+  'ALTER TABLE workspace DROP COLUMN now_live',
+  "DELETE FROM migration_history WHERE name = 'AddWorkspaceNowLive'",
+]
+
+/** Undoes 164 (story 793): the pages an open workspace says now go live. */
+export async function undoWorkspaceNowLive(db: Db): Promise<void> {
+  for (const statement of WORKSPACE_NOW_LIVE_REWIND) await db.exec(statement)
+}
+
 /** Undoes 163 (story 787): who held a workspace's request, and since when it is approved. */
 export async function undoWorkspaceHolds(db: Db): Promise<void> {
+  await undoWorkspaceNowLive(db)
   for (const statement of WORKSPACE_HOLDS_REWIND) await db.exec(statement)
 }
 

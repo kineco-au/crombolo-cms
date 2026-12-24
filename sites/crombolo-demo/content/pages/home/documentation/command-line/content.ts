@@ -83,6 +83,12 @@ crombolo content blueprint list --type contentPage</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The blueprint's name or key. Required.</td></tr><tr><td><code>--type</code></td><td>The page type it is for.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo content blueprint remove &quot;Landing page&quot; --type contentPage --yes</code></pre>
+<h2 id="content-bring-back"><code>crombolo content bring-back</code></h2>
+<p>Bring back a page taken down, so it goes live with its workspace. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo content bring-back &lt;page&gt; --workspace &lt;workspace&gt; [--culture &lt;culture&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--workspace</code></td><td>The workspace, by its name or key, opened if there is none. Required.</td></tr><tr><td><code>--culture</code></td><td>Only this culture; repeatable.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content bring-back &quot;/Home/Visit us&quot; --workspace &quot;Spring sale&quot;</code></pre>
 <h2 id="content-check"><code>crombolo content check</code></h2>
 <p>List the pages whose blocks their next save would refuse. Changes nothing.</p>
 <pre><code>crombolo content check</code></pre>
@@ -237,7 +243,7 @@ crombolo content move library:/Footer --to library:/Menus</code></pre>
 <pre><code>crombolo content new &quot;/Home/Visit us&quot; --type contentPage --set title=&quot;Visit us&quot; --set body=&quot;Open every day from **7am**.&quot;
 crombolo content new /About --type contentPage --set-file body=about.md --publish
 crombolo content new &quot;/Home/Spring sale&quot; --blueprint &quot;Landing page&quot; --set title=&quot;Spring sale&quot;
-crombolo content new &quot;/Home/Spring sale&quot; --type contentPage --workspace &quot;Spring&quot; --publish
+crombolo content new &quot;/Home/Spring sale&quot; --type contentPage --workspace &quot;Spring&quot;
 crombolo content new library:/Menus/Footer --type menu --set alias=footer</code></pre>
 <h2 id="content-publish"><code>crombolo content publish</code></h2>
 <p>Take a page live; --descendants for the branch below it. Safe to run again: a second run changes nothing more.</p>
@@ -294,7 +300,7 @@ crombolo content unschedule /News --descendants --dry-run</code></pre>
 <pre><code>crombolo content update &quot;/Home/Visit us&quot; --set title=&quot;Find us&quot; --publish
 crombolo content update /Home --set-file body=home.md --unset intro
 crombolo content update /Home --culture fr-FR --name Accueil --set title=Bienvenue
-crombolo content update /Home --set title=&quot;Spring sale&quot; --workspace &quot;Spring&quot; --publish
+crombolo content update /Home --set title=&quot;Spring sale&quot; --workspace &quot;Spring&quot;
 crombolo content update library:/Menus/Footer --set alias=footer --publish
 crombolo content update &quot;/Home/Visit us&quot; --set title=&quot;Find us&quot; --publish --merge</code></pre>
 <h2 id="approvals-approve"><code>crombolo approvals approve</code></h2>
@@ -880,6 +886,12 @@ crombolo content blueprint list --type contentPage</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The blueprint's name or key. Required.</td></tr><tr><td><code>--type</code></td><td>The page type it is for.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo content blueprint remove &quot;Landing page&quot; --type contentPage --yes</code></pre>
+<h2 id="content-bring-back"><code>crombolo content bring-back</code></h2>
+<p>Bring back a page taken down, so it goes live with its workspace. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo content bring-back &lt;page&gt; --workspace &lt;workspace&gt; [--culture &lt;culture&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--workspace</code></td><td>The workspace, by its name or key, opened if there is none. Required.</td></tr><tr><td><code>--culture</code></td><td>Only this culture; repeatable.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo content bring-back &quot;/Home/Visit us&quot; --workspace &quot;Spring sale&quot;</code></pre>
 <h2 id="content-check"><code>crombolo content check</code></h2>
 <p>List the pages whose blocks their next save would refuse. Changes nothing.</p>
 <pre><code>crombolo content check</code></pre>
@@ -1034,7 +1046,7 @@ crombolo content move library:/Footer --to library:/Menus</code></pre>
 <pre><code>crombolo content new &quot;/Home/Visit us&quot; --type contentPage --set title=&quot;Visit us&quot; --set body=&quot;Open every day from **7am**.&quot;
 crombolo content new /About --type contentPage --set-file body=about.md --publish
 crombolo content new &quot;/Home/Spring sale&quot; --blueprint &quot;Landing page&quot; --set title=&quot;Spring sale&quot;
-crombolo content new &quot;/Home/Spring sale&quot; --type contentPage --workspace &quot;Spring&quot; --publish
+crombolo content new &quot;/Home/Spring sale&quot; --type contentPage --workspace &quot;Spring&quot;
 crombolo content new library:/Menus/Footer --type menu --set alias=footer</code></pre>
 <h2 id="content-publish"><code>crombolo content publish</code></h2>
 <p>Take a page live; --descendants for the branch below it. Safe to run again: a second run changes nothing more.</p>
@@ -1091,7 +1103,7 @@ crombolo content unschedule /News --descendants --dry-run</code></pre>
 <pre><code>crombolo content update &quot;/Home/Visit us&quot; --set title=&quot;Find us&quot; --publish
 crombolo content update /Home --set-file body=home.md --unset intro
 crombolo content update /Home --culture fr-FR --name Accueil --set title=Bienvenue
-crombolo content update /Home --set title=&quot;Spring sale&quot; --workspace &quot;Spring&quot; --publish
+crombolo content update /Home --set title=&quot;Spring sale&quot; --workspace &quot;Spring&quot;
 crombolo content update library:/Menus/Footer --set alias=footer --publish
 crombolo content update &quot;/Home/Visit us&quot; --set title=&quot;Find us&quot; --publish --merge</code></pre>
 <h2 id="approvals-approve"><code>crombolo approvals approve</code></h2>

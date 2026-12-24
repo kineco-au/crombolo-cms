@@ -174,7 +174,7 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
   test('whoever may work in it merges it, each change by its own permission (story 650)', async () => {
     const { h, send, page, opened, save, titleOf } = await site()
     const home = await page('Home', 'Welcome')
-    const writer = await signInAsGroup(h, 'writer')
+    const writer = await signInAsGroup(h, 'editor')
     const sale = await opened(writer, 'Spring sale')
     expect((await save(writer, home, 'Sale on', sale.key)).status).toBe(200)
     const preview = await writer.json<{ mayMerge: boolean; refusals: string[] }>(
@@ -194,10 +194,14 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
     const writer = await signInAsGroup(h, 'writer')
     const sale = await opened(writer, 'Spring sale')
     expect((await save(writer, home, 'Sale on', sale.key)).status).toBe(200)
-    // A writer may save in the workspace, and may merge a save, but not an unpublish.
-    expect(
-      (await send(writer, 'POST', `${WORKSPACES}/${sale.key}/merge`, { rehearse: true })).status,
-    ).toBe(200)
+    // A writer may save in the workspace, but what it holds goes live with it (story 793).
+    const cannot = { refusals: ['You can’t publish Home'] }
+    expect(await writer.json(`${WORKSPACES}/${sale.key}/merge`)).toMatchObject(cannot)
+    for (const body of [{ rehearse: true }, {}]) {
+      const refused = await send(writer, 'POST', `${WORKSPACES}/${sale.key}/merge`, body)
+      expect(refused.status).toBe(403)
+      expect(await refused.json()).toMatchObject(cannot)
+    }
     await db.q
       .updateTable('workspace_document')
       .set({ published: db.dialect.boolValue(false) as boolean })
@@ -255,7 +259,8 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
     expect((await save(h, home, 'Sale on', sale.key)).status).toBe(200)
     expect((await save(h, home, 'Hello world')).status).toBe(200)
 
-    const refused = await send(h, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const accept = ['publishes-shared-draft']
+    const refused = await send(h, 'POST', `${WORKSPACES}/${sale.key}/merge`, { accept })
     expect(refused.status).toBe(409)
     expect(await refused.json()).toMatchObject({
       blockers: ['"Home": title was changed in both the workspace and Main.'],
@@ -267,7 +272,13 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
     })
     expect(answered.status).toBe(200)
     expect(((await answered.json()) as { conflicts: unknown[] }).conflicts).toEqual([])
-    expect((await send(h, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect(
+      (
+        await send(h, 'POST', `${WORKSPACES}/${sale.key}/merge`, {
+          accept: ['publishes-shared-draft'],
+        })
+      ).status,
+    ).toBe(200)
     expect(await titleOf(h, home)).toBe('Sale on')
   })
 
@@ -463,7 +474,8 @@ describe(`answering a page's conflicts keeps what Main changed without one (${di
       name: 'Home renamed',
       values: { title: 'Theirs', summary: 'Longer' },
     })
-    const merge = () => s.send(s.h, 'POST', `${WORKSPACES}/${work.key}/merge`, {})
+    const merge = () =>
+      s.send(s.h, 'POST', `${WORKSPACES}/${work.key}/merge`, { accept: ['publishes-shared-draft'] })
     const refused = await merge()
     expect(refused.status).toBe(409)
     expect(

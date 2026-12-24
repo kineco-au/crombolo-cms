@@ -93,8 +93,8 @@ Uploading the file, or `crombolo translation import <file>`, opens a workspace o
 whoever sent the job, with whoever uploaded it as a member. Each page has the language as a
 draft there, and the dictionary items are in the workspace's dictionary.
 
-- **Nothing is in Main** until that workspace is merged, and nothing is live until it is
-  published. It is read, corrected, previewed and merged as any other is
+- **Nothing is in Main,** nor live, until that workspace is merged: the language goes live with it
+  (story `793`), unless it was taken down. It is read, corrected, previewed and merged as any other is
   ([`workspaces.md`](workspaces.md)).
 - **A text that doesn't fit is named with its reason** and the rest are kept: its block has
   been deleted, its formatting was lost, or it wasn't translated. A value the page's type

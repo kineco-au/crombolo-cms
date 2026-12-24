@@ -8,6 +8,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
+import { bringBack } from './support/bring-back.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -146,15 +147,7 @@ async function site() {
   const workspace = async (name: string, pageKey: string, text: string) => {
     const made = await ok<{ key: string }>(call(people.editor, 'POST', WORKSPACES, { name }), 201)
     await ok(edit(people.editor, pageKey, 'Privacy', text, made.key))
-    await ok(
-      call(
-        people.editor,
-        'PUT',
-        `${V1}/document/${pageKey}/publish`,
-        { publishSchedules: [{ culture: null }] },
-        made.key,
-      ),
-    )
+    await bringBack(people.editor, pageKey, made.key)
     return made.key
   }
   const send = async (key: string, at?: string) => {

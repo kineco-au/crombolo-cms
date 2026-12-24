@@ -64,7 +64,6 @@ describe('turning workflows off and on from the command line (story 687)', () =>
         'body=Text',
         '--workspace',
         workspace,
-        '--publish',
       ),
     )
     ok(run('workspace', 'send', workspace))
@@ -140,7 +139,6 @@ describe('turning workflows off and on from the command line (story 687)', () =>
         'body=Summer',
         '--workspace',
         'Summer',
-        '--publish',
       ),
     )
     const status = ok(run('workspace', 'status', 'Summer'))
