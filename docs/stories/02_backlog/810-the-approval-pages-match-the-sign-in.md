@@ -18,8 +18,7 @@ old look.
 ## Design
 
 Drawn and approved by the maintainer, 2026-12-24: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>,
-artboard 64. The words are today's. The pastry has its cream glaze at full size and none on a small
-screen, as in `808`.
+artboard 64. The words are today's. The pastry has no glaze, as in `808`.
 
 ## Decisions
 
