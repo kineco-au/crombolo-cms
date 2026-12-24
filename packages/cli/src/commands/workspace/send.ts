@@ -1,5 +1,6 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { acceptFlag } from '../../support/accept.ts'
 import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
 import {
   needsHolds,
@@ -26,6 +27,7 @@ export default class WorkspaceSend extends BaseCommand {
   ]
   static override args = { workspace: workspaceArg }
   static override flags = {
+    accept: acceptFlag,
     ...siteFlags,
     note: Flags.string({ summary: 'what you say to the approvers', helpValue: '<text>' }),
     at: Flags.string({

@@ -83,12 +83,14 @@ const FIELD_WORDS: Readonly<Record<string, string>> = {
   '@template': 'Template',
 }
 
-/** "4 January", with its year where that is not this one. In UTC, as nobody's own. Pure. */
+const PLAIN_MS = 330 * 86_400_000
+
+/** "4 January", with its year where that is not the nearest one. In UTC, as nobody's own. Pure. */
 export function dayOf(at: Date, now = new Date()): string {
   return new Intl.DateTimeFormat('en-GB', {
     day: 'numeric',
     month: 'long',
-    ...(at.getUTCFullYear() === now.getUTCFullYear() ? {} : { year: 'numeric' }),
+    ...(Math.abs(at.getTime() - now.getTime()) < PLAIN_MS ? {} : { year: 'numeric' }),
     timeZone: 'UTC',
   }).format(at)
 }
@@ -116,6 +118,7 @@ export function inTheWayResponse(error: unknown): Response | undefined {
       status: 409,
       detail: error.message,
       operationStatus: 'ScheduledChange',
+      message: error.message,
       scheduled: error.changes,
     }),
   )

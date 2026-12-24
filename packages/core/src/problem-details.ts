@@ -23,6 +23,8 @@ export interface ProblemDetails {
   covered?: { workflow?: string; workspaceOnly?: true; page: string; key: string | null }
   /** Story 789: the scheduled changes a write to Main is in the way of, and when each goes live. */
   scheduled?: readonly unknown[]
+  /** The refusal in one sentence, for a client that reads only that. */
+  message?: string
 }
 
 export const PROBLEM_TYPE = 'Error'

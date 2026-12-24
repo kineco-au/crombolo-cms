@@ -21,6 +21,7 @@ import {
   type Db,
   type GoLiveEvent,
   InTheWayError,
+  mainStamps,
   readWorkflows,
   type ScheduledAnswer,
   type ScheduledChange,
@@ -680,6 +681,15 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
       db,
       open.map((o) => o.conflict),
     )
+    // A place is told by its page's name, not where the database keeps it.
+    const places = await mainStamps(
+      db,
+      open.flatMap(({ conflict: c }) =>
+        c.field === '@place' ? [Number(c.mine), Number(c.theirs)] : [],
+      ),
+    )
+    const said = (field: string, value: unknown) =>
+      field === '@place' ? (places.get(Number(value))?.name ?? '') : (value ?? null)
     const out: AskedConflict[] = []
     for (const { other, conflict } of open) {
       const sees = await mayOpen(db, other, reader)
@@ -697,8 +707,8 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
           by: await nameOf(time.by),
           ...(sees ? { workspace: { key: other.key, name: other.name } } : {}),
         },
-        mine: conflict.mine ?? null,
-        ...(sees ? { theirs: conflict.theirs ?? null } : {}),
+        mine: said(conflict.field, conflict.mine),
+        ...(sees ? { theirs: said(conflict.field, conflict.theirs) } : {}),
       })
     }
     return out
