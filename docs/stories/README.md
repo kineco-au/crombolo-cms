@@ -312,7 +312,7 @@ it.
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
 | `789` | Scheduled workspaces are checked against each other, and a change in their way is warned of | should | L | in progress | 788 |
 | `790` | A release puts workspaces together | should | L | in progress | 787, 788, 789, 794 |
-| `791` | What is scheduled is listed | should | M | backlog | 788, 790 |
+| `791` | What is scheduled is listed | should | M | in progress | 788, 790 |
 
 ### Epic T — Types and templates
 
