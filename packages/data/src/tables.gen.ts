@@ -60,6 +60,7 @@ export interface CoreTables {
     by_key: string
     by_name: string
     id: Generated<number>
+    kind: string | null
     noticed_at: Timestamp
     read_at: Timestamp | null
     reason: string
@@ -1417,13 +1418,16 @@ export interface CoreTables {
   }
   workspace_request: {
     accepted: string | null
+    approved_at: Timestamp | null
     change_key: string | null
     choices: string | null
     finished_at: Timestamp | null
+    held_by: string | null
     id: Generated<number>
     key: string
     note: string | null
     outcome: string | null
+    passed_at: Timestamp | null
     publish_at: Timestamp | null
     sent_at: Timestamp
     sent_by: string

@@ -13,9 +13,20 @@ import { rowLock } from '../query.ts'
 
 /**
  * `waiting` until it is decided: `merged` by its last approval, `sent-back` to whoever
- * works in it, or `withdrawn` by its sender.
+ * works in it, or `withdrawn` by its sender. Story 787: `approved` and not merged yet, where
+ * it was held or its time had passed.
  */
-export type WorkspaceRequestState = 'waiting' | 'merged' | 'sent-back' | 'withdrawn'
+export type WorkspaceRequestState = 'waiting' | 'approved' | 'merged' | 'sent-back' | 'withdrawn'
+
+/** The states of a request that has not ended: its workspace is read only. */
+export const OPEN_REQUEST_STATES = [
+  'waiting',
+  'approved',
+] as const satisfies readonly WorkspaceRequestState[]
+
+/** Whether a request has not ended: waiting for approval, or approved and not merged. Pure. */
+export const requestOpen = (request: { state: WorkspaceRequestState }): boolean =>
+  request.state === 'waiting' || request.state === 'approved'
 
 export interface WorkspaceRequest {
   id: number
@@ -35,6 +46,12 @@ export interface WorkspaceRequest {
   changeKey: string | null
   sentAt: Date
   finishedAt: Date | null
+  /** Story 787: who asked for it to be held once approved; null where it merges by itself. */
+  heldBy: string | null
+  /** When its last approval came, for one that waited to be merged. */
+  approvedAt: Date | null
+  /** The time it was to go live at, where that passed before it was approved. */
+  passedAt: Date | null
 }
 
 const requestFrom = (row: Record<string, unknown>): WorkspaceRequest => ({
@@ -50,6 +67,9 @@ const requestFrom = (row: Record<string, unknown>): WorkspaceRequest => ({
   changeKey: row.change_key ? String(row.change_key) : null,
   sentAt: DbDate.fromDb(row.sent_at) ?? new Date(0),
   finishedAt: DbDate.fromDb(row.finished_at) ?? null,
+  heldBy: row.held_by ? normaliseUuid(String(row.held_by)) : null,
+  approvedAt: DbDate.fromDb(row.approved_at) ?? null,
+  passedAt: DbDate.fromDb(row.passed_at) ?? null,
 })
 
 export class WorkspaceRequestRepository {
@@ -64,6 +84,7 @@ export class WorkspaceRequestRepository {
     note: string | null
     publishAt: Date | null
     accepted: readonly string[]
+    heldBy?: string | null
   }): Promise<WorkspaceRequest> {
     const key = crypto.randomUUID()
     await this.#db.q
@@ -76,6 +97,7 @@ export class WorkspaceRequestRepository {
         publish_at: input.publishAt ? DbDate.toDb(input.publishAt) : null,
         accepted: input.accepted.length > 0 ? JSON.stringify(input.accepted) : null,
         state: 'waiting',
+        held_by: input.heldBy ? normaliseUuid(input.heldBy) : null,
         sent_at: DbDate.toDb(new Date()),
       })
       .execute()
@@ -124,6 +146,18 @@ export class WorkspaceRequestRepository {
     return row ? requestFrom(row) : undefined
   }
 
+  /** Story 787: the request a workspace is in that has not ended: waiting, or approved. */
+  async openFor(workspaceId: number): Promise<WorkspaceRequest | undefined> {
+    const row = await this.#db.q
+      .selectFrom('workspace_request')
+      .selectAll()
+      .where('workspace_id', '=', workspaceId)
+      .where('state', 'in', [...OPEN_REQUEST_STATES])
+      .orderBy('id', 'desc')
+      .executeTakeFirst()
+    return row ? requestFrom(row) : undefined
+  }
+
   /** Which of these workspaces are waiting for approval, asked for all of them at once. */
   async waitingAmong(workspaceIds: readonly number[]): Promise<Set<number>> {
     if (workspaceIds.length === 0) return new Set()
@@ -149,11 +183,20 @@ export class WorkspaceRequestRepository {
   }
 
   /** Every request still waiting, oldest first. */
-  async waiting(): Promise<WorkspaceRequest[]> {
+  waiting(): Promise<WorkspaceRequest[]> {
+    return this.#inState('waiting')
+  }
+
+  /** Story 787: every request approved and not merged yet, oldest first. */
+  approved(): Promise<WorkspaceRequest[]> {
+    return this.#inState('approved')
+  }
+
+  async #inState(state: WorkspaceRequestState): Promise<WorkspaceRequest[]> {
     const rows = await this.#db.q
       .selectFrom('workspace_request')
       .selectAll()
-      .where('state', '=', 'waiting')
+      .where('state', '=', state)
       .orderBy('id')
       .execute()
     return rows.map(requestFrom)
@@ -181,12 +224,12 @@ export class WorkspaceRequestRepository {
     const counted = await this.#db.q
       .selectFrom('workspace_request')
       .select((eb) => eb.fn.countAll<number>().as('n'))
-      .where('state', '!=', 'waiting')
+      .where('state', 'not in', [...OPEN_REQUEST_STATES])
       .executeTakeFirst()
     const rows = await this.#db.q
       .selectFrom('workspace_request')
       .selectAll()
-      .where('state', '!=', 'waiting')
+      .where('state', 'not in', [...OPEN_REQUEST_STATES])
       .orderBy('id', 'desc')
       .limit(take)
       .offset(skip)
@@ -204,10 +247,35 @@ export class WorkspaceRequestRepository {
     await inboxChanged(this.#db)
   }
 
+  /** Story 787: holds it once approved; whoever asked first is kept. */
+  async hold(id: number, userKey: string): Promise<void> {
+    await this.#db.q
+      .updateTable('workspace_request')
+      .set({ held_by: normaliseUuid(userKey) })
+      .where('id', '=', id)
+      .where('held_by', 'is', null)
+      .execute()
+    await inboxChanged(this.#db)
+  }
+
+  /** Story 787: approved and waiting to be merged; a time of its own that `passed` is taken off. */
+  async approve(id: number, passed: Date | null): Promise<void> {
+    await this.#db.q
+      .updateTable('workspace_request')
+      .set({
+        state: 'approved',
+        approved_at: DbDate.toDb(new Date()),
+        ...(passed ? { publish_at: null, passed_at: DbDate.toDb(passed) } : {}),
+      })
+      .where('id', '=', id)
+      .execute()
+    await inboxChanged(this.#db)
+  }
+
   /** Ends it, saying how; a merge names the change it made. */
   async finish(
     id: number,
-    state: Exclude<WorkspaceRequestState, 'waiting'>,
+    state: Exclude<WorkspaceRequestState, 'waiting' | 'approved'>,
     outcome: string | null,
     changeKey: string | null = null,
   ): Promise<void> {

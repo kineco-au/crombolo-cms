@@ -404,8 +404,23 @@ export const oldFormsRewind = (timestamp: string): readonly string[] => [
   "DELETE FROM migration_history WHERE name = 'DropOldForms'",
 ]
 
+/** The statements that undo 163 on SQLite and Postgres (story 787). */
+export const WORKSPACE_HOLDS_REWIND: readonly string[] = [
+  'ALTER TABLE approval_notice DROP COLUMN kind',
+  'ALTER TABLE workspace_request DROP COLUMN passed_at',
+  'ALTER TABLE workspace_request DROP COLUMN approved_at',
+  'ALTER TABLE workspace_request DROP COLUMN held_by',
+  "DELETE FROM migration_history WHERE name = 'AddWorkspaceHolds'",
+]
+
+/** Undoes 163 (story 787): who held a workspace's request, and since when it is approved. */
+export async function undoWorkspaceHolds(db: Db): Promise<void> {
+  for (const statement of WORKSPACE_HOLDS_REWIND) await db.exec(statement)
+}
+
 /** Undoes 162 (story 765): the forms of before's tables, and the column on types. */
 export async function undoFormsTablesDropped(db: Db): Promise<void> {
+  await undoWorkspaceHolds(db)
   for (const statement of oldFormsRewind(db.dialect.types.timestamp)) await db.exec(statement)
 }
 
