@@ -696,6 +696,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `786` | A merge asks no question of an extension's or the site's own | should | M | done | — |
 | `784` | An editor finds their own draft of a page, and who else has one | should | M | done | 384, 670, 703, 777 |
 | `783` | A merge's event says what became of each page | should | S | done | — |
+| `785` | A site's code publishes as the back office's own buttons do | should | L | done | 553, 669, 703, 716, 778, 786 |
 
 
 ### Epic T — Types and templates
