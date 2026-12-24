@@ -10,7 +10,7 @@
 | `bun run lint` / `lint:fix` | lint only, verify or fix |
 | `bun run typecheck` | `tsc --noEmit` across the workspace |
 | `bun run check:modules` | verify the vendored backoffice links in a browser |
-| `bun run test` | the whole suite against SQLite, in parallel shards (below); name a file or a filter and it is one plain `bun test` |
+| `bun run test` | the whole suite against SQLite, in parallel shards (below); name files and only those run, in parallel too |
 | `bun run test:sqlite` / `test:postgres` | pin the dialect explicitly; `test:postgres` starts the `db` container first |
 | `bun run test:all` | both dialects in sequence — the real gate |
 | `bun run docker:test` / `docker:test:sqlite` / `docker:test:postgres` / `docker:test:all` | the same four, inside a container over the mounted source |
@@ -35,7 +35,18 @@ by `scripts/test-shard.ts` (the weights CI uses), one `bun test` process each,
 side by side. `tests/support/isolate.ts` gives each process its own directories
 and Postgres database, so they share nothing. Half the processors, at most six;
 `CROMBOLO_TEST_SHARDS=n` sets it, and `1` runs one process. Each shard's output
-prints as it finishes, then the totals.
+prints as it finishes, then the totals, each failing test with its file, and any
+process that stopped before its totals, which fails the run whatever it exited with.
+
+**Named files are sharded too** (story 796). `bun run test <files>` splits two or more
+files the same way, in no more processes than there are files; in a container it is
+`docker compose run --rm cms-test-sqlite bun run test <files>` (`cms-test` for Postgres),
+not `bun test`, which is always one process. A name is a path or a part of one, taking
+each unit test in `tests/` it matches, once; one that matches none is an error and
+nothing runs. One file, or any flag but `--timeout` (`-t`, `--rerun-each`,
+`--update-snapshots`, `--bail`), stays one plain `bun test` with its output as it comes.
+For a failure that depends on the files' order, `CROMBOLO_TEST_SHARDS=1` runs them in
+one process.
 
 **A branch's own tests first.** `CROMBOLO_TEST_FIRST` names test files the runner takes
 first, in one process; if they fail, the rest are not run, so a broken story fails in
@@ -102,8 +113,8 @@ comes from one anchor in `compose.yaml`, matching what the host scripts export.
 `cms-test-sqlite` declares no database and so starts no Postgres; `cms-test` brings
 the `db` service up itself. Both sit behind the `test` compose profile, so
 `docker compose up` never starts them, and both take a command override —
-`docker compose run --rm cms-test-sqlite bun test tests/redirects.test.ts` runs one
-file. The container is roughly 50% slower on macOS, because the source is a bind
+`docker compose run --rm cms-test-sqlite bun run test tests/redirects.test.ts` runs one
+file, and more names run side by side. The container is roughly 50% slower on macOS, because the source is a bind
 mount, so the host commands are the ones to work with.
 
 `test:ci` is the one command with no twin, on purpose: it exists so CI can supply the
