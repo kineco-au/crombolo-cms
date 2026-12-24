@@ -42,6 +42,7 @@ import {
   WORKSPACE_HOLDS_REWIND,
   WORKSPACE_MARKS_REWIND,
   WORKSPACE_NOW_LIVE_REWIND,
+  WORKSPACE_RELEASES_REWIND,
   WORKSPACE_REQUESTS_REWIND,
 } from '../support/db.ts'
 import {
@@ -194,6 +195,7 @@ describe('the first boot of a self-hosted site', () => {
         sqlite.exec(`ALTER TABLE user_group DROP COLUMN ${column}`)
       for (const column of TRANSLATION_SERVICE_COLUMNS)
         sqlite.exec(`ALTER TABLE translation_job DROP COLUMN ${column}`)
+      for (const statement of WORKSPACE_RELEASES_REWIND) sqlite.exec(statement)
       for (const statement of SCHEDULED_CLASHES_REWIND) sqlite.exec(statement)
       for (const statement of WORKSPACE_GO_LIVE_REWIND) sqlite.exec(statement)
       for (const statement of PUBLISHED_NAMES_REWIND) sqlite.exec(statement)

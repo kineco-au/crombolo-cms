@@ -10,6 +10,7 @@
  * from Main" is the same merge the other way. docs/workspaces.md.
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import {
   cpSync,
   existsSync,
@@ -161,6 +162,10 @@ export interface FileMergePlan {
   befores: Record<string, string | null>
   /** Story 604: the pages the merge deletes, by key. */
   leaving?: string[]
+  /** Story 790: those published with it, before it: their files are Main's as this one is planned. */
+  onTopOf?: readonly FileMergePlan[]
+  /** The file the definitions' version is in, as applying this wrote it. */
+  versioned?: readonly [key: string, text: string | null]
 }
 
 /** An area of files a workspace holds, besides its definitions (story 377). */
@@ -336,13 +341,37 @@ export function createWorkspaceSchema(
       : `${WORKSPACE_SCHEMA_PREFIX}${path}`
 
   /** Main's schema files now: the folder's, or, where there is none, the database's. */
+  /** Story 790: what the workspaces published before this one, in the same publish, write. */
+  const laid = new AsyncLocalStorage<ReadonlyMap<string, string | null>>()
+  const upon = <T>(plans: readonly FileMergePlan[], work: () => Promise<T>): Promise<T> => {
+    const over = new Map<string, string | null>()
+    for (const plan of plans) {
+      for (const [key, text] of Object.entries(plan.writes)) over.set(key, text)
+      if (plan.versioned) over.set(...plan.versioned)
+    }
+    return over.size > 0 ? laid.run(over, work) : work()
+  }
+  const layOver = (files: Map<string, string>, keyOf: (key: string) => string | undefined) => {
+    for (const [key, text] of laid.getStore() ?? []) {
+      const own = keyOf(key)
+      if (own === undefined) continue
+      if (text === null) files.delete(own)
+      else files.set(own, text)
+    }
+    return files
+  }
+
   async function sharedFiles(handle: Db = db): Promise<Map<string, string>> {
-    if (existsSync(config.schemaDir)) return schemaFilesIn(config.schemaDir)
+    const inSchema = (key: string) =>
+      key.startsWith(WORKSPACE_SCHEMA_PREFIX)
+        ? key.slice(WORKSPACE_SCHEMA_PREFIX.length)
+        : undefined
+    if (existsSync(config.schemaDir)) return layOver(schemaFilesIn(config.schemaDir), inSchema)
     const out = new Map<string, string>()
     for (const [key, text] of await databaseDefinitions(handle))
       if (key.startsWith(WORKSPACE_SCHEMA_PREFIX))
         out.set(key.slice(WORKSPACE_SCHEMA_PREFIX.length), text)
-    return out
+    return layOver(out, inSchema)
   }
 
   /** The database's definitions as the site's files, by key, for a site with no schema folder. */
@@ -375,12 +404,13 @@ export function createWorkspaceSchema(
 
   /** Main's definitions now, by key: its schema files, and its types' files in `components/`. */
   async function sharedDefinitions(handle: Db = db): Promise<Map<string, string>> {
-    if (!existsSync(config.schemaDir)) return databaseDefinitions(handle)
+    const definition = (key: string) => (isDefinitionKey(key) ? key : undefined)
+    if (!existsSync(config.schemaDir)) return layOver(await databaseDefinitions(handle), definition)
     const out = new Map<string, string>()
     for (const [path, text] of await sharedFiles(handle))
       out.set(`${WORKSPACE_SCHEMA_PREFIX}${path}`, text)
     for (const [key, text] of componentDefinitionFiles(config.componentsDir)) out.set(key, text)
-    return out
+    return layOver(out, definition)
   }
 
   /**
@@ -542,6 +572,8 @@ export function createWorkspaceSchema(
       return schema.get(key.slice(WORKSPACE_SCHEMA_PREFIX.length)) ?? null
     const area = areaOf(key)
     if (!area || !isPlainFilePath(key)) return null
+    const before = laid.getStore()?.get(key)
+    if (before !== undefined) return before
     const file = join(area.dir, ...key.slice(area.prefix.length).split('/'))
     return existsSync(file) ? readFileSync(file, 'utf8') : null
   }
@@ -571,8 +603,17 @@ export function createWorkspaceSchema(
       const beside = relative(dirname(resolve(area.dir)), resolve(config.schemaDir))
       if (!beside.startsWith('..') && !isAbsolute(beside) && existsSync(config.schemaDir))
         cpSync(config.schemaDir, join(dir, beside), { recursive: true })
-      for (const [key, text] of own) {
-        const target = join(components, ...key.slice(area.prefix.length).split('/'))
+      const places: Array<[prefix: string, dir: string]> = [
+        [area.prefix, components],
+        ...(beside.startsWith('..') || isAbsolute(beside)
+          ? []
+          : [[WORKSPACE_SCHEMA_PREFIX, join(dir, beside)] as [string, string]]),
+      ]
+      const under = [...(laid.getStore() ?? [])]
+      for (const [key, text] of [...under, ...own]) {
+        const [prefix, place] = places.find(([start]) => key.startsWith(start)) ?? []
+        if (prefix === undefined || place === undefined) continue
+        const target = join(place, ...key.slice(prefix.length).split('/'))
         if (text === null) rmSync(target, { force: true })
         else {
           mkdirSync(dirname(target), { recursive: true })
@@ -614,7 +655,7 @@ export function createWorkspaceSchema(
           ([path, text]) => [`scripts/${path}`, text] as const,
         ),
       ])
-      for (const [key, text] of Object.entries(writes))
+      for (const [key, text] of [...under, ...Object.entries(writes)])
         if (key.startsWith('scripts/')) {
           if (text === null) files.delete(key)
           else files.set(key, text)
@@ -935,6 +976,319 @@ export function createWorkspaceSchema(
     return one && other && lines(one) === lines(other) ? one : undefined
   }
 
+  /** Each changed file merged with Main's now: what would be written, and what conflicts. */
+  async function planOf(workspaceId: number, handle: Db): Promise<FileMergePlan> {
+    const held = await new WorkspaceFileRepository(handle).changes(workspaceId)
+    // Story 674: a workflow is set in Main; a copy a workspace holds from before is never merged.
+    const changes = held.filter((c) => !isWorkflowKey(c.path))
+    const answers = new Map(
+      changes.length === 0
+        ? []
+        : (await new WorkspaceGoLiveRepository(handle).answers(workspaceId)).flatMap((a) =>
+            a.kind === 'file' ? [[a.key, a] as const] : [],
+          ),
+    )
+    const schema = await sharedFiles(handle)
+    // Stories 392, 544: the dictionary and the settings are rows, read as the workspace's file holds them.
+    const rows = new Map<string, string | null>()
+    for (const c of changes)
+      if (isDatabaseFile(c.path)) {
+        const before = laid.getStore()?.get(c.path)
+        rows.set(c.path, before === undefined ? await databaseFileText(handle, c.path) : before)
+      }
+    const nowOf = (key: string) =>
+      isDatabaseFile(key) ? (rows.get(key) ?? null) : sharedText(key, schema)
+    const writes: Record<string, string | null> = {}
+    const conflicts: FileConflict[] = []
+    const locked = contentLocked(config)
+    const overwritten: Array<{ path: string; count: number }> = []
+    // Story 481: a key that names no one place inside the site is never read or written.
+    const misplaced = changes.filter((c) => !isPlainFilePath(c.path)).map((c) => c.path)
+    let change: ChangeClass = 'none'
+    const shared = lazyTree(() => sharedDefinitions(handle))
+    try {
+      for (const c of changes) {
+        if (misplaced.includes(c.path)) continue
+        const now = nowOf(c.path)
+        const definition = isDefinitionKey(c.path)
+        const tree = definedKindOfKey(c.path) ? await shared.get() : undefined
+        let merged = mergeOf(c.path, c.base, c.now, now, 'merge', tree)
+        // Story 544: a locked site takes its settings whole from where content is made,
+        // once someone accepts it; otherwise the change goes back.
+        if (!merged && locked && isSettingsFile(c.path)) {
+          const taken = (c.path === SETTINGS_SYNONYMS_FILE ? mergeSynonyms : mergeKeyedLines)(
+            c.base,
+            c.now,
+            now,
+            { prefer: 'mine' },
+          )
+          if (taken) {
+            merged = taken
+            overwritten.push({
+              path: c.path,
+              count: Math.max(1, keyedConflicts(c.base, c.now, now).length),
+            })
+          }
+        }
+        // Story 789: settled with the workspace it went live after, while its text stands.
+        const settled = merged ? undefined : answers.get(c.path)
+        if (settled && settled.theirs === valueHash(now))
+          merged = { text: takingFile(c.path, c.base, c.now, now, settled.take) }
+        if (!merged) {
+          conflicts.push({
+            path: shown(c.path),
+            definition,
+            base: c.base,
+            mine: c.now,
+            theirs: now,
+            ...(otherTypeOf(c.path, c.base, c.now, now, tree) ? { otherType: true } : {}),
+          })
+          continue
+        }
+        if (merged.text !== now) writes[c.path] = merged.text
+        if (!definition) continue
+        const own = (c.class ?? 'additive') as ChangeClass
+        if (RANK[own] > RANK[change]) change = own
+      }
+    } finally {
+      shared.close()
+    }
+    // What each written file's change is, against Main now, and what a lossy one costs.
+    const items: FileMergePlan['items'] = []
+    for (const found of [...(await describeWrites(handle, writes, nowOf)).values()].flat())
+      items.push(
+        found.class === 'breaking' && found.type && found.property
+          ? { ...found, pages: await pagesHolding(handle, found.type, found.property) }
+          : found,
+      )
+    const befores: Record<string, string | null> = {}
+    for (const key of Object.keys(writes)) befores[key] = nowOf(key)
+    const costed = await withLosses(handle, items)
+    for (const { path, count } of overwritten)
+      costed.push({
+        id: `settings-overwritten:${path}`,
+        kind: 'settings-overwritten',
+        class: 'none',
+        subject: path,
+        accept: true,
+        says: `${settingsLabel(path)}: ${count} ${isTableRowsFile(path) ? 'row(s)' : 'setting(s)'} here differ from the change's, which replace them.`,
+      })
+    for (const { path, says } of await tableRowsLeftOut(handle))
+      costed.push({
+        id: `rows-left-out:${path}`,
+        kind: 'rows-left-out',
+        class: 'none',
+        subject: path,
+        accept: false,
+        says,
+      })
+    const components = await componentProblems(writes)
+    for (const address of components.lost)
+      costed.push({
+        id: lostItem(address),
+        kind: 'route-removed',
+        class: CHANGE_CLASSES['route-removed'],
+        subject: address,
+        accept: true,
+        says: lostWords(
+          address,
+          components.routes.find((one) => one.address === address)?.files ?? [],
+        ),
+      })
+    for (const found of costed) {
+      // Story 769: a route module gone or moved costs the addresses it answered, said as those.
+      if (['file-removed', 'file-moved'].includes(found.kind) && isRoutePath(found.subject))
+        found.accept = false
+    }
+    for (const found of costed)
+      if (RANK[found.class as ChangeClass] > RANK[change]) change = found.class as ChangeClass
+    // What Main's definitions would refuse of the merged ones, found before anything is written.
+    const definitions = definitionWrites(writes)
+    const refusals: string[] = misplaced.map(
+      (path) =>
+        `${JSON.stringify(path)} is not written as one place inside the site, so it is not published. Discard it from the workspace.`,
+    )
+    // Story 549: rows for a table this site does not have yet wait for its code.
+    for (const [key, text] of Object.entries(writes)) {
+      const refused = text === null ? undefined : tableRowsRefusal(handle, key)
+      if (refused) refusals.push(refused)
+    }
+    // A definition removed that another open workspace changed, as a Main delete is refused.
+    const files = new WorkspaceFileRepository(handle)
+    for (const [key, text] of definitions)
+      if (text === null && (await files.changedInOpenWorkspace(key, workspaceId)))
+        refusals.push(
+          `The definition ${shown(key)} is being changed in another workspace, so it cannot be removed until that work is published or discarded.`,
+        )
+    const leaving = await leavingWith(handle, workspaceId)
+    for (const found of costed)
+      if (found.kind === 'type-retired' && found.type) {
+        const names = await itemsOfType(handle, found.type, leaving)
+        if (names.length > 0) refusals.push(typeKept(found.type, names))
+      }
+    if (definitions.length > 0 && conflicts.length === 0)
+      refusals.push(
+        ...(await inTree((await mergedDefinitions(handle, definitions, change)).files, (tree) =>
+          shownProblems(
+            tree,
+            refusalWords({
+              problems: [...tree.loaded.problems, ...validateSchemaSet(tree.loaded.set)],
+            }),
+          ),
+        )),
+      )
+    return {
+      writes,
+      conflicts,
+      problems: components.problems,
+      routes: components.routes,
+      ...(await mergedMiddleware(handle, workspaceId, writes, components.middleware)),
+      refusals,
+      change,
+      items: costed,
+      befores,
+      leaving: [...leaving],
+    }
+  }
+
+  async function applyOf(
+    tx: Db,
+    plan: FileMergePlan,
+    undo: MergeUndo,
+  ): Promise<{
+    after(): Promise<void>
+    afterPages(): Promise<void>
+    items: ChangeItemInput[]
+  }> {
+    const misplaced = Object.keys(plan.writes).find((key) => !isPlainFilePath(key))
+    if (misplaced !== undefined)
+      throw new FileMergeRefused(
+        `${JSON.stringify(misplaced)} is not written as one place inside the site, so nothing is published.`,
+      )
+    // Story 788: noted before the first is written, for a server stopped before the commit.
+    const write = (entries: ReadonlyArray<[string, string | null]>) => {
+      if (undo.rehearsing || entries.length === 0) return
+      if (!undo.journal) {
+        const journal = openJournal(config.siteDir, undo)
+        undo.journal = journal
+        undo.whenOver(journal.over)
+      }
+      undo.journal.add(entries)
+      undo.keep(() => writeOut(entries))
+    }
+    // Each file as the change records it (story 381): its text before and after.
+    const described = await describeWrites(tx, plan.writes, (key) => plan.befores[key] ?? null)
+    const items: ChangeItemInput[] = Object.entries(plan.writes).map(([key, text]) => {
+      const before = plan.befores[key] ?? null
+      const own = described.get(key) ?? []
+      return {
+        path: key,
+        kind: before === null ? 'file-added' : text === null ? 'file-removed' : 'file-changed',
+        class: own.reduce<ChangeClass>((worst, i) => costlier(worst, i.class), 'none'),
+        before,
+        after: text,
+      }
+    })
+    const leaving = new Set(plan.leaving ?? [])
+    for (const { kind, type } of [...described.values()].flat()) {
+      if (kind !== 'type-retired' || !type) continue
+      const names = await itemsOfType(tx, type, leaving)
+      if (names.length > 0) throw new FileMergeRefused(typeKept(type, names))
+    }
+    const definitions = definitionWrites(plan.writes)
+    let publish = false
+    if (definitions.length > 0) {
+      const { files, next, settings } = await mergedDefinitions(tx, definitions, plan.change)
+      plan.versioned = [settings, files.get(settings) ?? null]
+      const report = await inTree(files, async (tree) => {
+        return syncSchema(
+          tx,
+          tree.loaded,
+          { nodeId: boot.nodeId, version: next, revision: config.schemaRevision },
+          {
+            ...syncOptionsFor(config),
+            leaving,
+          },
+        )
+      })
+      if (report.action !== 'applied')
+        throw new FileMergeRefused(
+          `Main's definitions would not take the workspace's: ${refusalWords(report).join(' ')}`,
+        )
+      // This node runs the new state from here, or its own page writes are refused;
+      // an undone merge puts it back.
+      undo.keep(() => {
+        const was = { version: boot.nodeState.version, revision: boot.nodeState.revision }
+        boot.nodeState.version = next
+        boot.nodeState.revision = config.schemaRevision
+        return () => {
+          boot.nodeState.version = was.version
+          boot.nodeState.revision = was.revision
+        }
+      })
+      if (existsSync(config.schemaDir) && config.schemaWritable) {
+        // A type's file under `components/` is written with the other components.
+        write(
+          [...definitions, [settings, files.get(settings) ?? null] as [string, string | null]]
+            .filter(([key]) => key.startsWith(WORKSPACE_SCHEMA_PREFIX))
+            .map(
+              ([key, text]) =>
+                [join(config.schemaDir, ...shown(key).split('/')), text] as [string, string | null],
+            ),
+        )
+        publish = true
+      }
+    }
+    if (plan.workspace) await mergeTurnedOff(tx, plan.workspace)
+    const others = Object.entries(plan.writes).flatMap(([key, text]) => {
+      const area = areaOf(key)
+      return area
+        ? [
+            [join(area.dir, ...key.slice(area.prefix.length).split('/')), text] as [
+              string,
+              string | null,
+            ],
+          ]
+        : []
+    })
+    if (others.length > 0) write(others)
+    // Story 392: the dictionary goes into Main's rows, with the merge; story 544: the
+    // settings once the pages are in, as they name media the workspace made.
+    const dictionary = plan.writes[WORKSPACE_DICTIONARY]
+    if (typeof dictionary === 'string') await applyDictionaryLines(tx, dictionary)
+    const settings = inApplyOrder(
+      tx,
+      Object.entries(plan.writes).filter(([key]) => isSettingsFile(key)),
+    )
+    const views = Object.keys(plan.writes).some((key) => key.startsWith('components/'))
+    return {
+      items,
+      async afterPages() {
+        for (const [key, text] of settings)
+          await applyDatabaseFile(tx, key, text, plan.befores[key] ?? null)
+      },
+      async after() {
+        for (const [key] of settings) await afterDatabaseFile(db, key)
+        // An extension reads its settings as it starts.
+        const extensions = settings.flatMap(([key]) => extensionOfSettingsFile(key) ?? [])
+        if (extensions.length > 0)
+          markRestartPending(config.siteDir, `Settings of ${extensions.join(', ')} changed`)
+        if (publish && config.schemaStore)
+          await publishSchema(config.schemaStore as SchemaStore, config.schemaDir)
+        // This node's views before it answers, then every other's. It hears of it too,
+        // for what else it keeps of the site's files.
+        if (views) {
+          const hash = await boot.takeViews?.().catch(() => undefined)
+          await appendCacheInstruction(db, {
+            kind: 'components',
+            payload: { from: 'workspace-merge', ...(hash ? { hash } : {}) },
+            by: `${boot.nodeId}:merge`,
+          })
+        }
+      },
+    }
+  }
+
   /** Whether the site keeps its list of files; when it does, it is brought to the disk first. */
   const reconcile = async (): Promise<boolean> => {
     await recoverPublishes(db, config, boot.nodeId)
@@ -1131,175 +1485,13 @@ export function createWorkspaceSchema(
     },
 
     /** Each changed file merged with Main's now: what would be written, and what conflicts. */
-    async plan(workspaceId: number, handle: Db = db): Promise<FileMergePlan> {
-      const held = await new WorkspaceFileRepository(handle).changes(workspaceId)
-      // Story 674: a workflow is set in Main; a copy a workspace holds from before is never merged.
-      const changes = held.filter((c) => !isWorkflowKey(c.path))
-      const answers = new Map(
-        changes.length === 0
-          ? []
-          : (await new WorkspaceGoLiveRepository(handle).answers(workspaceId)).flatMap((a) =>
-              a.kind === 'file' ? [[a.key, a] as const] : [],
-            ),
-      )
-      const schema = await sharedFiles(handle)
-      // Stories 392, 544: the dictionary and the settings are rows, read as the workspace's file holds them.
-      const rows = new Map<string, string | null>()
-      for (const c of changes)
-        if (isDatabaseFile(c.path)) rows.set(c.path, await databaseFileText(handle, c.path))
-      const nowOf = (key: string) =>
-        isDatabaseFile(key) ? (rows.get(key) ?? null) : sharedText(key, schema)
-      const writes: Record<string, string | null> = {}
-      const conflicts: FileConflict[] = []
-      const locked = contentLocked(config)
-      const overwritten: Array<{ path: string; count: number }> = []
-      // Story 481: a key that names no one place inside the site is never read or written.
-      const misplaced = changes.filter((c) => !isPlainFilePath(c.path)).map((c) => c.path)
-      let change: ChangeClass = 'none'
-      const shared = lazyTree(() => sharedDefinitions(handle))
-      try {
-        for (const c of changes) {
-          if (misplaced.includes(c.path)) continue
-          const now = nowOf(c.path)
-          const definition = isDefinitionKey(c.path)
-          const tree = definedKindOfKey(c.path) ? await shared.get() : undefined
-          let merged = mergeOf(c.path, c.base, c.now, now, 'merge', tree)
-          // Story 544: a locked site takes its settings whole from where content is made,
-          // once someone accepts it; otherwise the change goes back.
-          if (!merged && locked && isSettingsFile(c.path)) {
-            const taken = (c.path === SETTINGS_SYNONYMS_FILE ? mergeSynonyms : mergeKeyedLines)(
-              c.base,
-              c.now,
-              now,
-              { prefer: 'mine' },
-            )
-            if (taken) {
-              merged = taken
-              overwritten.push({
-                path: c.path,
-                count: Math.max(1, keyedConflicts(c.base, c.now, now).length),
-              })
-            }
-          }
-          // Story 789: settled with the workspace it went live after, while its text stands.
-          const settled = merged ? undefined : answers.get(c.path)
-          if (settled && settled.theirs === valueHash(now))
-            merged = { text: takingFile(c.path, c.base, c.now, now, settled.take) }
-          if (!merged) {
-            conflicts.push({
-              path: shown(c.path),
-              definition,
-              base: c.base,
-              mine: c.now,
-              theirs: now,
-              ...(otherTypeOf(c.path, c.base, c.now, now, tree) ? { otherType: true } : {}),
-            })
-            continue
-          }
-          if (merged.text !== now) writes[c.path] = merged.text
-          if (!definition) continue
-          const own = (c.class ?? 'additive') as ChangeClass
-          if (RANK[own] > RANK[change]) change = own
-        }
-      } finally {
-        shared.close()
-      }
-      // What each written file's change is, against Main now, and what a lossy one costs.
-      const items: FileMergePlan['items'] = []
-      for (const found of [...(await describeWrites(handle, writes, nowOf)).values()].flat())
-        items.push(
-          found.class === 'breaking' && found.type && found.property
-            ? { ...found, pages: await pagesHolding(handle, found.type, found.property) }
-            : found,
-        )
-      const befores: Record<string, string | null> = {}
-      for (const key of Object.keys(writes)) befores[key] = nowOf(key)
-      const costed = await withLosses(handle, items)
-      for (const { path, count } of overwritten)
-        costed.push({
-          id: `settings-overwritten:${path}`,
-          kind: 'settings-overwritten',
-          class: 'none',
-          subject: path,
-          accept: true,
-          says: `${settingsLabel(path)}: ${count} ${isTableRowsFile(path) ? 'row(s)' : 'setting(s)'} here differ from the change's, which replace them.`,
-        })
-      for (const { path, says } of await tableRowsLeftOut(handle))
-        costed.push({
-          id: `rows-left-out:${path}`,
-          kind: 'rows-left-out',
-          class: 'none',
-          subject: path,
-          accept: false,
-          says,
-        })
-      const components = await componentProblems(writes)
-      for (const address of components.lost)
-        costed.push({
-          id: lostItem(address),
-          kind: 'route-removed',
-          class: CHANGE_CLASSES['route-removed'],
-          subject: address,
-          accept: true,
-          says: lostWords(
-            address,
-            components.routes.find((one) => one.address === address)?.files ?? [],
-          ),
-        })
-      for (const found of costed) {
-        // Story 769: a route module gone or moved costs the addresses it answered, said as those.
-        if (['file-removed', 'file-moved'].includes(found.kind) && isRoutePath(found.subject))
-          found.accept = false
-      }
-      for (const found of costed)
-        if (RANK[found.class as ChangeClass] > RANK[change]) change = found.class as ChangeClass
-      // What Main's definitions would refuse of the merged ones, found before anything is written.
-      const definitions = definitionWrites(writes)
-      const refusals: string[] = misplaced.map(
-        (path) =>
-          `${JSON.stringify(path)} is not written as one place inside the site, so it is not published. Discard it from the workspace.`,
-      )
-      // Story 549: rows for a table this site does not have yet wait for its code.
-      for (const [key, text] of Object.entries(writes)) {
-        const refused = text === null ? undefined : tableRowsRefusal(handle, key)
-        if (refused) refusals.push(refused)
-      }
-      // A definition removed that another open workspace changed, as a Main delete is refused.
-      const files = new WorkspaceFileRepository(handle)
-      for (const [key, text] of definitions)
-        if (text === null && (await files.changedInOpenWorkspace(key, workspaceId)))
-          refusals.push(
-            `The definition ${shown(key)} is being changed in another workspace, so it cannot be removed until that work is published or discarded.`,
-          )
-      const leaving = await leavingWith(handle, workspaceId)
-      for (const found of costed)
-        if (found.kind === 'type-retired' && found.type) {
-          const names = await itemsOfType(handle, found.type, leaving)
-          if (names.length > 0) refusals.push(typeKept(found.type, names))
-        }
-      if (definitions.length > 0 && conflicts.length === 0)
-        refusals.push(
-          ...(await inTree((await mergedDefinitions(handle, definitions, change)).files, (tree) =>
-            shownProblems(
-              tree,
-              refusalWords({
-                problems: [...tree.loaded.problems, ...validateSchemaSet(tree.loaded.set)],
-              }),
-            ),
-          )),
-        )
-      return {
-        writes,
-        conflicts,
-        problems: components.problems,
-        routes: components.routes,
-        ...(await mergedMiddleware(handle, workspaceId, writes, components.middleware)),
-        refusals,
-        change,
-        items: costed,
-        befores,
-        leaving: [...leaving],
-      }
+    async plan(
+      workspaceId: number,
+      handle: Db = db,
+      onTopOf: readonly FileMergePlan[] = [],
+    ): Promise<FileMergePlan> {
+      if (onTopOf.length === 0) return planOf(workspaceId, handle)
+      return { ...(await upon(onTopOf, () => planOf(workspaceId, handle))), onTopOf }
     },
 
     /**
@@ -1307,139 +1499,8 @@ export function createWorkspaceSchema(
      * then writes every merged file where it lives, through `undo`, which puts
      * them back when the merge is undone after.
      */
-    async apply(
-      tx: Db,
-      plan: FileMergePlan,
-      undo: MergeUndo,
-    ): Promise<{
-      after(): Promise<void>
-      afterPages(): Promise<void>
-      items: ChangeItemInput[]
-    }> {
-      const misplaced = Object.keys(plan.writes).find((key) => !isPlainFilePath(key))
-      if (misplaced !== undefined)
-        throw new FileMergeRefused(
-          `${JSON.stringify(misplaced)} is not written as one place inside the site, so nothing is published.`,
-        )
-      // Story 788: noted before the first is written, for a server stopped before the commit.
-      const write = (entries: ReadonlyArray<[string, string | null]>) => {
-        if (undo.rehearsing || entries.length === 0) return
-        undo.whenOver(openJournal(config.siteDir, undo, entries))
-        undo.keep(() => writeOut(entries))
-      }
-      // Each file as the change records it (story 381): its text before and after.
-      const described = await describeWrites(tx, plan.writes, (key) => plan.befores[key] ?? null)
-      const items: ChangeItemInput[] = Object.entries(plan.writes).map(([key, text]) => {
-        const before = plan.befores[key] ?? null
-        const own = described.get(key) ?? []
-        return {
-          path: key,
-          kind: before === null ? 'file-added' : text === null ? 'file-removed' : 'file-changed',
-          class: own.reduce<ChangeClass>((worst, i) => costlier(worst, i.class), 'none'),
-          before,
-          after: text,
-        }
-      })
-      const leaving = new Set(plan.leaving ?? [])
-      for (const { kind, type } of [...described.values()].flat()) {
-        if (kind !== 'type-retired' || !type) continue
-        const names = await itemsOfType(tx, type, leaving)
-        if (names.length > 0) throw new FileMergeRefused(typeKept(type, names))
-      }
-      const definitions = definitionWrites(plan.writes)
-      let publish = false
-      if (definitions.length > 0) {
-        const { files, next, settings } = await mergedDefinitions(tx, definitions, plan.change)
-        const report = await inTree(files, async (tree) => {
-          return syncSchema(
-            tx,
-            tree.loaded,
-            { nodeId: boot.nodeId, version: next, revision: config.schemaRevision },
-            {
-              ...syncOptionsFor(config),
-              leaving,
-            },
-          )
-        })
-        if (report.action !== 'applied')
-          throw new FileMergeRefused(
-            `Main's definitions would not take the workspace's: ${refusalWords(report).join(' ')}`,
-          )
-        // This node runs the new state from here, or its own page writes are refused;
-        // an undone merge puts it back.
-        undo.keep(() => {
-          const was = { version: boot.nodeState.version, revision: boot.nodeState.revision }
-          boot.nodeState.version = next
-          boot.nodeState.revision = config.schemaRevision
-          return () => {
-            boot.nodeState.version = was.version
-            boot.nodeState.revision = was.revision
-          }
-        })
-        if (existsSync(config.schemaDir) && config.schemaWritable) {
-          // A type's file under `components/` is written with the other components.
-          write(
-            [...definitions, [settings, files.get(settings) ?? null] as [string, string | null]]
-              .filter(([key]) => key.startsWith(WORKSPACE_SCHEMA_PREFIX))
-              .map(
-                ([key, text]) =>
-                  [join(config.schemaDir, ...shown(key).split('/')), text] as [
-                    string,
-                    string | null,
-                  ],
-              ),
-          )
-          publish = true
-        }
-      }
-      if (plan.workspace) await mergeTurnedOff(tx, plan.workspace)
-      const others = Object.entries(plan.writes).flatMap(([key, text]) => {
-        const area = areaOf(key)
-        return area
-          ? [
-              [join(area.dir, ...key.slice(area.prefix.length).split('/')), text] as [
-                string,
-                string | null,
-              ],
-            ]
-          : []
-      })
-      if (others.length > 0) write(others)
-      // Story 392: the dictionary goes into Main's rows, with the merge; story 544: the
-      // settings once the pages are in, as they name media the workspace made.
-      const dictionary = plan.writes[WORKSPACE_DICTIONARY]
-      if (typeof dictionary === 'string') await applyDictionaryLines(tx, dictionary)
-      const settings = inApplyOrder(
-        tx,
-        Object.entries(plan.writes).filter(([key]) => isSettingsFile(key)),
-      )
-      const views = Object.keys(plan.writes).some((key) => key.startsWith('components/'))
-      return {
-        items,
-        async afterPages() {
-          for (const [key, text] of settings)
-            await applyDatabaseFile(tx, key, text, plan.befores[key] ?? null)
-        },
-        async after() {
-          for (const [key] of settings) await afterDatabaseFile(db, key)
-          // An extension reads its settings as it starts.
-          const extensions = settings.flatMap(([key]) => extensionOfSettingsFile(key) ?? [])
-          if (extensions.length > 0)
-            markRestartPending(config.siteDir, `Settings of ${extensions.join(', ')} changed`)
-          if (publish && config.schemaStore)
-            await publishSchema(config.schemaStore as SchemaStore, config.schemaDir)
-          // This node's views before it answers, then every other's. It hears of it too,
-          // for what else it keeps of the site's files.
-          if (views) {
-            const hash = await boot.takeViews?.().catch(() => undefined)
-            await appendCacheInstruction(db, {
-              kind: 'components',
-              payload: { from: 'workspace-merge', ...(hash ? { hash } : {}) },
-              by: `${boot.nodeId}:merge`,
-            })
-          }
-        },
-      }
+    apply(tx: Db, plan: FileMergePlan, undo: MergeUndo): ReturnType<typeof applyOf> {
+      return upon(plan.onTopOf ?? [], () => applyOf(tx, plan, undo))
     },
 
     /**
@@ -1632,6 +1693,22 @@ export function createWorkspaceSchema(
           if (files.some((f) => isDefinitionKey(f.key))) await build(workspace, tx)
         }),
       )
+    },
+
+    /**
+     * Story 790: the lines of a file two workspaces change differently, taken from `from` into `to`
+     * as its own edit, on `tx` and under the schema's lock. False where `from` has not changed it.
+     */
+    async takeFrom(tx: Db, from: WorkspaceScope, to: WorkspaceScope, key: string) {
+      const store = new WorkspaceFileRepository(tx)
+      const find = async (id: number) => (await store.changes(id, key)).find((c) => c.path === key)
+      const [theirs, own] = [await find(from.id), await find(to.id)]
+      if (!theirs || !own) return false
+      const text = takingFile(key, own.base, own.now, theirs.now, 'theirs')
+      const [mine, other] = [(own.class ?? 'none') as ChangeClass, theirs.class as ChangeClass]
+      await store.write(to.id, key, text, other && RANK[other] > RANK[mine] ? other : mine)
+      if (isDefinitionKey(key)) await build(to, tx)
+      return true
     },
 
     /** Answers a file's conflict: the workspace's, Main's, or a text written for it. */

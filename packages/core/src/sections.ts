@@ -37,6 +37,8 @@ export const SECTION_ALIASES = {
   approvals: 'Crombolo.Section.Approvals',
   // What visitors search for (story 603); a page's own figures need no grant.
   insights: 'Crombolo.Section.Insights',
+  // Workspaces that go live together (story 790).
+  releases: 'Crombolo.Section.Releases',
   // The site's own tables and its extensions' (story 549), read only.
   data: 'Crombolo.Section.Data',
 } as const

@@ -116,6 +116,7 @@ import {
   contentLocked,
   type UserLinkSender,
   VERSION,
+  workspacesOn,
 } from './config.ts'
 import type { ContentNotifier } from './content-notifications.ts'
 import { type EmailPort, emailReady, resolveEmailPort } from './email.ts'
@@ -392,6 +393,7 @@ function createCurrentUserPort(
             ? (await readSiteSearchesSettings(db, config)).effective.countSearches ||
                 (await analyticsInUse(db, config.analytics))
             : true,
+          workspacesOn(config),
         ),
         userGroupIds: principal.groupKeys.map((id) => ({ id })),
       }
@@ -1144,11 +1146,14 @@ function declaredGroups(
  * The sections the back office shows: those held, and the Inbox for whoever may read form
  * entries (story 542) or has Content, whose mentions land there (story 583). Shown only: page
  * approvals stay the section's grant. Insights is left out where it has nothing to list:
- * no searches counted (story 603) and no analytics tool set up (story 602).
+ * no searches counted (story 603) and no analytics tool set up (story 602), and Releases where
+ * there are no workspaces (story 790).
  */
-export function shownSections(principal: Principal, insights = true): string[] {
+export function shownSections(principal: Principal, insights = true, releases = true): string[] {
   const sections = principal.allowedSections.filter(
-    (section) => insights || sectionKey(section) !== 'insights',
+    (section) =>
+      (insights || sectionKey(section) !== 'insights') &&
+      (releases || sectionKey(section) !== 'releases'),
   )
   const inbox = SECTION_ALIASES.approvals
   const uses =

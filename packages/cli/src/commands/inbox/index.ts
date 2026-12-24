@@ -9,7 +9,8 @@ import { whereField } from '../../support/site-flags.ts'
 interface ToldGoLive<Kind extends string> {
   kind: Kind
   key: string
-  workspace: { key: string; name: string }
+  workspace?: { key: string; name: string }
+  release?: { key: string; name: string }
   goLiveAt: string
   reason: string
   state: string
@@ -155,7 +156,7 @@ function itemLine(item: Item, states = false): string {
     // Story 788: scheduled by them.
     const read = states && item.state === 'read' ? '  (read)' : ''
     const what = item.kind === 'cannot-publish' ? 'can’t be published' : 'was not published at'
-    return `  ${item.workspace.name} ${what} ${when(item.goLiveAt)} UTC: ${item.reason}${read}`
+    return `  ${(item.release ?? item.workspace)?.name} ${what} ${when(item.goLiveAt)} UTC: ${item.reason}${read}`
   }
   if (item.kind === 'handover') {
     // Story 682: a workspace handed to them when its owner's rights were taken away.

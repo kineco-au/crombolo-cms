@@ -480,16 +480,33 @@ async function placesHeld(db: Db, ids: readonly number[]): Promise<Map<number, S
   return out
 }
 
+/** The runs that published a workspace: its own, or (story 790) its release's. */
+async function runsOf(db: Db, workspaceId: number): Promise<string[]> {
+  const rows = await db.q
+    .selectFrom('content_transfer_run as r')
+    .innerJoin('workspace as w', (join) => join.on('w.id', '=', workspaceId))
+    .leftJoin('workspace_release as release', 'release.id', 'w.release_id')
+    .select('r.id')
+    .where((eb) =>
+      eb.or([
+        eb('r.workspace_key', '=', eb.ref('w.key')),
+        eb('r.change_key', '=', eb.ref('release.change_key')),
+      ]),
+    )
+    .orderBy('r.started_at', 'desc')
+    .execute()
+  return rows.length > 0 ? rows.map((row) => String(row.id)) : ['']
+}
+
 /** What a scheduled workspace published since a write began: each item, with the events it stood at. */
 async function justPublished(db: Db, workspaceId: number) {
   return (
     await db.q
       .selectFrom('content_transfer_change as c')
       .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
-      .innerJoin('workspace as w', 'w.key', 'r.workspace_key')
       .innerJoin('node as n', 'n.unique_id', 'c.node_key')
       .select(['n.id', 'c.before_published_event_id', 'c.before_event_id'])
-      .where('w.id', '=', workspaceId)
+      .where('r.id', 'in', await runsOf(db, workspaceId))
       .where('n.workspace_id', 'is', null)
       .execute()
   ).map((row) => ({
@@ -878,14 +895,9 @@ async function wroteOver(
   writes: readonly FileWrite[],
   schema: WorkspaceSchema,
 ): Promise<string[]> {
-  const run = await db.q
-    .selectFrom('content_transfer_run')
-    .select('id')
-    .where('workspace_key', '=', workspace.key)
-    .orderBy('started_at', 'desc')
-    .executeTakeFirst()
+  const [run] = await runsOf(db, workspace.id)
   if (!run) return []
-  const items = await new ChangeRepository(db).itemsOf(String(run.id))
+  const items = await new ChangeRepository(db).itemsOf(run)
   return writes.flatMap((w) => {
     const theirs = items.find((i) => i.path === w.path)
     return theirs && schema.overlaps(w.path, theirs.before, theirs.after, w.after) ? [w.path] : []

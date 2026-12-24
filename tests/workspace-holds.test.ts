@@ -433,6 +433,7 @@ describe(`migration 163 (${dialectUnderTest}, story 787)`, () => {
       'AddPublishedNames',
       'AddWorkspaceGoLive',
       'AddScheduledClashes',
+      'AddWorkspaceReleases',
     ])
     const [waiting] = await new WorkspaceRequestRepository(s.db).waiting()
     expect(waiting).toMatchObject({ heldBy: null, approvedAt: null, passedAt: null })

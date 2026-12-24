@@ -176,6 +176,7 @@ import { workspaceNowLiveMigration } from './workspace-now-live.ts'
 import { workspacePlacesMigration } from './workspace-places.ts'
 import { workspacePrivacyMigration } from './workspace-privacy.ts'
 import { workspaceProcessesMigration } from './workspace-processes.ts'
+import { workspaceReleasesMigration } from './workspace-releases.ts'
 import { workspaceRequestsMigration } from './workspace-requests.ts'
 import { workspaceSchedulesMigration } from './workspace-schedules.ts'
 import { workspaceSchemaMigration } from './workspace-schema.ts'
@@ -349,4 +350,5 @@ export const cromboloPlan = new MigrationPlan([
   publishedNamesMigration,
   workspaceGoLiveMigration,
   scheduledClashesMigration,
+  workspaceReleasesMigration,
 ])

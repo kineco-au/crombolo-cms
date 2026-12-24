@@ -6957,6 +6957,16 @@ export async function createServer(
     }
     return undefined
   }
+  // Story 790: workspaces that go live together.
+  const apiReleases: PluginApiHandler = async ({ request, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    return workspacesApi.releaseRoutes.handle(
+      request,
+      principal,
+      pathname.slice(`${paths.pluginPath}/api/releases`.length),
+    )
+  }
   // Story 785: one publishing action in one request, for the back office and a site's own code.
   const apiPublishing: PluginApiHandler = async ({ request, pathname }) => {
     const action = pathname.slice(`${paths.pluginPath}/api/publishing/`.length)
@@ -8178,6 +8188,8 @@ export async function createServer(
     read('workspaces/processes', apiWorkspaceProcesses),
     // classified inside workspaces
     any('workspaces/*rest', 'allowed', apiWorkspaces),
+    // classified inside releases
+    any('releases/*rest', 'allowed', apiReleases),
     // classified inside workspaces: a page's action is refused on a locked site, a merge as merges are
     any('publishing/:action', 'allowed', apiPublishing),
     // classified inside changes-api

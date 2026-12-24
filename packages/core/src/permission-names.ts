@@ -156,6 +156,7 @@ export const SECTION_NAMES: ReadonlyArray<{ name: keyof typeof SECTION_ALIASES; 
   { name: 'code', says: 'Templates, components, stylesheets, scripts and workflows' },
   { name: 'approvals', says: 'Pages waiting for someone to approve them' },
   { name: 'insights', says: 'What visitors search the site for' },
+  { name: 'releases', says: 'Workspaces that go live together' },
   { name: 'data', says: "The site's own tables and its extensions', read only" },
   { name: 'members', says: 'The people who sign in to the site' },
   { name: 'users', says: 'The people who work in the back office, and their groups' },
