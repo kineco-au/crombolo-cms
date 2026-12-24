@@ -75,6 +75,45 @@ Taken as defaults, not asked:
 The build lists every other one it finds before renaming it. A field that would clash with one of the
 same name (`published` on a page) is named in that list with what is used in its place.
 
+The build's own list, made before renaming:
+
+| Where | Now | Then |
+|---|---|---|
+| Routes on a page | `content/{key}/comments/merged` | `comments/published` |
+| | page change ids `merge-<id>` | `workspace-<id>` |
+| A workspace answered | `mergedAt`, `mayMerge`, `state: "merged"` | `publishedAt`, `mayPublish`, `"published"` |
+| | `can.merge`, `can.mergeWithoutApproval` on its request | `can.publish`, `can.publishWithoutApproval` |
+| `GET workspaces/mine` | `mainMergeOnly` | `mainWorkspaceOnly` |
+| Publishing several at once | `merged: [...]`, the pages | `published: [...]` |
+| Turning workflows off, the route and the command | `merged: [...]` | `published: [...]` |
+| The publishing request | action `merge`, `route: "merge"`, `stage: "merge"` | `workspace`, `"to-main"`, `"publish"` |
+| A refused write to Main | `covered.mergeOnly` | `covered.workspaceOnly` |
+| A page's history | `merges`, a version's `merge`, a kept thread's `merge` | `workspaces`, `workspace`, `workspace` |
+| A change's kind | `merge` | `published-workspace` |
+| A linked workspace | `ended.how: "merged"` | `"published"` |
+| A workspace's check | code `at-merge`; a page's `takesEffect: "at merge"` | `at-publish`; `"at publish"` |
+| Discovery, a capability | `workspace-merge` | `workspace-publish` |
+| An import's request | `merge: true` | `toMain: true` |
+| `content comments` | `--merged` | `--published` |
+| `workspace publish -o json` | `merged: true` | `published: true` |
+| Setting | `mergeWithoutApproval`, `CROMBOLO_MERGE_WITHOUT_APPROVAL` | `publishWithoutApproval`, `CROMBOLO_PUBLISH_WITHOUT_APPROVAL` |
+| Event names shown | *Workspace Merged*, *Merged Without Approval*, *Approved and Ready to Merge* | *Workspace Published*, *Published Without Approval*, *Approved and Ready to Publish* |
+
+Clashes, and what is used in their place:
+
+- `merged: { workspace, changeId }` is `published` on `content publish` and `content unpublish`. On
+  `content update`, `site apply` and `site import`, and in an import's answer, `published` already says
+  whether or how many pages were published: there it is `publishedToMain`.
+- A change's kind is not `published`, which is a version published in Main on a page's own changes, nor
+  `workspace`, which a change bundle uses for a workspace still open.
+- The action of the publishing request is `workspace`, as `publish` publishes a page.
+- `--publish` on an import keeps its meaning.
+
+`mergeWithoutApproval` was found by the build. It is refused at start as `mainMergeOnly` is: ignored, a
+site that set it to `false` would let administrators publish without approval.
+
+A change bundle keeps `kind: "merge"` in the file itself, and the database keeps its own names.
+
 ## Words
 
 Approved by the maintainer, 2026-12-24. *Name* stands for the workspace's.
