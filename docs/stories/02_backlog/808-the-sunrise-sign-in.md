@@ -22,11 +22,14 @@ browser tests have not been run. The branch still has a stand-in pastry.
 
 **Settled:** the page's layout, and the dialog (a dark card with the logo and no picture).
 
-**Not settled:** the picture behind the page. What is on artboards 60, 61 and 63 now, not yet approved:
+**Not settled:** the picture behind the page. The latest is artboard 69, drawn as the maintainer asked and not yet
+approved as a whole:
 
-- On a big screen (proposed: at least 900 wide and 800 high), a realistic cromboloni with a cream
-  glaze, coming up from the bottom edge.
-- On anything smaller, no pastry: one quiet swirl in the browns of the sky.
+- A flat drawing of a cromboloni with no glaze, chosen over glazed ones (artboards 67 and 68).
+- It comes up from the bottom edge and is cut by it, on a phone (drawn at 390 by 844) as on a big screen.
+
+Artboards 60, 61 and 63, and 64 for story `810`, still show an earlier picture: they are redrawn with this one
+once it is approved.
 
 Where the sections below differ about the picture, this one is right.
 
@@ -64,9 +67,9 @@ Taken by the maintainer, 2026-12-24:
    works. This story gives the dialog its new look with the button it has today, so it can ship alone.
 3. **Themes.** Sunrise is dark in the light, dark and system themes alike. High contrast keeps plain
    colours, with no picture.
-4. **The buttons stay caramel.** The pastry's glaze is part of what is not settled.
+4. **The buttons stay caramel.** The pastry has no glaze.
 5. **The dialog has no pastry,** only the logo at its top left.
-6. **The pastry is fairly realistic.** Flat drawings of it, artboard 65 among them, were turned down.
+6. **The pastry is a flat drawing.** A fairly realistic one was tried and not kept.
 
 The pages for approving a command-line sign-in, an agent or a push are story `810`.
 
