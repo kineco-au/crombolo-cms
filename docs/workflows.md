@@ -711,6 +711,14 @@ waiting to be published by hand, and still read only.
   approval. One still waiting and held, accepted there by an administrator, is published.
 - **At the upgrade** a request already waiting is held by nobody, and is decided as it was sent.
 
+### In a release (story 790)
+
+A workspace in a release waits once approved, with nothing asked at the send, and goes live with the release
+([workspaces](workspaces.md#releases-story-790)). Until it is taken out it is not published alone, with or without
+approval, and a time sent with its request is refused. Each keeps its own request: one sent back or withdrawn is
+sent back alone, and the release is not ready. A conflict settled by taking another workspace's value opens an approved one
+to change, so it is sent again. Turning a workflow off leaves one waiting in a release approved, not published.
+
 ## Skipping a workflow (story 671)
 
 A publisher's skip, per workflow, chosen each time and never assumed.

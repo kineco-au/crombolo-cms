@@ -14688,6 +14688,736 @@
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
     },
     {
+      "name": "release add",
+      "description": "put workspaces in a release, all or none",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "nullable": true,
+          "description": "key, name, state (empty, waiting, conflict, ready, scheduled, cannot-publish, not-published or published), says, what it waits for, goLive, workspaces and conflicts"
+        },
+        {
+          "name": "added",
+          "type": "boolean"
+        },
+        {
+          "name": "conflicts",
+          "type": "array",
+          "description": "where two of its workspaces change one thing differently: id, name, what, and sides, each a workspace and its value; --take answers them",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "release",
+          "type": "string",
+          "required": true,
+          "description": "the release, by its name or key"
+        },
+        {
+          "name": "workspaces",
+          "type": "string",
+          "required": true,
+          "description": "one or more, by name or key, separated by commas"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--take",
+          "type": "string[]",
+          "description": "settle each conflict this workspace is in with its value, or one with <conflict>=<workspace>; repeatable"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "name each conflict, changing nothing"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "take off the times these workspaces were scheduled for"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "confirmation_required"
+      ]
+    },
+    {
+      "name": "release delete",
+      "description": "delete a release, leaving its workspaces as they are",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "nullable": true,
+          "description": "key, name, state (empty, waiting, conflict, ready, scheduled, cannot-publish, not-published or published), says, what it waits for, goLive, workspaces and conflicts"
+        },
+        {
+          "name": "deleted",
+          "type": "boolean"
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "release",
+          "type": "string",
+          "required": true,
+          "description": "the release, by its name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, changing nothing"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "delete it, rather than only saying what would happen"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "confirmation_required"
+      ]
+    },
+    {
+      "name": "release list",
+      "description": "the releases there are, and those published last",
+      "effects": "read_only",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "releases",
+          "type": "array",
+          "description": "each not published yet, as `release show` gives it",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "published",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "refused"]
+    },
+    {
+      "name": "release new",
+      "description": "make a release: workspaces that go live together",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "nullable": true,
+          "description": "key, name, state (empty, waiting, conflict, ready, scheduled, cannot-publish, not-published or published), says, what it waits for, goLive, workspaces and conflicts"
+        },
+        {
+          "name": "made",
+          "type": "boolean"
+        },
+        {
+          "name": "conflicts",
+          "type": "array",
+          "description": "where two of its workspaces change one thing differently: id, name, what, and sides, each a workspace and its value; --take answers them",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "what to call it"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--add",
+          "type": "string",
+          "description": "the workspaces in it, by name or key, separated by commas"
+        },
+        {
+          "name": "--take",
+          "type": "string[]",
+          "description": "settle each conflict this workspace is in with its value, or one with <conflict>=<workspace>; repeatable"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "name each conflict, changing nothing"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "take off the times these workspaces were scheduled for"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "confirmation_required"
+      ]
+    },
+    {
+      "name": "release publish",
+      "description": "publish a release, all of it or none: a dry run says what it would do and runs the checks",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "published",
+          "type": "boolean"
+        },
+        {
+          "name": "blockers",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "changeId",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "goesLiveAt",
+          "type": "string",
+          "nullable": true,
+          "description": "with --at: when it goes live, or would"
+        },
+        {
+          "name": "goesLive",
+          "type": "array",
+          "description": "the pages it makes live (story 793)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "comesDown",
+          "type": "array",
+          "description": "the pages it takes down",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "staysDown",
+          "type": "array",
+          "description": "the pages it changes that stay down",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "scheduled",
+          "type": "array",
+          "description": "the pages with a time of their own",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "inTheWay",
+          "type": "array",
+          "description": "each scheduled workspace it is in the way of (story 789): at, by, workspace where you may open it, and items; --accept scheduled goes ahead",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "scheduledConflicts",
+          "type": "array",
+          "description": "with --at: each conflict with one scheduled before it (story 789): id, name, what, with, mine and theirs; --settle answers each",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "warnings",
+          "type": "array",
+          "description": "the names pages could not have, and what they are called",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "nothingToDo",
+          "type": "boolean",
+          "description": "there when it changes nothing in Main"
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "release",
+          "type": "string",
+          "required": true,
+          "description": "the release, by its name or key"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, changing nothing"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "publish, rather than only saying what would"
+        },
+        {
+          "name": "--at",
+          "type": "string",
+          "description": "schedule it for this time instead, as an ISO date and time"
+        },
+        {
+          "name": "--accept-lossy",
+          "type": "string[]",
+          "description": "a change that loses data, removes or renames, by its id or kind; repeatable"
+        },
+        {
+          "name": "--settle",
+          "type": "string[]",
+          "description": "with --at: settle a conflict with one scheduled before it, by its id, or all=mine|theirs; repeatable"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "conflict",
+        "confirmation_required"
+      ],
+      "outcomes": ["conflicts_found", "lossy_unaccepted"]
+    },
+    {
+      "name": "release remove",
+      "description": "take a workspace out of a release, leaving the rest as they are",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "nullable": true,
+          "description": "key, name, state (empty, waiting, conflict, ready, scheduled, cannot-publish, not-published or published), says, what it waits for, goLive, workspaces and conflicts"
+        },
+        {
+          "name": "removed",
+          "type": "boolean"
+        }
+      ],
+      "args": [
+        {
+          "name": "release",
+          "type": "string",
+          "required": true,
+          "description": "the release, by its name or key"
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, changing nothing"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused"]
+    },
+    {
+      "name": "release rename",
+      "description": "rename a release",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "nullable": true,
+          "description": "key, name, state (empty, waiting, conflict, ready, scheduled, cannot-publish, not-published or published), says, what it waits for, goLive, workspaces and conflicts"
+        }
+      ],
+      "args": [
+        {
+          "name": "release",
+          "type": "string",
+          "required": true,
+          "description": "the release, by its name or key"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "its new name"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused"]
+    },
+    {
+      "name": "release settle",
+      "description": "settle the conflicts between the workspaces of a release",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "nullable": true,
+          "description": "key, name, state (empty, waiting, conflict, ready, scheduled, cannot-publish, not-published or published), says, what it waits for, goLive, workspaces and conflicts"
+        },
+        {
+          "name": "settled",
+          "type": "integer",
+          "description": "how many conflicts it settled"
+        }
+      ],
+      "args": [
+        {
+          "name": "release",
+          "type": "string",
+          "required": true,
+          "description": "the release, by its name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--take",
+          "type": "string[]",
+          "description": "settle each conflict this workspace is in with its value, or one with <conflict>=<workspace>; repeatable"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "name each conflict, changing nothing"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused"]
+    },
+    {
+      "name": "release show",
+      "description": "a release: its workspaces, what it waits for, and each conflict",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "nullable": true,
+          "description": "key, name, state (empty, waiting, conflict, ready, scheduled, cannot-publish, not-published or published), says, what it waits for, goLive, workspaces and conflicts"
+        }
+      ],
+      "args": [
+        {
+          "name": "release",
+          "type": "string",
+          "required": true,
+          "description": "the release, by its name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused"]
+    },
+    {
+      "name": "release unschedule",
+      "description": "take a scheduled release's time off, so it does not go live",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "nullable": true,
+          "description": "key, name, state (empty, waiting, conflict, ready, scheduled, cannot-publish, not-published or published), says, what it waits for, goLive, workspaces and conflicts"
+        },
+        {
+          "name": "wasAt",
+          "type": "string",
+          "nullable": true,
+          "description": "the time it had"
+        },
+        {
+          "name": "unscheduled",
+          "type": "boolean"
+        }
+      ],
+      "args": [
+        {
+          "name": "release",
+          "type": "string",
+          "required": true,
+          "description": "the release, by its name or key"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, changing nothing"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused"]
+    },
+    {
       "name": "remote approve",
       "description": "approve a push that waits for approval",
       "effects": "non_idempotent",
@@ -27626,7 +28356,7 @@
         {
           "name": "items",
           "type": "array",
-          "description": "each workspace: `sent` while it is read only for approval, `approvedAt` since when it is approved and not published, `goLive` when it is scheduled (at, by, state and reason); one linked to its copy on another site has `linked`, as `workspace status` says it",
+          "description": "each workspace: `sent` while it is read only for approval, `approvedAt` since when it is approved and not published, `goLive` when it is scheduled (at, by, state and reason), `release` when it is in one; one linked to its copy on another site has `linked`, as `workspace status` says it",
           "items": {
             "type": "object"
           }
@@ -28962,6 +29692,12 @@
           "type": "object",
           "nullable": true,
           "description": "when it is scheduled (story 788): at, by, state (scheduled, cannot-publish or not-published) and reason"
+        },
+        {
+          "name": "release",
+          "type": "object",
+          "nullable": true,
+          "description": "the release it is in: key and name"
         },
         {
           "name": "conflicts",

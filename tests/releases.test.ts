@@ -3,8 +3,15 @@
  * as one change, or not at all.
  */
 import { describe, expect, test } from 'bun:test'
-import { UserGroupRepository, WorkspaceReleaseRepository } from '@crombolo/data'
-import { dialectUnderTest } from './support/db.ts'
+import {
+  cromboloPlan,
+  MIGRATION_STATE_KEY,
+  migrate,
+  UserGroupRepository,
+  WorkspaceReleaseRepository,
+} from '@crombolo/data'
+import { STATE_SCHEDULED_CLASHES } from '../packages/data/src/schema/scheduled-clashes.ts'
+import { dialectUnderTest, migratedDb, WORKSPACE_RELEASES_REWIND } from './support/db.ts'
 import { type Harness, ORIGIN, V1 } from './support/harness.ts'
 import { eventsOf, make, RELEASES, releaseCall, runs, show } from './support/releases.ts'
 import { API, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
@@ -533,5 +540,40 @@ describe(`conflicts between its workspaces (${dialectUnderTest}, story 790)`, ()
     await s.ok(await send('POST', `${RELEASES}/${release.key}/publish`, {}))
     expect((await s.inMain(memo)).body).toBe('Memo imported')
     expect(await show(s, s.admin, release.key)).toMatchObject({ state: 'published' })
+  })
+})
+
+describe(`the upgrade to releases (${dialectUnderTest}, story 790)`, () => {
+  test('each group with Workspaces has Releases, once, and no other group has', async () => {
+    const db = await migratedDb()
+    try {
+      for (const statement of WORKSPACE_RELEASES_REWIND) await db.exec(statement)
+      await db.exec('UPDATE key_value SET value = ? WHERE key = ?', [
+        STATE_SCHEDULED_CLASHES,
+        MIGRATION_STATE_KEY,
+      ])
+      const holding = async (section: string) =>
+        (
+          await db.q
+            .selectFrom('user_group_section')
+            .select('user_group_id')
+            .where('app_alias', '=', section)
+            .orderBy('user_group_id')
+            .execute()
+        ).map((row) => Number(row.user_group_id))
+      expect(await holding('releases')).toEqual([])
+      const groups = await holding('site')
+      expect(groups.length).toBeGreaterThan(1)
+      const without = groups.at(-1) as number
+      await db.q
+        .deleteFrom('user_group_section')
+        .where('user_group_id', '=', without)
+        .where('app_alias', '=', 'site')
+        .execute()
+      await migrate(db, cromboloPlan)
+      expect(await holding('releases')).toEqual(groups.filter((id) => id !== without))
+    } finally {
+      await db.close()
+    }
   })
 })

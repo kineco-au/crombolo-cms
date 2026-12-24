@@ -45,6 +45,19 @@ point at `docs/stories/`.
 - **Migration 167** (`AddScheduledClashes`) only adds: `go_live_main`, `go_live_answers` and `go_live_about` on `workspace`.
 - **To do when upgrading (789):** have scripts, CI jobs and API clients that write to Main expect the `409`, and decide which should
   go ahead. Until every server is upgraded, one on the release before neither warns nor settles.
+- **Workspaces go live together in a release (790).** *Releases*, a new tab at the end of the row, puts workspaces together
+  by name. Each keeps its own people and approvals; the release says what it waits for, and once every one is ready it is published now
+  or at a time, all of it or none, as one change. A workspace is in one release at most, and is not published alone while it is
+  in one. Two that change the same thing differently are settled by picking a value, which is written into the other
+  workspace; that one needs approval again if it was approved. Whoever may publish a workspace adds it and takes it out;
+  publishing the release needs the right to publish all of it. Someone who may not open a workspace in it sees whose it is, not its name.
+  New: `crombolo release`, *Add to release* on a workspace, `releases` on the remote protocol, `release` and `mayRelease` on a
+  workspace, and the events `Crombolo.ReleaseMade`, `ReleaseChanged`, `ReleaseScheduled`, `ReleaseUnscheduled`,
+  `ReleaseCannotPublish`, `ReleasePublished` and `ReleaseNotPublished`. `docs/workspaces.md`, "Releases".
+- **Migration 168** (`AddWorkspaceReleases`) only adds: `workspace_release`, `release_id` and `release_added_at` on `workspace`, and
+  the *Releases* section for each user group that has *Site*.
+- **To do when upgrading (790):** take *Releases* from any user group that should not see the tab. Make no release until
+  every server is upgraded: one on the release before does not show them.
 - **A toast says where a change was saved (792).** Where a change made in Main goes into a workspace, *Saved in
   <workspace>* shows in place of *Document saved*: *Save as new workspace*, *Save into workspace*, a change a workflow
   covers, and a publish kept because it could not go live. After a site's own button leaves its change in a workspace,

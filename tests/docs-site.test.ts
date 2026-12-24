@@ -249,6 +249,8 @@ describe('a walkthrough', () => {
       ['review-and-approve', 'send-for-approval'],
       ['when-the-usual-way-wont-do-in-the-back-office', 'set-up-approvals-in-the-back-office'],
       ['when-the-usual-way-wont-do', 'send-for-approval'],
+      ['release-workspaces-together-in-the-back-office', 'your-first-site'],
+      ['release-workspaces-together', 'your-first-site'],
       ['webhooks-in-the-back-office', 'your-first-site'],
       ['webhooks', 'your-first-site'],
       ['ship-the-site', 'your-first-site'],
