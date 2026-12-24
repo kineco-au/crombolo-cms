@@ -1,78 +1,120 @@
-# 788 — A workspace is scheduled, and merged at its time
+# 788 — A workspace is scheduled, and published at its time
 
 **Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** to be decided
-**Depends on:** 785, 787
+**Depends on:** 785, 787, 793, 794
 
 ## Story
 
-As someone releasing a piece of work, I want to set the time its workspace is merged, so that all of it
-goes live together then: pages, media, types and code.
+As someone releasing a piece of work, I want to set the time its workspace is published, so that all of
+it goes live together then: pages, media, types and code.
 
 ## Context
 
 From the proposal [`scheduled-releases.md`](../../proposals/scheduled-releases.md), accepted 2026-12-24.
 
-A merge is made now. A time on a request for approval (story `664`) schedules only the pages, with
-everything else live at the merge, because only a page has a draft and a published version in Main. The
-workspace is the draft of everything, so it is the merge that has to wait.
+A workspace is published now. A time on a request for approval (story `664`) schedules only its pages,
+with everything else live at once, because only a page has a draft and a published version in Main. The
+workspace is the draft of everything (story `793`), so it is the workspace that has to wait.
 
-Story `785` first built a time on a merge as "merged now, pages live later". That was dropped for this;
-its artboard's words stay.
+Written with the names story `794` gives: publish, where the code says merge.
+
+## Decisions
+
+Taken by the maintainer, 2026-12-24:
+
+1. **It is checked all the while it waits, and people are told early.** Asked for in place of the options
+   offered: "Check before the publish time if it will be blocked and notify users then." A few minutes
+   after something comes in its way, the workspace says it can't be published and why, and whoever
+   scheduled it is told, once for each new reason. It clears by itself when the reason goes. The whole
+   publish is tried out an hour before too. Checking a day and an hour before, and an hour before alone,
+   were offered and not chosen.
+2. **One that still can't be published at its time stays put.** Nothing of it is live. It says *Not
+   published* and why, stays read-only, keeps its approvals, and whoever scheduled it is told. It is
+   never tried again by itself: it is published by hand or given a new time. Trying again until it
+   works, and coming off the schedule open, were offered and not chosen.
+3. **On the rights of whoever scheduled it, as they stand at the time.** One who has left or lost a right
+   it needs is a reason of decision 1, said as soon as it is so. The rights they had when scheduling, and
+   the site's own, were offered and not chosen.
+4. **Whoever may publish it may change its time or take it off,** and an administrator may always take it
+   off. A new time makes it theirs: it is published as them. Anyone working in it, and only whoever
+   scheduled it, were offered and not chosen.
+5. **Late by an hour or less, it is published** when the server is back, and says how late it was. Later
+   than that it is not, as decision 2, the reason being that its time has passed. Always, and never, were
+   offered and not chosen.
+
+Settled by other stories:
+
+- **A page's own *Schedule publish* goes from inside a workspace** (story `793`). A time already set on
+  one in a workspace open at the upgrade, or carried from another site, is set in Main when the workspace
+  is published. *Publish to Main*'s *Schedule publish* (story `778`) and Main's own are as they are.
+- **A time on a request for approval is this one** (story `787`). Approved in time, the workspace is
+  scheduled for it, as its sender; approved after, the time is removed and it waits.
+- **Something else changing what a scheduled workspace holds** is story `789`, which refuses it. Until
+  then it is a reason of decision 1.
+
+Taken as defaults, not asked:
+
+- **Only what could be published now is scheduled:** one no workflow covers, or one approved and waiting
+  (story `787`). Anything in its way then is said, and nothing is scheduled.
+- **Read-only while it waits.** Taken off, it is open as it was, or approved and waiting where it was
+  approved. *Change it* on an approved one takes it off too.
+- **Two for the same time are separate,** in the order they were scheduled. One that can't be published
+  does not stop the other.
+- **No limit on how far ahead.** A time in the past is refused.
+- **Times are kept in UTC** and shown in the person's own, with the zone named where it is set.
+- **The new time replaces the old,** and a warning already given is given again for a new time.
 
 ## Proposed
 
-- **Only what is ready is scheduled:** a workspace no workflow covers, or one approved and waiting
-  (story `787`).
-- ***Go live*** in the merge: *Now*, or *At a scheduled time* with a date and a time. With a time, the
-  workspace waits and nothing reaches Main.
-- **Read-only while it waits,** as one waiting for approval is. Taking it off the schedule opens it again.
-- **Merged whole at its time,** in one transaction, as whoever scheduled it and on the rights they have
-  then. It is rehearsed first; if it cannot be merged, nothing is, it says why, and they are told.
-- **The time is changed, and the schedule cancelled,** by whoever may merge it.
-- **Two scheduled for the same time are separate.** One that cannot be merged does not stop the other.
-- **A server that was down** at the time merges when it is next up, and the workspace says it was late.
-- **A page's own *Schedule publish* is as it is,** in Main and from *Publish to Main* (story `778`).
+- ***Go live*** in publishing a workspace: *Now*, or *At a scheduled time* with a date and a time.
+- **Published whole at its time,** in one transaction, tried out first.
+- **Told:** in the back office, and by e-mail where the site sends it, when it can't be published, and when
+  it was not. Being published on time tells nobody.
+- **A light check** for the early warning: what Main has changed in its way, the scheduler's rights and
+  sign-in, a workflow that has come to cover it, a file check. The whole publish is not tried out every
+  few minutes on a large site.
 
-## Open decisions
+## Design
 
-1. **Not merged at its time.** Recommended: it stays scheduled, marked "not merged" with the reason, and
-   nothing is tried again by itself; whoever scheduled it sets a new time or merges it. The alternative
-   is to take it off the schedule and open it.
-2. **Who may schedule and cancel.** Recommended: whoever may merge it; an administrator may always cancel.
-3. **Whose rights at the time.** Recommended: whoever scheduled it, as they stand then, as an approval's
-   merge is its sender's. One who has left or lost the right leaves it not merged, saying so.
-4. **A scheduled workspace's own schedules** (story `414`), set on pages inside it. Recommended: they are
-   set in Main at its merge as today, and one already past publishes then.
-5. **How far ahead.** Recommended: no limit.
-6. **How late is too late.** Recommended: it is merged whenever the server is next up, however late. The
-   alternative is a limit past which it is left not merged.
-
-Taken as defaults unless said otherwise: times are kept in UTC and shown in the person's own; a time in the
-past is refused.
+To be drawn on the board and approved.
 
 ## Acceptance criteria
 
-- [ ] A workspace with a time is not merged until then, takes no change while it waits, and at its time
-      is merged whole: nothing of it is in Main a minute before, and all of it after.
-- [ ] One a workflow covers is scheduled only once approved; before that the time is refused, saying why.
-- [ ] Changing the time, and cancelling, by whoever may merge it. Cancelled, it is open as it was, or
-      approved and waiting where it was approved.
-- [ ] At its time it is rehearsed; one that cannot be merged writes nothing, says why, and its scheduler
-      is told. Rights taken away since are such a reason.
-- [ ] Two at the same time are merged apart, and one failing leaves the other merged.
-- [ ] With several servers, one merges it, once. A server down at the time merges it when it is up.
-- [ ] The change, the audit log and `Crombolo.WorkspaceMerged` are as a merge made by hand, by whoever
-      scheduled it.
-- [ ] Events for scheduled, taken off the schedule and not merged at its time. Scheduled carries the time
-      and the workspace's key, and is raised again when the time changes. Each in `docs/webhooks.md`.
-- [ ] `mergeWorkspace` in `@crombolo/crombolo/publishing` and the request under it take a time.
-- [ ] **The command line:** `crombolo workspace merge --at <time>`, with `--dry-run`;
-      `crombolo workspace unschedule`; `workspace list --scheduled`; the time in `workspace show`. With
-      `--profile` and `-o json`. `cli:spec` updated.
-- [ ] The design, drawn on the board and approved first: *Go live* in the merge (artboard 40's words,
-      without the line about what will not wait), and how a scheduled workspace reads on its own page.
-- [ ] Tests on SQLite and Postgres, a browser test of scheduling and cancelling, `docs/workspaces.md`,
-      `docs/workflows.md`, release notes.
+- [ ] A workspace with a time takes no change while it waits, and at its time is published whole: nothing
+      of it is live a minute before, and all of it after.
+- [ ] One a workflow covers is scheduled only once approved; before that the time goes with the request.
+- [ ] A request with a time, approved before it, schedules the whole workspace, as its sender; its media,
+      types and code are not live before then.
+- [ ] Something in its way is said on the workspace within five minutes, its scheduler is told once for
+      each new reason, and it clears by itself. Tested for a change in Main, a right taken away, a
+      scheduler who can no longer sign in, and a workflow that has come to cover it.
+- [ ] The whole publish is tried out an hour before, or at once where it is scheduled within the hour, and
+      writes nothing.
+- [ ] At its time, one that cannot be published writes nothing, says why, stays read-only with its
+      approvals, tells its scheduler, and is not tried again.
+- [ ] A new time, and taking it off, by whoever may publish it; an administrator may take off any. The one
+      who sets the new time is who it is published as. Anyone else is refused in the back office, the API
+      and the command line.
+- [ ] A server down at its time publishes it when it is up within the hour, saying how late, and after the
+      hour does not.
+- [ ] With several servers, one publishes it, once. A server stopped halfway leaves it published or not,
+      never part of it, and a test stops one.
+- [ ] Two at the same time are published apart, and one failing leaves the other live.
+- [ ] The change, the audit log and `Crombolo.WorkspacePublished` are as one published by hand, by whoever
+      scheduled it, saying it was scheduled.
+- [ ] Events for scheduled, taken off, can't be published, and not published at its time. Scheduled carries
+      the time and the workspace's key, and is raised again when the time changes. Each in
+      `docs/webhooks.md`.
+- [ ] *Schedule publish* is not offered on a page in a workspace, and is refused there by the API, the
+      command line and a site's own code, saying what to use.
+- [ ] `publishWorkspace` in `@crombolo/crombolo/publishing` and the request under it take a time. A site
+      on an earlier release is refused one, not published at once.
+- [ ] **The command line:** `crombolo workspace publish --at <time>`, with `--dry-run`;
+      `crombolo workspace unschedule`; `workspace list --scheduled`; the time and any reason in
+      `workspace status`. With `--profile` and `-o json`. `cli:spec` updated.
+- [ ] The back office is as drawn, with its words.
+- [ ] Tests on SQLite and Postgres, a browser test of scheduling, changing the time and taking it off,
+      `docs/workspaces.md`, `docs/workflows.md`, `docs/webhooks.md`, release notes.
 
 ## Notes
 
