@@ -97,6 +97,7 @@ The build's own list, made before renaming:
 | `content comments` | `--merged` | `--published` |
 | `workspace publish -o json` | `merged: true` | `published: true` |
 | Setting | `mergeWithoutApproval`, `CROMBOLO_MERGE_WITHOUT_APPROVAL` | `publishWithoutApproval`, `CROMBOLO_PUBLISH_WITHOUT_APPROVAL` |
+| `webhooks new --event`, by plain name | `workspace-merged`, `merged-without-approval` | `workspace-published`, `published-without-approval` |
 | Event names shown | *Workspace Merged*, *Merged Without Approval*, *Approved and Ready to Merge* | *Workspace Published*, *Published Without Approval*, *Approved and Ready to Publish* |
 
 Clashes, and what is used in their place:
@@ -333,34 +334,42 @@ else but the grammar it needs. `…` stands for what the message fills in.
 
 ## Acceptance criteria
 
-- [ ] No text a person reads in the back office, the command line, an e-mail or the audit log's new entries
+- [x] No text a person reads in the back office, the command line, an e-mail or the audit log's new entries
       says merge of a workspace, and a test holds that for the plugin's files and the server's messages.
-- [ ] Every word is one the maintainer approved, or follows the rule under the table and is listed.
-- [ ] Every name in "The names" is as it says, and a test holds that no old one is answered or accepted.
-- [ ] An old command, flag or route does nothing and names the new one: a route with `410`.
-- [ ] A site setting `mainMergeOnly` or `CROMBOLO_MAIN_MERGE_ONLY` does not start and says the new name,
+- [x] Every word is one the maintainer approved, or follows the rule under the table and is listed.
+- [x] Every name in "The names" is as it says, and a test holds that no old one is answered or accepted.
+- [x] An old command, flag or route does nothing and names the new one: a route with `410`.
+- [x] A site setting `mainMergeOnly` or `CROMBOLO_MAIN_MERGE_ONLY` does not start and says the new name,
       whatever its value, and `crombolo upgrade check` says so before the upgrade.
-- [ ] A group's permission and a credential's scope to merge are, after the upgrade, the same right under
+- [x] A group's permission and a credential's scope to merge are, after the upgrade, the same right under
       the new name, with a test that nobody gains or loses one. A site file, a group or a profile that
       names the old one is read as the new, or refused naming it.
-- [ ] A webhook registered for `Crombolo.WorkspaceMerged` before the upgrade receives
+- [x] A webhook registered for `Crombolo.WorkspaceMerged` before the upgrade receives
       `Crombolo.WorkspacePublished` after it, with nobody registering it again, and `crombolo upgrade check`
       names it. The same for `Crombolo.MergedWithoutApproval`.
-- [ ] With one site on the release before and one on this one, a change is staged and published from each to
+- [x] With one site on the release before and one on this one, a change is staged and published from each to
       the other and arrives whole, by push, by staging and between linked workspaces.
-- [ ] A site's discovery says that it answers the new names, so that a client can tell before it writes.
-- [ ] A command a person types at a site on the other side of this release is refused with a sentence saying
+- [x] A site's discovery says that it answers the new names, so that a client can tell before it writes.
+- [x] A command a person types at a site on the other side of this release is refused with a sentence saying
       which one to upgrade, and writes nothing, as far as the older one's answer allows.
-- [ ] The kind of a change that was a workspace's is answered under one name everywhere, listed in "The
+- [x] The kind of a change that was a workspace's is answered under one name everywhere, listed in "The
       names" if it changes.
-- [ ] The audit log's entries from before are as written, and its filter finds both.
-- [ ] `docs/` says publish, the reference included; `clispec.json` and `surface.json` updated.
+- [x] The audit log's entries from before are as written, and its filter finds both.
+- [x] `docs/` says publish, the reference included; `clispec.json` and `surface.json` updated.
 - [ ] The walkthroughs and the demo site say publish, in both languages, as approved, and
       `cli-site.integration.ts` still follows them.
-- [ ] Nothing a screen reader is told still says merge.
-- [ ] Browser and other tests look for the new words and names, and nothing else of them changes.
-- [ ] Tests on SQLite and Postgres, and release notes under breaking changes: a table of every old name
+- [x] Nothing a screen reader is told still says merge.
+- [x] Browser and other tests look for the new words and names, and nothing else of them changes.
+- [x] Tests on SQLite and Postgres, and release notes under breaking changes: a table of every old name
       and its new one, and what an operator must do before and after upgrading.
+
+The one left waits for the maintainer: until the walkthroughs change, `tests/docs-commands.test.ts` fails, as they
+name `crombolo workspace merge`, which is gone.
+
+Tried between releases on 2026-12-24: 0.110.0 from npm and this checkout, each as the command line and as the site there. Both
+ways, a workspace pushed, pushed again and pulled by its link, published there and its link ended here, what was published
+pulled, a workspace opened from there level with it, a whole site staged and published, and a change staged or put straight
+into Main all passed. `workspace merge`, `workspace publish`, `--merge` and `--to-main` were refused, writing nothing.
 
 ## Notes
 

@@ -111,6 +111,7 @@ path answers `410` with the new one and does nothing; the old command and flags 
 | Setting: the same | `mergeWithoutApproval`, `CROMBOLO_MERGE_WITHOUT_APPROVAL` | `publishWithoutApproval`, `CROMBOLO_PUBLISH_WITHOUT_APPROVAL` |
 | Event | `Crombolo.WorkspaceMerged` | `Crombolo.WorkspacePublished` |
 | Event | `Crombolo.MergedWithoutApproval` | `Crombolo.PublishedWithoutApproval` |
+| The same, by plain name to `crombolo webhooks` | `workspace-merged`, `merged-without-approval` | `workspace-published`, `published-without-approval` |
 | `Outcome` in `Crombolo.ApprovalFinished`, and `State` of a `Workspace` in a payload | `merged` | `published` |
 | Permission | `Crombolo.Workspace.Merge`, `workspaces:merge` | `Crombolo.Workspace.Publish`, `workspaces:publish` |
 | Routes, of the back office and the remote protocol | `workspaces/{key}/merge`, `workspaces/merge` | `workspaces/{key}/publish`, `workspaces/publish` |
