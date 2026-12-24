@@ -280,7 +280,7 @@ describe('the Crombolo demo, in English', () => {
       expect(before.html).not.toContain('components check')
       const build = await page(building)
       expect(build.status).toBe(200)
-      for (const step of ['components check', 'workspace open', 'workspace merge', 'conflicts'])
+      for (const step of ['components check', 'workspace open', 'workspace publish', 'conflicts'])
         expect(build.html).toContain(step)
       for (const step of ['site deploy', 'workspace push']) {
         expect(build.html).not.toContain(step)
