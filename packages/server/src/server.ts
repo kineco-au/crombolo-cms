@@ -689,7 +689,6 @@ import {
   middlewareFrom,
   WorkspaceMiddlewareError,
 } from './workspace-middleware.ts'
-import { forgetWorkspaceTurned } from './workspace-middleware-switch.ts'
 import {
   ACTION_ELSEWHERE,
   ACTION_FORGED,
@@ -3150,11 +3149,6 @@ export async function createServer(
       workspaceSites.forget(key)
       workspaceRoutes.forget(key)
       workspaceMiddleware.forget(key)
-      void forgetWorkspaceTurned(db, key).catch((error: unknown) =>
-        logger('workspaces').warn('A closed workspace kept its middleware’s switch: {error}', {
-          error: String(error),
-        }),
-      )
       void workspaceChecks.closed(key).catch((error: unknown) =>
         logger('workspaces').warn('A closed workspace kept its errors: {error}', {
           error: String(error),

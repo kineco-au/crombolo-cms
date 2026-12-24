@@ -3,7 +3,14 @@
  * turned it on for itself. Kept in `key_value` beside what is off live, and removed as the
  * workspace is merged or discarded. docs/workspaces.md, "Its middleware".
  */
-import { type Db, deleteKeyValue, Locks, readKeyValue, writeKeyValue } from '@crombolo/data'
+import {
+  type Db,
+  deleteKeyValue,
+  Locks,
+  readKeyValue,
+  workspaceMiddlewareKey,
+  writeKeyValue,
+} from '@crombolo/data'
 import type { LoadedMiddleware } from '@crombolo/render'
 import { MIDDLEWARE_OFF_KEY, readTurnedOff, type TurnedOff, turnedOff } from './site-middleware.ts'
 
@@ -16,11 +23,9 @@ export interface WorkspaceTurned {
 
 const NONE: WorkspaceTurned = { on: [], moved: [] }
 
-const keyOf = (workspace: string) => `Crombolo.ComponentMiddleware.Workspace.${workspace}`
-
 /** What a workspace has turned on for itself, and where it has what is off live. */
 export async function readWorkspaceTurned(db: Db, workspace: string): Promise<WorkspaceTurned> {
-  const raw = await readKeyValue(db, keyOf(workspace))
+  const raw = await readKeyValue(db, workspaceMiddlewareKey(workspace))
   if (!raw) return NONE
   const { on, moved } = JSON.parse(raw) as WorkspaceTurned
   return { on: on ?? [], moved: moved ?? [] }
@@ -88,8 +93,8 @@ export const changeWorkspaceTurned = (
     const after = next(await readTurnedOff(db), before)
     if (JSON.stringify(before) === JSON.stringify(after)) return false
     if (after.on.length === 0 && after.moved.length === 0)
-      await deleteKeyValue(db, keyOf(workspace))
-    else await writeKeyValue(db, keyOf(workspace), JSON.stringify(after))
+      await deleteKeyValue(db, workspaceMiddlewareKey(workspace))
+    else await writeKeyValue(db, workspaceMiddlewareKey(workspace), JSON.stringify(after))
     return true
   })
 
@@ -127,7 +132,3 @@ export async function mergeTurnedOff(db: Db, workspace: string): Promise<void> {
     .filter(({ name }) => !names.has(name) && names.add(name))
   await writeKeyValue(db, MIDDLEWARE_OFF_KEY, JSON.stringify(after))
 }
-
-/** Forgets what a workspace turned on: it was merged or discarded. */
-export const forgetWorkspaceTurned = (db: Db, workspace: string): Promise<void> =>
-  deleteKeyValue(db, keyOf(workspace))

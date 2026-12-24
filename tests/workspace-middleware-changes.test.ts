@@ -6,7 +6,12 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { MiddlewareStage } from '@crombolo/common'
-import { readKeyValue, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
+import {
+  readKeyValue,
+  WorkspaceFileRepository,
+  WorkspaceRepository,
+  workspaceMiddlewareKey,
+} from '@crombolo/data'
 import type { LoadedMiddleware } from '@crombolo/render'
 import { middlewareChanges, runsEverywhere } from '../packages/server/src/middleware-changes.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -57,8 +62,7 @@ const merge = async (s: RoutesSite, key: string) => {
 const diff = async (s: RoutesSite, key: string) =>
   ((await (await s.need(s.send('GET', `${WORKSPACES}/${key}/diff`))).json()) as Diffed).middleware
 const read = (s: RoutesSite, path: string) => readFileSync(join(s.root, path), 'utf8')
-const recordOf = (s: RoutesSite, key: string) =>
-  readKeyValue(s.db, `Crombolo.ComponentMiddleware.Workspace.${key}`)
+const recordOf = (s: RoutesSite, key: string) => readKeyValue(s.db, workspaceMiddlewareKey(key))
 
 const loaded = (
   name: string,

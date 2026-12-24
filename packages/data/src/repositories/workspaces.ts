@@ -8,6 +8,7 @@ import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { Locks } from '../locks.ts'
+import { deleteKeyValue } from '../migrations.ts'
 import { inChunks } from '../read-ahead.ts'
 import { ChangeSourceRepository } from './change-sources.ts'
 import type { ChangeApproval, ChangeChoice } from './changes.ts'
@@ -512,6 +513,7 @@ export class WorkspaceRepository {
         await reopenTranslationJob(tx, id)
         if (made.length > 0) await deleteNodeRows(tx, { ids: made })
         await dropWorkspaceSchema(tx, id)
+        if (gone) await deleteKeyValue(tx, workspaceMiddlewareKey(gone.key))
         await tx.q.deleteFrom('workspace').where('id', '=', id).execute()
       }),
     )
@@ -877,6 +879,7 @@ export class WorkspaceRepository {
     await new ChangeSourceRepository(this.#db).merged(id)
     const merged = await this.byId(id)
     if (merged) await new LinkedWorkspaceRepository(this.#db).end(merged, 'merged')
+    if (merged) await deleteKeyValue(this.#db, workspaceMiddlewareKey(merged.key))
     const now = DbDate.toDb(new Date())
     await this.#db.q
       .updateTable('workspace')
@@ -1058,6 +1061,10 @@ export class WorkspaceRepository {
     }))
   }
 }
+
+/** Where `key_value` keeps the middleware a workspace turned on for itself (story 771), until it closes. */
+export const workspaceMiddlewareKey = (key: string) =>
+  `Crombolo.ComponentMiddleware.Workspace.${normaliseUuid(key)}`
 
 /**
  * Removes a workspace's own schema (story 376): its copies of types and data types,
