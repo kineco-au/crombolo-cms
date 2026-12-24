@@ -150,6 +150,7 @@ export const UNDOABLE_VERBS: ReadonlySet<string> = new Set([
   'decline',
   'reply',
   'resolve',
+  'settle',
   'reopen',
   'comment',
   'pause',

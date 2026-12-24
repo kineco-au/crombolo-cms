@@ -8684,7 +8684,7 @@ crombolo keys untrust acme/site@v*
 
 ## Workspaces and changes
 
-Open a workspace, change it, check it, and push and publish it as one change; list the changes a site holds, and revert one.
+Open a workspace, change it, check it, and push and publish it as one change; publish several together as a release; list the changes a site holds, and revert one.
 
 ### `crombolo workspace address`
 
@@ -9708,6 +9708,343 @@ crombolo workspaces --profile riverside --env production
 - `items` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `refused`.
+
+### `crombolo release add`
+
+Put workspaces in a release, all or none. Each run acts again.
+
+```
+crombolo release add <release> <workspaces> [--profile <profile>] [--env <env>] [--take <take>] [--dry-run] [--yes]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `release` | string | The release, by its name or key. Required. |
+| `workspaces` | string | One or more, by name or key, separated by commas. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--take` | string[] | Settle each conflict this workspace is in with its value, or one with <conflict>=<workspace>; repeatable. |
+| `--dry-run` | boolean | Name each conflict, changing nothing. |
+| `--yes` | boolean | Take off the times these workspaces were scheduled for. |
+
+For example:
+
+```
+crombolo release add "January launch" "Spring sale"
+crombolo release add "January launch" "Spring sale,New pricing" --take "New pricing"
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `release` (object)
+- `added` (boolean)
+- `conflicts` (array of object)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `confirmation_required`.
+
+### `crombolo release delete`
+
+Delete a release, leaving its workspaces as they are. Each run acts again.
+
+```
+crombolo release delete <release> [--profile <profile>] [--env <env>] [--dry-run] [--yes]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `release` | string | The release, by its name or key. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--dry-run` | boolean | Say what it would do, changing nothing. |
+| `--yes` | boolean | Delete it, rather than only saying what would happen. |
+
+For example:
+
+```
+crombolo release delete "January launch" --yes
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `release` (object)
+- `deleted` (boolean)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `confirmation_required`.
+
+### `crombolo release list`
+
+What is coming up, releases and workspaces scheduled on their own, and what was published last. Changes nothing.
+
+```
+crombolo release list [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+
+For example:
+
+```
+crombolo release list
+```
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `releases` (array of object)
+- `published` (array of object)
+- `scheduled` (array of object)
+- `publishedWorkspaces` (array of object)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`.
+
+### `crombolo release new`
+
+Make a release: workspaces that go live together. Each run acts again.
+
+```
+crombolo release new <name> [--profile <profile>] [--env <env>] [--add <add>] [--take <take>] [--dry-run] [--yes]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `name` | string | What to call it. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--add` | string | The workspaces in it, by name or key, separated by commas. |
+| `--take` | string[] | Settle each conflict this workspace is in with its value, or one with <conflict>=<workspace>; repeatable. |
+| `--dry-run` | boolean | Name each conflict, changing nothing. |
+| `--yes` | boolean | Take off the times these workspaces were scheduled for. |
+
+For example:
+
+```
+crombolo release new "January launch"
+crombolo release new "January launch" --add "Spring sale,New pricing"
+crombolo release new "January launch" --add "Spring sale,New pricing" --take "New pricing"
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `release` (object)
+- `made` (boolean)
+- `conflicts` (array of object)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `confirmation_required`.
+
+### `crombolo release publish`
+
+Publish a release, all of it or none: a dry run says what it would do and runs the checks. Each run acts again.
+
+```
+crombolo release publish <release> [--accept <accept>] [--profile <profile>] [--env <env>] [--dry-run] [--yes] [--at <at>] [--accept-lossy <accept-lossy>] [--settle <settle>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `release` | string | The release, by its name or key. Required. |
+| `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--dry-run` | boolean | Say what it would do, changing nothing. |
+| `--yes` | boolean | Publish, rather than only saying what would. |
+| `--at` | string | Schedule it for this time instead, as an ISO date and time. |
+| `--accept-lossy` | string[] | A change that loses data, removes or renames, by its id or kind; repeatable. |
+| `--settle` | string[] | With --at: settle a conflict with one scheduled before it, by its id, or all=mine\|theirs; repeatable. |
+
+For example:
+
+```
+crombolo release publish "January launch" --dry-run
+crombolo release publish "January launch" --yes
+crombolo release publish "January launch" --at 2027-03-01T09:00:00Z --yes
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `release` (object)
+  - `key` (string)
+  - `name` (string)
+- `published` (boolean)
+- `blockers` (array of string)
+- `changeId` (string)
+- `goesLiveAt` (string)
+- `goesLive` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
+- `comesDown` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
+- `staysDown` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
+- `scheduled` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
+- `inTheWay` (array of object)
+- `scheduledConflicts` (array of object)
+- `warnings` (array of string)
+- `nothingToDo` (boolean)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`, `confirmation_required`.
+
+**Outcomes:** `conflicts_found`, `lossy_unaccepted`.
+
+### `crombolo release remove`
+
+Take a workspace out of a release, leaving the rest as they are. Each run acts again.
+
+```
+crombolo release remove <release> <workspace> [--profile <profile>] [--env <env>] [--dry-run]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `release` | string | The release, by its name or key. Required. |
+| `workspace` | string | The workspace, by its name or key. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--dry-run` | boolean | Say what it would do, changing nothing. |
+
+For example:
+
+```
+crombolo release remove "January launch" "New pricing"
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `release` (object)
+- `removed` (boolean)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`.
+
+### `crombolo release rename`
+
+Rename a release. Safe to run again: a second run changes nothing more.
+
+```
+crombolo release rename <release> <name> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `release` | string | The release, by its name or key. Required. |
+| `name` | string | Its new name. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+
+For example:
+
+```
+crombolo release rename "January launch" "Early launch"
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `release` (object)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`.
+
+### `crombolo release settle`
+
+Settle the conflicts between the workspaces of a release. Each run acts again.
+
+```
+crombolo release settle <release> [--profile <profile>] [--env <env>] [--take <take>] [--dry-run]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `release` | string | The release, by its name or key. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--take` | string[] | Settle each conflict this workspace is in with its value, or one with <conflict>=<workspace>; repeatable. |
+| `--dry-run` | boolean | Name each conflict, changing nothing. |
+
+For example:
+
+```
+crombolo release settle "January launch" --take "New pricing"
+crombolo release settle "January launch" --take 1f0c2a9be4d35c77="Spring sale"
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `release` (object)
+- `settled` (integer)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`.
+
+### `crombolo release show`
+
+A release: its workspaces, what it waits for, and each conflict. Changes nothing.
+
+```
+crombolo release show <release> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `release` | string | The release, by its name or key. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+
+For example:
+
+```
+crombolo release show "January launch"
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `release` (object)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
+
+### `crombolo release unschedule`
+
+Take a scheduled release's time off, so it does not go live. Each run acts again.
+
+```
+crombolo release unschedule <release> [--profile <profile>] [--env <env>] [--dry-run]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `release` | string | The release, by its name or key. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--dry-run` | boolean | Say what it would do, changing nothing. |
+
+For example:
+
+```
+crombolo release unschedule "January launch"
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `release` (object)
+- `wasAt` (string)
+- `unscheduled` (boolean)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`.
 
 ### `crombolo changes`
 
@@ -12548,347 +12885,6 @@ crombolo restart --profile production
 - `remote` (string)
 
 **Fails with:** `usage`, `internal`, `refused`, `unavailable`, `auth`, `not_found`.
-
-## release
-
-The release commands.
-
-### `crombolo release add`
-
-Put workspaces in a release, all or none. Each run acts again.
-
-```
-crombolo release add <release> <workspaces> [--profile <profile>] [--env <env>] [--take <take>] [--dry-run] [--yes]
-```
-
-| Argument | Type | What it is |
-| --- | --- | --- |
-| `release` | string | The release, by its name or key. Required. |
-| `workspaces` | string | One or more, by name or key, separated by commas. Required. |
-| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
-| `--env` | string | The hosted site’s environment, named whenever --profile is. |
-| `--take` | string[] | Settle each conflict this workspace is in with its value, or one with <conflict>=<workspace>; repeatable. |
-| `--dry-run` | boolean | Name each conflict, changing nothing. |
-| `--yes` | boolean | Take off the times these workspaces were scheduled for. |
-
-For example:
-
-```
-crombolo release add "January launch" "Spring sale"
-crombolo release add "January launch" "Spring sale,New pricing" --take "New pricing"
-```
-
-**Output** (single, with `-o json`):
-
-- `where` (string)
-- `release` (object)
-- `added` (boolean)
-- `conflicts` (array of object)
-
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `confirmation_required`.
-
-### `crombolo release delete`
-
-Delete a release, leaving its workspaces as they are. Each run acts again.
-
-```
-crombolo release delete <release> [--profile <profile>] [--env <env>] [--dry-run] [--yes]
-```
-
-| Argument | Type | What it is |
-| --- | --- | --- |
-| `release` | string | The release, by its name or key. Required. |
-| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
-| `--env` | string | The hosted site’s environment, named whenever --profile is. |
-| `--dry-run` | boolean | Say what it would do, changing nothing. |
-| `--yes` | boolean | Delete it, rather than only saying what would happen. |
-
-For example:
-
-```
-crombolo release delete "January launch" --yes
-```
-
-**Output** (single, with `-o json`):
-
-- `where` (string)
-- `release` (object)
-- `deleted` (boolean)
-
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `confirmation_required`.
-
-### `crombolo release list`
-
-What is coming up, releases and workspaces scheduled on their own, and what was published last. Changes nothing.
-
-```
-crombolo release list [--profile <profile>] [--env <env>]
-```
-
-| Argument | Type | What it is |
-| --- | --- | --- |
-| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
-| `--env` | string | The hosted site’s environment, named whenever --profile is. |
-
-For example:
-
-```
-crombolo release list
-```
-
-**Output** (bounded, with `-o json`):
-
-- `where` (string)
-- `releases` (array of object)
-- `published` (array of object)
-- `scheduled` (array of object)
-- `publishedWorkspaces` (array of object)
-
-**Fails with:** `usage`, `internal`, `auth`, `refused`.
-
-### `crombolo release new`
-
-Make a release: workspaces that go live together. Each run acts again.
-
-```
-crombolo release new <name> [--profile <profile>] [--env <env>] [--add <add>] [--take <take>] [--dry-run] [--yes]
-```
-
-| Argument | Type | What it is |
-| --- | --- | --- |
-| `name` | string | What to call it. Required. |
-| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
-| `--env` | string | The hosted site’s environment, named whenever --profile is. |
-| `--add` | string | The workspaces in it, by name or key, separated by commas. |
-| `--take` | string[] | Settle each conflict this workspace is in with its value, or one with <conflict>=<workspace>; repeatable. |
-| `--dry-run` | boolean | Name each conflict, changing nothing. |
-| `--yes` | boolean | Take off the times these workspaces were scheduled for. |
-
-For example:
-
-```
-crombolo release new "January launch"
-crombolo release new "January launch" --add "Spring sale,New pricing"
-crombolo release new "January launch" --add "Spring sale,New pricing" --take "New pricing"
-```
-
-**Output** (single, with `-o json`):
-
-- `where` (string)
-- `release` (object)
-- `made` (boolean)
-- `conflicts` (array of object)
-
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `confirmation_required`.
-
-### `crombolo release publish`
-
-Publish a release, all of it or none: a dry run says what it would do and runs the checks. Each run acts again.
-
-```
-crombolo release publish <release> [--accept <accept>] [--profile <profile>] [--env <env>] [--dry-run] [--yes] [--at <at>] [--accept-lossy <accept-lossy>] [--settle <settle>]
-```
-
-| Argument | Type | What it is |
-| --- | --- | --- |
-| `release` | string | The release, by its name or key. Required. |
-| `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
-| `--env` | string | The hosted site’s environment, named whenever --profile is. |
-| `--dry-run` | boolean | Say what it would do, changing nothing. |
-| `--yes` | boolean | Publish, rather than only saying what would. |
-| `--at` | string | Schedule it for this time instead, as an ISO date and time. |
-| `--accept-lossy` | string[] | A change that loses data, removes or renames, by its id or kind; repeatable. |
-| `--settle` | string[] | With --at: settle a conflict with one scheduled before it, by its id, or all=mine\|theirs; repeatable. |
-
-For example:
-
-```
-crombolo release publish "January launch" --dry-run
-crombolo release publish "January launch" --yes
-crombolo release publish "January launch" --at 2027-03-01T09:00:00Z --yes
-```
-
-**Output** (single, with `-o json`):
-
-- `where` (string)
-- `release` (object)
-  - `key` (string)
-  - `name` (string)
-- `published` (boolean)
-- `blockers` (array of string)
-- `changeId` (string)
-- `goesLiveAt` (string)
-- `goesLive` (array of object)
-  - `key` (string)
-  - `name` (string)
-  - `cultures` (array of string)
-- `comesDown` (array of object)
-  - `key` (string)
-  - `name` (string)
-  - `cultures` (array of string)
-- `staysDown` (array of object)
-  - `key` (string)
-  - `name` (string)
-  - `cultures` (array of string)
-- `scheduled` (array of object)
-  - `key` (string)
-  - `name` (string)
-  - `cultures` (array of string)
-- `inTheWay` (array of object)
-- `scheduledConflicts` (array of object)
-- `warnings` (array of string)
-- `nothingToDo` (boolean)
-
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`, `confirmation_required`.
-
-**Outcomes:** `conflicts_found`, `lossy_unaccepted`.
-
-### `crombolo release remove`
-
-Take a workspace out of a release, leaving the rest as they are. Each run acts again.
-
-```
-crombolo release remove <release> <workspace> [--profile <profile>] [--env <env>] [--dry-run]
-```
-
-| Argument | Type | What it is |
-| --- | --- | --- |
-| `release` | string | The release, by its name or key. Required. |
-| `workspace` | string | The workspace, by its name or key. Required. |
-| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
-| `--env` | string | The hosted site’s environment, named whenever --profile is. |
-| `--dry-run` | boolean | Say what it would do, changing nothing. |
-
-For example:
-
-```
-crombolo release remove "January launch" "New pricing"
-```
-
-**Output** (single, with `-o json`):
-
-- `where` (string)
-- `release` (object)
-- `removed` (boolean)
-
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`.
-
-### `crombolo release rename`
-
-Rename a release. Safe to run again: a second run changes nothing more.
-
-```
-crombolo release rename <release> <name> [--profile <profile>] [--env <env>]
-```
-
-| Argument | Type | What it is |
-| --- | --- | --- |
-| `release` | string | The release, by its name or key. Required. |
-| `name` | string | Its new name. Required. |
-| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
-| `--env` | string | The hosted site’s environment, named whenever --profile is. |
-
-For example:
-
-```
-crombolo release rename "January launch" "Early launch"
-```
-
-**Output** (single, with `-o json`):
-
-- `where` (string)
-- `release` (object)
-
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`.
-
-### `crombolo release settle`
-
-Settle the conflicts between the workspaces of a release. Each run acts again.
-
-```
-crombolo release settle <release> [--profile <profile>] [--env <env>] [--take <take>] [--dry-run]
-```
-
-| Argument | Type | What it is |
-| --- | --- | --- |
-| `release` | string | The release, by its name or key. Required. |
-| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
-| `--env` | string | The hosted site’s environment, named whenever --profile is. |
-| `--take` | string[] | Settle each conflict this workspace is in with its value, or one with <conflict>=<workspace>; repeatable. |
-| `--dry-run` | boolean | Name each conflict, changing nothing. |
-
-For example:
-
-```
-crombolo release settle "January launch" --take "New pricing"
-crombolo release settle "January launch" --take 1f0c2a9be4d35c77="Spring sale"
-```
-
-**Output** (single, with `-o json`):
-
-- `where` (string)
-- `release` (object)
-- `settled` (integer)
-
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`.
-
-### `crombolo release show`
-
-A release: its workspaces, what it waits for, and each conflict. Changes nothing.
-
-```
-crombolo release show <release> [--profile <profile>] [--env <env>]
-```
-
-| Argument | Type | What it is |
-| --- | --- | --- |
-| `release` | string | The release, by its name or key. Required. |
-| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
-| `--env` | string | The hosted site’s environment, named whenever --profile is. |
-
-For example:
-
-```
-crombolo release show "January launch"
-```
-
-**Output** (single, with `-o json`):
-
-- `where` (string)
-- `release` (object)
-
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
-
-### `crombolo release unschedule`
-
-Take a scheduled release's time off, so it does not go live. Each run acts again.
-
-```
-crombolo release unschedule <release> [--profile <profile>] [--env <env>] [--dry-run]
-```
-
-| Argument | Type | What it is |
-| --- | --- | --- |
-| `release` | string | The release, by its name or key. Required. |
-| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
-| `--env` | string | The hosted site’s environment, named whenever --profile is. |
-| `--dry-run` | boolean | Say what it would do, changing nothing. |
-
-For example:
-
-```
-crombolo release unschedule "January launch"
-```
-
-**Output** (single, with `-o json`):
-
-- `where` (string)
-- `release` (object)
-- `wasAt` (string)
-- `unscheduled` (boolean)
-
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`.
 
 ## Exit codes
 

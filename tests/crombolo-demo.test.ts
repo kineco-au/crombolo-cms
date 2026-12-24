@@ -639,7 +639,7 @@ describe('the Crombolo demo, in English', () => {
       '/docs/reference/command-line/',
       ...cliReferencePages(manifest).map((p) => `/docs/reference/command-line/${p.slug}/`),
     ]
-    expect(old).toHaveLength(42)
+    expect(old).toHaveLength(41)
     for (const path of old) {
       const response = await h.server.fetch(new Request(`${ORIGIN}${path}`))
       expect([path, response.status]).toEqual([path, 200])

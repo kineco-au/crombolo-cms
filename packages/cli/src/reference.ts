@@ -111,8 +111,8 @@ export const CLI_PAGES: readonly CliPageSpec[] = [
     slug: 'workspaces',
     title: 'Workspaces and changes',
     summary:
-      'Open a workspace, change it, check it, and push and publish it as one change; list the changes a site holds, and revert one.',
-    topics: ['workspace', 'workspaces', 'changes', 'revert'],
+      'Open a workspace, change it, check it, and push and publish it as one change; publish several together as a release; list the changes a site holds, and revert one.',
+    topics: ['workspace', 'workspaces', 'release', 'changes', 'revert'],
   },
   {
     slug: 'users',
