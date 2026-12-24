@@ -84,7 +84,7 @@ Components" (story `767`), approved 2026-12-23.
       conflict view treat a route module as any other file of the workspace.
 - [x] `docs/workspaces.md`, `docs/rendering.md`, `docs/actions.md` ("What it writes there") and the
       release notes.
-- [ ] Tests on SQLite and Postgres. SQLite passes; Postgres is run by CI.
+- [x] Tests on SQLite and Postgres.
 
 ## Implementation
 
