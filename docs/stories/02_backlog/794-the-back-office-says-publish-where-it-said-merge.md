@@ -55,8 +55,8 @@ Suggested, to be approved with the rest:
 
 ## Acceptance criteria
 
-- [ ] No text a person reads in the back office says merge, and `tests/backoffice-text.test.ts`, or one
-      like it, holds that for the plugin's files.
+- [ ] No text a person reads in the back office says merge, and a test holds that for the plugin's
+      files.
 - [ ] Every replacement is on the list the maintainer approved.
 - [ ] The command line, the API, the events and their docs are unchanged, and a test holds the names.
 - [ ] The walkthroughs and the demo site say publish, in both languages, as approved, and
