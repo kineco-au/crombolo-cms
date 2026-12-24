@@ -188,7 +188,7 @@ export class MigrationPlan {
 const ensured = new WeakSet<Db>()
 
 async function ensureTables(db: Db): Promise<void> {
-  if (ensured.has(db)) return
+  if (db.readOnly || ensured.has(db)) return
   const t = db.dialect.types
   const type = (definition: string) => sql.raw(definition)
   await db.q.schema

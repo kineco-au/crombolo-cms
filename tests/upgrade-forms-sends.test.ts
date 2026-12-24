@@ -5,7 +5,7 @@
  * site holds stays: its entries, the ones waiting, its Library forms on every page showing them,
  * and a form's words in each language. What it is compared with is what 0.108.0 did (story 752).
  */
-import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { join } from 'node:path'
 import {
   ContentTypeRepository,
@@ -595,6 +595,11 @@ export default element(contact, {
 })
 
 describe(`what stops the conversion (story 751, ${dialectUnderTest})`, () => {
+  // Postgres is shared, and still says it is up to date: what comes next rebuilds it.
+  afterAll(async () => {
+    await (await freshDb()).close()
+  })
+
   test('is read of a database from before there were Library forms, which has none', async () => {
     const db = await migratedDb()
     try {

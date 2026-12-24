@@ -13,6 +13,8 @@ export interface Db {
   readonly locks: LockManager
   /** The query builder over this handle (story 221); inside a transaction, the transaction's. */
   readonly q: Query
+  /** Opened to read alone, so nothing may be made in it, a missing table included. */
+  readonly readOnly?: boolean
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>
   exec(sql: string, params?: unknown[]): Promise<void>
   /** A statement that changes rows, answering how many it changed (story 426). */
@@ -104,6 +106,9 @@ const readOnlyHandles = new WeakSet<BunSqlite>()
 
 class SqliteDb implements Db {
   readonly dialect = dialectFor('sqlite')
+  get readOnly(): boolean {
+    return readOnlyHandles.has(this.#db)
+  }
   readonly locks: LockManager
   get q(): Query {
     return queryFor(this)
@@ -313,6 +318,10 @@ class PostgresDb implements Db {
     this.#borrowed = prelude.length > 0
   }
 
+  get readOnly(): boolean {
+    return this.#readOnly
+  }
+
   /** A statement outside a transaction that needs one: read-only, or confined. */
   get #wraps(): boolean {
     return !this.#inTransaction && (this.#readOnly || this.#prelude.length > 0)
@@ -388,7 +397,7 @@ class PostgresDb implements Db {
         if (this.#readOnly) await sql.unsafe('SET TRANSACTION READ ONLY')
         await sql.unsafe(setLocal({ ...POSTGRES_TRANSACTION_LIMITS, ...settings }))
         for (const statement of this.#prelude) await sql.unsafe(statement)
-        const tx = new PostgresDb(sql, this.locks, true)
+        const tx = new PostgresDb(sql, this.locks, true, undefined, this.#readOnly)
         const store = { owner: this, tx: tx as unknown }
         try {
           return await untilCutOff(() => ambient.run(store, () => fn(tx)), signal)
