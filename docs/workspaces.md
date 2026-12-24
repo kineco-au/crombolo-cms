@@ -424,6 +424,7 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   - **When it cannot run** the site answers its error page, never a page without it and never with Main's: one that
     throws or overruns, a process that stops during a request, or files that do not load. A workspace whose files
     stop loading goes on with its last good set; with none, the page names the file.
+    One that cannot be brought up to date with Main's answers the error page too, and tries again at the next request.
   - **One off on the live site** is off in every workspace. A workspace may turn it on for itself, for its site and
     preview alone: from the list, or with `crombolo components middleware enable <name> --workspace <name>`;
     `disable` has it follow the live site again. It asks for Code, works while code is locked, and is audited on the

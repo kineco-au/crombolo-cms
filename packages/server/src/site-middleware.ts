@@ -267,7 +267,14 @@ export function createSiteMiddleware(options: {
 
   const loadedNow = () => options.generation().loaded
 
+  const holds = () => {
+    const { dir } = options.generation()
+    return middlewareModulePaths(dir ?? options.componentsDir).length > 0
+  }
+
   return {
+    /** Whether the site has any middleware module, loaded or not. */
+    holds,
     /** Whether `CROMBOLO_COMPONENT_MIDDLEWARE` lets any run. */
     on,
     /** Whether the config lists `componentMiddleware()` in any stage. */
@@ -279,9 +286,9 @@ export function createSiteMiddleware(options: {
     /** What runs now where the entry is listed; it throws rather than pass one over that is not loaded. */
     serving(): MiddlewareSet {
       if (!isListed || !on) return NOTHING
-      const { hash, dir, loaded } = options.generation()
+      const { hash, loaded } = options.generation()
       if (!loaded) {
-        if (middlewareModulePaths(dir ?? options.componentsDir).length === 0) return NOTHING
+        if (!holds()) return NOTHING
         throw new MiddlewareError(
           'componentMiddleware()',
           `The middleware in components/${MIDDLEWARE_DIR}/ could not be loaded, so nothing is answered without it.`,

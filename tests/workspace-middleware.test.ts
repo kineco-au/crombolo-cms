@@ -3,8 +3,9 @@
  * `next()` answered by the server; and where it cannot be run nothing is answered without it,
  * neither by the workspace nor with Main's in its place.
  */
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { createHash } from 'node:crypto'
+import { createWorkspaceMiddleware } from '../packages/server/src/workspace-middleware.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { marks, middlewareSite } from './support/workspace-middleware.ts'
@@ -309,6 +310,41 @@ export const ${stage} = defineMiddleware({ name: '${stage}', stage: '${stage}' }
     const live = await s.browser()
     expect(ranOf(await live.fetch('/'))).toBe('Main')
   }, 60_000)
+
+  test('one that could not be brought up to date with Main answers nothing until it is', async () => {
+    const s = await middlewareSite()
+    const there = await s.browser(await s.workspace('Spring', { [FILE]: marks('Own') }))
+    expect(ranOf(await there.fetch('/'))).toBe('Own')
+    await s.need(s.save('/middleware/other.ts', marks('Newer', '', 'page')))
+    const { WorkspaceFileRepository } = await import('@crombolo/data')
+    const follow = spyOn(WorkspaceFileRepository.prototype, 'follow').mockRejectedValueOnce(
+      new Error('The database is busy.'),
+    )
+    try {
+      const answer = await there.fetch('/')
+      expect(answer.status).toBe(500)
+      expect(await answer.text()).not.toContain('<main>Home')
+      expect(follow).toHaveBeenCalledTimes(1)
+      expect(ranOf(await there.fetch('/'))).toBe('Own > Newer')
+    } finally {
+      follow.mockRestore()
+    }
+  }, 60_000)
+
+  test("one that has Main's answers nothing where Main's could not be loaded", async () => {
+    const of = (holds: boolean) =>
+      createWorkspaceMiddleware({
+        chain: undefined,
+        site: { listed: true, on: true, loaded: () => undefined, holds: () => holds },
+        sites: { middlewareOf: async () => undefined },
+      } as unknown as Parameters<typeof createWorkspaceMiddleware>[0]).setOf({
+        id: 1,
+        key: 'spring',
+        name: 'Spring',
+      })
+    await expect(of(true)).rejects.toThrow('could not be loaded')
+    expect((await of(false)).request).toEqual([])
+  })
 
   test('a request runs one set to its end, whatever is saved meanwhile', async () => {
     const s = await doing(

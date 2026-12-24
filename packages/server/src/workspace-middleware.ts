@@ -146,22 +146,30 @@ export function createWorkspaceMiddleware(options: {
   /** Its middleware, in the order it runs, or why it could not be loaded. */
   async function read(
     workspace: Named,
-  ): Promise<{ loaded: readonly LoadedMiddleware[]; hash: string } | { unloaded: string }> {
+  ): Promise<
+    { loaded: readonly LoadedMiddleware[]; hash: string } | { unloaded: string; behind?: true }
+  > {
     const live = site.loaded()
     if (live && followed.get(workspace.key) !== live) {
-      await options.follow({ id: workspace.id, key: workspace.key }).catch((error) => {
+      try {
+        await options.follow({ id: workspace.id, key: workspace.key })
+      } catch (error) {
         log.warning('The workspace {workspace} could not follow the middleware of Main: {error}', {
           workspace: workspace.name,
           error,
         })
-      })
+        return { unloaded: "It could not be brought up to date with Main's.", behind: true }
+      }
       followed.set(workspace.key, live)
     }
     const own = await sites.middlewareOf(workspace)
     if (own === undefined)
       return live
         ? { loaded: live, hash: '' }
-        : { unloaded: `The middleware in components/${MIDDLEWARE_DIR}/ could not be loaded.` }
+        : {
+            unloaded: `The middleware in components/${MIDDLEWARE_DIR}/ could not be loaded.`,
+            behind: true,
+          }
     if ('unloaded' in own) return own
     if ('loaded' in own) return { loaded: own.loaded, hash: own.generation }
     let loaded = made.get(own.middleware)
@@ -207,7 +215,9 @@ export function createWorkspaceMiddleware(options: {
       if (!site.listed || !site.on) return NOTHING
       const now = await read(workspace)
       if ('unloaded' in now) {
-        if (!(await holdsMiddleware(workspace))) return NOTHING
+        // Behind Main, its own files do not say what it should run.
+        const holds = now.behind ? site.holds() : await holdsMiddleware(workspace)
+        if (!holds) return NOTHING
         throw new WorkspaceMiddlewareError(
           'componentMiddleware()',
           `The middleware of the workspace "${workspace.name}" could not be loaded, so nothing is answered without it. ${now.unloaded}`,
