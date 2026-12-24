@@ -47,7 +47,7 @@ Taken 2026-12-23.
     `crombolo upgrade check --fix`, and answering at the same addresses.
 - [x] The file is in `test:integration:postgres`, and anything that runs on one database only is
       listed in `docs/testing.md`.
-- [x] A browser test of the Routes and Middleware rows: a route made and saved, the question at a
+- [ ] A browser test of the Routes and Middleware rows: a route made and saved, the question at a
       protection turned off, a middleware moved up, one turned off; and the accessibility sweep
       knows the new screens.
 - [ ] Both walkthroughs, in both languages, followed by `cli-site.integration.ts` as the others are.
@@ -69,8 +69,8 @@ Built 2026-12-24, before story `771` was on `main`. What waits for it is under *
   of its own: middleware made in Main while the site runs, put in order, turned off and on. It is in
   `test:integration:postgres`, and nothing in it runs on one database only.
 - **The browser tests** were there already, from `767`, `769` and `770`: `routes`, `middleware` and `workspace-routes`, and four
-  screens in `accessibility-screens.ts`. They hold all the criterion names, so none was added. They are CI's to run,
-  and have not been run on this branch.
+  screens in `accessibility-screens.ts`. They hold all the criterion names, so none was added. Browser suites are left to CI, so
+  neither they nor the accessibility sweep of the four screens has been run, and the criterion waits for that.
 - **Docs:** `docs/permissions.md` has "What Code reaches", which the actions guide and the threat model point at.
   `docs/rendering.md` said the Routes row was read-only in a workspace, and no longer does.
 - **Found by the journeys:** no fault in what a route, a merge or `after()` does. Turning a middleware off was said to
