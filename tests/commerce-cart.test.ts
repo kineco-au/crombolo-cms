@@ -15,7 +15,7 @@ import {
   kitFiles,
   writeKit,
 } from '../packages/cli/src/support/commerce-kit.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -327,28 +327,17 @@ describe('crombolo commerce add', () => {
 export default defineConfig({})
 `,
     })
-    const done = Bun.spawnSync(
-      [
-        'bun',
-        join(ROOT, 'packages/cli/bin/crombolo.ts'),
-        'commerce',
-        'add',
-        '--react',
-        '-o',
-        'json',
-      ],
-      {
-        cwd: site,
-        env: {
-          ...process.env,
-          CROMBOLO_DB: 'sqlite',
-          CROMBOLO_SQLITE_FILE: join(site, 'site.sqlite'),
-          CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
-        },
+    const done = command(['commerce', 'add', '--react', '-o', 'json'], {
+      cwd: site,
+      env: {
+        ...process.env,
+        CROMBOLO_DB: 'sqlite',
+        CROMBOLO_SQLITE_FILE: join(site, 'site.sqlite'),
+        CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
       },
-    )
-    expect(done.exitCode, done.stderr.toString()).toBe(0)
-    const answer = JSON.parse(done.stdout.toString())
+    })
+    expect(done.code, done.err).toBe(0)
+    const answer = JSON.parse(done.out)
     const paths = answer.files.map((f: { path: string }) => f.path)
     expect(paths).toContain('components/shared/AddToCartForm.tsx')
     // Story 644: the cart's actions are a component like any other; the config is left alone.

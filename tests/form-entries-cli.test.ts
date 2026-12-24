@@ -13,6 +13,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { commandBeside } from './support/command.ts'
 import { ADMIN, signInAsGroup, V1 } from './support/harness.ts'
 import {
   cli,
@@ -213,18 +214,14 @@ describe('form entries in a site folder (story 243)', () => {
     try {
       const profiles = join(here.dir, 'old-profiles')
       writeFileSync(profiles, `[old]\nurl = "http://localhost:${old.port}"\n`)
-      const proc = Bun.spawn(['bun', BIN, 'inbox', '--show', 'done', '--profile', 'old'], {
+      const { err, code } = await commandBeside(['inbox', '--show', 'done', '--profile', 'old'], {
         cwd: here.dir,
-        stdin: 'ignore',
-        stdout: 'ignore',
-        stderr: 'pipe',
         env: {
-          ...(process.env as Record<string, string>),
+          ...process.env,
           CROMBOLO_PROFILES_FILE: profiles,
           CROMBOLO_TOKEN: 'crombolo_pat_unused',
         },
       })
-      const [err, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited])
       expect(code).toBe(ERROR_KINDS.refused.exitCode)
       expect(err).toContain('This site needs a newer crombolo to narrow its inbox')
     } finally {
@@ -378,18 +375,14 @@ export const TableBookings = defineForm({ name: 'Table bookings', type: tableBoo
       const profiles = join(here.dir, 'old-profiles')
       writeFileSync(profiles, `[old]\nurl = "http://localhost:${old.port}"\n`)
       for (const args of [['list'], ['show', 'x'], ['export', 'contact']]) {
-        const proc = Bun.spawn(['bun', BIN, 'entries', ...args, '--profile', 'old'], {
+        const { err, code } = await commandBeside(['entries', ...args, '--profile', 'old'], {
           cwd: here.dir,
-          stdin: 'ignore',
-          stdout: 'ignore',
-          stderr: 'pipe',
           env: {
-            ...(process.env as Record<string, string>),
+            ...process.env,
             CROMBOLO_PROFILES_FILE: profiles,
             CROMBOLO_TOKEN: 'crombolo_pat_unused',
           },
         })
-        const [err, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited])
         expect(code, err).toBe(ERROR_KINDS.refused.exitCode)
         expect(err).toContain('This site needs a newer crombolo to read its entries')
       }

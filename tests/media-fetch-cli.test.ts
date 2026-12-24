@@ -11,7 +11,7 @@ import { bootstrapDatabase, fileKeychain, writeRemoteMedia } from '@crombolo/ser
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { discover, RemoteClient, signIn } from '../packages/cli/src/remote/client.ts'
 import { pullFile, referencedBlobs } from '../packages/cli/src/remote/transfer.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { commandBeside } from './support/command.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { cli, type LocalSite, localSite } from './support/local-site.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
@@ -20,7 +20,6 @@ import { SCHEMA_TS } from './support/schema-files.ts'
 setDefaultTimeout(60_000)
 
 const SECURITY = `${V1}/security/back-office`
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 
 const cleanup: Array<() => Promise<void> | void> = []
 afterEach(async () => {
@@ -119,18 +118,10 @@ async function lazilyPulled(h: Harness, origin: string, extraKeys: string[] = []
 
 /** The CLI in the site's folder, without blocking this process: the remote's server runs in it. */
 async function fetchMedia(here: LocalSite, ...args: string[]) {
-  const proc = Bun.spawn(['bun', BIN, 'media', 'fetch', ...args], {
+  return commandBeside(['media', 'fetch', ...args], {
     cwd: here.dir,
     env: here.env(),
-    stdin: 'ignore',
-    stdout: 'pipe',
-    stderr: 'pipe',
   })
-  const [out, err] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-  ])
-  return { code: await proc.exited, out, err }
 }
 
 const stored = (here: LocalSite, key: string) =>

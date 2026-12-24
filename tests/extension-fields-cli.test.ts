@@ -12,8 +12,8 @@ import { bootstrapDatabase, retiredFormsOf, validateServerBundles } from '@cromb
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { formsRetired } from '../packages/server/src/bundle-fields.ts'
 import { retiredFormsIn } from '../packages/server/src/extension-shape.ts'
-import { ROOT } from '../scripts/packages.ts'
 import { siteDeclaring, stubBundlePackage } from './support/bundles.ts'
+import { commandBeside } from './support/command.ts'
 import {
   FORMS_EXTENSION,
   type FormsSite,
@@ -26,7 +26,6 @@ import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(120_000)
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const TYPE = 'components/content-types/delivery.type.ts'
 const DELIVERY = `import { extensionField, formType, textstring } from '@crombolo/crombolo/schema'
 
@@ -413,26 +412,14 @@ describe('on a running site', () => {
         await s.h.post(`${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'extensions' })
       ).json()) as { token: string }
       const run = async (...args: string[]) => {
-        const proc = Bun.spawn(
-          ['bun', BIN, 'extension', ...args, '--profile', 'prod', '-o', 'json'],
-          {
-            cwd: s.root,
-            stdin: 'ignore',
-            stdout: 'pipe',
-            stderr: 'pipe',
-            env: {
-              ...(process.env as Record<string, string>),
-              CROMBOLO_PROFILES_FILE: profiles,
-              CROMBOLO_TOKEN: made.token,
-            },
+        return commandBeside(['extension', ...args, '--profile', 'prod', '-o', 'json'], {
+          cwd: s.root,
+          env: {
+            ...process.env,
+            CROMBOLO_PROFILES_FILE: profiles,
+            CROMBOLO_TOKEN: made.token,
           },
-        )
-        const [out, err, code] = await Promise.all([
-          new Response(proc.stdout).text(),
-          new Response(proc.stderr).text(),
-          proc.exited,
-        ])
-        return { out, err, code }
+        })
       }
       const shown = await run('show', FORMS_EXTENSION)
       expect(shown.code, shown.err).toBe(0)

@@ -29,7 +29,7 @@ import {
   writeNpmTarball,
 } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 
 const FIXTURES = join(import.meta.dir, 'fixtures', 'sigstore')
 const recorded = JSON.parse(readFileSync(join(FIXTURES, 'npm-provenance.sigstore.json'), 'utf8'))
@@ -261,11 +261,8 @@ describe('the commands', () => {
     }
     delete env.GITHUB_ACTIONS
     delete env.ACTIONS_ID_TOKEN_REQUEST_URL
-    const proc = Bun.spawnSync(['bun', join(ROOT, 'packages/cli/bin/crombolo.ts'), ...args], {
-      stdin: 'ignore',
-      env,
-    })
-    return { code: proc.exitCode, out: proc.stdout.toString() + proc.stderr.toString() }
+    const proc = command(args, { env })
+    return { code: proc.code, out: proc.out + proc.err }
   }
 
   test('bundle sign is refused outside GitHub Actions, naming what it needs', () => {
@@ -277,21 +274,17 @@ describe('the commands', () => {
   test('bundle sign in a private repository is refused unless the public log is accepted', () => {
     const event = join(bundleDir(), 'event.json')
     writeFileSync(event, JSON.stringify({ repository: { private: true, visibility: 'private' } }))
-    const proc = Bun.spawnSync(
-      ['bun', join(ROOT, 'packages/cli/bin/crombolo.ts'), 'bundle', 'sign', bundleDir()],
-      {
-        stdin: 'ignore',
-        env: {
-          ...process.env,
-          GITHUB_ACTIONS: 'true',
-          ACTIONS_ID_TOKEN_REQUEST_URL: 'https://example.invalid/token',
-          GITHUB_EVENT_PATH: event,
-          CROMBOLO_LOG_TO_CONSOLE: 'false',
-        },
+    const proc = command(['bundle', 'sign', bundleDir()], {
+      env: {
+        ...process.env,
+        GITHUB_ACTIONS: 'true',
+        ACTIONS_ID_TOKEN_REQUEST_URL: 'https://example.invalid/token',
+        GITHUB_EVENT_PATH: event,
+        CROMBOLO_LOG_TO_CONSOLE: 'false',
       },
-    )
-    const out = proc.stdout.toString() + proc.stderr.toString()
-    expect(proc.exitCode).toBe(ERROR_KINDS.refused.exitCode)
+    })
+    const out = proc.out + proc.err
+    expect(proc.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(out).toContain('This repository is private')
     expect(out).toContain('--public-log')
   })
@@ -308,11 +301,10 @@ describe('the commands', () => {
   test('bundle sign --key signs with a key of yours, and bundle verify names it (story 335)', () => {
     const home = mkdtempSync(join(tmpdir(), 'crombolo-keys-'))
     const run = (...args: string[]) => {
-      const proc = Bun.spawnSync(['bun', join(ROOT, 'packages/cli/bin/crombolo.ts'), ...args], {
-        stdin: 'ignore',
+      const proc = command(args, {
         env: { ...process.env, XDG_CONFIG_HOME: home, CROMBOLO_LOG_TO_CONSOLE: 'false' },
       })
-      return { code: proc.exitCode, out: proc.stdout.toString() + proc.stderr.toString() }
+      return { code: proc.code, out: proc.out + proc.err }
     }
     try {
       expect(run('keys', 'create', 'release').code).toBe(0)

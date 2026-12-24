@@ -17,13 +17,11 @@ import {
 import { addStage, removeStage, updateStage, updateWorkflow } from '@crombolo/schema'
 import { updateWebhook, type WebhookDefinition, webhookKeyFor } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 // Each test runs the CLI a dozen times, which the default 5s leaves no room for under load.
 setDefaultTimeout(30_000)
-
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 
 const workflow = (): SchemaWorkflow => ({
   alias: 'signOff',
@@ -182,13 +180,9 @@ describe('the commands, on a site with a request waiting', () => {
     CROMBOLO_LOG_TO_CONSOLE: 'false',
   })
   const cliIn = (stdin: string | undefined, ...args: string[]) => {
-    const proc = Bun.spawnSync(['bun', BIN, ...args], {
-      cwd: site,
-      env: env(),
-      stdin: stdin === undefined ? 'ignore' : Buffer.from(stdin),
-    })
-    const stdout = proc.stdout.toString()
-    return { code: proc.exitCode, out: stdout + proc.stderr.toString(), stdout }
+    const proc = command(args, { cwd: site, env: env(), stdin })
+    const stdout = proc.out
+    return { code: proc.code, out: stdout + proc.err, stdout }
   }
   const cli = (...args: string[]) => cliIn(undefined, ...args)
   const schema = (path: string) => join(site, 'schema', path)

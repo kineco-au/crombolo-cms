@@ -24,12 +24,11 @@ import {
   type ServerHandle,
   SiteAssets,
 } from '@crombolo/server'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { bootServer, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const harnesses: Harness[] = []
 const servers: ServerHandle[] = []
 const closers: Array<() => void> = []
@@ -125,7 +124,7 @@ async function cluster() {
 
 /** Runs the command line beside the nodes, in a process of its own. */
 function crombolo(cwd: string, args: string[], env: Record<string, string> = {}) {
-  const proc = Bun.spawnSync(['bun', BIN, ...args], {
+  const proc = command(args, {
     cwd,
     env: {
       ...process.env,
@@ -135,11 +134,10 @@ function crombolo(cwd: string, args: string[], env: Record<string, string> = {})
       CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
       ...env,
     },
-    stdin: 'ignore',
   })
-  const err = proc.stderr.toString()
-  const out = proc.stdout.toString()
-  expect(proc.exitCode, `${err}\n${out}`).toBe(0)
+  const err = proc.err
+  const out = proc.out
+  expect(proc.code, `${err}\n${out}`).toBe(0)
   return out
 }
 

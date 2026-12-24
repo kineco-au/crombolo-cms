@@ -23,10 +23,10 @@ import {
 import { ensureApiClient } from '@crombolo/server'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const ADMIN = 'admin@crombolo.local'
 let site: string
 
@@ -40,15 +40,11 @@ const env = () => ({
 })
 
 function cli(args: string[], stdin?: string) {
-  const proc = Bun.spawnSync(['bun', BIN, ...args], {
-    cwd: site,
-    env: env(),
-    stdin: stdin === undefined ? 'ignore' : new TextEncoder().encode(stdin),
-  })
-  const out = proc.stdout.toString()
-  const err = proc.stderr.toString()
+  const proc = command(args, { cwd: site, env: env(), stdin })
+  const out = proc.out
+  const err = proc.err
   return {
-    code: proc.exitCode,
+    code: proc.code,
     out,
     err,
     json: <T>() => JSON.parse(out) as T,

@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import {
   extensionShapeProblems,
   rootParentPath,
@@ -15,13 +15,12 @@ import {
   validateBundlePackage,
 } from '@crombolo/backoffice-host'
 import { extensionPackageProblems, extensionSourceProblems, VERSION } from '@crombolo/server'
+import { command } from './support/command.ts'
 
 const dirs: string[] = []
 afterEach(() => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
-
-const CLI = resolve(import.meta.dir, '..', 'packages/cli/bin/crombolo.ts')
 
 /** A package directory: its `crombolo` field, its server half's source, and its nodes. */
 function packageWith(
@@ -159,11 +158,9 @@ export function shop() {
       { permissions: { 'events.content': 'Hears of publishes', 'routes.public': 'Answers' } },
       `export function shop() { return { id: 'shop', section: 'site', capabilities: [], jobs: { a() {} } } }\n`,
     )
-    const run = Bun.spawnSync(['bun', CLI, 'extension', 'check', refused, '-o', 'json'], {
-      stdin: 'ignore',
-    })
-    const said = `${run.stdout}${run.stderr}`
-    expect(run.exitCode).not.toBe(0)
+    const run = command(['extension', 'check', refused, '-o', 'json'])
+    const said = `${run.out}${run.err}`
+    expect(run.code).not.toBe(0)
     expect(said).toContain('events.content')
     expect(said).toContain('declares no \\"crombolo.root\\"')
     expect(said).toContain('declares jobs')
@@ -175,7 +172,7 @@ export function shop() {
     ).toBeGreaterThan(0)
 
     const fine = packageWith({})
-    const passed = Bun.spawnSync(['bun', CLI, 'extension', 'check', fine], { stdin: 'ignore' })
-    expect(passed.exitCode, `${passed.stdout}${passed.stderr}`).toBe(0)
+    const passed = command(['extension', 'check', fine])
+    expect(passed.code, `${passed.out}${passed.err}`).toBe(0)
   }, 60_000)
 })

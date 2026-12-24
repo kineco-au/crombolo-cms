@@ -16,13 +16,11 @@ import {
   updateUserGroup,
 } from '@crombolo/schema'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
 // Each test runs the CLI a dozen times, which the default 5s leaves no room for under load.
 setDefaultTimeout(30_000)
-
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 
 const group = (alias: string, name: string, sections: string[], language?: string) =>
   `import { userGroup } from '@crombolo/crombolo/schema'
@@ -134,8 +132,8 @@ describe('the commands, on a site with a page in French and a user', () => {
     CROMBOLO_LOG_TO_CONSOLE: 'false',
   })
   const cli = (...args: string[]) => {
-    const proc = Bun.spawnSync(['bun', BIN, ...args], { cwd: site, env: env(), stdin: 'ignore' })
-    return { code: proc.exitCode, out: proc.stdout.toString() + proc.stderr.toString() }
+    const proc = command(args, { cwd: site, env: env() })
+    return { code: proc.code, out: proc.out + proc.err }
   }
   const json = <T>(...args: string[]) => {
     const { out } = cli(...args, '-o', 'json')

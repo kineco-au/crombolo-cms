@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { boundedCommerce } from '@crombolo/core'
 import { shopify } from '@crombolo/shopify'
 import { envSafe, withEnvValues } from '../packages/cli/src/support/env-file.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { cli, type LocalSite, localSite } from './support/local-site.ts'
 
 const sites: LocalSite[] = []
@@ -47,12 +47,7 @@ const set = (store = 'my-shop', token = TOKEN, secret = SECRET) => [
 ]
 
 function withStdin(s: LocalSite, args: string[], stdin: string) {
-  const proc = Bun.spawnSync(['bun', join(ROOT, 'packages/cli/bin/crombolo.ts'), ...args], {
-    cwd: s.dir,
-    env: s.env(),
-    stdin: new TextEncoder().encode(stdin),
-  })
-  return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
+  return command(args, { cwd: s.dir, env: s.env(), stdin })
 }
 
 describe('a .env changed', () => {

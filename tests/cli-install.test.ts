@@ -7,9 +7,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { VERSION } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { command } from './support/command.ts'
 
 const ROOT = join(import.meta.dir, '..')
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const dirs: string[] = []
 afterEach(() => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
@@ -23,12 +23,11 @@ const site = (manifest?: object) => {
 }
 
 const install = (dir: string) => {
-  const proc = Bun.spawnSync(['bun', BIN, 'install'], {
+  const proc = command(['install'], {
     cwd: dir,
-    stdin: 'ignore',
     env: { ...process.env, CROMBOLO_LOG_TO_CONSOLE: 'false' },
   })
-  return { code: proc.exitCode, err: proc.stderr.toString() }
+  return { code: proc.code, err: proc.err }
 }
 
 test('no package.json is no site', () => {

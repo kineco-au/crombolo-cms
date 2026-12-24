@@ -15,7 +15,7 @@ import {
 } from '@crombolo/data'
 import { createDeliveryClient, DeliveryError } from '@crombolo/delivery-client'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { commandBeside } from './support/command.ts'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
 import { BACKOFFICE, signedInServer, V1 } from './support/harness.ts'
 import { memorySearch } from './support/memory-search.ts'
@@ -198,27 +198,17 @@ describe(`a site whose search is down (${dialectUnderTest})`, () => {
       await h.post(`${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'search' })
     ).json()) as { token: string }
     memory.failing = new Error('unplugged')
-    const proc = Bun.spawn(
-      [
-        'bun',
-        join(ROOT, 'packages/cli/bin/crombolo.ts'),
-        ...['search', 'harbour', '--profile', 'prod', '-o', 'json'],
-      ],
-      {
-        cwd: dir,
-        stdin: 'ignore',
-        stdout: 'pipe',
-        stderr: 'pipe',
-        env: {
-          ...process.env,
-          CROMBOLO_TOKEN: token,
-          CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
-          CROMBOLO_CREDENTIALS_FILE: join(dir, 'credentials'),
-        },
+    const run = await commandBeside(['search', 'harbour', '--profile', 'prod', '-o', 'json'], {
+      cwd: dir,
+      env: {
+        ...process.env,
+        CROMBOLO_TOKEN: token,
+        CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
+        CROMBOLO_CREDENTIALS_FILE: join(dir, 'credentials'),
       },
-    )
-    const said = `${await new Response(proc.stdout).text()}${await new Response(proc.stderr).text()}`
-    expect(await proc.exited, said).toBe(ERROR_KINDS.unavailable.exitCode)
+    })
+    const said = `${run.out}${run.err}`
+    expect(run.code, said).toBe(ERROR_KINDS.unavailable.exitCode)
     expect(said).toContain('Site search is not answering now')
   })
 })

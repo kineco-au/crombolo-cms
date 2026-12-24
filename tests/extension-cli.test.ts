@@ -18,8 +18,8 @@ import { packageInRoot, prepareRoot, readRecord, recordExtension } from '@crombo
 import { AuditLog, ExtensionSettingRepository } from '@crombolo/data'
 import { bootstrapDatabase, VERSION } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
 import { integrityOf, packDirectory } from './support/bundles.ts'
+import { commandBeside } from './support/command.ts'
 import { cli, type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
 
 // Each test runs the CLI in a process of its own, which on a CI runner can take seconds.
@@ -117,19 +117,7 @@ let here: LocalSite
 const run = (...args: string[]) => cli(here, args)
 /** The CLI run without blocking, so the registry in this process can answer it. */
 async function runAsync(...args: string[]) {
-  const proc = Bun.spawn(['bun', join(ROOT, 'packages/cli/bin/crombolo.ts'), ...args], {
-    cwd: here.dir,
-    env: here.env({ CROMBOLO_NPM_REGISTRY: REGISTRY }),
-    stdin: 'ignore',
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
-  const [out, err, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ])
-  return { code, out, err }
+  return commandBeside(args, { cwd: here.dir, env: here.env({ CROMBOLO_NPM_REGISTRY: REGISTRY }) })
 }
 const ok = (...args: string[]) => {
   const done = run(...args)

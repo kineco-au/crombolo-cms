@@ -11,13 +11,11 @@ import { join } from 'node:path'
 import { readWorkflows, WorkspaceRepository, writeWorkflows } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { commandBeside } from './support/command.ts'
 import { createPage, type TreeSite, treeSite, writeTreeSite } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, ORIGIN } from './support/harness.ts'
 import { writeFiles } from './support/schema-files.ts'
-
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 
 const SIGN_OFF = `import { workflow } from '@crombolo/crombolo/schema'
 import { contentPage } from '../content-types/contentPage.type.ts'
@@ -38,23 +36,14 @@ type Run = { code: number | null; out: string; err: string }
 type Access = { rule: string; groups: string[]; page: { key: string } }
 
 async function spawn(dir: string, profile: string, args: string[], token: string): Promise<Run> {
-  const proc = Bun.spawn(['bun', BIN, ...args, '--profile', profile], {
+  return commandBeside([...args, '--profile', profile], {
     cwd: dir,
-    stdin: 'ignore',
-    stdout: 'pipe',
-    stderr: 'pipe',
     env: {
-      ...(process.env as Record<string, string>),
+      ...process.env,
       CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
       CROMBOLO_TOKEN: token,
     },
   })
-  const [out, err, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ])
-  return { code, out, err }
 }
 
 /** A hosted site whose pages a workflow covers, and the command line pointed at it. */

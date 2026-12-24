@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import type { Job, JobDetail } from '../packages/cli/src/support/translation.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { cli, type LocalSite, localSite } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
 
@@ -101,12 +101,7 @@ describe('crombolo translation set', () => {
   afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
 
   const withStdin = (args: string[], stdin: string, cwd = here.dir) => {
-    const proc = Bun.spawnSync(['bun', join(ROOT, 'packages/cli/bin/crombolo.ts'), ...args], {
-      cwd,
-      env: here.env(),
-      stdin: new TextEncoder().encode(stdin),
-    })
-    return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
+    return command(args, { cwd, env: here.env(), stdin })
   }
 
   test('writes the key into .env, keeping every other line, and never prints it', () => {

@@ -8,10 +8,9 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { connect, type Db, DocumentRepository } from '@crombolo/data'
 import { seedKey } from '@crombolo/server'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { writeFiles } from './support/schema-files.ts'
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 let site: string
 
 const env = () => ({
@@ -27,8 +26,7 @@ const env = () => ({
 })
 
 function cli(args: string[]) {
-  const proc = Bun.spawnSync(['bun', BIN, ...args], { cwd: site, env: env(), stdin: 'ignore' })
-  return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
+  return command(args, { cwd: site, env: env() })
 }
 
 /** Each of a page's title values, by the environment it is for: the shared one under "". */

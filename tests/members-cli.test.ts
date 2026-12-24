@@ -20,7 +20,7 @@ import {
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { memberState } from '../packages/cli/src/support/members.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command, commandBeside } from './support/command.ts'
 import {
   createPage,
   type TreeSite,
@@ -39,8 +39,6 @@ import {
   withSiteDb,
 } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
-
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 
 const CUSTOMER = `import { memberType, textstring } from '@crombolo/crombolo/schema'
 
@@ -90,12 +88,7 @@ interface Access {
 
 /** The command line in the site's folder, with something on stdin. */
 function piped(site: LocalSite, args: string[], input: string): Run {
-  const proc = Bun.spawnSync(['bun', BIN, ...args], {
-    cwd: site.dir,
-    env: site.env(),
-    stdin: Buffer.from(input),
-  })
-  return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
+  return command(args, { cwd: site.dir, env: site.env(), stdin: input })
 }
 
 describe('in a site folder', () => {
@@ -455,23 +448,15 @@ describe('on a hosted site, with --profile', () => {
       await site.h.post(`${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'members' })
     ).json()) as { token: string }
     const run = async (args: string[], input?: string): Promise<Run> => {
-      const proc = Bun.spawn(['bun', BIN, ...args, '--profile', 'prod'], {
+      return commandBeside([...args, '--profile', 'prod'], {
         cwd: dir,
-        stdin: input === undefined ? 'ignore' : Buffer.from(input),
-        stdout: 'pipe',
-        stderr: 'pipe',
+        stdin: input,
         env: {
-          ...(process.env as Record<string, string>),
+          ...process.env,
           CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
           CROMBOLO_TOKEN: made.token,
         },
       })
-      const [out, err, code] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-      ])
-      return { code, out, err }
     }
     return { site, run }
   }
@@ -691,18 +676,14 @@ describe('on a hosted site, with --profile', () => {
       [['members', 'list'], 'to look after its members'],
       [['content', 'access', 'show', randomUUID()], 'to set who may see a page'],
     ] as const) {
-      const proc = Bun.spawn(['bun', BIN, ...args, '--profile', 'old'], {
+      const { err, code } = await commandBeside([...args, '--profile', 'old'], {
         cwd: dir,
-        stdin: 'ignore',
-        stdout: 'pipe',
-        stderr: 'pipe',
         env: {
-          ...(process.env as Record<string, string>),
+          ...process.env,
           CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
           CROMBOLO_TOKEN: 'crombolo_pat_unused',
         },
       })
-      const [err, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited])
       expect(code).toBe(ERROR_KINDS.refused.exitCode)
       expect(err).toContain(`This site needs a newer crombolo ${words}`)
     }

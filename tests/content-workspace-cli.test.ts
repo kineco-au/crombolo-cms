@@ -35,17 +35,15 @@ import { type CromboloConfig, STAGED_WHOLE } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { actAs } from '../packages/cli/src/support/acting.ts'
 import { workspaceHere } from '../packages/cli/src/support/in-workspace.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { undoRolledBackTo } from './support/db.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 let site: string
 
 const cli = (args: string[], extra: Record<string, string> = {}) => {
-  const proc = Bun.spawnSync(['bun', BIN, ...args], {
+  return command(args, {
     cwd: site,
-    stdin: 'ignore',
     env: {
       ...process.env,
       CROMBOLO_DB: 'sqlite',
@@ -60,7 +58,6 @@ const cli = (args: string[], extra: Record<string, string> = {}) => {
       ...extra,
     },
   })
-  return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
 }
 const ok = (...args: string[]) => {
   const run = cli(args)
