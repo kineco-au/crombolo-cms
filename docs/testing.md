@@ -295,6 +295,12 @@ calls the functions directly.
   while the extension is off; an entry deleted with its upload, and no answer of it in any table, what waited for it
   not sent; and a site as 0.108.0 left it, a `.form.ts`, a handler and an entry waiting,
   refused at start, converted by `crombolo upgrade check --fix` and sent again. What is sent is written to a file the test reads.
+- `routes.integration.ts` — a site's own server code (story 773), on a site it changes while it runs:
+  a route made with a command, changed and answering as changed; one changed with the island that
+  calls it in a workspace, tried, approved and live; one taken away while a template still names it, where the
+  merge stops until told; middleware in order, turned off and on; what `after()` runs once the
+  answer has gone, and one that fails counted; and a site as 0.109.0 left it, its routes in its
+  config, refused at start, converted by `crombolo upgrade check --fix` and answering at the same addresses.
 - `from-packages.integration.ts` — every demo template from packed packages and a global
   CLI (story 536); Harbourstone's redirects extension, installed in a root of its own,
   stores a rule an administrator adds through its route, and the started site follows it.
@@ -1377,8 +1383,8 @@ outright, since it passes without running.
 The browser suite runs on SQLite alone: it proves the back office's screens, which reach
 the database only through the API both unit suites prove. Of the integration suite,
 `bun run test:integration:postgres` runs `first-boot`, `upgrade`, `server-roles`, `restart`,
-`workspaces`, `change-transfer`, `cli-site`, `workflows`, `no-workflows`, `actions-workspaces` and
-`no-interceptions` and `forms` on Postgres, each site with a database of its own
+`workspaces`, `change-transfer`, `cli-site`, `workflows`, `no-workflows`, `actions-workspaces`,
+`no-interceptions`, `forms` and `routes` on Postgres, each site with a database of its own
 (`tests/integration/support/database.ts`); the rest drive the command line, its output and
 files, where the database plays no part.
 

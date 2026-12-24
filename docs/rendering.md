@@ -2454,15 +2454,11 @@ route, and nothing is written.
 A save asks first, with what it turns off, where it takes a protection away (`csrf: false`,
 `rateLimit: false`, `cors: true`, or `members` gone from a route that had it) or takes the address of
 a published page. A file saved in an editor, or by the command line, is listed the same and asks
-nothing. Routes are changed in Main: with a workspace chosen the row is read-only.
+nothing. With a workspace chosen the row is the workspace's, and a save there changes its copy alone.
 
 `crombolo components list --routes` prints the same list, and `crombolo components check` names every
 problem a save would be refused for. Both start each granted extension that has a root, apart, to ask
 what it answers.
-
-A site that still lists `routes` in `crombolo.config.ts`, where they were before 0.110.0, does not start:
-`crombolo upgrade check --fix` moves them
-([`packaging-and-upgrades.md`](packaging-and-upgrades.md#routes-in-the-config)).
 
 The pipeline is `packages/server/src/routes.ts`, which path is more exact `route-paths.ts`, and the
 routes of a snapshot `site-routes.ts` beside it.
@@ -2473,7 +2469,7 @@ routes of a snapshot `site-routes.ts` beside it.
 | Paths | Sent to |
 | --- | --- |
 | `/crombolo/bundle.js`, `/crombolo/forms.js`, `/crombolo/islands.js`, `/crombolo/islands/*`, `/crombolo/forms/*` (a form drawn before 0.109.0, told that its page has changed), the Delivery API under `/crombolo/delivery/api/` | any node |
-| `/crombolo/actions/*` (server actions), the site's declared routes, its pages, its public files, `/css/`, `/scripts/`, `/sitemap.xml`, `/robots.txt` | a node that serves the site: `web` or `all` |
+| `/crombolo/actions/*` (server actions), the site's own routes, its pages, its public files, `/css/`, `/scripts/`, `/sitemap.xml`, `/robots.txt` | a node that serves the site: `web` or `all` |
 | The back office, the Management API and the remote protocol, under the back-office path | a node that serves the back office: `api` or `all` |
 
 So sending `/crombolo/*` to the `api` node works once `/crombolo/actions/*`
@@ -2834,7 +2830,7 @@ files").
 3. A File in the content tree (story 450, "Files in the content tree" below).
 4. The generated `/robots.txt` and `/sitemap.xml`, which a file or a File of that
    name replaces.
-5. The site's declared routes.
+5. The site's own routes.
 6. Its pages.
 
 `crombolo components check` names a file that never answers, one that takes a

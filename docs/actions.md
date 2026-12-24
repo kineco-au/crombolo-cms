@@ -8,6 +8,10 @@ An action is code, so a workspace holds its own copy of it, and it changes with 
 it. And because an action may send an e-mail or take a payment, you can wrap what it does, so that
 trying it in a preview or a workspace shows what you wrapped, and does none of that.
 
+In the back office, changing one needs the Code permission, which reaches the site's routes and
+middleware too: [`permissions.md`](permissions.md#what-code-reaches). A program that calls the site, and not a form,
+is answered by a [route](rendering.md#route-handlers).
+
 The template that draws the form is in [`rendering.md`](rendering.md) and
 [`writing-components.md`](writing-components.md). The examples that begin with a file's name are
 written into a site, type-checked and run by `tests/docs-actions.test.ts`.

@@ -4,7 +4,9 @@ What an installed extension could do to a site, what stops it today, and what
 does not. An extension is an npm package with a `crombolo` field in its
 `package.json` ([`bundles.md`](bundles.md), Part 2 and Part 3). A site package,
 the whole site exported to apply elsewhere, is not an extension: it is the
-site's own code and is trusted as the site is.
+site's own code and is trusted as the site is. So is what a person with the Code permission writes in the back
+office: templates, server actions, and since 0.110.0 routes and middleware, which run in the CMS with
+all it holds ([`permissions.md`](permissions.md#what-code-reaches)).
 
 The direction: every extension is untrusted code. It asks for each permission
 with a reason, someone grants exactly those, and it then runs, wired by the
@@ -19,7 +21,7 @@ are listed at the end.
 | **The database** | Every table: content, members, users, audit, sessions, other extensions' tables |
 | **The site's files** | `crombolo.config.ts`, `package.json`, `components/`, `schema/`, `.env`, the SQLite file, media |
 | **Back-office sessions** | The signed-in user's token, which the Management API accepts for everything that user may do |
-| **Members' data and sessions** | Member records, and a member acting through a site route |
+| **Members' data and sessions** | Member records, and a member acting through a site route, an action or middleware |
 | **The network the server sits in** | Loopback, the private network, a cloud's metadata endpoint |
 | **Availability** | The server process, its memory and its event loop |
 
@@ -50,7 +52,7 @@ Status: **covered**, **partly** (a gap is named), or **open**.
 | T3 | **Calling the host API beyond its permissions** | **Covered (309).** Every capability call is checked against the grant row | — |
 | T4 | **Turning itself on, or widening its permissions in an upgrade, without consent** | **Covered (309, 310).** It runs only while its grant covers what its installed version asks for | — |
 | T5 | **Writing the site's files**: config, `package.json`, `.env`, components | **Covered (306, 311, 312).** An extension's payload may not carry `code/`, `components/` or value migrations; its process may write only its data folder | Components an install copied before 312 stay in the site, as its own; `bundle list` names them |
-| T6 | **Running code through templates**: on the server, or as script in the visitor's browser, which shares the back office's origin | **Covered (312, 330, 336).** An extension's components render in its own process, only with `templates` granted, and their HTML, and the inputs it draws in the site's forms (750), is held to the Sanitizer API's safe baseline: no script, event handler or `javascript:` URL reaches the page. A site package's templates are code: installing one needs "Install code on this site" and a site that installs code while it runs | A Settings user may still edit templates in the back office unless `CROMBOLO_CODE=locked` is set (337, 391) |
+| T6 | **Running code through templates**: on the server, or as script in the visitor's browser, which shares the back office's origin | **Covered (312, 330, 336).** An extension's components render in its own process, only with `templates` granted, and their HTML, and the inputs it draws in the site's forms (750), is held to the Sanitizer API's safe baseline: no script, event handler or `javascript:` URL reaches the page. A site package's templates are code: installing one needs "Install code on this site" and a site that installs code while it runs | A person with the Code permission may still change the site's templates, actions, routes and middleware in the back office unless `CROMBOLO_CODE=locked` is set (337, 391, 767, 770). They run in the CMS, confined by nothing |
 | T7 | **Outbound requests and SSRF** from the server | **Covered (311, 312)**: Deno allows only the hosts its grant names, and the host's `fetch` adds the address rule (story 301) | — |
 | T8 | **Screens misusing the user's session**: calling the Management API as them, sending data anywhere | **Covered (313, 323, 431).** No extension's code runs in the back office: its screens are described (323), drawn by the back office from data, every string as text, and its own back-office code is refused (431). The back office's content security policy lets its pages reach the site and the host, and nothing else | — |
 | T9 | **Screens of an extension that is off or ungranted** | **Covered (309).** Their manifests are hidden and their files not served | — |
@@ -65,7 +67,7 @@ Status: **covered**, **partly** (a gap is named), or **open**.
 | T18 | **Script in a file it puts in the site's `public/`**, served from the back office's origin | **Covered (435).** An extension's HTML, SVG or XML in `public/` is refused at check and install, by name; any such file in `public/`, the site's own too, is served with `content-security-policy: sandbox` | — |
 | T19 | **Script in rich text it saves**, which renders unclean on the back office's origin | **Covered (435).** Rich text written through `bundle.api` is held to the safe baseline (330) before it is stored; the answer names what was removed. An editor's own rich text is theirs | — |
 | T20 | **A change that skips the way the site's changes are made**: a write with nobody behind it, or one landing in Main on a site that takes changes in workspaces | **Covered (459).** No jobs, schedules or content event handlers; its writes through `api` carry the person's workspace and meet the API's rules for it; a `web` node refuses its writes to the site's content | Its own tables hold visitors' data live, never in a workspace, as members and form entries are |
-| T21 | **An extension claiming the site's addresses**: a route over a page or another's path, or test entries from a preview among real ones | **Covered (459).** Public routes answer only under its declared root, a path install refuses where a page, a site route or another extension answers; on a workspace's address a visitor's write is refused (409) | — |
+| T21 | **An extension claiming the site's addresses**: a route over a page or another's path, or test entries from a preview among real ones | **Covered (459).** Public routes answer only under its declared root, a path install refuses where a page, a site route or another extension answers, and a route of the site's saved later is refused there (767); on a workspace's address a visitor's write is refused (409) | — |
 | T22 | **Misusing a form of the site's**: an input that sends the answers elsewhere or answers another field; a check that lets anything through by failing | **Covered (750).** Its input is held to the baseline and to its own field's name, with no form, `formaction` or `form` in it. An answer it does not say yes to, in five seconds, is refused, and a form whose field cannot be asked takes no post. It is asked of its own field's answer alone | — |
 | T23 | **What an action hands it**: answers sent on, or e-mails sent as the site | **Partly (750).** It is given what the site's action passes, sensitive answers only where asked for and a password never, and its `fetch` reaches its granted origins alone | `sendEmail` goes through the site's provider to any address, with no permission of its own; it is there only in a function the site's own code calls |
 

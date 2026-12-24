@@ -6,6 +6,26 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+**A site's own server code is kept with its components (stories 767 to 773).** Routes, the addresses a site answers
+with code of its own, are files in `components/routes/`, no longer a list in `crombolo.config.ts`. Middleware can be
+kept in `components/middleware/`. Both change on every server as they are saved, with no restart, are listed in
+Components beside Actions, and are held by a workspace, so a route and the page that calls it are tried and merged
+together. `after()` runs a few lines once a visitor has their answer. Whoever has the Code permission can now change
+routes and middleware in the back office, as they can templates and actions: `CROMBOLO_CODE=locked` keeps a server's
+code as it was deployed.
+
+**Before upgrading a site that has routes:**
+
+1. Install this release where the site's code is kept, and run `crombolo upgrade check`. It names the file each route
+   becomes, or why one is left and what to write.
+2. Run `crombolo upgrade check --fix`, write by hand what it leaves, and run it again until nothing is left: a site with
+   `routes` in its config does not start.
+3. Move any other code out of `components/routes/` and `components/middleware/`: every export there is now a route or a
+   middleware.
+4. Try the site there, and commit the result. Then deploy it and run `crombolo upgrade`.
+
+A site with no routes does step 3 alone. *Upgrade notes*, below, say more, and what else this release asks for.
+
 - **Save offers a workspace where Main can be changed directly (777).** On an item no workflow covers, a menu beside
   *Save*, and beside *Save and preview* on a page, holds *Save as new workspace* and *Save into workspace*: on pages, new
   ones too, media, Library items, types and code and settings. A click on *Save* does what it did.

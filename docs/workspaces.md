@@ -501,7 +501,7 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   page the path resolves to: one they may not read is 404, however the path is written
   (story `662`).
 - **Files the site reads only as it starts** (its `package.json` and lockfile,
-  `crombolo.config.ts`, jobs and middleware) are carried by an administrator with
+  `crombolo.config.ts`, jobs, and middleware that is not in `components/middleware/`) are carried by an administrator with
   `PUT /{key}/site-files { path, text }` and listed as taking effect at merge.
 - **Merging** merges each file three ways as for definitions, then compiles and imports
   Main's components with the merged ones laid over them, refusing where one would

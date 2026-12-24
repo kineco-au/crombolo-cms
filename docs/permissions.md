@@ -21,7 +21,7 @@ A group's areas are the places of the back office its people open. Each has one 
 | Library | `library` | `Umb.Section.Library` | Shared pieces pages are built from: blocks, menus, promos, and blueprints |
 | Translation | `translation` | `Umb.Section.Translation` | The dictionary and the languages |
 | Types and forms | `types` | `Crombolo.Section.Types` | Content, media and member types, data types and forms |
-| Code | `code` | `Crombolo.Section.Code` | Templates, shared code, stylesheets, scripts and workflows |
+| Code | `code` | `Crombolo.Section.Code` | Templates, shared code, server actions, routes, middleware, stylesheets, scripts and workflows |
 | Approvals | `approvals` | `Crombolo.Section.Approvals` | Workspaces sent for approval, waiting for someone to approve them |
 | Insights | `insights` | `Crombolo.Section.Insights` | What visitors search the site for |
 | Members | `members` | `Umb.Section.Members` | The people who sign in to the site itself |
@@ -31,6 +31,26 @@ A group's areas are the places of the back office its people open. Each has one 
 
 `Umb.*` aliases are Umbraco's, and stay as its client knows them. The back office's own
 Components tab is opened by Types and forms and by Code, each showing its part.
+
+### What Code reaches
+
+What the Code permission lets a person write runs on the server, as the site, so give it to people you
+would let deploy.
+
+- **Server actions** (`components/actions/`) answer whoever posts a form, and **routes** (`components/routes/`,
+  story `767`) answer at any address that is not Crombolo's own or another route's, to anyone unless the route says otherwise. A
+  person with Code can add an address, change who may call one, and take its protections away: the back office
+  asks before a save that does, and a merge says so, and neither is refused.
+- **Middleware** (`components/middleware/`, story `770`) runs around every page and route its matcher
+  selects, so it can read what a visitor sends, answer in place of the site, or turn everybody away. It runs only in the
+  stages where `crombolo.config.ts` lists `componentMiddleware()`. Turning one off or on needs Code alone, and works
+  while code is locked.
+- **What they run with** is all the server has: `site()`, the network, and the process's environment. Nothing confines them,
+  as an extension is confined ([`extension-threat-model.md`](extension-threat-model.md)).
+
+What holds it back is the site's: `CROMBOLO_CODE=locked` lets nobody change code on that server, a workflow
+covering *Types and code* has every such change approved, and a site that takes changes only by a merge takes
+these so too. The config, its jobs and the middleware written in it stay out of the back office's reach.
 
 ## Levels
 
@@ -197,7 +217,8 @@ function per kind, used both ways (`mayChangeAt` and `mayChangeArea`,
 | Member types | Types and forms | The same |
 | Languages | Translation | The same |
 | Dictionary | Translation | The same |
-| Templates, shared code, server actions, stylesheets, scripts | Code | The same (story 723 for a workspace's actions) |
+| Templates, shared code, server actions, routes, stylesheets, scripts | Code | The same (stories 723 and 769 for a workspace's actions and routes) |
+| Middleware, and turning one off or on | Code | The same for its files; a merge never turns one off or on |
 | Forms | Types and forms, and Code | The same |
 | Workflows | Settings and Code, in Main only (story 674) | Never in a workspace |
 | Webhooks | Settings | The same |
