@@ -694,6 +694,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `771` | A workspace tries its own middleware | should | L | done | 769, 770 |
 | `782` | A change that only publishes a page publishes it where it is taken | must | S | done | 383, 593 |
 | `786` | A merge asks no question of an extension's or the site's own | should | M | done | — |
+| `784` | An editor finds their own draft of a page, and who else has one | should | M | done | 384, 670, 703, 777 |
 
 
 ### Epic T — Types and templates
