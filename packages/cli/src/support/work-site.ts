@@ -131,7 +131,7 @@ export async function orCutOff(
   flag: string,
   send: () => Promise<Response>,
 ): Promise<Response> {
-  const publishing = method === 'POST' && /^workspaces\/(.+\/)?publish$/.test(path)
+  const publishing = method === 'POST' && /^(workspaces|releases)\/(.+\/)?publish$/.test(path)
   const staging = method === 'PUT' && /^changes(\/from-site)?(\?|$)/.test(path)
   if (!publishing && !staging) return send()
   const cutOff = () =>
@@ -139,7 +139,7 @@ export async function orCutOff(
       'timeout',
       `The connection to ${where} closed before it answered. ${publishing ? 'It may still be publishing' : 'The change may still be going in'} there.`,
       {
-        hint: `See whether it finished before trying again: crombolo ${publishing ? 'changes' : 'workspace list'}${flag}`,
+        hint: `See whether it finished before trying again: crombolo ${publishing ? (path.startsWith('releases') ? 'release list' : 'changes') : 'workspace list'}${flag}`,
       },
     )
   let answered: Response

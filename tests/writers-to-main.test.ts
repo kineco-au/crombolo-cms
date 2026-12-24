@@ -65,6 +65,7 @@ const BACK_OFFICE_ALLOWED: Record<string, Hold | 'both'> = {
   'extensions/uninstall': 'both',
   'extensions/settings': 'files',
   'workspaces/*rest': 'both',
+  'releases/*rest': 'both',
   'publishing/:action': 'both',
   'changes/*rest': 'both',
   'history/*rest': 'tree',

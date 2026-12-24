@@ -4,9 +4,11 @@
  */
 import type { Principal } from '@crombolo/api-management/domain'
 import type { WorkspaceMergeOutcome } from '@crombolo/content'
+import { mainWriter } from '@crombolo/data'
 import { ApprovalRefused } from './approvals.ts'
 import { type ReleasesService, TimesInTheWay } from './releases.ts'
 import { type Gate, type Params, read, routeTable, write } from './route-table.ts'
+import { ACCEPT_SCHEDULED } from './scheduled-in-main.ts'
 
 interface Call {
   request: Request
@@ -183,7 +185,10 @@ export function createReleaseRoutes(options: ReleaseRoutesOptions) {
         const asked = await body()
         const at = options.timeAsked(asked)
         if (at instanceof Response) return at
-        const accept = strings(asked.accept)
+        const accept = [
+          ...strings(asked.accept),
+          ...(mainWriter()?.goesAhead ? [ACCEPT_SCHEDULED] : []),
+        ]
         const rehearse = asked.rehearse === true
         if (!at) {
           const outcome = await releases.publish(principal, key, { accept, rehearse })

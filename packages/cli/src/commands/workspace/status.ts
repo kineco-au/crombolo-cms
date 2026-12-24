@@ -43,6 +43,12 @@ export default class WorkspaceStatus extends BaseCommand {
       },
       ...goesFields,
       goLiveField,
+      {
+        name: 'release',
+        type: 'object',
+        nullable: true,
+        description: 'the release it is in: key and name',
+      },
       { name: 'conflicts', type: 'integer' },
       { name: 'findings', type: 'integer' },
       { name: 'notes', type: 'array', items: { type: 'string' } },
@@ -74,7 +80,11 @@ export default class WorkspaceStatus extends BaseCommand {
     const { args, flags } = await this.parse(WorkspaceStatus)
     return onSite(this, flags, args.workspace, async (site, chosen) => {
       const key = chosen?.key as string
-      const { goLive } = await site.json<{ goLive?: ShownGoLive }>('GET', `workspaces/${key}`)
+      const { goLive, release } = await site.json<{
+        goLive?: ShownGoLive
+        release?: { key: string; name: string }
+      }>('GET', `workspaces/${key}`)
+      if (release) this.say(`  in release ${release.name}`)
       if (goLive) this.say(`  ${goLiveWords(goLive)}`)
       const { items } = await site.json<{
         items: Array<{ key: string; name: string; kind: string; changedInMain?: boolean }>
@@ -139,6 +149,7 @@ export default class WorkspaceStatus extends BaseCommand {
         }),
         ...goes,
         goLive: goLive ?? null,
+        release: release ?? null,
         conflicts: plan.conflicts.length,
         findings: plan.findings.length,
         notes,
