@@ -69,7 +69,7 @@ same name (`published` on a page) is named in that list with what is used in its
 
 ## Words
 
-To be approved before any is written. *Name* stands for the workspace's.
+Approved by the maintainer, 2026-12-24. *Name* stands for the workspace's.
 
 | Now | Then |
 |---|---|
