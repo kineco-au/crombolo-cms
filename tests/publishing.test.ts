@@ -595,6 +595,17 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
     const at = new Date(Date.now() + 86_400_000).toISOString()
     /** What the browser sent for each, one step at a time, before the buttons made the one request. */
     const before: Record<string, (key: string, name: string, text: string) => Promise<void>> = {
+      aside: async (key, name, text) => {
+        const w = await s.workspace(`${name} aside`, who)
+        await send(
+          'PUT',
+          `${V1}/document/${key}`,
+          { ...s.values(text, name), template: null },
+          w.key,
+        )
+        const discarded = await who.call(`${WORKSPACES}/${w.key}`, { method: 'DELETE' })
+        expect(discarded.status).toBeLessThan(300)
+      },
       publish: async (key, name, text) => {
         const w = await s.workspace(name, who)
         await send(
@@ -656,6 +667,18 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
     })
     /** The one request each button makes now (`publish-to-main-model.js`). */
     const now: Record<string, (key: string, name: string, text: string) => Promise<void>> = {
+      aside: async (key, name, text) => {
+        const done = await s.ask(who, 'save-draft', {
+          page: key,
+          values: typed(key, name, text),
+          into: { name: `${name} aside` },
+        })
+        expect(done.outcome, JSON.stringify(done)).toBe('done')
+        const discarded = await who.call(`${WORKSPACES}/${done.workspace?.key}`, {
+          method: 'DELETE',
+        })
+        expect(discarded.status).toBeLessThan(300)
+      },
       publish: async (key, name, text) => {
         const done = await s.ask(who, 'publish', {
           page: key,
@@ -770,6 +793,7 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
       }
     }
     for (const [does, text] of [
+      ['aside', 'Set aside'],
       ['publish', 'Typed'],
       ['schedule', 'Later'],
       ['descendants', 'All below'],
