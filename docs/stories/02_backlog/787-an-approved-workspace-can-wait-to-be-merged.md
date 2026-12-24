@@ -55,6 +55,20 @@ Taken as defaults, not asked:
   up since, takes its approvals away, and it is sent again.
 - **Withdrawn or discarded** as one waiting for approval is.
 
+## Design
+
+Drawn 2026-12-24 and waiting for approval: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>,
+artboard 41.
+
+- *Send for approval*: the group is *Go live*, with *When approved*, *At a scheduled time* and *Hold once
+  approved*. It was *Publish*, with *When approved* and *At a time*.
+- The Inbox: *Hold once approved* above *Approve*; where it is held already, "Held once approved, by
+  <name>".
+- The workspace: *Approved*, "Approved by <workflows>, <when>", "Held by <name>", with *Merge into Main*
+  and *Change it*. "Main has changed since: <items>" and "Its time has passed: <time>" where they apply.
+- *Change it* asks: "Change <name>?", "It will need approval again."
+- Told: "<name> is approved and ready to merge", with *Open*.
+
 ## Acceptance criteria
 
 - [ ] A workspace held by its sender, or by an approver at any stage, is approved and waiting after its
@@ -75,8 +89,7 @@ Taken as defaults, not asked:
 - [ ] An event says a workspace is approved and waiting, with its row in `docs/webhooks.md`.
 - [ ] **The command line:** `crombolo workspace send --hold`, `crombolo approvals approve --hold`, the state in `workspace list` and
       `workspace show`, and `workspace merge` merging it. `cli:spec` updated.
-- [ ] The design, drawn on the board and approved first: the choice at the send, and how an approved
-      workspace reads in the list, its own page and the Inbox.
+- [ ] The back office is as drawn, with its words.
 - [ ] Tests on SQLite and Postgres, `docs/workflows.md`, `docs/workspaces.md`, release notes.
 
 ## Notes
