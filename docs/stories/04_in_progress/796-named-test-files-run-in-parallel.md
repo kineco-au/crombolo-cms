@@ -32,15 +32,41 @@ Taken as defaults, the maintainer's to change:
 
 ## Acceptance criteria
 
-- [ ] `bun run test <files>` with two or more runs them in parallel, by their times in `shard-weights.json`,
+- [x] `bun run test <files>` with two or more runs them in parallel, by their times in `shard-weights.json`,
       and ends with one total, naming each failing test and its file.
-- [ ] It exits 1 if any process fails, one that stops without printing totals included.
-- [ ] Each named file is run once. A name that matches none is an error, not a pass.
-- [ ] One file, `-t`, `--rerun-each` and `--update-snapshots` run as before, output as it comes.
+- [x] It exits 1 if any process fails, one that stops without printing totals included.
+- [x] Each named file is run once. A name that matches none is an error, not a pass.
+- [x] One file, `-t`, `--rerun-each` and `--update-snapshots` run as before, output as it comes.
 - [ ] `docker compose run --rm cms-test-sqlite bun run test <files>` and the Postgres service do the same.
 - [ ] CI's `--shard` jobs and the whole suite run as before.
-- [ ] The 28 files of the trial are timed again and the figure is written here.
-- [ ] Tests of the split in `tests/test-parallel.test.ts`; `docs/testing.md`.
+- [x] The 28 files of the trial are timed again and the figure is written here.
+- [x] Tests of the split in `tests/test-parallel.test.ts`; `docs/testing.md`.
+
+## Implementation
+
+`scripts/test-parallel.ts`: `namedFiles` turns names into files, `splittable` says whether the flags allow a
+split, and the files go through the suite's own `shards()`.
+
+The trial's 28 files, 2026-12-24 in `cms-test-sqlite`, 427 passed and 5 skipped both times:
+
+| | Seconds |
+| --- | --- |
+| One process (`CROMBOLO_TEST_SHARDS=1`) | 328 |
+| As built, six processes | 74 |
+
+`change-transfer`, alone in the slowest process, sets the floor.
+
+- Any flag but `--timeout` keeps one process, not only the three named above: `--bail`, `--coverage` and a
+  reporter's file each mean something else once split.
+- Names are checked before anything runs, one process included. `bun test` passes over a name that matches
+  nothing when another matches, and drops a part of a name given beside a `./` path.
+- A part of a name is looked for in `tests/` only. `bun test` also took the vendored client's own tests.
+- A process that ends without its totals fails the run even if it exited 0, in the whole suite and CI's jobs
+  too; the end of the run names the file it stopped in and the files it never reached.
+- One plain `bun test` is not watched like that: a single file calling `process.exit(0)` still ends in 0.
+
+Still to be shown: a run on the Postgres service (its limit of four processes was seen without a server), and
+the whole suite, tried here on eight stand-in files and on one real `--shard 40/60` job (126 passed).
 
 ## Notes
 

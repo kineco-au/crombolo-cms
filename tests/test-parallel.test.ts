@@ -1,19 +1,121 @@
 /** `bun run test` shards the suite locally: when it does, how many, and how it adds up. */
 import { describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
+import { ROOT } from '../scripts/packages.ts'
 import { changedTests } from '../scripts/test-first.ts'
-import { firstFiles, namesTests, shardCount, totalsOf } from '../scripts/test-parallel.ts'
+import {
+  finished,
+  firstFiles,
+  namedFiles,
+  problemsOf,
+  shardCount,
+  splitArgs,
+  splittable,
+  totalsOf,
+} from '../scripts/test-parallel.ts'
 
 describe('naming tests', () => {
-  test('a file or a filter runs one plain bun test', () => {
-    expect(namesTests(['tests/documents.test.ts'])).toBe(true)
-    expect(namesTests(['--timeout', '20000', 'documents'])).toBe(true)
+  test("files and filters are told from flags and flags' values", () => {
+    expect(splitArgs([])).toEqual({ names: [], flags: [] })
+    expect(splitArgs(['--timeout', '20000', 'documents', '-t', 'publishes', '--bail'])).toEqual({
+      names: ['documents'],
+      flags: ['--timeout', '20000', '-t', 'publishes', '--bail'],
+    })
   })
 
-  test("a flag's value is not a filter", () => {
-    expect(namesTests([])).toBe(false)
-    expect(namesTests(['--timeout', '20000'])).toBe(false)
-    expect(namesTests(['-t', 'publishes', '--bail'])).toBe(false)
+  test('only a timeout leaves named files to be split', () => {
+    expect(splittable([])).toBe(true)
+    expect(splittable(['--timeout', '10000', '--timeout=20000'])).toBe(true)
+    for (const flags of [
+      ['-t', 'publishes'],
+      ['--test-name-pattern=publishes'],
+      ['--rerun-each', '3'],
+      ['--rerun-each=3'],
+      ['-u'],
+      ['--update-snapshots'],
+      ['--bail'],
+    ])
+      expect(splittable(['--timeout', '10000', ...flags])).toBe(false)
   })
+})
+
+describe('the files named', () => {
+  const files = ['tests/a-cli.test.ts', 'tests/a.test.ts', 'tests/b.test.ts']
+  const named = (...names: string[]) =>
+    namedFiles(names, files, (path) => path === 'tests/load/big.bench.ts')
+
+  test('are each taken once, however often and however they are named', () => {
+    expect(
+      named('tests/b.test.ts', './tests/b.test.ts', join(ROOT, 'tests/b.test.ts'), 'b.test'),
+    ).toEqual({ files: ['tests/b.test.ts'], missing: [] })
+  })
+
+  test('a part of a name takes every file it matches, a directory its unit tests', () => {
+    expect(named('tests/a').files).toEqual(['tests/a-cli.test.ts', 'tests/a.test.ts'])
+    expect(named('./tests/').files).toEqual(files)
+  })
+
+  test('a path to a file outside the suite is that file', () => {
+    expect(named('./tests/load/big.bench.ts').files).toEqual(['tests/load/big.bench.ts'])
+    expect(named('tests/load/big.bench.ts').missing).toEqual(['tests/load/big.bench.ts'])
+  })
+
+  test('a name matching none is said, whatever else matches', () => {
+    expect(named('tests/a.test.ts', 'nope', './tests/nope.test.ts')).toEqual({
+      files: ['tests/a.test.ts'],
+      missing: ['nope', './tests/nope.test.ts'],
+    })
+  })
+})
+
+describe('what went wrong in a process', () => {
+  const files = ['tests/a.test.ts', 'tests/b.test.ts', 'tests/c.test.ts']
+  const totals = '\n 1 pass\n 2 fail\nRan 3 tests across 2 files. [2.00ms]\n'
+
+  test('is each failing test with its file', () => {
+    const output = `tests/a.test.ts:\n(pass) ok\n(fail) d > bad [0.08ms]\n\ntests/b.test.ts:\n(fail) worse${totals}`
+    const expected = ['tests/a.test.ts: d > bad', 'tests/b.test.ts: worse']
+    expect(problemsOf(output, files)).toEqual(expected)
+    expect(problemsOf(output.replace(/^tests/gm, '::group::tests'), files)).toEqual(expected)
+    expect(problemsOf(output.replaceAll('(fail)', '\x1b[31m✗\x1b[0m'), files)).toEqual(expected)
+  })
+
+  test('is a file that fails to load', () => {
+    const output = `tests/a.test.ts:\n\n# Unhandled error between tests\n${totals}`
+    expect(problemsOf(output, files)).toEqual(['tests/a.test.ts: an error outside its tests'])
+  })
+
+  test('is where it stopped without its totals, and what it never reached', () => {
+    expect(problemsOf('tests/a.test.ts:\n(pass) ok\n\ntests/b.test.ts:\n', files)).toEqual([
+      'tests/b.test.ts: the process stopped here, without its totals',
+      'not run, as it had stopped: tests/c.test.ts',
+    ])
+  })
+
+  test('an end is its totals, or no test of the name asked for', () => {
+    expect(finished(totals)).toBe(true)
+    expect(finished('error: regex "x" matched 0 tests. Searched 2 files')).toBe(true)
+    expect(finished('tests/a.test.ts:\n(pass) ok\n')).toBe(false)
+  })
+
+  test('is nothing when it passed', () => {
+    expect(problemsOf(`tests/a.test.ts:\n(pass) ok\n${totals}`, files)).toEqual([])
+  })
+})
+
+test('a name matching nothing ends the run before it starts', async () => {
+  const run = Bun.spawn(
+    [process.execPath, 'scripts/test-parallel.ts', 'tests/test-shard.test.ts', 'no-such-file'],
+    { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' },
+  )
+  const [out, err, code] = await Promise.all([
+    new Response(run.stdout).text(),
+    new Response(run.stderr).text(),
+    run.exited,
+  ])
+  expect(code).toBe(1)
+  expect(err).toContain('no test file matches no-such-file')
+  expect(out).toBe('')
 })
 
 describe('the number of shards', () => {
