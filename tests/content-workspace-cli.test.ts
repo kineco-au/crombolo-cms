@@ -32,6 +32,7 @@ import {
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
+  workspaceReleasesMigration,
 } from '@crombolo/data'
 import { type CromboloConfig, STAGED_WHOLE } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
@@ -364,7 +365,7 @@ describe('content commands in a named workspace', () => {
       await undoRolledBackTo(db)
       await db.exec("DELETE FROM migration_history WHERE name = 'NameOwnWorkspaces'")
       await db.exec(
-        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           approvalNoticesMigration.to,
           rolledBackToMigration.to,
@@ -384,6 +385,7 @@ describe('content commands in a named workspace', () => {
           formsTablesDroppedMigration.to,
           workspaceHoldsMigration.to,
           scheduledClashesMigration.to,
+          workspaceReleasesMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

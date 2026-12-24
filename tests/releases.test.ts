@@ -547,6 +547,33 @@ describe(`the upgrade to releases (${dialectUnderTest}, story 790)`, () => {
   test('each group with Workspaces has Releases, once, and no other group has', async () => {
     const db = await migratedDb()
     try {
+      const saved = new UserGroupRepository(db)
+      for (const [alias, sections] of [
+        ['editors', ['site', 'pages']],
+        ['authors', ['site']],
+        ['people', ['users']],
+      ] as const)
+        expect(
+          await saved.save({
+            key: crypto.randomUUID(),
+            alias,
+            name: alias,
+            description: null,
+            icon: null,
+            sections: [...sections],
+            languages: [],
+            hasAccessToAllLanguages: true,
+            sharedFields: false,
+            startNodes: {
+              document: { root: true, key: null },
+              media: { root: false, key: null },
+              element: { root: false, key: null },
+              blueprint: { root: false, key: null },
+            },
+            permissions: [],
+            granular: [],
+          }),
+        ).toBe('saved')
       for (const statement of WORKSPACE_RELEASES_REWIND) await db.exec(statement)
       await db.exec('UPDATE key_value SET value = ? WHERE key = ?', [
         STATE_SCHEDULED_CLASHES,
@@ -563,15 +590,9 @@ describe(`the upgrade to releases (${dialectUnderTest}, story 790)`, () => {
         ).map((row) => Number(row.user_group_id))
       expect(await holding('releases')).toEqual([])
       const groups = await holding('site')
-      expect(groups.length).toBeGreaterThan(1)
-      const without = groups.at(-1) as number
-      await db.q
-        .deleteFrom('user_group_section')
-        .where('user_group_id', '=', without)
-        .where('app_alias', '=', 'site')
-        .execute()
+      expect(groups).toHaveLength(2)
       await migrate(db, cromboloPlan)
-      expect(await holding('releases')).toEqual(groups.filter((id) => id !== without))
+      expect(await holding('releases')).toEqual(groups)
     } finally {
       await db.close()
     }
