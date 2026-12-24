@@ -147,10 +147,19 @@ screen.
 
 ## Design
 
-To be drawn on the board and approved: a page's bar and menu in a workspace, what a page that will come
-down, stays down or will be brought back says, what publishing a workspace asks and its summary, the
-refusal for someone who may not publish a page in it, what a workspace says once after the upgrade, and
-what a staged workspace says of drafts left out.
+Drawn 2026-12-24 and waiting for approval: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>,
+artboard 42.
+
+- A page's bar: a menu, *Save and preview*, *Save*. The menu holds *Unpublish* on a page that will be
+  live and *Bring back* on one that will not; a page made in the workspace has no menu.
+- A page taken down in Main says *Not live*. One that will change says "Comes down when <workspace> is
+  published" or "Goes live when <workspace> is published".
+- Publishing asks "Publish <workspace>?", with *Go live*, *Comes down*, *Stays down* and *Also*, then
+  *Publish* and *Cancel*. Afterwards: *Published*, with *Live*, *Taken down*, *Still down* and *Also*.
+- Someone who may not publish a page in it: "You can't publish <pages>".
+- Once, in a workspace open at the upgrade: "<n> pages now go live with <workspace>", naming them, and
+  *OK*.
+- A staged workspace: "<n> drafts left out: <pages>".
 
 ## Acceptance criteria
 
