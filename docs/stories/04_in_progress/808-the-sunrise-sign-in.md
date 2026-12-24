@@ -19,7 +19,7 @@ it. Four alternatives were drawn on 2026-12-24, and the maintainer chose the fou
 Approved by the maintainer, 2026-12-24, with its words: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 60,
 "Sign in: sunrise". Artboards 57 to 59 are the ones not taken.
 
-- **The page:** a dark sky in bands, with a caramel-glazed cromboloni rising from the bottom edge like
+- **The page:** a dark sky in bands, with a cream-glazed cromboloni rising from the bottom edge like
   the sun. The logo, the fields and the button stand on the sky, with no card.
 - **The dialog:** a dark card over the page the person was on, blurred and dimmed, with the pastry
   coming up from behind the card.
@@ -48,6 +48,7 @@ Taken by the maintainer, 2026-12-24:
    works. This story gives the dialog its new look with the button it has today, so it can ship alone.
 3. **Themes.** Sunrise is dark in the light, dark and system themes alike. High contrast keeps plain
    colours, with no picture.
+4. **The glaze is cream,** `#fff1d8`, not the caramel first drawn. The buttons stay caramel.
 
 The pages for approving a command-line sign-in, an agent or a push are story `810`.
 
