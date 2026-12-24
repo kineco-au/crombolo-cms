@@ -416,13 +416,14 @@ describe('changing one in the back office', () => {
     expect(await s.ran()).toBe('Old shop > Region')
   })
 
-  test('with a workspace chosen the list is Main’s, read only', async () => {
+  test('with a workspace chosen the list is its own', async () => {
     const s = await site()
     const made = await s.send('POST', `${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Try' })
     const { key } = (await made.json()) as { key: string }
     expect(await s.list(key)).toMatchObject({
-      editable: false,
-      readOnlyBecause: 'workspace',
+      editable: true,
+      foldersEditable: false,
+      readOnlyBecause: null,
       switchable: false,
     })
     expect((await s.turn('Region', false, key)).status).toBe(409)
