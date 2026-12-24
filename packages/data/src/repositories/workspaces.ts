@@ -123,6 +123,12 @@ export interface Workspace {
   colour: string | null
 }
 
+/** Story 784: a workspace that changes an item, and when it last did. */
+export interface WorkspaceDraft {
+  workspace: Workspace
+  at: Date
+}
+
 /** A move, reorder or delete waiting for the merge, with where its page stood (story 380). */
 export interface WorkspacePending {
   /** Which kind it is, once the merge has looked (story 390). */
@@ -558,32 +564,60 @@ export class WorkspaceRepository {
     exceptUser: string | { key: string; groupKeys: readonly string[] },
     since = new Date(Date.now() - TOUCHED_WITHIN_MS),
   ): Promise<Workspace[]> {
-    const from = DbDate.toDb(since)
+    const viewer = typeof exceptUser === 'string' ? { key: exceptUser, groupKeys: [] } : exceptUser
+    return (await this.drafts(nodeId, viewer, since)).others.map((d) => d.workspace)
+  }
+
+  /**
+   * Story 784: the open workspaces that change an item, with when each last did: `viewer`'s
+   * own however old, those they own first, and other people's since `since`; latest first.
+   */
+  async drafts(
+    nodeId: number,
+    viewer: { key: string; groupKeys: readonly string[] },
+    since = new Date(Date.now() - TOUCHED_WITHIN_MS),
+  ): Promise<{ mine: WorkspaceDraft[]; others: WorkspaceDraft[] }> {
     const documents = await this.#db.q
       .selectFrom('content_version')
-      .select('workspace_id')
+      .select(['workspace_id', 'version_date as at'])
       .where('node_id', '=', nodeId)
       .where('workspace_id', 'is not', null)
-      .where('version_date', '>=', from)
       .execute()
     const pending = await this.#db.q
       .selectFrom('workspace_pending')
-      .select('workspace_id')
+      .select(['workspace_id', 'recorded_at as at'])
       .where('node_id', '=', nodeId)
-      .where('recorded_at', '>=', from)
       .execute()
-    const ids = [...new Set([...documents, ...pending].map((r) => Number(r.workspace_id)))]
-    if (ids.length === 0) return []
+    const last = new Map<number, Date>()
+    for (const row of [...documents, ...pending]) {
+      const at = DbDate.fromDb(row.at) ?? new Date(0)
+      const id = Number(row.workspace_id)
+      const before = last.get(id)
+      if (!before || at > before) last.set(id, at)
+    }
+    if (last.size === 0) return { mine: [], others: [] }
     const rows = await this.#db.q
       .selectFrom('workspace')
       .selectAll()
-      .where('id', 'in', ids)
+      .where('id', 'in', [...last.keys()])
       .where('state', '=', 'open')
       .execute()
-    const except = typeof exceptUser === 'string' ? { key: exceptUser, groupKeys: [] } : exceptUser
-    return (await this.#withMembers(rows)).filter(
-      (w) => !isWorkspaceMember(w, except.key, except.groupKeys),
-    )
+    const found = (await this.#withMembers(rows)).map((workspace) => ({
+      workspace,
+      at: last.get(workspace.id) ?? new Date(0),
+    }))
+    const latest = (a: WorkspaceDraft, b: WorkspaceDraft) => b.at.getTime() - a.at.getTime()
+    const me = normaliseUuid(viewer.key)
+    const owned = (d: WorkspaceDraft) => (d.workspace.ownerKey === me ? 0 : 1)
+    return {
+      mine: found
+        .filter((d) => isWorkspaceMember(d.workspace, viewer.key, viewer.groupKeys))
+        .sort((a, b) => owned(a) - owned(b) || latest(a, b)),
+      others: found
+        .filter((d) => !isWorkspaceMember(d.workspace, viewer.key, viewer.groupKeys))
+        .filter((d) => d.at >= since)
+        .sort(latest),
+    }
   }
 
   /**

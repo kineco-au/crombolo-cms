@@ -96,6 +96,9 @@ dialog.crombolo-save-into-dialog .words { display: flex; flex-direction: column;
 dialog.crombolo-save-into-dialog .words span { color: var(--uui-color-text-alt, #515054); font-size: 13px; }
 dialog.crombolo-save-into-dialog .already { margin: var(--uui-size-space-4, 16px) 0 0; padding: var(--uui-size-space-3, 12px) var(--uui-size-space-4, 14px); border-radius: var(--uui-border-radius, 3px); background: var(--uui-color-warning, #fbd142); color: var(--uui-color-warning-contrast, #000); }
 dialog.crombolo-save-into-dialog .already a { color: inherit; font-weight: 700; }
+dialog.crombolo-workspace-dialog .own-draft { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 44px; box-sizing: border-box; margin-bottom: var(--uui-size-space-4, 16px); padding: 6px 14px; border-radius: 8px; background: #dde8f3; color: #1d3f63; }
+dialog.crombolo-workspace-dialog .own-draft a { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 20px; border: 1px solid #1d3f63; border-radius: 999px; background: #ffffff; color: #1d3f63; font-weight: 700; text-decoration: none; }
+dialog.crombolo-workspace-dialog .own-draft a:focus-visible { outline: 2px solid #1b5fa8; outline-offset: 2px; }
 dialog.crombolo-rollback-dialog { width: min(48rem, calc(100vw - 2rem)); }
 dialog.crombolo-rollback-dialog .versions { border: 1px solid var(--uui-color-border, #d8d7d9); border-radius: var(--uui-border-radius, 3px); max-height: 16rem; overflow: auto; }
 dialog.crombolo-rollback-dialog .versions label { display: flex; align-items: center; gap: var(--uui-size-space-3, 12px); margin: 0; padding: var(--uui-size-space-3, 12px); border-bottom: 1px solid var(--uui-color-divider, #e9e9eb); cursor: pointer; }

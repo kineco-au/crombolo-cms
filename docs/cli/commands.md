@@ -8787,7 +8787,7 @@ crombolo workspace errors "Spring sale" --since 2026-11-21T09:00
 The workspaces you may use there, newest first. Changes nothing.
 
 ```
-crombolo workspace list [--profile <profile>] [--env <env>] [--include-private] [--all]
+crombolo workspace list [--profile <profile>] [--env <env>] [--include-private] [--all] [--page <page>]
 ```
 
 | Argument | Type | What it is |
@@ -8796,20 +8796,24 @@ crombolo workspace list [--profile <profile>] [--env <env>] [--include-private] 
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--all` | boolean | Every one, for an administrator. |
+| `--page` | string | Only those that change this page, by its key or path (/Home/Visit): yours, and who else is changing it. |
 
 For example:
 
 ```
 crombolo workspace list
 crombolo workspace list --all
+crombolo workspace list --page /Home/Visit
 ```
 
 **Output** (bounded, with `-o json`):
 
 - `where` (string)
 - `items` (array of object)
+- `mine` (array of object)
+- `others` (array of object)
 
-**Fails with:** `usage`, `internal`, `auth`, `refused`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
 
 ### `crombolo workspace merge`
 

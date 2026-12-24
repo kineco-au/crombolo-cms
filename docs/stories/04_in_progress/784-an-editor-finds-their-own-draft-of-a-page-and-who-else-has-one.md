@@ -57,24 +57,24 @@ Approved 2026-12-24, with its wording: <https://claude.ai/artifact/9x9PyZHA1QM4N
 ## Acceptance criteria
 
 - [x] The design is approved on the board.
-- [ ] Opening a page in Main that workspaces of the person's own change says so, naming each, latest
+- [x] Opening a page in Main that workspaces of the person's own change says so, naming each, latest
       first, with when it last changed the page, and opens the page there in one click. The same for media
       and Library items.
-- [ ] It names each other person changing the page and when they last did, with a link where the reader
+- [x] It names each other person changing the page and when they last did, with a link where the reader
       may open the workspace, and without what was changed.
-- [ ] A workspace the reader may not open is never named or linked, and its owner is named, in the back
+- [x] A workspace the reader may not open is never named or linked, and its owner is named, in the back
       office, the API and the command line alike.
-- [ ] *Save as new workspace* says when the person already has one that changes the page, and still lets
+- [x] *Save as new workspace* says when the person already has one that changes the page, and still lets
       them go on.
-- [ ] No workspace is opened, renamed or merged by any of this.
-- [ ] A workspace merged or discarded is no longer said.
-- [ ] `crombolo workspace list --page <page>` lists the same: the person's own workspaces that change it
+- [x] No workspace is opened, renamed or merged by any of this.
+- [x] A workspace merged or discarded is no longer said.
+- [x] `crombolo workspace list --page <page>` lists the same: the person's own workspaces that change it
       and who else is changing it, here and with `--profile`, with `-o json`. In the CLI reference, and run
       by a test. Opening one is `--workspace <name>` on the content commands, as today.
-- [ ] Opening an item costs one request for this and no more.
-- [ ] A test holds that the second of two drafts to merge is still shown the conflict.
-- [ ] `docs/workspaces.md` and the release notes.
-- [ ] Tests on SQLite and Postgres, and a browser test of the way back to one's own.
+- [x] Opening an item costs one request for this and no more.
+- [x] A test holds that the second of two drafts to merge is still shown the conflict.
+- [x] `docs/workspaces.md` and the release notes.
+- [x] Tests on SQLite and Postgres, and a browser test of the way back to one's own.
 
 ## Notes for the build
 
@@ -86,4 +86,31 @@ Approved 2026-12-24, with its wording: <https://claude.ai/artifact/9x9PyZHA1QM4N
 
 ## Implementation
 
-_Not started._
+Built 2026-12-24.
+
+- **Server.** `WorkspaceRepository.drafts(nodeId, viewer)` reads each open workspace's versions of the
+  item and its moves, reorders and deletes waiting, with the latest of each as `at`: the viewer's own
+  however old, those they own first then those shared with them, each latest first; other people's
+  for seven days, latest first. `touching` reads it. `GET /touched/{item}` answers `items` as before,
+  each with `at`, and `mine`, `{ workspace, owned, at }`; a workspace of someone else's is named only
+  where it is shown to every editor or the reader is an administrator. The route also takes a page's
+  path, `touched/Home/Visit`, for the command line, and refuses one that is not there with 404.
+- **Back office.** `workspace-drafts-line.js`, drawn last by `screen-banner.js`, for `document`,
+  `media` and `element`, in Main and in a workspace, leaving out the tab's own; the words and rules
+  are in `workspace-drafts-model.js`. *Open it there* on the line switches the tab in place
+  (`switchWorkspace`), which asks first if there are unsaved changes; in *Save as new workspace* it
+  opens a tab of its own (`openThereAddress`, as story 777's), so what was typed stays. Info reads
+  through the same `draftsOf`, so an opening makes one request.
+- **Command line.** `crombolo workspace list --page <page>`, by key or path, prints the person's own
+  then other people's, and answers `mine` and `others` with `-o json`.
+- **Not settled by the design, chosen here.** Time words: "just now", "a minute ago", "N minutes
+  ago", "an hour ago", "N hours ago", "yesterday", "N days ago", "last week", "N weeks ago", "last
+  month", "N months ago", "last year", "N years ago", capitalised starting a row. A workspace shared
+  with the person is said as "You changed this in …" too. "N others" counts drafts, not people.
+  The command line prints `yours` or `shared with you`, the owner for other people's, `a workspace`
+  for one not named, and "No workspace changes this page." where none does.
+- **Tests.** `tests/workspace-drafts.test.ts` (API and permissions, merged and discarded, the second
+  draft's conflict, media and Library items; SQLite and Postgres), `tests/workspace-drafts-line.test.ts`
+  (the model), `tests/workspace-drafts-cli.test.ts` (the command, here and by profile, text and
+  JSON), `tests/browser/own-drafts.browser.ts` (the line, *Open it there*, and *Save as new
+  workspace*).

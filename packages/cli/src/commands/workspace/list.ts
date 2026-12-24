@@ -8,10 +8,15 @@ export default class WorkspaceList extends BaseCommand {
   static override examples = [
     '<%= config.bin %> workspace list',
     '<%= config.bin %> workspace list --all',
+    '<%= config.bin %> workspace list --page /Home/Visit',
   ]
   static override flags = {
     ...siteFlags,
-    all: Flags.boolean({ summary: 'every one, for an administrator' }),
+    all: Flags.boolean({ summary: 'every one, for an administrator', exclusive: ['page'] }),
+    page: Flags.string({
+      summary:
+        'only those that change this page, by its key or path (/Home/Visit): yours, and who else is changing it',
+    }),
   }
   static override access = 'site' as const
   static override section = 'site' as const
@@ -27,12 +32,27 @@ export default class WorkspaceList extends BaseCommand {
         description:
           'each workspace; one linked to its copy on another site has `linked`, as `workspace status` says it',
       },
+      {
+        name: 'mine',
+        type: 'array',
+        items: { type: 'object' },
+        description:
+          'with --page: your workspaces that change it, yours first, each `workspace`, `owned` and `at`, when it last changed the page',
+      },
+      {
+        name: 'others',
+        type: 'array',
+        items: { type: 'object' },
+        description:
+          'with --page: who else changed it in the last seven days, each `owner` and `at`, with `workspace` only where you may open it',
+      },
     ],
-    errors: ['usage', 'auth', 'refused'],
+    errors: ['usage', 'auth', 'not_found', 'refused'],
   } as const
 
   async run() {
     const { flags } = await this.parse(WorkspaceList)
+    if (flags.page !== undefined) return this.#changing(flags, flags.page)
     return onSite(this, flags, undefined, async (site) => {
       const { items } = await site.json<{
         items: Array<{
@@ -68,6 +88,32 @@ export default class WorkspaceList extends BaseCommand {
           return link ? { ...w, linked: link } : w
         }),
       }
+    })
+  }
+
+  /** Story 784: the workspaces that change one page, the person's own and other people's. */
+  async #changing(flags: { profile?: string; env?: string }, page: string) {
+    const route = page
+      .split('/')
+      .filter(Boolean)
+      .map((part) => encodeURIComponent(part))
+      .join('/')
+    return onSite(this, flags, undefined, async (site) => {
+      const { items, mine } = await site.json<{
+        items: Array<{ owner: string; workspace?: { key: string; name: string }; at: string }>
+        mine: Array<{ workspace: { key: string; name: string }; owned: boolean; at: string }>
+      }>('GET', `workspaces/touched/${route}`)
+      const when = (at: string) => at.slice(0, 16).replace('T', ' ')
+      if (mine.length === 0 && items.length === 0) this.say('  No workspace changes this page.')
+      for (const d of mine)
+        this.say(
+          `  ${d.workspace.name.padEnd(32)} ${(d.owned ? 'yours' : 'shared with you').padEnd(24)} ${when(d.at)}`,
+        )
+      for (const d of items)
+        this.say(
+          `  ${(d.workspace?.name ?? 'a workspace').padEnd(32)} ${d.owner.padEnd(24)} ${when(d.at)}`,
+        )
+      return { mine, others: items }
     })
   }
 }

@@ -6,6 +6,11 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A page leads back to your own drafts of it (784).** A page, media item or Library item says at the top of its
+  screen which of your workspaces change it, latest first, with *Open it there*, and who else changed it in the last
+  week, naming their workspace only where you may open it. *Save as new workspace* says when you have one already.
+  `crombolo workspace list --page <page>` lists the same. `GET workspaces/touched/{item}` adds `mine` and, on each
+  item, `at`. No migration.
 - **A merge asks no question of an extension's or the site's own (786).** `mergeChoices`, in an extension or
   `crombolo.config.ts`, is gone with nothing in its place, so merging a workspace, *Send for approval*, the Inbox,
   *Publish to Main* and *Schedule publish* no longer ask it. *Publish to Main* always has that name, and shows on a
