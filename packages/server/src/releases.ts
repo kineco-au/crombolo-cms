@@ -780,7 +780,10 @@ export function createReleases(options: ReleasesOptions) {
     return setter
   }
 
-  /** Each with the approval it is published on, refused where one of these people may not. */
+  /**
+   * Each with the approval it is published on, refused where one of these people may not, in
+   * words the first of them may read.
+   */
   const readied = async (
     members: readonly Workspace[],
     people: readonly Principal[],
@@ -788,24 +791,28 @@ export function createReleases(options: ReleasesOptions) {
     const out: Ready[] = []
     for (const workspace of members) {
       const approval = await requests.approvalOf(workspace)
+      const told = async (reasons: readonly string[]) =>
+        (await mayOpen(db, workspace, people[0]))
+          ? reasons.map((reason) => `${workspace.name}: ${reason}`)
+          : [await cannotWords(workspace)]
       for (const person of people) {
         if (!options.mayPublish(workspace, person))
-          throw new ApprovalRefused(RELEASE_SAID.mayNot(workspace.name), 403)
+          throw new ApprovalRefused(RELEASE_SAID.mayNot(await nameTo(workspace, people[0])), 403)
         const refused = await options.refusals(workspace, person, approval)
         if (refused.length > 0)
-          throw new RequestRefused(
-            GO_LIVE_SAID.notEvery,
-            403,
-            refused.map((r) => `${workspace.name}: ${r}`),
-          )
+          throw new RequestRefused(GO_LIVE_SAID.notEvery, 403, await told(refused))
       }
       const holds = await workspaceHolds(db, workspace.id)
       if (approval?.holds && approval.holds !== holds)
-        throw new RequestRefused(RELEASE_SAID.cannot, 409, [
-          `${workspace.name}: It was changed after it was approved: open it to change, and send it again.`,
-        ])
+        throw new RequestRefused(
+          RELEASE_SAID.cannot,
+          409,
+          await told([
+            'It was changed after it was approved: open it to change, and send it again.',
+          ]),
+        )
       const held = await options.heldBack(workspace)
-      if (held) throw new RequestRefused(RELEASE_SAID.cannot, 409, [`${workspace.name}: ${held}`])
+      if (held) throw new RequestRefused(RELEASE_SAID.cannot, 409, await told([held]))
       out.push({ workspace, approval })
     }
     return out

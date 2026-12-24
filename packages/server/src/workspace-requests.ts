@@ -1304,10 +1304,11 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         decide: decides,
         publishWithoutApproval:
           waiting &&
+          !found?.release &&
           principal.isAdmin &&
           (await withoutApprovalRefused(db, principal, options.withoutApproval?.() === true)) ===
             undefined,
-        publish: approved && options.mayMerge?.(principal, found) === true,
+        publish: approved && !found?.release && options.mayMerge?.(principal, found) === true,
         reopen: approved && !principal.ci && worksIn(found, principal),
       },
       marks: marks.map((m) => {

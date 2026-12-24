@@ -65,7 +65,9 @@ export const barLabel = (name, state) =>
  * @returns {Array<{ action: 'publish' | 'change', label: string, icon: string }>}
  */
 export const approvedButtons = (request) => [
-  ...(request?.can?.merge ? [{ action: 'publish', label: PUBLISH_LABEL, icon: 'icon-globe' }] : []),
+  ...(request?.can?.publish
+    ? [{ action: 'publish', label: PUBLISH_LABEL, icon: 'icon-globe' }]
+    : []),
   ...(request?.can?.reopen ? [{ action: 'change', label: CHANGE_LABEL, icon: 'icon-edit' }] : []),
 ]
 

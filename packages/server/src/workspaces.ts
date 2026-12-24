@@ -412,6 +412,9 @@ export interface WorkspaceView {
   mayPublish: boolean
   /** Story 664: a workflow covers what it would merge, so it is sent for approval. */
   covered: boolean
+  /** Story 790: the release it is in, and whether the person asking may put it in one. */
+  release?: { key: string; name: string }
+  mayRelease: boolean
   state: 'open' | 'published'
   publishedAt: string | null
   createdAt: string
@@ -487,6 +490,7 @@ const viewOf = (
     !workspace.release &&
     (mayMerge(workspace, principal, mayApply) || mayMergeApproved(workspace, principal, mayApply)),
   covered,
+  mayRelease: mayMergeOpen(workspace, principal, mayApply),
   ...(workspace.release
     ? { release: { key: workspace.release.key, name: workspace.release.name } }
     : {}),

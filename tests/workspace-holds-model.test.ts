@@ -46,7 +46,7 @@ const request = {
     { workflow: { name: 'Legal review' }, state: 'approved', history: [] },
     { workflow: { name: 'Brand' }, state: 'skipped', history: [] },
   ],
-  can: { merge: true, reopen: true, withdraw: true },
+  can: { publish: true, reopen: true, withdraw: true },
 }
 
 describe('story 787: an approved workspace, in its bar and on its screen', () => {

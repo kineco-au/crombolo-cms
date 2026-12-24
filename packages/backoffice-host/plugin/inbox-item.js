@@ -43,7 +43,7 @@ import {
   stateTag,
   translationAbout,
 } from './inbox-model.js'
-import { showRelease } from './releases-model.js'
+import { showRelease } from './releases-state.js'
 import { toldWords } from './workspace-go-live-model.js'
 import { showWorkspace } from './workspaces-state.js'
 import './workspace-review.js'

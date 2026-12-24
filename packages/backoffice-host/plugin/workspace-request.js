@@ -520,7 +520,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
             onClick: () => this.#change(),
           },
         request.state === 'approved' &&
-          request.can?.merge && {
+          request.can?.publish && {
             kind: 'primary',
             label: PUBLISH_LABEL,
             disabled: this._busy,

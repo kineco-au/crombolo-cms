@@ -3,11 +3,11 @@
  * as one change, or not at all.
  */
 import { describe, expect, test } from 'bun:test'
-import { WorkspaceReleaseRepository } from '@crombolo/data'
+import { UserGroupRepository, WorkspaceReleaseRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
-import { type Harness, V1 } from './support/harness.ts'
-import { eventsOf, make, releaseCall, runs, show } from './support/releases.ts'
-import { type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
+import { type Harness, ORIGIN, V1 } from './support/harness.ts'
+import { eventsOf, make, RELEASES, releaseCall, runs, show } from './support/releases.ts'
+import { API, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
 
 /** A page no workflow covers and one Legal approves, each changed in a workspace of its own. */
 async function two(s: Site) {
@@ -16,6 +16,43 @@ async function two(s: Site) {
   const sale = await s.workspace('Sale', [[memo, 'Memo new']])
   const legal = await s.workspace('Legal terms', [[terms, 'Terms new']])
   return { memo, terms, sale, legal }
+}
+
+/** Requests as a service account in the editors' group. */
+async function serviceAccount(s: Site) {
+  const editors = await new UserGroupRepository(s.db).byAlias('editor')
+  const accounts = `${API}/service-accounts`
+  const account = (await (
+    await s.admin.post(accounts, { name: 'Importer', groupKeys: [editors?.key] })
+  ).json()) as { key: string }
+  const client = (await (await s.admin.post(`${accounts}/${account.key}/clients`, {})).json()) as {
+    clientId: string
+    secret: string
+  }
+  const answer = await s.admin.server.fetch(
+    new Request(`${ORIGIN}${V1}/security/back-office/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'client_credentials',
+        client_id: client.clientId,
+        client_secret: client.secret,
+      }).toString(),
+    }),
+  )
+  const { access_token } = (await answer.json()) as { access_token: string }
+  return (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
+    s.admin.server.fetch(
+      new Request(`${ORIGIN}${path}`, {
+        method,
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${access_token}`,
+          ...headers,
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+    )
 }
 
 const text = async (response: Response, status: number) => {
@@ -450,5 +487,51 @@ describe(`conflicts between its workspaces (${dialectUnderTest}, story 790)`, ()
     expect(refused.status).toBe(403)
     expect((await show(s, s.people.other, made.key)).workspaces).toHaveLength(1)
     expect(await inWorkspace(s, s.people.other, home, theirs)).toBe('Home theirs')
+  })
+
+  test('a service account makes one and publishes it, and is told no name it may not know', async () => {
+    const s = await site()
+    const { memo, sale } = await two(s)
+    const send = await serviceAccount(s)
+    const refused = await send('POST', RELEASES, { name: 'Nightly', workspaces: [sale] })
+    expect(refused.status).toBeGreaterThanOrEqual(403)
+    expect(await refused.text()).not.toContain('Sale')
+
+    const opened = await s.ok(await send('POST', WORKSPACES, { name: 'Imported' }), 201)
+    const { key } = (await opened.json()) as { key: string }
+    const inIt = { 'crombolo-workspace': key }
+    const page = await send('GET', `${V1}/document/${memo}`, undefined, inIt)
+    await s.ok(
+      await send(
+        'PUT',
+        `${V1}/document/${memo}`,
+        {
+          template: null,
+          values: [{ alias: 'body', culture: null, segment: null, value: 'Memo imported' }],
+          variants: [{ culture: null, segment: null, name: 'Memo' }],
+        },
+        { ...inIt, 'if-match': page.headers.get('etag') as string },
+      ),
+    )
+    const made = await s.ok(
+      await send('POST', RELEASES, { name: 'Nightly', workspaces: [key] }),
+      201,
+    )
+    const release = (await made.json()) as { key: string }
+    const terms = await s.page('note', 'Hours')
+    const hidden = await s.workspace('Secret hours', [[terms, 'Hours new']])
+    await s.ok(
+      await releaseCall(s, s.admin, 'POST', `${release.key}/workspaces`, { workspaces: [hidden] }),
+    )
+    const seen = await (await send('GET', `${RELEASES}/${release.key}`)).text()
+    expect(seen).not.toContain('Secret hours')
+    // It may publish the release only while it may publish all of it.
+    const whole = await send('POST', `${RELEASES}/${release.key}/publish`, {})
+    expect(whole.status).toBe(403)
+    expect(await whole.text()).not.toContain('Secret hours')
+    await s.ok(await releaseCall(s, s.admin, 'DELETE', `${release.key}/workspaces/${hidden}`))
+    await s.ok(await send('POST', `${RELEASES}/${release.key}/publish`, {}))
+    expect((await s.inMain(memo)).body).toBe('Memo imported')
+    expect(await show(s, s.admin, release.key)).toMatchObject({ state: 'published' })
   })
 })
