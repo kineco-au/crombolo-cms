@@ -57,7 +57,7 @@ Taken as defaults, not asked:
 
 ## Design
 
-Drawn 2026-12-24 and waiting for approval: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>,
+Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>,
 artboard 41.
 
 - *Send for approval*: the group is *Go live*, with *When approved*, *At a scheduled time* and *Hold once
