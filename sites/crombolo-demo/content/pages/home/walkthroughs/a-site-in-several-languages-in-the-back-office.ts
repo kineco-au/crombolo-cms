@@ -7,7 +7,7 @@ export default page(walkthroughPage, {
     'en-US': 'A site in several languages in the back office',
     'es-ES': 'Un sitio en varios idiomas en el panel',
   },
-  order: 17,
+  order: 19,
   values: {
     umbracoUrlName: 'a-site-in-several-languages-in-the-back-office',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/a-site-in-several-languages-in-the-back-office.md`,

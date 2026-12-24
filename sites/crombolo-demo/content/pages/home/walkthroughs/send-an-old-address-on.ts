@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Send an old address on', 'es-ES': 'Redirigir una dirección antigua' },
-  order: 31,
+  order: 33,
   values: {
     umbracoUrlName: 'send-an-old-address-on',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/send-an-old-address-on.md`,

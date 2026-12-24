@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Webhooks in the back office', 'es-ES': 'Webhooks en el panel' },
-  order: 14,
+  order: 16,
   values: {
     umbracoUrlName: 'webhooks-in-the-back-office',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/webhooks-in-the-back-office.md`,

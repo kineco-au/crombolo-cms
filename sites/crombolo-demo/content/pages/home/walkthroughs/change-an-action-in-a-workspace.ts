@@ -7,7 +7,7 @@ export default page(walkthroughPage, {
     'en-US': 'Change an action in a workspace',
     'es-ES': 'Cambiar una acción en un espacio de trabajo',
   },
-  order: 32,
+  order: 34,
   values: {
     umbracoUrlName: 'change-an-action-in-a-workspace',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/change-an-action-in-a-workspace.md`,

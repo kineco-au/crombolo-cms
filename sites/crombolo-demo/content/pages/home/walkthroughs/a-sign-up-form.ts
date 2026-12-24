@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'A sign-up form', 'es-ES': 'Un formulario de registro' },
-  order: 24,
+  order: 26,
   values: {
     umbracoUrlName: 'a-sign-up-form',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/a-sign-up-form.md`,
