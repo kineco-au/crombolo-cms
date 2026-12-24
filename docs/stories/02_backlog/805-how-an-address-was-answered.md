@@ -29,7 +29,8 @@ Open, with what is recommended, to be put to the maintainer when this is planned
 
 ## Design
 
-Significant new interface: drawn on the design board and approved by the maintainer before it is built. A tab of story `800`'s panel.
+Drawn 2026-12-24, not yet approved: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 54.
+It is approved by the maintainer before it is built. A tab of story `800`'s panel.
 
 ## Acceptance criteria
 
