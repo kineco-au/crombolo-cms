@@ -275,8 +275,7 @@ clients alike. Who is acting decides only whether it applies:
 - **The site itself** — the schedule, an approved request — acts on what was
   already decided and is not gated.
 - **Not gated:** the recycle bin, kept in Main alone (restoring, emptying, deleting from it), and
-  a page's domains. A covered page cannot be branch-published in a workspace either, so that is
-  not open to it for now.
+  a page's domains.
 - **Rolling back** a covered page or Library item is refused in Main as any covered change, and
   made in a workspace (story 691,
   [docs/workspaces.md](workspaces.md#rolling-back-in-a-workspace-story-691)): the back office's
@@ -442,7 +441,8 @@ before.
   through a server in their own process (`localStager`), the remote's and the dashboard's
   through their own; `start --bundle`'s content-only bundles ask the same, and `PUT changes`
   sends through `sendStaged`. What the import's answers keep or leave out is honoured
-  (`leftByAnswers`); without `--publish` nothing is published, and nothing is taken down. A
+  (`leftByAnswers`); a page live where it came from goes live with the workspace, one that was not
+  arrives down, and one down here comes back with `--publish` alone (story 793). A
   merge's findings are accepted as it is sent: an import writes what it brings.
 - **Covered as approval reads it.** Once staged, the workspace's coverage (`workspaceCoverage`)
   is asked; where no workflow would approve any of it after all (a draft no workflow covers the

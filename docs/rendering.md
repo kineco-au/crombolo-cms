@@ -1200,7 +1200,8 @@ customElements.define('observations-review', Review)
   and merges a workspace with `@crombolo/crombolo/publishing`, each one request that takes the
   route the back office's own buttons take: in Main where it can be changed directly, by a merge
   through a workspace named after the page where Main takes changes only by one, or in the tab's
-  workspace. What a workflow covers is sent for approval (`send: false` keeps it unsent, `note`
+  workspace. There a page goes live with its workspace, so `publish` is refused, and `bringBack` sets
+  a page taken down to go live with it (story 793). What a workflow covers is sent for approval (`send: false` keeps it unsent, `note`
   goes with it), and `dryRun` answers what it would do, writing nothing. A page open in the
   tab's editor is saved first with what is typed in it, every language and any upload, and the
   editor opens it again as saved; one not open there is published as last saved. Each call
@@ -1238,6 +1239,7 @@ customElements.define('observations-review', Review)
   | `publish(page, …)` | `cultures`, `below` |
   | `schedule(page, …)` | `cultures`, `publishAt`, `unpublishAt` |
   | `unpublish(page, …)` | `cultures` |
+  | `bringBack(page, …)` | `cultures` |
   | `mergeWorkspace(workspace, …)` | the workspace's key |
 
   Each also takes `send`, `note`, `withoutApproval` (an administrator's reason, where the site

@@ -276,7 +276,8 @@ have half-written:
 - a published node carries its **published** values;
 - an unpublished node carries its draft, and the bundle records that it was not
   live, so an import does not publish it;
-- `--drafts` takes the current draft throughout, for moving work in progress.
+- `--drafts` takes the current draft throughout, for moving work in progress. A page live with a newer
+  draft carries what is live beside it (`live`, story 793).
 
 *Known imprecision:* a published snapshot takes names from the draft, so a page
 renamed but not republished travels under its new name. The values are right.
@@ -540,6 +541,14 @@ everything — a page that was only a draft where the bundle was made stays a
 draft here. Publishing runs last and parents first, because an unpublished
 ancestor makes a published descendant unreachable and the repository refuses it.
 A refusal is reported per node rather than failing the run.
+
+**An import staged into a workspace** (stories 695, 793) has no drafts to leave: a page live at the
+source goes live with the workspace, `--publish` or not, and one that was not arrives down and is
+named, never dropped, a replace of the whole site included. A page down here stays down unless
+`--publish` or a replace brings it back. One live there with a newer draft arrives as it was live. A
+page's schedule comes with its times, and this site keeps to them. A replace from a bundle of drafts
+of an earlier release is refused before anything is taken out: "It carries drafts, not what was
+live". An import written straight into Main is as above.
 
 `site apply --dry-run --publish` says which pages would be refused, before anything is
 written. It does this by **rehearsing** the import — running it with `--publish`

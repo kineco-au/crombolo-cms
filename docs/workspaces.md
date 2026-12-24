@@ -24,8 +24,10 @@ which.
 
 ## What a workspace holds
 
-- **Pages, changed and made.** A save, a publish and an unpublish in a workspace change
-  only the workspace's copy. A page made in one is found in it and nowhere else.
+- **Pages, changed and made.** A save and an unpublish in a workspace change only the
+  workspace's copy, and every page in it goes live with the merge: nothing in a workspace is a
+  draft, so a page is not published there ([What goes live](#what-goes-live-story-793)). A page
+  made in one is found in it and nowhere else.
 - **Moves, reorders and deletes of Main pages** are recorded as pending and done at
   merge. The workspace's tree does not show them yet. A page made in the workspace moves
   and goes for real.
@@ -46,11 +48,9 @@ which.
   (`GET …/document/{id}/public-access` with the header) and served on its address, while
   Main's stays as it is until the merge. A page whose rule the workspace never touched
   shows Main's.
-- **Copying a page** (story `627`), with the pages below it when asked: the copy is a draft made in the
+- **Copying a page** (story `627`), with the pages below it when asked: the copy is made in the
   workspace, as the workspace has the page, without any page it deletes.
 - **Rolling back** (story `691`): [Rolling back in a workspace](#rolling-back-in-a-workspace-story-691).
-- **Publishing with the pages below** (story `778`): each is published in the workspace, those it
-  deletes left out, as Main's does it.
 - **Not yet:** the recycle bin, hostnames and
   notifications. Each is refused in a workspace with a reason, and done in Main.
 - **Never:** users, groups, members and settings. They are the site's.
@@ -682,10 +682,8 @@ written there from any workspace. [`changes.md`](changes.md#settings-in-a-change
   site's own host with no cookie is Main.
 - **Its site** (`workspace-sites.ts`) is a published cache of its own over
   `DocumentRepository.inWorkspace(…).loadPublished()`: Main's published pages, with
-  each page the workspace changed as it has it. One it published is its own published
-  version; one it changed but did not publish is as Main had it published when the
-  workspace first changed it; one it took down is not there; one it made and published is
-  added. It renders with the workspace's views where it changed any, and serves its
+  each page the workspace changed as it goes live: one it changed or made is as last saved
+  there, and one that stays down or comes down is not there (story `793`). It renders with the workspace's views where it changed any, and serves its
   stylesheets and scripts at `/css/` and `/scripts/`. A request reads the workspace's
   revision (its newest event, its newest waiting change, its changed files) and the
   cache starts again when it has moved, and the request waits for it (`readersWait`), as a
@@ -1004,7 +1002,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `POST /{key}/changes/update` `{ page \| path, answers?, keep? }` | brings Main's changes into one page or file the workspace changed: `answers` by clash id, `mine` or `theirs` (or `{ text }` for a file's block), or `keep: "mine" \| "main"` for all; a clash left unanswered is refused (409), naming each. Answers `{ updated: { page \| path, name } }` (story 679, above) |
 | `GET /{key}/records` `?kind=` · `DELETE /{key}/records` | the temporary records the person's own visits made on its site: `{ total, kinds: [{ kind, count }], items: [{ kind, key, name, detail, state, madeAt }] }`, `kind` one kind (400 for one it does not know); the delete destroys them, answering `{ cleared }` (story 734, above) |
 | `DELETE /{key}/changes` `{ page \| path }` | puts one page (by key or path) or file (by its path as `files` shows it) back as Main has it; one made in the workspace goes. Answers `{ undone: { page \| path, name } }` (story 677, below). `DELETE /{key}/changes/{page}` does the same for a page and answers 204 |
-| `GET /{key}/merge` | what a merge would do: each page and the fields it takes, what it publishes, what waits, conflicts, those with its copy on another site under `linked` (story 730), findings, and what the caller may not do; in a staged workspace each conflict, a page's or a file's, names the change here that last changed it as `lastChange` (story 458) |
+| `GET /{key}/merge` | what a merge would do: each page and the fields it takes, whether it goes live (`publish`), comes down (`unpublish`), stays down (`stays`, with `arrives` for one new here) or waits for its own time (`scheduled`), what waits, conflicts, those with its copy on another site under `linked` (story 730), findings, and what the caller may not do; in a staged workspace each conflict, a page's or a file's, names the change here that last changed it as `lastChange` (story 458) |
 | `POST /{key}/merge` `{ accept?, rehearse? }` | merges it (see below); `rehearse` runs it all and undoes it |
 | `POST /merge` `{ workspaces, accept? }` | merges several as one |
 | `GET /{key}/link` `?agreed=true` | its copy on another site (story 730, above): `{ workspace, link }`, `link` `{ site: { name, address, environment }, workspace, name, revision, toSend, toBring, conflicts, agreedAt }` or null; `ended: { how, … }` once this end is merged or discarded and the other has not been told; with `agreed=true`, what the two agreed, to a member |
@@ -1015,6 +1013,8 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `POST /{key}/send-back` | rejects a staged workspace not opened to work in and answers this site's changes behind its conflicts as one change bundle (`application/gzip`, `Crombolo-Sha256`), naming them in `includes`, for its owner or an administrator, holding *Apply changes* (story 650); 409 when there is nothing to send back, the workspace kept (story 458, [changes](changes.md#a-conflict-sent-back-story-458)) |
 | `DELETE /{key}/pending/{id}` | drops a pending move, reorder or delete, or a `gone` marker, so it does not go |
 | `GET /{key}/beneath/{page}` | `{ pages }`: how many pages go with one made in the workspace when it is deleted, null for any other page (story 606) |
+| `GET /{key}/live/{page}` | how a page or Library item stands there (story 793): `{ made, live, was, cultures: [{ culture, live, was, made }], workspace, may: { unpublish, bringBack } }`, `was` whether Main has it live |
+| `GET /{key}/now-live` · `POST /{key}/now-live` | `{ pages: [{ key, name }] }`: in one open at the upgrade, the pages that go live with it now, until the POST says they were seen (story 793) |
 | `GET /mine` | whether the site requires a workspace, and the caller's own |
 | `GET /{key}/files` | each definition file it changed, with its class, its `name` and the tree it is in (`where`), and what conflicts with Main |
 | `POST /{key}/update` | brings Main's later changes to the definitions in (story 376) |
@@ -1177,8 +1177,8 @@ tree's lock:
   who may see it among them) is taken from Main as it begins again, as a merge would take
   it, so answering never undoes Main's other changes (story `463`).
 - **Replayed through Main's own writes,** as new events with new ids: a save sending
-  every value, then publish or unpublish each language the workspace published or took down
-  (story `628`: one it left alone stays as Main has it, live or not), then
+  every value, then publish each language that goes live and unpublish each that comes down
+  ([below](#what-goes-live-story-793); story `628`: one it left alone stays as Main has it), then
   each pending move, reorder and delete. A page made in the workspace becomes Main's,
   parents first. Anything refused, a page's validation included, undoes all of it.
 - **Open comments block nothing** (story 675): a merge resolves the threads still open and
@@ -1256,6 +1256,56 @@ tree's lock:
 - **A host** merges through the remote protocol's `workspaces/{key}/merge`
   ([remote-protocol](remote-protocol.md#workspaces-workspace-merge-optional)).
 
+### What goes live (story 793)
+
+A merge leaves each page the workspace changed live as the workspace has it, or down. It never
+leaves one live with a newer draft behind it. The rule is made once, in `planPage`
+(`workspace-merge.ts`), so every way of merging follows it: the back office, the command line, the
+remote protocol, several workspaces together, a request's last approval and a held workspace.
+
+| In the workspace | When it is merged |
+|---|---|
+| A page made there | Live, in each language it was given |
+| A live page changed there | Live with the change |
+| A live page taken down there | Comes down |
+| A page down in Main, changed there | Stays down, with the change |
+| A page down in Main, brought back there | Live |
+| A page from another site, not live there | Arrives down, until it is brought back |
+| A page with a time of its own to go live | Live at that time |
+
+- **Each language by itself,** and Library items as pages. A language added to a live page goes
+  live; one added to a page that is wholly down stays down with it.
+- **A page only touched** (saved with nothing changed, moved, reordered) is as Main has it. One in the
+  recycle bin, or going there, is not made live; one put back (story `677`) is no part of the merge.
+- **A draft of Main's own** in a page the workspace changed is still asked about
+  (`publishes-shared-draft`). In a language the workspace did not change it is left as Main's.
+- **A page beneath one that is not live** is published all the same, and is seen once the one above is.
+- **Publish is needed for each page that goes live,** and Unpublish for each that comes down, of
+  whoever the merge is made as: the person merging, or for an approval its sender, whose covered
+  pages the approval stands in for. Anyone else is refused, "You can’t publish News or Events", in
+  the preview, a rehearsal and the merge ([permissions](permissions.md#each-change-directly-and-at-a-merge)).
+- **Publishing one page there is refused,** through the Management API, the remote protocol, an API
+  client, the command line, a site's own code and `publish()`: `LIVE_WITH_WORKSPACE`. So is taking
+  down a page made there: `MADE_IN_WORKSPACE`. A page's own schedule can still be set there.
+- **Bringing one back:** `publishing/bring-back` with `Crombolo-Workspace`, `{ page, cultures? }`;
+  `bringBack(page)`; or `crombolo content bring-back <page> --workspace <name>`, `--culture` for one
+  language. It needs Publish, or a covering workflow, and undoes a take-down made there too. A page
+  that is live already is left as it is.
+- **The publishing request's own workspace** (*Publish to Main*, `--merge`, a schedule to Main)
+  publishes what was asked and nothing else (`Workspace.asPublished`). Kept after a conflict, or sent
+  for approval, it is a workspace like any other.
+- **How it is kept:** `base_published` is null on a page or language made in the workspace, and on one
+  that arrived down it is false. `DocumentRepository.workspaceLiveness` answers how one stands.
+- **Main itself is unchanged:** where it can be changed directly, *Save* there keeps a draft.
+
+### Open at the upgrade (story 793)
+
+Migration 164 (`AddWorkspaceNowLive`) keeps on each open workspace the pages it only saved
+(`workspace.now_live`), which go live with it from this release. The back office names them once,
+until someone presses *OK*; a waiting request shows its approvers the same; and `crombolo upgrade
+check` counts such workspaces before the upgrade (`nowLive` in its JSON). A page made in a workspace
+staged from another site and not published there is marked as arriving down instead.
+
 ### Sent for approval (story 664)
 
 A workspace a workflow covers can be sent for approval as one request instead of merged
@@ -1268,8 +1318,8 @@ straight away; what each workflow does with it is in
   one a workflow covers is never merged directly. Only someone working in it sends it.
 - **The approval stands in for Publish** (story 665): a page a covering workflow approves
   needs no Publish of its sender, its schedules included, nor Unpublish where the workflow
-  covers take-downs; nor of anyone working in the workspace who publishes, schedules or takes
-  it down there. A page only scheduled in it counts as covered ([permissions](permissions.md#sending-a-workspace-for-approval-story-665)).
+  covers take-downs; nor of anyone working in the workspace who brings it back, schedules it or
+  takes it down there. A page only scheduled in it counts as covered ([permissions](permissions.md#sending-a-workspace-for-approval-story-665)).
   `check: true` (`crombolo workspace send --dry-run`) makes every check sending makes and
   sends nothing, answering `{ workflows }`.
 - **While it waits it is read only,** as a staged change is: every route that changes it is
@@ -1595,11 +1645,11 @@ needs no prompt: the change goes to Main as a merge, by that person.
 ### One request for each publishing action (story 785)
 
 `POST <backoffice>/crombolo/api/publishing/{action}`, and `publishing/{action}` on the remote
-protocol, with `save-draft`, `publish`, `schedule`, `unpublish` or `merge` (`publishing.ts`, beside
+protocol, with `save-draft`, `publish`, `schedule`, `unpublish`, `bring-back` or `merge` (`publishing.ts`, beside
 the workspace routes). The command line's `--merge` and `@crombolo/crombolo/publishing` use it.
 
 - **The route is the site's.** In the caller's workspace (`Crombolo-Workspace`, or `into` on a
-  draft) the work is done there. In Main a workflow covers, it waits in a workspace named after the
+  draft) the work is done there, but for `publish`, which is refused (story `793`). In Main a workflow covers, it waits in a workspace named after the
   page, sent for approval with `note` unless `send` is false; `withoutApproval` is an
   administrator's reason, checked as story 672's is, and refused for anyone else, without a reason,
   or where the site has it off. In Main that takes changes only by a merge, a workspace named after
@@ -1785,8 +1835,9 @@ merged is checked together by `changes check --since <change>` (story `406`,
 - **A profile names a site;** `--env` names the environment, required where it has more than
   one. A profile that still names an environment is refused, saying to add it again.
 - **`crombolo content` works in a named workspace** with `--workspace <name>` (story `627`):
-  `show`, `new`, `update`, `publish`, `unpublish`, `unschedule`, `move`, `copy`, `sort`,
-  `delete` and `block`. A workspace named that no open one has is opened, owned by whoever is
+  `show`, `new`, `update`, `unpublish`, `bring-back`, `unschedule`, `move`, `copy`, `sort`,
+  `delete` and `block`; `publish` sets a time there with `--at` and `--until`, and is otherwise
+  refused (story `793`). A workspace named that no open one has is opened, owned by whoever is
   signed in or else the site's administrator (story 669). A page the workspace made is found by its path there, with its types as the workspace
   has them; a page renamed or moved there keeps its Main path until the merge. Whoever is signed
   in has to be in the workspace, and nobody signed in may use any. Only an open one is found, and
@@ -1897,6 +1948,15 @@ merged is checked together by `changes check --since <change>` (story `406`,
   temporary records (story 734, above); and it is entered, merged, shared and deleted from
   there. Choosing a row only shows it. It is a
   section with a layout of its own (`workspaces-section.js`), open to whoever holds Content.
+- **A page's bar in a workspace** (story `793`, `workspace-bar.js`): *Save and preview*, then *Save*,
+  the main button. A menu before them holds *Unpublish* on a page that will be live, *Bring back* on
+  one that will not, and *Schedule publish*; a page made there has none. *Save and publish* and
+  *Publish with descendants*, on the bar, in the tree and on a selection, are Main's alone. The top of
+  the screen says *Not live*, and "Comes down when <workspace> is published" or "Goes live when
+  <workspace> is published" (`workspace-live-line.js`).
+- **Merging says what it does first** (story `793`): *Go live*, *Comes down*, *Stays down*,
+  *Scheduled* and *Also*, then *Publish* or *Cancel*; afterwards *Live*, *Taken down*, *Still down* and
+  *Also* (`publishRows` and `mergeSections`).
 - **Merging is a view there, not a dialog** (`?workspace=<key>&view=merge`): what the merge
   changes, a box for each page, move, delete and file, opened to see each field before, in
   Main, and after, from the workspace, or said in words where a value is more than a
