@@ -1,7 +1,7 @@
 # 785 — A site's code publishes as the back office's own buttons do
 
 **Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** after 0.110.0
-**Depends on:** 553, 669, 703, 716, 778
+**Depends on:** 553, 669, 703, 716, 778, 786
 
 ## Story
 
@@ -53,13 +53,12 @@ if (answer.outcome === 'refused') notify(answer.reasons.join(' '))
 | `unpublish(page, …)` | `cultures` |
 | `mergeWorkspace(workspace, …)` | `publishAt` |
 
-Each also takes `choices`, the answers to what the site asks at a merge (story `696`), the person's
-defaults where left out; `send`, `note` and `withoutApproval` for what a workflow covers; and `dryRun`.
+Each also takes `send`, `note` and `withoutApproval` for what a workflow covers, and `dryRun`.
 Each answers the same shape:
 
 | `outcome` | Means | Also says |
 |---|---|---|
-| `done` | It is in Main, or saved where asked | the pages, the change, and each choice made |
+| `done` | It is in Main, or saved where asked | the pages and the change |
 | `sent` | A workflow covers it, so it waits in a workspace and was sent for approval | the workflow and the workspace |
 | `needs-approval` | The same, not sent, as `send: false` asked | the workflow and the workspace |
 | `refused` | Nothing reached Main | the reasons, and `keptIn`: the workspace that holds the work, or nothing |
@@ -106,8 +105,8 @@ Taken as defaults, not asked:
 
 The time on the merge screen, approved 2026-12-24 with its wording:
 <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 40: *Go live*, *Now* or *At a scheduled time*.
-*Merge* from the Workspaces list stays immediate. A question an extension asks of a merge (story `696`) is
-no part of this design, and shows where one is installed as it does today.
+*Merge* from the Workspaces list stays immediate. Story `786` takes out the
+question an extension could ask of a merge (story `696`), so *Go live* is all this screen asks.
 
 ## Acceptance criteria
 
@@ -136,8 +135,8 @@ no part of this design, and shows where one is installed as it does today.
 - [ ] The back office's merge screen offers the time as drawn, and says when the workspace holds something
       that will not wait for it.
 - [ ] **No new way round anything.** A test for each: a person without the permission, a page a workflow
-      covers, a page below that one covers, a conflict, a draft in Main the publish would take, a merge
-      choice left out and one unknown, content locked, and each of an administrator's and an editor's
+      covers, a page below that one covers, a conflict, a draft in Main the publish would take, content
+      locked, and each of an administrator's and an editor's
       rights.
 - [ ] The audit log, the change, its history and the events are as those of the built-in buttons.
 - [ ] *Publish to Main*, its menu and *Save as new workspace* use the same request, as does `--merge` on
