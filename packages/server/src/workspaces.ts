@@ -1494,9 +1494,13 @@ export function createWorkspacesApi(
     for (const one of chosen)
       if (await coveredByWorkflow(one, stored))
         return refused(chosen.length > 1 ? `In "${one.name}": ${COVERED}` : COVERED, 409)
-    const accepted = Array.isArray(asked.accept)
-      ? asked.accept.filter((a): a is string => typeof a === 'string')
-      : []
+    const accepted = [
+      ...(Array.isArray(asked.accept)
+        ? asked.accept.filter((a): a is string => typeof a === 'string')
+        : []),
+      // Story 788: what was accepted as it was scheduled, which nothing has changed since.
+      ...chosen.flatMap((one) => one.goLive?.accepted ?? []),
+    ]
     const refusals: string[] = []
     for (const one of chosen) {
       if ((await new WorkspaceFileRepository(db).leftBehind(one.id)).length > 0)

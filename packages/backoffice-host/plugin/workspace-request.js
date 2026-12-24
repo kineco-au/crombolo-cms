@@ -12,8 +12,10 @@ import { ask } from './ask.js'
 import { actionButtons, actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
 import { askLost } from './route-changes.js'
-import { changeApproved, publishApproved } from './workspace-approved.js'
+import { changeApproved } from './workspace-approved.js'
 import { switchWorkspace } from './workspace-choosing.js'
+import { publishReady } from './workspace-go-live.js'
+import { GO_LIVE_WORDS } from './workspace-go-live-model.js'
 import './callout.js'
 import { LIVE_WORDS } from './workspace-bar-model.js'
 import { colourOf, tabWorkspace, workspacesApi } from './workspace-client.js'
@@ -161,13 +163,18 @@ export function askWithoutApproval(request, doc = document) {
 export const readOnlyBanner = (workspace, before = () => {}, line = READ_ONLY_LINE) =>
   html`<div class="sent" role="status">
     <span>${line}</span>
-    <button
-      type="button"
-      @click=${() => {
-        before()
-        showWorkspace(workspace.key, 'request')
-      }}
-    >${VIEW_REQUEST}</button>
+    ${
+      // Story 788: one with a time may have no request.
+      line === GO_LIVE_WORDS.readOnly
+        ? nothing
+        : html`<button
+            type="button"
+            @click=${() => {
+              before()
+              showWorkspace(workspace.key, 'request')
+            }}
+          >${VIEW_REQUEST}</button>`
+    }
   </div>`
 
 export const readOnlyBannerStyles = css`
@@ -309,7 +316,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     this._said = ''
     this._busy = true
     try {
-      await publishApproved(this.workspace)
+      await publishReady(this.workspace)
       showWorkspace(this.workspace.key)
     } catch (error) {
       await this.#load()
@@ -932,7 +939,8 @@ if (!customElements.get('crombolo-workspace-request'))
  * where it is sent, or covered and so may have been sent back.
  */
 export async function requestOf(view) {
-  if (!view || (!view.sent && !view.covered)) return { state: requestState(view, undefined) }
+  if (!view || (!view.sent && !view.covered) || (view.goLive && !view.approvedAt))
+    return { state: requestState(view, undefined) }
   const answer = await workspacesApi.request(view.key).catch(() => undefined)
   return { state: requestState(view, answer), request: answer?.request ?? undefined }
 }

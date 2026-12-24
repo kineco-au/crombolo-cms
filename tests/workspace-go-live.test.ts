@@ -163,6 +163,24 @@ describe(`a scheduled workspace (${dialectUnderTest}, story 788)`, () => {
       expect(refused.status).toBe(409)
       expect(await refused.text()).toMatch(/[Ss]cheduled/)
     }
+    // The publishing request a page of the site sends, and a comment is no change.
+    const saved = await s.call(
+      s.people.editor,
+      'POST',
+      `${API}/publishing/save-draft`,
+      { page: memo, values: { body: 'Memo later' } },
+      key,
+    )
+    expect(await saved.text()).toMatch(/[Ss]cheduled/)
+    await s.ok(
+      await s.call(
+        s.people.editor,
+        'POST',
+        `${API}/comments`,
+        { page: memo, text: 'Looks right', workspace: key },
+        key,
+      ),
+    )
     await run(s, new Date(at.getTime() - MINUTE))
     expect((await s.inMain(memo)).body).toBe('Memo first')
     expect((await s.inMain(other)).body).toBe('Other first')
@@ -505,6 +523,18 @@ describe(`a workspace a workflow covers (${dialectUnderTest}, story 788)`, () =>
     expect(await s.inMain(privacy)).toEqual({ body: 'Privacy new', state: 'Published' })
     const { request, past } = await s.request(key)
     expect([request, past.map((r) => r.state)]).toEqual([null, ['published']])
+  })
+
+  test('sent for a time with every workflow skipped, it is scheduled and not published', async () => {
+    const s = await site()
+    const privacy = await s.page('policy', 'Privacy')
+    const key = await s.workspace('Launch', [[privacy, 'Privacy new']])
+    const at = inHours(3)
+    await s.send(key, { at: at.toISOString(), skip: ['legalReview'] })
+    expect((await s.inMain(privacy)).body).toBe('Privacy first')
+    expect(await goLive(s, key)).toMatchObject({ at: at.toISOString(), state: 'scheduled' })
+    expect((await run(s, after(at))).published).toEqual([key])
+    expect((await s.inMain(privacy)).body).toBe('Privacy new')
   })
 
   test('approved after its time, the time goes and it waits', async () => {

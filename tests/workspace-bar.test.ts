@@ -8,7 +8,7 @@ const {
   LIVE_CONDITION,
   LIVE_WORDS,
   PUBLISHES_ONE,
-  publishRows,
+  publishLine,
   shortNames,
   standingOf,
   workspaceBarManifests,
@@ -116,7 +116,7 @@ describe('what publishing a workspace says (story 793)', () => {
     ...more,
   })
 
-  test('a row for each way that has any', () => {
+  test('a line, with each way that has any', () => {
     const plan = {
       pages: [
         page('Home', { publish: all }),
@@ -132,14 +132,13 @@ describe('what publishing a workspace says (story 793)', () => {
       pending: [{ kind: 'move' }, { kind: 'trash' }],
     }
     const files = [{ path: 'components/content-types/offer.type.ts' }]
-    expect(publishRows(plan, files)).toEqual([
-      { label: 'Go live', says: '3 pages, 1 Library item' },
-      { label: 'Comes down', says: 'About us, Prices (da-DK)' },
-      { label: 'Stays down', says: 'Old menu' },
-      { label: 'Scheduled', says: 'Launch' },
-      { label: 'Also', says: '2 images, 1 content type, 1 moved, 1 deleted' },
-    ])
-    expect(publishRows({ pages: [], pending: [] })).toEqual([])
+    expect(publishLine(plan, files)).toBe(
+      '3 pages, 1 Library item go live · About us, Prices (da-DK) come down · Old menu stays down · Launch waits for its own time · 2 images, 1 content type, 1 moved, 1 deleted',
+    )
+    expect(publishLine({ pages: [page('Home', { publish: all })], pending: [] })).toBe(
+      '1 page goes live',
+    )
+    expect(publishLine({ pages: [], pending: [] })).toBe('')
     expect(alsoWords({ files: 1 })).toBe('1 file')
   })
 

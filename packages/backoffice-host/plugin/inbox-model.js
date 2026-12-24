@@ -4,6 +4,7 @@
  */
 import { commentSays } from './comments-model.js'
 import { sharedWithWords } from './translation-model.js'
+import { GO_LIVE_TAGS, toldWords } from './workspace-go-live-model.js'
 
 /** Items a page of the list holds. */
 export const INBOX_PAGE = 25
@@ -16,6 +17,9 @@ export const SHOWS = [
   ['everything', 'Everything'],
   ['done', 'Done'],
 ]
+
+/** Story 788: what whoever scheduled a workspace is told of it. */
+export const GO_LIVE_KINDS = ['cannot-publish', 'not-published']
 
 const KINDS = {
   // The pill's name; a workspace's request is what it lists (stories 666, 692).
@@ -30,6 +34,15 @@ const KINDS = {
   'not-approved': { pill: 'Not approved', one: 'Not approved' },
   // Story 787: approved and waiting to be merged, told to its sender and whoever held it.
   ready: { pill: 'Approved', one: 'Approved' },
+  // Story 788: scheduled by the reader, with something in its way, or its time gone by.
+  'cannot-publish': {
+    pill: GO_LIVE_TAGS['cannot-publish'].says,
+    one: GO_LIVE_TAGS['cannot-publish'].says,
+  },
+  'not-published': {
+    pill: GO_LIVE_TAGS['not-published'].says,
+    one: GO_LIVE_TAGS['not-published'].says,
+  },
   received: { pill: 'Received files' },
 }
 
@@ -59,7 +72,7 @@ export function chosenIn(pathname, search, side = 'here') {
   const allowed =
     side === 'live'
       ? ['entry', 'received']
-      : ['approval', 'ready', 'entry', 'comment', 'translation']
+      : ['approval', 'ready', ...GO_LIVE_KINDS, 'entry', 'comment', 'translation']
   const kind = allowed.includes(asked) ? asked : side === 'live' ? 'entry' : ''
   const show = SHOWS.some(([id]) => id === query.get('show')) ? query.get('show') : 'you'
   const chosen = { kind, show, page: Math.max(1, Number(query.get('page')) || 1) }
@@ -111,7 +124,16 @@ export function pillsFor(side, counts) {
   const kinds =
     side === 'live'
       ? ['entry', 'received']
-      : ['comment', 'entry', 'approval', 'ready', 'not-approved', 'translation', 'handover']
+      : [
+          'comment',
+          'entry',
+          'approval',
+          'ready',
+          ...GO_LIVE_KINDS,
+          'not-approved',
+          'translation',
+          'handover',
+        ]
   const held = kinds.filter((kind) => kind === 'received' || counts[kind] !== undefined)
   const pills = held.map((kind) => ({ kind, label: KINDS[kind].pill, count: counts[kind] }))
   if (side === 'live' || held.length < 2) return pills
@@ -172,7 +194,7 @@ export const READY_SAYS = 'is approved and ready to publish'
 export function stateTag(item) {
   if (item.kind === 'translation') return TRANSLATION_STATES[item.state]
   if (item.kind === 'workspace') return WORKSPACE_STATES[item.state] ?? ['default', item.state]
-  if (['comment', 'handover', 'not-approved', 'ready'].includes(item.kind))
+  if (['comment', 'handover', 'not-approved', 'ready', ...GO_LIVE_KINDS].includes(item.kind))
     return item.state === 'read' ? ['default', 'Read'] : ['warning', 'Unread']
   // An entry of a form nobody reviews waits for nobody.
   if (item.state === 'submitted' && item.reviewed === false) return undefined
@@ -192,6 +214,8 @@ export function rowOf(item) {
   if (item.kind === 'handover')
     return { title: item.workspace.name, says: handoverSays(item), who: item.by?.name ?? '' }
   if (item.kind === 'ready') return { title: item.workspace.name, says: READY_SAYS, who: '' }
+  if (GO_LIVE_KINDS.includes(item.kind))
+    return { title: item.workspace.name, says: toldWords(item), who: '' }
   return { title: item.subject.name, says: notApprovedSays(item), who: item.by.name }
 }
 
@@ -202,7 +226,7 @@ export const itemId = (item) =>
 /** What an address's item is, and the key it is read by; undefined when it names none. */
 export function itemNamed(id) {
   const found =
-    /^(approval|workspace|entry|comment|translation|handover|not-approved|ready):([^/]+)/.exec(
+    /^(approval|workspace|entry|comment|translation|handover|not-approved|ready|cannot-publish|not-published):([^/]+)/.exec(
       id ?? '',
     )
   return found ? { kind: found[1], key: found[2] } : undefined

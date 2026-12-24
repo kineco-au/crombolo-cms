@@ -1,32 +1,18 @@
 /**
  * Story 787: a workspace approved and waiting to be merged, as its screen shows it
  * (`crombolo-approved-workspace`): who approved it and when, who holds it, and what is in the
- * way; with *Publish*, which merges it, and *Change it*, which asks and then opens it again.
+ * way; and *Change it*, which asks and then opens it again.
  */
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { ask } from './ask.js'
-import { switchWorkspace } from './workspace-choosing.js'
-import { heldIn, tabWorkspace, workspacesApi } from './workspace-client.js'
+import { heldIn, workspacesApi } from './workspace-client.js'
 import { readMarks } from './workspace-marks.js'
-import { approvedModel, CHANGE_LABEL, refusalOf } from './workspace-request-model.js'
+import { approvedModel, CHANGE_LABEL } from './workspace-request-model.js'
 import { workspacesChanged } from './workspaces-state.js'
 
 const changed = () => {
   workspacesChanged()
   readMarks()
-}
-
-/** Merges it; refused, throws what is in the way, in words. */
-export async function publishApproved(workspace) {
-  try {
-    await workspacesApi.merge(workspace.key, [])
-  } catch (error) {
-    const refusal = refusalOf(error)
-    throw new Error([refusal.says, ...refusal.items].join(' '))
-  }
-  if (tabWorkspace()?.key === workspace.key)
-    await switchWorkspace(null, { force: true, reopen: false }).catch(() => {})
-  changed()
 }
 
 /** Opens it to change once the person says so; answers whether it was. */

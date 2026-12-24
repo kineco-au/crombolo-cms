@@ -11,7 +11,7 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { ask } from './ask.js'
 import { actionElement } from './dialog-actions.js'
 import { pageDialog } from './dialog-styles.js'
-import { changeApproved, publishApproved } from './workspace-approved.js'
+import { changeApproved } from './workspace-approved.js'
 import { changesPanel } from './workspace-changes.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import {
@@ -26,6 +26,8 @@ import {
   WORKSPACES_CHANGED,
   workspacesApi,
 } from './workspace-client.js'
+import { goLiveAction } from './workspace-go-live.js'
+import { goLiveButtons } from './workspace-go-live-model.js'
 import { requestOf, withdrawWorkspace } from './workspace-request.js'
 import { approvedButtons, barLabel, mainButtonFor } from './workspace-request-model.js'
 import { showWorkspace } from './workspaces-state.js'
@@ -689,7 +691,9 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
   async #main(main, current) {
     if (main.action === 'send') return showWorkspace(current.key, 'send')
     try {
-      if (main.action === 'publish') await publishApproved(current)
+      const view = this.#workspaces.find((w) => w.key === current.key) ?? current
+      if (['publish', 'change-time', 'unschedule'].includes(main.action))
+        await goLiveAction(main.action, view)
       else if (main.action === 'change') await changeApproved(this, current)
       else await withdrawWorkspace(this, current)
     } catch (error) {
@@ -710,6 +714,8 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     const main = mainButtonFor({ view, changes: this.#changes, ...this.#request })
     // Story 787: Publish and Change it once it is approved and waits.
     const approved = this.#request.state === 'approved'
+    // Story 788: Change time and Unschedule once it has a time, Publish once that went by.
+    const timed = goLiveButtons(view)
     // Its words beside it while the pointer or the keyboard is on it, a greyed one too.
     const tip = (text) => (event) => {
       const { right, bottom } = event.currentTarget.getBoundingClientRect()
@@ -743,10 +749,14 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     return html`<div class="controls" @mouseenter=${this.#refresh} @focusin=${this.#refresh}>
       ${button('New workspace', 'icon-add', () => newWorkspace())}
       ${
-        approved
-          ? approvedButtons(this.#request.request).map((one) =>
-              button(one.label, one.icon, () => this.#main(one, current)),
-            )
+        view?.goLive || approved
+          ? (view?.goLive
+              ? [
+                  ...timed,
+                  ...approvedButtons(this.#request.request).filter((b) => b.action === 'change'),
+                ]
+              : approvedButtons(this.#request.request)
+            ).map((one) => button(one.label, one.icon, () => this.#main(one, current)))
           : main
             ? button(main.label, main.icon, () => this.#main(main, current), main.enabled, main.why)
             : button(

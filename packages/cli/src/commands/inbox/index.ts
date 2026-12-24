@@ -5,6 +5,17 @@ import { withRefusals } from '../../support/approvals.ts'
 import { profileFlags } from '../../support/remote.ts'
 import { whereField } from '../../support/site-flags.ts'
 
+/** Story 788: a workspace they scheduled that can't be, or was not, published. */
+interface ToldGoLive<Kind extends string> {
+  kind: Kind
+  key: string
+  workspace: { key: string; name: string }
+  goLiveAt: string
+  reason: string
+  state: string
+  at: string
+}
+
 type Item =
   | {
       kind: 'approval'
@@ -64,6 +75,8 @@ type Item =
       state: string
       at: string
     }
+  | ToldGoLive<'cannot-publish'>
+  | ToldGoLive<'not-published'>
   | {
       kind: 'handover'
       key: string
@@ -138,6 +151,12 @@ function itemLine(item: Item, states = false): string {
     const read = states && item.state === 'read' ? '  (read)' : ''
     return `  ${item.workspace.name} is approved and ready to publish, ${when(item.at)}${read}`
   }
+  if (item.kind === 'cannot-publish' || item.kind === 'not-published') {
+    // Story 788: scheduled by them.
+    const read = states && item.state === 'read' ? '  (read)' : ''
+    const what = item.kind === 'cannot-publish' ? 'can’t be published' : 'was not published at'
+    return `  ${item.workspace.name} ${what} ${when(item.goLiveAt)} UTC: ${item.reason}${read}`
+  }
   if (item.kind === 'handover') {
     // Story 682: a workspace handed to them when its owner's rights were taken away.
     const read = states && item.state === 'read' ? '  (read)' : ''
@@ -167,8 +186,18 @@ export default class Inbox extends BaseCommand {
     ...profileFlags,
     kind: Flags.string({
       summary:
-        'only approvals, form entries, comments, translations, workspaces handed to you, what was published without approval, or your workspaces approved and ready',
-      options: ['approval', 'entry', 'comment', 'translation', 'handover', 'not-approved', 'ready'],
+        'only approvals, form entries, comments, translations, workspaces handed to you, what was published without approval, your workspaces approved and ready, or those you scheduled that can’t be, or were not, published',
+      options: [
+        'approval',
+        'entry',
+        'comment',
+        'translation',
+        'handover',
+        'not-approved',
+        'ready',
+        'cannot-publish',
+        'not-published',
+      ],
     }),
     show: Flags.string({
       summary: 'what waits for you, everything you may read, or what is done',
@@ -208,6 +237,8 @@ export default class Inbox extends BaseCommand {
                 'handover',
                 'not-approved',
                 'ready',
+                'cannot-publish',
+                'not-published',
               ],
             },
             { name: 'key', type: 'string' },

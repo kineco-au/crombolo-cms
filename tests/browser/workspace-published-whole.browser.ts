@@ -7,6 +7,7 @@ import type { Page } from '@playwright/test'
 import {
   confirmPublish,
   expect,
+  publishDialog,
   saveInWorkspace,
   settle,
   signIn,
@@ -96,6 +97,8 @@ test('a page is taken down and brought back from its bar, and the workspace says
   await expect(workspaceSwitch(page)).toContainText(name, { timeout: 20_000 })
   await expect(bar(page).getByRole('button', { name: /publish/i })).toHaveCount(0)
   await more(page).click()
+  // Story 788: the workspace has a time, never a page in it.
+  await expect(choice(page, 'Schedule publish')).toHaveCount(0)
   await choice(page, 'Unpublish').click()
   await page
     .locator('umb-content-unpublish-modal')
@@ -119,10 +122,8 @@ test('a page is taken down and brought back from its bar, and the workspace says
   // Main's own draft of the page never published is asked about (story 782).
   await page.locator('crombolo-workspaces-page').getByRole('checkbox').check()
   await page.getByRole('button', { name: 'Publish', exact: true }).last().click()
-  const asked = page.locator('umb-confirm-modal')
-  await expect(asked).toContainText('Go live')
-  await expect(asked).toContainText('2 pages')
-  await expect(asked).toContainText(`About ${word}`)
+  const asked = publishDialog(page)
+  await expect(asked).toContainText(`2 pages go live · About ${word} comes down`)
   await confirmPublish(page, `Publish ${name}?`)
   const summary = page.locator('crombolo-workspaces-page .summary')
   await expect(summary.locator('.merged-badge')).toHaveText('Published', { timeout: 20_000 })

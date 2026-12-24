@@ -9,6 +9,7 @@
  */
 import type { Page } from '@playwright/test'
 import {
+  confirmPublish,
   workspaceControl as controlButton,
   expect,
   goToSection,
@@ -337,6 +338,7 @@ test('held once approved, it waits with Publish and Change it (story 787)', asyn
     await settle(page)
     await expect(footer).toContainText('Approved by Editorial review', { timeout: 30_000 })
     await footer.getByRole('button', { name: 'Publish', exact: true }).click()
+    await confirmPublish(page, `Publish ${WORKSPACE}?`)
     await expect
       .poll(
         async () =>
