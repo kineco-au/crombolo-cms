@@ -299,7 +299,7 @@ it.
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
 | `788` | A workspace is scheduled, and published at its time | should | L | backlog | 785, 787, 793, 794 |
 | `789` | Scheduled workspaces are checked against each other, and a change in their way is warned of | should | L | backlog | 788 |
-| `790` | A release puts workspaces together | should | L | backlog | 787, 788, 789 |
+| `790` | A release puts workspaces together | should | L | backlog | 787, 788, 789, 794 |
 | `791` | What is scheduled is listed | should | M | backlog | 788, 790 |
 | `792` | A toast says where a change was saved | should | S | ready | 716, 777 |
 | `793` | A workspace is published whole: nothing in it is a draft | should | L | in progress | 414, 650, 677, 782 |

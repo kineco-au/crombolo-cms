@@ -1,7 +1,7 @@
 # 790 — A release puts workspaces together
 
 **Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** to be decided
-**Depends on:** 787, 788, 789
+**Depends on:** 787, 788, 789, 794
 
 ## Story
 
@@ -12,78 +12,102 @@ reviewed apart and go live as one, or not at all.
 
 From the proposal [`scheduled-releases.md`](../../proposals/scheduled-releases.md), accepted 2026-12-24.
 
-Several workspaces can be merged as one today, all or none (`POST /workspaces/merge`,
-`crombolo workspace merge "A,B"`), where no workflow covers any of them. Nothing says beforehand that
+Several workspaces can be published as one today, all or none (`crombolo workspace publish "A,B"`), where no workflow covers any of them. Nothing says beforehand that
 they belong together, shows what they are waiting for, or lets ones that need approval join in.
 
 A shared time was considered as the link and declined: two unrelated workspaces set for the same minute
 would stand or fall together.
 
+## Decisions
+
+Taken by the maintainer, 2026-12-24:
+
+1. **It is called a release.** *Launch* and *group* were offered and not chosen.
+2. **Anyone who may open a workspace makes one; whoever may publish a workspace adds it and takes it out,**
+   and an administrator always may. Publishing or scheduling the release needs the right to publish every
+   workspace in it. Anyone working in a workspace adding it, and one person running each release, were
+   offered and not chosen.
+3. **Taking a workspace out of a scheduled release leaves the rest scheduled,** and the confirmation says
+   so. The rest are tried out together again at once. Unscheduling the release, and refusing while it is
+   scheduled, were offered and not chosen.
+4. **Releases have a top-level tab, *Releases*, last in the row, always shown** where workspaces are on
+   (taken with story `791`). Shown only once used, and tabs on the Workspaces page, were offered and not
+   chosen.
+
+Settled by other stories:
+
+- **At its time, the rights, a blocked release and one that is late** are as a workspace's (story `788`),
+  for the whole release: one workspace that can't be published stops all of it, and is named.
+- **What clashes with others scheduled,** and a change in its way, are as a workspace's (story `789`).
+- **Who sees what** (story `784`): someone who may not open a workspace in it sees whose it is, not its
+  name.
+
+Taken as defaults, not asked:
+
+- **A name and nothing else.** Two open releases do not share a name.
+- **A workspace needing no approval** is in it as that. Nobody has to say it is finished: whoever publishes
+  the release does.
+- **Adding to a scheduled release** takes only a workspace that could be published now, tried out with the
+  rest. Anything else is refused until the release is unscheduled.
+- **A workspace is read-only while its release is scheduled,** as one scheduled alone is.
+- **A time on a request** (story `787`) is not offered in a release, and one already there goes as it is
+  added, after asking. One already scheduled alone is unscheduled the same way.
+- **Two of its workspaces that change the same field** are settled in one of them before the release is
+  published. An approved one settled so needs approval again.
+- **Published, it is kept** with its change. Deleted, its workspaces are left as they are. One whose last
+  workspace is taken out, discarded or deleted stays, empty.
+- **Undoing it** is undoing its change (story `353`), all of it.
+
 ## Proposed
 
 - **A release has a name and the workspaces in it.** A workspace is in one at most.
-- **Each workspace keeps its own people, review and approvals.** One sent back is sent back alone, and
-  the others stay as they are.
-- **A workspace in a release waits once approved** (story `787`), with nothing asked at the send.
-- **The release says what it is waiting for:** each workspace still being changed, waiting for approval,
-  approved, or needing none.
-- **Ready when every workspace is approved or needs no approval.** Then it is merged now or scheduled
-  (story `788`): all or none, as one change, a conflict between two of them settled first.
-- **A late workspace holds the release** until someone takes it out, on purpose.
-- **A workspace in a release is not merged alone** until it is taken out.
-- **Checked as one** when scheduled, and warned of as one (story `789`).
-- **Two releases, or a release and a workspace, at the same time are separate.**
+- **Each workspace keeps its own people, review and approvals.** One sent back is sent back alone.
+- **A workspace in a release waits once approved** (story `787`), with nothing asked at the send, and is
+  not published alone until it is taken out.
+- **The release says what it is waiting for,** workspace by workspace.
+- **Ready when each is approved or needs no approval.** Then it is published now or scheduled: all or
+  none, as one change.
+- **A late workspace holds the release** until someone takes it out.
 
-## Open decisions
+## Design
 
-1. **What it is called.** Recommended: a *release*. The alternatives are a *group* or a *set*. *Bundle*
-   is taken by what goes between sites.
-2. **Who may make one, and add and take out.** Recommended: anyone who may open a workspace makes one;
-   whoever may merge a workspace adds it and takes it out; an administrator may always.
-3. **Taking a workspace out of a scheduled release.** Recommended: the release stays scheduled with the
-   rest, and the confirmation says so; the workspace is approved and waiting, or open, as it was. The
-   alternative is that it takes the release off the schedule.
-4. **Adding to a scheduled release.** Recommended: only a workspace that is ready, checked as story `789`
-   checks; anything else is refused until the release is taken off the schedule.
-5. **Who sees what.** Recommended: a release's name and time are seen by everyone who sees any workspace
-   in it; each person sees by name only the workspaces they may see, and the others as whose they are
-   (as story `784` does).
-6. **Who merges and schedules a release.** Recommended: someone who may merge every workspace in it, as
-   merging several is today.
-7. **A release that is merged, or emptied.** Recommended: merged, it is kept with its change and listed
-   with the merged workspaces; emptied or abandoned, it is deleted and its workspaces left as they are.
-8. **A description, or people of its own.** Recommended: neither; a name and nothing else.
+To be drawn on the board and approved.
 
 ## Acceptance criteria
 
-- [ ] A release is made, named, renamed and deleted, and workspaces added and taken out. A workspace in
-      one release is refused by another, saying which.
+- [ ] A release is made, named, renamed and deleted, and workspaces added and taken out, by those decision
+      2 names and refused to anyone else, in the back office, the API and the command line. A workspace in
+      one release is refused by another, saying which to those who may see it.
 - [ ] It says, for each workspace, what it waits for, to each person as far as they may see.
-- [ ] A workspace in a release is approved and waiting after its last approval, and is refused a merge of
-      its own.
+- [ ] A workspace in a release is approved and waiting after its last approval, and is refused a publish
+      of its own, by every way there is of publishing one, saying which release it is in.
 - [ ] One sent back or withdrawn leaves the others as they are, and the release not ready.
-- [ ] A ready release is merged as one change, all or none; one not ready is refused, naming what it
-      waits for.
-- [ ] It is scheduled, its time changed and cancelled, as a workspace is; at its time all of it is merged
-      or none, and it says why.
-- [ ] A conflict between two of its workspaces is named when it is merged or scheduled, and settled in the
-      workspace.
-- [ ] Two releases at one time are merged apart, and one failing leaves the other merged.
-- [ ] `Crombolo.WorkspaceMerged` is raised for each workspace as today. Events for a release made,
-      changed, scheduled (with its time and its workspaces' keys, again when the time changes), taken off
-      the schedule, merged and not merged, each in `docs/webhooks.md`.
+- [ ] A ready release is published as one change, all or none; one not ready is refused, naming what it
+      waits for. A server stopped halfway leaves all of it or none.
+- [ ] It is scheduled, given a new time and unscheduled as a workspace is; at its time all of it is
+      published or none, and it says why.
+- [ ] Taken out of a scheduled release, a workspace is as it was before, the rest stay scheduled, and are
+      tried out again within five minutes.
+- [ ] Two of its workspaces changing the same field are named as it is published or scheduled, and settled
+      in one of them.
+- [ ] Two releases at one time are published apart, and one failing leaves the other published.
+- [ ] `Crombolo.WorkspacePublished` is raised for each workspace as today. Events for a release made,
+      changed, scheduled (with its time and its workspaces' keys, again when the time changes),
+      unscheduled, can't be published, published and not published, each in `docs/webhooks.md`.
 - [ ] The Management API and the remote protocol have each operation.
-- [ ] **The command line:** `crombolo release new`, `list`, `show`, `rename`, `add`, `remove`, `merge`
+- [ ] The *Releases* tab is a section of its own, given by user group. At the upgrade each group that has
+      *Workspaces* has it.
+- [ ] **The command line:** `crombolo release new`, `list`, `show`, `rename`, `add`, `remove`, `publish`
       (with `--at` and `--dry-run`), `unschedule` and `delete`, with `--profile` and `-o json`. `cli:spec`
       updated.
-- [ ] The design, drawn on the board and approved first: making one, its page, adding a workspace from
-      the workspace and from the release, and what a workspace in one says.
-- [ ] Tests on SQLite and Postgres, a browser test of a release made, waited for and merged,
-      `docs/workspaces.md`, `docs/workflows.md`, a walkthrough, release notes.
+- [ ] The back office is as drawn, with its words.
+- [ ] Tests on SQLite and Postgres, a browser test of a release made, waited for and published,
+      `docs/workspaces.md`, `docs/workflows.md`, `docs/permissions.md`, a walkthrough as approved, release
+      notes.
 
 ## Notes
 
-- Merging several as one, with its plan, its conflicts and one change for all, is there. This adds what
+- Publishing several as one, with its plan, its conflicts and one change for all, is there. This adds what
   comes before it.
 - New tables, so a migration that only adds.
-- The permission to merge several is each workspace's own (story `650`).
+- The right to publish several is each workspace's own (story `650`).
