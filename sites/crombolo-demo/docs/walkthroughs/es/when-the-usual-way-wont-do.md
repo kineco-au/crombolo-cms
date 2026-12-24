@@ -24,7 +24,7 @@ Permite que quienes publican se salten el flujo de trabajo y envía después un 
 ```sh
 bunx crombolo workflows update signOff --publishers-may-skip
 bunx crombolo workspace open "Opening hours"
-bunx crombolo content update /Home --workspace "Opening hours" --set title="Open from seven" --publish
+bunx crombolo content update /Home --workspace "Opening hours" --set title="Open from seven"
 bunx crombolo workspace send "Opening hours" --without-approval signOff
 ```
 

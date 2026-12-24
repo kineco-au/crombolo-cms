@@ -103,15 +103,9 @@ Open the job again, choose **Upload translation**, and pick the file.
 
 ### Look it over and merge it
 
-Choose **In review** to open the job's workspace, then **Merge into Main**. Look at what the translation changes, and choose **Merge into Main** again.
+Choose **In review** to open the job's workspace, then **Merge into Main**. Look at what the translation changes, and choose **Merge into Main** again, then **Publish**.
 
-> You'll see the home page's German name and title merged into Main.
-
-### Publish the German
-
-Open **Home**, switch it to German, and choose **Save and publish…**, then **Save and publish** with German chosen.
-
-> You'll see the German page published.
+> You'll see the home page's German name and title published.
 
 ## Let visitors switch
 

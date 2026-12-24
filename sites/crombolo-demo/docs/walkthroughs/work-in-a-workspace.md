@@ -24,13 +24,13 @@ bunx crombolo workspace open "Visit us"
 
 ### Change something in it
 
-Change the home page's title in the workspace, and publish it there.
+Change the home page's title in the workspace.
 
 ```sh
-bunx crombolo content update /Home --workspace "Visit us" --set title="Fresh every morning" --publish
+bunx crombolo content update /Home --workspace "Visit us" --set title="Fresh every morning"
 ```
 
-> You'll see `saved /Home`, then `published`. The site at <http://localhost:8080/> stays as it was.
+> You'll see `saved /Home`. The site at <http://localhost:8080/> stays as it was.
 
 ### Look at it
 

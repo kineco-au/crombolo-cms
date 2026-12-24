@@ -3350,6 +3350,7 @@ crombolo content export --all
 **Output** (single, with `-o json`):
 
 - `written` (array of string)
+- `leftOut` (array of string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `auth`.
 

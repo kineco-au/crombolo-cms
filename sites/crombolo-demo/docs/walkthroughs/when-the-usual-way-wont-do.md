@@ -29,7 +29,7 @@ Let the workflow's publishers skip it, then send a change past it.
 ```sh
 bunx crombolo workflows update signOff --publishers-may-skip
 bunx crombolo workspace open "Opening hours"
-bunx crombolo content update /Home --workspace "Opening hours" --set title="Open from seven" --publish
+bunx crombolo content update /Home --workspace "Opening hours" --set title="Open from seven"
 bunx crombolo workspace send "Opening hours" --without-approval signOff
 ```
 

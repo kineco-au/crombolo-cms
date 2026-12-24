@@ -1350,7 +1350,7 @@ export default page(homePage, {
   name: { 'en-US': 'Home', 'fr-FR': 'Accueil' }, // default: from the file name
   key: '…', // optional: otherwise derived from the path
   order: 1, // optional: siblings sort by order, then name
-  published: false, // optional: everything else is published by `site apply --publish`
+  published: false, // optional, or the languages live, ['en-US']: everything else is published by `site apply --publish`
   values: {
     title: 'Welcome',
     body: html`<h2>Hello</h2>`,
@@ -1448,7 +1448,7 @@ A file under `content/media/` becomes a media item:
 | `crombolo site build --check` | builds the site's bundle and writes nothing; exits 20 with each finding as `file:line  message` |
 | `crombolo site build [<dir>] [--template <id>] --out <dir>` | a bundle of a site directory: its schema, views, styles and content files, built with no database of its own (story 164) |
 | `crombolo site apply [--publish] [--resolve …] [--dry-run]` | with no argument, or `.`, builds this site's content files and imports them; `--dry-run` is the import's check |
-| `crombolo content export --root <page>… \| --source --all` | writes content files from a site: the pages named, or with `--all` every page, Library element and media item with its file, in shorthand where `site apply` reads it back (stories 164, 504) |
+| `crombolo content export --root <page>… \| --source --all` | writes content files from a site: the pages named, or with `--all` every page, Library element and media item with its file, in shorthand where `site apply` reads it back (stories 164, 504). A live one is written as it is live, in the languages it is live in; its unpublished edits stay on the site, and the file they were left out of is named (story 795) |
 | `crombolo start --bundle .` | applies this site's content files before the site serves, once for each change to them |
 | `crombolo start` | on a new site (content files, no pages, nothing imported), applies and publishes them on its first start, as `--bundle . --publish` would; after that only `--bundle .` applies them (story 537) |
 

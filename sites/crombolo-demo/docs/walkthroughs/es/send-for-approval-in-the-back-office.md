@@ -13,12 +13,6 @@ Abre la página de inicio y cambia su título a *Spring at the bakery*. Abre la 
 
 > Verás el cambio guardado en *Spring update* y la pestaña dentro de él.
 
-### Publícalo allí
-
-Elige **Save and publish**, para que el cambio se publique una vez aprobado.
-
-> Verás la página publicada en *Spring update*. El sitio sigue como estaba.
-
 ### Envíalo
 
 Elige **Send for approval**. Añade una nota para quienes aprueban. En **Publish**, deja **When approved**. **At a time** funciona cuando **Requests can say when to publish** está activado en los **Settings** del flujo de trabajo. Elige **Send**.

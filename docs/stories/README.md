@@ -302,7 +302,6 @@ it.
 | `790` | A release puts workspaces together | should | L | backlog | 787, 788, 789, 794 |
 | `791` | What is scheduled is listed | should | M | backlog | 788, 790 |
 | `792` | A toast says where a change was saved | should | S | ready | 716, 777 |
-| `793` | A workspace is published whole: nothing in it is a draft | should | L | in progress | 414, 650, 677, 782 |
 | `794` | A workspace is published, not merged, in every name and word | should | L | in progress | 793 |
 
 ### Epic T — Types and templates

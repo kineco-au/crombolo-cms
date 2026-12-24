@@ -83,6 +83,8 @@ export interface SeedExportOptions {
 
 export interface SeedExportResult {
   written: string[]
+  /** Those written files whose page or Library item has unpublished edits, left out. */
+  leftOut: string[]
 }
 
 export async function exportSeed(
@@ -200,6 +202,7 @@ export async function exportSeed(
 
   // --------------------------------------------------------- the files
   const written: string[] = []
+  const leftOut: string[] = []
   const seedRoot = resolve(siteDir, CONTENT_FILES_DIR)
   // `<kind>/<path>` to its file: pages under `content/pages`, and so on.
   const placed = (relative: string) => {
@@ -259,7 +262,10 @@ export async function exportSeed(
         writeTs(`library/${path}/${LIBRARY_FOLDER_FILE}`, 'folder', own)
       continue
     }
-    const doc = await repos[kind].byKey(node.key)
+    const saved = await repos[kind].byKey(node.key)
+    // What is live, where any of it is: edits still unpublished stay on the site (story 795).
+    const live = kind === 'media' ? undefined : await repos[kind].byKeyLive(node.key)
+    const doc = live ?? saved
     if (kind === 'media') {
       const src = mediaFile.get(node.key)
       if (!src) {
@@ -294,9 +300,12 @@ export async function exportSeed(
     }
 
     if (!doc) continue
-    const published = doc.variants.some(
+    const states = saved?.variants ?? []
+    const on = states.filter(
       (v) => v.state === 'Published' || v.state === 'PublishedPendingChanges',
     )
+    if (states.some((v) => v.state === 'PublishedPendingChanges'))
+      leftOut.push(`${CONTENT_FILES_DIR}/${placed(`${kind}/${path}.ts`)}`)
     const invariantName = doc.variants.find((v) => v.culture === null)
     writeTs(`${kind}/${path}.ts`, kind === 'content' ? 'page' : 'element', {
       type: await aliasOf(doc.contentTypeKey),
@@ -305,9 +314,13 @@ export async function exportSeed(
         ? invariantName.name
         : Object.fromEntries(doc.variants.map((v) => [v.culture as string, v.name])),
       order,
-      ...(published ? {} : { published: false }),
+      ...(on.length === 0
+        ? { published: false }
+        : on.length < states.length
+          ? { published: on.map((v) => v.culture as string) }
+          : {}),
       ...(await valueData(doc.values, await editorsOf(doc.contentTypeKey))),
     })
   }
-  return { written }
+  return { written, leftOut }
 }

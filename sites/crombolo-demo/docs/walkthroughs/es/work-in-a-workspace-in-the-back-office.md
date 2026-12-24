@@ -21,9 +21,9 @@ Elige **Workspaces** en el menú de **Site** y después **Main** en su lista.
 
 ### Cambia la página de inicio
 
-Elige **Content** en el mismo menú, abre **Home**, cambia su título a *Fresh every morning* y elige **Save and publish**.
+Elige **Content** en el mismo menú, abre **Home**, cambia su título a *Fresh every morning* y elige **Save**.
 
-> Verás la página guardada y publicada en *Visit us*. El sitio en <http://localhost:8080/> sigue como estaba.
+> Verás la página guardada en *Visit us*. El sitio en <http://localhost:8080/> sigue como estaba.
 
 ### Míralo
 
@@ -67,9 +67,9 @@ Abre el menú con el nombre del espacio de trabajo y elige **Changes (1)**.
 
 ### Fusiónalo
 
-Elige **Merge into Main** al final del menú y después **Merge into Main** otra vez.
+Elige **Merge into Main** al final del menú después **Merge into Main** otra vez y **Publish**.
 
-> Verás *Merged into Main*. El sitio dice *Fresh every morning* y la pestaña vuelve a estar en Main.
+> Verás *Published*. El sitio dice *Fresh every morning* y la pestaña vuelve a estar en Main.
 
 ## Deshazte de uno
 

@@ -18,10 +18,10 @@ Open a workspace, and change the home page's title in it.
 
 ```sh
 bunx crombolo workspace open "Spring update"
-bunx crombolo content update /Home --workspace "Spring update" --set title="Spring at the bakery" --publish
+bunx crombolo content update /Home --workspace "Spring update" --set title="Spring at the bakery"
 ```
 
-> You'll see `opened "Spring update"`, then `saved /Home` and `published`. The site stays as it was until the change is approved.
+> You'll see `opened "Spring update"`, then `saved /Home`. The site stays as it was until the change is approved.
 
 ### Send it
 
