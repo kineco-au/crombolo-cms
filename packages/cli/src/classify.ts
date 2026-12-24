@@ -204,7 +204,8 @@ function detailText(item: unknown): string {
  */
 export function reportFailure(failure: CliError, json: boolean): void {
   if (!json) {
-    if (Array.isArray(failure.details))
+    // What is in the way of a scheduled workspace is its message already.
+    if (Array.isArray(failure.details) && failure.hint !== SCHEDULED_HINT)
       for (const item of failure.details) process.stderr.write(`  ${detailText(item)}\n`)
     else if (typeof failure.details === 'string') process.stderr.write(`${failure.details}\n`)
     process.stderr.write(`${failure.message}\n`)

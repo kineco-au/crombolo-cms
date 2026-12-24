@@ -27,8 +27,9 @@ const heldThenMade = (...args: string[]) => {
   const refused = run(...args)
   const said = refused.out + refused.err
   expect(refused.code, `${args.join(' ')}\n${said}`).toBe(ERROR_KINDS.refused.exitCode)
-  expect(said).toContain('Spring changes this on 2 January 2090')
+  expect(said).toMatch(/(Spring changes this on 2 January|Other changes this on 2 February) 2090/)
   expect(said).toContain('--accept scheduled')
+  expect(said).not.toMatch(/^ +\{/m)
   return ok(...args, '--accept', 'scheduled')
 }
 const title = () =>
@@ -98,7 +99,7 @@ describe('a change in the way of a scheduled workspace, at the command line (sto
     expect(done.out + done.err).toContain('"field":"title||"')
   }, 60_000)
 
-  test('workspace status says it can’t be published, and workspace publish what it is in the way of', () => {
+  test('workspace publish says what it is in the way of', () => {
     ok('workspace', 'open', 'Other')
     ok('content', 'update', '/Home', '--set', 'title=Other', '--workspace', 'Other')
     const dry = run('workspace', 'publish', 'Other', '--dry-run')
@@ -126,6 +127,27 @@ describe('a change in the way of a scheduled workspace, at the command line (sto
     ok('workspace', 'unschedule', 'Other', '--yes')
     ok(...later, '--settle', 'all=theirs')
   }, 120_000)
+
+  test('workspace status says what a scheduled one waits on', () => {
+    ok('workspace', 'unschedule', 'Spring', '--yes')
+    const said = 'Spring no longer changes Home before it'
+    const status = (...more: string[]) => run('workspace', 'status', 'Other', ...more).out
+    expect(JSON.parse(status('-o', 'json'))).toMatchObject({
+      goLive: { state: 'cannot-publish', reason: said },
+    })
+    expect(status()).toContain(said)
+  }, 60_000)
+
+  test('a whole site’s file read back, and a revert of it, are refused, then made', () => {
+    const file = join(site.dir, 'site.tgz')
+    ok('content', 'update', '/Home', '--set', 'title=Kept', '--publish', '--accept', 'scheduled')
+    ok('site', 'export', '--out', file)
+    ok('content', 'update', '/Home', '--set', 'title=Now', '--publish', '--accept', 'scheduled')
+    heldThenMade('site', 'import', file, '--replace')
+    expect(title()).toBe('Kept')
+    heldThenMade('site', 'revert', '--last', '--force')
+    expect(title()).toBe('Now')
+  }, 180_000)
 })
 
 describe('--accept scheduled', () => {

@@ -249,6 +249,26 @@ describe(`two scheduled workspaces (${dialectUnderTest}, story 789)`, () => {
     expect(await goLive(s, two)).toMatchObject({ state: 'scheduled', reason: null })
   })
 
+  test('the first not published at its time, the later one is asked again', async () => {
+    const s = await site()
+    const page = await home(s)
+    const one = await workspace(s, 'One', [[page, { body: 'one', more: 'one' }]])
+    const two = await workspace(s, 'Two', [[page, { body: 'two', more: 'first' }]])
+    const [at, then] = [inHours(3), inHours(5)]
+    await s.ok(await schedule(s, one, at))
+    const [conflict] = await conflictsOf(await schedule(s, two, then))
+    await s.ok(await schedule(s, two, then, { answers: { [(conflict as Conflict).id]: 'mine' } }))
+    await s.ok(await save(s, page, { body: 'first', more: 'main' }, undefined, s.admin))
+    await s.ok(await publish(s, page, s.admin, GO))
+    expect((await run(s, after(at))).published).toEqual([])
+    expect(await goLive(s, one)).toMatchObject({ state: 'not-published' })
+    await run(s, after(at, 5))
+    expect(await goLive(s, two)).toMatchObject({
+      state: 'cannot-publish',
+      reason: 'One no longer changes Home before it',
+    })
+  })
+
   test('for the same minute are published once each, in the order they were scheduled', async () => {
     const s = await site()
     const page = await home(s)
@@ -413,6 +433,39 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
     await s.ok(await s.merge(s.people.editor, other, { accept: ['scheduled'] }))
     expect(await values(s, page)).toMatchObject({ body: 'other' })
     await until(async () => (await goLive(s, key))?.state === 'cannot-publish')
+  })
+
+  test('Publish to Main asks first, keeping nothing until told to go ahead', async () => {
+    const s = await site()
+    const { page } = await sale(s)
+    ;(s.admin.server.config as { mainWorkspaceOnly?: boolean }).mainWorkspaceOnly = true
+    const read = await s.admin.json<{ template: unknown }>(`${V1}/document/${page}`)
+    const body = {
+      page,
+      send: false,
+      values: {
+        ...read,
+        values: [{ alias: 'body', culture: null, segment: null, value: 'fix' }],
+        variants: [{ culture: null, segment: null, name: 'Home' }],
+      },
+    }
+    const ask = (headers = {}) =>
+      s.admin.call(`${API}/publishing/publish`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...headers },
+        body: JSON.stringify(body),
+      })
+    const listed = async () =>
+      JSON.stringify(await s.admin.json(WORKSPACES)).match(/"key":"[^"]+","name":"[^"]+"/g)?.sort()
+    const before = await listed()
+    const [warned] = await inTheWay(await ask())
+    expect(warned).toMatchObject({ workspace: { name: 'Sale' }, items: [{ what: 'Body' }] })
+    expect(before?.length).toBeGreaterThan(0)
+    expect(await listed()).toEqual(before)
+    expect(await values(s, page)).toMatchObject({ body: 'first' })
+    const done = await (await s.ok(await ask(GO))).json()
+    expect(done).toMatchObject({ outcome: 'done', route: 'to-main' })
+    expect(await values(s, page)).toMatchObject({ body: 'fix', state: 'Published' })
   })
 
   test('the last approval, and publishing one approved, are refused the same', async () => {

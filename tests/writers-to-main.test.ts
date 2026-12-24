@@ -342,7 +342,7 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
     await s.ok(await s.send('PUT', 'language/en-US', { ...english, name: 'US' }, space.inIt))
     const danish = { name: 'Dansk', isDefault: false, isMandatory: false, fallbackIsoCode: null }
     await s.ok(await s.send('PUT', 'language/da-DK', danish, space.inIt))
-    await space.change('components/data-types/shortText.type.ts', '20', '30')
+    await space.change('components/data-types/shortText.type.ts', 'maxChars: 20', 'maxChars: 30')
     await space.change('components/content-types/note.tsx', '<main />', '<main>Sale</main>')
     await space.change('components/content-types/spare.type.ts', "'Spare'", "'Extra'")
     await space.change('components/media-types/podcast.type.ts', "'Podcast'", "'Show'")

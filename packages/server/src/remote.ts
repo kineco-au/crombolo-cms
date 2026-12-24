@@ -30,6 +30,7 @@ import {
   AuditLog,
   auditRecord,
   type Db,
+  InTheWayError,
   type RemoteJob,
   RemoteJobRepository,
   RemoteTrustRepository,
@@ -143,7 +144,7 @@ import { createUserRoutes } from './remote-users.ts'
 import { type RemoteWebhooksHost, WEBHOOKS } from './remote-webhooks.ts'
 import { createWorkspaceRoutes, type WorkspaceRouteOptions } from './remote-workspaces.ts'
 import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
-import { askFor } from './scheduled-in-main.ts'
+import { askFor, inTheWayOfJob } from './scheduled-in-main.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
@@ -988,14 +989,19 @@ export function createRemote(options: RemoteOptions): Remote {
         await work()
       } catch (error) {
         await jobs
-          .update(id, {
-            state: 'failed',
-            problem: {
-              code: 'failed',
-              title: 'The job failed',
-              detail: error instanceof Error ? error.message : String(error),
-            },
-          })
+          .update(
+            id,
+            error instanceof InTheWayError
+              ? { state: 'refused', stage: null, problem: inTheWayOfJob(error) }
+              : {
+                  state: 'failed',
+                  problem: {
+                    code: 'failed',
+                    title: 'The job failed',
+                    detail: error instanceof Error ? error.message : String(error),
+                  },
+                },
+          )
           .catch(() => {})
       }
     })()

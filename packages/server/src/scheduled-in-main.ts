@@ -124,6 +124,19 @@ export function inTheWayResponse(error: unknown): Response | undefined {
   )
 }
 
+/** The same of a job, which others read too: it names no workspace. */
+export function inTheWayOfJob(error: InTheWayError) {
+  const scheduled = error.changes.map(({ workspace: _, ...change }) => change)
+  const [first] = scheduled
+  return {
+    status: 409,
+    code: 'ScheduledChange',
+    title: first ? inTheWayWords(first) : '',
+    detail: waysWords(scheduled),
+    scheduled,
+  }
+}
+
 /** A file or a setting about to be written in Main, by its key in the site. */
 export interface FileWrite {
   path: string

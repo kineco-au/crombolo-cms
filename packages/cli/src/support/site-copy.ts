@@ -28,7 +28,7 @@ import {
   siteOf,
 } from '../profiles/choose.ts'
 import { profileNamed } from '../profiles/profiles-file.ts'
-import { bundleFormatProblem, type Discovery, type Job } from '../remote/client.ts'
+import { bundleFormatProblem, type Discovery, type Job, RemoteError } from '../remote/client.ts'
 import {
   exportForTransfer,
   fetchReferencedMedia,
@@ -40,7 +40,7 @@ import {
   referencedBlobs,
   transferPassphrase,
 } from '../remote/transfer.ts'
-import { acceptFlag } from './accept.ts'
+import { acceptFlag, SCHEDULED_CHANGE } from './accept.ts'
 import {
   fetchGuide,
   readAgentsFile,
@@ -462,6 +462,7 @@ export async function copySite(
       return result
     }
     result.job = pushed.job
+    if (pushed.job.problem?.code === SCHEDULED_CHANGE) throw new RemoteError(pushed.job.problem)
     if (pushed.job.state !== 'done')
       throw new CliError(
         'refused',

@@ -79,7 +79,8 @@ export interface Problem {
 
 export class RemoteError extends Error {
   constructor(readonly problem: Problem) {
-    super(problem.detail ? `${problem.title}: ${problem.detail}` : problem.title)
+    const { title, detail } = problem
+    super(detail ? (detail.startsWith(title) ? detail : `${title}: ${detail}`) : title)
   }
 }
 
