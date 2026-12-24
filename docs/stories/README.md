@@ -303,6 +303,7 @@ it.
 | `791` | What is scheduled is listed | should | M | backlog | 788, 790 |
 | `792` | A toast says where a change was saved | should | S | ready | 716, 777 |
 | `794` | A workspace is published, not merged, in every name and word | should | L | in progress | 793 |
+| `795` | An export to content files writes what is live, not edits still unpublished | must | S | in progress | 163, 793 |
 
 ### Epic T — Types and templates
 
