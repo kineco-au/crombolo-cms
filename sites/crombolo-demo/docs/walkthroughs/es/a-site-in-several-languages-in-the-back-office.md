@@ -96,9 +96,9 @@ Abre de nuevo el trabajo, elige **Upload translation** y selecciona el archivo.
 
 > Verás el trabajo *In review*, en un espacio de trabajo propio. En el sitio no ha cambiado nada todavía.
 
-### Repásala y fusiónala
+### Repásala y publícala
 
-Elige **In review** para abrir el espacio de trabajo del trabajo y después **Merge into Main**. Mira qué cambia la traducción y elige **Merge into Main** otra vez y después **Publish**.
+Elige **In review** para abrir el espacio de trabajo del trabajo y después **Publish**. Mira qué cambia la traducción, elige **Publish** y después **Publish** otra vez para confirmar.
 
 > Verás el nombre y el título en alemán de la página de inicio publicados.
 

@@ -45,7 +45,7 @@ bunx crombolo approvals mark "Spring update" Home --accept
 
 ### Approve it
 
-Maya decides both stages, so approve once for each. When the last stage approves, the workspace merges and its pages go live, or wait for their publish time.
+Maya decides both stages, so approve once for each. When the last stage approves, the workspace is published and its pages go live, or wait for their publish time.
 
 ```sh
 bunx crombolo approvals approve "Spring update"

@@ -143,7 +143,7 @@ Bring the translation into the site.
 bunx crombolo translation merge /Home --to de-DE --yes
 ```
 
-> You'll see `merged`.
+> You'll see `published`.
 
 ### Check it is up to date
 

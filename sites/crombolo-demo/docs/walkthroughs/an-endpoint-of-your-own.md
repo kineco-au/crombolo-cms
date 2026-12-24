@@ -114,23 +114,23 @@ bunx crombolo workspace address "Bread today" --path /api/bread/today
 
 ### See what it changes
 
-Ask what a merge would bring.
+Ask what publishing it would bring.
 
 ```sh
-bunx crombolo workspace merge "Bread today" --dry-run
+bunx crombolo workspace publish "Bread today" --dry-run
 ```
 
-> You'll see `route   added      /api/bread/today  GET, anyone`, then `it would merge: --yes merges it`. A merge that takes an address away stops, and names the files that may still call it.
+> You'll see `route   added      /api/bread/today  GET, anyone`, then `it would be published: --yes publishes it`. If publishing takes an address away, it stops and names the files that may still call it.
 
-### Merge it
+### Publish it
 
-Merge the workspace.
+Publish the workspace.
 
 ```sh
-bunx crombolo workspace merge "Bread today" --yes
+bunx crombolo workspace publish "Bread today" --yes
 ```
 
-> You'll see `merged`, and <http://localhost:8080/api/bread/today> now answers on the live site.
+> You'll see `published`, and <http://localhost:8080/api/bread/today> now answers on the live site.
 
 ### Where next
 

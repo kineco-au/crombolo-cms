@@ -52,23 +52,23 @@ Guarda "Rye" en la página de miembros, en <http://localhost:8080/members>.
 
 ### Mira qué cambia
 
-Pregunta qué traería una fusión.
+Pregunta qué traería publicarlo.
 
 ```sh
-bunx crombolo workspace merge "Longer notes" --dry-run
+bunx crombolo workspace publish "Longer notes" --dry-run
 ```
 
-> Verás primero `action  changed components/actions/notes.ts  notes.save`, porque cualquiera puede enviar datos a una acción desde el sitio, y después `it would merge: --yes merges it`.
+> Verás primero `action  changed components/actions/notes.ts  notes.save`, porque cualquiera puede enviar datos a una acción desde el sitio, y después `it would be published: --yes publishes it`.
 
-### Fusiónalo
+### Publícalo
 
-Fusiona el espacio de trabajo.
+Publica el espacio de trabajo.
 
 ```sh
-bunx crombolo workspace merge "Longer notes" --yes
+bunx crombolo workspace publish "Longer notes" --yes
 ```
 
-> Verás `merged`. Guarda ahora "Rye" en el sitio publicado: también pide un poco más.
+> Verás `published`. Guarda ahora "Rye" en el sitio publicado: también pide un poco más.
 
 ### Y ahora qué
 

@@ -13,7 +13,7 @@ Most of a site is pages. Now and then it needs code of its own on the server, an
 | do something on many pages, before or after they are drawn | **middleware** | `components/middleware/` |
 | do something the visitor need not wait for | **`after()`** | any of the three |
 
-The files change like your views do. Save one, in your editor or in the back office under **Components**, and the site runs it with no restart. A [workspace](/docs/walkthroughs/change-an-action-in-a-workspace/) holds its own copy of them, so a change can be tried on a site of its own and merged when it works. In the back office, changing them needs the **Code** permission.
+The files change like your views do. Save one, in your editor or in the back office under **Components**, and the site runs it with no restart. A [workspace](/docs/walkthroughs/change-an-action-in-a-workspace/) holds its own copy of them, so a change can be tried on a site of its own and published when it works. In the back office, changing them needs the **Code** permission.
 
 The back office won't save one that can't run. With a file you change yourself, a running site goes on with the last one that worked. Check them all from the command line:
 

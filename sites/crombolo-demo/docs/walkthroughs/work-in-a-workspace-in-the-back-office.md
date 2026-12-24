@@ -8,7 +8,7 @@ way: back-office
 pair: work-in-a-workspace
 ---
 
-A workspace is your own copy of the site to change. Visitors and other editors see none of it until it is merged. Everything here is done in the back office, at <http://localhost:8080/crombolo>.
+A workspace is your own copy of the site to change. Visitors and other editors see none of it until it is published. Everything here is done in the back office, at <http://localhost:8080/crombolo>.
 
 ## Make a change
 
@@ -22,7 +22,7 @@ Open **Site**. At the end of the menu under it, choose the plus, **New workspace
 
 Choose **Workspaces** in the menu under **Site**, then **Main** in its list.
 
-> You'll see every open workspace and its status: *Visit us* is *Ready to merge*. Choose it to see who made it, who it is shared with and what it changes.
+> You'll see every open workspace and its status: *Visit us* is *Ready to publish*. Choose it to see who made it, who it is shared with and what it changes.
 
 ### Change the home page
 
@@ -70,9 +70,9 @@ Open the menu with the workspace's name and choose **Changes (1)**.
 
 > You'll see *Visit us · Changes*: each change on the left, and the one you choose beside Main's. **Undo change** puts one back as Main has it.
 
-### Merge it
+### Publish it
 
-Choose **Merge into Main** at the end of the menu, then **Merge into Main** again, and **Publish**.
+Choose **Publish** at the end of the menu, then **Publish** on the page that opens. Choose **Publish** again to confirm.
 
 > You'll see *Published*. The site reads *Fresh every morning*, and the tab is back in Main.
 

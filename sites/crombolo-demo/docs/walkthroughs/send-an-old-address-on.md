@@ -65,23 +65,23 @@ bunx crombolo workspace address "Old addresses" --path /shop/sign-in
 
 ### See what it changes
 
-Ask what a merge would bring.
+Ask what publishing it would bring.
 
 ```sh
-bunx crombolo workspace merge "Old addresses" --dry-run
+bunx crombolo workspace publish "Old addresses" --dry-run
 ```
 
-> You'll see `middleware  added      Old shop  Request, /shop/:path*`, then `it would merge: --yes merges it`.
+> You'll see `middleware  added      Old shop  Request, /shop/:path*`, then `it would be published: --yes publishes it`.
 
-### Merge it
+### Publish it
 
-Merge the workspace.
+Publish the workspace.
 
 ```sh
-bunx crombolo workspace merge "Old addresses" --yes
+bunx crombolo workspace publish "Old addresses" --yes
 ```
 
-> You'll see `merged`, and <http://localhost:8080/shop/sign-in> now goes to the sign-in page, within seconds.
+> You'll see `published`, and <http://localhost:8080/shop/sign-in> now goes to the sign-in page, within seconds.
 
 ## Turn it off
 

@@ -3,7 +3,7 @@ title: Trabajar en un espacio de trabajo
 summary: Cambia el sitio sin afectar a los demás, mantente al día con Main e incorpora tus cambios cuando estén listos.
 ---
 
-Un espacio de trabajo es tu propia copia del sitio para hacer cambios. Ni los visitantes ni los demás editores ven nada hasta que se fusiona.
+Un espacio de trabajo es tu propia copia del sitio para hacer cambios. Ni los visitantes ni los demás editores ven nada hasta que se publica.
 
 ## Haz un cambio
 
@@ -84,16 +84,16 @@ bunx crombolo workspace check "Visit us"
 
 > Verás la página de inicio y qué ha cambiado en ella.
 
-### Fusiónalo
+### Publícalo
 
-Prueba primero la fusión y después lleva el cambio al sitio con el que trabajan todos.
+Pruébalo primero y después publica el cambio en el sitio con el que trabajan todos.
 
 ```sh
-bunx crombolo workspace merge "Visit us" --dry-run
-bunx crombolo workspace merge "Visit us" --yes
+bunx crombolo workspace publish "Visit us" --dry-run
+bunx crombolo workspace publish "Visit us" --yes
 ```
 
-> Verás lo que haría la fusión y después que está hecha. El sitio vuelve a decir *Fresh every morning*.
+> Verás lo que haría publicarlo y después que está hecho. El sitio vuelve a decir *Fresh every morning*.
 
 ## Deshazte de uno
 

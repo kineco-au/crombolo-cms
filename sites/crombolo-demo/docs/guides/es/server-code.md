@@ -12,7 +12,7 @@ La mayor parte de un sitio son páginas. De vez en cuando necesita código propi
 | hacer algo en muchas páginas, antes o después de dibujarlas | **middleware** | `components/middleware/` |
 | hacer algo que el visitante no tiene por qué esperar | **`after()`** | cualquiera de los tres |
 
-Los archivos cambian igual que tus vistas. Guarda uno, en tu editor o en el panel, en **Components**, y el sitio lo ejecuta sin reiniciarse. Un [espacio de trabajo](/docs/walkthroughs/change-an-action-in-a-workspace/) tiene su propia copia de ellos, así que un cambio se puede probar en un sitio aparte y fusionar cuando funcione. Para cambiarlos en el panel hace falta el permiso **Code**.
+Los archivos cambian igual que tus vistas. Guarda uno, en tu editor o en el panel, en **Components**, y el sitio lo ejecuta sin reiniciarse. Un [espacio de trabajo](/docs/walkthroughs/change-an-action-in-a-workspace/) tiene su propia copia de ellos, así que un cambio se puede probar en un sitio aparte y publicar cuando funcione. Para cambiarlos en el panel hace falta el permiso **Code**.
 
 El panel no guarda uno que no pueda ejecutarse. Con un archivo que cambias tú, el sitio en marcha sigue con el último que funcionaba. Compruébalos todos desde la línea de comandos:
 

@@ -110,23 +110,23 @@ bunx crombolo workspace address "Bread today" --path /api/bread/today
 
 ### Mira qué cambia
 
-Pregunta qué traería una fusión.
+Pregunta qué traería publicarlo.
 
 ```sh
-bunx crombolo workspace merge "Bread today" --dry-run
+bunx crombolo workspace publish "Bread today" --dry-run
 ```
 
-> Verás `route   added      /api/bread/today  GET, anyone`, y después `it would merge: --yes merges it`. Una fusión que quita una dirección se detiene y nombra los archivos que quizá todavía la llamen.
+> Verás `route   added      /api/bread/today  GET, anyone`, y después `it would be published: --yes publishes it`. Si publicarlo quita una dirección, se detiene y nombra los archivos que quizá todavía la llamen.
 
-### Fusiónalo
+### Publícalo
 
-Fusiona el espacio de trabajo.
+Publica el espacio de trabajo.
 
 ```sh
-bunx crombolo workspace merge "Bread today" --yes
+bunx crombolo workspace publish "Bread today" --yes
 ```
 
-> Verás `merged`, y <http://localhost:8080/api/bread/today> ya responde en el sitio publicado.
+> Verás `published`, y <http://localhost:8080/api/bread/today> ya responde en el sitio publicado.
 
 ### Y ahora qué
 

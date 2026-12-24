@@ -8,7 +8,7 @@ way: command-line
 pair: work-in-a-workspace-in-the-back-office
 ---
 
-A workspace is your own copy of the site to change. Visitors and other editors see none of it until it is merged.
+A workspace is your own copy of the site to change. Visitors and other editors see none of it until it is published.
 
 ## Make a change
 
@@ -89,16 +89,16 @@ bunx crombolo workspace check "Visit us"
 
 > You'll see the home page, and what changed on it.
 
-### Merge it
+### Publish it
 
-Try the merge first, then bring the change into the site everyone works from.
+Try it first, then publish the change to the site everyone works from.
 
 ```sh
-bunx crombolo workspace merge "Visit us" --dry-run
-bunx crombolo workspace merge "Visit us" --yes
+bunx crombolo workspace publish "Visit us" --dry-run
+bunx crombolo workspace publish "Visit us" --yes
 ```
 
-> You'll see what the merge would do, then that it is done. The site reads *Fresh every morning* again.
+> You'll see what publishing would do, then that it is done. The site reads *Fresh every morning* again.
 
 ## Let one go
 

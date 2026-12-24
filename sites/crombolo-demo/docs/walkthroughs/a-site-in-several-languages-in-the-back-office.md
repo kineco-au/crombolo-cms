@@ -101,9 +101,9 @@ Open the job again, choose **Upload translation**, and pick the file.
 
 > You'll see the job *In review*, in a workspace of its own. Nothing on the site has changed yet.
 
-### Look it over and merge it
+### Look it over and publish it
 
-Choose **In review** to open the job's workspace, then **Merge into Main**. Look at what the translation changes, and choose **Merge into Main** again, then **Publish**.
+Choose **In review** to open the job's workspace, then **Publish**. Look at what the translation changes, choose **Publish**, then **Publish** again to confirm.
 
 > You'll see the home page's German name and title published.
 

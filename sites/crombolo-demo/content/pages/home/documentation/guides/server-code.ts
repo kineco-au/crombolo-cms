@@ -42,7 +42,7 @@ export default page(contentPage, {
 <td>any of the three</td>
 </tr>
 </tbody></table>
-<p>The files change like your views do. Save one, in your editor or in the back office under <strong>Components</strong>, and the site runs it with no restart. A <a href="/walkthroughs/change-an-action-in-a-workspace">workspace</a> holds its own copy of them, so a change can be tried on a site of its own and merged when it works. In the back office, changing them needs the <strong>Code</strong> permission.</p>
+<p>The files change like your views do. Save one, in your editor or in the back office under <strong>Components</strong>, and the site runs it with no restart. A <a href="/walkthroughs/change-an-action-in-a-workspace">workspace</a> holds its own copy of them, so a change can be tried on a site of its own and published when it works. In the back office, changing them needs the <strong>Code</strong> permission.</p>
 <p>The back office won&#39;t save one that can&#39;t run. With a file you change yourself, a running site goes on with the last one that worked. Check them all from the command line:</p>
 <pre><code class="language-sh">bunx crombolo components check
 </code></pre>
@@ -207,7 +207,7 @@ export const sold = route(&#39;/api/sold/:loaf&#39;, {
 <td>cualquiera de los tres</td>
 </tr>
 </tbody></table>
-<p>Los archivos cambian igual que tus vistas. Guarda uno, en tu editor o en el panel, en <strong>Components</strong>, y el sitio lo ejecuta sin reiniciarse. Un <a href="/es/tutoriales/change-an-action-in-a-workspace">espacio de trabajo</a> tiene su propia copia de ellos, así que un cambio se puede probar en un sitio aparte y fusionar cuando funcione. Para cambiarlos en el panel hace falta el permiso <strong>Code</strong>.</p>
+<p>Los archivos cambian igual que tus vistas. Guarda uno, en tu editor o en el panel, en <strong>Components</strong>, y el sitio lo ejecuta sin reiniciarse. Un <a href="/es/tutoriales/change-an-action-in-a-workspace">espacio de trabajo</a> tiene su propia copia de ellos, así que un cambio se puede probar en un sitio aparte y publicar cuando funcione. Para cambiarlos en el panel hace falta el permiso <strong>Code</strong>.</p>
 <p>El panel no guarda uno que no pueda ejecutarse. Con un archivo que cambias tú, el sitio en marcha sigue con el último que funcionaba. Compruébalos todos desde la línea de comandos:</p>
 <pre><code class="language-sh">bunx crombolo components check
 </code></pre>

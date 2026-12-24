@@ -56,23 +56,23 @@ Save "Rye" on the members' page at <http://localhost:8080/members>.
 
 ### See what it changes
 
-Ask what a merge would bring.
+Ask what publishing it would bring.
 
 ```sh
-bunx crombolo workspace merge "Longer notes" --dry-run
+bunx crombolo workspace publish "Longer notes" --dry-run
 ```
 
-> You'll see `action  changed components/actions/notes.ts  notes.save` first, because anyone can send to an action from the site, then `it would merge: --yes merges it`.
+> You'll see `action  changed components/actions/notes.ts  notes.save` first, because anyone can send to an action from the site, then `it would be published: --yes publishes it`.
 
-### Merge it
+### Publish it
 
-Merge the workspace.
+Publish the workspace.
 
 ```sh
-bunx crombolo workspace merge "Longer notes" --yes
+bunx crombolo workspace publish "Longer notes" --yes
 ```
 
-> You'll see `merged`. Save "Rye" on the live site now, and it asks for a little more too.
+> You'll see `published`. Save "Rye" on the live site now, and it asks for a little more too.
 
 ### Where next
 
