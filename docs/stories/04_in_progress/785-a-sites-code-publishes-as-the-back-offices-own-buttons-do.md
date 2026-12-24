@@ -110,23 +110,23 @@ question an extension could ask of a merge (story `696`), so *Go live* is all th
 
 ## Acceptance criteria
 
-- [ ] `@crombolo/crombolo/publishing` exports the five calls with their types, and
+- [x] `@crombolo/crombolo/publishing` exports the five calls with their types, and
       `docs/api/surface.json` has them, marked as ones that may change.
-- [ ] Each does the whole job where Main can be changed directly, where it takes changes only by a merge,
+- [x] Each does the whole job where Main can be changed directly, where it takes changes only by a merge,
       and in a workspace, with nothing left open behind it.
-- [ ] Each answers `done`, `sent`, `needs-approval` or `refused` as above, and throws only where it could not
+- [x] Each answers `done`, `sent`, `needs-approval` or `refused` as above, and throws only where it could not
       ask: signed out, or no answer.
-- [ ] `dryRun` answers what would be done, what would be lost and each refusal, and writes nothing: no
+- [x] `dryRun` answers what would be done, what would be lost and each refusal, and writes nothing: no
       workspace, no version, no audit entry and no event.
-- [ ] A refusal says where the work is. One before anything was saved leaves no workspace; one at the
+- [x] A refusal says where the work is. One before anything was saved leaves no workspace; one at the
       merge keeps the workspace and names it.
-- [ ] A request cut off halfway leaves either the finished work or a workspace that holds it, never an
+- [x] A request cut off halfway leaves either the finished work or a workspace that holds it, never an
       empty workspace, and a test cuts one off.
 - [ ] A page open in the tab's editor is saved first, with what is typed in every language, an upload and a
       new page included. One not open there is published as last saved.
-- [ ] What a workflow covers never reaches the live site before it is approved. It is sent for approval,
+- [x] What a workflow covers never reaches the live site before it is approved. It is sent for approval,
       with `note`, unless `send: false`.
-- [ ] `withoutApproval` publishes at once for an administrator, recorded and told to the approvers as story
+- [x] `withoutApproval` publishes at once for an administrator, recorded and told to the approvers as story
       `672` does, and is refused, saying why, for anyone else, with no reason given, and where the site has
       it off.
 - [ ] Merging a workspace with `publishAt` merges it now and schedules each page it publishes or takes down
@@ -134,7 +134,7 @@ question an extension could ask of a merge (story `696`), so *Go live* is all th
       `crombolo workspace merge --at`.
 - [ ] The back office's merge screen offers the time as drawn, and says when the workspace holds something
       that will not wait for it.
-- [ ] **No new way round anything.** A test for each: a person without the permission, a page a workflow
+- [x] **No new way round anything.** A test for each: a person without the permission, a page a workflow
       covers, a page below that one covers, a conflict, a draft in Main the publish would take, content
       locked, and each of an administrator's and an editor's
       rights.
@@ -148,8 +148,8 @@ question an extension could ask of a merge (story `696`), so *Go live* is all th
 - [ ] **The command line:** every action has its command already (`content publish`, `unpublish`,
       `update`, `workspace merge`), and `workspace merge` gains `--at`. `--dry-run` answers the same facts
       as `dryRun`, with `--merge` too. `cli:spec` updated.
-- [ ] Tests on SQLite and Postgres.
-- [ ] `docs/rendering.md` ("Staff screens"), `docs/workspaces.md`, `docs/api.md` and the release notes,
+- [x] Tests on SQLite and Postgres.
+- [x] `docs/rendering.md` ("Staff screens"), `docs/workspaces.md`, `docs/api.md` and the release notes,
       with an example screen.
 
 ## Notes for the build
@@ -172,4 +172,48 @@ question an extension could ask of a merge (story `696`), so *Go live* is all th
 
 ## Implementation
 
-_Not started._
+Built in four commits on `story-785`; the buttons were left as they are (below), and the time on a merge is
+in a commit of its own, its last, while how it is to work is reconsidered.
+
+- **The request** is `packages/server/src/publishing.ts`, `createPublishing(deps).handle(principal, action,
+  body, workspace)`, given what it needs of the workspace routes by `publishingFor` in `workspaces.ts`:
+  open, discard, merge (the merge route's own `mergeNow`), send, merge without approval, the workflows
+  that cover a workspace. It is served at `<backoffice>/crombolo/api/publishing/{action}` (`server.ts`) and
+  `publishing/{action}` on the remote protocol (`remote-workspaces.ts`, `content` access), and answers
+  `200` for every outcome. Its route and rules are in [`workspaces.md`](../../workspaces.md), "One
+  request for each publishing action". The request writes no audit entry of its own
+  (`selfAudited`): the workspace, each write and the merge do, as the buttons' do.
+- **The command line:** `support/merge-at-once.ts` asks it rather than holding the sequence; its words,
+  dialogs and exit codes are those of story 703 and 778, and `tests/publish-to-main-cli.test.ts` passes
+  unchanged. `ifCovered: 'refuse'` keeps `--merge`'s refusal of a page a workflow covers, a take-down
+  included. `content publish` and `content unpublish` gain `--dry-run`, which asks the request's dry run;
+  on a merge-only site without `--merge` it refuses as the command would. The audit entries of a
+  `--merge` now carry the source `request`, as they come through the server.
+- **The module** is `@crombolo/crombolo/publishing`, re-exporting `publishing-contract.js` (with its
+  `.d.ts`), which a site bundles as a copy and which imports only `workspace-contract.js`. Before a call
+  it asks the back office for what is typed with `crombolo:editor-values`; after one, `crombolo:published`.
+  The back office's half is `publishing.js`, an entry point of its own, with a workspace context that keeps
+  each open document editor (`publishing-editor-context.js`) and the editor's data mapped to the
+  Management API's model (`publishing-editor-model.js`). `unpublish` saves nothing typed. A `@mayChange`
+  mark on an export list puts its names under `mayChange` in `docs/api/surface.json`
+  (`scripts/api-surface.ts`). `mergeWorkspace` takes no `publishAt` until the time on a merge is settled.
+- **The buttons stay as they are.** *Publish to Main* and *Save as new workspace* still run
+  `publish-to-main-model.js`'s sequence. `tests/browser/publish-to-main.browser.ts` fakes and records the
+  browser's own `POST /workspaces/<key>/merge` (a `409` with a blocker; the `accept` bodies sent, with and
+  without the pages below) and `tests/publish-to-main.test.ts` tests the sequence itself, so neither can
+  pass unchanged once the browser makes one request. The options are to change those tests to watch the
+  one request with the same visible assertions; to keep the buttons as they are; or to have the
+  interceptor turn Umbraco's own `update-and-publish`, publish and schedule calls into the request, the
+  pages below needing a task to poll.
+- **The time on a merge** (its own commit): `publishAt` on the merge route and the request's `merge`,
+  `workspace merge --at`, and *Go live* on the merge screen (`merge-time-model.js`), shown where the
+  workspace publishes or takes down a page and saying what is live as soon as it merges. Tested by
+  `tests/publishing.test.ts` ("a merge with a time"), `tests/publishing-cli.test.ts`,
+  `tests/merge-time-model.test.ts` and `tests/browser/merge-time.browser.ts`; its criteria are left
+  unticked while it is reconsidered.
+- **Tests:** `tests/publishing.test.ts` (each route, outcomes, dry run, refusals, a request cut off, a
+  workflow, without approval, and each of *No new way round anything*), `tests/publishing-cli.test.ts`,
+  `tests/publishing-contract.test.ts` (the calls and the editor's model, an upload and every language
+  included) and `tests/browser/publishing.browser.ts` (a site's panel calls each, beside an editor with
+  typed changes, on this site and the merge-only one). A new page open in the editor is covered by the
+  unit tests only.
