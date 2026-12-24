@@ -2,7 +2,7 @@
  * Stories 790 and 791 on another site: a release made, settled, scheduled, taken off its time, a
  * workspace taken out and the rest published, and what is scheduled listed, each with `--profile`.
  */
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEVICE_CODE_GRANT, REMOTE_CLIENT_ID } from '@crombolo/auth'
@@ -10,7 +10,9 @@ import { fileKeychain, saveSignIn } from '@crombolo/server/remote-credentials'
 import type { ShownConflict, ShownRelease } from '../packages/cli/src/support/releases.ts'
 import { commandBeside } from './support/command.ts'
 import { type Harness, ORIGIN, V1 } from './support/harness.ts'
-import { site } from './support/waiting-workspaces.ts'
+import { closeSites, site } from './support/waiting-workspaces.ts'
+
+afterEach(closeSites)
 
 setDefaultTimeout(240_000)
 

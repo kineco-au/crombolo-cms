@@ -21,7 +21,13 @@ import {
   valueHash,
   type WantedName,
 } from '@crombolo/content'
-import { type DocumentValue, problemDetails, problemResponse, sameValue } from '@crombolo/core'
+import {
+  type DocumentValue,
+  normaliseUuid,
+  problemDetails,
+  problemResponse,
+  sameValue,
+} from '@crombolo/core'
 import {
   afterWrite,
   ChangeRepository,
@@ -31,6 +37,7 @@ import {
   DocumentRepository,
   type DocumentRepositoryOptions,
   InTheWayError,
+  inChunks,
   isWorkspaceMember,
   type MainCheckpoint,
   type MainItemThen,
@@ -482,37 +489,47 @@ async function placesHeld(db: Db, ids: readonly number[]): Promise<Map<number, S
 
 /** The runs that published a workspace: its own, or (story 790) its release's. */
 async function runsOf(db: Db, workspaceId: number): Promise<string[]> {
-  const rows = await db.q
-    .selectFrom('content_transfer_run as r')
-    .innerJoin('workspace as w', (join) => join.on('w.id', '=', workspaceId))
+  const own = await db.q
+    .selectFrom('workspace as w')
     .leftJoin('workspace_release as release', 'release.id', 'w.release_id')
-    .select('r.id')
+    .select(['w.key', 'release.change_key'])
+    .where('w.id', '=', workspaceId)
+    .executeTakeFirst()
+  if (!own) return ['']
+  const rows = await db.q
+    .selectFrom('content_transfer_run')
+    .select('id')
     .where((eb) =>
       eb.or([
-        eb('r.workspace_key', '=', eb.ref('w.key')),
-        eb('r.change_key', '=', eb.ref('release.change_key')),
+        eb('workspace_key', '=', normaliseUuid(String(own.key))),
+        ...(own.change_key ? [eb('change_key', '=', own.change_key)] : []),
       ]),
     )
-    .orderBy('r.started_at', 'desc')
+    .orderBy('started_at', 'desc')
     .execute()
   return rows.length > 0 ? rows.map((row) => String(row.id)) : ['']
 }
 
 /** What a scheduled workspace published since a write began: each item, with the events it stood at. */
 async function justPublished(db: Db, workspaceId: number) {
-  return (
-    await db.q
-      .selectFrom('content_transfer_change as c')
-      .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
-      .innerJoin('node as n', 'n.unique_id', 'c.node_key')
-      .select(['n.id', 'c.before_published_event_id', 'c.before_event_id'])
-      .where('r.id', 'in', await runsOf(db, workspaceId))
-      .where('n.workspace_id', 'is', null)
-      .execute()
-  ).map((row) => ({
-    id: Number(row.id),
-    was: row.before_published_event_id ?? row.before_event_id,
-  }))
+  const changed = await db.q
+    .selectFrom('content_transfer_change')
+    .select(['node_key', 'before_published_event_id', 'before_event_id'])
+    .where('run_id', 'in', await runsOf(db, workspaceId))
+    .execute()
+  const ids = new Map<string, number>()
+  for (const some of inChunks([...new Set(changed.map((c) => normaliseUuid(String(c.node_key))))]))
+    for (const node of await db.q
+      .selectFrom('node')
+      .select(['id', 'unique_id'])
+      .where('unique_id', 'in', some)
+      .where('workspace_id', 'is', null)
+      .execute())
+      ids.set(normaliseUuid(String(node.unique_id)), Number(node.id))
+  return changed.flatMap((c) => {
+    const id = ids.get(normaliseUuid(String(c.node_key)))
+    return id === undefined ? [] : [{ id, was: c.before_published_event_id ?? c.before_event_id }]
+  })
 }
 
 /** Main told of a clash gone ahead with: checked on the next run, and at once where a server listens. */

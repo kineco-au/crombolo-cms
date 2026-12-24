@@ -2,7 +2,7 @@
  * Story 788: a workspace is given a time, takes no change while it waits, says what comes in its
  * way, and is published whole at that time as whoever set it, once.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -26,11 +26,14 @@ import { type Harness, V1 } from './support/harness.ts'
 import {
   API,
   another,
+  closeSites,
   type Shown,
   type Site,
   site,
   WORKSPACES,
 } from './support/waiting-workspaces.ts'
+
+afterEach(closeSites)
 
 const HOUR = 3600_000
 const MINUTE = 60_000

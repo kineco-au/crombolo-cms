@@ -3,7 +3,7 @@
  * its time passed before it was approved; then the last approval leaves it approved and read
  * only, whoever may merge it merges it as its sender, and opening it takes its approvals away.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import {
   ApprovalNoticeRepository,
   ChangeRepository,
@@ -18,7 +18,16 @@ import {
 import { webhookPayload } from '../packages/server/src/webhooks.ts'
 import { dialectUnderTest, undoWorkspaceHolds } from './support/db.ts'
 import { allWaitingOnLocks, holdRow } from './support/held-row.ts'
-import { API, type Shown, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
+import {
+  API,
+  closeSites,
+  type Shown,
+  type Site,
+  site,
+  WORKSPACES,
+} from './support/waiting-workspaces.ts'
+
+afterEach(closeSites)
 
 /** "Launch", which changes Privacy, sent held and approved by Legal. */
 async function approved(s: Site, body: Record<string, unknown> = { hold: true }) {

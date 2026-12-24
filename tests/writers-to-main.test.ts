@@ -3,7 +3,7 @@
  * writes to Main is listed, each named with what holds it, and one new to the list fails here;
  * those that write what the scheduled workspace changes are then made, refused and told to go on.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_CONTENT_TYPE_KEYS, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
@@ -15,7 +15,9 @@ import { listRoutes } from '../packages/server/src/route-table.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { writeFiles } from './support/schema-files.ts'
-import { API, site, WORKSPACES } from './support/waiting-workspaces.ts'
+import { API, closeSites, site, WORKSPACES } from './support/waiting-workspaces.ts'
+
+afterEach(closeSites)
 
 /** What holds an operation: the lock its tree is written under, or the files it is kept in. */
 type Hold = 'tree' | 'files'

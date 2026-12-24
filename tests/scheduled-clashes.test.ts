@@ -2,7 +2,7 @@
  * Story 789: scheduled workspaces held against each other, and against what is written to Main:
  * settled as one is scheduled, and warned of before anything is written.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import { createMediaOperations, systemActor } from '@crombolo/content'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
@@ -15,7 +15,9 @@ import {
 import { createMediaEventSink } from '../packages/server/src/content-events.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, ORIGIN, V1 } from './support/harness.ts'
-import { API, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
+import { API, closeSites, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
+
+afterEach(closeSites)
 
 const HOUR = 3600_000
 const inHours = (n: number) => new Date(Date.now() + n * HOUR)

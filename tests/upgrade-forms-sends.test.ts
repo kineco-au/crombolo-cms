@@ -12,6 +12,7 @@ import {
   DbDate,
   type FormEntry,
   JobRepository,
+  setMainCheckpoint,
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
@@ -636,6 +637,8 @@ describe(`what stops the conversion (story 751, ${dialectUnderTest})`, () => {
     )
     // The queue migration 162 drops, as 0.109.0 has it.
     await undoFormsTablesDropped(old.db)
+    // Nor has a database from then a workspace scheduled for this server to look at.
+    setMainCheckpoint(old.db, { begin: async () => undefined })
     // What the form's seven handlers had queued for one post.
     for (const { entry_id: _, ...run } of recorded<Array<Record<string, string>>>('waiting-runs'))
       await old.db.exec(

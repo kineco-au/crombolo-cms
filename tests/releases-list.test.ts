@@ -3,12 +3,14 @@
  * attention first and counted; what was published, in pages; and nothing of a workspace to someone
  * who may not open it but whose it is.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import type { ListedRow, PublishedRow } from '../packages/server/src/releases-list.ts'
 import { dialectUnderTest } from './support/db.ts'
 import type { Harness } from './support/harness.ts'
 import { make, RELEASES, releaseCall } from './support/releases.ts'
-import { type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
+import { closeSites, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
+
+afterEach(closeSites)
 
 const HOUR = 3600_000
 const inHours = (n: number) => new Date(Date.now() + n * HOUR)

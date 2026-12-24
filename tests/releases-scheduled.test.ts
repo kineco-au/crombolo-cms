@@ -2,7 +2,7 @@
  * Story 790: a release given a time goes live whole at it, or not at all; what is taken out leaves
  * the rest scheduled, and a server stopped halfway leaves all of it or none.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -14,7 +14,16 @@ import {
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, V1 } from './support/harness.ts'
 import { eventsOf, make, releaseCall, runs, show } from './support/releases.ts'
-import { API, another, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
+import {
+  API,
+  another,
+  closeSites,
+  type Site,
+  site,
+  WORKSPACES,
+} from './support/waiting-workspaces.ts'
+
+afterEach(closeSites)
 
 const HOUR = 3600_000
 const MINUTE = 60_000
@@ -281,7 +290,9 @@ describe(`what a scheduled release holds (${dialectUnderTest}, story 790)`, () =
       await releaseCall(s, s.people.editor, 'DELETE', `${last.key}/workspaces/${again}`),
     )
     expect(await out.json()).toMatchObject({ state: 'empty' })
-    expect((await eventsOf(s)).at(-1)?.kind).toBe('release-unscheduled')
+    // Both are of one transaction: in one millisecond, either may be read first.
+    const both = (await eventsOf(s)).slice(-2).map((e) => e.kind)
+    expect(both.sort()).toEqual(['release-changed', 'release-unscheduled'])
     expect((await s.viewOf(spring)).state).toBe('published')
   })
 

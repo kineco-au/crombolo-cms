@@ -1,5 +1,5 @@
 /** A site with approval workflows and someone in each part of one, for the stories about workspaces that wait (787, 788). */
-import { afterEach, expect } from 'bun:test'
+import { expect } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
@@ -55,14 +55,18 @@ export interface Shown {
 
 const open: Harness[] = []
 const dirs: string[] = []
-afterEach(async () => {
+/**
+ * Closes the sites a test opened. Each test file gives it to its own `afterEach`: a hook made
+ * here would be the first file's alone, where several run in one process.
+ */
+export async function closeSites(): Promise<void> {
   while (open.length > 0)
     await open
       .pop()
       ?.db.close()
       .catch(() => {})
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
-})
+}
 
 /** Another server on the site's database and files, as one started again, or beside it. */
 export async function another(root: string, sqliteFile: string) {

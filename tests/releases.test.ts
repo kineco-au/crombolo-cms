@@ -2,7 +2,7 @@
  * Story 790: workspaces put together in a release, which says what it waits for and is published
  * as one change, or not at all.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import {
   cromboloPlan,
   MIGRATION_STATE_KEY,
@@ -14,7 +14,9 @@ import { STATE_SCHEDULED_CLASHES } from '../packages/data/src/schema/scheduled-c
 import { dialectUnderTest, migratedDb, WORKSPACE_RELEASES_REWIND } from './support/db.ts'
 import { type Harness, ORIGIN, V1 } from './support/harness.ts'
 import { eventsOf, make, RELEASES, releaseCall, runs, show } from './support/releases.ts'
-import { API, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
+import { API, closeSites, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
+
+afterEach(closeSites)
 
 /** A page no workflow covers and one Legal approves, each changed in a workspace of its own. */
 async function two(s: Site) {
