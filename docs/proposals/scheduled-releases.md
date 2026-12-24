@@ -50,11 +50,11 @@ switch to call it off, and takes along whatever is edited in Main in between.
 
 **What is scheduled is checked when it is scheduled** (story `789`).
 
-- Scheduling rehearses the merge against Main and against everything already scheduled. A conflict is
+- Scheduling rehearses the merge against Main and against everything scheduled before it. A conflict is
   settled first, and the workspace is not scheduled until it is.
-- **What a scheduled workspace changes is held.** Until its time, those items are not changed in Main
-  directly, and nothing else that changes them is merged or scheduled, without the person being told what
-  holds them. Other workspaces go on working on them, and meet it when they are merged or scheduled.
+- **A change in the way of a scheduled workspace is warned of, then allowed,** in Main directly or by
+  another workspace, and whoever scheduled it is told. First proposed as held, so that it was turned
+  away; changed as story `789` was planned, so that an urgent fix is never blocked.
 - It is rehearsed once more at its time. If something stands in its way all the same, nothing of it is
   merged, it says why, and whoever scheduled it is told.
 
@@ -164,7 +164,7 @@ be held. With `--profile` and `-o json`.
 |---|---|---|
 | `787` | An approved workspace can wait to be merged | 664 |
 | `788` | A workspace is scheduled, and merged at its time | 785, 787 |
-| `789` | What is scheduled is held, and checked when it is scheduled | 788 |
+| `789` | Scheduled workspaces are checked against each other, and a change in their way is warned of | 788 |
 | `790` | A release puts workspaces together | 787, 788, 789 |
 | `791` | What is scheduled is listed | 788, 790 |
 | `792` | A toast says where a change was saved | 716, 777 |

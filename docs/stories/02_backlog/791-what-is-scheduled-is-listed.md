@@ -15,40 +15,63 @@ From the proposal [`scheduled-releases.md`](../../proposals/scheduled-releases.m
 Stories `788` and `790` let a workspace and a release wait for a time. Each says so on its own page.
 Nothing shows them together.
 
+## Decisions
+
+Taken by the maintainer, 2026-12-24:
+
+1. **It is in the top-level *Releases* tab,** last in the row and always shown where workspaces are on.
+   Shown only once a release exists or something is scheduled, and tabs on the Workspaces page, were
+   offered and not chosen.
+2. **A list by day.** A month calendar, and both with a switch, were offered and not chosen.
+
+Taken as defaults, not asked:
+
+- **The tab opens on what is coming:** first anything not published or that can't be, then what is
+  scheduled, by day, then releases not scheduled yet.
+- **A workspace scheduled alone is listed among the releases,** marked as a workspace.
+- **A count on the tab** says how many can't be published or were not, of those the person may act on, as
+  the Inbox's does. None, no count.
+- **The number of changes each holds** is in the list. Its own page names them.
+- ***Published* is a second list,** newest first: releases, and workspaces published by schedule. The
+  Workspaces page goes on listing every published workspace.
+- **Approved and waiting workspaces** in no release stay on the Workspaces page, which says so (story
+  `787`).
+- **Someone else's workspace** the person may not open is listed by whose it is (story `784`).
+
 ## Proposed
 
-- ***Scheduled*** on the Workspaces page, soonest first: each workspace and each release, its time, who
-  scheduled it, and for a release what it holds.
-- **One not merged at its time** is at the top, saying why.
-- **From the list:** open it, change its time, or take it off the schedule, for whoever may.
-- **Approved and waiting** workspaces, and releases not yet scheduled, are listed too, apart, as what
-  could be scheduled.
-- **Each person sees what they may see:** a private workspace of someone else's is listed as theirs, not
-  by name (as story `784` does).
+- **What is coming, soonest first,** each with its time, who scheduled it, and for a release its
+  workspaces.
+- **From the list,** for whoever may: open it, change its time, unschedule it, publish one that was not
+  published, and publish or schedule a release that is ready. Scheduling from here was asked for by the
+  maintainer, 2026-12-24.
 
-## Open decisions
+## Design
 
-1. **Where it sits.** Recommended: a tab on the Workspaces page, beside the open and the merged ones. The
-   alternative is a section of its own in the back office.
-2. **What is held.** Recommended: the list says how many items each holds, and its own page names them.
-3. **A calendar.** Recommended: no, a list by day.
-4. **How far back.** Recommended: what was merged by schedule stays with the merged workspaces, marked
-   so, and leaves this list.
+Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 46. *Coming
+up* has *Needs attention*, each day, then *Not scheduled*; *Published* is beside it. With nothing in it:
+"Nothing is scheduled."
 
 ## Acceptance criteria
 
-- [ ] Every scheduled workspace and release is listed, soonest first, with its time in the person's own
-      time zone and who scheduled it.
+- [ ] Every scheduled workspace and release is listed by day, soonest first, with its time in the person's
+      own zone and who scheduled it.
 - [ ] A release shows its workspaces, and what each waits for where it is not ready.
-- [ ] One not merged at its time is first, with the reason.
-- [ ] Changing a time and cancelling from the list, for whoever may; nobody else is offered them.
+- [ ] One that can't be published, or was not at its time, is first, with the reason, and is in the count.
+- [ ] A release that is ready is scheduled from the list, with a date and a time, checked as story `789`
+      checks. One still waiting offers neither *Schedule* nor *Publish*, and says what it waits for.
+- [ ] Changing a time, unscheduling and publishing from the list, for whoever may; nobody else is offered
+      them.
 - [ ] A workspace the person may not see is listed by whose it is, and its name is in no answer they get.
-- [ ] It changes without a reload when something is scheduled, merged or cancelled elsewhere.
+- [ ] It changes without a reload when something is scheduled, published or unscheduled elsewhere.
+- [ ] *Published* lists releases and what was published by schedule, newest first, in pages.
+- [ ] With nothing in it, it says so and offers *New release*.
 - [ ] **The command line:** `crombolo workspace list --scheduled` and `crombolo release list` answer the
       same, with `-o json`. No new command.
-- [ ] The design, drawn on the board and approved first.
+- [ ] The back office is as drawn, with its words.
 - [ ] A browser test, `docs/workspaces.md`, release notes.
 
 ## Notes
 
-- The Workspaces page is `workspaces-page.js`, with its tabs and filters as story `734` styled them.
+- The section itself comes with story `790`. This fills its first screen.
+- The Inbox's section and its count (`inbox-count.js`) are the model for the tab.

@@ -697,6 +697,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `784` | An editor finds their own draft of a page, and who else has one | should | M | done | 384, 670, 703, 777 |
 | `783` | A merge's event says what became of each page | should | S | done | — |
 | `785` | A site's code publishes as the back office's own buttons do | should | L | done | 553, 669, 703, 716, 778, 786 |
+| `787` | An approved workspace can wait to be merged | should | M | done | 664 |
 
 
 ### Epic T — Types and templates

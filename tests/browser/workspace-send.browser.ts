@@ -249,12 +249,17 @@ test('every workflow skipped on the send view, Send is Merge and it merges at on
     await expect(merge).toBeEnabled({ timeout: 30_000 })
     await merge.click()
     await expect(switchButton(page)).not.toContainText('Waiting for approval', { timeout: 30_000 })
-    const title = (
-      (await (await page.request.get(`${API}/document/${key}`)).json()) as {
-        values: Array<{ alias: string; value: unknown }>
-      }
-    ).values.find((v) => v.alias === 'title')?.value
-    expect(title).toBe('Closed on Monday')
+    await expect
+      .poll(
+        async () =>
+          (
+            (await (await page.request.get(`${API}/document/${key}`)).json()) as {
+              values: Array<{ alias: string; value: unknown }>
+            }
+          ).values.find((v) => v.alias === 'title')?.value,
+        { timeout: 30_000 },
+      )
+      .toBe('Closed on Monday')
   } finally {
     await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
       data: { accept: ['workflow-requests-withdrawn'] },
