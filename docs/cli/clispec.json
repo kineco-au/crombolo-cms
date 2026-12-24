@@ -6776,6 +6776,11 @@
           "name": "--merge",
           "type": "boolean",
           "description": "when Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, changing nothing"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -7186,6 +7191,11 @@
           "name": "--merge",
           "type": "boolean",
           "description": "when Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, changing nothing"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
