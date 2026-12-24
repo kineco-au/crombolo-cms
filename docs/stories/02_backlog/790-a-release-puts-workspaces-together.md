@@ -71,7 +71,16 @@ Taken as defaults, not asked:
 
 ## Design
 
-To be drawn on the board and approved.
+Drawn 2026-12-24 and waiting for approval: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 45.
+
+- *New release* asks for a name. *Add workspace* lists those the person may add; a workspace's own page
+  has *Add to release*, and in one says "In release <name>" with *Take out*.
+- A release says "Waiting for <n> workspaces", *Ready* or *Scheduled*, and each workspace in it
+  *Approved*, "Waiting for <stage>" or *No approval needed*, with *Take out*.
+- *Publish* offers *Now* or *At a scheduled time*, as a workspace's does. *Schedule*, beside it, goes
+  straight to the time.
+- Taken out while scheduled: "<n> workspaces stay scheduled for <date>."
+- Two that clash: "<workspace> and <workspace> both change <item>: <field>".
 
 ## Acceptance criteria
 

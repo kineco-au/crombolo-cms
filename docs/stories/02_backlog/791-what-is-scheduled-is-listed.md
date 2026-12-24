@@ -42,11 +42,15 @@ Taken as defaults, not asked:
 
 - **What is coming, soonest first,** each with its time, who scheduled it, and for a release its
   workspaces.
-- **From the list:** open it, change its time, unschedule it, or publish one that was not, for whoever may.
+- **From the list,** for whoever may: open it, change its time, unschedule it, publish one that was not
+  published, and publish or schedule a release that is ready. Scheduling from here was asked for by the
+  maintainer, 2026-12-24.
 
 ## Design
 
-To be drawn on the board and approved.
+Drawn 2026-12-24 and waiting for approval: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 46. *Coming
+up* has *Needs attention*, each day, then *Not scheduled*; *Published* is beside it. With nothing in it:
+"Nothing is scheduled."
 
 ## Acceptance criteria
 
@@ -54,6 +58,8 @@ To be drawn on the board and approved.
       own zone and who scheduled it.
 - [ ] A release shows its workspaces, and what each waits for where it is not ready.
 - [ ] One that can't be published, or was not at its time, is first, with the reason, and is in the count.
+- [ ] A release that is ready is scheduled from the list, with a date and a time, checked as story `789`
+      checks. One still waiting offers neither *Schedule* nor *Publish*, and says what it waits for.
 - [ ] Changing a time, unscheduling and publishing from the list, for whoever may; nobody else is offered
       them.
 - [ ] A workspace the person may not see is listed by whose it is, and its name is in no answer they get.
