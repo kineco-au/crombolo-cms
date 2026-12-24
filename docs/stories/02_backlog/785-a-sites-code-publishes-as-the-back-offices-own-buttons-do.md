@@ -105,8 +105,9 @@ Taken as defaults, not asked:
 ## Design
 
 The time on the merge screen, drawn 2026-12-24 and waiting for approval:
-<https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 40. *Merge* from the Workspaces list stays
-immediate.
+<https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 40: *Go live*, *Now* or *At a scheduled time*.
+*Merge* from the Workspaces list stays immediate. A question an extension asks of a merge (story `696`) is
+no part of this design, and shows where one is installed as it does today.
 
 ## Acceptance criteria
 
