@@ -7,6 +7,7 @@ import { UMB_DOCUMENT_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/document
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { currentWorkspace, workspacesApi } from './workspace-client.js'
+import { draftsOf } from './workspace-drafts-model.js'
 
 const shown = (value) =>
   value === null || value === undefined
@@ -35,8 +36,9 @@ export default class CromboloWorkspaceInfoElement extends UmbLitElement {
 
   async #load() {
     const current = currentWorkspace()
-    const touched = await workspacesApi.touched(this.#key).catch(() => ({ items: [] }))
-    this._others = touched.items ?? []
+    // Story 784: the same read the top of the screen makes.
+    const touched = await draftsOf(this.#key)
+    this._others = touched?.items ?? []
     if (current?.key && current.key !== 'main') {
       const diff = await workspacesApi.diff(current.key).catch(() => ({ pages: [] }))
       this._fields = (diff.pages ?? []).find((p) => p.key === this.#key)?.fields ?? []

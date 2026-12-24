@@ -2530,6 +2530,41 @@ export function createWorkspacesApi(
     })
   }
 
+  /**
+   * Story 784: the workspaces that change an item Main holds, as `touched` answers them: the
+   * person's own, and other people's by whose, naming one only where the person may open it.
+   */
+  const draftsOf = async (principal: Principal, item: string) => {
+    const node = await db.q
+      .selectFrom('node')
+      .select('id')
+      .where('unique_id', '=', normaliseUuid(item))
+      .where('workspace_id', 'is', null)
+      .executeTakeFirst()
+    const { mine, others } = node
+      ? await workspaces.drafts(Number(node.id), {
+          key: principal.id,
+          groupKeys: principal.groupKeys,
+        })
+      : { mine: [], others: [] }
+    const owners = await new UserRepository(db).byKeys(others.map((d) => d.workspace.ownerKey))
+    const me = normaliseUuid(principal.id)
+    return {
+      items: others.map(({ workspace: w, at }) => ({
+        owner: owners.find((u) => normaliseUuid(u.key) === w.ownerKey)?.name ?? 'someone',
+        ...(w.visibility === 'editors' || principal.isAdmin
+          ? { workspace: { key: w.key, name: w.name } }
+          : {}),
+        at: at.toISOString(),
+      })),
+      mine: mine.map(({ workspace: w, at }) => ({
+        workspace: { key: w.key, name: w.name },
+        owned: w.ownerKey === me,
+        at: at.toISOString(),
+      })),
+    }
+  }
+
   /** Story 730: a link's refusal, or an answer to its conflict staging would not take. */
   const linkRefused = (error: unknown): Response => {
     if (!(error instanceof LinkRefused)) throw error
@@ -2759,33 +2794,20 @@ export function createWorkspacesApi(
       }),
     ),
 
-    // Story 384: which other people's workspaces changed a page, by whose, never what.
+    // Story 384: which other people's workspaces changed a page, by whose, never what. Story 784:
+    // and the person's own, `mine`, each with when it last changed the item.
     read(
       'touched/*page',
       guarded(async ({ principal, parts }) => {
-        const page = parts()[1]
-        if (!page || !UUID.test(page)) return undefined
-        const node = await db.q
-          .selectFrom('node')
-          .select('id')
-          .where('unique_id', '=', normaliseUuid(page))
-          .where('workspace_id', 'is', null)
-          .executeTakeFirst()
-        const touching = node
-          ? await workspaces.touching(Number(node.id), {
-              key: principal.id,
-              groupKeys: principal.groupKeys,
-            })
-          : []
-        const owners = await new UserRepository(db).byKeys(touching.map((w) => w.ownerKey))
-        return json({
-          items: touching.map((w) => ({
-            owner: owners.find((u) => normaliseUuid(u.key) === w.ownerKey)?.name ?? 'someone',
-            ...(w.visibility === 'editors' || principal.isAdmin
-              ? { workspace: { key: w.key, name: w.name } }
-              : {}),
-          })),
-        })
+        const [, ...named] = parts()
+        const page = named[0]
+        if (!page) return undefined
+        if (named.length === 1 && UUID.test(page)) return json(await draftsOf(principal, page))
+        // The command line names a page by its path too, `touched/Home/Visit`.
+        const path = `/${named.join('/')}`
+        const found = await resolveNodeRef(db, [ObjectTypes.Document], path)
+        if (!found.ok) return refused(describeRefFailure(path, found), 404)
+        return json(await draftsOf(principal, found.node.key))
       }),
     ),
 

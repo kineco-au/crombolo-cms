@@ -1780,6 +1780,34 @@ merged is checked together by `changes check --since <change>` (story `406`,
   workspace by …", never what changed (`GET /touched/{page}`), where that change was made
   in the last seven days (`TOUCHED_WITHIN_MS`). Nobody chooses it: `tellOthers` is no longer
   taken or answered, and the column that held it is kept, unused.
+- **An item leads back to the person's own drafts of it (story 784).** A page, media item or
+  Library item open in Main or a workspace has a line at the top of its screen
+  (`workspace-drafts-line.js`, drawn by `screen-banner.js`): "You changed this in *Spring
+  sale*, 2 days ago" with *Open it there*, which switches the tab to that workspace in place,
+  and the rest of the person's own behind "2 more". Below it, who else changed it: one named
+  with their workspace and *Open it there* where the person may open the workspace, else
+  "Tom Reed changed this in a workspace"; several behind "3 others changed this in
+  workspaces" and *Who*. The workspace the tab is in is left out. *Save as new workspace*
+  shows the same line for the person's latest, with *Open it there* in a tab of its own, and
+  still saves.
+  - **One read.** `GET /touched/{item}` answers `items`, other people's as before with `at`,
+    and `mine`, each workspace the person is in that changes the item, `{ workspace, owned,
+    at }`. `at` is when it last changed the item: its latest version there, or the latest
+    move, reorder or delete waiting for its merge. The person's own are answered however old,
+    those they own first, then those shared with them, each latest first; other people's for
+    seven days, latest first (`WorkspaceRepository.drafts`, which `touching` now reads). Info
+    and the line share the one request an opening makes (`draftsOf`, kept five seconds).
+  - **Who is told what.** Someone else's workspace is named, and linked, only where the
+    reader may open it: shown to every editor, or to an administrator. A private one names
+    its owner alone, in the back office, the API and the command line alike. Nothing is
+    opened, renamed or merged by asking, and a workspace merged or discarded is no longer
+    said, as only open ones are read.
+  - **Several drafts are allowed.** Nothing holds a person to one: two drafts of a page
+    merge as any two workspaces do, the second shown the conflict.
+  - **From the command line**, `crombolo workspace list --page <page>`, by key or path, says
+    the same, here and with `--profile`, `mine` and `others` with `-o json`. A path is
+    resolved by the route itself (`GET /touched/Home/Visit`). A draft is opened with
+    `--workspace <name>` on the content commands.
 - **What a workspace is for** (migration 099): a description beside its name, said as it
   opens (`POST /` `{ name, description }`) and changed by its owner (`PATCH /{key}`
   `{ description }`, empty to clear it), answered with it.

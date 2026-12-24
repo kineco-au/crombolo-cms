@@ -4,7 +4,8 @@
  * banner while the workspace waits for approval (`workspace-sent-banner.js`), or story 667's
  * review bar for an approver looking round it and its rejection for whoever works in it
  * (`workspace-review-bar.js`), then the "Changed in Main" line (`workspace-update-line.js`).
- * Story 703: first, why a publish to Main did not merge (`publish-to-main-line.js`). While what it holds asks something in the
+ * Story 703: first, why a publish to Main did not merge (`publish-to-main-line.js`). Story 784:
+ * last, the person's own drafts of the item and who else has one (`workspace-drafts-line.js`). While what it holds asks something in the
  * screen's place, it has `fills`, and the fork hides the rest of the screen.
  */
 import { css, html, LitElement } from '@umbraco-cms/backoffice/external/lit'
@@ -12,6 +13,7 @@ import './workspace-review-bar.js'
 import './workspace-sent-banner.js'
 import './workspace-update-line.js'
 import './publish-to-main-line.js'
+import './workspace-drafts-line.js'
 
 export class CromboloScreenBannerElement extends LitElement {
   static properties = {
@@ -33,7 +35,10 @@ export class CromboloScreenBannerElement extends LitElement {
       @crombolo-fills=${(event) => {
         this.fills = event.detail
       }}
-    ></crombolo-changed-in-main>`
+    ></crombolo-changed-in-main><crombolo-drafts-line
+      .entityType=${this.entityType}
+      .unique=${this.unique}
+    ></crombolo-drafts-line>`
   }
 
   static styles = css`

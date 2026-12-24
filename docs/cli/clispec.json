@@ -26866,6 +26866,22 @@
           "items": {
             "type": "object"
           }
+        },
+        {
+          "name": "mine",
+          "type": "array",
+          "description": "with --page: your workspaces that change it, yours first, each `workspace`, `owned` and `at`, when it last changed the page",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "others",
+          "type": "array",
+          "description": "with --page: who else changed it in the last seven days, each `owner` and `at`, with `workspace` only where you may open it",
+          "items": {
+            "type": "object"
+          }
         }
       ],
       "args": [
@@ -26888,9 +26904,14 @@
           "name": "--all",
           "type": "boolean",
           "description": "every one, for an administrator"
+        },
+        {
+          "name": "--page",
+          "type": "string",
+          "description": "only those that change this page, by its key or path (/Home/Visit): yours, and who else is changing it"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused"]
+      "errors": ["usage", "internal", "auth", "not_found", "refused"]
     },
     {
       "name": "workspace merge",

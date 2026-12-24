@@ -59,11 +59,12 @@ crombolo workspace diff &quot;Spring sale&quot; --against production --to rivers
 <pre><code>crombolo workspace errors &quot;Spring sale&quot; --since 2026-11-21T09:00</code></pre>
 <h2 id="workspace-list"><code>crombolo workspace list</code></h2>
 <p>The workspaces you may use there, newest first. Changes nothing.</p>
-<pre><code>crombolo workspace list [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--all]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--all</code></td><td>Every one, for an administrator.</td></tr></tbody></table>
+<pre><code>crombolo workspace list [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--all] [--page &lt;page&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--all</code></td><td>Every one, for an administrator.</td></tr><tr><td><code>--page</code></td><td>Only those that change this page, by its key or path (/Home/Visit): yours, and who else is changing it.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo workspace list
-crombolo workspace list --all</code></pre>
+crombolo workspace list --all
+crombolo workspace list --page /Home/Visit</code></pre>
 <h2 id="workspace-merge"><code>crombolo workspace merge</code></h2>
 <p>Merge workspaces into Main, all or none: a dry run says what it would do and runs the checks. Each run acts again.</p>
 <pre><code>crombolo workspace merge &lt;workspaces&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--dry-run] [--yes] [--accept-lossy &lt;accept-lossy&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
@@ -287,11 +288,12 @@ crombolo workspace diff &quot;Spring sale&quot; --against production --to rivers
 <pre><code>crombolo workspace errors &quot;Spring sale&quot; --since 2026-11-21T09:00</code></pre>
 <h2 id="workspace-list"><code>crombolo workspace list</code></h2>
 <p>The workspaces you may use there, newest first. Changes nothing.</p>
-<pre><code>crombolo workspace list [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--all]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--all</code></td><td>Every one, for an administrator.</td></tr></tbody></table>
+<pre><code>crombolo workspace list [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--all] [--page &lt;page&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--all</code></td><td>Every one, for an administrator.</td></tr><tr><td><code>--page</code></td><td>Only those that change this page, by its key or path (/Home/Visit): yours, and who else is changing it.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo workspace list
-crombolo workspace list --all</code></pre>
+crombolo workspace list --all
+crombolo workspace list --page /Home/Visit</code></pre>
 <h2 id="workspace-merge"><code>crombolo workspace merge</code></h2>
 <p>Merge workspaces into Main, all or none: a dry run says what it would do and runs the checks. Each run acts again.</p>
 <pre><code>crombolo workspace merge &lt;workspaces&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--dry-run] [--yes] [--accept-lossy &lt;accept-lossy&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>

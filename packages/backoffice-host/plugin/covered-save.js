@@ -51,6 +51,7 @@ import { actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import { currentWorkspace, workspacesApi } from './workspace-client.js'
+import { agoWords, DRAFT_WORDS, draftLines, draftsKnown } from './workspace-drafts-model.js'
 
 const inMain = () => {
   const chosen = currentWorkspace()
@@ -187,9 +188,35 @@ function dialog(title, build, kind = 'crombolo-workspace-dialog') {
   })
 }
 
-/** *Save as new workspace*: its name, starting as the page's; undefined when cancelled. */
-export const askName = (start) =>
+/**
+ * Story 784: the line *Save as new workspace* shows where the person has a workspace changing the
+ * item already, with *Open it there* in a tab of its own; null where they have none.
+ */
+function ownDraftLine(item, address) {
+  const own = item ? draftLines(draftsKnown(item)).own : undefined
+  if (!own) return null
+  const line = document.createElement('div')
+  line.className = 'own-draft'
+  const words = document.createElement('span')
+  const name = document.createElement('strong')
+  name.textContent = own.first.workspace.name
+  words.append(`${DRAFT_WORDS.mine} `, name, `, ${agoWords(own.first.at)}`)
+  const there = document.createElement('a')
+  there.href = openThereAddress(address, own.first.workspace)
+  there.target = '_blank'
+  there.rel = 'noopener'
+  there.textContent = DRAFT_WORDS.open
+  line.append(words, there)
+  return line
+}
+
+/**
+ * *Save as new workspace*: its name, starting as the page's; undefined when cancelled. Story 784:
+ * `item` and its `address` say the person's own workspace already changing it, if any.
+ */
+export const askName = (start, item, address = location.href) =>
   dialog(W.newTitle, (done) => {
+    const own = ownDraftLine(item, address)
     const form = document.createElement('form')
     const label = document.createElement('label')
     const span = document.createElement('span')
@@ -216,7 +243,7 @@ export const askName = (start) =>
       if (name) done(name)
     })
     return {
-      parts: [form],
+      parts: own ? [own, form] : [form],
       action: save,
       focus: () => {
         input.focus()
@@ -347,7 +374,12 @@ async function saveElsewhere(host, { does, preview }) {
   const run = () => (preview ? context.saveAndPreview() : context.requestSave())
   const moveTo = (key) => switchWorkspace(key, { force: true })
   if (does === 'new') {
-    const name = await askName(context.getName?.() ?? '')
+    const page = context.getIsNew?.() ? undefined : context.getUnique?.()
+    const name = await askName(
+      context.getName?.() ?? '',
+      page,
+      page ? pageAddress(document.baseURI, page) : undefined,
+    )
     if (!name) return
     await saveAsNew({
       name,
@@ -392,7 +424,8 @@ async function saveKindElsewhere(host, { does, kind, inner: alias }) {
     return
   }
   if (does === 'new') {
-    const name = await askName(context.getName?.() ?? '')
+    const item = context.getIsNew?.() ? undefined : context.getUnique?.()
+    const name = await askName(context.getName?.() ?? '', item)
     if (!name) return
     await saveAsNew({
       name,
