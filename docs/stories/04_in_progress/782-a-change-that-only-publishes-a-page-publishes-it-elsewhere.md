@@ -83,15 +83,15 @@ Taken as defaults:
 - **The answer:** `nothingToDo` on a merge's outcome (`workspace-merge-run.ts`), so on `PUT changes`, on
   the merge routes and in `crombolo workspace merge`, with `-o json` too. Words added, in the command line
   alone: "merged: it changed nothing in Main" and "it would change nothing in Main".
-- **Tests:** `tests/change-transfer.test.ts` (each case above; 11 of its 13 failed before the fix, some for
-  `nothingToDo` alone), `tests/approvals.test.ts` (a covered page), `tests/workspace-cli.test.ts`, and
+- **Tests:** `tests/change-transfer.test.ts` (each case above; 10 of its 13 failed before the fix, three
+  for `nothingToDo` alone; the one on languages was not run against the old code, its set-up being wrong then), `tests/approvals.test.ts` (a covered page), `tests/workspace-cli.test.ts`, and
   `tests/integration/change-transfer.integration.ts` between two running sites. Rights were not given a test
   of their own here: `tests/merge-permissions.test.ts` still passes.
 
 Found and left:
 
 - A change that edits a page in languages as well as publishing it still publishes every language where it is
-  taken, whichever were published where it was made.
+  taken, whichever were published where it was made: read in the code, not tried.
 - One language of several unpublished is not carried by a change: read in the code, not tried.
 - A change staged with a conflict on a page's publish can still be merged: it leaves the page out, and is held
   as applied. The answer now says `nothingToDo` when that was all it held.
