@@ -229,6 +229,33 @@ export async function publishPages(
   }
 }
 
+/** Story 793: a page taken down, set to go live with its workspace again. */
+export async function bringBackPage(
+  io: Io,
+  ref: string,
+  flags: { workspace: string; culture: string[] },
+): Promise<{ key: string; name: string; cultures: string[]; workspace: string | null }> {
+  const config = await siteConfig()
+  const { db } = await bootstrapDatabase(config)
+  try {
+    const workspace = await workspaceForPages(db, config, flags.workspace)
+    const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref, workspace?.id)
+    if (!resolved.ok)
+      throw new CliError('not_found', describeRefFailure(ref, resolved), await libraryHint(db, ref))
+    const { operations } = await siteDocumentOperations(db, config, { workspace })
+    const { key, text } = resolved.node
+    const cultures = flags.culture.length > 0 ? flags.culture : null
+    const back = await operations.bringBack(commandActor(), key, cultures)
+    if (!back.ok)
+      throw new CliError(back.kind === 'notFound' ? 'not_found' : 'refused', refusalWords(back))
+    io.say(`  brought back ${text ?? key}${cultures ? ` in ${cultures.join(', ')}` : ''}`)
+    if (workspace) io.say(heldIn(workspace))
+    return { key, name: text ?? key, cultures: flags.culture, workspace: workspace?.name ?? null }
+  } finally {
+    await db.close()
+  }
+}
+
 export interface Unscheduled {
   pages: Array<{
     key: string

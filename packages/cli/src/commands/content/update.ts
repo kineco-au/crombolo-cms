@@ -1,8 +1,7 @@
-import type { Workspace } from '@crombolo/data'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
-import { workspaceField } from '../../support/in-workspace.ts'
+import { refusePublishThere, workspaceField } from '../../support/in-workspace.ts'
 import { libraryInWorkspace, needSection, refersToLibrary } from '../../support/library.ts'
 import { updateElement } from '../../support/library-content.ts'
 import {
@@ -31,7 +30,7 @@ export default class ContentUpdate extends BaseCommand {
   static override description = [
     'Saved as a draft, as the back office’s Save is: what is published stays until the page is published again, which --publish does.',
     'Values are given in the shorthand content files use. A value its property cannot take is refused with the reason, and nothing is saved.',
-    '--workspace changes it in an open workspace, and the site stays as it is until that is merged.',
+    '--workspace changes it in an open workspace, and the site stays as it is until that is merged. The page goes live with it, so --publish is not for one there.',
     '--merge, where Main takes changes only by a merge, makes the change in a workspace named after the page and merges that into Main at once; refused, writing nothing, where a workflow covers it or you may not merge it.',
     'A Library element is named `library:/<folder>/<name>`, or by its key; a Library folder takes --name alone.',
   ].join('\n\n')
@@ -39,7 +38,7 @@ export default class ContentUpdate extends BaseCommand {
     '<%= config.bin %> content update "/Home/Visit us" --set title="Find us" --publish',
     '<%= config.bin %> content update /Home --set-file body=home.md --unset intro',
     '<%= config.bin %> content update /Home --culture fr-FR --name Accueil --set title=Bienvenue',
-    '<%= config.bin %> content update /Home --set title="Spring sale" --workspace "Spring" --publish',
+    '<%= config.bin %> content update /Home --set title="Spring sale" --workspace "Spring"',
     '<%= config.bin %> content update library:/Menus/Footer --set alias=footer --publish',
     '<%= config.bin %> content update "/Home/Visit us" --set title="Find us" --publish --merge',
   ]
@@ -83,11 +82,13 @@ export default class ContentUpdate extends BaseCommand {
     if (sets.length === 0 && !flags.unset?.length && flags.name === undefined && !flags.publish)
       throw new CliError('usage', 'Say what to change: --set, --unset, --name or --publish.')
     if (await refersToLibrary(args.page)) {
+      refusePublishThere(flags, true)
       refuseLibraryMerge(flags.merge)
       libraryInWorkspace(flags.workspace)
       return updateElement(this, args.page, flags)
     }
     needSection(false)
+    refusePublishThere(flags)
     /** The page and what it becomes, checked as the place it is in reads them. */
     const planned = async (site: PageSite) => {
       const page = await findPage(site, args.page)
@@ -186,7 +187,7 @@ export default class ContentUpdate extends BaseCommand {
               done: async (io: Io, answer: PublishingDone) => {
                 say(io, 'saved')
                 for (const warning of answer.warnings) io.say(`  ${warning}`)
-                saySaved(io, answer.workspace as Workspace, flags.publish === true)
+                saySaved(io, undefined, flags.publish === true)
                 return {
                   key: doc.key,
                   path:

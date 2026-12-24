@@ -47,6 +47,7 @@ import {
   type WritesPaused,
   webhookChangesInWorkspaces,
   workflowChangesInWorkspaces,
+  workspacesNowLive,
   writeReport,
 } from '@crombolo/data'
 import { loadSchemaDirectory, loadValueMigrations, runFix, runUpgrade } from '@crombolo/schema'
@@ -678,6 +679,7 @@ export async function upgradeCheck(
       workflowsOn,
       perPageRequests,
       workflowChanges: workflowsOn ? await workflowChangesInWorkspaces(db) : [],
+      nowLive: await workspacesNowLive(db).catch(() => []),
       webhookChanges: await webhookChangesInWorkspaces(db),
       webhookFiles: webhookFilesLeft(config.schemaDir),
       // Before the first migration there is nothing to read.

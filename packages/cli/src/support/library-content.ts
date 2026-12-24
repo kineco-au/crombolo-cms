@@ -401,6 +401,24 @@ export async function copyElement(io: Io, ref: string, to: string, dryRun: boole
   })
 }
 
+/** `content bring-back library:/…`: an element taken down, going live with its workspace again. */
+export async function bringBackElement(io: Io, ref: string, cultures: readonly string[]) {
+  needSection(true)
+  return withLibrary(async (site) => {
+    const element = await findElement(site, ref)
+    const back = await site.library.bringBack(
+      libraryActor(),
+      element.doc.key,
+      cultures.length > 0 ? [...cultures] : null,
+    )
+    if (!back.ok) throw refusedInLibrary(back)
+    io.say(
+      `  brought back ${element.path}${cultures.length > 0 ? ` in ${cultures.join(', ')}` : ''}`,
+    )
+    return { key: element.doc.key, name: nameOf(element.node), cultures: [...cultures] }
+  })
+}
+
 /** `content publish|unpublish library:/…`: one element, now; a menu changes the site once published. */
 export async function publishElement(
   io: Io,

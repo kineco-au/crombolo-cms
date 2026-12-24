@@ -2907,6 +2907,35 @@ crombolo content blueprint remove "Landing page" --type contentPage --yes
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `confirmation_required`.
 
+### `crombolo content bring-back`
+
+Bring back a page taken down, so it goes live with its workspace. Safe to run again: a second run changes nothing more.
+
+```
+crombolo content bring-back <page> --workspace <workspace> [--culture <culture>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `page` | string | The page: a path or a uuid. Required. |
+| `--workspace` | string | The workspace, by its name or key, opened if there is none. Required. |
+| `--culture` | string[] | Only this culture; repeatable. |
+
+For example:
+
+```
+crombolo content bring-back "/Home/Visit us" --workspace "Spring sale"
+```
+
+**Output** (single, with `-o json`):
+
+- `key` (string)
+- `name` (string)
+- `cultures` (array of string)
+- `workspace` (string)
+
+**Fails with:** `usage`, `internal`, `not_found`, `refused`.
+
 ### `crombolo content check`
 
 List the pages whose blocks their next save would refuse. Changes nothing.
@@ -3776,7 +3805,7 @@ For example:
 crombolo content new "/Home/Visit us" --type contentPage --set title="Visit us" --set body="Open every day from **7am**."
 crombolo content new /About --type contentPage --set-file body=about.md --publish
 crombolo content new "/Home/Spring sale" --blueprint "Landing page" --set title="Spring sale"
-crombolo content new "/Home/Spring sale" --type contentPage --workspace "Spring" --publish
+crombolo content new "/Home/Spring sale" --type contentPage --workspace "Spring"
 crombolo content new library:/Menus/Footer --type menu --set alias=footer
 ```
 
@@ -4074,7 +4103,7 @@ For example:
 crombolo content update "/Home/Visit us" --set title="Find us" --publish
 crombolo content update /Home --set-file body=home.md --unset intro
 crombolo content update /Home --culture fr-FR --name Accueil --set title=Bienvenue
-crombolo content update /Home --set title="Spring sale" --workspace "Spring" --publish
+crombolo content update /Home --set title="Spring sale" --workspace "Spring"
 crombolo content update library:/Menus/Footer --set alias=footer --publish
 crombolo content update "/Home/Visit us" --set title="Find us" --publish --merge
 ```
@@ -5697,6 +5726,22 @@ crombolo translation merge 3f2a… --yes
 - `merged` (boolean)
 - `blockers` (array of string)
 - `changeId` (string)
+- `goesLive` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
+- `comesDown` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
+- `staysDown` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
+- `scheduled` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
 - `warnings` (array of string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `confirmation_required`.
@@ -6937,6 +6982,7 @@ crombolo site apply --profile production --publish
   - `items` (array of string)
 - `merged` (object)
   - `changeId` (string)
+- `notes` (array of string)
 
 **Fails with:** `usage`, `internal`, `refused`, `auth`, `not_found`, `unavailable`.
 
@@ -7052,6 +7098,7 @@ crombolo site check ./acme-site --profile production
   - `items` (array of string)
 - `merged` (object)
   - `changeId` (string)
+- `notes` (array of string)
 
 **Fails with:** `usage`, `internal`, `refused`, `auth`, `not_found`, `unavailable`.
 
@@ -7219,6 +7266,7 @@ crombolo site import site.tgz --replace
   - `items` (array of string)
 - `merged` (object)
   - `changeId` (string)
+- `notes` (array of string)
 
 **Fails with:** `usage`, `internal`, `confirmation_required`, `refused`, `auth`, `not_found`.
 
@@ -8864,6 +8912,22 @@ crombolo workspace merge "Recall notice" --without-approval --reason "Product re
 - `merged` (boolean)
 - `blockers` (array of string)
 - `changeId` (string)
+- `goesLive` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
+- `comesDown` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
+- `staysDown` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
+- `scheduled` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
 - `routes` (array of object)
 - `middleware` (array of object)
 - `actions` (array of object)
@@ -9309,6 +9373,22 @@ crombolo workspace status "Spring sale"
 
 - `where` (string)
 - `changes` (array of object)
+- `goesLive` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
+- `comesDown` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
+- `staysDown` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
+- `scheduled` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
 - `conflicts` (integer)
 - `findings` (integer)
 - `notes` (array of string)
@@ -12178,6 +12258,9 @@ crombolo upgrade check --set article.subtitle=None
 - `workflowChanges` (array of object)
   - `workspace` (string)
   - `files` (array of string)
+- `nowLive` (array of object)
+  - `workspace` (string)
+  - `pages` (array of string)
 - `webhookChanges` (array of object)
   - `workspace` (string)
   - `files` (array of string)

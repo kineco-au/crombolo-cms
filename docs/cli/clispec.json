@@ -4432,6 +4432,55 @@
       "errors": ["usage", "internal", "not_found", "refused", "confirmation_required"]
     },
     {
+      "name": "content bring-back",
+      "description": "bring back a page taken down, so it goes live with its workspace",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "cultures",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
+        }
+      ],
+      "args": [
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "description": "the page: a path or a uuid"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key, opened if there is none"
+        },
+        {
+          "name": "--culture",
+          "type": "string[]",
+          "description": "only this culture; repeatable"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "refused"]
+    },
+    {
       "name": "content check",
       "description": "list the pages whose blocks their next save would refuse",
       "effects": "read_only",
@@ -15816,6 +15865,13 @@
               "type": "string"
             }
           ]
+        },
+        {
+          "name": "notes",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       ],
       "args": [
@@ -16165,6 +16221,13 @@
               "type": "string"
             }
           ]
+        },
+        {
+          "name": "notes",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       ],
       "args": [
@@ -16645,6 +16708,13 @@
               "type": "string"
             }
           ]
+        },
+        {
+          "name": "notes",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       ],
       "confirmation_bypass_arg": "--yes",
@@ -19186,6 +19256,106 @@
           "name": "changeId",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "goesLive",
+          "type": "array",
+          "description": "the pages it makes live (story 793)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "comesDown",
+          "type": "array",
+          "description": "the pages it takes down",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "staysDown",
+          "type": "array",
+          "description": "the pages it changes that stay down",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "scheduled",
+          "type": "array",
+          "description": "the pages with a time of their own",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
         },
         {
           "name": "warnings",
@@ -23108,6 +23278,27 @@
           }
         },
         {
+          "name": "nowLive",
+          "type": "array",
+          "description": "each open workspace holding pages only saved, which go live with it from this release (story 793)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "workspace",
+                "type": "string"
+              },
+              {
+                "name": "pages",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
           "name": "webhookChanges",
           "type": "array",
           "description": "each open workspace changing a webhook file, which the upgrade takes out (story 708)",
@@ -27018,6 +27209,106 @@
           "nullable": true
         },
         {
+          "name": "goesLive",
+          "type": "array",
+          "description": "the pages it makes live (story 793)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "comesDown",
+          "type": "array",
+          "description": "the pages it takes down",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "staysDown",
+          "type": "array",
+          "description": "the pages it changes that stay down",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "scheduled",
+          "type": "array",
+          "description": "the pages with a time of their own",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
           "name": "routes",
           "type": "array",
           "items": {
@@ -28020,6 +28311,106 @@
           "description": "each change: key, name, kind; once sent for approval, its workflows, mark (accepted, rejected or null), note, by, at and changedSince",
           "items": {
             "type": "object"
+          }
+        },
+        {
+          "name": "goesLive",
+          "type": "array",
+          "description": "the pages it makes live (story 793)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "comesDown",
+          "type": "array",
+          "description": "the pages it takes down",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "staysDown",
+          "type": "array",
+          "description": "the pages it changes that stay down",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "scheduled",
+          "type": "array",
+          "description": "the pages with a time of their own",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
           }
         },
         {

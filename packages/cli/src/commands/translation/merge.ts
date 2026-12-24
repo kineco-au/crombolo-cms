@@ -10,7 +10,7 @@ import {
   onTranslation,
   translationFlags,
 } from '../../support/translation.ts'
-import { mergeWorkspaces } from '../../support/workspace-commands.ts'
+import { goesFields, mergeWorkspaces } from '../../support/workspace-commands.ts'
 
 const NOT_IN_REVIEW = {
   sent: 'Its translation has not come back yet: `translation import` takes it.',
@@ -50,6 +50,7 @@ export default class TranslationMerge extends BaseCommand {
       { name: 'merged', type: 'boolean' },
       { name: 'blockers', type: 'array', items: { type: 'string' } },
       { name: 'changeId', type: 'string', nullable: true },
+      ...goesFields,
       {
         name: 'warnings',
         type: 'array',

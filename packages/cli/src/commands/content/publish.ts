@@ -1,5 +1,6 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { refusePublishThere } from '../../support/in-workspace.ts'
 import { libraryInWorkspace, needSection, refersToLibrary } from '../../support/library.ts'
 import { publishElement } from '../../support/library-content.ts'
 import {
@@ -23,7 +24,7 @@ export default class ContentPublish extends BaseCommand {
   static override summary = 'take a page live; --descendants for the branch below it'
   static override description = [
     '--culture per culture; --at and --until schedule it instead.',
-    '--workspace does it in a workspace, opened if there is none; a page a workflow covers is changed only there, and the workspace is sent for approval with `crombolo workspace send`.',
+    'In a workspace nothing is published: its pages go live when it is, and `content bring-back` brings back one taken down. --workspace takes --at and --until alone.',
     'A Library element, named `library:/…`, is published now. A menu reaches templates and the Delivery API only once it is published.',
     '--merge, where Main takes changes only by a merge, publishes it in a workspace named after the page and merges that into Main at once; refused, writing nothing, where a workflow covers it or you may not merge it.',
   ].join('\n\n')
@@ -48,12 +49,15 @@ export default class ContentPublish extends BaseCommand {
     const { args, flags } = await this.parse(ContentPublish)
     if (flags['for-approval']) this.fail('usage', FOR_APPROVAL_RETIRED)
     refuseHostedPublish(flags)
+    const now = flags.at === undefined && flags.until === undefined
     if (await refersToLibrary(args.page)) {
       refuseLibraryMerge(flags.merge)
+      refusePublishThere({ workspace: flags.workspace, publish: now }, true)
       libraryInWorkspace(flags.workspace)
       return publishElement(this, true, args.page, flags)
     }
     needSection(false)
+    refusePublishThere({ workspace: flags.workspace, publish: now })
     if (flags['dry-run'])
       return dryRunAtOnce(this, flags, () => publishRequest(true, args.page, flags), 'publish')
     return withMergeAtOnce(
