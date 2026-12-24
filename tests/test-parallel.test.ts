@@ -77,6 +77,11 @@ describe('what went wrong in a process', () => {
     const expected = ['tests/a.test.ts: d > bad', 'tests/b.test.ts: worse']
     expect(problemsOf(output, files)).toEqual(expected)
     expect(problemsOf(output.replace(/^tests/gm, '::group::tests'), files)).toEqual(expected)
+    const again = output.replace(
+      totals,
+      `\n\n2 tests failed:\n(fail) d > bad [0.08ms]\n(fail) worse${totals}`,
+    )
+    expect(problemsOf(again, files)).toEqual(expected)
     expect(problemsOf(output.replaceAll('(fail)', '\x1b[31m✗\x1b[0m'), files)).toEqual(expected)
   })
 

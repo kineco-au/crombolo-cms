@@ -28,6 +28,7 @@
     "docker:shell": "docker compose exec cms sh",
     "docker:test": "bun run docker:test:sqlite",
     "docker:test:all": "bun run docker:test:sqlite && bun run docker:test:postgres",
+    "docker:test:affected": "bun run scripts/test-affected.ts",
     "docker:test:first": "bun run scripts/test-first.ts",
     "docker:test:bench": "docker compose run --rm cms-test-sqlite bun run test:bench && docker compose run --rm cms-test bun run test:bench",
     "docker:test:live": "docker compose run --rm cms-test-sqlite bun run test:live",
