@@ -5,6 +5,16 @@ summary: Reúne varios espacios de trabajo en una versión y publícalos todos a
 
 ## Prepara dos espacios de trabajo
 
+### Permite páginas debajo de Home
+
+Permite que haya una página debajo de otra.
+
+```sh
+bunx crombolo types update contentPage --allow-child contentPage
+```
+
+> Verás que permite páginas debajo de ella.
+
 ### Crea el primero
 
 Abre un espacio de trabajo y cambia en él el título de la página de inicio.

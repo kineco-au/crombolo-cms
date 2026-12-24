@@ -7,6 +7,12 @@ Una versión (*release*) es un conjunto de espacios de trabajo que se publican j
 
 ## Prepara dos espacios de trabajo
 
+### Permite páginas debajo de Home
+
+Permite que haya una página debajo de otra. Abre **Site**, después **Components**, y elige **Page** en **Content types**. En **Settings**, elige **Choose** en **Allowed child node types**, marca **Page** y elige **Choose** otra vez. Después elige **Save**.
+
+> Verás **Page** en la lista.
+
 ### Crea el primero
 
 Abre **Site**. Al final del menú que hay debajo, elige el signo más, **New workspace**. Llámalo *Spring menu* y elige **Create**. Abre **Home**, cambia su título a *Our spring menu is here* y elige **Save**.

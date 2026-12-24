@@ -10,6 +10,16 @@ pair: release-workspaces-together-in-the-back-office
 
 ## Get two workspaces ready
 
+### Let pages go under Home
+
+Let a page sit beneath another.
+
+```sh
+bunx crombolo types update contentPage --allow-child contentPage
+```
+
+> You'll see that it allows page beneath it.
+
 ### Make the first
 
 Open a workspace, and change the home page's title in it.

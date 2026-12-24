@@ -77,8 +77,8 @@ point at `docs/stories/`.
   and a live one changed there. A page taken down in Main stays down, with its changes, until it is brought back; one
   taken down in the workspace comes down. Each language follows the same rule by itself, and Library items are as
   pages. No page is left live with a newer draft behind it. In a workspace a page has *Save*, *Save and preview* and a
-  menu with *Unpublish* or *Bring back*; *Save and publish* and *Publish with descendants* are Main's alone, and
-  *Schedule publish* stays in the menu for now. Publishing says first what goes live, comes down and stays down, and
+  menu with *Unpublish* or *Bring back*; *Save and publish*, *Publish with descendants* and
+  *Schedule publish* are Main's alone. Publishing says first what goes live, comes down and stays down, and
   afterwards what did; `crombolo workspace publish --dry-run` and `workspace status` say the same (`goesLive`,
   `comesDown`, `staysDown`, `scheduled`). New: `crombolo content bring-back <page> --workspace <name>`, `bringBack(page)`
   in `@crombolo/crombolo/publishing`, `publishing/bring-back`, and `stays` and `scheduled` on each page of a workspace's
@@ -139,8 +139,8 @@ point at `docs/stories/`.
 - **Publishing a page in a workspace is refused (793),** through the Management API, the remote protocol, an API client,
   a site's own code, `publish()` and the command line: `content publish --workspace`, and `--publish` with `--workspace`
   on `content new`, `update` and `rollback`. Take it out of your scripts, as saving is enough, and use `content
-  bring-back` for a page that is down. `--at` and `--until` still set a time there. Taking down a page made in the
-  workspace is refused too.
+  bring-back` for a page that is down. `--at` and `--until` are refused there too (788): schedule the workspace. So is
+  taking down a page made in the workspace.
 - **Publishing needs Publish on each page it makes live (793),** and Unpublish on each it takes down. Someone who may only
   update works in the workspace, and someone who may publish its pages publishes it. A workflow's approval lets it through as before.
 - **A whole site staged in place of this one from a file of drafts made before 0.111.0 is refused (793)** where it holds

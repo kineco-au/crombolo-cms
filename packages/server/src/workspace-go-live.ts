@@ -986,9 +986,16 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
       await recheckOthers(workspace.id)
     },
 
-    /** Story 789: looks again at every one scheduled, one having been published by hand. */
-    recheckOthers: (release?: number) =>
-      outside(() => quietly(() => recheckOthers(undefined, release))),
+    /**
+     * Story 789: looks again at every one scheduled, one having been published by hand. Nobody
+     * waits for it: where a command has ended and closed its database, the timer looks instead.
+     */
+    recheckOthers: (release?: number): Promise<void> =>
+      outside(() =>
+        quietly(() => recheckOthers(undefined, release)).catch((error) =>
+          log.debug('Looking again at what is scheduled stopped: {error}', { error }),
+        ),
+      ),
 
     /** Story 789: tells the schedulers of these what has just come in their way. */
     tellNow: (ids: readonly number[]): void =>
