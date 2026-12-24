@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Signing in looks like Crombolo (808).** The sign-in page is a dark morning sky with a cromboloni rising in it, and
+  the dialog shown when a session ends is a dark card over the page you were on, which stays in view behind it. Both are
+  the same in the light, dark and system themes; High contrast has plain colours and no picture. In a short window, or
+  zoomed in, the fields go on one line. How signing in works has not changed.
 - **A workspace is scheduled, and published at its time (788).** *Publish* asks *Go live*: *Now*, or *At a scheduled
   time*. All of the workspace goes live together then, its pages, media, types and code, as whoever set the time and on
   the rights they have at that moment. Until then it is read only. It is checked while it waits: when something comes in its way it says

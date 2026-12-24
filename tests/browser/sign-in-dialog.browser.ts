@@ -83,7 +83,24 @@ test('a timed-out session gets crombolo’s dialog, which names no other product
   await expect(dialog.getByText('Your session has ended')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Sign in' })).toBeVisible()
   await expect(page.locator('umb-app-auth-modal')).toHaveCount(0)
+  await expect(dialog.locator('.pastry')).toBeVisible()
+  // The page the person was on stays in view behind it.
+  await expect(page.locator('umb-persistent-modal-dialog dialog')).toHaveCSS(
+    'background-color',
+    'rgba(0, 0, 0, 0)',
+  )
   expect(naming(await displayed(page))).toEqual([])
+})
+
+test('in high contrast the dialog has no picture', async ({ page }) => {
+  await signIn(page)
+  await page.evaluate(() => localStorage.setItem('umb-theme-alias', 'umb-high-contrast-theme'))
+  await page.reload()
+  await settle(page)
+  await timeOut(page)
+  const dialog = page.locator('crombolo-sign-in-dialog')
+  await expect(dialog.getByRole('button', { name: 'Sign in' })).toBeVisible()
+  await expect(dialog.locator('.pastry')).toHaveCount(0)
 })
 
 test('no section of the backoffice names Umbraco', async ({ page, diagnostics }) => {

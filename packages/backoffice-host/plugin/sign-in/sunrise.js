@@ -7,10 +7,8 @@
  */
 import { css, html } from '@umbraco-cms/backoffice/external/lit'
 
-const GRAPHICS = new URL(
-  '../../management/api/v1/security/back-office/graphics/',
-  import.meta.url,
-).href
+const GRAPHICS = new URL('../../management/api/v1/security/back-office/graphics/', import.meta.url)
+  .href
 
 /** Whether the person chose the High contrast theme, kept where the client keeps it. */
 export function isHighContrast() {
@@ -21,8 +19,7 @@ export function isHighContrast() {
   }
 }
 
-export const markContrast = (element) =>
-  element.toggleAttribute('high-contrast', isHighContrast())
+export const markContrast = (element) => element.toggleAttribute('high-contrast', isHighContrast())
 
 /**
  * The pastry, `--crombolo-sunrise-radius` across its half. A background, not an image:

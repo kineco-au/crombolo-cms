@@ -14,10 +14,12 @@ chosen so text on them clears WCAG AA (`tests/brand-exports.test.ts`).
 | File | Used for |
 | --- | --- |
 | `favicon.svg` | The back office tab icon, and `faviconSvg` in `crombolo/branding` |
-| `logo-header.svg` | The back office header and sign-in card, and `logoSvg` in `crombolo/branding` |
+| `logo-header.svg` | The back office header, and `logoSvg` in `crombolo/branding` |
+| `logo-header-dark.svg` | The same with cream lettering: the header in the dark, the sign-in page, and `logoDarkSvg` |
+| `cromboloni.svg` | The pastry that rises on the sign-in page and behind the dialog shown when a session ends |
 | `logo-surface.svg` | The same logo where Umbraco shows its alternative logo |
 | `icon-mark.js` | The mark in one colour, served in place of the Umbraco icon in the icon registry |
-| `backdrop.svg` | The sign-in backdrop, with the mark as a watermark |
+| `backdrop.svg` | The backdrop of the client's own sign-in and error screens, with the mark as a watermark |
 | `sites/crombolo-demo/components/shared/logo.tsx` | The Crombolo demo's mark |
 
 The marks were traced from the master artwork, so the arcs and the wordmark are
@@ -77,6 +79,31 @@ Cream text clears 13:1 on the panels, and the accent's dark text clears 7.3:1.
 `tests/theme.test.ts` checks every pair against WCAG AA. "Match my system"
 (`theme-system.css`) is the dark palette behind `prefers-color-scheme: dark`.
 High contrast stays Umbraco's own.
+
+### The sign-in
+
+The sign-in page and the dialog shown when a session ends (story 808) are a dark sky in bands with
+a cromboloni rising in it, the same in the light, dark and system themes. High contrast has plain
+colours and no picture. Both are drawn by `plugin/sign-in/sunrise.js`: the bands are CSS, so the page
+is readable before the pastry has loaded, or without it. The tokens are in `theme.css`.
+
+| Token | Value | Role |
+| --- | --- | --- |
+| `--crombolo-sunrise-sky` | `#28120a` | The page's ground, and the dialog's card |
+| `--crombolo-sunrise-band-one` to `-band-four` | `#36190c`, `#46210f`, `#5c2c14`, `#7d3d1c` | The bands, lighter towards the pastry |
+| `--crombolo-sunrise-ink` | `#fff3e2` | Text, links and the focus ring |
+| `--crombolo-sunrise-field` | `#3a2216` | A field |
+| `--crombolo-sunrise-line` | `#c39a80` | A field's edge, and an identity provider's button's |
+| `--crombolo-sunrise-notice` | `#4b2a17` | Behind a notice |
+| `--crombolo-sunrise-button` | `#f7b765` | The button, caramel |
+| `--crombolo-sunrise-button-hover` | `#ffca85` | The button's hover fill |
+| `--crombolo-sunrise-button-text` | `#2f150a` | Text on the button |
+| `--crombolo-sunrise-refusal` | `#ffb4a8` | A refusal's words |
+| `--crombolo-sunrise-refusal-line` | `#ff9d8f` | The edge of the field it is about |
+
+On the lightest band the text is 7.5:1, a refusal 4.8:1, a field's edge 3.2:1 and the button 4.7:1.
+The focus ring is the ink and not `--crombolo-orange-deep`, which is 2.3:1 there. `tests/theme.test.ts`
+checks each on every band.
 
 ## Keeping Umbraco's name out
 
