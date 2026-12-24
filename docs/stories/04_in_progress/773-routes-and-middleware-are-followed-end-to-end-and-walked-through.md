@@ -45,9 +45,9 @@ Taken 2026-12-23.
   - `after()` in a route, run once the answer has gone;
   - a site as the release before left it, with routes in its config: refused at start, converted by
     `crombolo upgrade check --fix`, and answering at the same addresses.
-- [ ] The file is in `test:integration:postgres`, and anything that runs on one database only is
+- [x] The file is in `test:integration:postgres`, and anything that runs on one database only is
       listed in `docs/testing.md`.
-- [ ] A browser test of the Routes and Middleware rows: a route made and saved, the question at a
+- [x] A browser test of the Routes and Middleware rows: a route made and saved, the question at a
       protection turned off, a middleware moved up, one turned off; and the accessibility sweep
       knows the new screens.
 - [ ] Both walkthroughs, in both languages, followed by `cli-site.integration.ts` as the others are.
@@ -58,5 +58,28 @@ Taken 2026-12-23.
       `docs/extension-threat-model.md` say what the Code permission now reaches.
 - [ ] The demo's pages for developers, and the features page, name routes and middleware in the back
       office, as approved.
-- [ ] The release notes open with what changed for a site that has routes, and what its operator
+- [x] The release notes open with what changed for a site that has routes, and what its operator
       does first.
+
+## Implementation
+
+Built 2026-12-24, before story `771` was on `main`. What waits for it is under *Left*.
+
+- **`tests/integration/routes.integration.ts`** has the first three journeys, `after()` and the site of 0.109.0, and one
+  of its own: middleware made in Main while the site runs, put in order, turned off and on. It is in
+  `test:integration:postgres`, and nothing in it runs on one database only.
+- **The browser tests** were there already, from `767`, `769` and `770`: `routes`, `middleware` and `workspace-routes`, and four
+  screens in `accessibility-screens.ts`. They hold all the criterion names, so none was added. They are CI's to run,
+  and have not been run on this branch.
+- **Docs:** `docs/permissions.md` has "What Code reaches", which the actions guide and the threat model point at.
+  `docs/rendering.md` said the Routes row was read-only in a workspace, and no longer does.
+- **Found by the journeys:** no fault in what a route, a merge or `after()` does. Turning a middleware off was said to
+  hold at once on every server, where another server, or one running beside the command line, follows at its next look: 5
+  seconds, 2 in development. The words are changed, not the behaviour.
+- **The copy** is drafted for approval, each command and example tried on a made site, and is in no file of the site.
+
+Left:
+
+- The two middleware journeys, and `docs/workspaces.md`, `docs/permissions.md` and `docs/rendering.md` read again for middleware
+  in a workspace, once `771` is on `main`.
+- Both walkthroughs, the guide, their tests and the demo's pages, once the copy is approved.

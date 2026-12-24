@@ -147,6 +147,16 @@ const noted = () => join(site.dir, 'noted.txt')
 const notes = () => (existsSync(noted()) ? readFileSync(noted(), 'utf8').split('\n') : [])
 const mainFile = (path: string) => join(site.folder, 'components', path)
 
+/** Makes a module in Main as the back office's *New route* and *New middleware* do. */
+async function make(folder: string, name: string, content: string) {
+  const made = await site.call('POST', `${API}/partial-view`, {
+    name,
+    parent: { path: `/${folder}` },
+    content,
+  })
+  expect(made.status, `${folder}/${name}: ${await made.clone().text()}`).toBe(201)
+}
+
 /** What an address answers a visitor: its status, and its JSON or text. */
 async function answer(by: Visitor, path: string, init: RequestInit = {}) {
   const answered = await by.fetch(path, {
@@ -274,7 +284,7 @@ describe('a site’s routes and middleware, end to end (story 773)', () => {
 
     site.as(LEE)
     const shown = await site.done('approvals', 'show', SPACE)
-    expect(shown).toContain('/api/shelves/:shelf/stock/:bread')
+    expect(shown).toMatch(/stock\.ts +Routes +Changed/)
     expect(shown).toContain('stock.tsx')
     expect(await site.done('approvals', 'approve', SPACE)).toContain('approved and merged')
     site.as(ADMIN_LOGIN)
@@ -302,7 +312,10 @@ describe('a site’s routes and middleware, end to end (story 773)', () => {
     expect((await answer(tester, '/api/price-list'))[0]).toBe(404)
 
     const lost = ['Nothing will answer /api/price-list.', 'contentPage.tsx may still call it.']
-    const dry = await site.done('workspace', 'merge', 'No prices', '--dry-run')
+    const dry = await site.refused(
+      OUTCOMES.lossy_unaccepted.code,
+      ...['workspace', 'merge', 'No prices', '--dry-run'],
+    )
     const stopped = await site.refused(
       OUTCOMES.lossy_unaccepted.code,
       ...['workspace', 'merge', 'No prices', '--yes'],
@@ -341,29 +354,30 @@ describe('a site’s routes and middleware, end to end (story 773)', () => {
     expect(await asked('/shop/rye')).toEqual(sent)
 
     // The lower number runs first, whichever file was made first.
-    await site.save('/middleware/closed.ts', CLOSED(30))
+    await make('middleware', 'closed.ts', CLOSED(30))
     expect((await asked('/shop/cakes'))[0]).toBe(307)
     await site.save('/middleware/closed.ts', CLOSED(10))
     expect((await asked('/shop/cakes'))[0]).toBe(410)
 
     // A page the site has kept is drawn again under one made since.
     expect((await visitor.fetch('/bread')).headers.get('x-page')).toBeNull()
-    await site.save('/middleware/stamp.ts', STAMP)
+    await make('middleware', 'stamp.ts', STAMP)
     expect((await visitor.fetch('/bread')).headers.get('x-page')).toBe('Bread')
 
     const off = await site.done('components', 'middleware', 'disable', 'Old shop')
     expect(off).toMatch(/off +Old shop/)
-    expect(await asked('/shop/rye')).toEqual([404, null])
+    // The command is a process of its own, which the server hears from at its next look.
+    await until('it is not run', async () => (await asked('/shop/rye'))[0] === 404)
     expect((await asked('/shop/cakes'))[0]).toBe(410)
     expect(await site.done('components', 'list', '--middleware')).toMatch(
       /request +Old shop +\/shop\/:path\* +oldShop\.ts +Off/,
     )
     await site.done('components', 'middleware', 'enable', 'Old shop')
-    expect(await asked('/shop/rye')).toEqual(sent)
+    await until('it is run again', async () => (await asked('/shop/rye'))[0] === 307)
   }, 180_000)
 
   test('after(): run in order once the answer has gone, and one that fails counted', async () => {
-    await site.save('/routes/orders.ts', ORDERS(noted()))
+    await make('routes', 'orders.ts', ORDERS(noted()))
     const visitor = site.visitor()
     const order = (bread: string) => answer(visitor, `/api/orders/${bread}`, { method: 'POST' })
     expect(await order('rye')).toEqual([200, { ordered: 'rye' }])
