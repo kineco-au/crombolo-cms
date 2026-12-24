@@ -1,6 +1,6 @@
 # 810 — The approval pages match the sign-in
 
-**Epic:** C — The backoffice, end to end · **Priority:** could · **Size:** S · **Release:** to be decided
+**Epic:** C — The backoffice, end to end · **Priority:** could · **Size:** S · **Release:** 0.111.0
 **Depends on:** 808
 
 ## Story
@@ -23,11 +23,10 @@ maintainer before they are built.
 
 ## Decisions
 
-Open, with what is recommended, to be put to the maintainer when this is planned:
+Taken by the maintainer, 2026-12-24:
 
-1. **Whether they change at all.** Recommended: yes, the same sky and pastry.
-2. **Where the words stand.** Recommended: on the dark card of the dialog, over the sky, so that what is
-   being approved is plain to read.
+1. **They change,** with the same sky and pastry as the sign-in page.
+2. **The words stand on the dialog's dark card,** over the sky, with the pastry coming up behind it.
 
 ## Proposed
 

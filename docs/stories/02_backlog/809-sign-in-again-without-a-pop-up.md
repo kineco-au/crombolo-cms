@@ -1,6 +1,6 @@
 # 809 — Sign in again without a pop-up
 
-**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** M · **Release:** to be decided
+**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** M · **Release:** 0.111.0
 **Depends on:** 808
 
 ## Story
@@ -35,12 +35,12 @@ Taken by the maintainer, 2026-12-24, with the design:
 3. **The words:** "Password for maya@example.com", "Not you?", "Sign in as someone else?", "Your unsaved
    changes on this page will be lost.", "Cancel" and "Continue". The rest are the sign-in page's.
 
-Open, with what is recommended, to be put to the maintainer when this is planned:
+Taken on planning, 2026-12-24:
 
-1. **How the dialog knows which to show,** as the session is over by then. Recommended: the client is
-   told how the person signed in while the session lasts, and keeps it in the page's memory alone. Not
-   known, it shows today's button and the pop-up.
-2. **A person with both a password and a provider.** Recommended: the way they signed in this time.
+4. **How the dialog knows which to show:** the server tells the page how the person signed in while the
+   session lasts, and the page keeps it in memory alone. Not known, the dialog shows today's button and
+   the pop-up.
+5. **A person with both a password and a provider** is shown the way they signed in this time.
 
 ## Proposed
 

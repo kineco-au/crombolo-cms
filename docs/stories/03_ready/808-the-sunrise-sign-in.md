@@ -1,6 +1,6 @@
 # 808 — The sunrise sign-in
 
-**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** M · **Release:** to be decided
+**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** M · **Release:** 0.111.0
 **Depends on:** —
 
 ## Story
