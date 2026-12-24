@@ -10,6 +10,8 @@ import { inboxChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { rowLock } from '../query.ts'
+import { ApprovalRepository } from './approvals.ts'
+import { standIn, workspaceHolds } from './workspace-go-live.ts'
 
 /**
  * `waiting` until it is decided: `merged` by its last approval, `sent-back` to whoever
@@ -52,6 +54,8 @@ export interface WorkspaceRequest {
   approvedAt: Date | null
   /** The time it was to go live at, where that passed before it was approved. */
   passedAt: Date | null
+  /** Story 788: what the workspace held as it was approved (`workspaceHolds`). */
+  approvedHolds: string | null
 }
 
 const requestFrom = (row: Record<string, unknown>): WorkspaceRequest => ({
@@ -70,6 +74,7 @@ const requestFrom = (row: Record<string, unknown>): WorkspaceRequest => ({
   heldBy: row.held_by ? normaliseUuid(String(row.held_by)) : null,
   approvedAt: DbDate.fromDb(row.approved_at) ?? null,
   passedAt: DbDate.fromDb(row.passed_at) ?? null,
+  approvedHolds: row.approved_holds ? String(row.approved_holds) : null,
 })
 
 export class WorkspaceRequestRepository {
@@ -101,8 +106,10 @@ export class WorkspaceRequestRepository {
         sent_at: DbDate.toDb(new Date()),
       })
       .execute()
+    const made = (await this.byKey(key)) as WorkspaceRequest
+    if (made.publishAt) await new ApprovalRepository(this.#db).holdForItsTime(made)
     await inboxChanged(this.#db)
-    return (await this.byKey(key)) as WorkspaceRequest
+    return made
   }
 
   async byKey(key: string): Promise<WorkspaceRequest | undefined> {
@@ -139,6 +146,7 @@ export class WorkspaceRequestRepository {
     const row = await this.#db.q
       .selectFrom('workspace_request')
       .selectAll()
+      .where('stands_in', 'is', null)
       .where('workspace_id', '=', workspaceId)
       .where('state', '=', 'waiting')
       .orderBy('id', 'desc')
@@ -151,6 +159,7 @@ export class WorkspaceRequestRepository {
     const row = await this.#db.q
       .selectFrom('workspace_request')
       .selectAll()
+      .where('stands_in', 'is', null)
       .where('workspace_id', '=', workspaceId)
       .where('state', 'in', [...OPEN_REQUEST_STATES])
       .orderBy('id', 'desc')
@@ -164,6 +173,7 @@ export class WorkspaceRequestRepository {
     const rows = await this.#db.q
       .selectFrom('workspace_request')
       .select('workspace_id')
+      .where('stands_in', 'is', null)
       .where('workspace_id', 'in', [...new Set(workspaceIds)])
       .where('state', '=', 'waiting')
       .execute()
@@ -175,6 +185,7 @@ export class WorkspaceRequestRepository {
     const rows = await this.#db.q
       .selectFrom('workspace_request')
       .selectAll()
+      .where('stands_in', 'is', null)
       .where('workspace_id', '=', workspaceId)
       .orderBy('id', 'desc')
       .limit(limit)
@@ -187,6 +198,7 @@ export class WorkspaceRequestRepository {
     const rows = await this.#db.q
       .selectFrom('workspace_request')
       .selectAll()
+      .where('stands_in', 'is', null)
       .where('state', '=', 'waiting')
       .orderBy('id')
       .execute()
@@ -228,11 +240,13 @@ export class WorkspaceRequestRepository {
     const counted = await this.#db.q
       .selectFrom('workspace_request')
       .select((eb) => eb.fn.countAll<number>().as('n'))
+      .where('stands_in', 'is', null)
       .where('state', 'not in', [...OPEN_REQUEST_STATES])
       .executeTakeFirst()
     const rows = await this.#db.q
       .selectFrom('workspace_request')
       .selectAll()
+      .where('stands_in', 'is', null)
       .where('state', 'not in', [...OPEN_REQUEST_STATES])
       .orderBy('id', 'desc')
       .limit(take)
@@ -262,17 +276,28 @@ export class WorkspaceRequestRepository {
     await inboxChanged(this.#db)
   }
 
-  /** Story 787: approved and waiting to be merged; a time of its own that `passed` is taken off. */
-  async approve(id: number, passed: Date | null): Promise<void> {
+  /**
+   * Story 787: approved and waiting to be merged; a time of its own that `passed` is taken off,
+   * and one its workspace is now `scheduled` for (story 788) is the workspace's.
+   */
+  async approve(
+    request: Pick<WorkspaceRequest, 'id' | 'workspaceId'>,
+    passed: Date | null,
+    scheduled = false,
+  ): Promise<void> {
     await this.#db.q
       .updateTable('workspace_request')
       .set({
         state: 'approved',
         approved_at: DbDate.toDb(new Date()),
+        approved_holds: await workspaceHolds(this.#db, request.workspaceId),
         ...(passed ? { publish_at: null, passed_at: DbDate.toDb(passed) } : {}),
+        ...(scheduled ? { publish_at: null } : {}),
       })
-      .where('id', '=', id)
+      .where('id', '=', request.id)
       .execute()
+    await new ApprovalRepository(this.#db).noLongerHeldForItsTime(request.id)
+    await standIn(this.#db, request.workspaceId)
     await inboxChanged(this.#db)
   }
 
@@ -285,9 +310,19 @@ export class WorkspaceRequestRepository {
   ): Promise<void> {
     await this.#db.q
       .updateTable('workspace_request')
-      .set({ state, outcome, change_key: changeKey, finished_at: DbDate.toDb(new Date()) })
+      .set({
+        state,
+        outcome,
+        change_key: changeKey,
+        finished_at: DbDate.toDb(new Date()),
+        // Story 788: published whole, so nothing of it waits for the time it was sent with.
+        ...(state === 'merged' ? { publish_at: null } : {}),
+      })
       .where('id', '=', id)
       .execute()
+    await new ApprovalRepository(this.#db).noLongerHeldForItsTime(id)
+    const ended = await this.byId(id)
+    if (ended) await standIn(this.#db, ended.workspaceId)
     await inboxChanged(this.#db)
   }
 }

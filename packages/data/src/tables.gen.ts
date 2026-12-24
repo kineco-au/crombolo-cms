@@ -59,6 +59,7 @@ export interface CoreTables {
   approval_notice: {
     by_key: string
     by_name: string
+    go_live_at: Timestamp | null
     id: Generated<number>
     kind: string | null
     noticed_at: Timestamp
@@ -1286,6 +1287,19 @@ export interface CoreTables {
     colour: string | null
     created_at: Timestamp
     description: string | null
+    go_live_accepted: string | null
+    go_live_at: Timestamp | null
+    go_live_by: string | null
+    go_live_checked_at: Timestamp | null
+    go_live_claim: string | null
+    go_live_claimed_at: Timestamp | null
+    go_live_holds: string | null
+    go_live_reason: string | null
+    go_live_set_at: Timestamp | null
+    go_live_state: string | null
+    go_live_token: string | null
+    go_live_told: string | null
+    go_live_trial: string | null
     id: Generated<number>
     key: string
     merged_at: Timestamp | null
@@ -1420,6 +1434,7 @@ export interface CoreTables {
   workspace_request: {
     accepted: string | null
     approved_at: Timestamp | null
+    approved_holds: string | null
     change_key: string | null
     choices: string | null
     finished_at: Timestamp | null
@@ -1432,6 +1447,7 @@ export interface CoreTables {
     publish_at: Timestamp | null
     sent_at: Timestamp
     sent_by: string
+    stands_in: string | null
     state: string
     workspace_id: number
   }

@@ -17,10 +17,10 @@ import {
   jobPlacesMigration,
   linkedWorkspacesMigration,
   migrate,
-  publishedNamesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   UserGroupRepository,
+  workspaceGoLiveMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
 import { migratedDb, undoGroupSharedFields } from './support/db.ts'
@@ -439,7 +439,7 @@ test('an upgrade keeps what each group could do', async () => {
         entryWorkMigration.to,
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
-        publishedNamesMigration.to,
+        workspaceGoLiveMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

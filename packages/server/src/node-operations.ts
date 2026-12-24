@@ -47,7 +47,7 @@ import {
 } from '@crombolo/data'
 import type { PublishedCache } from '@crombolo/render'
 import { createElementPort } from './adapters/elements.ts'
-import { type Approvals, approvalsGate, createApprovals } from './approvals.ts'
+import { type Approvals, approvalsGate, createApprovals, describeTime } from './approvals.ts'
 import { type CromboloConfig, contentLocked } from './config.ts'
 import {
   createElementEventSink,
@@ -137,15 +137,19 @@ export interface WorkspaceMerging {
       appliedChanges?: ReadonlyArray<{ key: string; name: string | null; linked?: true }>
       /**
        * Story 664: the workspace's request was approved, so what it publishes and takes down
-       * is not asked about again; with `publishAt`, each is scheduled for that time instead.
+       * is not asked about again.
        */
-      approved?: {
-        publishAt: Date | null
-        /** Story 787: asked in the merge's transaction: why it may not go ahead, if it may not. */
-        still?: (tx: Db) => Promise<string | undefined>
-      }
+      approved?: boolean
+      /** Story 787: asked in the merge's transaction: why it may not go ahead, if it may not. */
+      still?: (tx: Db) => Promise<string | undefined>
+      /** Story 788: the last thing on the merge's transaction, once the change it made is known. */
+      closing?: (tx: Db, change: { id: string; key: string }) => Promise<void>
+      /** Story 788: made at the time it was scheduled for. */
+      scheduledFor?: Date
     },
   ): Promise<WorkspaceMergeOutcome>
+  /** Story 788: what follows a merge's commit, for one whose server stopped before it. */
+  settle?(workspace: Workspace): Promise<void>
   /**
    * What stands in the way of a merge by this person as things are, asked again as it runs:
    * a live media file a staged change's own would replace that they may not change (story 659).
@@ -597,7 +601,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         repository,
         events: contentEvents,
         actor: userActor(principal, {
-          via: `publishing ${list.length > 1 ? 'the workspaces' : 'the workspace'} ${names}`,
+          via: `publishing ${list.length > 1 ? 'the workspaces' : 'the workspace'} ${names}${run.scheduledFor ? `, scheduled for ${describeTime(run.scheduledFor)}` : ''}`,
         }),
         userId: run.userId,
         userKey: principal.id,
@@ -606,10 +610,9 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         ...(run.changeKey ? { changeKey: run.changeKey } : {}),
         ...(run.appliedChanges ? { appliedChanges: run.appliedChanges } : {}),
         ...(files ? { files } : {}),
-        ...(run.approved?.publishAt && run.approved.publishAt.getTime() > Date.now()
-          ? { publishAt: run.approved.publishAt }
-          : {}),
-        ...(run.approved?.still ? { still: run.approved.still } : {}),
+        ...(run.still ? { still: run.still } : {}),
+        ...(run.closing ? { closing: run.closing } : {}),
+        ...(run.scheduledFor ? { scheduledFor: run.scheduledFor } : {}),
         // Story 669: what a workflow covers goes to Main only on its approval, whoever merges.
         publishRefusal: async (key, action) =>
           run.approved || (contentLocked(options.config) && decidedElsewhere(list, key, action))
@@ -642,6 +645,11 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       await sweepStaged(db, options.mediaFiles.store)
       cache?.invalidate()
       return outcome
+    },
+    async settle(workspace) {
+      await promoteStaged(options.mediaFiles.store, workspace.key)
+      await sweepStaged(db, options.mediaFiles.store)
+      cache?.invalidate()
     },
   }
   return {

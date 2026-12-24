@@ -304,6 +304,8 @@ export interface WebhookFacts extends RaisedWebhookEvent {
   /** Story 783: what a workspace's merge did to each page, and how many more there were. */
   pages?: MergedPage[]
   pagesMore?: number
+  /** Story 788: when a workspace goes live, or went live, and why it did not or can't. */
+  goLive?: { at: string; reason?: string }
 }
 
 /** The change as a payload names it (story 395). Pure. */
@@ -363,6 +365,12 @@ const workspaceOf = (facts: WebhookFacts) => {
     ...(facts.change
       ? {
           Change: { Key: facts.change.key, Name: facts.change.name },
+        }
+      : {}),
+    ...(facts.goLive
+      ? {
+          GoLiveAt: facts.goLive.at,
+          ...(facts.goLive.reason ? { Reason: facts.goLive.reason } : {}),
         }
       : {}),
     ...(facts.pages

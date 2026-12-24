@@ -14,7 +14,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_PUBLISHED_NAMES,
+  STATE_WORKSPACE_GO_LIVE,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -233,10 +233,11 @@ describe('upgrading from the previous release', () => {
       'AddWorkspaceHolds',
       'AddWorkspaceNowLive',
       'AddPublishedNames',
+      'AddWorkspaceGoLive',
     ])
-    expect(await readState(db)).toBe(STATE_PUBLISHED_NAMES)
+    expect(await readState(db)).toBe(STATE_WORKSPACE_GO_LIVE)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.111.0', steps: 116 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.111.0', steps: 117 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

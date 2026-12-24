@@ -152,6 +152,20 @@ const historyFrom = (row: Record<string, unknown>): ApprovalHistoryEntry => ({
   createDate: DbDate.fromDb(row.create_date) ?? new Date(0),
 })
 
+/**
+ * Story 788: beside the workflows of a request with a time, a part of no workflow, always open: a
+ * server on 0.110.0 running beside this one publishes at the last approval and sets only the
+ * pages' time, and with this part none is the last. Nothing of this release reads it.
+ */
+export const TIMED_PART = 'crombolo:timed'
+
+const TIMED_WORKFLOW = JSON.stringify({
+  alias: 'crombolo-timed',
+  name: 'Scheduled',
+  appliesTo: {},
+  stages: [],
+})
+
 /** The workflow's identity on a request: its key, or its alias when it has none. Pure. */
 export const workflowIdentity = (workflow: SchemaWorkflow): string => workflow.key ?? workflow.alias
 
@@ -245,9 +259,40 @@ export class ApprovalRepository {
       .selectFrom('approval_request')
       .selectAll()
       .where('workspace_request_id', '=', workspaceRequestId)
+      .where('workflow_key', '!=', TIMED_PART)
       .orderBy('id')
       .execute()
     return rows.map(requestFrom)
+  }
+
+  /** Story 788: the part that keeps an older server from publishing a request with a time. */
+  async holdForItsTime(request: { id: number; sentBy: string }): Promise<void> {
+    await this.#db.q
+      .insertInto('approval_request')
+      .values({
+        key: crypto.randomUUID(),
+        node_key: null,
+        workspace_request_id: request.id,
+        cultures: null,
+        action: 'publish',
+        event_id: null,
+        workflow_key: TIMED_PART,
+        workflow_version: '',
+        workflow: TIMED_WORKFLOW,
+        state: 'scheduled',
+        requested_by: normaliseUuid(request.sentBy),
+        requested_at: DbDate.toDb(new Date()),
+        schedule: null,
+      })
+      .execute()
+  }
+
+  async noLongerHeldForItsTime(workspaceRequestId: number): Promise<void> {
+    await this.#db.q
+      .deleteFrom('approval_request')
+      .where('workspace_request_id', '=', workspaceRequestId)
+      .where('workflow_key', '=', TIMED_PART)
+      .execute()
   }
 
   async setState(id: number, state: ApprovalState): Promise<void> {

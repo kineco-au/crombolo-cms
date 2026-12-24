@@ -164,6 +164,7 @@ import { workspaceColourMigration } from './workspace-colour.ts'
 import { workspaceConflictsMigration } from './workspace-conflicts.ts'
 import { workspaceDescriptionMigration } from './workspace-description.ts'
 import { workspaceErrorsMigration } from './workspace-errors.ts'
+import { workspaceGoLiveMigration } from './workspace-go-live.ts'
 import { workspaceGroupsMigration } from './workspace-groups.ts'
 import { workspaceHandoversMigration } from './workspace-handovers.ts'
 import { workspaceHoldsMigration } from './workspace-holds.ts'
@@ -345,4 +346,5 @@ export const cromboloPlan = new MigrationPlan([
   workspaceHoldsMigration,
   workspaceNowLiveMigration,
   publishedNamesMigration,
+  workspaceGoLiveMigration,
 ])

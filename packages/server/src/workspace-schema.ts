@@ -99,6 +99,7 @@ import {
 } from './definition-tree.ts'
 import { logger } from './logging.ts'
 import { type MiddlewareChange, middlewareChanges } from './middleware-changes.ts'
+import { openJournal, recoverPublishes } from './publish-journal.ts'
 import { markRestartPending } from './restart-pending.ts'
 import {
   addressesLost,
@@ -890,6 +891,7 @@ export function createWorkspaceSchema(
 
   /** Whether the site keeps its list of files; when it does, it is brought to the disk first. */
   const reconcile = async (): Promise<boolean> => {
+    await recoverPublishes(db, config, boot.nodeId)
     if ((await new SiteFileRepository(db).currentTree()) === undefined) return false
     await reconcileSiteFiles(
       db,
@@ -1185,6 +1187,12 @@ export function createWorkspaceSchema(
         throw new FileMergeRefused(
           `${JSON.stringify(misplaced)} is not written as one place inside the site, so nothing is published.`,
         )
+      // Story 788: noted before the first is written, for a server stopped before the commit.
+      const write = (entries: ReadonlyArray<[string, string | null]>) => {
+        if (undo.rehearsing || entries.length === 0) return
+        undo.whenOver(openJournal(config.siteDir, undo.workspaces, entries))
+        undo.keep(() => writeOut(entries))
+      }
       // Each file as the change records it (story 381): its text before and after.
       const described = await describeWrites(tx, plan.writes, (key) => plan.befores[key] ?? null)
       const items: ChangeItemInput[] = Object.entries(plan.writes).map(([key, text]) => {
@@ -1236,18 +1244,16 @@ export function createWorkspaceSchema(
         })
         if (existsSync(config.schemaDir) && config.schemaWritable) {
           // A type's file under `components/` is written with the other components.
-          undo.keep(() =>
-            writeOut(
-              [...definitions, [settings, files.get(settings) ?? null] as [string, string | null]]
-                .filter(([key]) => key.startsWith(WORKSPACE_SCHEMA_PREFIX))
-                .map(
-                  ([key, text]) =>
-                    [join(config.schemaDir, ...shown(key).split('/')), text] as [
-                      string,
-                      string | null,
-                    ],
-                ),
-            ),
+          write(
+            [...definitions, [settings, files.get(settings) ?? null] as [string, string | null]]
+              .filter(([key]) => key.startsWith(WORKSPACE_SCHEMA_PREFIX))
+              .map(
+                ([key, text]) =>
+                  [join(config.schemaDir, ...shown(key).split('/')), text] as [
+                    string,
+                    string | null,
+                  ],
+              ),
           )
           publish = true
         }
@@ -1264,7 +1270,7 @@ export function createWorkspaceSchema(
             ]
           : []
       })
-      if (others.length > 0) undo.keep(() => writeOut(others))
+      if (others.length > 0) write(others)
       // Story 392: the dictionary goes into Main's rows, with the merge; story 544: the
       // settings once the pages are in, as they name media the workspace made.
       const dictionary = plan.writes[WORKSPACE_DICTIONARY]

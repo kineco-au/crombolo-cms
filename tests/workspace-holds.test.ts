@@ -13,10 +13,10 @@ import {
   cromboloPlan,
   DbDate,
   migrate,
-  publishedNamesMigration,
   UserGroupRepository,
   WorkspaceRepository,
   WorkspaceRequestRepository,
+  workspaceGoLiveMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
 import { type EmailMessage, REMOTE_API_PATH } from '@crombolo/server'
@@ -719,12 +719,13 @@ describe(`migration 163 (${dialectUnderTest}, story 787)`, () => {
     await undoWorkspaceHolds(s.db)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceHoldsMigration.from,
-      publishedNamesMigration.to,
+      workspaceGoLiveMigration.to,
     ])
     expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddWorkspaceHolds',
       'AddWorkspaceNowLive',
       'AddPublishedNames',
+      'AddWorkspaceGoLive',
     ])
     const [waiting] = await new WorkspaceRequestRepository(s.db).waiting()
     expect(waiting).toMatchObject({ heldBy: null, approvedAt: null, passedAt: null })
