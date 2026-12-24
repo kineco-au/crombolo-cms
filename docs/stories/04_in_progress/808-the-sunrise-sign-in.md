@@ -49,6 +49,8 @@ Taken by the maintainer, 2026-12-24:
 3. **Themes.** Sunrise is dark in the light, dark and system themes alike. High contrast keeps plain
    colours, with no picture.
 4. **The glaze is cream,** `#fff1d8`, not the caramel first drawn. The buttons stay caramel.
+5. **No glaze on small screens.** On a phone and in a short or zoomed window the pastry is bare. At full
+   size, the dialog's included, it is glazed.
 
 The pages for approving a command-line sign-in, an agent or a push are story `810`.
 
