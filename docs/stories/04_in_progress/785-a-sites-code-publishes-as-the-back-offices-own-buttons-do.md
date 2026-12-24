@@ -88,9 +88,18 @@ Taken by the maintainer, 2026-12-24:
    `story-785`). The maintainer dropped it later the same day: only pages could wait, with media, types
    and code live at the merge. The proposal
    [`scheduled-releases.md`](../../proposals/scheduled-releases.md) has the merge itself wait.
+6. **The buttons move, and their two tests are rewritten.** Asked again once the request was built
+   (2026-12-24): *Publish to Main*, its menu and *Save as new workspace* make the one request.
+   `tests/browser/publish-to-main.browser.ts` and `tests/publish-to-main.test.ts` watched the browser's
+   own steps, so they are changed to watch the one request, with everything a person sees still
+   asserted. Leaving the buttons as they are, and turning Umbraco's own requests into the request, were
+   offered and not chosen.
 
 Taken as defaults, not asked:
 
+- **A command line's `--merge` is recorded as the command line's,** as before this story, not as a
+  request's.
+- **A time sent with `merge` is refused, saying why,** not ignored.
 - **One request on the server for each action,** which opens, writes, merges and undoes what it opened.
 - **For a site's own code** and the packages it imports, and not installed extensions.
 - **Marked "may change in a minor"** until story `618` decides what 1.0 promises.
@@ -131,7 +140,8 @@ taken, and its words go to the proposal's first story.
 - [ ] The audit log, the change, its history and the events are as those of the built-in buttons.
 - [ ] *Publish to Main*, its menu and *Save as new workspace* use the same request, as does `--merge` on
       `content publish`, `content unpublish` and `content update`. Their words, dialogs and exit codes do
-      not change, and their existing tests pass unchanged.
+      not change. The command line's tests pass unchanged; the buttons' two test files watch the one
+      request, and assert everything a person sees as before (decision 6).
 - [ ] `merge-at-once.ts` and `publish-to-main-model.js` no longer hold the sequence.
 - [ ] A site's screen calls each of them in a browser test, on a site whose Main takes changes only by a
       merge and on one where it does not.
@@ -185,14 +195,8 @@ in a commit of its own, its last, while how it is to work is reconsidered.
   Management API's model (`publishing-editor-model.js`). `unpublish` saves nothing typed. A `@mayChange`
   mark on an export list puts its names under `mayChange` in `docs/api/surface.json`
   (`scripts/api-surface.ts`). `mergeWorkspace` takes no time (decision 5).
-- **The buttons stay as they are.** *Publish to Main* and *Save as new workspace* still run
-  `publish-to-main-model.js`'s sequence. `tests/browser/publish-to-main.browser.ts` fakes and records the
-  browser's own `POST /workspaces/<key>/merge` (a `409` with a blocker; the `accept` bodies sent, with and
-  without the pages below) and `tests/publish-to-main.test.ts` tests the sequence itself, so neither can
-  pass unchanged once the browser makes one request. The options are to change those tests to watch the
-  one request with the same visible assertions; to keep the buttons as they are; or to have the
-  interceptor turn Umbraco's own `update-and-publish`, publish and schedule calls into the request, the
-  pages below needing a task to poll.
+- **The buttons are still to move** (decision 6). *Publish to Main* and *Save as new workspace* run
+  `publish-to-main-model.js`'s sequence until then.
 - **The time on a merge** was built on `7a5545fc1` and is not merged (decision 5).
 - **Tests:** `tests/publishing.test.ts` (each route, outcomes, dry run, refusals, a request cut off, a
   workflow, without approval, and each of *No new way round anything*), `tests/publishing-cli.test.ts`,
@@ -200,3 +204,12 @@ in a commit of its own, its last, while how it is to work is reconsidered.
   included) and `tests/browser/publishing.browser.ts` (a site's panel calls each, beside an editor with
   typed changes, on this site and the merge-only one). A new page open in the editor is covered by the
   unit tests only.
+
+## Left to build
+
+- The buttons on the request, with their two test files (decision 6), and `publish-to-main-model.js`
+  without the sequence.
+- A browser test of a new page, not yet saved, open in the editor.
+- The audit log, the change, its history and the events checked against the built-in buttons', and the
+  source of a command line's `--merge` put back.
+- A time sent with `merge` refused.
