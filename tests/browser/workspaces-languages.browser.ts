@@ -161,6 +161,8 @@ test('renamed in the same language in Main too, that language alone conflicts', 
   await expect(cards.first()).toContainText(`Start ${id}`)
   await cards.first().getByRole('button', { name: "Keep the workspace's" }).click()
   await expect(cards).toHaveCount(0)
+  // Main's rename was only saved, so publishing over it is asked about (story 782).
+  await place.getByRole('checkbox').check()
   await mergeIt(page)
   await expect
     .poll(() => sharedNames(page, key))

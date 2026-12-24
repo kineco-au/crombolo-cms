@@ -19,15 +19,15 @@ const WORKSPACES = '/crombolo/crombolo/api/workspaces'
 
 async function pageNamed(page: Page, name: string, live = true): Promise<string> {
   const types = (await (
-    await page.request.get(`${API}/tree/document-type/root?take=100`)
+    await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=10`)
   ).json()) as { items: Array<{ id: string; name: string }> }
-  const typeId = types.items.find((t) => t.name === 'Page')?.id as string
+  const typeId = types.items.find((t) => t.name === 'Home Page')?.id as string
   const made = await page.request.post(`${API}/document`, {
     data: {
       documentType: { id: typeId },
       template: null,
       parent: null,
-      values: [],
+      values: [{ alias: 'title', culture: null, segment: null, value: 'Welcome' }],
       variants: [{ culture: null, segment: null, name }],
     },
   })
@@ -46,10 +46,7 @@ async function pageNamed(page: Page, name: string, live = true): Promise<string>
 
 const bar = (page: Page) => page.locator('umb-workspace-footer')
 const more = (page: Page) => bar(page).getByRole('button', { name: 'More', exact: true })
-const choice = (page: Page, name: string) =>
-  bar(page)
-    .getByRole('menuitem', { name })
-    .or(bar(page).locator('uui-menu-item', { hasText: name }))
+const choice = (page: Page, name: string) => bar(page).getByRole('menuitem', { name })
 const edit = async (page: Page, key: string) => {
   await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
   await settle(page)
@@ -60,7 +57,13 @@ test('a page is taken down and brought back from its bar, and the workspace says
   page,
   diagnostics,
 }) => {
-  diagnostics.allowed.push('Tree context is not set', 'repository is missing')
+  diagnostics.allowed.push(
+    'Tree context is not set',
+    'repository is missing',
+    // Asked of a page just taken down, and of one only the workspace has.
+    '/published',
+    '/api/comments?page=',
+  )
   const word = Math.random().toString(36).slice(2, 7)
   await signIn(page)
   const about = await pageNamed(page, `About ${word}`)
@@ -78,7 +81,7 @@ test('a page is taken down and brought back from its bar, and the workspace says
       ).documentType,
       template: null,
       parent: null,
-      values: [],
+      values: [{ alias: 'title', culture: null, segment: null, value: 'Offers' }],
       variants: [{ culture: null, segment: null, name: `Offers ${word}` }],
     },
   })
@@ -95,7 +98,7 @@ test('a page is taken down and brought back from its bar, and the workspace says
   await more(page).click()
   await choice(page, 'Unpublish').click()
   await page
-    .locator('umb-document-unpublish-modal')
+    .locator('umb-content-unpublish-modal')
     .getByRole('button', { name: 'Unpublish', exact: true })
     .click()
   const line = page.locator('crombolo-live-line')
@@ -113,6 +116,8 @@ test('a page is taken down and brought back from its bar, and the workspace says
 
   await page.goto(`/crombolo/section/content/workspaces?workspace=${key}&view=merge`)
   await settle(page)
+  // Main's own draft of the page never published is asked about (story 782).
+  await page.locator('crombolo-workspaces-page').getByRole('checkbox').check()
   await page.getByRole('button', { name: 'Merge into Main', exact: true }).last().click()
   const asked = page.locator('umb-confirm-modal')
   await expect(asked).toContainText('Go live')
