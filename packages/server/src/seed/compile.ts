@@ -513,7 +513,6 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
     }
 
     // Media has no published state: it is live as soon as it lands.
-    const published = item.kind !== 'media' && item.data.published !== false
     const parent = !item.parent
       ? null
       : (keyOf.get(
@@ -525,6 +524,20 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
           ).get(item.parent.toLowerCase()) as SeedItem,
         ) ?? null)
     const names = nameOf(item)
+    // Some languages alone may be live: `published: ['en-US']` (story 795).
+    const listed = Array.isArray(item.data.published) ? item.data.published.map(String) : undefined
+    const liveIn = listed && new Set(listed.map((iso) => iso.toLowerCase()))
+    for (const iso of listed ?? [])
+      if (!names.some((n) => n.culture?.toLowerCase() === iso.toLowerCase()))
+        find(
+          item,
+          ['published'],
+          'language-missing',
+          `published lists "${iso}", which the page has no name in`,
+        )
+    const published = (culture: string | null) =>
+      item.kind !== 'media' &&
+      (liveIn ? liveIn.has(culture?.toLowerCase() ?? '') : item.data.published !== false)
     // A renamed file is a new key: say so where a page of that name is already here.
     if (item.kind === 'content') {
       const parentId = parent ? (await nodes.byKey(parent))?.id : SystemNodes.Root
@@ -550,7 +563,11 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
       contentType: { key: type.key, alias: type.alias },
       parent,
       sortOrder: 0,
-      variants: names.map((v) => ({ ...v, segment: null, published })),
+      variants: names.map((v) => ({
+        ...v,
+        segment: null,
+        published: published(v.culture),
+      })),
       values,
     })
   }
