@@ -211,7 +211,7 @@ Homepage sign off covers "Home": make the change in a workspace.
 Add --workspace <name> to make the change in a workspace, opened if there is none.
 ```
 
-The change is made in a workspace, which is sent for approval and merged on
+The change is made in a workspace, which is sent for approval and published on
 its approval:
 
 ```sh

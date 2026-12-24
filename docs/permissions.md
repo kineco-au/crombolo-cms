@@ -1,10 +1,10 @@
 # Permissions
 
 What a user group grants, and what each change asks of the person making it. There is
-one set: a change made directly and the same change merged from a workspace ask the
-same thing (story `650`). The rule for a merge is simple to say:
+one set: a change made directly and the same change published from a workspace ask the
+same thing (story `650`). The rule for a publish is simple to say:
 
-> A person may merge a workspace when they may work in it and could make every change
+> A person may publish a workspace when they may work in it and could make every change
 > in it directly.
 
 ## Areas
@@ -40,7 +40,7 @@ would let deploy.
 - **Server actions** (`components/actions/`) answer whoever posts a form, and **routes** (`components/routes/`,
   story `767`) answer at any address that is not Crombolo's own or another route's, to anyone unless the route says otherwise. A
   person with Code can add an address, change who may call one, and take its protections away: the back office
-  asks before a save that does, and a merge says so, and neither is refused.
+  asks before a save that does, and a publish says so, and neither is refused.
 - **Middleware** (`components/middleware/`, story `770`) runs around every page and route its matcher
   selects, so it can read what a visitor sends, answer in place of the site, or turn everybody away. It runs only in the
   stages where `crombolo.config.ts` lists `componentMiddleware()`. Turning one off or on needs Code alone, and works
@@ -49,7 +49,7 @@ would let deploy.
   as an extension is confined ([`extension-threat-model.md`](extension-threat-model.md)).
 
 What holds it back is the site's: `CROMBOLO_CODE=locked` lets nobody change code on that server, a workflow
-covering *Types and code* has every such change approved, and a site that takes changes only by a merge takes
+covering *Types and code* has every such change approved, and a site that takes changes only from a workspace takes
 these so too. The config, its jobs and the middleware written in it stay out of the back office's reach.
 
 ## Levels
@@ -143,9 +143,12 @@ that applies changes is given a group of its own (`crombolo remote trust groups`
 
 | Name | Verb | Since | Goes in |
 | --- | --- | --- | --- |
-| `workspaces:merge` | `Crombolo.Workspace.Merge` | story `650` | 1.0, story `619` |
+| `workspaces:publish` | `Crombolo.Workspace.Publish` | story `650` | 1.0, story `619` |
 
-Nothing checks it: who may merge a workspace is said below. A group naming it is still
+Until 0.111.0 it was `workspaces:merge`, `Crombolo.Workspace.Merge` (story `794`). A group, a
+service account or a profile naming that is read as naming this one.
+
+Nothing checks it: who may publish a workspace is said below. A group naming it is still
 read, and `crombolo upgrade check` names each such group; story `619` takes it out of
 every group and refuses anything naming it afterwards. The group editor and
 `crombolo users groups permissions` do not list it.
@@ -182,30 +185,30 @@ them (story `619`).
   until it is upgraded too. The migration only rewrites rows, so it is not a contract and
   `crombolo upgrade` does not hold such a server.
 
-## Who may merge a workspace
+## Who may publish a workspace
 
 - **Whoever may work in it:** its owner, a person it is shared with, or someone in a
-  group it is shared with. An administrator may merge any. An editor it is only shown
+  group it is shared with. An administrator may publish any. An editor it is only shown
   to may not.
 - **A staged change** from another copy of the site needs *Apply changes from another
   copy of the site* as well, to apply it, send it back or open it to work in.
 - **Each change it holds still needs its own permission,** as the table below says; a
-  merge with any change the person could not make is refused whole, naming each one.
+  publish with any change the person could not make is refused whole, naming each one.
 - **Applying a change in one step** (`PUT changes`, on the remote or the Management API)
   asks the same of whoever applies it, CI included (story `655`): Apply changes lets the
-  change in, and each change in it needs what merging it would.
-- Each workspace answers `mayMerge` for the person asking; the back office's Merge
-  button and the merge preview follow it, and the preview lists the same refusals a
-  merge would (`refusals`).
+  change in, and each change in it needs what publishing it would.
+- Each workspace answers `mayPublish` for the person asking; the back office's Publish
+  button and the publish preview follow it, and the preview lists the same refusals a
+  publish would (`refusals`).
 
-## Each change, directly and at a merge
+## Each change, directly and at a publish
 
-What a workspace holds, what changing it directly needs, and what merging it needs: one
+What a workspace holds, what changing it directly needs, and what publishing it needs: one
 function per kind, used both ways (`mayChangeAt` and `mayChangeArea`,
 `packages/api-management/src/authorization.ts`; a workspace's files by `areaOfFile`,
 `packages/server/src/change-areas.ts`).
 
-| What a workspace holds | Changed directly | At a merge |
+| What a workspace holds | Changed directly | At a publish |
 | --- | --- | --- |
 | Pages | Pages, the page permission at its place, start place, languages | The same |
 | Who may see a page | `pages:public-access` | The same |
@@ -218,7 +221,7 @@ function per kind, used both ways (`mayChangeAt` and `mayChangeArea`,
 | Languages | Translation | The same |
 | Dictionary | Translation | The same |
 | Templates, shared code, server actions, routes, stylesheets, scripts | Code | The same (stories 723 and 769 for a workspace's actions and routes) |
-| Middleware, and turning one off or on | Code | The same for its files; one off live may be turned on for the workspace alone, and a merge leaves it off (story 771) |
+| Middleware, and turning one off or on | Code | The same for its files; one off live may be turned on for the workspace alone, and a publish leaves it off (story 771) |
 | Forms | Types and forms, and Code | The same |
 | Workflows | Settings and Code, in Main only (story 674) | Never in a workspace |
 | Webhooks | Settings | The same |
@@ -228,12 +231,12 @@ function per kind, used both ways (`mayChangeAt` and `mayChangeArea`,
 | `site/` code, `schema/schema.ts`, user groups | An administrator | The same |
 | A schedule on a page | Publish at its place, in its languages | The same |
 
-**Every page a merge makes live needs Publish** (story 793), though nobody published it in the
+**Every page a workspace makes live needs Publish** (story 793), though nobody published it in the
 workspace: one made there, a live one changed there, and one brought back. Someone who may only
-update works there, and someone who may publish its pages merges it. Refused, it names them: "You can’t
+update works there, and someone who may publish its pages publishes it. Refused, it names them: "You can’t
 publish News or Events". A page that stays down needs Update alone.
 
-A workspace a workflow covers is not merged: it is sent for approval
+A workspace a workflow covers is not published: it is sent for approval
 ([workspaces](workspaces.md#sent-for-approval-story-664)).
 
 ## Sending a workspace for approval (story 665)
@@ -243,7 +246,7 @@ A workspace a workflow covers is not merged: it is sent for approval
 - **The approval stands in for Publish** on each page a covering workflow approves: its
   publish, and a publish or take-down schedule on it, need no Publish of the sender. Its
   take-down needs no Unpublish where that workflow covers taking pages down (`unpublish`).
-  Everything else is asked as at a merge: create, update, who may see it, move, sort,
+  Everything else is asked as at a publish: create, update, who may see it, move, sort,
   delete, its languages and the workspace's files. A page no workflow covers still needs
   Publish and Unpublish.
 - **Checked as it is sent,** so a refusal comes before an approver's time is spent, and
@@ -255,7 +258,7 @@ A workspace a workflow covers is not merged: it is sent for approval
   covers take-downs. A page no workflow covers still needs Publish and Unpublish, and in
   Main nothing changes. Languages are checked as before.
 - **A schedule is publishing:** a page whose only change in a workspace is a schedule counts
-  as covered, so a workspace holding only that is sent, not merged.
+  as covered, so a workspace holding only that is sent, not published.
 - **Rights taken away from an owner** (story 682): a change to a user, a group or a
   sign-in that would leave someone's open workspace with a refusal it did not have asks for
   a new owner who could make every change in all of them, and hands them over with it
@@ -269,5 +272,5 @@ A workspace a workflow covers is not merged: it is sent for approval
   workspace's document operations (`approvedHere`, `packages/content/src/operations.ts`)
   ask it.
 
-On the command line, `crombolo workspace merge` and its `--dry-run` are refused with the
+On the command line, `crombolo workspace publish` and its `--dry-run` are refused with the
 same words, each change named.

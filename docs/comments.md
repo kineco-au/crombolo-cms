@@ -12,14 +12,14 @@ pull or change carries them to another site.
   story 670 removed it, were Main's and stay so.
 - **In one language, on a property that has a value in each.** The panel lists every
   language's threads; the mark on a field counts those of the language shown.
-- **Until its workspace ends.** An open thread holds nothing back (story 675): a merge
-  resolves the threads still open, in the name of whoever merged, marks what was waiting in
+- **Until its workspace ends.** An open thread holds nothing back (story 675): a publish
+  resolves the threads still open, in the name of whoever published, marks what was waiting in
   the Inbox read, and keeps every thread with its page, read only. A discard deletes them.
-  `--accept open-comments`, from when open threads held a merge back, is taken and ignored
+  `--accept open-comments`, from when open threads held a publish back, is taken and ignored
   until 1.0 (story `619`).
-- **Merged, with the page.** The threads a merge kept stay until the page is deleted for
+- **Published, with the page.** The threads a publish kept stay until the page is deleted for
   good. Anyone who may read the page reads them, in its History tab or with
-  `crombolo content comments <page> --merged`; nobody writes in them.
+  `crombolo content comments <page> --published`; nobody writes in them.
 - **Until its page is deleted for good.** In the recycle bin its comments wait with it, and
   nobody is told of them; restoring the page brings them back.
 - A thread on a property its type has since lost stays listed, under the property's alias.
@@ -31,7 +31,7 @@ comments, write, answer, resolve and reopen. An author edits and deletes their o
 administrator deletes any. What a deleted user wrote stays, under the name they had. A whole thread can be deleted by the person who wrote all of it,
 or an administrator. CI is refused: a comment is a person's.
 
-**Approvers take part too** (story 675): from when the workspace is sent until it merges or
+**Approvers take part too** (story 675): from when the workspace is sent until it publishes or
 is discarded, after it is sent back as well, everyone in a group that decides any stage of a
 workflow covering its request reads, writes, answers, resolves and reopens, can be mentioned,
 and hears of replies, as someone in the workspace does. Withdrawing the request ends it.
@@ -60,7 +60,7 @@ its own has one field, which starts it, and a thread on a field starts from the 
 workspace's request in the Inbox and its Changes list show each page's count of comments,
 which opens the page in the workspace with the panel beside it.
 
-The threads a merge kept are in the page's History tab (story 714): choosing the merge shows what
+The threads a publish kept are in the page's History tab (story 714): choosing the publish shows what
 it changed and, below, its *Comments*, read only, or "No comments.". Any other version has no
 *Comments*. The Info tab has *General* at the top, with the page's link, and its other boxes.
 Umbraco's *History* and *Links* boxes are not shown: the History tab takes the first's place,
@@ -75,16 +75,16 @@ Umbraco's *History* and *Links* boxes are not shown: the History tab takes the f
   protocol and the Inbox alike. `page-comments-routes.ts` is the one route table, at
   `<backoffice>/crombolo/api/comments` and in the protocol
   ([`remote-protocol.md`](remote-protocol.md), "Comments").
-- Migration 143 (`AddMergedComments`) gives `page_comment_thread` a `change_id`: the merge's
-  run that kept it. `keepMergedComments` stamps it as the merge records its change, and the
+- Migration 143 (`AddMergedComments`) gives `page_comment_thread` a `change_id`: the publish's
+  run that kept it. `keepMergedComments` stamps it as the publish records its change, and the
   page-wide routes leave such threads out; `mergedOf` reads them.
 - `packages/server/src/workspace-approvers.ts`: who approves a workspace, from its latest
   request while it waits or was sent back.
-- `packages/server/src/page-merges.ts`: the merges into a page (`content_transfer_run` and
-  `_change`), who merged and sent each, and which versions it wrote. The page's history lists
-  them, and the History tab reads a merge's threads at `content/{key}/changes/{merge}/comments`
+- `packages/server/src/page-merges.ts`: the publishes into a page (`content_transfer_run` and
+  `_change`), who published and sent each, and which versions it wrote. The page's history lists
+  them, and the History tab reads a publish's threads at `content/{key}/changes/{merge}/comments`
   ([`remote-protocol.md`](remote-protocol.md)).
-- `packages/server/src/page-changes.ts`: a page's changes over the protocol, its merges and the
+- `packages/server/src/page-changes.ts`: a page's changes over the protocol, its publishes and the
   versions Main saved outside them, at `content/{key}/changes`.
 - Every change appends an `inbox` cache instruction, so each node tells its open back
   offices, and an open panel reads its page again.
@@ -97,7 +97,7 @@ Umbraco's *History* and *Links* boxes are not shown: the History tab takes the f
 Each takes `--profile` and `--env`, and acts as the person signed in.
 
 - `crombolo content comments <page> [--open] [--property] [--workspace]` lists threads;
-  `--merged` lists those merges kept with the page, newest merge first, by `--limit` and
+  `--published` lists those publishes kept with the page, newest publish first, by `--limit` and
   `--offset`. An approver uses `--workspace` as anyone in it does.
 - `crombolo content comment <page> --text … [--property] [--culture] [--mention] [--workspace]`
   starts one; `crombolo content comment --reply <thread> --text …` answers one.

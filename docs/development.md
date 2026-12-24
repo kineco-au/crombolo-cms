@@ -263,9 +263,9 @@ on the repository. Until the advisory is published, nothing said there is public
    someone do. Ask GitHub for a CVE number there.
 4. **Fix it in the advisory's temporary private fork,** with a test that fails without the fix. CI
    does not run in that fork, so run the full suites locally.
-5. **Release at once.** Merging the fix makes it public, so have the release notes ready first, opening
+5. **Release at once.** Publishing the fix makes it public, so have the release notes ready first, opening
    with a **Security** section. It ships as a new release: until 1.0 no earlier one is fixed. The
-   commit and the notes stay off the repository until you are ready to merge.
+   commit and the notes stay off the repository until you are ready to publish.
 6. **Publish the advisory** once the packages are on npm, naming the fixed version, and the finder if
    they said they would like it.
 
@@ -291,9 +291,9 @@ Design documents, in reading order; planned work is in the stories:
 | [performance](performance.md) | the published cache as a site grows: what a change drops, the measured workloads and budgets, and when another topology is right |
 | [testing](testing.md) | the test layers, the containers, the browser suite |
 | [schema-as-code](schema-as-code.md) | definitions in TypeScript, converting an older site, sync, retirement, coherence across nodes |
-| [permissions](permissions.md) | every area, level and permission a group grants, and what each change asks, directly and at a merge |
-| [workspaces](workspaces.md) | work apart from Main: pages, types, components, stylesheets and scripts in a workspace, how it is stored, merged and brought up to Main |
-| [changes](changes.md) | every change recorded: merges, direct edits and reverts, each file's versions, and putting one back |
+| [permissions](permissions.md) | every area, level and permission a group grants, and what each change asks, directly and at a publish |
+| [workspaces](workspaces.md) | work apart from Main: pages, types, components, stylesheets and scripts in a workspace, how it is stored, published and brought up to Main |
+| [changes](changes.md) | every change recorded: publishes, direct edits and reverts, each file's versions, and putting one back |
 | [environments](environments.md) | a property's value per environment: which copy a site is, the schema's list, editing, and moving them |
 | [packaging-and-upgrades](packaging-and-upgrades.md) | environments, the upgrade process, releasing to npm; what each release changed, and what to do on upgrading, in [release-notes](release-notes.md) |
 | [schema-at-runtime](schema-at-runtime.md) | the shared schema store, and importing at runtime |

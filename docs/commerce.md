@@ -471,7 +471,7 @@ gives a `Preview: true` request, or one with a workspace's link in its header, c
 - **What it opens.** Following it makes the cart's order and goes to it, on a closed site too. It
   leaves a cookie, `crombolo_order_visit`, sent to `/crombolo/scratch/` alone, which names a visit
   of its own: that browser sees the orders it made, on a reload as well, until the visit's hour is
-  over or its workspace is merged or discarded. It is no preview of the site: every other page is the live
+  over or its workspace is published or discarded. It is no preview of the site: every other page is the live
   site's, no draft is shown, and what it does there is performed.
 - **Used once.** The order it makes uses it (`single_use_token`). A browser reading ahead, an item
   sold out and a shop that is down do not. Followed again in the same browser it goes to the order
@@ -860,7 +860,7 @@ crombolo commerce match --by sku --property sku --into products
   products is kept and reported; `--replace` sets those too.
 - **Where it writes:** a matched page is saved, not published. On a site requiring a
   workspace, each run that changes something opens one of its own, "Products matched
-  <date>", to be looked at and merged; `--workspace <name>` writes into one already open.
+  <date>", to be looked at and published; `--workspace <name>` writes into one already open.
   `--dry-run` writes nothing and opens nothing.
 
 ## The sample connector

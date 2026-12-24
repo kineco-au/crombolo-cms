@@ -384,7 +384,7 @@ file is written and nothing is committed.
 ```
 PR              crombolo types check --static    parse; references resolve; classify expand/contract;
                                                   a migration accompanies any rename or split
-merge -> dev    boot sync applies; the developer fixes the three pages, or writes a migration
+publish -> dev    boot sync applies; the developer fixes the three pages, or writes a migration
 deploy -> test  check --fix runs the migrations against test content; the dashboard lists
                 the rest; policy pending-allowed, so the deploy proceeds
 deploy -> prod  check against production, read-only
@@ -517,7 +517,7 @@ that would orphan content. And when a framework release changes the file form, a
 them, the site's open workspaces with them (story 521). A site's open workspaces are
 converted with it too, from the format before 0.93 as from the layout before 0.94, each rebuilt as it opened and as it is and converted as the site is,
 and one left behind by an earlier run is converted by running the command again; until
-then the server will not open or merge it (story 529). A 0.92 database holds the hash
+then the server will not open or publish it (story 529). A 0.92 database holds the hash
 0.92 took of its definitions, which took in the template lines and a form's `[[workflow]]`
 that 0.93 dropped and renamed. So the conversion records that hash and the converted
 one as `upgradedFrom` in `schema.ts`, and a production upgrade takes the definitions as
@@ -711,7 +711,7 @@ crombolo upgrade check --fix    # backs up, then writes them
 
 Walked through:
 
-1. **Before installing 0.109.0,** let the forms' handlers finish, and merge or discard any workspace that
+1. **Before installing 0.109.0,** let the forms' handlers finish, and publish or discard any workspace that
    changed a form, its component or a handler. The check names each that is left, and `--fix` changes nothing,
    the database included, until none is: a handler still waiting is dropped with 0.109.0's `crombolo jobs drop <id>`. An entry waiting
    for approval is kept, and is approved as before.
@@ -818,7 +818,7 @@ throws `FormNamesError` (`form-names.ts` in `@crombolo/server`), and `crombolo u
 - What it exports is renamed as well, unless something takes it by other means than its name, as `import()` does.
 
 One that cannot be read, or whose name another form has too, is left with what to write, and an open workspace that
-changes one stops it: merge that on the release before, or undo the change. A bundle, a site's export or a change that
+changes one stops it: publish that on the release before, or undo the change. A bundle, a site's export or a change that
 holds one is refused by name (`formNameRefusedIn`): upgrade the site it came from first.
 
 ### Routes in the config
@@ -867,6 +867,25 @@ site it came from first.
 
 Where it is: `packages/cli/src/support/upgrade-routes/`, `plan.ts` first. The config is read as text
 (`code-tokens.ts` in `@crombolo/core`), and each route in it matched to the one the config gives when it is run.
+
+### Names renamed while two releases run
+
+A name that is stored, and that the release before looks for, is written beside the new one
+rather than over it, so both releases find theirs while they run on one database (story `794`,
+migration 165). `Crombolo.Workspace.Merge` keeps its row beside `Crombolo.Workspace.Publish`, in
+a group, on a page of its own and in a CI rule, and a webhook keeps an old event beside the new:
+
+- **Read, an old name is the new one,** once. Nothing shows or checks the old one.
+- **Saved again, a group or a CI rule holds only the new,** so a right taken away here is gone.
+  Until it stops, the release before reads such a group without the old name; it checks nothing
+  by it (story `650`). A webhook saved again keeps both, as the release before raises events by
+  the old one.
+- **An event the release before queued** is sent under the new name by whichever node sends it
+  here.
+- **The old ones go** in a `contract` migration, when the old permissions do (story `619`).
+
+What one site asks of another over the remote protocol is in `docs/remote-protocol.md`, "Names
+from before 0.111".
 
 ## Templates
 

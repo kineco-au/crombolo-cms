@@ -218,17 +218,17 @@ calls the functions directly.
 - `workspaces.integration.ts` — stories `375`–`377` and `380` on a site run with
   `crombolo start`, signed in over HTTP as the back office is: a type, a page and a
   template changed in a workspace and rendered with its own views while the live site
-  serves what it did, then merged into the live site and its files at once; a conflict
-  with Main named, settled and merged; Main's later change brought in; a discarded
+  serves what it did, then published into the live site and its files at once; a conflict
+  with Main named, settled and published; Main's later change brought in; a discarded
   workspace leaving nothing behind.
 - `change-transfer.integration.ts` — story `383` on two copies of a site, each run
   with `crombolo start`: a change made in a workspace on one is taken over the remote
   protocol, staged on the other and looked at while its live site is unchanged, then
-  applied by the staged workspace's merge; a later change to a page the second copy
+  applied by the staged workspace's publish; a later change to a page the second copy
   edited since is refused, naming the field.
 - `workspace-cli.integration.ts` — story `386` with the real command line: a workspace
   changed in a site's folder, checked, pushed to a copy run with `crombolo start` where it waits
-  unmerged, and merged there, signed in by the device grant.
+  unpublished, and published there, signed in by the device grant.
 - `first-boot.integration.ts` — story `080`'s first boot. It covers a production
   start with no password, set up from the browser with `CROMBOLO_SETUP_CODE`
   (which never appears in the output), then restarted. It covers the holding page
@@ -258,24 +258,24 @@ calls the functions directly.
   command line beside a site run with `crombolo start`, each step spawned as the person taking
   it, signed in by the device grant through the running site (`support/started-site.ts`): a
   covered change refused in Main and made in a workspace, sent, marked and approved through a
-  branch's two stages, merged and served, its change naming who approved; sent back with a
+  branch's two stages, published and served, its change naming who approved; sent back with a
   rejected mark and sent again; two workflows on one workspace, one sending all of it back; a
-  publisher's skip allowed and refused; an administrator's merge without approval, refused
+  publisher's skip allowed and refused; an administrator's publish without approval, refused
   without a reason; a media workflow over a workspace of media only; a group's permission taken
-  away, refused until `--new-owner`, the waiting workspace then merged as the new owner; and an
+  away, refused until `--new-owner`, the waiting workspace then published as the new owner; and an
   import carrying a covered page sent for approval in a workspace, written with `--skip-workflows`
   (story 695). The approval webhook hears each
   step.
 - `no-workflows.integration.ts` — the negative case (story 686), run on a site that never set a
   workflow up and on one whose workflows are set up but turned off (story 687): content made,
-  saved, published, scheduled, moved and deleted in Main, media added there, a workspace merged
+  saved, published, scheduled, moved and deleted in Main, media added there, a workspace published
   with no send, a group's rights changed with no new owner asked, nothing of approvals in
   `workspace status`, `inbox`, `approvals list` or `upgrade check`, no approval webhook raised
   while publishing is heard, and `site apply` and `site import` writing every page.
 - `actions-workspaces.integration.ts` — server actions in workspaces (story 735) through the
   folder's command line beside a site run with `crombolo start`, and visitors with no script
   who post its forms as the page drew them (`support/visitor.ts`), each workspace on a host of
-  its own: an action changed with its form, following Main, merged, refused where Main would not
+  its own: an action changed with its form, following Main, published, refused where Main would not
   load or without Code, and approved; the signed field forged, crossed and discarded; what a
   developer wrapped performed on the live site alone, from an action, a route, a page and a job;
   a visit's scratch store, and a journey from registering to a members-only page; a checkout's
@@ -290,7 +290,7 @@ calls the functions directly.
   checked as the page's script asks, one skipped by a condition; one over a member type, with fields
   it does not name added to its post; an entry a plain action keeps; one approved, one rejected and one
   whose next step failed and was tried again, its last try brought forward in the database, as they are
-  minutes apart; a form's type, markup and action changed in a workspace, then merged; one an app
+  minutes apart; a form's type, markup and action changed in a workspace, then published; one an app
   reads and sends; one with an extension's field and function (`tests/support/forms-extension.ts`), closed
   while the extension is off; an entry deleted with its upload, and no answer of it in any table, what waited for it
   not sent; and a site as 0.108.0 left it, a `.form.ts`, a handler and an entry waiting,
@@ -298,8 +298,8 @@ calls the functions directly.
 - `routes.integration.ts` — a site's own server code (story 773), on a site it changes while it runs:
   a route made with a command, changed and answering as changed; one changed with the island that
   calls it in a workspace, tried, approved and live; one taken away while a template still names it, where the
-  merge stops until told; middleware in order, turned off and on; one made in a workspace, redirecting there alone,
-  merged and turned off; one that throws there, the live site untouched; what `after()` runs once
+  publish stops until told; middleware in order, turned off and on; one made in a workspace, redirecting there alone,
+  published and turned off; one that throws there, the live site untouched; what `after()` runs once
   the answer has gone, and one that fails counted; and a site as 0.109.0 left it, its routes in its
   config, refused at start, converted by `crombolo upgrade check --fix` and answering at the same addresses.
 - `from-packages.integration.ts` — every demo template from packed packages and a global
@@ -814,7 +814,7 @@ person's in them. How to record them again is in [`commerce.md`](commerce.md#its
 
 `tests/deepl.test.ts` checks the connector against recorded answers. `tests/live/translation-deepl.live.ts`
 sends a page through DeepL itself with the key in `.env`: it comes back into a workspace in German, its
-rich text keeps its tags, and it merges; a wrong key is refused at send with DeepL's reason. `bun test`
+rich text keeps its tags, and it publishes; a wrong key is refused at send with DeepL's reason. `bun test`
 does not collect `*.live.ts`, so it runs only when asked: `bun run docker:test:live`. Run it before a
 release that touches translation or `@crombolo/deepl`.
 
@@ -903,7 +903,7 @@ packed file.
 | `blocks/variant-blocks.browser.ts` | story 456: a block that varies by culture edited in English and Danish, published in each, each rendered with its own text under its path-prefix hostname |
 | `keyboard.browser.ts` | story 275: a workflow stage moved with the arrow keys and connected with Enter, each announced and keeping the focus; a save announced, and a dialog taking the focus and giving it back |
 | `intercepted.browser.ts` | story 728: Actions lists each action with what uses it, what it has intercepted and its rule; a module's panel the same, an operation linked to its file; the tree's mark |
-| `extension-root.browser.ts` | story 459: an extension's root listed in Installed and under Home with its owner line; its Title changed in a workspace and merged into Main; a write to its public route read back from the `web` node; removed in Installed, the dialog naming its root and the page under it, and the root restored from the recycle bin |
+| `extension-root.browser.ts` | story 459: an extension's root listed in Installed and under Home with its owner line; its Title changed in a workspace and published; a write to its public route read back from the `web` node; removed in Installed, the dialog naming its root and the page under it, and the root restored from the recycle bin |
 
 ### In the pipeline
 

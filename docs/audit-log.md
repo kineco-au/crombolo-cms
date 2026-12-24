@@ -63,8 +63,12 @@ actors and sources as the table below. The router leaves them out too
 | a publisher who skipped a workflow in Main (story 671) | the person | `request` or `cli` | `Skipped "<workflow>"` |
 
 A workspace's skip (story 671) is a `Workspace` entry, `Skipped approval`, *Skipped
-"<workflow>" for "<workspace>"*, by its sender; one whose every workflow was skipped merges as
-`Merged` rather than `Merged on approval`.
+"<workflow>" for "<workspace>"*, by its sender; one whose every workflow was skipped publishes as
+`Published` rather than `Published on approval`.
+
+Before 0.111.0 publishing a workspace was `Merge`, `Merged`, `Merged on approval` or `Merged
+without approval` (story 794). Those entries stay as written, and the filter finds both by either
+name.
 
 **The Management API router.** Every successful change through the contract
 (a 2xx answer to a `POST`, `PUT`, `PATCH` or `DELETE`) writes one entry, in

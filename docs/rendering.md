@@ -1197,8 +1197,8 @@ customElements.define('observations-review', Review)
   again in the new workspace; with `followsWorkspace: true` it is left open, keeping its
   screens' state, and they follow the event themselves.
 - **Publishing** (story 785): a screen or panel saves a draft, publishes, schedules, takes down
-  and merges a workspace with `@crombolo/crombolo/publishing`, each one request that takes the
-  route the back office's own buttons take: in Main where it can be changed directly, by a merge
+  and publishes a workspace with `@crombolo/crombolo/publishing`, each one request that takes the
+  route the back office's own buttons take: in Main where it can be changed directly, by a publish
   through a workspace named after the page where Main takes changes only by one, or in the tab's
   workspace. There a page goes live with its workspace, so `publish` is refused, and `bringBack` sets
   a page taken down to go live with it (story 793). What a workflow covers is sent for approval (`send: false` keeps it unsent, `note`
@@ -1240,7 +1240,7 @@ customElements.define('observations-review', Review)
   | `schedule(page, …)` | `cultures`, `publishAt`, `unpublishAt` |
   | `unpublish(page, …)` | `cultures` |
   | `bringBack(page, …)` | `cultures` |
-  | `mergeWorkspace(workspace, …)` | the workspace's key |
+  | `publishWorkspace(workspace, …)` | the workspace's key |
 
   Each also takes `send`, `note`, `withoutApproval` (an administrator's reason, where the site
   allows it) and `dryRun`.
@@ -1843,7 +1843,7 @@ back-office sign-in, for a tool with a browser of its own:
     destroys what the visit's scratch store kept, and goes to the same page on the live site: at
     its live address where a workspace gave it another, else the home page where the live site has no such
     page. A back-office session and a workspace's access are left as they were. A link into a
-    workspace since merged or discarded, whose every page is "Not Found", can be left too.
+    workspace since published or discarded, whose every page is "Not Found", can be left too.
   - *Exit preview* in the back office ends a used link too, whichever it was for.
 - **In a workspace:** `{ document, workspace }` makes a link to the workspace's draft, its
   published pages elsewhere (story 721,
@@ -2348,7 +2348,7 @@ visitor's browser whatever is done after. Answer `302` or `307` until one is sur
 **In the back office,** the Middleware row of Components lists what runs by stage, in order, the config's
 too, beside the order a request goes through. The site's own are made, saved, renamed and deleted
 there under an action's rules: with the Code permission, never while `CROMBOLO_CODE=locked`, compiled
-first, audited, and by a merge where Main takes changes only by one. Moving one up or down rewrites
+first, audited, and by a publish where Main takes changes only by one. Moving one up or down rewrites
 the numbers in the files, and is refused where one's `order` is worked out in place of written. With a
 workspace chosen the row is the workspace's own, which its site and preview run
 ([`workspaces.md`](workspaces.md#components-stylesheets-and-scripts-story-377), "Its middleware").
@@ -2407,7 +2407,7 @@ snapshot that is loaded, so a timer or a connection started at its top level is 
 check warns of one, and a module may export `dispose()`, called as its snapshot is retired.
 
 **In a workspace** (story 769) routes are the workspace's own: its site and its previews answer from
-them, in its process, and they reach the live site at the merge, which says first what it does to the
+them, in its process, and they reach the live site at the publish, which says first what it does to the
 addresses ([`workspaces.md`](workspaces.md#components-stylesheets-and-scripts-story-377)).
 
 ### Which route answers

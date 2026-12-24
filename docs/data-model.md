@@ -491,13 +491,13 @@ The site's file kind is `table-rows-files.ts`, registered with the others in
 
 - **Written from the rows.** The site's code writes the rows on this side as it always has.
   A change does not see a write as it happens: as a person's next edit opens, and before a
-  merge, as at start-up, a table whose rows differ from the list's text is recorded as a
+  publish, as at start-up, a table whose rows differ from the list's text is recorded as a
   change made outside the back office (`recordTableRows` in `site-files.ts`, run by
   `ChangeRepository.begin` through `beforeEditBegins`), which travels as any change does.
 - **At the upgrade** a site lists its tables' rows as they are and records nothing
   (`Crombolo.SiteFiles.TableRowsTaken`); the next change a person makes carries each file
   whole (`file-levelled`), as 544's settings are levelled.
-- **Merged by row:** a row changed on one side comes through; one changed on both is a
+- **Published by row:** a row changed on one side comes through; one changed on both is a
   conflict. A locked site takes the change's rows, a finding to accept
   (`settings-overwritten`, naming the table and how many rows differ).
 - **Applied touching only the rows it names,** after the pages, each owner's tables in the
@@ -505,13 +505,13 @@ The site's file kind is `table-rows-files.ts`, registered with the others in
   is deleted, and one neither names is left. A table with no rows is an empty file, so
   deleting its last row travels too; a file that goes away — the table no longer made
   here, dropped, or its extension not running — deletes nothing. So reverting a change
-  that brought a table's file in the first place leaves its rows. Applied in the merge's
+  that brought a table's file in the first place leaves its rows. Applied in the publish's
   transaction on Postgres; on SQLite in the owner's own, committed just before it, as a
   step is.
-- **A table the receiving site does not have** refuses the merge, naming it, until that
+- **A table the receiving site does not have** refuses the publish, naming it, until that
   site runs the code that makes it.
 - **16 MB a table** (`DATABASE_FILE_LIMIT`). A table past it is left out: the site logs a
-  warning naming it, once until it fits again, and every merge's plan carries a note that
+  warning naming it, once until it fits again, and every publish's plan carries a note that
   stops nothing (`rows-left-out`): "The species table has more rows than a change carries
   (16 MB), so they were left out."
 

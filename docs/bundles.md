@@ -420,7 +420,7 @@ only new code on the schema side.
 **The two child-node flags are honoured separately.** `contentLoadChildNodes`
 and `mediaLoadChildNodes` are independent booleans in the contract, and elements
 have no such flag at all, but `descendants` is a property of a whole export. So
-the picks are exported in up to three groups and the resulting sets are merged
+the picks are exported in up to three groups and the resulting sets are published
 into one bundle — nodes deduped by key, counts recomputed, dependencies and
 selector unioned. Passing one flag for all three would mean that asking for a
 media folder's children quietly dragged a content page's children along too.
@@ -2357,7 +2357,7 @@ root).
   types, fields, lines }`, and the remote protocol's `installed/<name>/upgrade` the same. The
   upgrade then takes the new version's pages (`takeBundle` in the content check) and schema
   files, with no `--replace-files`; nothing else of the site is touched.
-- **Everything under it is content** like any page: edited in a workspace, merged, and moved
+- **Everything under it is content** like any page: edited in a workspace, published, and moved
   between sites. Its tables hold what visitors write, live, never in a workspace.
 - **Removing it** sends the root and everything under it to the recycle bin, after a
   warning naming them: "Its root, Shop (/shop), and the 12 pages under it, go to the

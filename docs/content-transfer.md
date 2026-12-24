@@ -26,7 +26,7 @@ artifact, a commit, an object store.
    names the content types, templates and languages it needs, and the
    destination proves it has them.
 2. **Values are append-only and versions are events** (`data-model.md`). An
-   import is another event, so there is no merge algorithm: it appears in the
+   import is another event, so there is no publish algorithm: it appears in the
    version history, and reverting it is the rollback path that already exists.
    Re-importing unchanged values appends nothing, so importing twice is a no-op.
 3. **Everything is a `node` with a `unique_id`**, and `DocumentRepository`
@@ -486,8 +486,8 @@ whole-site replace still writes it, to clear what the bundle does not carry.
 
 An import that carries a page, media or Library item or file a workflow covers is not written:
 it is staged whole into a workspace, locked, and sent for approval, and Main is unchanged until
-the last approval merges it. Under Main merge-only every import is staged, and one nothing covers
-is left in its workspace for its owner to merge; with `--merge` (story 700) it is merged at once
+the last approval publishes it. Under Main workspace-only every import is staged, and one nothing covers
+is left in its workspace for its owner to publish; with `--to-main` (story 700) it is published at once
 as whoever ran the import, where they hold the import's rights.
 A sealed site file is staged as an open one, given its passphrase (story 710): the import
 opens it and the stager is handed what it opened, its values and its media files' bytes, never
@@ -496,7 +496,7 @@ before anything is staged, as without the stager.
 `--workspace <name>` names the workspace,
 `--editable` opens it to work in, and an administrator's `--skip-workflows` writes it to Main as
 before. The command's text and `-o json` name the workspace and request (`workspace`,
-`request`), and say whether it was merged (`merged: { changeId }`) or left (`notSent`). Code
+`request`), and say whether it was published (`publishedToMain: { changeId }`) or left (`notSent`). Code
 stages with `importStager` from `@crombolo/cli`, passed as `contentImport`'s `stage`; a host with a server passes it to both, as `contentImport`'s `server` and the stager's, so the import holds one database pool (story 707). The rules are in [workflows](workflows.md#imports-go-through-the-workflows-story-695).
 
 ### Three ways: what the last import applied
@@ -675,7 +675,7 @@ calls too.
 ### Where translators work
 
 A translator works in Main, as before, or in a workspace (story 392): there the
-dictionary is the workspace's own until its merge, and its site shows the translations
+dictionary is the workspace's own until its publish, and its site shows the translations
 it holds. An item translated on both sides is a conflict, settled by choosing one. On a
 site that takes its content by change (`CROMBOLO_CONTENT=locked`), the dictionary is
 read-only: it is translated where the content is made and arrives with the change

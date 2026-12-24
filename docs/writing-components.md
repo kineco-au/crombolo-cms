@@ -623,7 +623,7 @@ namespace import's `cart.add`, or a name imported by itself.
 A workspace holds its own copy of the actions (story 722): in one, the Actions row lists the
 workspace's modules, made, saved, renamed and deleted there under the same rules, each it has
 not changed following Main's; folders are made in Main. A form on its site or in its preview posts
-to its own action, and its merge carries them
+to its own action, and its publish carries them
 ([`actions.md`](actions.md#changing-one-in-a-workspace)).
 
 The list has a row for each action: what uses it, what it has intercepted off the live site, "Site
