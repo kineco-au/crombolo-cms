@@ -153,6 +153,11 @@ describe('the calls (story 785)', () => {
     answer = () => Response.json({ outcome: 'done', dryRun: true, pages: [] })
     await publish(PAGE, { dryRun: true })
     expect(events).toHaveLength(1)
+    // Story 792: refused, its work kept in a workspace, which the back office says.
+    const keptIn = { key: 'w1', name: 'Hours' }
+    answer = () => Response.json({ outcome: 'refused', reasons: ['No.'], keptIn })
+    await publish(PAGE)
+    expect(events[1]?.detail).toMatchObject({ page: PAGE, answer: { keptIn } })
   })
 
   test('it throws only where it could not ask: signed out, or no answer', async () => {

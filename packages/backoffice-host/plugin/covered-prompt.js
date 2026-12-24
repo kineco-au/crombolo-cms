@@ -20,7 +20,7 @@ import {
 import './callout.js'
 import { actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
-import { switchWorkspace } from './workspace-choosing.js'
+import { moveToSaved, quietly } from './saved-in.js'
 import { currentWorkspace, workspacesApi } from './workspace-client.js'
 
 /**
@@ -123,7 +123,8 @@ const thePrompt = () => {
     ask: askForWorkspace,
     open: (name) => workspacesApi.open(name),
     send: (request) => fetch(request),
-    switchTo: (key) => switchWorkspace(key, { force: true }),
+    switchTo: (key, name) => moveToSaved({ key, name }),
+    quietly,
     chosen: () => currentWorkspace(),
     settle: () => new Promise((resolve) => setTimeout(resolve, 800)),
   })

@@ -15,7 +15,7 @@ import { currentWorkspace } from './workspace-contract.js'
  */
 export const EDITOR_VALUES = 'crombolo:editor-values'
 
-/** On `window`, with `{ action, page, answer }`, after each call that did something. */
+/** On `window`, with `{ action, page, answer }`, after each call that left something done or kept. */
 export const PUBLISHED = 'crombolo:published'
 
 /** Why a call throws: it could not ask. */
@@ -83,7 +83,7 @@ async function ask(action, page, body) {
         reasons: [String(said.message ?? said.detail ?? said.title ?? '')].filter(Boolean),
         keptIn: null,
       }
-  if (answer.outcome !== 'refused' && !answer.dryRun)
+  if ((answer.outcome !== 'refused' || answer.keptIn) && !answer.dryRun)
     globalThis.window?.dispatchEvent(
       new CustomEvent(PUBLISHED, { detail: { action, page, answer } }),
     )

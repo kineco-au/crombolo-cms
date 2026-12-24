@@ -288,7 +288,8 @@ workflows asked.
 
 **In the back office** a Save or Publish refused so asks, in a dialog titled *<workflow> covers
 this page*, for a *Workspace* name, starting as the page's; *Create workspace* opens it, sends
-the same request there, so nothing typed is lost, and switches to it; *Cancel* leaves the
+the same request there, so nothing typed is lost, and switches to it, a toast saying *Saved in
+<workspace>* (story 792); *Cancel* leaves the
 refusal as it was (`covered-prompt.js`, its decisions in `covered-prompt-model.js`). Where the
 refusal says `maySkip`, it offers *Publish without approval* too (story 671), which sends the
 same request to Main again with `Crombolo-Without-Approval`, as it does the publish that

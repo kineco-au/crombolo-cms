@@ -6,7 +6,7 @@
  * workflow is taken away after, for the rest of the suite.
  */
 import type { Browser, Page } from '@playwright/test'
-import { expect, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
+import { expect, expectSavedIn, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
@@ -154,6 +154,7 @@ test('media: an editor’s Save holds the two saves; an administrator’s holds 
     const dialog = priya.getByRole('dialog', { name: 'New workspace' })
     await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue(`${name} typed`)
     await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await expectSavedIn(priya, `${name} typed`)
     await expect(workspaceSwitch(priya)).toContainText(`${name} typed`, { timeout: 30_000 })
     const workspace = await workspaceNamed(priya, `${name} typed`)
     expect(await nameOf(priya, `media/${key}`, workspace)).toBe(`${name} typed`)
@@ -252,6 +253,7 @@ test('a Library item: an administrator’s plain Save keeps the draft in Main; a
     await expect(save).toBeDisabled()
     await dialog.getByRole('radio', { name: new RegExp(HARBOUR) }).check()
     await save.click()
+    await expectSavedIn(priya, HARBOUR)
     await expect(workspaceSwitch(priya)).toContainText(HARBOUR, { timeout: 30_000 })
     expect(await nameOf(priya, `element/${key}`, harbour)).toBe(`${name} typed`)
     expect(await nameOf(priya, `element/${key}`, spring)).toBe(`${name} spring`)
@@ -291,6 +293,7 @@ test('a type: Save holds the two saves and Save without approval; Save as new wo
     const dialog = page.getByRole('dialog', { name: 'New workspace' })
     await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue(name)
     await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await expectSavedIn(page, name)
     await expect(workspaceSwitch(page)).toContainText(name, { timeout: 30_000 })
     expect(await typeName(await workspaceNamed(page, name))).toBe(name)
     expect(await typeName()).toBe(before)
@@ -353,5 +356,49 @@ test('a setting: Save is the menu, and Save without approval asks a reason and s
   } finally {
     await uncover(page, alias)
     await page.request.put(SEO, { data: { siteName: before ?? null } })
+  }
+})
+
+test('a setting and code: Save as new workspace says where it was saved (story 792)', async ({
+  page,
+  diagnostics,
+}) => {
+  diagnostics.allowed.push('provideAt is not a function', 'Tree context is not set')
+  await signIn(page)
+  const script = unique('harbour').replace(' ', '-')
+  const made = await page.request.post(`${API}/script`, {
+    data: { name: `${script}.js`, parent: null, content: '// Before' },
+  })
+  expect(made.status(), await made.text()).toBe(201)
+  const alias = await coverKinds(page, ['settings', 'types'])
+  const saveAs = async (name: string) => {
+    await page.getByRole('menuitem', { name: 'Save as new workspace' }).click()
+    const dialog = page.getByRole('dialog', { name: 'New workspace' })
+    await dialog.getByRole('textbox', { name: 'Name' }).fill(name)
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await expectSavedIn(page, name)
+    await page.evaluate(() => sessionStorage.removeItem('crombolo.workspace'))
+  }
+  try {
+    await page.goto('/crombolo/section/settings/dashboard/search-and-sharing/settings')
+    await settle(page)
+    const form = page.locator('crombolo-seo-dashboard')
+    const field = form.locator('uui-input[label="Site name"] input')
+    await expect(field).toBeVisible({ timeout: 30_000 })
+    await field.fill(unique('Harbour'))
+    const save = form.locator('crombolo-covered-save uui-button')
+    await expect(save).toHaveAttribute('aria-haspopup', 'menu', { timeout: 30_000 })
+    await save.click()
+    await saveAs(unique('Site name'))
+
+    await page.goto(`/crombolo/section/settings/workspace/script/edit/%2F${script}%2Ejs`)
+    await settle(page)
+    await expect(page.getByTestId(menuOf('Script'))).toBeVisible({ timeout: 30_000 })
+    await page.getByTestId(menuOf('Script')).click()
+    await saveAs(unique('Script'))
+  } finally {
+    await page.evaluate(() => sessionStorage.removeItem('crombolo.workspace'))
+    await uncover(page, alias)
+    await page.request.delete(`${API}/script/%2F${script}.js`)
   }
 })

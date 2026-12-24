@@ -191,8 +191,16 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
   own entry point), keeps each document editor open in the tab through a workspace context
   (`publishing-editor-context.js`), answers the first with the editor's data in the
   Management API's model (`publishing-editor-model.js`) where it holds anything unsaved, and
-  on the second reloads that editor, or opens a page it made at its own address. The fork is
-  unchanged.
+  on the second reloads that editor, or opens a page it made at its own address. A refusal
+  whose work a workspace keeps (`keptIn`) raises the second too, and leaves the editor as typed.
+  The fork is unchanged.
+- **"Saved in <workspace>"** (story 792): where a change made in Main goes into a workspace, one
+  toast says which, in place of the save's own. `saved-in.js` shows it, `saved-in-model.js`
+  decides it: `moveToSaved` switches the tab, then says it; `quietly` closes each success toast
+  shown while the save runs, through the notification context's own list; and the plugin's half
+  of a site's button says it from `crombolo:published`, with *Open*, the page in that workspace
+  in a tab of its own. What is to be said is kept in the tab over the switch, for a page that
+  reloads on the way.
 - **Switching in place** (story 553): choosing a workspace, in the switch, on the Workspaces
   page or by back-office code's `chooseWorkspace` (`@crombolo/crombolo/workspace`,
   [`extensions.md`](extensions.md), "The person's workspace"), reloads nothing. One place

@@ -628,6 +628,9 @@ class Publishing extends HTMLElement {
       at,
       workspace,
       button('Save draft', () => saveDraft(page.value, title.value ? { values: typed() } : {})),
+      button('Save aside', () =>
+        saveDraft(page.value, { values: typed(), into: { name: workspace.value } }),
+      ),
       button('Publish', () => publish(page.value)),
       button('Try publish', () => publish(page.value, { dryRun: true })),
       button('Schedule', () => schedule(page.value, { publishAt: at.value })),

@@ -8,11 +8,13 @@ import type { Page } from '@playwright/test'
 import {
   BROWSER_ADMIN,
   expect,
+  expectSavedIn,
   MERGE_ONLY_SCREEN_PAGE,
   MERGE_ONLY_URL,
   settle,
   signIn,
   test,
+  workspaceSwitch,
 } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
@@ -154,6 +156,65 @@ test('where Main is changed directly, each call does its work in Main', async ({
   await panel.fill('Workspace key', workspace)
   expect(await panel.run('Publish workspace')).toMatchObject({ outcome: 'done', route: 'to-main' })
   expect(titleOf(await read(page, '', key))).toBe(`Merged ${word}`)
+})
+
+test('a change a site’s button leaves in a workspace says which, with a way to it (story 792)', async ({
+  page,
+}) => {
+  await signIn(page)
+  const word = Math.random().toString(36).slice(2, 7)
+  const name = `Tides ${word}`
+  const key = await madePage(page, name)
+  const workflow = `/crombolo/crombolo/api/approvals/workflows/tides${word}`
+  const covered = await page.request.put(workflow, {
+    data: {
+      workflow: {
+        alias: `tides${word}`,
+        name: 'Tides check',
+        appliesTo: { branches: [key], contentTypes: [] },
+        publishersMaySkip: false,
+        selfApproval: 'allowed',
+        comments: 'optional',
+        unpublish: true,
+        onChange: 'keep',
+        stages: [
+          {
+            alias: 'review',
+            name: 'Review',
+            approvers: ['admin'],
+            required: 'one',
+            next: [],
+            sendBack: 'editor',
+            position: { x: 0, y: 0 },
+          },
+        ],
+      },
+    },
+  })
+  expect(covered.status(), await covered.text()).toBe(200)
+  try {
+    await page.goto('/crombolo/section/content')
+    await settle(page)
+    const panel = await openPanel(page)
+    await panel.fill('Page key', key)
+    expect(await panel.run('Publish')).toMatchObject({ outcome: 'sent', workspace: { name } })
+    const sent = await expectSavedIn(page, name, { open: true })
+    const popup = page.waitForEvent('popup')
+    await sent.getByRole('link', { name: 'Open' }).click()
+    const there = await popup
+    await expect(workspaceSwitch(there)).toContainText(name, { timeout: 30_000 })
+    await expect(there).toHaveURL(new RegExp(`/workspace/document/edit/${key}`, 'i'))
+    await there.close()
+    await expect(workspaceSwitch(page)).toContainText('Main')
+
+    const aside = `Aside ${word}`
+    await panel.fill('Title', `Typed ${word}`)
+    await panel.fill('Workspace key', aside)
+    expect(await panel.run('Save aside')).toMatchObject({ outcome: 'done', route: 'workspace' })
+    await expectSavedIn(page, aside, { open: true })
+  } finally {
+    await page.request.delete(workflow, { data: { accept: ['workflow-requests-withdrawn'] } })
+  }
 })
 
 test('where Main takes changes only from a workspace, each call goes there by one', async ({

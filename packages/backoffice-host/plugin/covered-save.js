@@ -50,7 +50,7 @@ import {
 import { actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
 import { saveAsNewInOneStep } from './publishing-steps.js'
-import { switchWorkspace } from './workspace-choosing.js'
+import { moveToSaved, quietly } from './saved-in.js'
 import { currentWorkspace, workspacesApi } from './workspace-client.js'
 import { agoWords, DRAFT_WORDS, draftLines, draftsKnown } from './workspace-drafts-model.js'
 
@@ -373,7 +373,6 @@ async function saveElsewhere(host, { does, preview }) {
   if (!context) return
   const prompt = sharedCoveredPrompt()
   const run = () => (preview ? context.saveAndPreview() : context.requestSave())
-  const moveTo = (key) => switchWorkspace(key, { force: true })
   if (does === 'new') {
     const page = context.getIsNew?.() ? undefined : context.getUnique?.()
     const name = await askName(
@@ -392,11 +391,13 @@ async function saveElsewhere(host, { does, preview }) {
   if (!workspaces) return
   const picked = await askWhich(workspaces, pageAddress(document.baseURI, context.getUnique()))
   if (!picked) return
-  await saveInto({
-    key: picked.key,
-    inWorkspace: (key) => prompt.inWorkspace(key, run, { [SAVED_FROM_MAIN_HEADER]: 'true' }),
-    moveTo,
-  })
+  await quietly(() =>
+    saveInto({
+      key: picked.key,
+      inWorkspace: (key) => prompt.inWorkspace(key, run, { [SAVED_FROM_MAIN_HEADER]: 'true' }),
+      moveTo: () => moveToSaved(picked),
+    }),
+  )
 }
 
 /**
@@ -412,7 +413,6 @@ async function saveKindElsewhere(host, { does, kind, inner: alias }) {
   // A save that fails says so in the workspace; the write's answer decides what follows.
   const run = () => Promise.resolve(inner.execute()).catch(() => {})
   const prompt = sharedCoveredPrompt()
-  const moveTo = (key) => switchWorkspace(key, { force: true })
   if (does === 'without') {
     const reason = await askReason(W.without)
     if (!reason) return
@@ -423,13 +423,15 @@ async function saveKindElsewhere(host, { does, kind, inner: alias }) {
     const item = context.getIsNew?.() ? undefined : context.getUnique?.()
     const name = await askName(context.getName?.() ?? '', item)
     if (!name) return
-    await saveAsNew({
-      name,
-      open: (given) => workspacesApi.open(given),
-      inWorkspace: (key) => prompt.inWorkspace(key, run),
-      discard: (key) => workspacesApi.discard(key),
-      moveTo,
-    })
+    await quietly(() =>
+      saveAsNew({
+        name,
+        open: (given) => workspacesApi.open(given),
+        inWorkspace: (key) => prompt.inWorkspace(key, run),
+        discard: (key) => workspacesApi.discard(key),
+        moveTo: (key) => moveToSaved({ key, name }),
+      }),
+    )
     return
   }
   const unique = context.getIsNew?.() ? '' : (context.getUnique?.() ?? '')
@@ -437,15 +439,17 @@ async function saveKindElsewhere(host, { does, kind, inner: alias }) {
   if (!workspaces) return
   const picked = await askWhich(workspaces, location.href, 'item')
   if (!picked) return
-  await saveInto({
-    key: picked.key,
-    inWorkspace: (key) =>
-      prompt.inWorkspace(key, run, {
-        [SAVED_FROM_MAIN_HEADER]: 'true',
-        ...(unique ? { [SAVED_ITEM_HEADER]: String(unique) } : {}),
-      }),
-    moveTo,
-  })
+  await quietly(() =>
+    saveInto({
+      key: picked.key,
+      inWorkspace: (key) =>
+        prompt.inWorkspace(key, run, {
+          [SAVED_FROM_MAIN_HEADER]: 'true',
+          ...(unique ? { [SAVED_ITEM_HEADER]: String(unique) } : {}),
+        }),
+      moveTo: () => moveToSaved(picked),
+    }),
+  )
 }
 
 /** Story 720: a Library item's *Publish without approval* and its menu, with a reason. */

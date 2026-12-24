@@ -43,7 +43,7 @@ import {
   schedulesOf,
 } from './publish-to-main-model.js'
 import { typedIn } from './publishing-editor-model.js'
-import { switchWorkspace } from './workspace-choosing.js'
+import { moveToSaved } from './saved-in.js'
 import { workspacesApi } from './workspace-client.js'
 
 /** What Umbraco's notifications say, by its own words. */
@@ -243,9 +243,8 @@ async function follow(host, { context, publishing, does, answer, done }) {
     if (step.told) tell.peek('danger', { message: step.told })
     return
   }
-  // The work itself was done, in Main or in the workspace that keeps it, as Umbraco says.
-  if (step.next === 'stay' || step.said) done?.(tell)
   if (step.next === 'stay') {
+    done?.(tell)
     await reopenInMain(host, context, publishing).catch(() => {})
     await reloadTree(host, context, does)
     return
@@ -253,7 +252,7 @@ async function follow(host, { context, publishing, does, answer, done }) {
   if (step.told) tell.peek('danger', { message: step.told })
   await context.reload().catch(() => {})
   if (step.said) sayNotPublished(context.getUnique(), step.to, step.said)
-  await switchWorkspace(step.to, { force: true })
+  await moveToSaved(answer.keptIn ?? answer.workspace)
 }
 
 /** Where *Unpublish* waits for the request it sends, by the action that opened its dialog. */
@@ -267,7 +266,8 @@ export class CromboloPublishToMainUnpublishing extends UmbControllerBase {
     if (!answer) return { error: new Error() }
     if (unpublishing) unpublishing.answer = answer
     const step = afterAnswer(answer)
-    return step.next === 'stay' || step.said ? {} : { error: new Error(step.told ?? '') }
+    // Kept in a workspace, it is not down: Umbraco says it is unless this is an error.
+    return step.next === 'stay' ? {} : { error: new Error(step.told ?? '') }
   }
 }
 
@@ -382,11 +382,10 @@ export async function publishInOneStep(host, { context, publishing, does, name }
           await follow(host, { context, publishing, does, answer })
           return
         }
-        tell.server('positive', SERVER_SAID.saved)
         tell.warnings(answer)
         tell.term('danger', 'speechBubbles_editContentPublishedFailedByValidation')
         await context.reload().catch(() => {})
-        await switchWorkspace(answer.workspace.key, { force: true })
+        await moveToSaved(answer.workspace)
       },
     )
   } catch {
@@ -463,7 +462,8 @@ export async function saveAsNewInOneStep(host, { context, name, preview }) {
     })
     if (!answer) return 'nothing'
     const tell = await teller(host)
-    const into = answer.outcome === 'done' ? answer.workspace?.key : undefined
+    const kept = answer.outcome === 'done' ? answer.workspace : undefined
+    const into = kept?.key
     if (!into) {
       const told = afterAnswer(answer).told
       tell.peek('danger', {
@@ -473,7 +473,6 @@ export async function saveAsNewInOneStep(host, { context, name, preview }) {
       })
       return 'nothing'
     }
-    tell.server('positive', isNew ? SERVER_SAID.created : SERVER_SAID.saved)
     tell.warnings(answer)
     const made = answer.pages?.[0]?.key ?? unique
     // Saved by now: nothing after it stops the tab moving there.
@@ -494,7 +493,7 @@ export async function saveAsNewInOneStep(host, { context, name, preview }) {
           }),
         )
         .catch(() => {})
-    await switchWorkspace(into, { force: true })
+    await moveToSaved(kept)
     return 'moved'
   } catch {
     // One of Umbraco's checks stopped it, and said why.
