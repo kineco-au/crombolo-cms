@@ -415,7 +415,12 @@ class PostgresDb implements Db {
         await sql.unsafe(setLocal({ ...POSTGRES_TRANSACTION_LIMITS, ...settings }))
         for (const statement of this.#prelude) await sql.unsafe(statement)
         const tx = new PostgresDb(sql, this.locks, true, undefined, this.#readOnly)
-        const store = { owner: this, tx: tx as unknown, lockOnly }
+        // A confined one sees an owner's tables alone, and writes nothing of Main's.
+        const store = {
+          owner: this,
+          tx: tx as unknown,
+          lockOnly: lockOnly || this.#prelude.length > 0,
+        }
         try {
           const done = await untilCutOff(
             () => ambient.run(store, () => throughCheckpoint(tx, locksHeld(), () => fn(tx))),

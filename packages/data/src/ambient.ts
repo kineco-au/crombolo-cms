@@ -5,7 +5,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 export interface AmbientTransaction<T> {
   owner: object
   tx: T | undefined
-  /** A lock's own transaction, which nothing is written in (story 789). */
+  /** A lock's own transaction, or one confined to an owner's tables: nothing of Main's is written in it (story 789). */
   lockOnly?: boolean
 }
 
