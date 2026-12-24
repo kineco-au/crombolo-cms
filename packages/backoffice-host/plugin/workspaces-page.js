@@ -1429,12 +1429,12 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     }
     .merged-rows summary {
       display: flex;
-      justify-content: space-between;
       gap: var(--uui-size-space-5);
       padding: var(--uui-size-space-3) 0;
       cursor: pointer;
     }
     .merged-rows summary span {
+      margin-left: auto;
       color: var(--uui-color-text-alt);
     }
     .tab-count {

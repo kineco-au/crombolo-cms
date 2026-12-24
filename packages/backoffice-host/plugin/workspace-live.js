@@ -7,6 +7,8 @@ import { WORKSPACE_CHOSEN } from './workspace-contract.js'
 
 const KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+export const LIVE_KINDS = ['document', 'element']
+
 const held = new Map()
 const listeners = new Set()
 

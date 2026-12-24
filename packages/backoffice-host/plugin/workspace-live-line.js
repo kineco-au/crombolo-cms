@@ -7,9 +7,7 @@ import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/workspace'
 import { LIVE_WORDS, standingOf } from './workspace-bar-model.js'
-import { liveOf, watchLive } from './workspace-live.js'
-
-const KINDS = ['document', 'element']
+import { LIVE_KINDS, liveOf, watchLive } from './workspace-live.js'
 
 export class CromboloLiveLineElement extends UmbLitElement {
   static properties = {
@@ -53,7 +51,7 @@ export class CromboloLiveLineElement extends UmbLitElement {
 
   async #read() {
     const { unique } = this
-    if (!KINDS.includes(this.entityType)) return
+    if (!LIVE_KINDS.includes(this.entityType)) return
     const answer = await liveOf(unique)
     if (this.unique === unique) this._answer = answer
   }

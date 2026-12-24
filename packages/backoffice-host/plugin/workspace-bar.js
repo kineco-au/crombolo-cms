@@ -23,12 +23,13 @@ import {
   workspaceBarManifests,
 } from './workspace-bar-model.js'
 import { tellWorkspacesChanged, workspacesApi } from './workspace-client.js'
-import { liveOf, watchLive } from './workspace-live.js'
+import { LIVE_KINDS, liveOf, watchLive } from './workspace-live.js'
 
 /** Permitted where the page, in the language open, has what `config.match` names (`barShows`). */
 export class CromboloLiveCondition extends UmbConditionBase {
   #unique
   #culture = null
+  #isNew = true
   #asked = 0
   #stop
 
@@ -36,7 +37,15 @@ export class CromboloLiveCondition extends UmbConditionBase {
     super(host, args)
     this.permitted = false
     this.consumeContext(UMB_WORKSPACE_CONTEXT, (context) => {
-      if (!context) return
+      if (!LIVE_KINDS.includes(context?.getEntityType?.())) return
+      this.observe(
+        context.isNew,
+        (isNew) => {
+          this.#isNew = isNew
+          this.#check()
+        },
+        'crombolo-live-new',
+      )
       this.observe(
         context.unique,
         (unique) => {
@@ -60,7 +69,7 @@ export class CromboloLiveCondition extends UmbConditionBase {
   async #check() {
     this.#asked += 1
     const asked = this.#asked
-    const answer = this.#unique ? await liveOf(this.#unique) : undefined
+    const answer = this.#unique && !this.#isNew ? await liveOf(this.#unique) : undefined
     // Answered after the page was left: there is nothing to permit.
     if (asked !== this.#asked || !this.config) return
     this.permitted = barShows(standingOf(answer, this.#culture), this.config.match)
