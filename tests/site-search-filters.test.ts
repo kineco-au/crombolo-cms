@@ -23,7 +23,7 @@ import {
 } from '@crombolo/data'
 import { createDeliveryClient, DeliveryError } from '@crombolo/delivery-client'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { commandBeside } from './support/command.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { cli, localSite, serveSite } from './support/local-site.ts'
 import { memorySearch } from './support/memory-search.ts'
@@ -31,7 +31,6 @@ import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(60_000)
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const cleanup: Array<() => unknown> = []
 afterEach(async () => {
   while (cleanup.length > 0) await cleanup.pop()?.()
@@ -466,23 +465,14 @@ describe('from the command line', () => {
       await h.post(`${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'search' })
     ).json()) as { token: string }
     const run = async (...args: string[]) => {
-      const proc = Bun.spawn(['bun', BIN, 'search', ...args, '--profile', 'prod'], {
+      return commandBeside(['search', ...args, '--profile', 'prod'], {
         cwd: dir,
-        stdin: 'ignore',
-        stdout: 'pipe',
-        stderr: 'pipe',
         env: {
-          ...(process.env as Record<string, string>),
+          ...process.env,
           CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
           CROMBOLO_TOKEN: token,
         },
       })
-      const [out, err, code] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-      ])
-      return { out, err, code }
     }
     const found = await run('harbour', '--type', 'news', '--tag', 'topics=Ferries', '-o', 'json')
     expect(found.code, found.err).toBe(0)

@@ -16,11 +16,9 @@ import {
   presetDataType,
   type SchemaDataType,
 } from '@crombolo/schema'
-import { ROOT } from '../scripts/packages.ts'
+import { commandBeside } from './support/command.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 
 const ARTICLE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
@@ -148,18 +146,7 @@ describe('every data type preset, from the command line', () => {
     CROMBOLO_LOG_TO_CONSOLE: 'false',
   })
   const cli = async (site: string, ...args: string[]) => {
-    const proc = Bun.spawn(['bun', BIN, ...args], {
-      cwd: site,
-      env: env(site),
-      stdin: 'ignore',
-      stdout: 'pipe',
-      stderr: 'pipe',
-    })
-    const [out, err, code] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ])
+    const { out, err, code } = await commandBeside(args, { cwd: site, env: env(site) })
     return { code, out: out + err }
   }
   const fileName = (alias: string) => `${alias}.type.ts`

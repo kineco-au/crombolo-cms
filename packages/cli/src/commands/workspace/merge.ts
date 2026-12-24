@@ -5,11 +5,13 @@ import type { WorkSite } from '../../support/work-site.ts'
 import { workspaceNamed } from '../../support/work-site.ts'
 import {
   type ChangedActions,
+  type ChangedMiddleware,
   type ChangedRoutes,
   mergeWithoutApproval,
   mergeWorkspaces,
   onSite,
   sayActions,
+  sayMiddleware,
   sayRoutes,
   siteFlags,
   whereField,
@@ -65,6 +67,8 @@ export default class WorkspaceMerge extends BaseCommand {
       { name: 'changeId', type: 'string', nullable: true },
       // Story 769: the addresses it adds, takes away or changes, or would.
       { name: 'routes', type: 'array', items: { type: 'object' } },
+      // Story 771: the middleware it adds, takes away or changes, or would, and the order they run in.
+      { name: 'middleware', type: 'array', items: { type: 'object' } },
       // Story 723: the action modules it merges, or would, with their actions' ids.
       { name: 'actions', type: 'array', items: { type: 'object' } },
       choicesField,
@@ -119,19 +123,26 @@ export default class WorkspaceMerge extends BaseCommand {
     })
   }
 
-  /** What the workspaces change of the site's routes and actions, said first (stories 723, 769). */
+  /** What the workspaces change of the site's routes, middleware and actions, said first (stories 723, 769, 771). */
   async #changes(site: WorkSite, keys: string[]) {
     const routes: ChangedRoutes = []
+    const middleware: ChangedMiddleware = []
     const actions: ChangedActions = []
     for (const key of keys) {
       const diff = await site
-        .json<{ routes?: ChangedRoutes; actions?: ChangedActions }>('GET', `workspaces/${key}/diff`)
+        .json<{
+          routes?: ChangedRoutes
+          middleware?: ChangedMiddleware
+          actions?: ChangedActions
+        }>('GET', `workspaces/${key}/diff`)
         .catch(() => undefined)
       routes.push(...(diff?.routes ?? []))
+      middleware.push(...(diff?.middleware ?? []))
       actions.push(...(diff?.actions ?? []))
     }
     sayRoutes(this, routes)
+    sayMiddleware(this, middleware)
     sayActions(this, actions)
-    return { routes, actions }
+    return { routes, middleware, actions }
   }
 }

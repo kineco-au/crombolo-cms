@@ -30,12 +30,11 @@ import {
 } from '@crombolo/server'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { commandBeside } from './support/command.ts'
 import { type TreeSite, treeSite, writeTreeSite } from './support/content-tree.ts'
 import { BACKOFFICE, ORIGIN, signInAsGroup } from './support/harness.ts'
 import { cli, type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const ADA = '6c1f6f9e-2b7a-4d4e-9a51-1f0e8d2a3b4c'
 
 const cleanup: Array<() => Promise<void> | void> = []
@@ -339,23 +338,14 @@ describe('on a hosted site, with --profile', () => {
       await site.h.post(`${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'activity' })
     ).json()) as { token: string }
     const run = async (args: string[], token = made.token): Promise<Run> => {
-      const proc = Bun.spawn(['bun', BIN, ...args, '--profile', 'prod'], {
+      return commandBeside([...args, '--profile', 'prod'], {
         cwd: dir,
-        stdin: 'ignore',
-        stdout: 'pipe',
-        stderr: 'pipe',
         env: {
-          ...(process.env as Record<string, string>),
+          ...process.env,
           CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
           CROMBOLO_TOKEN: token,
         },
       })
-      const [out, err, code] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-      ])
-      return { code, out, err }
     }
     return { site, run }
   }
@@ -521,18 +511,17 @@ describe('on a hosted site, with --profile', () => {
     const dir = mkdtempSync(join(process.cwd(), 'output', 'activity-old-'))
     cleanup.push(() => rmSync(dir, { recursive: true, force: true }))
     writeFileSync(join(dir, 'profiles'), `[old]\nurl = "http://localhost:${old.port}"\n`)
-    const proc = Bun.spawn(['bun', BIN, 'extension', 'activity', 'crm', '--profile', 'old'], {
-      cwd: dir,
-      stdin: 'ignore',
-      stdout: 'pipe',
-      stderr: 'pipe',
-      env: {
-        ...(process.env as Record<string, string>),
-        CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
-        CROMBOLO_TOKEN: 'crombolo_pat_unused',
+    const { err, code } = await commandBeside(
+      ['extension', 'activity', 'crm', '--profile', 'old'],
+      {
+        cwd: dir,
+        env: {
+          ...process.env,
+          CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
+          CROMBOLO_TOKEN: 'crombolo_pat_unused',
+        },
       },
-    })
-    const [err, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited])
+    )
     expect(code).toBe(ERROR_KINDS.refused.exitCode)
     expect(err).toContain('This site needs a newer crombolo to show what an extension did.')
   }, 60_000)

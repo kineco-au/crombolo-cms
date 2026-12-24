@@ -22,7 +22,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { ACTIONS_DIR, ROUTES_DIR } from '@crombolo/common'
+import { ACTIONS_DIR, MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
 import type { MergeUndo } from '@crombolo/content'
 import { CHANGE_CLASSES, costlier, isMemberTypeBefore, oldLayoutFolder } from '@crombolo/core'
 import {
@@ -45,6 +45,7 @@ import {
   WorkspaceRepository,
   type WorkspaceScope,
 } from '@crombolo/data'
+import type { LoadedMiddleware } from '@crombolo/render'
 import {
   type ChangeClass,
   type ChangeItem,
@@ -60,7 +61,12 @@ import {
 } from '@crombolo/schema'
 import { isPlainFilePath } from '@crombolo/transfer'
 import { merge as mergeLines } from 'node-diff3'
-import { isActionPath, isRoutePath, removedActionsInUse } from './action-modules.ts'
+import {
+  isActionPath,
+  isMiddlewarePath,
+  isRoutePath,
+  removedActionsInUse,
+} from './action-modules.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { applyDictionaryLines, WORKSPACE_DICTIONARY } from './adapters/workspace-dictionary.ts'
 import { WORKSPACE_FILE_LIMIT } from './adapters/workspace-file-port.ts'
@@ -92,6 +98,7 @@ import {
   withMainOnly,
 } from './definition-tree.ts'
 import { logger } from './logging.ts'
+import { type MiddlewareChange, middlewareChanges } from './middleware-changes.ts'
 import { markRestartPending } from './restart-pending.ts'
 import {
   addressesLost,
@@ -105,9 +112,11 @@ import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { schemaFilesIn, schemaPathOf } from './schema-transfer.ts'
 import { mergeSynonyms, settingsLabel } from './settings-files.ts'
 import { reconcileSiteFiles } from './site-files.ts'
+import { readTurnedOff, siteMiddlewareNow } from './site-middleware.ts'
 import { routesBeside, siteRoutesNow } from './site-routes.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
 import { withLosses } from './workspace-losses.ts'
+import { mergeTurnedOff, readWorkspaceTurned, workspaceOff } from './workspace-middleware-switch.ts'
 import {
   fileAnswered,
   fileClashes,
@@ -136,6 +145,10 @@ export interface FileMergePlan {
   problems: string[]
   /** Story 769: the addresses the merge adds, takes away or changes. */
   routes: RouteChange[]
+  /** Story 771: the middleware it adds, takes away or changes, with what stays off. */
+  middleware: MiddlewareChange[]
+  /** The workspace merged, whose middleware off live stays off under what it calls them. */
+  workspace?: string
   /** Why Main's definitions would refuse the merged ones, each problem named. */
   refusals: string[]
   /** The greatest class of the workspace's changes to definitions, which the version moves by. */
@@ -224,10 +237,11 @@ export function changeFileProblem(key: string): string | undefined {
     : `is not a file ${prefix} takes (${takes.join(', ')})`
 }
 
-/** A module of server code: an action (story 722) or a route (story 769), which build no rows. */
-const isModuleKey = (key: string): boolean => isActionPath(key) || isRoutePath(key)
+/** A module of server code, which builds no rows: an action (story 722), a route (769) or a middleware (771). */
+const isModuleKey = (key: string): boolean =>
+  isActionPath(key) || isRoutePath(key) || isMiddlewarePath(key)
 
-/** What a workspace follows Main's of while it has not changed it: its definitions (story 558), actions and routes. */
+/** What a workspace follows Main's of while it has not changed it: its definitions (story 558) and modules. */
 const isFollowedKey = (key: string): boolean =>
   (isDefinitionKey(key) || isModuleKey(key)) && !isMainOnlyKey(key)
 
@@ -365,8 +379,8 @@ export function createWorkspaceSchema(
     }
     for (const [key, text] of await sharedDefinitions(handle))
       if (isFollowedKey(key)) out.set(key, { text })
-    // Stories 722, 769: Main's actions and routes, as its folders have them.
-    for (const folder of [ACTIONS_DIR, ROUTES_DIR]) {
+    // Stories 722, 769, 771: Main's modules, as its folders have them.
+    for (const folder of [ACTIONS_DIR, ROUTES_DIR, MIDDLEWARE_DIR]) {
       const modules: FileArea = {
         prefix: `components/${folder}/`,
         dir: join(config.componentsDir, folder),
@@ -379,7 +393,7 @@ export function createWorkspaceSchema(
     return out
   }
 
-  /** The definitions, actions and routes a workspace has not changed that Main has since, each with Main's now. */
+  /** The definitions and modules a workspace has not changed that Main has since, each with Main's now. */
   async function behindShared(
     handle: Db,
     workspaceId: number,
@@ -489,11 +503,14 @@ export function createWorkspaceSchema(
    * What Main's components would be with the merge's laid over them: compiled
    * and imported, as a render does, so a component that no longer works with
    * Main's is found before anything is written (story 377). Story 769: and what of the site's
-   * routes would change.
+   * routes would change; and its middleware as merged (story 771), where a component is written.
    */
-  async function componentProblems(
-    writes: Record<string, string | null>,
-  ): Promise<{ problems: string[]; routes: RouteChange[]; lost: string[] }> {
+  async function componentProblems(writes: Record<string, string | null>): Promise<{
+    problems: string[]
+    routes: RouteChange[]
+    lost: string[]
+    middleware?: readonly LoadedMiddleware[]
+  }> {
     const area = areas.find((a) => a.prefix === 'components/') as FileArea
     const own = Object.entries(writes).filter(([key]) => key.startsWith(area.prefix))
     if (own.length === 0) return { problems: [], routes: [], lost: [] }
@@ -558,10 +575,47 @@ export function createWorkspaceSchema(
       return {
         problems,
         routes: routeChanges(before, report.routes, others, files),
+        middleware: report.middleware,
         lost: addressesLost(before, report.routes, others),
       }
     } finally {
       rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  /** Story 771: what a merge does to the site's middleware, and which of it is off live and stays so. */
+  async function mergedMiddleware(
+    handle: Db,
+    workspaceId: number,
+    writes: Record<string, string | null>,
+    merged: readonly LoadedMiddleware[] | undefined,
+  ): Promise<Pick<FileMergePlan, 'middleware' | 'workspace'>> {
+    const workspace = await handle.q
+      .selectFrom('workspace')
+      .select('key')
+      .where('id', '=', workspaceId)
+      .executeTakeFirst()
+    if (!workspace) return { middleware: [] }
+    const off = await readTurnedOff(handle)
+    const own = await readWorkspaceTurned(handle, workspace.key)
+    const written = new Set(Object.keys(writes).filter(isMiddlewarePath))
+    if (written.size === 0 && own.on.length === 0)
+      return { middleware: [], workspace: workspace.key }
+    const before = await siteMiddlewareNow(config)
+    const after = merged ?? (Object.keys(writes).some(isMiddlewarePath) ? undefined : before)
+    if (!after) return { middleware: [], workspace: workspace.key }
+    const now = workspaceOff(off, own, after)
+    return {
+      workspace: workspace.key,
+      middleware: middlewareChanges({
+        before,
+        after,
+        off: now.live,
+        tried: new Set([...now.live].filter((one) => !now.off.has(one))),
+        written,
+        chain: config.middleware,
+        on: config.componentMiddleware,
+      }),
     }
   }
 
@@ -1103,6 +1157,7 @@ export function createWorkspaceSchema(
         conflicts,
         problems: components.problems,
         routes: components.routes,
+        ...(await mergedMiddleware(handle, workspaceId, writes, components.middleware)),
         refusals,
         change,
         items: costed,
@@ -1197,6 +1252,7 @@ export function createWorkspaceSchema(
           publish = true
         }
       }
+      if (plan.workspace) await mergeTurnedOff(tx, plan.workspace)
       const others = Object.entries(plan.writes).flatMap(([key, text]) => {
         const area = areaOf(key)
         return area

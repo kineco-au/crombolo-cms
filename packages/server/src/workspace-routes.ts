@@ -158,13 +158,15 @@ export function createWorkspaceRoutes(options: {
     async tableOf(workspace: Named): Promise<WorkspaceTable> {
       const live = options.live()
       if (followed.get(workspace.key) !== live) {
-        await options.follow({ id: workspace.id, key: workspace.key }).catch((error) => {
+        try {
+          await options.follow({ id: workspace.id, key: workspace.key })
+          followed.set(workspace.key, live)
+        } catch (error) {
           log.warning('The workspace {workspace} could not follow the routes of Main: {error}', {
             workspace: workspace.name,
             error,
           })
-        })
-        followed.set(workspace.key, live)
+        }
       }
       const own = await options.sites.routesOf(workspace)
       if (own === undefined) return { kind: 'main' }
@@ -222,7 +224,7 @@ export function createWorkspaceRoutes(options: {
       workspace: Named,
       changes: ReadonlyMap<string, string | null>,
     ): Promise<{ routes: DeclaredRoute[]; problems: string[] }> {
-      const { routes, problems } = await options.sites.tryRoutes(workspace, changes)
+      const { routes, problems } = (await options.sites.tryModules(workspace, changes)).routes
       return {
         routes,
         problems: [

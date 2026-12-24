@@ -9,10 +9,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describeType, listTypes, loadSchemaDirectory, usesOf } from '@crombolo/schema'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 let site: string
 
 const HOME = `import { pageType } from '@crombolo/crombolo/schema'
@@ -97,8 +96,7 @@ const env = () => ({
 })
 
 function cli(...args: string[]) {
-  const proc = Bun.spawnSync(['bun', BIN, ...args], { cwd: site, env: env(), stdin: 'ignore' })
-  return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
+  return command(args, { cwd: site, env: env() })
 }
 const json = <T>(...args: string[]) => JSON.parse(cli(...args, '-o', 'json').out) as T
 

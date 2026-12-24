@@ -12,11 +12,9 @@ import { duplicateBlockAlias } from '@crombolo/content'
 import { type BlockListValue, convertValue } from '@crombolo/render'
 import { seedKey } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command, commandBeside } from './support/command.ts'
 import { ADMIN, BACKOFFICE, bootServer, ORIGIN, signIn } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 
 const blockValue = (...aliases: Array<string | undefined>) => ({
   layout: {
@@ -93,8 +91,8 @@ describe('the commands, on a site with page types and a block list', () => {
     CROMBOLO_LOG_TO_CONSOLE: 'false',
   })
   const cli = (...args: string[]) => {
-    const proc = Bun.spawnSync(['bun', BIN, ...args], { cwd: site, env: env(), stdin: 'ignore' })
-    return { code: proc.exitCode, out: proc.stdout.toString() + proc.stderr.toString() }
+    const proc = command(args, { cwd: site, env: env() })
+    return { code: proc.code, out: proc.out + proc.err }
   }
   const ok = (...args: string[]) => {
     const run = cli(...args)
@@ -505,23 +503,14 @@ export const pageBlocks = dataType({
       writeFileSync(join(dir, 'profiles'), `[prod]\nurl = "http://localhost:${listening.port}"\n`)
       // Spawned, not spawnSync: the site answering it runs in this process.
       const hosted = async (...args: string[]) => {
-        const proc = Bun.spawn(['bun', BIN, ...args, '--profile', 'prod'], {
+        return commandBeside([...args, '--profile', 'prod'], {
           cwd: dir,
-          stdin: 'ignore',
-          stdout: 'pipe',
-          stderr: 'pipe',
           env: {
-            ...(process.env as Record<string, string>),
+            ...process.env,
             CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
             CROMBOLO_TOKEN: token,
           },
         })
-        const [out, err, code] = await Promise.all([
-          new Response(proc.stdout).text(),
-          new Response(proc.stderr).text(),
-          proc.exited,
-        ])
-        return { code, out, err }
       }
       const there = await hosted('content', 'show', '/Home', '--references', '-o', 'json')
       expect(there.code, there.err).toBe(0)

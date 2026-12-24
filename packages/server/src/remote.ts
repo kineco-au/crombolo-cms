@@ -108,7 +108,11 @@ import { MediaFileStore, mediaStoreFor } from './media-files.ts'
 import { type MediaStore, streamOf } from './media-store.ts'
 import { siteMemberPorts } from './member-admin.ts'
 import { LIVE_SITE_CAPABILITY, type MembersSource } from './members-remote.ts'
-import { COMPONENT_MIDDLEWARE, type MiddlewareSwitch } from './middleware-api.ts'
+import {
+  COMPONENT_MIDDLEWARE,
+  COMPONENT_MIDDLEWARE_WORKSPACES,
+  type MiddlewareSwitch,
+} from './middleware-api.ts'
 import type { PageComments } from './page-comments.ts'
 import { COMMENTS, createPageCommentRoutes } from './page-comments-routes.ts'
 import { describeProvenance, provenanceProblem, verifyProvenance } from './provenance.ts'
@@ -412,7 +416,7 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(options.siteSearch ? [SITE_SEARCH] : []),
       ...(options.holdingPages ? ['holding-pages'] : []),
       ...(options.siteSearches ? [SITE_SEARCHES] : []),
-      ...(options.middlewareSwitch ? [COMPONENT_MIDDLEWARE] : []),
+      ...(options.middlewareSwitch ? [COMPONENT_MIDDLEWARE, COMPONENT_MIDDLEWARE_WORKSPACES] : []),
       ...(options.analytics ? [ANALYTICS] : []),
       ...(options.synonyms ? [SYNONYMS] : []),
       ...(options.webhooks ? [WEBHOOKS] : []),

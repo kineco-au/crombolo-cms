@@ -406,6 +406,37 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
     where an address goes or a protection is turned off.
   - `crombolo workspace diff` and `workspace merge`, its `--dry-run` too, print `route` lines first and
     answer `routes`. `workspace merge --yes` stops without `--accept-lossy route-removed`.
+- **Its middleware (story 771).** `components/middleware/` is copied, followed, marked, undone, copied, updated
+  from Main, compared and settled as its routes are (`isMiddlewarePath` in `action-modules.ts`). With the header
+  the Middleware row is the workspace's (`GET <plugin>/api/middleware`): its modules are made, saved, renamed,
+  deleted and moved up and down there, each tried first with the workspace's files (`workspaceMiddlewareTrial` in
+  `ports.ts`). Folders are the site's. `crombolo components new middleware/<name> --stage <stage> --workspace <name>`
+  writes one.
+  - **What runs.** On the workspace's site and in its preview, its own set runs where the config lists
+    `componentMiddleware()`; the config, and what else it lists, is Main's. Main's preview runs Main's
+    (`componentMiddlewareFor` in `server.ts`, `workspace-middleware.ts`). A request runs one set to its end,
+    whatever is saved meanwhile, and the set is part of the ETags of the pages it was run around.
+  - **Where it runs.** In the workspace's process, or on the node where it has none. The node answers `next()`:
+    the request crosses in, a rewritten one back out, and the answer in and out again, their bodies in pieces as a
+    route's are (`workspace-middleware-calls.ts`). One the config stops reading is stopped at its source. `after()`
+    and `interceptable` work as in the workspace's actions. The time limit is `CROMBOLO_MIDDLEWARE_TIMEOUT_MS`,
+    and neither starting the process nor what `next()` waits for counts in it.
+  - **When it cannot run** the site answers its error page, never a page without it and never with Main's: one that
+    throws or overruns, a process that stops during a request, or files that do not load. A workspace whose files
+    stop loading goes on with its last good set; with none, the page names the file.
+    One that cannot be brought up to date with Main's answers the error page too, and tries again at the next request.
+  - **One off on the live site** is off in every workspace. A workspace may turn it on for itself, for its site and
+    preview alone: from the list, or with `crombolo components middleware enable <name> --workspace <name>`;
+    `disable` has it follow the live site again. It asks for Code, works while code is locked, and is audited on the
+    workspace. One that is on live cannot be turned off for a workspace. It is kept in `key_value`
+    (`Crombolo.ComponentMiddleware.Workspace.<key>`, `workspace-middleware-switch.ts`), follows a rename, and is
+    removed when the workspace is merged or discarded.
+  - **At a merge** `middleware-changes.ts` says what changes, `middleware` in the diff, listed with the routes: one
+    added or taken away, one whose stage, matcher or name changed, and a stage's new order. "Runs on every page" is
+    said of one added, or changed to do so, "Not run" where the config does not list its stage, and "Stays off" of
+    one off on the live site: a merge never turns one on, whatever the workspace called it or ran. The merge is
+    refused, nothing written, where Main's middleware would not load after it. A merge from the list of workspaces
+    opens the merge view where any changes. `/:path*` is every page but the home page, so it is shown as written.
 - **Its own views.** A workspace that changed a component renders with a tree of its
   own (`workspace-views.ts`): its whole copy of the components written into a folder
   under `<componentsCacheDir>-workspaces/<key>/`, with a snapshot over it, so an
@@ -507,7 +538,7 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   Main's components with the merged ones laid over them, refusing where one would
   break and saying where; then writes every file where it lives, put back if the merge is
   undone, and tells every node to take a new generation of the views. Merging
-  templates, actions, routes, stylesheets or scripts needs Code; a file the site reads at start, an
+  templates, actions, routes, middleware, stylesheets or scripts needs Code; a file the site reads at start, an
   administrator.
 
 ## Rolling back in a workspace (story 691)

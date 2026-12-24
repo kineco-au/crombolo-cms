@@ -13,10 +13,9 @@ import { connect, DocumentRepository, WorkspaceRepository } from '@crombolo/data
 import { seedKey } from '@crombolo/server'
 import { conflictPaths } from '../packages/cli/src/commands/workspace/sync.ts'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 let root: string
 const siteA = () => join(root, 'a')
 const siteB = () => join(root, 'b')
@@ -38,12 +37,7 @@ const env = (_site: string, workspaces = true) => ({
 })
 
 function cli(site: string, args: string[], workspaces = true) {
-  const proc = Bun.spawnSync(['bun', BIN, ...args], {
-    cwd: site,
-    env: env(site, workspaces),
-    stdin: 'ignore',
-  })
-  return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
+  return command(args, { cwd: site, env: env(site, workspaces) })
 }
 const ok = (site: string, ...args: string[]) => {
   const run = cli(site, args)

@@ -189,7 +189,12 @@ import { formTransform, signActionForm, siteFormsReader } from './site-forms.ts'
 import { createSiteMembers, unknownMemberGroups } from './site-members.ts'
 import { createRemoteSiteMembers } from './site-members-remote.ts'
 import { createSiteMemory, type MemoryHooks, type SiteMemory } from './site-memory.ts'
-import { chainProblems, createSiteMiddleware, middlewareGenerations } from './site-middleware.ts'
+import {
+  chainProblems,
+  createSiteMiddleware,
+  middlewareGenerations,
+  servesMiddleware,
+} from './site-middleware.ts'
 import { createSiteQueries, queryProblems } from './site-queries.ts'
 import { bundleSiteRoutes, routeGenerations, routesBeside, servesRoutes } from './site-routes.ts'
 import { removeOldSearches } from './site-searches.ts'
@@ -682,6 +687,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       return problems
     },
     beforeSwap: async (generation) => {
+      // What a merge or another server turned off is known before the files it is of are served.
+      await siteMiddleware.load()
       if (!hooks.buildIslands) return
       if (viteIslandsAddress(config)) return
       try {
@@ -712,6 +719,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     },
     error: (message) => renderLog.error('{message}', { message }),
   })
+  servesMiddleware(config, siteMiddleware.loaded)
   // A command run beside the site has its files too, but the site's own servers follow a rename.
   const followMiddleware = () =>
     (hooks.besideSite ? siteMiddleware.load() : siteMiddleware.follow()).catch((error: unknown) =>

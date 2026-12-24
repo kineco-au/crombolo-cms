@@ -33,6 +33,7 @@ import { signatureWords } from '../packages/backoffice-host/plugin/bundles-signa
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { type Harness, ORIGIN, signedInServer } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -407,11 +408,9 @@ describe('applying a bundle to a remote (story 060)', () => {
 })
 
 describe('bundle apply on this machine (story 060)', () => {
-  const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
   const cli = (site: string, args: string[]) => {
-    const proc = Bun.spawnSync(['bun', BIN, ...args], {
+    const proc = command(args, {
       cwd: site,
-      stdin: 'ignore',
       env: {
         ...process.env,
         CROMBOLO_DB: 'sqlite',
@@ -425,7 +424,7 @@ describe('bundle apply on this machine (story 060)', () => {
         CROMBOLO_BUNDLE_SIGNATURES: 'required',
       },
     })
-    return { code: proc.exitCode, out: proc.stdout.toString() + proc.stderr.toString() }
+    return { code: proc.code, out: proc.out + proc.err }
   }
 
   test("the site's own content files are its own; another unsigned bundle is refused", async () => {

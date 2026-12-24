@@ -526,6 +526,8 @@ export interface DepsOptions {
   workspaceRouteTrial?: (workspace: number) => RouteTrial
   /** Tries a change to the site's middleware, and runs it once written (story 770). */
   middlewareTrial?: RouteTrial
+  /** The same for a workspace's own, by its id (story 771). */
+  workspaceMiddlewareTrial?: (workspace: number) => RouteTrial
   /** Whether a page type has a template (story 498); the site's own files when not given. */
   hasTemplate?: (typeAlias: string) => boolean
   /** Items were queued for the search index; the indexer can start on them now. */
@@ -651,9 +653,13 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       workspace === undefined ? options.routeTrial : options.workspaceRouteTrial?.(workspace)
     return trial && !readOnly ? routeFilePort(port, trial) : port
   }
-  const { middlewareTrial } = options
-  const triedMiddleware = (port: FileSystemPort) =>
-    middlewareTrial && !readOnly ? routeFilePort(port, middlewareTrial, MIDDLEWARE_DIR) : port
+  const triedMiddleware = (port: FileSystemPort, workspace?: number) => {
+    const trial =
+      workspace === undefined
+        ? options.middlewareTrial
+        : options.workspaceMiddlewareTrial?.(workspace)
+    return trial && !readOnly ? routeFilePort(port, trial, MIDDLEWARE_DIR) : port
+  }
   deps.components = workspaceFiles(
     withoutFolder(
       actionFilePort(
@@ -687,7 +693,9 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
     (port, workspace) =>
       workspaceActionFilePort(
         workspaceActionFilePort(
-          workspaceActionFilePort(compilingFilePort(triedRoutes(port, workspace))),
+          workspaceActionFilePort(
+            compilingFilePort(triedMiddleware(triedRoutes(port, workspace), workspace)),
+          ),
           ROUTES_DIR,
         ),
         MIDDLEWARE_DIR,

@@ -19,9 +19,9 @@ import { cliReferencePages } from '../packages/cli/src/reference.ts'
 import * as client from '../packages/cli/src/remote/client.ts'
 import { keychain } from '../packages/cli/src/support/remote.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const FIXTURE = join(ROOT, 'tests/fixtures/cloud-plugin')
 
 let withPlugin: string
@@ -38,11 +38,11 @@ afterEach(() => {
 })
 
 function run(cwd: string, args: string[]) {
-  const proc = Bun.spawnSync(['bun', BIN, ...args], { cwd, stdin: 'ignore' })
-  const err = proc.stderr.toString()
+  const proc = command(args, { cwd })
+  const err = proc.err
   return {
-    code: proc.exitCode,
-    out: proc.stdout.toString(),
+    code: proc.code,
+    out: proc.out,
     err,
     envelope: () =>
       (JSON.parse(err.trim().split('\n').at(-1) ?? '{}') as { error?: Record<string, unknown> })

@@ -12,6 +12,7 @@ import type { SiteForms } from '@crombolo/core'
 import type { Db, NodeSchemaState, WorkspaceScope } from '@crombolo/data'
 import {
   type ExtensionFieldsPort,
+  type LoadedMiddleware,
   PublishedCache,
   type PublishedCacheOptions,
   Renderer,
@@ -23,7 +24,9 @@ import { buildWorkspaceIslands } from './island-builds.ts'
 import { logger } from './logging.ts'
 import type { DeclaredRoute } from './routes.ts'
 import { siteFormsReader } from './site-forms.ts'
+import { fromPlain, type PlainMiddleware } from './workspace-middleware-calls.ts'
 import type { WorkspaceProcesses } from './workspace-processes.ts'
+import type { PlainModules } from './workspace-render-child.ts'
 import type { PlainRoute } from './workspace-route-calls.ts'
 import { listedOnly } from './workspace-routes.ts'
 import {
@@ -46,8 +49,8 @@ interface Site {
   usedAt: number
   /** Its renderer in its process, made when it first changed a view. */
   own?: Renderer
-  /** Story 769: its routes, as its process read them at a revision. */
-  routes?: { revision: string; read: { generation: string; routes: PlainRoute[] } }
+  /** Its routes and middleware, as its process read them at a revision. */
+  modules?: { revision: string; pid: number | undefined; read: PlainModules }
 }
 
 /** What the workspace holds now, as one string: it moves with every write there. */
@@ -90,6 +93,8 @@ export function createWorkspaceSites(options: {
   schemaDir: string
   /** Where the back office is, which no route may take. */
   backOfficePath: string
+  /** `CROMBOLO_COMPONENT_MIDDLEWARE`. */
+  componentMiddleware: boolean
   snapshots?: ViewSnapshots
   renderTimeoutMs?: number
   /** The stylesheet every page links (story 452). */
@@ -117,6 +122,7 @@ export function createWorkspaceSites(options: {
           componentsDir: options.componentsDir,
           schemaDir: options.schemaDir,
           backOfficePath: options.backOfficePath,
+          componentMiddleware: options.componentMiddleware,
           renderTimeoutMs: options.renderTimeoutMs,
         },
         cache: undefined as never,
@@ -134,6 +140,30 @@ export function createWorkspaceSites(options: {
             })
         },
       })
+
+  /**
+   * What its process has read of its modules, asked for once a revision, and again of each
+   * process: one started since has not the last good generation of the one before it.
+   */
+  async function plainModules(
+    processes: WorkspaceProcesses,
+    workspace: WorkspaceScope & { name: string },
+    site: Site,
+  ): Promise<PlainModules | { unloaded: string }> {
+    const { revision } = site
+    const pid = processes.pidOf(workspace.key)
+    if (site.modules?.revision === revision && site.modules.pid === pid) return site.modules.read
+    const read = await processes.modulesOf(workspace)
+    if ('unloaded' in read) return read
+    // The same lists while they are the same generation's, so what is made of them is kept.
+    const same = site.modules?.read.generation === read.generation
+    site.modules = {
+      revision,
+      pid: processes.pidOf(workspace.key),
+      read: same && site.modules ? site.modules.read : read,
+    }
+    return site.modules.read
+  }
 
   /** The workspace with its name, as its errors say it. */
   const named = async (workspace: WorkspaceScope & { name?: string }) => ({
@@ -263,38 +293,61 @@ export function createWorkspaceSites(options: {
         await this.siteFor(workspace)
         const site = sites.get(workspace.key) as Site
         if (!options.processes) {
-          const own = await here?.routesFor(workspace, site.cache)
+          const own = await here?.modulesFor(workspace, site.cache)
           if (!own || 'unloaded' in own) return own
           return { ...own, declared: own.routes }
         }
-        const { revision } = site
-        if (site.routes?.revision === revision) return site.routes.read
-        const read = await options.processes.routesOf(workspace)
-        if ('unloaded' in read) return read
-        // The same list while they are the same generation's, so what is made of it is kept.
-        const same = site.routes?.read.generation === read.generation
-        site.routes = { revision, read: same && site.routes ? site.routes.read : read }
-        return site.routes.read
+        return await plainModules(options.processes, workspace, site)
       } catch (error) {
         return { unloaded: (error as Error).message }
       }
     },
 
+    /**
+     * Story 771: the workspace's own middleware, or why none can be run; undefined where it
+     * changed no component. `loaded` where their handlers run on this node.
+     */
+    async middlewareOf(
+      workspace: WorkspaceScope & { name: string },
+    ): Promise<
+      | { generation: string; middleware: readonly PlainMiddleware[] }
+      | { generation: string; loaded: readonly LoadedMiddleware[] }
+      | { unloaded: string }
+      | undefined
+    > {
+      if (!(await changedViews(options.db, workspace.id))) return undefined
+      await this.siteFor(workspace)
+      const site = sites.get(workspace.key) as Site
+      if (options.processes) return plainModules(options.processes, workspace, site)
+      const own = await here?.modulesFor(workspace, site.cache)
+      return own && 'middleware' in own
+        ? { generation: own.generation, loaded: own.middleware }
+        : own
+    },
+
     /** The revision a workspace's site is at on this node. */
     revisionOf: (key: string): string => sites.get(key)?.revision ?? '',
 
-    /** Story 769: its routes were these files changed, by path under `components/`; none is run. */
-    async tryRoutes(
+    /** Its modules were these files changed, by path under `components/`; none is run. */
+    async tryModules(
       workspace: WorkspaceScope & { name: string },
       changes: ReadonlyMap<string, string | null>,
-    ): Promise<{ routes: DeclaredRoute[]; problems: string[] }> {
+    ): Promise<{
+      routes: { routes: DeclaredRoute[]; problems: string[] }
+      middleware: { middleware: readonly LoadedMiddleware[]; problems: string[] }
+    }> {
       if (!options.processes) {
         const { cache } = await this.siteFor(workspace)
-        const tried = await here?.tryRoutes(workspace, changes, cache)
-        return { routes: tried?.routes ?? [], problems: tried?.problems ?? [] }
+        return (here as NonNullable<typeof here>).tryModules(workspace, changes, cache)
       }
-      const { routes, problems } = await options.processes.tryRoutes(workspace, changes)
-      return { routes: routes.map(listedOnly), problems }
+      const { routes, middleware } = await options.processes.tryModules(workspace, changes)
+      return {
+        routes: { routes: routes.routes.map(listedOnly), problems: routes.problems },
+        middleware: {
+          middleware: middleware.middleware.map((one) => fromPlain(one)),
+          problems: middleware.problems,
+        },
+      }
     },
 
     /**

@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { bootstrapDatabase } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { commandBeside } from './support/command.ts'
 import {
   ADMIN,
   BACKOFFICE,
@@ -26,7 +26,6 @@ import {
   withSiteDb,
 } from './support/local-site.ts'
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const ON = { CROMBOLO_CLI_TOKENS: 'true' }
 
 const cleanup: Array<() => Promise<void> | void> = []
@@ -134,23 +133,14 @@ describe('on a hosted site, with --profile', () => {
     ).json()) as { token: string }
     // Spawned, not run synchronously: the server answering it is in this process.
     const run = async (args: string[]) => {
-      const proc = Bun.spawn(['bun', BIN, ...args, '--profile', 'prod'], {
+      return commandBeside([...args, '--profile', 'prod'], {
         cwd: dir,
-        stdin: 'ignore',
-        stdout: 'pipe',
-        stderr: 'pipe',
         env: {
-          ...(process.env as Record<string, string>),
+          ...process.env,
           CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
           CROMBOLO_TOKEN: made.token,
         },
       })
-      const [out, err, code] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-      ])
-      return { code, out, err }
     }
 
     expect(json<{ name: string }>(await run(['whoami', '-o', 'json'])).name).toBe('Administrator')

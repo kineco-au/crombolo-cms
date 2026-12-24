@@ -23,6 +23,7 @@ import {
 } from '../packages/backoffice-host/plugin/middleware-model.js'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ACTION_NAME_SAID } from '../packages/server/src/action-modules.ts'
+import { commandBeside } from './support/command.ts'
 import {
   BACKOFFICE,
   bootServer,
@@ -179,7 +180,6 @@ describe('the Middleware row’s words', () => {
       'section/content/structure/middleware?module=shop%2Fb.ts',
     )
     expect(middlewareReadOnlyWords('locked')).toContain("can't be changed on this site")
-    expect(middlewareReadOnlyWords('workspace')).toBe('Middleware is changed in Main.')
     expect(middlewareReadOnlyWords(null)).toBeUndefined()
   })
 
@@ -417,13 +417,14 @@ describe('changing one in the back office', () => {
     expect(await s.ran()).toBe('Old shop > Region')
   })
 
-  test('with a workspace chosen the list is Main’s, read only', async () => {
+  test('with a workspace chosen the list is its own', async () => {
     const s = await site()
     const made = await s.send('POST', `${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Try' })
     const { key } = (await made.json()) as { key: string }
     expect(await s.list(key)).toMatchObject({
-      editable: false,
-      readOnlyBecause: 'workspace',
+      editable: true,
+      foldersEditable: false,
+      readOnlyBecause: null,
       switchable: false,
     })
     expect((await s.turn('Region', false, key)).status).toBe(409)
@@ -673,33 +674,14 @@ export default defineConfig({
       const { token } = (await (
         await s.h.post(`${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'ci' })
       ).json()) as { token: string }
-      // Spawned, not run synchronously: the server answering it is in this process.
-      const run = async (profile: string, does: string, name: string) => {
-        const proc = Bun.spawn(
-          [
-            'bun',
-            join(process.cwd(), 'packages/cli/bin/crombolo.ts'),
-            ...['components', 'middleware', does, name, '--profile', profile, '-o', 'json'],
-          ],
+      const run = (profile: string, does: string, name: string) =>
+        commandBeside(
+          ['components', 'middleware', does, name, '--profile', profile, '-o', 'json'],
           {
             cwd: s.root,
-            stdin: 'ignore',
-            stdout: 'pipe',
-            stderr: 'pipe',
-            env: {
-              ...(process.env as Record<string, string>),
-              CROMBOLO_PROFILES_FILE: profiles,
-              CROMBOLO_TOKEN: token,
-            },
+            env: { ...process.env, CROMBOLO_PROFILES_FILE: profiles, CROMBOLO_TOKEN: token },
           },
         )
-        const [out, err, code] = await Promise.all([
-          new Response(proc.stdout).text(),
-          new Response(proc.stderr).text(),
-          proc.exited,
-        ])
-        return { code, out, err }
-      }
       const off = await run('prod', 'disable', 'Region')
       expect(off.code, off.err).toBe(0)
       expect(JSON.parse(off.out)).toMatchObject({ name: 'Region', on: false, changed: true })

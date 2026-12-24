@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
@@ -31,8 +32,7 @@ const env = (extra: Record<string, string> = {}) => ({
 })
 
 const cli = (args: string[], extra?: Record<string, string>) => {
-  const run = Bun.spawnSync(['bun', BIN, ...args], { cwd: site, stdin: 'ignore', env: env(extra) })
-  return { code: run.exitCode, out: run.stdout.toString(), err: run.stderr.toString() }
+  return command(args, { cwd: site, env: env(extra), own: true })
 }
 
 beforeAll(() => {

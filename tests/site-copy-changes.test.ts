@@ -12,6 +12,7 @@ import { ChangeRepository, connect, DocumentRepository } from '@crombolo/data'
 import { extractTarball, seedKey } from '@crombolo/server'
 import { CHANGES_MANIFEST, loadBundle, MANIFEST_FILE } from '@crombolo/transfer'
 import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
@@ -37,12 +38,7 @@ const env = (workspaces: boolean) => ({
 })
 
 function cli(site: string, args: string[], workspaces = true) {
-  const proc = Bun.spawnSync(['bun', BIN, ...args], {
-    cwd: site,
-    env: env(workspaces),
-    stdin: 'ignore',
-  })
-  return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
+  return command(args, { cwd: site, env: env(workspaces) })
 }
 const ok = (site: string, ...args: string[]) => {
   const run = cli(site, args)

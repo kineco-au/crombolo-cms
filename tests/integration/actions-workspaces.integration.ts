@@ -511,7 +511,7 @@ describe('an action changed in a workspace, end to end (stories 722 to 724)', ()
     site.as(ADMIN_LOGIN)
     expect(refused.code).not.toBe(0)
     expect(refused.out + refused.err).toContain(
-      'You may not change the site’s templates, actions, routes, stylesheets or scripts.',
+      'You may not change the site’s templates, actions, routes, middleware, stylesheets or scripts.',
     )
     expect(existsSync(mainFile('actions/enquiry.ts'))).toBe(false)
 

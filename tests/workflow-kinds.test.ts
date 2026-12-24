@@ -7,6 +7,7 @@ import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { componentMiddleware } from '@crombolo/common'
 import { previewWorkspaceMerge } from '@crombolo/content'
 import { SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
 import {
@@ -242,7 +243,7 @@ interface Shown {
   workflows: Array<{ workflow: { name: string }; state: string }>
 }
 
-async function site(workflows: Record<string, string>) {
+async function site(workflows: Record<string, string>, config: Record<string, unknown> = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workflow-kinds-'))
   made.push(root)
@@ -271,6 +272,7 @@ async function site(workflows: Record<string, string>) {
         maxUploadBytes: 16 * 1024 ** 2,
         access: 'all',
       },
+      ...config,
     },
   })
   open.push(admin)
@@ -552,6 +554,33 @@ describe(`a workspace changing a kind a workflow covers (${dialectUnderTest}, st
     expect(await answers('/api/two')).toBe(404)
     expect((await s.approve('code', key)).state).toBe('merged')
     expect([await answers('/api/one'), await answers('/api/two')]).toEqual([404, 200])
+  })
+
+  test('Types and code stops a workspace of a middleware, and its approval merges it (story 771)', async () => {
+    const s = await site(
+      { 'components/workflows/codeReview.ts': CODE_REVIEW },
+      { middleware: { request: [componentMiddleware()] } },
+    )
+    const key = await s.opened('Middleware')
+    const content = `import { defineRequestMiddleware } from '@crombolo/common'
+
+export const busy = defineRequestMiddleware({ name: 'Busy', matcher: '/busy' }, () => new Response('busy'))
+`
+    await s.ok(
+      await s.call(
+        'POST',
+        `${V1}/partial-view`,
+        { name: 'busy.ts', parent: { path: '/middleware' }, content },
+        key,
+      ),
+      201,
+    )
+    const busy = async () => (await s.admin.server.fetch(new Request(`${ORIGIN}/busy`))).text()
+    expect((await s.call('POST', `${WORKSPACES}/${key}/merge`, {})).status).toBe(409)
+    await s.ok(await s.call('POST', `${WORKSPACES}/${key}/send`, {}), 201)
+    expect(await busy()).not.toBe('busy')
+    expect((await s.approve('code', key)).state).toBe('merged')
+    expect(await busy()).toBe('busy')
   })
 
   test('a workflow of pages only lets an action ride along (story 723)', async () => {

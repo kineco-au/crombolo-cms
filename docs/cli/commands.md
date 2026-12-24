@@ -2338,7 +2338,7 @@ crombolo components list --middleware
 Turn off a middleware kept in components/middleware/. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo components middleware disable <name> [--profile <profile>] [--env <env>]
+crombolo components middleware disable <name> [--profile <profile>] [--env <env>] [--workspace <workspace>]
 ```
 
 | Argument | Type | What it is |
@@ -2346,17 +2346,20 @@ crombolo components middleware disable <name> [--profile <profile>] [--env <env>
 | `name` | string | The middleware's name. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--workspace` | string | In this workspace, by its name or key: as it is on the live site again. |
 
 For example:
 
 ```
 crombolo components middleware disable "Old shop"
 crombolo components middleware disable "Old shop" --profile production --env production
+crombolo components middleware disable "Old shop" --workspace "Spring sale"
 ```
 
 **Output** (single, with `-o json`):
 
 - `where` (string)
+- `workspace` (string)
 - `name` (string)
 - `on` (boolean)
 - `changed` (boolean)
@@ -2369,7 +2372,7 @@ crombolo components middleware disable "Old shop" --profile production --env pro
 Turn on a middleware that was turned off. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo components middleware enable <name> [--profile <profile>] [--env <env>]
+crombolo components middleware enable <name> [--profile <profile>] [--env <env>] [--workspace <workspace>]
 ```
 
 | Argument | Type | What it is |
@@ -2377,17 +2380,20 @@ crombolo components middleware enable <name> [--profile <profile>] [--env <env>]
 | `name` | string | The middleware's name. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--workspace` | string | On in this workspace alone, by its name or key. |
 
 For example:
 
 ```
 crombolo components middleware enable "Old shop"
 crombolo components middleware enable "Old shop" --profile production --env production
+crombolo components middleware enable "Old shop" --workspace "Spring sale"
 ```
 
 **Output** (single, with `-o json`):
 
 - `where` (string)
+- `workspace` (string)
 - `name` (string)
 - `on` (boolean)
 - `changed` (boolean)
@@ -8772,6 +8778,7 @@ crombolo workspace diff "Spring sale" --against production --to riverside
 - `pages` (array of object)
 - `files` (array of object)
 - `routes` (array of object)
+- `middleware` (array of object)
 - `actions` (array of object)
 - `conflicts` (array of object)
 
@@ -8903,6 +8910,7 @@ crombolo workspace merge "Spring sale" --choice releases.release=wait --yes
 - `blockers` (array of string)
 - `changeId` (string)
 - `routes` (array of object)
+- `middleware` (array of object)
 - `actions` (array of object)
 - `choices` (array of object)
 - `warnings` (array of string)

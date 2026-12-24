@@ -45,6 +45,7 @@ A site with no routes does step 3 alone. *Upgrade notes*, below, say more, and w
   - `crombolo jobs drop` takes the site's and its extensions' jobs alone.
   - `crombolo upgrade check -o json` has no `forms.library.forms`.
 - **Tests that only read the source are removed, or run it (775).** Nothing changes on a site.
+- **The command line's tests share a start (776).** Nothing changes on a site.
 - **A site's routes are kept in `components/routes/` (767).** Each named export made with `route()` is a route, read with
   the components: a save changes what every node answers, with no restart. Components has a Routes row that lists every
   address the site answers, an extension's too, with who may call it, what it turns off and the page it hides; the
@@ -73,6 +74,14 @@ A site with no routes does step 3 alone. *Upgrade notes*, below, say more, and w
   off. One that nothing will answer stops the merge, naming the files that may still call it: the back office asks, as
   it does when a route is deleted, and the command line wants `--accept-lossy route-removed`. No migration.
   `docs/workspaces.md`, "Components, stylesheets and scripts".
+- **A workspace runs its own middleware (771).** It takes a copy of `components/middleware/`, listed, changed and moved
+  in the Middleware row with the workspace chosen, and its site and preview run it in place of Main's. One that
+  throws, overruns or cannot load answers the error page there; no page is served without it, and the live site is
+  untouched. One turned off on the live site is off in a workspace until it is turned on for that workspace alone,
+  from the list or with `crombolo components middleware enable <name> --workspace <name>`, and a merge leaves it off.
+  The merge view, `crombolo workspace diff` and `workspace merge --dry-run` list what is added, taken away or changed
+  and the new order, and say of one that it runs on every page or stays off. No migration. `docs/workspaces.md`, "Its
+  middleware".
 - **`after()` runs code once the answer is sent (772).** Called in a middleware, a route handler or a server
   action, `after(run)` from `@crombolo/crombolo/server` runs a few lines when the visitor has their answer, so
   nobody waits for them. It is not a background job: it runs once, and one that throws, overruns, is dropped or is

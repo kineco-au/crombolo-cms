@@ -30,6 +30,7 @@ import type {
 import { recordIntercepted, withPageStylesheet } from '@crombolo/render'
 import type { CommerceCache } from './commerce-cache.ts'
 import { buildWorkspaceIslands } from './island-builds.ts'
+import type { MiddlewareClock } from './middleware.ts'
 import { scratchNodeOf } from './scratch-pages.ts'
 import type {
   ChildAfter,
@@ -38,6 +39,15 @@ import type {
   ChildAfterRan,
   RunChildAfter,
 } from './workspace-afters.ts'
+import {
+  type ChildMiddled,
+  type ChildMiddleware,
+  type ChildMiddlewareCut,
+  type ChildNext,
+  type ChildNexted,
+  type MiddlewareCall,
+  nodeMiddleware,
+} from './workspace-middleware-calls.ts'
 import type {
   ChildAct,
   ChildActed,
@@ -46,12 +56,13 @@ import type {
   ChildBuilt,
   ChildInit,
   ChildRender,
-  ChildTriedRoutes,
-  ChildTryRoutes,
+  ChildTriedModules,
+  ChildTryModules,
   ChildViews,
+  PlainModules,
   PlainRequest,
 } from './workspace-render-child.ts'
-import type { ChildRoute, ChildRouteCut, ChildRouted, PlainRoute } from './workspace-route-calls.ts'
+import type { ChildRoute, ChildRouteCut, ChildRouted } from './workspace-route-calls.ts'
 import {
   answerService,
   type ServiceAnswer,
@@ -100,9 +111,24 @@ export interface RouteCall {
   intercepted(operations: readonly InterceptedOperation[]): void
 }
 
-/** A request to a route which its process has not finished with. */
+/** What a request to a middleware needs besides it: as a route's, with its clock and `next()`. */
+export interface ProcessMiddlewareCall
+  extends MiddlewareCall,
+    Pick<RouteCall, 'address' | 'serving' | 'asked' | 'intercepted'> {
+  /** The site's host, as the visitor asked for it. */
+  host: string
+  clock: MiddlewareClock
+  /** Aborted once the whole of the request's answer has been sent. */
+  sent: AbortSignal
+}
+
+/** A request to a route or a middleware which its process has not finished with. */
 interface OpenRoute {
-  answer(routed: ChildRouted | ProcessRender): void
+  answer(routed: ChildRouted | ChildMiddled | ProcessRender): void
+  /** Its middleware is about to run. */
+  ready?(): void
+  /** Its middleware called `next()`. */
+  next?(message: ChildNext): void
   /** The visitor has left, or its answer is over: it no longer holds the process. */
   cut: boolean
   /** Its process has not yet said it heard so. */
@@ -135,9 +161,9 @@ interface Running {
   ready: Promise<void>
   waiting: Map<
     number,
-    (answer: ProcessRender | ChildActed | ChildAfterRan | ChildTriedRoutes) => void
+    (answer: ProcessRender | ChildActed | ChildAfterRan | ChildTriedModules) => void
   >
-  /** Story 769: the requests to its routes, each until its answer has ended. */
+  /** Story 769: the requests to its routes and middleware, each until its answer has ended. */
   routes: Map<number, OpenRoute>
   bodies: Bodies
   /** The site's services for each page rendering, as whoever asked for it (story 717). */
@@ -168,6 +194,8 @@ export interface WorkspaceProcessOptions {
   schemaDir: string
   /** Where the back office is, which no route may take. */
   backOfficePath: string
+  /** `CROMBOLO_COMPONENT_MIDDLEWARE`: off, a middleware that cannot load holds nothing back. */
+  componentMiddleware: boolean
   /** The stylesheet the pages it renders link (story 452), which the node makes. */
   stylesheet?: () => string | undefined
   /** How many run at once on this node. */
@@ -381,7 +409,13 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
           else if (message.type === 'ask') void serve(one, message).catch(() => {})
           else if (message.type === 'build') void build(one, message.hash).catch(() => {})
           else if (message.type === 'after-asked') keepAfter(one, message)
-          else if (message.type === 'routed') {
+          else if (message.type === 'middleware-ready') one.routes.get(message.id)?.ready?.()
+          else if (message.type === 'middleware-next') {
+            const open = one.routes.get(message.id)
+            if (open) open.next?.(message)
+            else if (message.request?.body !== undefined)
+              one.bodies.refuse(message.request.body, 'It has been answered.')
+          } else if (message.type === 'routed' || message.type === 'middled') {
             const open = one.routes.get(message.id)
             if (open) open.answer(message)
             else if (message.response?.body !== undefined)
@@ -422,6 +456,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
       componentsDir: options.componentsDir,
       schemaDir: options.schemaDir,
       backOfficePath: options.backOfficePath,
+      componentMiddleware: options.componentMiddleware,
       renderTimeoutMs: options.renderMs,
       services: options.services ?? { queries: {} },
       ...(options.siteRule ? { siteRule: true } : {}),
@@ -535,7 +570,10 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
   }
 
   /** Sends it a message; one that has gone hears nothing, and is stopped as it exits. */
-  const tell = (one: Running, message: ChildRoute | ChildRouteCut) => {
+  const tell = (
+    one: Running,
+    message: ChildRoute | ChildRouteCut | ChildMiddleware | ChildMiddlewareCut | ChildNexted,
+  ) => {
     try {
       one.proc.send(message)
     } catch {}
@@ -614,7 +652,7 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     }
     const answered = new Promise<ChildRouted | ProcessRender>((resolve) => {
       one.routes.set(id, {
-        answer: resolve,
+        answer: resolve as OpenRoute['answer'],
         cut: false,
         intercepted: call.intercepted,
         over() {
@@ -649,24 +687,123 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
     return { ...said, response: received.response }
   }
 
+  /**
+   * Story 771: one of the workspace's own middleware, in its process, starting it if it is not
+   * running; undefined where it answered no `Response`. Neither the start nor what the process
+   * loads first is the middleware's time. One that throws, or whose process stops, throws here.
+   */
+  async function middleware(
+    workspace: WorkspaceScope & { name: string },
+    asked: Omit<ChildMiddleware, 'type' | 'id' | 'request'>,
+    call: ProcessMiddlewareCall,
+  ): Promise<Response | undefined> {
+    if (paused) throw new PreviewsPausedError()
+    const { clock } = call
+    const failure = ({ error, paused: resting }: ProcessRender) =>
+      resting ? new PreviewsPausedError() : new Error(error ?? 'It stopped.')
+    const one = running.get(workspace.key) ?? start(workspace)
+    one.usedAt = Date.now()
+    const failed = await clock.uncounted(() => up(one))
+    if (failed) throw failure(failed)
+    const id = next++
+    const here = nodeMiddleware(id, one.bodies, call, (message) => tell(one, message))
+    const inRequest = AsyncLocalStorage.snapshot()
+    one.serving.set(id, call.serving)
+    one.asking.set(id, call.asked)
+    const over = AbortSignal.any([clock.signal, call.request.signal, call.sent])
+    const cut = () => {
+      const open = one.routes.get(id)
+      if (!open) return
+      const why = over.reason instanceof Error ? over.reason.message : 'The visitor has left.'
+      open.cut = true
+      here.end(why)
+      open.unheard = setTimeout(
+        () => stop(workspace.key, `The workspace "${workspace.name}" stopped answering.`, true),
+        options.renderMs,
+      )
+      open.unheard.unref?.()
+      tell(one, { type: 'middleware-cut', id, left: call.request.signal.aborted, why })
+    }
+    let ready!: () => void
+    const loaded = new Promise<void>((resolve) => {
+      ready = resolve
+    })
+    const answered = new Promise<Response | undefined>((resolve, reject) => {
+      one.routes.set(id, {
+        // Taken as it arrives: the next message may end every body of it.
+        answer(said) {
+          ready()
+          if (said.type === 'rendered') return reject(failure(said))
+          try {
+            resolve(inRequest(() => here.answerOf(workspace.name, said as ChildMiddled)))
+          } catch (error) {
+            reject(error)
+          }
+        },
+        ready,
+        next: (message) => void inRequest(() => here.next(message)),
+        cut: false,
+        intercepted: call.intercepted,
+        over() {
+          clearTimeout(this.unheard)
+          over.removeEventListener('abort', cut)
+          one.routes.delete(id)
+          one.serving.delete(id)
+          one.asking.delete(id)
+          here.end('It has been answered.')
+        },
+      })
+    })
+    // It may fail while its process is still waited for.
+    answered.catch(() => {})
+    tell(one, {
+      type: 'middleware',
+      id,
+      ...asked,
+      request: {
+        ...here.crossed,
+        ...(call.address ? { address: call.address } : {}),
+        host: call.host,
+      },
+    })
+    if (over.aborted) cut()
+    else over.addEventListener('abort', cut, { once: true })
+    await clock.uncounted(async () => {
+      const limit = setTimeout(
+        () =>
+          stop(
+            workspace.key,
+            `The workspace "${workspace.name}" took longer than ${Math.round(options.renderMs / 1000)} seconds to load its middleware.`,
+            true,
+          ),
+        options.renderMs,
+      )
+      await loaded
+      clearTimeout(limit)
+    })
+    return answered
+  }
+
   return {
     render,
     act,
     route,
+    middleware,
 
-    /** Story 769: its routes as its files are now, or why none can answer. */
-    async routesOf(
+    /** Stories 769 and 771: its routes and middleware as its files are now, or why it has none. */
+    async modulesOf(
       workspace: WorkspaceScope & { name: string },
-    ): Promise<{ generation: string; routes: PlainRoute[] } | { unloaded: string }> {
+    ): Promise<PlainModules | { unloaded: string }> {
       const answer = await render(workspace, undefined, NO_PAGE)
-      return answer.siteRoutes ?? { unloaded: answer.error ?? 'It stopped.' }
+      if (answer.paused) throw new PreviewsPausedError()
+      return answer.modules ?? { unloaded: answer.error ?? 'It stopped.' }
     },
 
-    /** Its routes as they would be with these files changed, by path under `components/`. */
-    async tryRoutes(
+    /** What they would be with these files changed, by path under `components/`. */
+    async tryModules(
       workspace: WorkspaceScope & { name: string },
       changes: ReadonlyMap<string, string | null>,
-    ): Promise<{ routes: PlainRoute[]; problems: string[] }> {
+    ): Promise<Omit<ChildTriedModules, 'type' | 'id' | 'error'>> {
       if (paused) throw new PreviewsPausedError()
       const one = running.get(workspace.key) ?? start(workspace)
       one.usedAt = Date.now()
@@ -677,14 +814,14 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
         () =>
           stop(
             workspace.key,
-            `The workspace "${workspace.name}" took longer than ${Math.round(options.renderMs / 1000)} seconds to load its routes.`,
+            `The workspace "${workspace.name}" took longer than ${Math.round(options.renderMs / 1000)} seconds to load its code.`,
             true,
           ),
         options.renderMs,
       )
-      const answer = await new Promise<ProcessRender | ChildTriedRoutes>((resolve) => {
+      const answer = await new Promise<ProcessRender | ChildTriedModules>((resolve) => {
         one.waiting.set(id, resolve as never)
-        one.proc.send({ type: 'try-routes', id, changes: [...changes] } satisfies ChildTryRoutes)
+        one.proc.send({ type: 'try-modules', id, changes: [...changes] } satisfies ChildTryModules)
       })
       clearTimeout(timer)
       if (answer.type === 'rendered' || answer.error !== undefined)

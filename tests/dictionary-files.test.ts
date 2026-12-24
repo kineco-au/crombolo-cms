@@ -16,7 +16,7 @@ import {
   readDictionaryFile,
 } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
@@ -192,7 +192,6 @@ describe('applying one', () => {
 })
 
 describe('the commands', () => {
-  const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
   let root: string
   const env = () => ({
     ...process.env,
@@ -202,10 +201,10 @@ describe('the commands', () => {
     CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
   })
   const cli = (args: string[]) => {
-    const proc = Bun.spawnSync(['bun', BIN, ...args], { cwd: root, env: env(), stdin: 'ignore' })
-    const out = proc.stdout.toString()
-    const err = proc.stderr.toString()
-    return { code: proc.exitCode, out, err, json: <T>() => JSON.parse(out) as T }
+    const proc = command(args, { cwd: root, env: env() })
+    const out = proc.out
+    const err = proc.err
+    return { code: proc.code, out, err, json: <T>() => JSON.parse(out) as T }
   }
   const audited = async (action: string) => {
     const db = await connect({ dialect: 'sqlite', file: join(root, 'site.sqlite') })

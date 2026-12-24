@@ -34,6 +34,7 @@ import { loadBundleCode, selectCodeFiles } from '@crombolo/transfer'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { copyTemplateFiles, findSite } from '../scripts/sites.ts'
 import { integrityOf, packedServerExtension } from './support/bundles.ts'
+import { command } from './support/command.ts'
 import { BACKOFFICE, signedInServer } from './support/harness.ts'
 
 const roots: string[] = []
@@ -296,21 +297,10 @@ export default { bundles: [fx()] }
 
 describe('crombolo site check-code', () => {
   const checkCode = (...args: string[]) => {
-    const run = Bun.spawnSync(
-      [
-        'bun',
-        join(import.meta.dir, '..', 'packages/cli/bin/crombolo.ts'),
-        'site',
-        'check-code',
-        ...args,
-      ],
-      {
-        cwd: scratch(),
-        env: { ...process.env, CROMBOLO_LOG_TO_CONSOLE: 'false' },
-        stdin: 'ignore',
-      },
-    )
-    return { code: run.exitCode, out: run.stdout.toString(), err: run.stderr.toString() }
+    return command(['site', 'check-code', ...args], {
+      cwd: scratch(),
+      env: { ...process.env, CROMBOLO_LOG_TO_CONSOLE: 'false' },
+    })
   }
 
   test('passes sound code, saying what it carries and how to install it, and writes nothing', () => {
@@ -356,26 +346,12 @@ describe('installing the code', () => {
   // Story 241: `bundle install-code` became `bundle install --code-into`.
   test('through the CLI, as `extension install <extension> --code-into <dir>`', () => {
     const target = join(scratch(), 'site')
-    const run = Bun.spawnSync(
-      [
-        'bun',
-        join(import.meta.dir, '..', 'packages/cli/bin/crombolo.ts'),
-        'extension',
-        'install',
-        bundle,
-        '--code-into',
-        target,
-        '-o',
-        'json',
-      ],
-      {
-        cwd: scratch(),
-        env: { ...process.env, CROMBOLO_LOG_TO_CONSOLE: 'false' },
-        stdin: 'ignore',
-      },
-    )
-    expect(run.exitCode, run.stderr.toString()).toBe(0)
-    expect(JSON.parse(run.stdout.toString())).toMatchObject({ dir: target })
+    const run = command(['extension', 'install', bundle, '--code-into', target, '-o', 'json'], {
+      cwd: scratch(),
+      env: { ...process.env, CROMBOLO_LOG_TO_CONSOLE: 'false' },
+    })
+    expect(run.code, run.err).toBe(0)
+    expect(JSON.parse(run.out)).toMatchObject({ dir: target })
     expect(existsSync(join(target, 'src/records.ts'))).toBe(true)
   }, 60_000)
 

@@ -14,6 +14,7 @@ import { actionButtons } from './dialog-actions.js'
 import { filterPillStyles } from './filter-pills.js'
 import { choiceGroupStyles, choiceGroups } from './merge-choices.js'
 import { choicesBody } from './merge-choices-model.js'
+import { middlewareSection } from './middleware-changes.js'
 import { askLost, routesSection, routesSectionStyles } from './route-changes.js'
 import { lostRoutes } from './routes-model.js'
 import { switchWorkspace } from './workspace-choosing.js'
@@ -714,8 +715,9 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     if ((await workspacesApi.choices().catch(() => [])).length > 0)
       return showWorkspace(row.key, 'merge')
     // Story 769: an address that goes, or a protection turned off, is said in the merge itself.
-    const { routes = [] } = await workspacesApi.diff(row.key).catch(() => ({}))
-    if (routes.some((route) => route.accept || route.off.length > 0))
+    const { routes = [], middleware = [] } = await workspacesApi.diff(row.key).catch(() => ({}))
+    // Story 771: so is what changes of the middleware, which may run on every page.
+    if (middleware.length > 0 || routes.some((route) => route.accept || route.off.length > 0))
       return showWorkspace(row.key, 'merge')
     const yes = await ask(this, {
       headline: `Merge ${row.name} into Main?`,
@@ -1068,6 +1070,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         ${findings.length > 0 && !readOnly ? html`<span class="chip">${count(findings.length, 'thing')} to accept</span>` : nothing}
       </div>
       ${routesSection(diff.routes)}
+      ${middlewareSection(diff.middleware)}
       ${
         readOnly
           ? nothing

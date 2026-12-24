@@ -21,9 +21,8 @@ import {
   readProfiles,
   removeProfile,
 } from '../packages/cli/src/profiles/profiles-file.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const dirs: string[] = []
 afterEach(() => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
@@ -66,9 +65,8 @@ const NOTHING_SET = {
 }
 
 function run(cwd: string, args: string[], env: Record<string, string> = {}) {
-  const proc = Bun.spawnSync(['bun', BIN, ...args], {
+  return command(args, {
     cwd,
-    stdin: 'ignore',
     env: {
       ...process.env,
       ...Object.fromEntries(Object.keys(NOTHING_SET).map((name) => [name, ''])),
@@ -78,7 +76,6 @@ function run(cwd: string, args: string[], env: Record<string, string> = {}) {
       ...env,
     },
   })
-  return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
 }
 
 describe('the profiles file', () => {

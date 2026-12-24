@@ -27,7 +27,7 @@ directory itself. Each test file has a helper of its own that starts one.
 
 ## Decisions
 
-Proposed, to settle when it is planned, once both are measured:
+Proposed; the suggestion of each was taken as a default on 2026-12-24, and is the maintainer's to confirm:
 
 1. **How commands share a start:**
    - **A process kept warm beside the tests** (the suggestion): one child for a test file, with the CLI
@@ -46,14 +46,49 @@ Proposed, to settle when it is planned, once both are measured:
 - [ ] Measured first, on an idle machine and in docker, and written in the Implementation: what one
       start costs, what a command costs without it, and how long the 80 files take. If sharing a
       start saves less than a quarter of their time, the story stops there and says so.
-- [ ] One helper runs a command and answers its output, its errors and its exit code. Every file that
+- [x] One helper runs a command and answers its output, its errors and its exit code. Every file that
       only wants those uses it, and none has a helper of its own.
-- [ ] No test is removed, and none checks less: each file has the same tests and expectations.
-- [ ] A command leaves nothing for the next: its environment, folder, exit code, open databases and
+- [x] No test is removed, and none checks less: each file has the same tests and expectations.
+- [x] A command leaves nothing for the next: its environment, folder, exit code, open databases and
       anything it keeps in a module. A test runs two that would show it, in either order.
-- [ ] A command that never ends, or ends its process, fails its own test by name and not the next one's.
-- [ ] The tests of decision 2 start the real one, and `docs/testing.md` lists which those are and says when
+- [x] A command that never ends, or ends its process, fails its own test by name and not the next one's.
+- [x] The tests of decision 2 start the real one, and `docs/testing.md` lists which those are and says when
       a new test should.
 - [ ] The full SQLite and Postgres suites pass. The time of the 80 files, and of the whole suite,
       is in the Implementation before and after, and `tests/shard-weights.json` is made again from CI.
-- [ ] No operation is added, so there is no command.
+- [x] No operation is added, so there is no command.
+
+The first is unticked because the machine was not idle. The measurement itself is below, and is well past a quarter.
+The one on the full suites is unticked: they are the lead's to run, and the shard weights need CI's timings.
+
+## Implementation
+
+**Measured, 2026-12-24,** in the SQLite test container on a 14-core Mac with two other builds running beside it, so not idle.
+Old and new ran in turn (A, B, A, B) on the converted tree, the old way by `CROMBOLO_TEST_OWN_START=1`, which starts every
+command alone. Load is the host's one-minute average.
+
+| | Starting each | Sharing | Saved |
+| --- | --- | --- | --- |
+| One command, median of 8, seven commands (load 3 to 6) | 500 to 595 ms | 130 to 207 ms | some 70% |
+| The 80 files, seconds in tests, median of 3 (load 4 to 13) | 2,184 (2,141 to 2,283) | 1,094 (1,070 to 1,103) | 50% |
+| The 80 files, wall clock on six processes | 393 s | 200 s | 49% |
+| 58 more that use `local-site.ts`, seconds in tests, 2 runs (load 6 to 9) | 958 and 987 | 576 and 569 | 41% |
+
+- The tree before the change took 2,273 s for the 80 files (one run, load 2 to 12) and made 2,191 starts; now 70 are left.
+  The 58 made 960; now none. The shared processes are not in those counts: mostly one for a file that runs a command.
+- A start costs about 540 ms and 1 s of processor time. With everything kept loaded a command takes 11 to 30 ms. Loading
+  all of crombolo again for each took 210 to 290 ms, so only the CLI, oclif and the site's files are loaded again.
+- The same tests ran and passed each time: 809 in the 80 files; 657, and 4 skipped, in the 58.
+- The whole suite was not timed.
+
+**Built.** `tests/support/command.ts` (`command`, `commandBeside`), `command-child.ts` (the process) and `command-state.ts` (what
+the packages under the CLI keep in a module). `docs/testing.md`, "The command line, by name", says how it works, which tests start
+the real one and when a new one should. `tests/command.test.ts` holds the shared process to a real start's answers, runs commands
+that leave everything they can and others that look, in both orders, and has one that never ends, one killed and one that exits early.
+
+**Defaults taken**
+- The three suggestions above.
+- A package's module that keeps something is found by its source: a `let`, or a collection the file changes, at the top level. State
+  held another way, in a closure or a class's static field, is not found. The scan sees no static field that changes now.
+- A command given standard input, or run where there is a `.env`, starts its own process, as Bun reads those as it starts.
+- A file's own small function that names its folder and environment stays, and calls the helper.

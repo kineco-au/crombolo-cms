@@ -3440,6 +3440,12 @@
           "type": "string"
         },
         {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is for; null for the live site"
+        },
+        {
           "name": "name",
           "type": "string"
         },
@@ -3476,6 +3482,11 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key: as it is on the live site again"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
@@ -3491,6 +3502,12 @@
           "type": "string"
         },
         {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is for; null for the live site"
+        },
+        {
           "name": "name",
           "type": "string"
         },
@@ -3527,6 +3544,11 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "on in this workspace alone, by its name or key"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
@@ -26809,6 +26831,13 @@
           }
         },
         {
+          "name": "middleware",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "actions",
           "type": "array",
           "items": {
@@ -27024,6 +27053,13 @@
         },
         {
           "name": "routes",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "middleware",
           "type": "array",
           "items": {
             "type": "object"

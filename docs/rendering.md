@@ -2302,14 +2302,16 @@ too, beside the order a request goes through. The site's own are made, saved, re
 there under an action's rules: with the Code permission, never while `CROMBOLO_CODE=locked`, compiled
 first, audited, and by a merge where Main takes changes only by one. Moving one up or down rewrites
 the numbers in the files, and is refused where one's `order` is worked out in place of written. With a
-workspace chosen the row is read-only.
+workspace chosen the row is the workspace's own, which its site and preview run
+([`workspaces.md`](workspaces.md#components-stylesheets-and-scripts-story-377), "Its middleware").
 
 **Turning one off** changes no code. It is kept with the site's settings, holds at once on the
 node it is turned off on and on the others at their next look (5 seconds, 2 in development), and
 stays through a rename. It asks for the Code permission alone, so it can be done on a site whose code
 is locked: from the list, or with `crombolo components middleware disable <name>` and `enable <name>`,
 here or with `--profile`. `CROMBOLO_COMPONENT_MIDDLEWARE=off` turns all of them off, for whoever has the
-server: with it, files that could not run do not stop the start.
+server: with it, files that could not run do not stop the start. One turned off can be turned on for one
+workspace, to try a fix before visitors get it: `--workspace <name>`, or the list with the workspace chosen.
 
 `crombolo components new middleware/<name> --stage <stage>` writes one, `crombolo components list
 --middleware` prints the list, and `crombolo components check` names what a save would be refused for and
