@@ -46,6 +46,7 @@ import {
 } from '@crombolo/data'
 import { ApprovalRefused, describeTime } from './approvals.ts'
 import { logger } from './logging.ts'
+import { createReleasesList } from './releases-list.ts'
 import {
   ACCEPT_SCHEDULED,
   answerTo,
@@ -1379,9 +1380,27 @@ export function createReleases(options: ReleasesOptions) {
     return met.outcome
   }
 
+  const listing = createReleasesList({
+    db,
+    namesOf,
+    mayPublish: options.mayPublish,
+    mayPut,
+    covered: async (one) => (await options.covering(one)).length > 0,
+    waiting: async (members) =>
+      [...(await standing(members)).values()].filter((s) => !isReady(s.state)).length,
+    conflicts: async (members) => {
+      const found = await between(members)
+      return found.conflicts.length + found.addresses.length
+    },
+    releaseReason: async ({ goLive }, reader) =>
+      goLive ? reasonTo(goLive.reason, goLive.about, reader) : null,
+    workspaceReason: (one, reader) => options.goLive().reasonFor(one, reader),
+  })
+
   return {
     timer,
     view,
+    listing,
 
     async list(reader: Principal, limit?: number) {
       const open: ReleaseView[] = []

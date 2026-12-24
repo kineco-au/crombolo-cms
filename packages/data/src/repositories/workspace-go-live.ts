@@ -5,6 +5,7 @@
  * does nothing. docs/workspaces.md, "Scheduled".
  */
 import { normaliseUuid } from '@crombolo/core'
+import { releasesChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { rowLock } from '../query.ts'
@@ -503,6 +504,15 @@ export class WorkspaceGoLiveRepository {
                 .executeTakeFirst()
             ).numUpdatedRows ?? 0,
           ) > 0
+    if (reason === null) {
+      const was = await this.#db.q
+        .selectFrom('workspace')
+        .select('go_live_reason')
+        .where('id', '=', id)
+        .where('go_live_token', '=', token)
+        .executeTakeFirst()
+      if (was?.go_live_reason) await releasesChanged(this.#db)
+    }
     await this.#db.q
       .updateTable('workspace')
       .set({

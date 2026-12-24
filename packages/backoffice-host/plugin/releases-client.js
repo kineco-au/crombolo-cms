@@ -7,6 +7,12 @@ const post = (path, body = {}) => call(path, { method: 'POST', body })
 export const releasesApi = {
   /** `{ items, published }`: those not published yet, and the last that were. */
   list: () => call(''),
+  /** Story 791: what is scheduled and the releases that are not, in the order they are shown. */
+  comingUp: () => call('/coming-up').then((body) => body.items),
+  /** `{ total }` that can't be, or were not, published, of those the person may act on. */
+  stuck: () => call('/stuck'),
+  /** `{ total, items }` of what was published, newest first. */
+  published: (skip, take) => call(`/published?skip=${skip}&take=${take}`),
   view: (key) => call(`/${key}`),
   /** The workspaces the person may put in one, those in one already among them. */
   workspaces: () => call('/workspaces').then((body) => body.items ?? []),

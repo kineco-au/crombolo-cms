@@ -5,9 +5,10 @@
  */
 import { normaliseUuid } from '@crombolo/core'
 import { currentAuditContext } from '../audit.ts'
+import { releasesChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
-import { rowLock } from '../query.ts'
+import { rowLock, sql } from '../query.ts'
 import { ApprovalRepository } from './approvals.ts'
 import { ContentEventRepository } from './content-events.ts'
 import { standIn } from './workspace-go-live.ts'
@@ -210,6 +211,60 @@ export class WorkspaceReleaseRepository {
       state === 'open'
         ? await from.orderBy('open_name').execute()
         : await from.orderBy('published_at', 'desc').orderBy('id', 'desc').limit(limit).execute(),
+    )
+  }
+
+  /**
+   * Story 791: what was published, newest first: the releases, and the workspaces in none that
+   * went live at their time.
+   */
+  async publishedPage(
+    skip: number,
+    take: number,
+  ): Promise<{ total: number; items: Array<{ kind: 'release' | 'workspace'; id: number }> }> {
+    const both = this.#db.q
+      .selectFrom('workspace_release')
+      .select([sql<string>`'release'`.as('kind'), 'id', 'published_at as at'])
+      .where('state', '=', 'published')
+      .unionAll(
+        this.#db.q
+          .selectFrom('workspace')
+          .select([sql<string>`'workspace'`.as('kind'), 'id', 'merged_at as at'])
+          .where('state', '=', 'merged')
+          .where('go_live_state', '=', 'published')
+          .where('release_id', 'is', null),
+      )
+      .as('both')
+    const total = await this.#db.q
+      .selectFrom(both)
+      .select((eb) => eb.fn.countAll<number>().as('n'))
+      .executeTakeFirst()
+    const rows = await this.#db.q
+      .selectFrom(both)
+      .select(['kind', 'id'])
+      .orderBy('at', 'desc')
+      .orderBy('kind')
+      .orderBy('id', 'desc')
+      .limit(take)
+      .offset(skip)
+      .execute()
+    return {
+      total: Number(total?.n ?? 0),
+      items: rows.map((row) => ({
+        kind: row.kind === 'release' ? 'release' : 'workspace',
+        id: Number(row.id),
+      })),
+    }
+  }
+
+  async byIds(ids: readonly number[]): Promise<WorkspaceRelease[]> {
+    if (ids.length === 0) return []
+    return this.#read(
+      await this.#db.q
+        .selectFrom('workspace_release')
+        .selectAll()
+        .where('id', 'in', [...ids])
+        .execute(),
     )
   }
 
@@ -490,6 +545,7 @@ export class WorkspaceReleaseRepository {
             .executeTakeFirst()
         ).numUpdatedRows ?? 0,
       ) > 0
+    if (reason === null && (await this.byId(id))?.goLive?.reason) await releasesChanged(this.#db)
     await of
       .set({
         go_live_reason: reason,
@@ -558,6 +614,7 @@ export class WorkspaceReleaseRepository {
   ): Promise<void> {
     const release = await this.byId(id)
     if (!release) return
+    await releasesChanged(this.#db)
     const keys =
       release.workspaceIds.length === 0
         ? []

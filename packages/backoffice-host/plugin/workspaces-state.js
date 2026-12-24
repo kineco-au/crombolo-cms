@@ -44,6 +44,13 @@ export const mergedAddress = (changeId) => {
   return `${to.pathname}${to.search}`
 }
 
+/** The address of a workspace's page. */
+export const workspaceAddress = (key) => {
+  const to = new URL(WORKSPACES.path, document.baseURI)
+  to.searchParams.set('workspace', key)
+  return `${to.pathname}${to.search}`
+}
+
 /** Shows a past merge's summary. */
 export function showMerged(changeId) {
   const address = mergedAddress(changeId)

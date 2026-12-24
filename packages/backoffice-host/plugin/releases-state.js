@@ -1,7 +1,8 @@
 /**
  * What the Releases tab shows, held in its address (story 790): `?release=<key>` for one,
- * `?new=1` for making one, with `&workspace=<key>` ticked, and the list without either; so Back,
- * a reload and a link all come to the same view.
+ * `?new=1` for making one, with `&workspace=<key>` ticked, `?published=<page>` for what was
+ * published, and what is coming up without any; so Back, a reload and a link all come to the same
+ * view.
  */
 export const RELEASES_PATH = 'section/releases'
 
@@ -16,13 +17,18 @@ export function chosenRelease(search) {
   if (query.get('new'))
     return { view: 'new', ...(query.get('workspace') ? { workspace: query.get('workspace') } : {}) }
   const key = query.get('release')
-  return key ? { view: 'release', key } : { view: 'list' }
+  if (key) return { view: 'release', key }
+  const page = Number(query.get('published'))
+  return query.has('published')
+    ? { view: 'published', page: Number.isInteger(page) && page > 0 ? page : 1 }
+    : { view: 'list' }
 }
 
 /** The address of one, of making one, or of the list. Pure. */
 export function releasesHref(to = {}, base = document.baseURI) {
   const url = new URL(RELEASES_PATH, base)
   if (to.key) url.searchParams.set('release', to.key)
+  if (to.published) url.searchParams.set('published', String(to.published))
   if (to.making) url.searchParams.set('new', '1')
   if (to.making && to.workspace) url.searchParams.set('workspace', to.workspace)
   return `${url.pathname}${url.search}`
