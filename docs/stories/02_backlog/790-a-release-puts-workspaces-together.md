@@ -31,7 +31,7 @@ would stand or fall together.
   (story `788`): all or none, as one change, a conflict between two of them settled first.
 - **A late workspace holds the release** until someone takes it out, on purpose.
 - **A workspace in a release is not merged alone** until it is taken out.
-- **Checked and held as one** when scheduled (story `789`).
+- **Checked as one** when scheduled, and warned of as one (story `789`).
 - **Two releases, or a release and a workspace, at the same time are separate.**
 
 ## Open decisions

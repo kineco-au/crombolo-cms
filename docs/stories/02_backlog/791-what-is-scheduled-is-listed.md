@@ -30,7 +30,8 @@ Nothing shows them together.
 
 1. **Where it sits.** Recommended: a tab on the Workspaces page, beside the open and the merged ones. The
    alternative is a section of its own in the back office.
-2. **What is held.** Recommended: the list says how many items each holds, and its own page names them.
+2. **What each changes.** Recommended: the list says how many changes each holds, and its own page names
+   them.
 3. **A calendar.** Recommended: no, a list by day.
 4. **How far back.** Recommended: what was merged by schedule stays with the merged workspaces, marked
    so, and leaves this list.

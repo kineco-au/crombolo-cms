@@ -66,7 +66,17 @@ Taken as defaults, not asked:
 
 ## Design
 
-To be drawn on the board and approved.
+Drawn 2026-12-24 and waiting for approval: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>,
+artboard 44.
+
+- A change in Main: "<workspace> changes this on <date>", naming what, with *Publish anyway* or *Save
+  anyway*, and *Cancel*. To someone who may not open it: "<name> changes this on <date>".
+- Publishing or scheduling another workspace: "<workspace> changes these on <date>: <items>", with
+  *Publish anyway* or *Schedule anyway*.
+- Settling as it is scheduled: "<n> conflict with <workspace>", each value with whose it is and "Goes live
+  <date>", then *Schedule*.
+- The later one, when that changes: "Can't be published: <workspace> changes <items> before it", with
+  *Settle*, *Change time* and *Unschedule*. The same words where its scheduler is told.
 
 ## Acceptance criteria
 
