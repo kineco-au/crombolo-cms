@@ -35,7 +35,7 @@ they are; taking those away is the alternative "no drafts in Main at all" that
 
 ## Proposed
 
-- **In a workspace a page is saved.** *Save and publish* is not offered there.
+- **In a workspace a page is saved.** Its buttons are fewer (below).
 - **Publishing the workspace makes all of it live:** every page and Library item it changed, with its
   media, types and code, as one change.
 - **To leave something out, put it back** (story `677`), or keep it in another workspace.
@@ -43,7 +43,29 @@ they are; taking those away is the alternative "no drafts in Main at all" that
   when the workspace is published (open decisions 1 and 2).
 - **The summary has no drafts:** what went live, what was taken down, what was deleted.
 
+## A page's buttons in a workspace
+
+Asked for by the maintainer, 2026-12-24: the save options in a workspace are to be simpler.
+
+A page in a workspace keeps Umbraco's bar today: *Save and preview*, *Save*, and *Save and publish* with
+*Schedule publish*, *Publish with descendants* and *Unpublish* in its menu. With nothing in a workspace
+to publish, most of it has no meaning there.
+
+| Today | Suggested |
+|---|---|
+| *Save* | *Save*, the one main button |
+| *Save and preview* | *Save and preview*, beside it |
+| *Save and publish* | gone |
+| *Publish with descendants* | gone: every page the workspace changed goes live with it |
+| *Schedule publish* | gone, once a workspace can be scheduled (story `788`); open decision 6 |
+| *Unpublish* | in a small menu, with *Publish* in its place on a page that is not live; open decisions 1 and 2 |
+
+Media, Library items, types and code in a workspace have *Save* alone, as most do today. Publishing, and
+sending for approval, are the workspace's own buttons at the top of the screen.
+
 ## Open decisions
+
+0. **What a page's bar holds in a workspace.** Suggested above. To be drawn and approved.
 
 1. **Taking a page down.** Recommended: *Unpublish* stays in a workspace, and the page comes down when the
    workspace is published. Without it a workspace could never take a page off the live site.
