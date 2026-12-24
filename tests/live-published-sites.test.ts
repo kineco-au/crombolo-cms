@@ -163,7 +163,7 @@ async function site(config: Record<string, unknown>) {
     return ((await response.json()) as { key: string }).key
   }
   const merge = async (key: string) => {
-    const response = await send('POST', `${WORKSPACES}/${key}/merge`, { accept: [] })
+    const response = await send('POST', `${WORKSPACES}/${key}/publish`, { accept: [] })
     expect(response.status, await response.clone().text()).toBe(200)
   }
   const image = async (name: string, parent: string | null = null) => {
@@ -517,7 +517,7 @@ describe(`a release of several changes, staged on a locked live site (${dialectU
     const staged = await send('?stage=true', 1)
     expect(staged.workspace).toBeDefined()
     await send(`?stage=true&into=${staged.workspace}`)
-    const merged = await live.h.post(`${PLUGIN}/workspaces/${staged.workspace}/merge`, {
+    const merged = await live.h.post(`${PLUGIN}/workspaces/${staged.workspace}/publish`, {
       accept: [],
     })
     expect(merged.status, await merged.clone().text()).toBe(200)

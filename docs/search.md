@@ -430,7 +430,7 @@ them is shown.
 - **List the forms that matter.** A synonym is matched as it is written. With `lodging` beside
   `accommodation`, a search for `lodgings`, or for a mistyped `lodgin`, does not find it.
 - **They are content.** They are kept in `search_synonym` (migration 133) and travel as
-  `settings/synonyms.jsonl`, so a workspace holds its own until it is merged, a change carries them,
+  `settings/synonyms.jsonl`, so a workspace holds its own until it is published, a change carries them,
   and a site whose content is locked refuses them ([`changes.md`](changes.md#settings-in-a-change-story-544)).
   Two sides putting one word in different groups is a conflict.
 - **When they apply.** Main's are sent to the provider within seconds of a change, by the node that

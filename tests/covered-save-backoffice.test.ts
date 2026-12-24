@@ -96,7 +96,7 @@ describe('which buttons show (story 716)', () => {
     ])
   })
 
-  test('where Main takes changes only by a merge, Save is the menu and the publish button is as before', () => {
+  test('where Main takes changes only from a workspace, Save is the menu and the publish button is as before', () => {
     expect(bar({ covered: true, saveInMain: false, publish: 'keep', into: false })).toEqual([
       'menu',
       'umbraco-publish',

@@ -20,7 +20,12 @@ export interface PageCommentRouteOptions {
   levelRefusal?(): Response | undefined
 }
 
-const CODES: Record<number, string> = { 400: 'invalid', 403: 'forbidden', 404: 'not-found' }
+const CODES: Record<number, string> = {
+  400: 'invalid',
+  403: 'forbidden',
+  404: 'not-found',
+  410: 'gone',
+}
 
 export function createPageCommentRoutes(options: PageCommentRouteOptions) {
   const { comments, problem } = options
@@ -87,13 +92,19 @@ export function createPageCommentRoutes(options: PageCommentRouteOptions) {
       ),
     ),
     read(
-      'comments/merged',
+      'comments/published',
       asPerson(({ principal, url }) =>
         comments.merged(principal, pageOf(url), {
           skip: Math.max(0, Number(url.searchParams.get('skip')) || 0),
           take: Math.min(500, Math.max(1, Number(url.searchParams.get('take')) || 50)),
         }),
       ),
+    ),
+    read(
+      'comments/merged',
+      asPerson(async () => {
+        throw new CommentRefused(410, 'This is now comments/published.')
+      }),
     ),
     read(
       'comments/counts',

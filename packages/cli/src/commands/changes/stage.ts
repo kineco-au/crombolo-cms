@@ -5,9 +5,9 @@ import { onSite, siteFlags, whereField } from '../../support/workspace-commands.
 
 export default class ChangesStage extends BaseCommand {
   static override summary =
-    "stage a site bundle, or a site's checkout, into a workspace there as a change, measured from its source's last merge"
+    "stage a site bundle, or a site's checkout, into a workspace there as a change, measured from what was last published from its source"
   static override description = [
-    "The site works out what changed since the source's base, what was merged from it last, and stages that into the workspace, three ways against Main, to be looked at and merged there. It never merges.",
+    "The site works out what changed since the source's base, what was published from it last, and stages that into the workspace, three ways against Main, to be looked at and published there. It never publishes.",
     'The first staging from a source names its base: --base now for the site as it is, or --base <change key> for the site as that change left it. Nothing is deleted unless --prune.',
   ].join('\n\n')
   static override examples = [
@@ -29,7 +29,7 @@ export default class ChangesStage extends BaseCommand {
     }),
     source: Flags.string({
       summary:
-        'where it comes from, as the site remembers it: its base is what was last merged from here',
+        'where it comes from, as the site remembers it: its base is what was last published from here',
       required: true,
       helpValue: '<name>',
     }),
@@ -38,7 +38,7 @@ export default class ChangesStage extends BaseCommand {
       helpValue: 'now|<change>',
     }),
     prune: Flags.boolean({
-      summary: 'delete what the base had and it lacks, each accepted by name at the merge',
+      summary: 'delete what the base had and it lacks, each accepted by name as it is published',
     }),
     'dry-run': Flags.boolean({ summary: 'say what staging it would do, and stage nothing' }),
   }

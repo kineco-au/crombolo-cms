@@ -102,6 +102,8 @@ export function classify(error: unknown): CliError {
   if (error instanceof MigrationStepError) return new CliError('internal', error.message)
   if (classifyContention(error)) return new CliError('conflict', (error as Error).message)
   if (error instanceof Error) {
+    const renamed = renamedCommand(error.message)
+    if (renamed) return new CliError('usage', renamed)
     const retired = retiredCommand(error.message)
     if (retired) return new CliError('usage', retired.message, { hint: retired.hint })
   }
@@ -124,6 +126,17 @@ export function classify(error: unknown): CliError {
     details: setting('CROMBOLO_DEBUG') && error instanceof Error ? error.stack : undefined,
   })
 }
+
+/** The names a workspace being published took in 0.111 (story 794), said whole. */
+const RENAMED: ReadonlyArray<[was: RegExp, says: string]> = [
+  [/^command workspace:merge\b.* not found$/, 'This is now `crombolo workspace publish`.'],
+  [/^Nonexistent flags?:(?=[^\n]* --merge(?:,|\s|$))/, '`--merge` is now `--to-main`.'],
+  [/^Nonexistent flags?:(?=[^\n]* --merged(?:,|\s|$))/, '`--merged` is now `--published`.'],
+]
+
+/** What is said of a command or flag called something else now; undefined for any other. */
+export const renamedCommand = (message: string): string | undefined =>
+  RENAMED.find(([was]) => was.test(message))?.[1]
 
 /** The commands that have gone, in which release, and what does what each did (stories 752 and 765). */
 const RETIRED: ReadonlyArray<[command: RegExp, release: string, hint: string]> = [

@@ -74,7 +74,7 @@ export const mark = defineRequestMiddleware(
     await list.getByRole('button', { name: `Move ${region} up` }).click()
     await expect(list.getByRole('button', { name: `Move ${region} up` })).toBeDisabled()
 
-    await page.goto(`/crombolo/section/content/workspaces?workspace=${key}&view=merge`)
+    await page.goto(`/crombolo/section/content/workspaces?workspace=${key}&view=publish`)
     await settle(page)
     const section = page.locator('.field.middleware')
     await expect(section.getByRole('heading', { name: 'Middleware' })).toBeVisible()
@@ -83,7 +83,7 @@ export const mark = defineRequestMiddleware(
     await expect(added).toContainText('Request')
     await expect(added).toContainText('Runs on every page')
     await expect(section.locator('li').filter({ hasText: 'Stays off' })).toContainText(shop)
-    await page.getByRole('button', { name: 'Merge into Main' }).last().click()
+    await page.getByRole('button', { name: 'Publish' }).last().click()
     await confirmPublish(page)
     await expect.poll(says, { timeout: 20_000 }).toBe(region)
   } finally {

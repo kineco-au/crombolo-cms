@@ -160,7 +160,7 @@ describe(`a page translated by DeepL (${dialectUnderTest})`, () => {
     expect(body.markup).toMatch(/^<p>.*<strong>.+<\/strong>.*<a href="\/hours">.+<\/a>.*<\/p>$/)
     expect(body.markup).not.toContain('fresh bread')
 
-    await s.ok(s.send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${workspace}/merge`, {}))
+    await s.ok(s.send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${workspace}/publish`, {}))
     expect(await s.value('title')).toBe(title)
     expect((await s.show(id)).state).toBe('done')
   }, 120_000)

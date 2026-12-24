@@ -2,7 +2,7 @@
  * Story 729: a staged change opens a workspace under its own name, a pushed workspace's being
  * the workspace's; a name an open workspace already has there is refused and nothing is staged,
  * but staging into one is not; `editable=true` lands it open to work in, for someone holding
- * Apply changes, on a site whose Main takes changes only by a merge too; and a workspace is
+ * Apply changes, on a site whose Main takes changes only from a workspace too; and a workspace is
  * renamed only to a name no other open workspace has.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -54,7 +54,7 @@ interface Bytes {
 }
 
 /** One copy of the site, holding Home as every copy began. */
-async function site(options: { mainMergeOnly?: boolean } = {}) {
+async function site(options: { mainWorkspaceOnly?: boolean } = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'staged-name-'))
   dirs.push(root)
@@ -75,7 +75,7 @@ async function site(options: { mainMergeOnly?: boolean } = {}) {
       mediaDir: join(root, 'media'),
       schemaWritable: true,
       workspaces: true,
-      ...(options.mainMergeOnly ? { mainMergeOnly: true } : {}),
+      ...(options.mainWorkspaceOnly ? { mainWorkspaceOnly: true } : {}),
       remote: {
         enabled: true,
         environment: 'production',
@@ -110,8 +110,8 @@ async function site(options: { mainMergeOnly?: boolean } = {}) {
     })
     expect(published.status, await published.clone().text()).toBe(200)
   }
-  // Where Main takes changes only by a merge, Home is made in a workspace and merged.
-  const begun = options.mainMergeOnly
+  // Where Main takes changes only from a workspace, Home is made in a workspace and merged.
+  const begun = options.mainWorkspaceOnly
     ? ((await (await send(h, 'POST', WORKSPACES, { name: 'Begun' })).json()) as { key: string }).key
     : undefined
   const created = await send(
@@ -130,7 +130,7 @@ async function site(options: { mainMergeOnly?: boolean } = {}) {
   expect(created.status, await created.clone().text()).toBe(201)
   if (!begun) await publish(HOME)
   if (begun) {
-    const merged = await send(h, 'POST', `${WORKSPACES}/${begun}/merge`, { accept: [] })
+    const merged = await send(h, 'POST', `${WORKSPACES}/${begun}/publish`, { accept: [] })
     expect(merged.status, await merged.clone().text()).toBe(200)
   }
   const read = async (workspace?: string) =>
@@ -190,7 +190,7 @@ async function site(options: { mainMergeOnly?: boolean } = {}) {
   const openCount = async () => (await workspaces.all()).filter((w) => w.state === 'open').length
   const rename = (key: string, name: string) => send(h, 'PATCH', `${WORKSPACES}/${key}`, { name })
   const merge = async (key: string) => {
-    const response = await send(h, 'POST', `${WORKSPACES}/${key}/merge`, { accept: [] })
+    const response = await send(h, 'POST', `${WORKSPACES}/${key}/publish`, { accept: [] })
     expect(response.status, await response.clone().text()).toBe(200)
   }
   return { h, send, remote, edit, field, opened, take, put, workspaces, openCount, rename, merge }
@@ -285,9 +285,9 @@ describe(`a staged change named as its own (${dialectUnderTest}, story 729)`, ()
     expect(there).toMatchObject({ name: 'Spring sale', stagedReadOnly: false })
   }, 60_000)
 
-  test('where Main takes changes only by a merge, a workspace landed open is worked in and merged', async () => {
+  test('where Main takes changes only from a workspace, a workspace landed open is worked in and merged', async () => {
     const change = await pushedFrom('Spring sale', { title: 'Spring' })
-    const target = await site({ mainMergeOnly: true })
+    const target = await site({ mainWorkspaceOnly: true })
     const staged = await target.put(change, '?stage=true&editable=true')
     expect(staged.status, await staged.clone().text()).toBe(200)
     const { workspace } = (await staged.json()) as { workspace: string }

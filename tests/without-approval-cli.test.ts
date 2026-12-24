@@ -96,7 +96,7 @@ describe('publishing without approval from the command line (story 672)', () => 
     ok(run('workspace', 'send', 'Recall notice'))
     const theirs = run(
       'workspace',
-      'merge',
+      'publish',
       'Recall notice',
       '--without-approval',
       '--reason',
@@ -107,16 +107,16 @@ describe('publishing without approval from the command line (story 672)', () => 
     expect(theirs.err).toContain(WITHOUT_APPROVAL_WORDS.notAdmin)
 
     await as(ADMIN.username)
-    const missing = run('workspace', 'merge', 'Recall notice', '--without-approval')
+    const missing = run('workspace', 'publish', 'Recall notice', '--without-approval')
     expect(missing.code).toBe(ERROR_KINDS.usage.exitCode)
     const asked = ok(
-      run('workspace', 'merge', 'Recall notice', '--without-approval', '--reason', 'Recall'),
+      run('workspace', 'publish', 'Recall notice', '--without-approval', '--reason', 'Recall'),
     )
-    expect(asked.out).toContain('it would merge without the approval of "Legal"')
+    expect(asked.out).toContain('it would be published without the approval of "Legal"')
     const done = ok(
       run(
         'workspace',
-        'merge',
+        'publish',
         'Recall notice',
         '--without-approval',
         '--reason',
@@ -124,7 +124,7 @@ describe('publishing without approval from the command line (story 672)', () => 
         '--yes',
       ),
     )
-    expect(done.out).toContain('merged without the approval of "Legal"')
+    expect(done.out).toContain('published without the approval of "Legal"')
     expect(ok(run('content', 'show', '/Recall')).out).toContain('published')
 
     await as('legal@example.com')

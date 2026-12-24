@@ -115,7 +115,7 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
     this.#mine = await workspacesApi.mine().catch(() => this.#mine)
     if (this.#mine.enabled) {
       await this.#list()
-      if (chosenWorkspace() === undefined && !(chosenView() === 'merged' && chosenChange()))
+      if (chosenWorkspace() === undefined && !(chosenView() === 'published' && chosenChange()))
         showWorkspace(here()?.key ?? 'main', 'info', true)
       this.#follow()
       this.#merged = await this.#mergedLately()
@@ -173,7 +173,7 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
       credentials: 'include',
     }).catch(() => undefined)
     const changes = response?.ok ? ((await response.json()).items ?? []) : []
-    return changes.filter((c) => c.kind === 'merge')
+    return changes.filter((c) => c.kind === 'published-workspace')
   }
 
   /** Moves this tab into a workspace, or Main, and shows the screen there again. */
@@ -242,11 +242,11 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
           }}
         >
           <uui-symbol-expand .open=${this._mergedOpen}></uui-symbol-expand>
-          <span>Merged</span>
+          <span>Published</span>
           <span class="count">${merged.length}</span>
         </button>
         <select
-          aria-label="Merged within"
+          aria-label="Published within"
           .value=${String(this._mergedDays)}
           @change=${(event) => {
             this._mergedDays = Number(event.currentTarget.value)
@@ -264,18 +264,18 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
           ? html`<div id="merged-list" class="merged-list">
               ${
                 merged.length === 0
-                  ? html`<p class="none">No workspace was merged in the last ${this._mergedDays} days.</p>`
+                  ? html`<p class="none">No workspace was published in the last ${this._mergedDays} days.</p>`
                   : merged.map(
                       (c) =>
                         html`<button
                           type="button"
                           class="row gone"
                           aria-current=${chosenChange() === c.id ? 'true' : 'false'}
-                          title="See what it merged"
+                          title="See what it published"
                           @click=${() => showMerged(c.id)}
                         >
                           <span class="dot" style=${c.workspaceKey ? `background:${colourOf(c.workspaceKey)}` : ''}></span>
-                          <span class="name">${String(c.name ?? 'A workspace').replace(/^Merged\s+/i, '')}</span>
+                          <span class="name">${String(c.name ?? 'A workspace').replace(/^(?:Merged|Published)\s+/i, '')}</span>
                           <span class="note">${day(c.startedAt)}</span>
                         </button>`,
                     )

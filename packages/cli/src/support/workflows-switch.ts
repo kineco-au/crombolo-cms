@@ -22,7 +22,7 @@ export interface SwitchState {
 }
 
 export interface TurnedOff extends SwitchState {
-  merged: string[]
+  published: string[]
   sentBack: string[]
   carriedOn: string[]
 }
@@ -59,7 +59,7 @@ export function refuseUndecided(
       'usage',
       `Accept or reject each workspace waiting for approval first: ${left.map((w) => `"${w.name}"`).join(', ')}.`,
       {
-        hint: '--accept <workspace> merges it without the approval; --reject <workspace> sends it back.',
+        hint: '--accept <workspace> publishes it without the approval; --reject <workspace> sends it back.',
         details: left.map((w) => `${w.name} (${w.state === 'waiting' ? 'waiting' : 'sent back'})`),
       },
     )
@@ -67,7 +67,7 @@ export function refuseUndecided(
 
 /** What turning off did, a line each. */
 export function sayTurnedOff(io: Io, done: TurnedOff): void {
-  for (const name of done.merged) io.say(`  merged     ${name}`)
+  for (const name of done.published) io.say(`  published  ${name}`)
   for (const name of done.sentBack) io.say(`  sent back  ${name}`)
   for (const name of done.carriedOn) io.say(`  carries on ${name}`)
 }

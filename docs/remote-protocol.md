@@ -116,7 +116,7 @@ down notices (story 365).
     (see below).
   - `schema-files` and `schema-edit` mean the site's schema files can be read,
     and changed by the definition (see below).
-  - `workspace-merge` means a workspace can be merged into what the site serves
+  - `workspace-publish` means a workspace can be published into what the site serves
     (see below).
   - `changes` means the site's changes can be listed, taken as change bundles, and
     another site's staged or applied here (see below); `changes-named` that a change is
@@ -124,7 +124,7 @@ down notices (story 365).
     lands it open to work in (story 729). A client that needs the name kept says so before
     sending anything to a site without it; `workspace-links` that a workspace's change updates
     the workspace it is linked to (story 730).
-  - `workspace-holds` means a workspace can be held once approved, and merged or opened
+  - `workspace-holds` means a workspace can be held once approved, and published or opened
     afterwards (story 787, see below).
   - `restart` means the site can be restarted (see below).
   - `live-site` means another site may ask whether this one answers its account
@@ -219,7 +219,7 @@ and exchanges it for a short-lived token by OAuth 2.0 token exchange
 rule's remote permissions, and the areas, start places, languages and other
 permissions of the user groups the rule names (`groups`, story 655), never
 Administrators; it is accepted on these routes only. A change it applies asks
-what the same change merged by a person in those groups asks, so a rule naming
+what the same change published by a person in those groups asks, so a rule naming
 no group may apply none. It never approves a push (403 `ci-cannot-approve`). `GET me` says who a
 token acts as: `{ name, kind: "person" | "ci", permissions }`, and for CI the
 rule and the run it came from.
@@ -447,7 +447,7 @@ it is sending.
   `label`, `resolutions`, `resolveAll` and `replaceFiles` (allow replacing
   files the remote has; `site deploy` sends it); story 695's `skipWorkflows`
   (an administrator's, or a CI deploy's), `workspace` and `editable`;
-  story 700's `merge`.
+  story 700's `toMain`.
 
 A bundle of content alone needs the `content` level and the push permission. One
 that carries content types, views, styles or code needs the `all` level (403
@@ -467,13 +467,13 @@ The answer carries `dryRun`, `structural`, `bundle`, `counts` (`create`,
 `update`, `unchanged`, `skip`), `findings` and `outstanding`. A dry run writes
 nothing and adds `clean` and `covered`, what a workflow covers there. An apply adds `runId` and
 `published`. An apply with findings outstanding is refused with 409 and the same body, with no
-`runId`. A bundle carrying what a workflow covers, or any bundle under Main merge-only, is staged
+`runId`. A bundle carrying what a workflow covers, or any bundle under Main workspace-only, is staged
 whole into a workspace and sent for approval instead (story 695, [workflows](workflows.md#imports-go-through-the-workflows-story-695)):
 200 with `staged: true`, `runId: null`, `workspace` (`{ key, name }`), `request` (`{ key,
 workflows }`, null when left for its owner or not sent), `notSent` (`{ message, items }` when
-sending was refused, or the merge `merge` asked for was: why it is left) and `notStaged` (what no
-change carries). With `merge: true` under Main merge-only, a workspace nothing in which is covered
-is merged at once as the caller, on the import's rights, and `merged` is `{ changeId }` (null
+sending was refused, or the publish `toMain` asked for was: why it is left) and `notStaged` (what no
+change carries). With `toMain: true` under Main workspace-only, a workspace nothing in which is covered
+is published at once as the caller, on the import's rights, and `publishedToMain` is `{ changeId }` (null
 otherwise; story 700). A staging refused is
 `not-staged`. `leftOut` is gone.
 
@@ -681,7 +681,7 @@ the workspace header.
 The environment's own webhooks (story 708, [`webhooks.md`](webhooks.md)), for
 `crombolo webhooks`. Each needs the Settings section. A webhook is never held by a workspace
 or covered by a workflow, so these take no workspace header and are not refused by a
-merge-only Main.
+workspace-only Main.
 
 - `GET <api>/environments/{id}/webhooks` → `{ items }`, a webhook being `{ key, name,
   description, url, enabled, events, contentTypes, workflows, headers, payload }`: content
@@ -718,14 +718,14 @@ An approver decides one by the workspace's key or name, without being in it:
 
 | | |
 | --- | --- |
-| `POST <api>/environments/{id}/approvals/workspaces/{workspace}/approve` `{ workflow?, stage?, note?, hold? }` | approves the workspace for one workflow covering it, at a stage the reader may approve; the last approval merges it, or, held, leaves it `approved` |
+| `POST <api>/environments/{id}/approvals/workspaces/{workspace}/approve` `{ workflow?, stage?, note?, hold? }` | approves the workspace for one workflow covering it, at a stage the reader may approve; the last approval publishes it, or, held, leaves it `approved` |
 | `POST <api>/environments/{id}/approvals/workspaces/{workspace}/send-back` `{ workflow?, stage?, note? }` | sends it back, to the stage the workflow names or, whole, to whoever sent it |
 | `POST <api>/environments/{id}/approvals/workspaces/{workspace}/withdraw` | takes it back, by its sender, as `workspaces/{key}/withdraw` does (story 676) |
 
 `workflow` (alias, name or key) chooses where the reader may decide several (400 without it).
 A workspace's request comes back as `{ key, workspace { key, name }, state, sentBy, sentAt,
 note, publishAt, outcome, changeKey, finishedAt, heldBy, approvedAt, passedAt, workflows, can }`:
-`state` is `waiting`, `approved` (story 787), `merged`, `sent-back` or `withdrawn`; each of `workflows` is one workflow's part, with
+`state` is `waiting`, `approved` (story 787), `published`, `sent-back` or `withdrawn`; each of `workflows` is one workflow's part, with
 `workflow`, `state`, `stages` (each with its `name`, `groups`, `state`, `approvals` and
 `needed`), `waitingOn`, `history` (each step with `kind`, `stage`, `by { key, name }`,
 `comment` and `at`) and `can`.
@@ -734,10 +734,10 @@ isn't the reader's.
 
 A site offering `workspace-holds` (story 787) takes `hold: true` on an approval and on
 `workspaces/{key}/send`, which holds the workspace once approved: its last approval leaves it
-`approved`, with `approvedAt`, instead of merging it. A client asked to hold one sends nothing to a
-site without the capability, which would merge it. `heldBy` is `{ key, name }` or null; `passedAt`
+`approved`, with `approvedAt`, instead of publishing it. A client asked to hold one sends nothing to a
+site without the capability, which would publish it. `heldBy` is `{ key, name }` or null; `passedAt`
 the time it was to go live at, where that passed. The list of waiting requests has the approved
-ones after those waiting (not with `mine`). `POST …/workspaces/{key}/merge` merges it, 409 with
+ones after those waiting (not with `mine`). `POST …/workspaces/{key}/publish` publishes it, 409 with
 `blockers` where something is in the way and 403 where the person may not; `POST
 …/workspaces/{key}/reopen` opens it to change, its approvals taken away. A workspace's `approvedAt`
 says since when.
@@ -749,7 +749,7 @@ A site offering `workspace-marks` (story 666) also answers:
 | `GET <api>/environments/{id}/approvals/workspaces/{workspace}` | the waiting request with `groups` (each covering workflow's `items`, `mine` where the reader decides it), `uncovered` and `rejected` |
 | `POST <api>/environments/{id}/approvals/workspaces/{workspace}/mark` `{ item, mark, note?, workflow? }` | marks one item, by its key or name, `accepted`, `rejected` or `null` (taken away), at each stage of its workflow the reader decides; answers the request as above |
 
-`choices`, which a site of 0.110.0 or before may send with a merge, a send or an import, is ignored
+`choices`, which a site of 0.110.0 or before may send with a publish, a send or an import, is ignored
 (story 786). Such a site also offers `merge-choices`.
 
 An item is `{ kind, key, name, does, version, where, mark }`, `mark` being the reader's
@@ -767,7 +767,7 @@ A site offering `workflows-switch` (story 687) also answers, needing Settings to
 | `POST <api>/environments/{id}/workflows-switch[/{workflow}]` `{ on: true }` or `{ on: false, accept, reject, configuration? }` | turns them on, or off, each listed workspace named in `accept` or `reject` by key or name; `configuration` (`keep` or `remove`) only, and always, for all of them |
 
 Turning all of them off or on is for administrators; one workflow needs Settings and Code. 409
-`conflict` a workspace left undecided, a merge that cannot go ahead (nothing changed), or a
+`conflict` a workspace left undecided, a publish that cannot go ahead (nothing changed), or a
 switch the site's configuration fixes; 400 `invalid` a missing configuration.
 
 ## Inbox (`inbox`, optional)
@@ -814,7 +814,7 @@ it is. Writes need access level `content`.
 | `POST <api>/environments/{id}/comments` `{ page, text, property?, culture?, mentions? }` | starts a thread and answers it; `culture` for a property with a value in each language; `mentions` by key, sign-in name or e-mail |
 | `GET <api>/environments/{id}/comments/people?page&q` | `{ items: [{ key, name }] }`: up to ten people who can be mentioned there |
 | `GET <api>/environments/{id}/comments/counts` | `{ pages: { <page key>: n } }`: each page's comments in the workspace `Crombolo-Workspace` names, resolved too (story 675) |
-| `GET <api>/environments/{id}/comments/merged?page=<key or path>[&skip&take]` | `{ page, total, threads }`: the threads merges kept with the page, read only, newest merge first, each with its `merge: { id, name, at, by }` (story 675) |
+| `GET <api>/environments/{id}/comments/published?page=<key or path>[&skip&take]` | `{ page, total, threads }`: the threads publishes kept with the page, read only, newest publish first, each with its `workspace: { id, name, at, by }` (story 675) |
 | `GET <api>/environments/{id}/comments/threads/{thread}` | `{ page, workspace, thread }` |
 | `POST <api>/environments/{id}/comments/threads/{thread}/reply` `{ text, mentions? }` | answers it |
 | `POST <api>/environments/{id}/comments/threads/{thread}/resolve\|reopen` | the thread as it is now |
@@ -955,7 +955,7 @@ updatedAt, change, chain, madeThere? }`:
   who may see it by its own start nodes and permissions.
 - **`change`** is `{ key, name, appliedAt }`, the change that last applied it here (its
   travelling key, as `changes` names it), or null when none did. Where that change's run
-  applied others with it (a staged workspace holding several, merged as one), `includes`
+  applied others with it (a staged workspace holding several, published as one), `includes`
   lists their keys (story 560): the asking site counts an item the same when it holds any
   of them and has changed the item no later than it took them.
 - **`published`** is false for a page with no published version; it is listed, and shown
@@ -1036,11 +1036,11 @@ Library items as well as pages.
 
 | | |
 | --- | --- |
-| `GET <api>/environments/{id}/content/{key}/history[?show=all\|shared\|<culture>][&skip&take]` | `{ page: { key, name, kind }, varies, languages, versions, merges, removed, events, total }`, each newest first |
+| `GET <api>/environments/{id}/content/{key}/history[?show=all\|shared\|<culture>][&skip&take]` | `{ page: { key, name, kind }, varies, languages, versions, workspaces, removed, events, total }`, each newest first |
 | `GET <api>/environments/{id}/content/{key}/compare?from={version}[&to={version}][&show]` | `{ page, from, to, rows: [{ property, name, culture, from, to, same, removed? }] }`; `to` left out is the draft; `from=none` compares with nothing, as for a first version |
-| `GET <api>/environments/{id}/content/{key}/changes[?skip&take]` | `{ total, items: [{ id, kind, name, at, by, changes, comments }] }`: each merge (`merge-<run>`) and each save or publish in Main (`version-<id>`), newest first, five unless `take` says (story 675) |
+| `GET <api>/environments/{id}/content/{key}/changes[?skip&take]` | `{ total, items: [{ id, kind, name, at, by, changes, comments }] }`: each publish (`workspace-<run>`) and each save or publish in Main (`version-<id>`), newest first, five unless `take` says (story 675) |
 | `GET <api>/environments/{id}/content/{key}/changes/{change}` | `{ change, compared, live, fromAt, toAt }`: every field before and after it; `live` `{ at }` where it published, `at` set for a scheduled publish |
-| `GET <api>/environments/{id}/content/{key}/changes/{change}/comments` | `{ threads }`: the threads that merge kept |
+| `GET <api>/environments/{id}/content/{key}/changes/{change}/comments` | `{ threads }`: the threads that publish kept |
 | `GET <api>/environments/{id}/content/versions/{version}[?diff=true]` | `{ id, page, name, values, diff? }` |
 | `POST <api>/environments/{id}/content/versions/{version}/rollback` `{ publish?, skipApproval?, cultures?, properties? }` | makes it the draft, whole, in `cultures`, or `properties` (`[{ alias, culture }]`, culture null for a shared one); then with `publish` publishes it; `{ page, version, published, cultures?, properties? }` |
 | `POST <api>/environments/{id}/content/versions/{version}/plan` `{ cultures?, properties? }` | what that rollback would do, writing nothing: `{ key, cultures, shared, kept, emptied, replaced, notRestored, refused }` |
@@ -1069,15 +1069,15 @@ Library items as well as pages.
   `events` are what was done without a version (unpublished, scheduled, an approval's
   steps), listed under every language. `skip` and `take` page all three together; `total`
   counts them. A key names a page or a Library item.
-- **Merges (story 714, from 0.108.0):** `merges` is every workspace merged into the page,
+- **Workspaces (story 714, from 0.108.0; `merges` and `merge` until 0.111.0):** `workspaces` is every workspace published into the page,
   `{ id, name, date, by, sentBy, goesLiveAt, versions, cleaned, before, draft, live, liveIn, changes,
-  cultures }`, whatever `skip` and `take` say, and not counted in `total`. `by` merged it, or gave
+  cultures }`, whatever `skip` and `take` say, and not counted in `total`. `by` published it, or gave
   the last approval; `sentBy` is null where nobody sent it; `versions` are the ids it wrote that are
   kept, `cleaned` that cleanup removed them all. With `show` one language, those that changed it or
-  what all share, and those with no change known. A version or removed save a merge wrote has its
-  id as `merge`; each version has `before`, `{ id, date }` of the one before it, or null. A Library
-  item's `merges` is empty. A site from before sends none of these, and a client reads it as naming
-  no merges.
+  what all share, and those with no change known. A version or removed save a publish wrote has its
+  id as `workspace`; each version has `before`, `{ id, date }` of the one before it, or null. A Library
+  item's `workspaces` is empty. A site from before sends none of these, and a client reads it as naming
+  no publishes.
 - **What a rollback would do (story 599):** each list holds `{ alias, name, culture }`.
   `kept` were added to the type since the version; `emptied` were empty in it and hold
   something now; `replaced` is one language's text giving way to what every language shared
@@ -1189,7 +1189,7 @@ person.
   the page, as the content routes do; without it, or with `main`, they are Main's, where a
   page a workflow covers is refused (409, story 669). A key naming no workspace the person
   may use answers 404 `no-such-workspace`; workspaces turned off, 400 `not-enabled`; one
-  merged, waiting for approval or holding a staged change refuses a write, 409 `conflict`.
+  published, waiting for approval or holding a staged change refuses a write, 409 `conflict`.
 - **Errors:** an unknown member, group or page answers 404 `not-found`; an e-mail
   or login another member has, or a group name taken, 409 `conflict`; a sensitive
   value set by a person outside Sensitive data, 403 `forbidden`; a save that does
@@ -1448,15 +1448,15 @@ the same.
 - **The audit log** records a `Save` of the schema, naming each file written and
   removed.
 
-## Workspaces (`workspace-merge`, optional)
+## Workspaces (`workspace-publish`, optional)
 
-A host merges a workspace for a person (story 380), where workspaces are on and the
+A host publishes a workspace for a person (story 380), where workspaces are on and the
 level is `content`:
 
 | | |
 | --- | --- |
-| `GET <api>/environments/{id}/workspaces/{key}/merge` | what the merge would do: `{ pages, pending, conflicts, findings, mayMerge, refusals }`; each page says `publish`, `unpublish`, `stays` or `scheduled` (story 793) |
-| `POST <api>/environments/{id}/workspaces/{key}/merge` `{ accept?, rehearse? }` | merges it, all or nothing: `{ merged, forApproval, done, rehearsed, nothingToDo? }` |
+| `GET <api>/environments/{id}/workspaces/{key}/publish` | what the publish would do: `{ pages, pending, conflicts, findings, mayPublish, refusals }`; each page says `publish`, `unpublish`, `stays` or `scheduled` (story 793) |
+| `POST <api>/environments/{id}/workspaces/{key}/publish` `{ accept?, rehearse? }` | publishes it, all or nothing: `{ published, forApproval, done, rehearsed, nothingToDo? }` |
 
 - **By the same rules as the back office's** (story 650): the person must own or be a
   member of the workspace, or be an administrator (otherwise 404); a staged change needs
@@ -1464,8 +1464,8 @@ level is `content`:
   (403 `forbidden`, naming each in `items`), as [permissions](permissions.md) lists it.
 - **A conflict, a pending change that cannot go, or a finding not accepted** is 409
   `conflict`, each named in `items`; nothing is written. `accept` names findings by id.
-- **A merge that changed nothing** (story 782, from 0.110.0) is 200 with `nothingToDo: true`, there
-  only then. `merged` counts pages alone, so it is empty for a merge of files too.
+- **A publish that changed nothing** (story 782, from 0.110.0) is 200 with `nothingToDo: true`, there
+  only then. `published` counts pages alone, so it is empty for a workspace of files alone too.
 - **One change put back** (story 677): `DELETE <api>/environments/{id}/workspaces/{key}/changes`
   `{ page | path }`, the back office's route ([workspaces](workspaces.md#putting-one-change-back-story-677)),
   at level `content`; `crombolo workspace undo` sends it. A refusal is `forbidden` (403),
@@ -1492,20 +1492,45 @@ level is `content`:
   with `check: true` (story 665) nothing is sent: every check sending makes is made, refused
   the same way, and 200 answers `{ workflows: [{ alias, name }] }`, the workflows it would go to;
   `POST …/workspaces/{key}/withdraw` takes it back, its sender only; `GET …/workspaces/{key}/request`
-  is `{ request, past }`. Only someone working in it sends it. The merge is rehearsed first,
+  is `{ request, past }`. Only someone working in it sends it. The publish is rehearsed first,
   as at the last approval, needing no Publish or Unpublish where a covering workflow approves
   them ([permissions](permissions.md#sending-a-workspace-for-approval-story-665)): what the person may not change is 403,
   a conflict or a finding not accepted 409, each in `items`; one no workflow covers is 409, to
-  merge instead. `at` (ISO) is when what it publishes goes live. While it waits every route
+  publish instead. `at` (ISO) is when what it publishes goes live. While it waits every route
   changing the workspace is 409 `conflict`, *Waiting for approval, so it can't be changed.*; the
   workspace's `sent` is `true`. `crombolo workspace send|withdraw` send them.
-- **A workspace a workflow covers is not merged** (story 664): `POST …/workspaces/{key}/merge`
-  and `POST …/workspaces/merge` are 409, *A workflow covers this workspace: send it for
-  approval.*; the preview's and the view's `covered` is `true` and `mayMerge` `false`.
+- **A workspace a workflow covers is not published** (story 664): `POST …/workspaces/{key}/publish`
+  and `POST …/workspaces/publish` are 409, *A workflow covers this workspace: send it for
+  approval.*; the preview's and the view's `covered` is `true` and `mayPublish` `false`.
 - **A workspace, as the remote's `workspaces` routes answer it,** is the back office's
   view ([workspaces](workspaces.md#over-http)), with `conflicted` and
   `conflicts`, what it was last found in conflict over (story 407). An administrator reads
   one they are not in with `includePrivate=true`, as in the back office (story 401).
+
+## Names from before 0.111
+
+Publishing a workspace was called merging it until 0.111.0 (story `794`). A site that lists
+`workspace-publish` among its capabilities answers the names in this document; one that lists
+`workspace-merge`, or neither, answers the ones before. A client tells from discovery, before it
+writes. A renamed route answers `410` at its old path, to everyone who may ask the new one, with the
+new path in `message`, and does nothing. `?merge=true` or `merge` on an import is `400`, code
+`renamed`.
+
+**A change still passes between a site on 0.110.0 and one on 0.111.0,** both ways, as nothing in it
+was renamed: a bundle's `change.json` says `kind: "merge"` for a workspace's change, as it always
+has, and its routes (`changes`, `changes/{id}/bundle`, `changes/held`, `workspaces/{key}/link`,
+`exchange`, `sync`) keep their paths.
+
+- **`crombolo` of 0.111 asking a site from before it** reads that site's names and shows the new
+  ones. What publishes a workspace there, `workspace publish` and `--to-main`, is refused before
+  anything is sent, saying which site to upgrade.
+- **`crombolo` of 0.110 asking a site of 0.111** is answered `410` or `400` for the same, with
+  nothing written. Its other commands work, showing a workspace's state in the new words.
+- **One old name is still answered:** `GET changes?take=500`, with nothing else in the query, says
+  `merge` for a workspace's change. That is exactly what `workspace pull --from` and `workspace open
+  --from` of 0.110 and before ask, and they bring only changes of that kind: told
+  `published-workspace` they would bring nothing and say so. Ask with a `skip`, or another `take`,
+  for the name of now. It goes at 1.0.
 
 ## Changes (`changes`, optional)
 
@@ -1546,7 +1571,7 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
 | `GET <api>/environments/{id}/changes` `?skip&take` | the site's changes, newest first: `{ total, items }`, each with its `id` and the `key` it travels with |
 | `GET <api>/environments/{id}/changes/held?keys=a,b` | which of those changes the site holds, made or applied here: `{ held }` |
 | `GET <api>/environments/{id}/changes/{id}/bundle` | one change as a change bundle, a gzipped package, its SHA-256 in `Crombolo-Sha256`. 409 `bundle-before-files` for a bundle applied before the files it wrote were recorded; 413 `change-too-large` for one larger than the upload limit. Its `change.json` may list `leftOut`: paths a site file wrote that the change does not carry, which a site staging it returns among its `notes` (story 492) |
-| `GET <api>/environments/{id}/workspaces/{key}/change` | an open workspace as the change its merge will be, with the workspace's key; to someone in it or an administrator, and 404 to anyone else (story 660). With `linked=true`, for the workspace it is linked to (story 730) |
+| `GET <api>/environments/{id}/workspaces/{key}/change` | an open workspace as the change its publish will be, with the workspace's key; to someone in it or an administrator, and 404 to anyone else (story 660). With `linked=true`, for the workspace it is linked to (story 730) |
 | `GET <api>/environments/{id}/changes/since?at=` | every page edited since `at` (ISO), as one change |
 | `POST <api>/environments/{id}/changes/check` `{ since?, all? }` | checks what the site shares since a change, or as a whole: `{ ok, since, upTo, changes, pages, failures, notChecked }` (story 406, [changes](changes.md#main-checked-since-a-change-story-406)), `notChecked` a list of `{ kind, item, why, says }` since 0.78.0 (story 418); needs Pull |
 | `PUT <api>/environments/{id}/changes` `?accept=` | applies the change in the body (`Crombolo-Sha256` required): `{ ok, skipped, changeId, nothingToDo? }`, or 409 `{ conflicts, workspace }`; `nothingToDo: true` when it changed nothing here (story 782) |
@@ -1555,7 +1580,7 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
 | `POST <api>/environments/{id}/workspaces/{key}/send-back` | rejects a staged workspace and answers this site's changes behind its conflicts as one change bundle, naming them in `includes` (story 458, [changes](changes.md#a-conflict-sent-back-story-458)); 409 `conflict` when there is nothing to send back. Needs level `content`, as the workspace routes do |
 | `PUT <api>/environments/{id}/changes/expected` `{ bundle }` | declares the import of a bundle, by its id, before the restart onto its files (story 690, [changes](changes.md#the-sites-files-listed-by-hash-story-493)): `{ id, bundle }`, `id` the run each start-up files what it finds into until the import fills it. The same bundle again answers the same run; another ends the one expected before. 400 `bundle-required` without one. Level `all` and `Crombolo.Remote.ApplyTypes` (403 `forbidden`) |
 | `DELETE <api>/environments/{id}/changes/expected` | the import expected is not coming: `{ cancelled }`, the run ended or null; what start-ups filed into it is a change made outside the back office. As `PUT` |
-| `PUT <api>/environments/{id}/changes/from-site` `?source=&into=&base=&prune=&check=` | stages a site bundle as a change, measured from the source's last merge (story 399, [changes](changes.md#a-site-bundle-staged-as-a-change-story-399)): `{ workspace, skipped, conflicts, pages, files, actions, leftOut, memberTypes, notes? }`; `memberTypes` names the member types it carries, which are left out (story 680) |
+| `PUT <api>/environments/{id}/changes/from-site` `?source=&into=&base=&prune=&check=` | stages a site bundle as a change, measured from the source's last publish (story 399, [changes](changes.md#a-site-bundle-staged-as-a-change-story-399)): `{ workspace, skipped, conflicts, pages, files, actions, leftOut, memberTypes, notes? }`; `memberTypes` names the member types it carries, which are left out (story 680) |
 
 - **A linked workspace** (capability `workspace-links`, story 730,
   [workspaces](workspaces.md#linked-to-its-copy-on-another-site-story-730)). `PUT changes` with
@@ -1575,7 +1600,7 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
     whose link is then read with `workspaces/{key}/link?agreed=true`; 409 `waiting-for-approval` with
     `sentBy: { name, you }`; 400 `bad-link` for one that cannot be read.
   - `GET`, `PUT` and `DELETE workspaces/{key}/link` and `GET workspaces/linked/ended` are the
-    workspace routes' own. `GET` says `ended` of a workspace merged or discarded here.
+    workspace routes' own. `GET` says `ended` of a workspace published or discarded here.
 - **A page the change published** (story 782, from 0.110.0) says so in `change.json`: `publishes:
   { cultures }` on the page, the languages it published, or null for a page in none. A site on
   0.109.0 ignores it, and publishes such a page only where it was not live before the change.
@@ -1585,15 +1610,15 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
   staged as one that arrives down. A change from an earlier release is read as before; one that says
   a page was live before "as now" leaves a page that is down here down, and names it.
 - **A body that does not match its hash,** or is not a whole change bundle, is 400.
-- **A slow answer** (story 607): a change's bundle, a workspace's change, staging, and the merge
-  and its preview (`workspaces/{key}/merge`) may go 30 seconds without sending anything. A caller
-  whose connection closes first cannot tell whether a staging or a merge finished: it goes on at
+- **A slow answer** (story 607): a change's bundle, a workspace's change, staging, and the publish
+  and its preview (`workspaces/{key}/publish`) may go 30 seconds without sending anything. A caller
+  whose connection closes first cannot tell whether a staging or a publish finished: it goes on at
   the site, so look at `workspaces` or `changes` before sending it again.
 - **An extension's version** (story 462, [changes](changes.md#an-extensions-version-story-462)):
   a change naming an extension at a version newer than this site's is staged and waits,
   listed in `waiting` (`{ change, item, says }`, "Made with Shop 2.1.0; this site has
-  2.0.0. Upgrade Shop to apply it."); its workspace's merge (`workspaces/{key}/merge`) is
-  409 with the same words until the site runs that version, and its merge view says so in
+  2.0.0. Upgrade Shop to apply it."); its workspace's publish (`workspaces/{key}/publish`) is
+  409 with the same words until the site runs that version, and its publish view says so in
   `waiting`. A one-step apply is 409 with the same words in `conflicts`, staging nothing.
   One naming a version older than this site's, or an extension not installed here, or
   touching an item only this site's extension owns, is refused before anything is staged.
@@ -1603,12 +1628,12 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
   stays. Each problem is a conflict `{ change, item, says, file, path, message }`, `item`
   its file and `says` `<path>: <message>`.
 - **A change sent back** (`kind: "send-back"`, story 458) is staged into a workspace of its
-  own, opened to work in: `into` is refused (409 `sent-back`), and applied, it merges only
+  own, opened to work in: `into` is refused (409 `sent-back`), and applied, it publishes only
   when nothing in it conflicts.
 - **A refused apply changes nothing** and answers the workspace holding the change,
-  staged and locked (story 457): it is applied by its merge, rejected by its discard, or
-  opened to work in (`POST workspaces/{key}/editable`) and settled there. A staged workspace is applied by its merge
-  (`workspaces/{key}/merge`), several staged into one together. A change already held
+  staged and locked (story 457): it is applied by its publish, rejected by its discard, or
+  opened to work in (`POST workspaces/{key}/editable`) and settled there. A staged workspace is applied by its publish
+  (`workspaces/{key}/publish`), several staged into one together. A change already held
   is skipped and named in `skipped`.
 
 ## Restarting (`restart`, optional)

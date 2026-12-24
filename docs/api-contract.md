@@ -179,7 +179,7 @@ everywhere else.
 
 ## Three distinct read models
 
-Deliberately different, with **different authorization** — do not merge them.
+Deliberately different, with **different authorization** — do not publish them.
 
 | | Routes | Auth | Purpose |
 | --- | --- | --- | --- |

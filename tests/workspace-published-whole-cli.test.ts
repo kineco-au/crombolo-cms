@@ -114,7 +114,7 @@ describe('a workspace published whole, at the command line (story 793)', () => {
   }, 180_000)
 
   test('a dry run says what goes live, comes down and stays down, and changes nothing', () => {
-    const says = ok('workspace', 'merge', 'Spring', '--dry-run')
+    const says = ok('workspace', 'publish', 'Spring', '--dry-run')
     expect(says).toMatch(/goes live .*Back/)
     expect(says).toMatch(/comes down +About/)
     expect(says).toMatch(/stays down +Old/)
@@ -123,9 +123,9 @@ describe('a workspace published whole, at the command line (story 793)', () => {
       comesDown: ['About'],
       staysDown: ['Old'],
     }
-    expect(named(json<Goes>('workspace', 'merge', 'Spring', '--dry-run'))).toEqual(expected)
+    expect(named(json<Goes>('workspace', 'publish', 'Spring', '--dry-run'))).toEqual(expected)
     expect(state('/About')).toBe('Published')
-    expect(named(json<Goes>('workspace', 'merge', 'Spring', '--yes'))).toEqual(expected)
+    expect(named(json<Goes>('workspace', 'publish', 'Spring', '--yes'))).toEqual(expected)
     expect([state('/Home'), state('/Back'), state('/Offers')]).toEqual(Array(3).fill('Published'))
     expect([state('/About'), state('/Old')]).toEqual(['Draft', 'Draft'])
   }, 180_000)

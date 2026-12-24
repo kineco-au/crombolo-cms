@@ -496,15 +496,15 @@ describe('an action changed in a workspace, end to end (stories 722 to 724)', ()
   }, 300_000)
 
   test('merged: its actions first, refused without Code, then run by the live site', async () => {
-    const dry = await site.done('workspace', 'merge', 'Spring sale', '--dry-run')
+    const dry = await site.done('workspace', 'publish', 'Spring sale', '--dry-run')
     const lines = dry.split('\n').filter((line) => line.trim())
     expect(lines[1]).toMatch(/action {2}new {5}components\/actions\/enquiry\.ts/)
     expect(lines[2]).toMatch(/action {2}changed components\/actions\/notes\.ts/)
-    expect(dry).toContain('it would merge')
+    expect(dry).toContain('it would be published')
 
     await site.done('workspace', 'share', 'Spring sale', EDITOR)
     site.as(EDITOR)
-    const refused = await site.run('workspace', 'merge', 'Spring sale', '--yes')
+    const refused = await site.run('workspace', 'publish', 'Spring sale', '--yes')
     site.as(ADMIN_LOGIN)
     expect(refused.code).not.toBe(0)
     expect(refused.out + refused.err).toContain(
@@ -512,7 +512,7 @@ describe('an action changed in a workspace, end to end (stories 722 to 724)', ()
     )
     expect(existsSync(mainFile('actions/enquiry.ts'))).toBe(false)
 
-    expect(await site.done('workspace', 'merge', 'Spring sale', '--yes')).toContain('merged')
+    expect(await site.done('workspace', 'publish', 'Spring sale', '--yes')).toContain('published')
     expect(readFileSync(mainFile('actions/enquiry.ts'), 'utf8')).toBe(ENQUIRY)
     const visitor = site.visitor()
     await until('the live site draws the merged form', async () =>
@@ -536,10 +536,10 @@ describe('an action changed in a workspace, end to end (stories 722 to 724)', ()
     const before = readFileSync(mainFile('actions/greeting.ts'), 'utf8')
     const refused = await site.refused(
       OUTCOMES.conflicts_found.code,
-      ...['workspace', 'merge', 'No greeting', '--yes', '--accept-lossy', 'file-removed'],
+      ...['workspace', 'publish', 'No greeting', '--yes', '--accept-lossy', 'file-removed'],
     )
     expect(refused).toContain(
-      'components/content-types/contentPage.tsx: imports components/actions/greeting.ts, which this merge removes.',
+      'components/content-types/contentPage.tsx: imports components/actions/greeting.ts, which publishing it removes.',
     )
     expect(readFileSync(mainFile('actions/greeting.ts'), 'utf8')).toBe(before)
     expect((await site.visitor().act('/', 'greeting.say')).value.says).toBe('good morning')
@@ -556,7 +556,7 @@ describe('an action changed in a workspace, end to end (stories 722 to 724)', ()
       ...['--kind', 'types', '--approver', 'legal'],
     )
     await site.save('/actions/greeting.ts', GREETING('approved'), await open('Reviewed'))
-    const unsent = await site.run('workspace', 'merge', 'Reviewed', '--yes')
+    const unsent = await site.run('workspace', 'publish', 'Reviewed', '--yes')
     expect(unsent.code).not.toBe(0)
     expect(unsent.out + unsent.err).toContain(
       'A workflow covers this workspace: send it for approval.',
@@ -570,7 +570,7 @@ describe('an action changed in a workspace, end to end (stories 722 to 724)', ()
     expect(waiting.workflows.map((w) => w.workflow.alias)).toEqual(['codeReview'])
     site.as(LEE)
     expect(await site.done('approvals', 'show', 'Reviewed')).toContain('greeting.ts')
-    expect(await site.done('approvals', 'approve', 'Reviewed')).toContain('approved and merged')
+    expect(await site.done('approvals', 'approve', 'Reviewed')).toContain('approved and published')
     site.as(ADMIN_LOGIN)
     await greet('approved')
     await site.done('workflows', 'remove', 'codeReview')
@@ -580,7 +580,7 @@ describe('an action changed in a workspace, end to end (stories 722 to 724)', ()
       ...['--content-type', 'contentPage', '--approver', 'legal'],
     )
     await site.save('/actions/greeting.ts', GREETING('carried'), await open('Alone'))
-    expect(await site.done('workspace', 'merge', 'Alone', '--yes')).toContain('merged')
+    expect(await site.done('workspace', 'publish', 'Alone', '--yes')).toContain('published')
     await greet('carried')
     // Beside a page the workflow covers, it rides along with it.
     await site.save('/actions/greeting.ts', GREETING('beside'), await open('Beside'))
@@ -593,7 +593,7 @@ describe('an action changed in a workspace, end to end (stories 722 to 724)', ()
     )
     expect(sentWith.workflows.map((w) => w.workflow.alias)).toEqual(['pageReview'])
     site.as(LEE)
-    expect(await site.done('approvals', 'approve', 'Beside')).toContain('approved and merged')
+    expect(await site.done('approvals', 'approve', 'Beside')).toContain('approved and published')
     site.as(ADMIN_LOGIN)
     await greet('beside')
     await site.serves('/account', 'Your account')
@@ -831,7 +831,7 @@ describe('what a developer wrapped, off the live site (stories 725, 726, 733, 73
     await tester.act('/', 'account.register', { email: ADA, password: PASSWORD })
     await tester.act('/cottage', 'account.reprice', { key: pages.cottage, price: '70' })
     expect((await site.json<Diff>('workspace', 'diff', 'Aside')).pages).toEqual([])
-    await site.done('workspace', 'merge', 'Aside', '--yes')
+    await site.done('workspace', 'publish', 'Aside', '--yes')
     await until('the merged action answers', async () =>
       ((await site.visitor().act('/', 'greeting.say')).value.says as string).includes('aside'),
     )

@@ -210,7 +210,7 @@ async function site() {
   }
   const send = async (who: Harness, key: string) => {
     const { findings } = await who.json<{ findings: Array<{ id: string }> }>(
-      `${WORKSPACES}/${key}/merge`,
+      `${WORKSPACES}/${key}/publish`,
     )
     return ok(
       await call(who, 'POST', `${WORKSPACES}/${key}/send`, { accept: findings.map((f) => f.id) }),
@@ -339,7 +339,7 @@ describe(`a person's open workspaces get a new owner (${dialectUnderTest}, story
       state: string
       outcome: string | null
     }
-    expect(merged.state, merged.outcome ?? '').toBe('merged')
+    expect(merged.state, merged.outcome ?? '').toBe('published')
     expect(await s.inMain(privacy)).toEqual({ body: 'Spring campaign new', state: 'Published' })
   })
 

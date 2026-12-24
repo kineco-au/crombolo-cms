@@ -14,13 +14,13 @@ Approvals hold for everyone. These are the ways past them, each recorded in the 
 
 ### Publish without approval
 
-An administrator can always merge a workspace that waits for approval, giving a reason. The approvers are told.
+An administrator can always publish a workspace that waits for approval, giving a reason. The approvers are told.
 
 ```sh
-bunx crombolo workspace merge "Spring update" --without-approval --reason "The spring menu starts today" --yes
+bunx crombolo workspace publish "Spring update" --without-approval --reason "The spring menu starts today" --yes
 ```
 
-> You'll see `merged without the approval of "Sign off"`. The home page reads *Spring at the bakery*.
+> You'll see `published without the approval of "Sign off"`. The home page reads *Spring at the bakery*.
 
 ### Skip a workflow
 
@@ -33,7 +33,7 @@ bunx crombolo content update /Home --workspace "Opening hours" --set title="Open
 bunx crombolo workspace send "Opening hours" --without-approval signOff
 ```
 
-> You'll see the workflow changed, then `Opening hours merged` and `Sign off skipped`.
+> You'll see the workflow changed, then `Opening hours published` and `Sign off skipped`.
 
 ### Import a site
 

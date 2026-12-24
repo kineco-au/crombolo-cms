@@ -107,7 +107,7 @@ async function site() {
     return { key, id: Number(row.id) }
   }
   const merge = (key: string) =>
-    h.call(`${WORKSPACES}/${key}/merge`, {
+    h.call(`${WORKSPACES}/${key}/publish`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ accept: [] }),
@@ -190,7 +190,9 @@ async function counted(n: number): Promise<Counts> {
       target.stage(bundles[kind]),
     )
     expect(conflicts).toEqual([])
-    await count(`preview ${kind}`, target, () => target.h.call(`${WORKSPACES}/${workspace}/merge`))
+    await count(`preview ${kind}`, target, () =>
+      target.h.call(`${WORKSPACES}/${workspace}/publish`),
+    )
     await count(`merge ${kind}`, target, () => target.merged(workspace))
     for (let i = 0; i < n; i++) {
       const page = await target.docs().byKey(keyOf(i))
@@ -349,9 +351,9 @@ describe(`a change of many pages (${dialectUnderTest})`, () => {
       for (const [method, path] of [
         ['GET', `changes/${id}/bundle`],
         ['GET', `workspaces/${id}/change`],
-        ['GET', `workspaces/${id}/merge`],
-        ['POST', `workspaces/${id}/merge`],
-        ['POST', 'workspaces/merge'],
+        ['GET', `workspaces/${id}/publish`],
+        ['POST', `workspaces/${id}/publish`],
+        ['POST', 'workspaces/publish'],
         ['PUT', 'changes'],
         ['PUT', 'changes/from-site'],
       ] as const)
@@ -377,10 +379,10 @@ describe('a command cut off while a site stages or merges', () => {
     )
 
   test('says it may still be running, and how to see', async () => {
-    const merge = await asked('POST', 'workspaces/1/merge', dropped)
+    const merge = await asked('POST', 'workspaces/1/publish', dropped)
     expect(merge).toMatchObject({
       kind: 'timeout',
-      message: expect.stringContaining('The merge may still be running there'),
+      message: expect.stringContaining('It may still be publishing there'),
       hint: expect.stringContaining('crombolo changes --profile riverside'),
     })
     const stage = await asked(
@@ -395,9 +397,11 @@ describe('a command cut off while a site stages or merges', () => {
   })
 
   test('a request that changes nothing fails as it did, and an answer is passed on', async () => {
-    expect(await asked('GET', 'workspaces/1/merge', dropped)).toMatchObject({ code: 'ECONNRESET' })
+    expect(await asked('GET', 'workspaces/1/publish', dropped)).toMatchObject({
+      code: 'ECONNRESET',
+    })
     expect(
-      await asked('POST', 'workspaces/merge', async () => new Response('', { status: 409 })),
+      await asked('POST', 'workspaces/publish', async () => new Response('', { status: 409 })),
     ).toBe(409)
   })
 })

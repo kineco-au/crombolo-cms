@@ -31,7 +31,7 @@ from a Shopify development store. Its bottle photographs are credited in that de
 | `content/media/page-editor.jpg` | The page tree and a page open in the back office | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/workspace-changes.jpg` | What the Spring launch workspace changed, page by page | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/workspace-share.jpg` | Sharing the Spring launch workspace with a colleague | Apache 2.0, as the rest of this repository | Kineco |
-| `content/media/workspace-merge.jpg` | Merging a workspace, keeping mine or theirs where a page changed on both sides | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/workspace-merge.jpg` | Publishing a workspace, keeping mine or theirs where a page changed on both sides | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/workspace-menu.jpg` | The workspace switch at the top of Content, open | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/block-editor.jpg` | A block of the home page open for editing | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/page-history.jpg` | A page's history: each version, who saved it and when | Apache 2.0, as the rest of this repository | Kineco |

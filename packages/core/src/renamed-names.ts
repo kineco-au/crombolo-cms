@@ -1,5 +1,5 @@
 /**
- * The areas, section aliases, verbs and permission names story 663 renamed, each beside the one
+ * The areas, section aliases, verbs and permission names stories 663 and 794 renamed, each beside the one
  * that replaced it: the one place an old name is written. An old name is read with its old
  * meaning wherever a name arrives, and nothing writes one; story 619 refuses them at 1.0.
  */
@@ -26,6 +26,7 @@ export const RENAMED_SECTION_ALIASES: Readonly<Record<string, string>> = {
 export const RENAMED_VERBS: Readonly<Record<string, string>> = {
   'Crombolo.Remote.ApplyStructure': 'Crombolo.Remote.ApplyTypes',
   'Crombolo.CliTokens.Create': 'Crombolo.Tokens.Create',
+  'Crombolo.Workspace.Merge': 'Crombolo.Workspace.Publish',
 }
 
 /** The area before a permission's colon: `content:publish` is `pages:publish`. */
@@ -37,6 +38,7 @@ export const RENAMED_PERMISSION_AREAS: Readonly<Record<string, string>> = {
 export const RENAMED_PERMISSION_NAMES: Readonly<Record<string, string>> = {
   'form-entries:view': 'form-entries:read',
   'remote:apply-structure': 'remote:apply-types',
+  'workspaces:merge': 'workspaces:publish',
 }
 
 /** What a trust rule may do, as `crombolo remote trust add --may` takes it. */

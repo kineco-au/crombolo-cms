@@ -61,7 +61,7 @@ async function approve(workspace: string, send: boolean) {
   if (send) {
     const plan = await json<{ findings: Array<{ id: string }> }>(
       'GET',
-      `${WORKSPACES}/${workspace}/merge`,
+      `${WORKSPACES}/${workspace}/publish`,
     )
     await json('POST', `${WORKSPACES}/${workspace}/send`, {
       accept: plan.findings.map((f) => f.id),

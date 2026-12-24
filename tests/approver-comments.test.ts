@@ -152,7 +152,7 @@ async function site() {
   }
   const send = async (key: string, at?: string) => {
     const plan = await ok<{ findings: Array<{ id: string }> }>(
-      call(people.editor, 'GET', `${WORKSPACES}/${key}/merge`),
+      call(people.editor, 'GET', `${WORKSPACES}/${key}/publish`),
     )
     return (
       await ok<{ key: string }>(
@@ -262,12 +262,12 @@ describe(`approvers in a workspace's comments (${dialectUnderTest}, story 675)`,
         })
       ).status,
     ).toBe(404)
-    const merged = await s.ok<{ total: number; threads: Array<Thread & { merge: unknown }> }>(
-      s.call(s.people.editor, 'GET', `${COMMENTS}/merged?page=${privacy}`),
+    const merged = await s.ok<{ total: number; threads: Array<Thread & { workspace: unknown }> }>(
+      s.call(s.people.editor, 'GET', `${COMMENTS}/published?page=${privacy}`),
     )
     expect(merged.total).toBe(4)
     expect(merged.threads.every((t) => t.resolved !== null)).toBe(true)
-    expect(merged.threads[0]?.merge).toMatchObject({
+    expect(merged.threads[0]?.workspace).toMatchObject({
       name: 'Spring campaign',
       by: { name: 'editor@example.com' },
     })
@@ -288,16 +288,16 @@ describe(`approvers in a workspace's comments (${dialectUnderTest}, story 675)`,
     await s.ok(s.edit(s.people.editor, privacy, 'Privacy', 'Privacy draft', made.key))
     await s.ok(s.say(s.people.editor, privacy, made.key, { text: 'Still open' }))
     const plan = await s.ok<{ findings: Array<{ id: string }> }>(
-      s.call(s.people.editor, 'GET', `${WORKSPACES}/${made.key}/merge`),
+      s.call(s.people.editor, 'GET', `${WORKSPACES}/${made.key}/publish`),
     )
     expect(plan.findings.filter((f) => f.id.startsWith('open-comments'))).toEqual([])
     await s.ok(
-      s.call(s.people.editor, 'POST', `${WORKSPACES}/${made.key}/merge`, {
+      s.call(s.people.editor, 'POST', `${WORKSPACES}/${made.key}/publish`, {
         accept: ['open-comments'],
       }),
     )
     const merged = await s.ok<{ threads: Thread[] }>(
-      s.call(s.people.editor, 'GET', `${COMMENTS}/merged?page=${privacy}`),
+      s.call(s.people.editor, 'GET', `${COMMENTS}/published?page=${privacy}`),
     )
     expect(merged.threads.map((t) => [t.comments[0]?.text, t.resolved !== null])).toEqual([
       ['Still open', true],
@@ -313,7 +313,7 @@ describe(`approvers in a workspace's comments (${dialectUnderTest}, story 675)`,
     await s.ok(s.decide(s.people.legal, request, 'send-back', { note: 'No' }))
     await s.ok(s.call(s.people.editor, 'DELETE', `${WORKSPACES}/${key}`), 204)
     const merged = await s.ok<{ total: number }>(
-      s.call(s.people.editor, 'GET', `${COMMENTS}/merged?page=${privacy}`),
+      s.call(s.people.editor, 'GET', `${COMMENTS}/published?page=${privacy}`),
     )
     expect(merged.total).toBe(0)
     const left = await s.db.q.selectFrom('page_comment_thread').select('id').execute()
@@ -346,14 +346,14 @@ describe(`approvers in a workspace's comments (${dialectUnderTest}, story 675)`,
     )
     expect(listed.items.map((i) => [i.kind, i.name, i.by?.name, i.comments])).toEqual([
       ['saved', null, 'Administrator', 0],
-      ['merge', 'Autumn', 'editor@example.com', 1],
+      ['published-workspace', 'Autumn', 'editor@example.com', 1],
       ['saved', null, 'Administrator', 0],
     ])
     expect(listed.total).toBe(3)
     const paged = await s.ok<Listed>(
       s.call(s.people.editor, 'GET', `${HISTORY}/content/${privacy}/changes?skip=1&take=1`),
     )
-    expect(paged.items.map((i) => i.kind)).toEqual(['merge'])
+    expect(paged.items.map((i) => i.kind)).toEqual(['published-workspace'])
 
     const merge = listed.items[1] as Listed['items'][number]
     expect(merge.changes).toBe(2)
@@ -368,9 +368,9 @@ describe(`approvers in a workspace's comments (${dialectUnderTest}, story 675)`,
       same: false,
     })
     // Story 714: the History tab says who merged it apart from who sent it.
-    const { merges } = await s.ok<{ merges: Array<{ id: string; by: unknown; sentBy: unknown }> }>(
-      s.call(s.people.editor, 'GET', `${HISTORY}/content/${privacy}/history`),
-    )
+    const { workspaces: merges } = await s.ok<{
+      workspaces: Array<{ id: string; by: unknown; sentBy: unknown }>
+    }>(s.call(s.people.editor, 'GET', `${HISTORY}/content/${privacy}/history`))
     expect(merges).toMatchObject([
       {
         name: 'Autumn',
@@ -379,7 +379,7 @@ describe(`approvers in a workspace's comments (${dialectUnderTest}, story 675)`,
         goesLiveAt: null,
       },
     ])
-    expect(`merge-${merges[0]?.id}`).toBe(merge.id)
+    expect(`workspace-${merges[0]?.id}`).toBe(merge.id)
     const saved = listed.items[0] as Listed['items'][number]
     const direct = await s.ok<{ compared: { rows: Array<{ property: string; to: unknown }> } }>(
       s.call(s.people.editor, 'GET', `${HISTORY}/content/${privacy}/changes/${saved.id}`),
@@ -400,11 +400,11 @@ describe(`approvers in a workspace's comments (${dialectUnderTest}, story 675)`,
     const request = await s.send(key, at)
     await s.ok(s.decide(s.people.legal, request, 'approve'))
     await s.ok(s.decide(s.people.final, request, 'approve'))
-    const { merges, versions } = await s.ok<{
-      merges: Array<{ id: string; versions: string[] }>
-      versions: Array<{ id: string; merge?: string; draft: boolean }>
+    const { workspaces: merges, versions } = await s.ok<{
+      workspaces: Array<{ id: string; versions: string[] }>
+      versions: Array<{ id: string; workspace?: string; draft: boolean }>
     }>(s.call(s.people.editor, 'GET', `${HISTORY}/content/${privacy}/history`))
     expect(merges).toMatchObject([{ name: 'Winter', goesLiveAt: at, live: false, draft: true }])
-    expect(versions[0]).toMatchObject({ draft: true, merge: merges[0]?.id })
+    expect(versions[0]).toMatchObject({ draft: true, workspace: merges[0]?.id })
   }, 120_000)
 })

@@ -218,7 +218,7 @@ fed by `<backoffice>/crombolo/api/types`, `packages/server/src/type-tree.ts`). U
 tree of document types is taken out. The row is closed until opened, or until the
 address names something in it, and says how many types it holds. The kinds are listed
 together by name, folders last, each with its kind's icon (`TYPE_KINDS` in
-`type-tree-model.js`: a page, a box, the merge icon, a notepad); a type's own icon is left to the
+`type-tree-model.js`: a page, a box, the publish icon, a notepad); a type's own icon is left to the
 content tree and its header, where the kind is written beside its name
 (`type-kind.js`, which the back office's type header places).
 
@@ -245,7 +245,7 @@ content tree and its header, where the kind is written beside its name
   folder follows the file, so a later save writes the type where it is.
 - **Nothing is offered where nothing can change:** types kept with the site's files,
   code locked, or someone without Code (a move writes a template). In a named
-  workspace a move is the workspace's, until its merge (story 505), and a folder is
+  workspace a move is the workspace's, until its publish (story 505), and a folder is
   made there by moving a type into it; in a person's own a folder or a move is made
   in Main.
 - **Media types and Data types are rows of Components** (story 525), and Member types
@@ -493,17 +493,17 @@ A site already converted is left as it is. A type named `page`, `element`, `medi
 definition and template, as it opened them and as it has them. For each one open, the
 command rebuilds those two sites in a folder of their own, converts each as it converts the
 site, and writes the workspace's copies from the two, in the same transaction as the site's
-own files. A merge afterwards compares the converted site as the workspace opened it with
+own files. A publish afterwards compares the converted site as the workspace opened it with
 the site now, and finds only the workspace's own changes, however far Main has moved on.
 `--dry-run` names each workspace and how many of its own files it keeps, and opens the
 database for reading only.
 
 - **A workspace that cannot be converted stops the command** before anything is written,
-  named with what stops it. Merge or discard it first, or name it with
+  named with what stops it. Publish or discard it first, or name it with
   `--discard-workspace "<name>"` (as often as needed) to discard it in the same run.
 - **A workspace left behind is converted by running the command again,** on a site
   converted by 0.94.0, or by a conversion made on a copy. Until then the server neither
-  opens nor merges it, naming the command, and the Workspaces health check lists it;
+  opens nor publishes it, naming the command, and the Workspaces health check lists it;
   discarding it is still allowed.
 
 **Converting a copy (story 530).** The command names the database it found before it
@@ -548,7 +548,7 @@ it (`packages/cli/src/support/upgrade-layout.ts`):
 - **Every relative import follows,** as a move in the back office does (`followMoves`,
   `file-moves.ts`): in the site's templates, shared code, definitions and content files.
 - **Each workspace's copies move with the site,** their paths and the imports in both
-  the text they had at open and have now, so a merge afterwards finds only the
+  the text they had at open and have now, so a publish afterwards finds only the
   workspace's own changes. The files move inside that transaction: a database that is
   there and cannot be opened moves nothing.
 - **Two files that would land on one path,** or on a file already there, stop it, naming
@@ -557,7 +557,7 @@ it (`packages/cli/src/support/upgrade-layout.ts`):
   `components/member-types/` where 0.94 to 0.95.2 kept them, and one 0.93 left in
   `schema/member-types/` with a `folder:` line into that folder. A workspace's unchanged
   copies of them are dropped; one that changed a member type stops the command, named,
-  until it is merged or discarded with `--discard-workspace`. A site still holding
+  until it is published or discarded with `--discard-workspace`. A site still holding
   `components/member-types/` is told to run the command when it starts.
 - **A bundle, a change or an extension in the old layout is refused,** naming the paths:
   the bundle reader (`transfer/load.ts`), a change's files (`changeFileProblem`) and an
@@ -1163,7 +1163,7 @@ has.
 ### What a change costs, and what is accepted by name (story 382)
 
 Every kind of change to the definitions and files has a class, by one table in
-`@crombolo/core` (`CHANGE_CLASSES`), shared by a sync, a workspace's merge and, with
+`@crombolo/core` (`CHANGE_CLASSES`), shared by a sync, a workspace's publish and, with
 `383`, an applied change:
 
 - `none` touches nothing stored: a label, a description, an icon, a file's text;
@@ -1174,10 +1174,10 @@ Every kind of change to the definitions and files has a class, by one table in
 - `breaking` loses what editors entered: a property's editor changed where values
   cannot convert, a property made invariant, a purge, a page deleted.
 
-A merge lists each item of each file it changes (`describeFileChange`), with its class
+A publish lists each item of each file it changes (`describeFileChange`), with its class
 and, for a lossy change to a property, how many of Main's pages hold a value for it.
 Anything that loses data, removes or renames (`ACCEPTED_BY_NAME`) must be accepted by a
-person before the merge goes ahead: by its id (`property-retired:page.summary`) or by
+person before the publish goes ahead: by its id (`property-retired:page.summary`) or by
 its kind (`property-retired`, `page-deleted`), which accepts every item of that kind and
 still lists each. A change that only adds needs nothing accepted.
 

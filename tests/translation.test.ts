@@ -225,7 +225,7 @@ async function site(config: Record<string, unknown> = {}) {
     ok<JobDetail>(give(id, translated(await file(id), mark)))
   const show = (id: string) => ok<JobDetail>(send('GET', `${JOBS}/${id}`))
   const merge = (workspace: string, body: object = {}) =>
-    send('POST', `${API}/workspaces/${workspace}/merge`, body)
+    send('POST', `${API}/workspaces/${workspace}/publish`, body)
   return {
     ...{ h, send, ok, says, page, read, text, heading, edit, status },
     ...{ order, job, file, give, back, show, merge },

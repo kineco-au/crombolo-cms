@@ -19,7 +19,7 @@ import {
   type ServerBundle,
 } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { mergeWorkspaces } from '../packages/cli/src/support/workspace-commands.ts'
+import { publishWorkspaces } from '../packages/cli/src/support/workspace-commands.ts'
 import { siteDeclaring } from './support/bundles.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
@@ -167,11 +167,11 @@ describe('a site and an extension that still have it (story 786)', () => {
 
   test('--choice is refused by every command that took it, and approvals choose is gone', () => {
     for (const command of [
-      ['workspace', 'merge', 'x'],
+      ['workspace', 'publish', 'x'],
       ['workspace', 'send', 'x'],
-      ['content', 'publish', '/x', '--merge'],
-      ['content', 'unpublish', '/x', '--merge'],
-      ['content', 'update', '/x', '--merge'],
+      ['content', 'publish', '/x', '--to-main'],
+      ['content', 'unpublish', '/x', '--to-main'],
+      ['content', 'update', '/x', '--to-main'],
       ['translation', 'merge', 'x'],
       ['site', 'apply', 'x'],
       ['site', 'import', 'x'],
@@ -196,7 +196,7 @@ test('the command line merges asking nothing, and a site’s refusal is a usage 
       },
       json: async () => ({ pages: [] }),
     }) as never
-  const merged = await mergeWorkspaces(
+  const merged = await publishWorkspaces(
     io,
     answering(200, { changeId: 'c', choices: [{}] }),
     ['k'],
@@ -205,10 +205,10 @@ test('the command line merges asking nothing, and a site’s refusal is a usage 
     },
   )
   expect(sent[0]).not.toHaveProperty('choices')
-  expect(merged).toMatchObject({ merged: true, changeId: 'c' })
+  expect(merged).toMatchObject({ published: true, changeId: 'c' })
   expect(merged).not.toHaveProperty('choices')
   await expect(
-    mergeWorkspaces(io, answering(400, { message: 'Not like that.' }), ['k'], { yes: true }),
+    publishWorkspaces(io, answering(400, { message: 'Not like that.' }), ['k'], { yes: true }),
   ).rejects.toThrow('Not like that.')
 })
 
@@ -355,7 +355,7 @@ async function site() {
       key,
     )
     const plan = await editor.json<{ findings: Array<{ id: string }> }>(
-      `${WORKSPACES}/${key}/merge`,
+      `${WORKSPACES}/${key}/publish`,
     )
     expect(plan).not.toHaveProperty('choices')
     return { key, accept: plan.findings.map((f) => f.id) }
@@ -388,7 +388,7 @@ async function site() {
       .where('entity_type', '=', 'Workspace')
       .execute()
     const facts = events.map((e) => String(e.facts)).join('\n')
-    expect(facts).toContain('Crombolo.WorkspaceMerged')
+    expect(facts).toContain('Crombolo.WorkspacePublished')
     expect(facts).not.toContain('choices')
     const audit = (await db.q.selectFrom('audit_entry').select(['action', 'detail']).execute())
       .map((a) => `${a.action} ${a.detail}`)
@@ -403,7 +403,7 @@ describe(`answers a request still carries (${dialectUnderTest}, story 786)`, () 
   test('a merge works without them, and the routes that asked are gone', async () => {
     const s = await site()
     const { key, accept } = await s.workspace('note', 'Blog')
-    const merged = await s.call(s.editor, 'POST', `${WORKSPACES}/${key}/merge`, {
+    const merged = await s.call(s.editor, 'POST', `${WORKSPACES}/${key}/publish`, {
       accept,
       choices: { ...ANSWERS, 'no.such': 'thing' },
     })
@@ -452,14 +452,14 @@ describe(`answers a request still carries (${dialectUnderTest}, story 786)`, () 
     })
     expect(approved.status, await approved.clone().text()).toBe(200)
     const done = (await approved.json()) as { state: string; changeKey: string }
-    expect(done.state).toBe('merged')
+    expect(done.state).toBe('published')
     const change = (await new ChangeRepository(s.db).list(0, 50)).items.find(
       (c) => c.key === done.changeKey,
     )
     await s.recordsNothing(change?.id as string)
   }, 60_000)
 
-  test('a workspace sent with an answer before the upgrade is approved and merged as any other', async () => {
+  test('a workspace sent with an answer before the upgrade is approved and published as any other', async () => {
     const s = await site()
     const { key, accept } = await s.workspace('policy', 'Terms')
     await s.call(s.editor, 'POST', `${WORKSPACES}/${key}/send`, { accept }, 201)
@@ -475,7 +475,7 @@ describe(`answers a request still carries (${dialectUnderTest}, story 786)`, () 
     const approved = await s.remote(s.legal, 'POST', 'approvals/workspaces/Terms/approve', {})
     expect(approved.status, await approved.clone().text()).toBe(200)
     const done = (await approved.json()) as { state: string; changeKey: string }
-    expect(done.state).toBe('merged')
+    expect(done.state).toBe('published')
     const change = (await new ChangeRepository(s.db).list(0, 50)).items.find(
       (c) => c.key === done.changeKey,
     )

@@ -1,6 +1,6 @@
 /**
  * Story 695: an import that carries what a workflow covers, or any import while Main takes
- * changes only by a merge, is staged whole into a locked workspace and sent for approval,
+ * changes only from a workspace, is staged whole into a locked workspace and sent for approval,
  * rather than written to Main. Every path that imports comes through here. `docs/workflows.md`,
  * "Imports go through the workflows".
  */
@@ -43,8 +43,8 @@ export interface ImportToStage {
   workspace?: string
   /** Opened to work in at once, rather than locked. */
   editable?: boolean
-  /** Story 700: under Main merge-only, merged at once as its importer when nothing covers it. */
-  merge?: boolean
+  /** Story 700: where Main takes changes only from a workspace, published at once as its importer when nothing covers it. */
+  toMain?: boolean
 }
 
 /**
@@ -54,7 +54,7 @@ export interface ImportToStage {
 export interface ImportAsked {
   workspace?: string
   editable?: boolean
-  merge?: boolean
+  toMain?: boolean
 }
 
 /** Where an import went: its workspace, and the request it was sent as. */
@@ -65,7 +65,7 @@ export interface StagedImport {
   /** Why it was not sent after all, when sending was refused: it waits in its workspace. */
   notSent?: { message: string; items: string[] }
   /** Story 700: merged into Main at once, as the change it made. */
-  merged?: { changeId: string }
+  publishedToMain?: { changeId: string }
   /** What the import carries that no change does, by its path in the bundle. */
   notStaged: string[]
   /** Story 793: what arrives not live, and what is left as it is here. */
@@ -135,25 +135,25 @@ export function createImportStaging(options: ImportStagingOptions) {
 
   /**
    * Sends a staged workspace for approval, as its import's sender. Under Main merge-only one
-   * nothing covers is left for its owner to merge, or with `merge` (story 700) merged at once.
+   * nothing covers is left for its owner to merge, or with `toMain` (story 700) merged at once.
    * A refusal to send or merge leaves it waiting.
    */
   async function sendOrLeave(
     principal: Principal,
     workspace: Workspace,
     note: string,
-    merge?: boolean,
-  ): Promise<Pick<StagedImport, 'request' | 'notSent' | 'merged'>> {
+    toMain?: boolean,
+  ): Promise<Pick<StagedImport, 'request' | 'notSent' | 'publishedToMain'>> {
     const requests = options.requests()
     if (!requests) return { request: null }
     const coverage = await requests.coverage(workspace)
     if (coverage.workflows.length === 0) {
-      if (!merge || !options.config.mainMergeOnly) return { request: null }
+      if (!toMain || !options.config.mainWorkspaceOnly) return { request: null }
       try {
         const merged = await requests.mergeImported(principal, workspace, {
           accept: await options.findings(workspace),
         })
-        return { request: null, merged }
+        return { request: null, publishedToMain: merged }
       } catch (error) {
         return waits(error)
       }
@@ -246,7 +246,7 @@ export function createImportStaging(options: ImportStagingOptions) {
     }
     const requests = options.requests()
     if (
-      !options.config.mainMergeOnly &&
+      !options.config.mainWorkspaceOnly &&
       !existing &&
       requests &&
       (await requests.coverage(workspace)).workflows.length === 0
@@ -272,13 +272,13 @@ export function createImportStaging(options: ImportStagingOptions) {
     }
     // Story 700: merged while still locked, on the import's rights; opened only if it waits.
     const merging =
-      input.merge === true &&
-      options.config.mainMergeOnly &&
+      input.toMain === true &&
+      options.config.mainWorkspaceOnly &&
       requests !== undefined &&
       (await requests.coverage(workspace)).workflows.length === 0
     if (!merging) await editable()
     const outcome = await sendOrLeave(principal, workspace, importNote(input.name), merging)
-    if (merging && !outcome.merged) await editable()
+    if (merging && !outcome.publishedToMain) await editable()
     return { workspace: where, ...outcome, notStaged, ...said }
   }
 

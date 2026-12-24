@@ -90,8 +90,8 @@ const STATES: Record<string, string> = {
   'sent-back': 'sent back',
   scheduled: 'approved, waiting for its time',
   superseded: 'replaced by a direct publish',
-  merged: 'approved and merged',
-  approved: 'approved, not merged yet',
+  published: 'approved and published',
+  approved: 'approved, not published yet',
 }
 
 const when = (at: string) => at.slice(0, 16).replace('T', ' ')
@@ -132,8 +132,7 @@ function itemLine(item: Item, states = false): string {
   if (item.kind === 'not-approved') {
     // Story 672: published without the approval of a workflow they approve.
     const read = states && item.state === 'read' ? '  (read)' : ''
-    const what = item.subject.kind === 'workspace' ? 'merged' : 'published'
-    return `  ${item.subject.name}  Not approved: ${what} by ${item.by.name} without ${item.workflows.map((w) => `"${w}"`).join(', ')}: ${item.reason}, ${when(item.at)}${read}`
+    return `  ${item.subject.name}  Not approved: published by ${item.by.name} without ${item.workflows.map((w) => `"${w}"`).join(', ')}: ${item.reason}, ${when(item.at)}${read}`
   }
   if (item.kind === 'ready') {
     const read = states && item.state === 'read' ? '  (read)' : ''

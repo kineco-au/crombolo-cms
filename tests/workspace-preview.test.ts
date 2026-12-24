@@ -287,7 +287,7 @@ describe(`a preview from a workspace (${dialectUnderTest})`, () => {
     // Merged: the same for its members.
     expect((await s.enter(s.h, s.home, key)).status).toBe(200)
     expect(await text(s.h.call(`/${s.home}`))).toContain('Sale draft')
-    const merged = await s.send(s.h, 'POST', `${WORKSPACES}/${key}/merge`, {
+    const merged = await s.send(s.h, 'POST', `${WORKSPACES}/${key}/publish`, {
       accept: [`publishes-shared-draft:${s.home}`],
     })
     expect(merged.status, await merged.clone().text()).toBe(200)
@@ -336,7 +336,7 @@ describe(`a preview link made in a workspace (${dialectUnderTest})`, () => {
     expect(items.map((e) => e.detail)).toEqual(['A preview link, in the workspace "Spring sale"'])
 
     // Merged, the link previews a page that is gone.
-    const merged = await h.post(`${WORKSPACES}/${key}/merge`, {
+    const merged = await h.post(`${WORKSPACES}/${key}/publish`, {
       accept: [`publishes-shared-draft:${home}`],
     })
     expect(merged.status, await merged.clone().text()).toBe(200)

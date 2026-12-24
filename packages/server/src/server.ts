@@ -1196,8 +1196,8 @@ export async function createServer(
     return asBefore669 || listed.length === 0
       ? Promise.resolve(undefined)
       : gateKindRequest(db, requestActorOf(request, principal), listed, {
-          on: config.mergeWithoutApproval !== false,
-          mergeOnly: config.mainMergeOnly === true,
+          on: config.publishWithoutApproval !== false,
+          workspaceOnly: config.mainWorkspaceOnly === true,
           tell: tellOptions,
         })
   }
@@ -1213,7 +1213,7 @@ export async function createServer(
         : undefined
       if (!found || !mayUse(found, principal))
         return { status: 404, message: 'There is no such workspace.' }
-      if (found.state === 'merged') return { status: 409, message: 'This workspace was merged.' }
+      if (found.state === 'merged') return { status: 409, message: 'This workspace was published.' }
       if (found.sent) return { status: 409, message: sentReadOnly(found) }
       if (found.stagedReadOnly) return { status: 409, message: STAGED_READ_ONLY }
       return { workspace: found }
@@ -2801,8 +2801,8 @@ export async function createServer(
             },
           ],
           {
-            on: config.mergeWithoutApproval !== false,
-            mergeOnly: config.mainMergeOnly === true,
+            on: config.publishWithoutApproval !== false,
+            workspaceOnly: config.mainWorkspaceOnly === true,
             tell: tellOptions,
           },
         )
@@ -3102,14 +3102,14 @@ export async function createServer(
     // Story 664: a workspace sent for approval goes through the same engine as a page.
     approvals: () => core.operations.approvals,
     // Story 672: an administrator's publish without approval, and the approvers told.
-    withoutApproval: () => config.mergeWithoutApproval,
+    withoutApproval: () => config.publishWithoutApproval,
     tell: (told) => tellApprovers(db, { email, backOfficeUrl: backOfficeUrl(config) }, told),
     // Story 787: whoever sent and held a workspace told it is approved.
     tellReady: (ready) => tellReady(db, { email, backOfficeUrl: backOfficeUrl(config) }, ready),
     nudgeEvents: () => wake('events'),
     // Story 695: an import's rights stand in for the sender of its locked workspace.
     mayStage: (principal, workspace) => importRights(principal, workspace),
-    mergeOnly: () => config.mainMergeOnly === true,
+    workspaceOnly: () => config.mainWorkspaceOnly === true,
     // Story 785: the publishing request's page operations, in Main or a workspace.
     documents: (workspace) =>
       workspace ? core.operations.documentsIn(workspace) : core.operations.documents,
@@ -3256,7 +3256,7 @@ export async function createServer(
       if (contentLocked(config) && staged.length > 0 && staged.every((c) => c.covered))
         return undefined
       const coverage = await workspacesApi.requests.coverage(workspace)
-      if (coverage.workflows.length === 0 && !config.mainMergeOnly) return undefined
+      if (coverage.workflows.length === 0 && !config.mainWorkspaceOnly) return undefined
       return importStaging.sendOrLeave(
         principal,
         workspace,
@@ -6955,7 +6955,7 @@ export async function createServer(
     gate: pluginGate,
   })
   const HISTORY_ROUTE =
-    /^\/content\/(?:[0-9a-f-]{36}\/(?:history|compare|changes(?:\/(?:merge|version)-[0-9a-f-]+(?:\/comments)?)?)|versions\/\d+\/(?:plan|rollback|rolls-back))$/i
+    /^\/content\/(?:[0-9a-f-]{36}\/(?:history|compare|changes(?:\/(?:workspace|version)-[0-9a-f-]+(?:\/comments)?)?)|versions\/\d+\/(?:plan|rollback|rolls-back))$/i
   const apiHistory: PluginApiHandler = async ({ request, pathname }) => {
     const rest = pathname.slice(historyPath.length)
     if (!HISTORY_ROUTE.test(rest)) return undefined
@@ -6971,7 +6971,7 @@ export async function createServer(
       ? await new WorkspaceRepository(db).byKey(named)
       : undefined
     if (!found || !mayUse(found, principal)) return said(404, 'There is no such workspace.')
-    if (found.state === 'merged') return said(409, 'This workspace was merged.')
+    if (found.state === 'merged') return said(409, 'This workspace was published.')
     const writes = request.method !== 'GET' && !rest.endsWith('/plan')
     if (writes && found.sent) return said(409, sentReadOnly(found))
     if (writes && found.stagedReadOnly) return said(409, STAGED_WHOLE)
@@ -7930,7 +7930,7 @@ export async function createServer(
         mayApplySchema: principal.isAdmin,
         // Story 669: whether the import screen offers "Skip the workflows"; 695: never past
         // Main merge-only.
-        maySkipWorkflows: principal.isAdmin && !config.mainMergeOnly,
+        maySkipWorkflows: principal.isAdmin && !config.mainWorkspaceOnly,
       })
     }
     return undefined
@@ -8040,7 +8040,7 @@ export async function createServer(
       ),
     ),
     read('middleware', apiMiddleware),
-    // Story 770: it changes no code, so neither locked content nor a Main changed only by a merge holds it.
+    // Story 770: it changes no code, so neither locked content nor a Main changed only from a workspace holds it.
     any('middleware/switch', 'allowed', apiMiddlewareWrites),
     any(
       'middleware/:does',

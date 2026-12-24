@@ -28,7 +28,7 @@ export interface FormNamesPlan {
 type InWorkspace = { workspace: string; files: string[] }
 
 export const formNamesStopSays = ({ workspace, files }: InWorkspace): string =>
-  `the workspace "${workspace}" changes ${files.join(', ')}, whose name Crombolo uses itself: merge it on the release before, or undo the change`
+  `the workspace "${workspace}" changes ${files.join(', ')}, whose name Crombolo uses itself: publish it on the release before, or undo the change`
 
 const nameOf = (file: string) => posix.basename(file, '.tsx')
 const lower = (text: string) => text.toLowerCase()

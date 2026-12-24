@@ -119,7 +119,7 @@ async function site() {
     return who
   }
   const refusals = async (who: Harness, workspace: string) =>
-    (await who.json<{ refusals: string[] }>(`${WORKSPACES}/${workspace}/merge`)).refusals
+    (await who.json<{ refusals: string[] }>(`${WORKSPACES}/${workspace}/publish`)).refusals
   const image = async (name: string, workspace?: string) => {
     const id = crypto.randomUUID()
     const form = new FormData()
@@ -177,14 +177,16 @@ describe(`a merge checks each kind as it is checked directly (${dialectUnderTest
     expect(await refusals(pagesOnly, sale.key)).toEqual([
       'You may not make these changes to the media item "Banner".',
     ])
-    expect((await send(pagesOnly, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(403)
+    expect((await send(pagesOnly, 'POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(
+      403,
+    )
     const outside = await person('outside', MEDIA, [M.Read, M.Update], sale.key, elsewhere)
     expect(await refusals(outside, sale.key)).toEqual([
       'You may not make these changes to the media item "Banner".',
     ])
     const media = await person('mediapeople', MEDIA, [M.Read, M.Update], sale.key)
     expect(await refusals(media, sale.key)).toEqual([])
-    expect((await send(media, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect((await send(media, 'POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
   })
 
   test('a Library item: the Library and its own permissions', async () => {
@@ -219,10 +221,10 @@ describe(`a merge checks each kind as it is checked directly (${dialectUnderTest
     // Story 793: it goes live with the workspace, so making it is not enough.
     const maker = await person('librarymakers', LIBRARY, [E.Read, E.Create], sale.key)
     expect(await refusals(maker, sale.key)).toEqual(['You can’t publish Promo'])
-    expect((await send(maker, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(403)
+    expect((await send(maker, 'POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(403)
     const library = await person('librarypeople', LIBRARY, [E.Read, E.Create, E.Publish], sale.key)
     expect(await refusals(library, sale.key)).toEqual([])
-    expect((await send(library, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect((await send(library, 'POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
   })
 
   test('a schedule set in a workspace needs Publish, as setting it directly does', async () => {

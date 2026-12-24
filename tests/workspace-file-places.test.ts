@@ -195,7 +195,7 @@ describe(`story 654: a workspace's files stay in its folder (${dialectUnderTest}
     expect(rendered.status).toBeLessThan(500)
     const tree = join(resolve(`${s.h.server.config.componentsCacheDir}-workspaces`), key, 'src')
     expect(existsSync(resolve(tree, '../../../outside.tsx'))).toBe(false)
-    const merge = await s.send(s.h, 'POST', `${WORKSPACES}/${key}/merge`, { rehearse: true })
+    const merge = await s.send(s.h, 'POST', `${WORKSPACES}/${key}/publish`, { rehearse: true })
     expect(await merge.text()).toContain('is not written as one place inside the site')
   }, 30_000)
 

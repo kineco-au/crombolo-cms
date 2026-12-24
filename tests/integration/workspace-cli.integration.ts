@@ -117,7 +117,7 @@ class Site extends BackOffice {
       key: string
     }
     await this.title(title, workspace.key)
-    const merged = await this.call('POST', `${WORKSPACES}/${workspace.key}/merge`, { accept: [] })
+    const merged = await this.call('POST', `${WORKSPACES}/${workspace.key}/publish`, { accept: [] })
     expect(merged.status, await merged.clone().text()).toBe(200)
     const list = (await (await this.send(`${REMOTE}/changes`)).json()) as {
       items: Array<{ id: string; key: string; name: string }>
@@ -304,15 +304,15 @@ describe('a workspace from the command line, to a running site', () => {
 
     const merged = (await crombolo(
       'workspace',
-      'merge',
+      'publish',
       pushed.workspace,
       '--profile',
       'served',
       '--env',
       'production',
       '--yes',
-    )) as { merged: boolean; where: string }
-    expect(merged.merged).toBe(true)
+    )) as { published: boolean; where: string }
+    expect(merged.published).toBe(true)
     expect(merged.where).toContain('served › production › workspace')
     await served.liveSays('Spring sale, extended')
   }, 120_000)

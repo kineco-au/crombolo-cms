@@ -61,23 +61,23 @@ bunx crombolo workspace address "Old addresses" --path /shop/sign-in
 
 ### Mira qué cambia
 
-Pregunta qué traería una fusión.
+Pregunta qué traería publicarlo.
 
 ```sh
-bunx crombolo workspace merge "Old addresses" --dry-run
+bunx crombolo workspace publish "Old addresses" --dry-run
 ```
 
-> Verás `middleware  added      Old shop  Request, /shop/:path*` y después `it would merge: --yes merges it`.
+> Verás `middleware  added      Old shop  Request, /shop/:path*` y después `it would be published: --yes publishes it`.
 
-### Fusiónalo
+### Publícalo
 
-Fusiona el espacio de trabajo.
+Publica el espacio de trabajo.
 
 ```sh
-bunx crombolo workspace merge "Old addresses" --yes
+bunx crombolo workspace publish "Old addresses" --yes
 ```
 
-> Verás `merged`, y <http://localhost:8080/shop/sign-in> lleva en unos segundos a la página de inicio de sesión.
+> Verás `published`, y <http://localhost:8080/shop/sign-in> lleva en unos segundos a la página de inicio de sesión.
 
 ## Desactívalo
 

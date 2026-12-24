@@ -73,27 +73,32 @@ describe('the covered prompt (story 669)', () => {
     expect(nameGiven('x'.repeat(256))).toBeUndefined()
   })
 
-  test('where Main takes changes only by a merge, its info box says so and it offers no skip', () => {
+  test('where Main takes changes only from a workspace, its info box says so and it offers no skip', () => {
     const body = {
       operationStatus: 'Covered',
-      covered: { mergeOnly: true, page: 'Terms', key: 'abc', mayOverride: true },
+      covered: { workspaceOnly: true, page: 'Terms', key: 'abc', mayOverride: true },
     }
     const covered = coveredOf(409, body)
-    expect(covered).toEqual({ mergeOnly: true, page: 'Terms', maySkip: false, mayOverride: false })
+    expect(covered).toEqual({
+      workspaceOnly: true,
+      page: 'Terms',
+      maySkip: false,
+      mayOverride: false,
+    })
     expect(promptModel(covered)).toEqual({
       title: 'New workspace',
-      info: 'Main takes changes only by a merge, so this change needs a new workspace.',
+      info: 'Main takes changes only from a workspace, so this change needs a new workspace.',
       name: 'Terms',
       maySkip: false,
       needsReason: false,
     })
     const media = coveredOf(409, { ...body, covered: { ...body.covered, kind: 'media' } })
     expect(promptModel(media).info).toBe(
-      'Main takes changes only by a merge, so this change needs a new workspace.',
+      'Main takes changes only from a workspace, so this change needs a new workspace.',
     )
     // Story 703: a workflow covering it too is the reason given.
     const both = coveredOf(409, { ...body, covered: { ...body.covered, workflow: 'Sign-off' } })
-    expect(both).toMatchObject({ mergeOnly: true, workflow: 'Sign-off', maySkip: false })
+    expect(both).toMatchObject({ workspaceOnly: true, workflow: 'Sign-off', maySkip: false })
     expect(promptModel(both).info).toBe(
       'Sign-off covers this page, so this change needs a new workspace.',
     )

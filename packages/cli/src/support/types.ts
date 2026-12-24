@@ -184,6 +184,8 @@ export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<s
     io.say(
       `  webhooks  the workspace "${held.workspace}" changes ${held.files.join(', ')}: the upgrade takes its changes out, since a webhook is made on each environment`,
     )
+  for (const { webhook, was, now } of report.webhookEvents)
+    io.say(`  webhooks  "${webhook}" is called for ${was}: the upgrade moves it to ${now}`)
   for (const file of report.webhookFiles) io.say(`  webhooks  ${webhookFileLeftSays(file)}`)
   for (const held of report.sameNames) io.say(`  names    ${sameNameSays(held)}`)
   if (!report.siteChecked)

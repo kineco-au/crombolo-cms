@@ -40,7 +40,7 @@ bunx crombolo approvals mark "Spring update" Home --accept
 
 ### Apruébalo
 
-Maya decide en las dos etapas, así que aprueba una vez en cada una. Cuando aprueba la última etapa, el espacio de trabajo se fusiona y sus páginas se publican, o esperan a su hora de publicación.
+Maya decide en las dos etapas, así que aprueba una vez en cada una. Cuando aprueba la última etapa, el espacio de trabajo se publica y sus páginas quedan publicadas, o esperan a su hora de publicación.
 
 ```sh
 bunx crombolo approvals approve "Spring update"

@@ -39,7 +39,7 @@ reach a network would have rippled through all of that for no gain. The local co
 is a cache, the store is the truth, and "the files are the schema" stays literally
 true.
 
-Materialising is a **mirror, not a merge**: a file the store no longer has is
+Materialising is a **mirror, not a publish**: a file the store no longer has is
 removed locally, so a node restarting with yesterday's cache cannot resurrect a
 deleted content type. Publishing back is a mirror in the same direction, and
 skips unchanged files so that a `rewriteAll` — every file, after a move — does not

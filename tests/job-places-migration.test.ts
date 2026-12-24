@@ -15,11 +15,11 @@ import {
   jobPlacesMigration,
   linkedWorkspacesMigration,
   migrate,
+  publishedNamesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
-  workspaceNowLiveMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoJobPlaces } from './support/db.ts'
 
@@ -62,7 +62,7 @@ describe(`migration 154, before and after (${dialectUnderTest})`, () => {
         entryWorkMigration.to,
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
-        workspaceNowLiveMigration.to,
+        publishedNamesMigration.to,
       ],
     )
     const now = new Date().toISOString()

@@ -158,9 +158,9 @@ async function site() {
     return ((await response.json()) as { key: string }).key
   }
   const merge = (workspace: string, accept: string[] = []) =>
-    send('POST', `${WORKSPACES}/${workspace}/merge`, accept.length > 0 ? { accept } : {})
+    send('POST', `${WORKSPACES}/${workspace}/publish`, accept.length > 0 ? { accept } : {})
   const preview = async (workspace: string) =>
-    (await (await send('GET', `${WORKSPACES}/${workspace}/merge`)).json()) as Plan
+    (await (await send('GET', `${WORKSPACES}/${workspace}/publish`)).json()) as Plan
   const refused = async (response: Response) => {
     expect(response.status, await response.clone().text()).toBe(409)
     return (await response.json()) as Plan

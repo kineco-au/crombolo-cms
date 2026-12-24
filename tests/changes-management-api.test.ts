@@ -198,7 +198,7 @@ async function site(config: Partial<CromboloConfig> = {}) {
   }
   /** The change a workspace's merge recorded. */
   const merged = async (workspace: string) => {
-    const response = await send('POST', `${WORKSPACES}/${workspace}/merge`, { accept: [] })
+    const response = await send('POST', `${WORKSPACES}/${workspace}/publish`, { accept: [] })
     expect(response.status, await response.clone().text()).toBe(200)
     const list = (await (await h.call(CHANGES)).json()) as { items: Array<{ id: string }> }
     return list.items[0]?.id as string
@@ -525,13 +525,13 @@ describe(`a change through the Management API (${dialectUnderTest})`, () => {
     const { workspace } = (await staged.json()) as { workspace: string }
 
     // The administrator's own sign-in, and Pat's not exchanged for applying, are refused.
-    const admin = await target.send('POST', `${WORKSPACES}/${workspace}/merge`, { accept: [] })
+    const admin = await target.send('POST', `${WORKSPACES}/${workspace}/publish`, { accept: [] })
     expect(admin.status).toBe(403)
     expect(await admin.text()).toContain('Apply changes from another copy of the site')
     const viewed = (await (await target.h.call(`${WORKSPACES}/${workspace}`)).json()) as {
-      mayMerge: boolean
+      mayPublish: boolean
     }
-    expect(viewed.mayMerge).toBe(false)
+    expect(viewed.mayPublish).toBe(false)
     const own = await exchanged(AUDIENCE)
     const at = (token: string, path: string, body: unknown = {}) =>
       target.bearer(token, `${WORKSPACES}/${workspace}${path}`, {
@@ -539,13 +539,13 @@ describe(`a change through the Management API (${dialectUnderTest})`, () => {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       })
-    for (const path of ['/merge', '/editable', '/send-back']) {
+    for (const path of ['/publish', '/editable', '/send-back']) {
       const refused = await at(own, path)
       expect(refused.status, path).toBe(403)
       expect(await refused.text(), path).toContain('Apply changes from another copy of the site')
     }
 
-    const merged = await at(applying, '/merge', { accept: [] })
+    const merged = await at(applying, '/publish', { accept: [] })
     expect(merged.status, await merged.clone().text()).toBe(200)
     expect(await target.title(HOME)).toBe('Spring sale')
   }, 30_000)

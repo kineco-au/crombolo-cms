@@ -401,7 +401,7 @@ describe('where nothing may change, the tree lists and offers nothing', () => {
       "from './blog/blogPost.type.ts'",
     )
 
-    const merged = await h.post(`${BACKOFFICE}/crombolo/api/workspaces/${workspace}/merge`, {})
+    const merged = await h.post(`${BACKOFFICE}/crombolo/api/workspaces/${workspace}/publish`, {})
     expect(merged.status, await merged.clone().text()).toBe(200)
     expect(existsSync(at('components/content-types/blogPost.type.ts'))).toBe(false)
     expect(existsSync(at('components/content-types/blog/blogPost.type.ts'))).toBe(true)

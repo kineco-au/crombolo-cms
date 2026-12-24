@@ -52,4 +52,4 @@ export const restoreVersion = (id, body) =>
 
 /** Story 675: the threads a merge kept, by its change's id. */
 export const mergeComments = (key, id) =>
-  call(`content/${encodeURIComponent(key)}/changes/merge-${encodeURIComponent(id)}/comments`)
+  call(`content/${encodeURIComponent(key)}/changes/workspace-${encodeURIComponent(id)}/comments`)

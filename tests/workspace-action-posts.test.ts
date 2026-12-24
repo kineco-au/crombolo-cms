@@ -808,7 +808,7 @@ describe(`who may post to a workspace's action (story 724, ${dialectUnderTest})`
     const approver = await signInAsGroup(s.h, 'code')
     open.push(approver)
     const key = await s.opened('Spring sale')
-    const plan = (await (await s.send(s.h, 'GET', `${WORKSPACES}/${key}/merge`)).json()) as {
+    const plan = (await (await s.send(s.h, 'GET', `${WORKSPACES}/${key}/publish`)).json()) as {
       findings: Array<{ id: string }>
     }
     const sent = await s.send(s.h, 'POST', `${WORKSPACES}/${key}/send`, {

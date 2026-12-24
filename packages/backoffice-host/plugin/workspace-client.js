@@ -116,15 +116,15 @@ export function mergeRows(workspaces) {
                 : { icon: 'icon-time', tone: 'default', label: 'Waiting for approval' }
               : !w.member
                 ? { icon: 'icon-eye', tone: 'default', label: 'Yours to look at' }
-                : { icon: 'icon-check', tone: 'positive', label: 'Ready to merge' }
+                : { icon: 'icon-check', tone: 'positive', label: 'Ready to publish' }
       const merge =
         w.conflicts > 0 && !w.approvedAt
           ? { enabled: false, why: 'Settle its conflicts in the workspace first.' }
-          : !w.mayMerge
-            ? { enabled: false, why: 'You may not merge this workspace.' }
+          : !w.mayPublish
+            ? { enabled: false, why: 'You may not publish this workspace.' }
             : {
                 enabled: true,
-                why: `${w.approvedAt ? 'Publish' : 'Merge'} ${w.name}${w.approvedAt ? '' : ' into Main'}`,
+                why: `Publish ${w.name}`,
               }
       return {
         key: w.key,
@@ -198,13 +198,13 @@ export const onceKnown = (asked, storage) => async (request) => {
   return mine?.enabled ? inWorkspace(storage)(request) : request
 }
 
-/** Whether the person may merge the workspace the tab is in, as its own answer says. Pure. */
-const mayMergeHere = (current, workspaces) =>
+/** Whether the person may publish the workspace the tab is in, as its own answer says. Pure. */
+const mayPublishHere = (current, workspaces) =>
   Boolean(current) &&
-  (workspaces.find((w) => w.key === current.key)?.mayMerge ?? current.mayMerge) === true
+  (workspaces.find((w) => w.key === current.key)?.mayPublish ?? current.mayPublish) === true
 
 /**
- * What the switch offers, in order. Merge only where the person may merge that
+ * What the switch offers, in order. Publish only where the person may publish that
  * workspace and it has changes. Opening a new one and sharing are buttons beside the menu
  * (story 428), and every workspace is on the Workspaces page. Pure.
  */
@@ -235,11 +235,11 @@ export function menuFor({ current, workspaces, changes, state = 'open' }) {
     const decided = state === 'waiting' || state === 'approved'
     const send = !decided && view?.covered && view.member && changes > 0
     if (send) items.push({ action: 'send', section: 'actions', label: 'Send for approval' })
-    else if (!decided && mayMergeHere(current, workspaces) && changes > 0)
+    else if (!decided && mayPublishHere(current, workspaces) && changes > 0)
       items.push({
-        action: 'merge',
+        action: 'publish',
         section: 'actions',
-        label: `Merge into Main (${changes})`,
+        label: `Publish (${changes})`,
       })
     items.push({ action: 'address', section: 'actions', label: 'Open at its address' })
   }
@@ -256,10 +256,10 @@ export function controlsFor({ current, workspaces, changes = 0 }) {
   return {
     merge: !current
       ? { enabled: false, why: inShared }
-      : !mayMergeHere(current, workspaces)
-        ? { enabled: false, why: 'You may not merge this workspace.' }
+      : !mayPublishHere(current, workspaces)
+        ? { enabled: false, why: 'You may not publish this workspace.' }
         : changes === 0
-          ? { enabled: false, why: 'It holds no changes to merge.' }
+          ? { enabled: false, why: 'It holds no changes to publish.' }
           : { enabled: true },
     share: !current
       ? { enabled: false, why: inShared }
@@ -594,7 +594,7 @@ export const MERGED_DAYS = [30, 60, 90, 180]
 export function mergedWithin(changes, days, now = Date.now()) {
   const since = now - days * 24 * 60 * 60 * 1000
   return changes
-    .filter((c) => c.kind === 'merge' && new Date(c.startedAt).getTime() >= since)
+    .filter((c) => c.kind === 'published-workspace' && new Date(c.startedAt).getTime() >= since)
     .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
 }
 
@@ -806,7 +806,7 @@ export const workspacesApi = {
   /** Story 678: one item copied, or moved, into another workspace: `{ to, page | path, move, check, confirm }`. */
   copy: (key, body) => call(`/${key}/changes/copy`, { method: 'POST', body }),
   dropPending: (key, id) => call(`/${key}/pending/${id}`, { method: 'DELETE' }),
-  plan: (key) => call(`/${key}/merge`),
+  plan: (key) => call(`/${key}/publish`),
   answer: (key, page, field, side) =>
     call(`/${key}/conflicts`, { method: 'POST', body: { page, answers: { [field]: side } } }),
   /** Story 730: its copy on another site, `{ link }`, null where it has none. */
@@ -822,7 +822,7 @@ export const workspacesApi = {
           method: 'POST',
           body: { page: conflict.key, answers: { [conflict.field]: side }, linked: true },
         }),
-  merge: (key, accept) => call(`/${key}/merge`, { method: 'POST', body: { accept } }),
+  merge: (key, accept) => call(`/${key}/publish`, { method: 'POST', body: { accept } }),
   /** Story 703: whether Save and publish of a page in Main goes there in one step, `{ direct, page }`. */
   publishToMain: (page) => call(`/publish-to-main/${page}`),
   /**
@@ -900,7 +900,7 @@ export const workspacesApi = {
   /** Story 787: an approved one opened to change, its approvals taken away. */
   reopen: (key) => call(`/${key}/reopen`, { method: 'POST' }),
   /** Story 672: an administrator merges it without approval, saying why. */
-  mergeWithoutApproval: (key, reason, accept = []) =>
+  publishWithoutApproval: (key, reason, accept = []) =>
     call(`/${key}/without-approval`, { method: 'POST', body: { reason, accept } }),
   /** The request it waits on, if any, and its earlier ones, newest first. */
   request: (key) => call(`/${key}/request`),

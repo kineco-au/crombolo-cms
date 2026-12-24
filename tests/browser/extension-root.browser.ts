@@ -141,15 +141,15 @@ test("an extension's root: edited in a workspace and merged, its route written o
 
   // Merged from the switch, Main has it.
   await settle(page)
-  await controlButton(page, 'Merge into Main').click()
-  await expect(page).toHaveURL(/content\/workspaces\?workspace=[0-9a-f-]+&view=merge/)
+  await controlButton(page, 'Publish').click()
+  await expect(page).toHaveURL(/content\/workspaces\?workspace=[0-9a-f-]+&view=publish/)
   const place = page.locator('crombolo-workspaces-page')
   await expect(place.locator('.merge details.item').first().locator('summary')).toContainText(
     'shop',
   )
-  await place.getByRole('button', { name: 'Merge into Main', exact: true }).click()
+  await place.getByRole('button', { name: 'Publish', exact: true }).click()
   await confirmPublish(page)
-  await expect(page).toHaveURL(/view=merged&change=[0-9a-f-]+/, { timeout: 15_000 })
+  await expect(page).toHaveURL(/view=published&change=[0-9a-f-]+/, { timeout: 15_000 })
   await expect.poll(() => titleOf(page, key), { timeout: 10_000 }).toBe('Everything we sell')
 
   // A visitor's write to its public route here, read back from the node serving the site alone.

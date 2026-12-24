@@ -16,8 +16,8 @@ import {
   ensureBuiltInDataTypes,
   formTypesMigration,
   migrate,
+  publishedNamesMigration,
   workspaceHoldsMigration,
-  workspaceNowLiveMigration,
 } from '@crombolo/data'
 import {
   askedFields,
@@ -713,7 +713,7 @@ describe('on a site', () => {
     const saved = await send('PUT', path, { ...type, name: 'Summer booking' }, opened.key)
     expect(saved.status, await saved.clone().text()).toBe(200)
     expect(read(BOOKING)).toBe(BOOKING_TS)
-    const merged = await send('POST', `${WORKSPACES}/${opened.key}/merge`, {})
+    const merged = await send('POST', `${WORKSPACES}/${opened.key}/publish`, {})
     expect(merged.status, await merged.clone().text()).toBe(200)
     expect(read(BOOKING)).toBe(BOOKING_TS.replace("'Table booking'", "'Summer booking'"))
     const type2 = booking(await exportSchemaSet(db, '1.0.0'))
@@ -768,7 +768,7 @@ test('migration 158 ships in 0.109.0, adds its columns, and is undone and applie
     await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?)', [
       formTypesMigration.from,
       workspaceHoldsMigration.to,
-      workspaceNowLiveMigration.to,
+      publishedNamesMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })
     const held = await db.query('SELECT form_type FROM content_type WHERE form_type IS NOT NULL')

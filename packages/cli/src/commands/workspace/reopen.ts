@@ -13,7 +13,7 @@ import {
 export default class WorkspaceReopen extends BaseCommand {
   static override summary = 'open an approved workspace to change it: it will need approval again'
   static override description =
-    'For one that is approved and not merged, by anyone working in it. Every approval it has is taken away, so it is sent again before it is merged.'
+    'For one that is approved and not published, by anyone working in it. Every approval it has is taken away, so it is sent again before it is published.'
   static override examples = ['<%= config.bin %> workspace reopen "Spring sale" --yes']
   static override args = { workspace: workspaceArg }
   static override flags = {

@@ -186,10 +186,10 @@ describe(`an item's own drafts and who else has one (${dialectUnderTest}, story 
     await s.drafts(s.h, home)
     expect(await s.db.q.selectFrom('workspace').selectAll().orderBy('id').execute()).toEqual(before)
 
-    expect((await s.send(s.h, 'POST', `${WORKSPACES}/${first.key}/merge`, {})).status).toBe(200)
+    expect((await s.send(s.h, 'POST', `${WORKSPACES}/${first.key}/publish`, {})).status).toBe(200)
     expect((await s.drafts(s.h, home)).mine.map((d) => d.workspace.name)).toEqual(['Price review'])
     // The second of two drafts to merge is still shown the conflict.
-    const refused = await s.send(s.h, 'POST', `${WORKSPACES}/${second.key}/merge`, {})
+    const refused = await s.send(s.h, 'POST', `${WORKSPACES}/${second.key}/publish`, {})
     expect(refused.status).toBe(409)
     expect(await refused.json()).toMatchObject({
       conflicts: [{ key: home, words: 'title', mine: 'Prices', theirs: 'Sale on' }],

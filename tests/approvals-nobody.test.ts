@@ -125,7 +125,7 @@ async function site(workflow: string, config: Record<string, unknown> = {}) {
     await bringBack(by, key, space)
     return by.post(`${WORKSPACES}/${space}/send`, {
       accept: (
-        await by.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${space}/merge`)
+        await by.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${space}/publish`)
       ).findings.map((f) => f.id),
     })
   }

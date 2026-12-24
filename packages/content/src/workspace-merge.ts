@@ -314,7 +314,7 @@ export function planWorkspaceMerge(
         id: `unpublished-since:${page.key}`,
         key: page.key,
         name: plan.name,
-        says: `"${plan.name}" was unpublished in Main since; the merge publishes it again.`,
+        says: `"${plan.name}" was unpublished in Main since; publishing the workspace publishes it again.`,
       })
     else
       for (const c of page.cultures)
@@ -323,7 +323,7 @@ export function planWorkspaceMerge(
             id: `unpublished-since:${page.key}:${c.iso}`,
             key: page.key,
             name: plan.name,
-            says: `"${plan.name}" was unpublished in ${c.iso} in Main since; the merge publishes it again.`,
+            says: `"${plan.name}" was unpublished in ${c.iso} in Main since; publishing the workspace publishes it again.`,
           })
   }
   const pendingPlans = pending.map((p) => planPending(p, shared))
@@ -342,7 +342,7 @@ export function planWorkspaceMerge(
         id: `gone:${p.pending.nodeId}`,
         key: null,
         name: p.pending.name,
-        says: `"${p.pending.name}" was deleted in Main; the workspace's changes to it are not merged.`,
+        says: `"${p.pending.name}" was deleted in Main; the workspace's changes to it are not published.`,
       })
   return { pages: planned, pending: pendingPlans, conflicts, findings }
 }

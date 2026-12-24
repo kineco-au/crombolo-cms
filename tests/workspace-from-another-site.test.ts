@@ -151,11 +151,11 @@ async function site() {
       .key
   /** Merged with everything it asks accepted; what it says goes where, by name. */
   const merge = async (ws: string) => {
-    const plan = (await (await send('GET', `${WORKSPACES}/${ws}/merge`)).json()) as {
+    const plan = (await (await send('GET', `${WORKSPACES}/${ws}/publish`)).json()) as {
       pages: Array<{ name: string; publish: unknown; stays: unknown; arrives?: true }>
       findings: Array<{ id: string }>
     }
-    await send('POST', `${WORKSPACES}/${ws}/merge`, { accept: plan.findings.map((f) => f.id) })
+    await send('POST', `${WORKSPACES}/${ws}/publish`, { accept: plan.findings.map((f) => f.id) })
     return plan.pages
   }
   const docs = () => new DocumentRepository(db, { nodeState: h.server.schema.nodeState })

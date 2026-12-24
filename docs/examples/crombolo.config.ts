@@ -44,8 +44,8 @@ export default defineConfig({
   },
   workspaces: true, // CROMBOLO_WORKSPACES: pages changed apart from Shared
   applyChangesBy: 'any', // CROMBOLO_APPLY_CHANGES_BY: exchange, to stage or apply only by an exchanged sign-in
-  mergeWithoutApproval: true, // CROMBOLO_MERGE_WITHOUT_APPROVAL: false, so no administrator publishes without approval
-  mainMergeOnly: false, // CROMBOLO_MAIN_MERGE_ONLY: true, so Main takes changes only by a merge
+  publishWithoutApproval: true, // CROMBOLO_PUBLISH_WITHOUT_APPROVAL: false, so no administrator publishes without approval
+  mainWorkspaceOnly: false, // CROMBOLO_MAIN_WORKSPACE_ONLY: true, so Main takes changes only from a workspace
   workflows: true, // CROMBOLO_WORKFLOWS: approval workflows on or off, over the Workflows card's toggle; leave out to let it decide
   purgeAfterDays: 0, // CROMBOLO_PURGE_AFTER_DAYS: fewest days between retiring a property and purging it
   workspacesHost: '{workspace}.preview.example.com', // CROMBOLO_WORKSPACES_HOST: where a workspace is looked at

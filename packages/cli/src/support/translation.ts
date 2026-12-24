@@ -87,7 +87,7 @@ const aboutJob = [
     name: 'workspace',
     type: 'object',
     nullable: true,
-    description: 'where what came back is reviewed and merged',
+    description: 'where what came back is reviewed and published',
     fields: named,
   },
   {

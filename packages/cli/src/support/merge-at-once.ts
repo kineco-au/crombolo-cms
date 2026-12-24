@@ -1,9 +1,9 @@
 /**
- * Story 703: `--merge` on the content commands that save, publish or (story 778) unpublish.
- * Where Main takes changes only by a merge, the change is made in a new workspace named after
- * the page and merged into Main at once as whoever is signed in, as `site import --merge` merges an import (story 700).
- * Refused, writing nothing, where a workflow covers it or the person may not merge it. Ignored
- * where Main is not merge-only, as `site import --merge` is: the change is made in Main.
+ * Story 703: `--to-main` on the content commands that save, publish or (story 778) unpublish.
+ * Where Main takes changes only from a workspace, the change is made in a new workspace named after
+ * the page and published at once as whoever is signed in, as `site import --to-main` publishes an import (story 700).
+ * Refused, writing nothing, where a workflow covers it or the person may not publish it. Ignored
+ * where Main takes changes of its own, as `site import --to-main` is: the change is made in Main.
  * Story 785: the site does it in one request, the one the back office's own code uses.
  */
 
@@ -18,27 +18,30 @@ import { refusalWords } from './in-workspace.ts'
 import { type Io, siteConfig } from './site.ts'
 import { workSite } from './work-site.ts'
 
-export const mergeAtOnceFlags = {
-  merge: Flags.boolean({
+export const toMainFlags = {
+  'to-main': Flags.boolean({
     summary:
-      'when Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored',
+      'when Main takes changes only from a workspace, make it in one named after the page and publish that at once; otherwise ignored',
     exclusive: ['workspace'],
   }),
 }
 
-export const mergedField = {
-  name: 'merged',
+export const publishedToMainField = {
+  name: 'publishedToMain',
   type: 'object',
   nullable: true,
-  description: 'with --merge: the workspace merged into Main and the change it made',
+  description: 'with --to-main: the workspace published and the change it made',
   fields: [
     { name: 'workspace', type: 'string' },
     { name: 'changeId', type: 'string' },
   ],
 } as const
 
-/** What `--merge` made. */
-export interface Merged {
+/** Where the command publishes nothing else, so nothing else is called `published`. */
+export const publishedField = { ...publishedToMainField, name: 'published' } as const
+
+/** What `--to-main` made. */
+export interface PublishedToMain {
   workspace: string
   changeId: string
 }
@@ -52,7 +55,7 @@ interface Place {
 export type PublishingAnswer =
   | {
       outcome: 'done'
-      route: 'workspace' | 'main' | 'merge'
+      route: 'workspace' | 'main' | 'to-main'
       name: string
       pages: Array<{ key: string; name: string; changed: boolean }>
       workspace: Place | null
@@ -73,7 +76,7 @@ export type PublishingAnswer =
       outcome: 'refused'
       reasons: string[]
       keptIn: Place | null
-      stage: 'check' | 'work' | 'merge'
+      stage: 'check' | 'work' | 'publish'
       kind?: string
       errors?: Array<{ alias: string; culture: string | null; messages: string[] }>
       blocked?: Array<{ name: string; reasons: string[] }>
@@ -89,9 +92,9 @@ export interface PublishingRequest<T> {
   done(io: Io, answer: PublishingDone): T | Promise<T>
 }
 
-/** A Library item is not merged at once: it is Main's, or a workspace's (story 684). */
-export function refuseLibraryMerge(merge: boolean | undefined): void {
-  if (merge) throw new CliError('usage', '--merge is for pages, not Library items.')
+/** A Library item is not published at once: it is Main's, or a workspace's (story 684). */
+export function refuseLibraryToMain(toMain: boolean | undefined): void {
+  if (toMain) throw new CliError('usage', '--to-main is for pages, not Library items.')
 }
 
 /** The page's key in Main, by its path or key. */
@@ -126,7 +129,7 @@ export async function askPublishing(
   }
 }
 
-/** A refusal as the command's failure, in the words `--merge` has always used. */
+/** A refusal as the command's failure, in the words `--to-main` has always used. */
 export function refusedError(answer: Extract<PublishingAnswer, { outcome: 'refused' }>): CliError {
   const said = answer.reasons.join(' ')
   if (answer.covered)
@@ -134,18 +137,18 @@ export function refusedError(answer: Extract<PublishingAnswer, { outcome: 'refus
       'refused',
       `${answer.covered.workflow} covers "${answer.covered.page}": make the change in a workspace. Nothing was written.`,
       {
-        hint: 'Use --workspace <name> in place of --merge, then `crombolo workspace send <name>`.',
+        hint: 'Use --workspace <name> in place of --to-main, then `crombolo workspace send <name>`.',
       },
     )
-  if (answer.stage === 'merge' && answer.keptIn)
+  if (answer.stage === 'publish' && answer.keptIn)
     return new CliError(
       'conflict',
       `Not published to Main: ${said} Your change is kept in the workspace "${answer.keptIn.name}".`,
       {
-        hint: `\`crombolo workspace merge "${answer.keptIn.name}"\` merges it once that is settled.`,
+        hint: `\`crombolo workspace publish "${answer.keptIn.name}"\` publishes it once that is settled.`,
       },
     )
-  if (answer.stage === 'merge') return new CliError('refused', `${said} Nothing was written.`)
+  if (answer.stage === 'publish') return new CliError('refused', `${said} Nothing was written.`)
   if (answer.kind === undefined) return new CliError('refused', said)
   const reason = answer.reasons[0] ?? ''
   const details = [
@@ -165,35 +168,35 @@ export function refusedError(answer: Extract<PublishingAnswer, { outcome: 'refus
   )
 }
 
-/** What a dry run found of the route: by a merge, and the drafts in Main it takes. */
+/** What a dry run found of the route: from a workspace, and the drafts in Main it takes. */
 export function sayRoute(io: Io, answer: PublishingAnswer): void {
   if (answer.outcome !== 'done') return
   for (const page of answer.takes)
     io.say(
       `  Publishing "${page.name}" also publishes changes made to it in Main that were not published.`,
     )
-  if (answer.route === 'merge') io.say('  It would go into Main by a merge.')
+  if (answer.route === 'to-main') io.say('  It would go into Main from a workspace.')
 }
 
 /**
- * Runs `work` in the workspace `--workspace` names; with `--merge`, where Main takes changes
- * only by a merge, the site does what `request` asks in one request, through a workspace named
- * after the page merged into Main at once. A dry run asks the site what it would do, and runs
+ * Runs `work` in the workspace `--workspace` names; with `--to-main`, where Main takes changes
+ * only from a workspace, the site does what `request` asks in one request, through a workspace named
+ * after the page and published at once. A dry run asks the site what it would do, and runs
  * `work` as the dry run it is.
  */
 export async function withMergeAtOnce<T extends object>(
   io: Io,
   flags: {
-    merge?: boolean
+    'to-main'?: boolean
     workspace?: string
     'dry-run'?: boolean
   },
   work: (io: Io, workspace: string | undefined) => Promise<T>,
   request: () => Promise<PublishingRequest<T>>,
-): Promise<T & { merged: Merged | null }> {
-  if (!flags.merge) return { ...(await work(io, flags.workspace)), merged: null }
+): Promise<T & { publishedToMain: PublishedToMain | null }> {
+  if (!flags['to-main']) return { ...(await work(io, flags.workspace)), publishedToMain: null }
   const config = await siteConfig()
-  if (!config.mainMergeOnly) return { ...(await work(io, undefined)), merged: null }
+  if (!config.mainWorkspaceOnly) return { ...(await work(io, undefined)), publishedToMain: null }
   const asked = await request()
   const body = { ...asked.body, ifCovered: 'refuse' }
   if (flags['dry-run']) {
@@ -201,18 +204,26 @@ export async function withMergeAtOnce<T extends object>(
     if (answer.outcome === 'refused') throw refusedError(answer)
     const done = await work(io, undefined)
     sayRoute(io, answer)
-    return { ...done, merged: null }
+    return { ...done, publishedToMain: null }
   }
   const answer = await askPublishing(asked.action, body)
   if (answer.outcome === 'refused') throw refusedError(answer)
   if (answer.outcome !== 'done' || !answer.workspace)
-    throw new CliError('refused', 'It was not merged into Main.')
+    throw new CliError('refused', 'It was not published.')
   const done = await asked.done(io, answer)
-  io.say(`\n  ${answer.workspace.name} was merged into Main.`)
+  io.say(`\n  ${answer.workspace.name} was published.`)
   return {
     ...done,
-    merged: { workspace: answer.workspace.name, changeId: answer.changeId ?? '' },
+    publishedToMain: { workspace: answer.workspace.name, changeId: answer.changeId ?? '' },
   }
+}
+
+/** `withMergeAtOnce` for a command whose answer calls it `published`. */
+export async function withPublishAtOnce<T extends object>(
+  ...asked: Parameters<typeof withMergeAtOnce<T>>
+): Promise<Omit<T, 'publishedToMain'> & { published: PublishedToMain | null }> {
+  const { publishedToMain, ...rest } = await withMergeAtOnce(...asked)
+  return { ...rest, published: publishedToMain }
 }
 
 /**
@@ -221,13 +232,13 @@ export async function withMergeAtOnce<T extends object>(
  */
 export async function dryRunAtOnce<T extends object>(
   io: Io,
-  flags: { merge?: boolean },
+  flags: { 'to-main'?: boolean },
   request: () => Promise<PublishingRequest<T>>,
   verb: string,
-): Promise<{ pages: Array<{ key: string; name: string }>; merged: null; dryRun: true }> {
+): Promise<{ pages: Array<{ key: string; name: string }>; published: null; dryRun: true }> {
   const config = await siteConfig()
-  const atOnce = flags.merge === true && config.mainMergeOnly === true
-  if (config.mainMergeOnly && !atOnce)
+  const atOnce = flags['to-main'] === true && config.mainWorkspaceOnly === true
+  if (config.mainWorkspaceOnly && !atOnce)
     throw new CliError(
       'refused',
       `Nothing was changed: ${refusalWords({ kind: 'covered', reason: MAIN_MERGE_ONLY_WORDS })}`,
@@ -245,5 +256,5 @@ export async function dryRunAtOnce<T extends object>(
     io.say(`  ${answer.workflow.name} covers it: it would wait in a workspace for approval.`)
   sayRoute(io, answer)
   io.say('\nNothing was changed (--dry-run).')
-  return { pages, merged: null, dryRun: true }
+  return { pages, published: null, dryRun: true }
 }

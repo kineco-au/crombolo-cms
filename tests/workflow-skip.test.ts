@@ -204,7 +204,7 @@ async function site() {
   }
   const findings = async (who: Harness, key: string) =>
     (
-      await who.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${key}/merge`)
+      await who.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${key}/publish`)
     ).findings.map((f) => f.id)
   const send = async (who: Harness, key: string, body: Record<string, unknown> = {}) =>
     call(who, 'POST', `${WORKSPACES}/${key}/send`, { accept: await findings(who, key), ...body })
@@ -412,7 +412,7 @@ describe(`skipping a workflow when a workspace is sent (${dialectUnderTest}, sto
         await s.call(s.people.legal, 'POST', `${APPROVALS}/workspace/${sent.key}/approve`, {}),
       )
     ).json()) as Shown
-    expect(decided.state).toBe('merged')
+    expect(decided.state).toBe('published')
     for (const page of pages) expect(await s.published(page)).toBe('Published')
     const change = (await new ChangeRepository(s.db).list(0, 10)).items.find(
       (c) => c.key === decided.changeKey,
@@ -435,13 +435,13 @@ describe(`skipping a workflow when a workspace is sent (${dialectUnderTest}, sto
     const sent = (await (
       await s.ok(await s.send(s.people.editor, key, { skip: ['editorial'] }), 201)
     ).json()) as Shown
-    expect(sent.state).toBe('merged')
+    expect(sent.state).toBe('published')
     expect(sent.workflows.map((w) => w.state)).toEqual(['skipped'])
     expect(await s.published(pages[0] as string)).toBe('Published')
     const audited = await s.audit(key)
     expect(audited.map((a) => a.action)).toContain('Skipped approval')
     expect(audited.map((a) => a.action)).not.toContain('Sent for approval')
-    expect(audited.map((a) => a.action)).toContain('Merged')
+    expect(audited.map((a) => a.action)).toContain('Published')
   })
 
   test('a skip refused: not allowed, not for kinds, without Publish, or no such workflow', async () => {

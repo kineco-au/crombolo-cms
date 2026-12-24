@@ -103,10 +103,10 @@ export const localised = pageType({
   const opened = async (name: string) =>
     ((await (await send('POST', WORKSPACES, { name })).json()) as { key: string }).key
   const merge = async (workspace: string) => {
-    const plan = (await (await send('GET', `${WORKSPACES}/${workspace}/merge`)).json()) as {
+    const plan = (await (await send('GET', `${WORKSPACES}/${workspace}/publish`)).json()) as {
       findings?: Array<{ id: string }>
     }
-    await send('POST', `${WORKSPACES}/${workspace}/merge`, {
+    await send('POST', `${WORKSPACES}/${workspace}/publish`, {
       accept: (plan.findings ?? []).map((f) => f.id),
     })
   }
@@ -133,8 +133,8 @@ describe(`the merges in a page's history (${dialectUnderTest}, story 714)`, () =
     await s.save(key, { ...FIRST, en: 'Hi', hero: 'b.jpg' })
 
     const history = await s.history(key)
-    expect(history.merges).toHaveLength(1)
-    const [merge] = history.merges as [ItemHistory['merges'][number]]
+    expect(history.workspaces).toHaveLength(1)
+    const [merge] = history.workspaces as [ItemHistory['workspaces'][number]]
     expect(merge).toMatchObject({
       name: 'Spring campaign',
       by: { name: 'Administrator' },
@@ -144,13 +144,13 @@ describe(`the merges in a page's history (${dialectUnderTest}, story 714)`, () =
       draft: false,
       changes: [{ property: 'title', name: 'Title', culture: 'en-US' }],
     })
-    const own = history.versions.filter((v) => v.merge === merge.id)
+    const own = history.versions.filter((v) => v.workspace === merge.id)
     expect(own.map((v) => v.id)).toEqual(merge.versions)
     expect(own.length).toBeGreaterThan(0)
     const [draft] = history.versions
     const first = history.versions.at(-1)
     expect(draft).toMatchObject({ draft: true, before: { id: merge.versions[0] } })
-    expect(draft?.merge).toBeUndefined()
+    expect(draft?.workspace).toBeUndefined()
     expect(merge.before).toEqual({ id: first?.id as string, date: first?.date as string })
     expect(first?.before).toBeNull()
 
@@ -177,7 +177,7 @@ describe(`the merges in a page's history (${dialectUnderTest}, story 714)`, () =
     await s.merged('Shared', key, { ...FIRST, en: 'Hi', hero: 'b.jpg' })
     await s.save(key, { ...FIRST, en: 'Hi', fr: 'Salut', hero: 'b.jpg' })
     const names = async (show: string) =>
-      (await s.history(key, `?show=${show}`)).merges.map((m) => m.name)
+      (await s.history(key, `?show=${show}`)).workspaces.map((m) => m.name)
     expect(await names('all')).toEqual(['Shared', 'English'])
     expect(await names('fr-FR')).toEqual(['Shared'])
     expect(await names('en-US')).toEqual(['Shared', 'English'])
@@ -193,12 +193,12 @@ describe(`the merges in a page's history (${dialectUnderTest}, story 714)`, () =
     await s.send('PUT', `${V1}/document/sort`, { parent: null, sorting }, workspace)
     await s.merge(workspace)
     const history = await s.history(key)
-    expect(history.merges).toMatchObject([
+    expect(history.workspaces).toMatchObject([
       { name: 'Moved', versions: [], cleaned: false, changes: [] },
     ])
-    expect(history.versions.some((v) => v.merge)).toBe(false)
+    expect(history.versions.some((v) => v.workspace)).toBe(false)
     // Nothing says which language it touched, so each lists it, as it does an event.
-    expect((await s.history(key, '?show=fr-FR')).merges).toHaveLength(1)
+    expect((await s.history(key, '?show=fr-FR')).workspaces).toHaveLength(1)
   }, 60_000)
 
   test('one whose versions cleanup removed stays, their records its own', async () => {
@@ -226,9 +226,9 @@ describe(`the merges in a page's history (${dialectUnderTest}, story 714)`, () =
       } as never)
       .execute()
     const history = await s.history(key)
-    const [merge] = history.merges
+    const [merge] = history.workspaces
     expect(merge).toMatchObject({ name: 'Long ago', versions: [], cleaned: true, before: null })
-    expect(history.removed.map((r) => r.merge)).toEqual([merge?.id])
+    expect(history.removed.map((r) => r.workspace)).toEqual([merge?.id])
   }, 60_000)
 
   test('a workspace’s own versions are no merge’s, and follow what they were copied from', async () => {
@@ -240,10 +240,10 @@ describe(`the merges in a page's history (${dialectUnderTest}, story 714)`, () =
     await s.save(key, { ...FIRST, fr: 'Coucou' }, mine)
     const history = await s.history(key, '', mine)
     const own = history.versions.filter((v) => v.where === 'workspace')
-    expect(own.map((v) => v.merge)).toEqual([undefined, undefined])
+    expect(own.map((v) => v.workspace)).toEqual([undefined, undefined])
     expect(own[0]?.before?.id).toBe(own[1]?.id as string)
     expect(own[1]?.before?.id).toBe(history.versions.at(-1)?.id as string)
-    const [merge] = history.merges
+    const [merge] = history.workspaces
     expect(merge?.name).toBe('Theirs')
     expect(merge?.before?.id).toBe(history.versions.at(-1)?.id as string)
   }, 60_000)
@@ -259,7 +259,7 @@ describe(`the merges in a page's history (${dialectUnderTest}, story 714)`, () =
     const key = made.headers.get('umb-generated-resource') as string
     const history = await s.history(key)
     expect(history.page.kind).toBe('element')
-    expect(history.merges).toEqual([])
+    expect(history.workspaces).toEqual([])
     expect(history.versions[0]?.before).toBeNull()
   }, 60_000)
 })

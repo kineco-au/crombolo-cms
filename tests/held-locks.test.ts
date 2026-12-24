@@ -90,14 +90,18 @@ describe(`a lock a request holds (${dialectUnderTest})`, () => {
     const heard: HeldTooLong[] = []
     db.locks.onHeldTooLong((held) => heard.push(held))
     const started = performance.now()
-    const stalled = inRequest('POST /merge', () => db.locks.withLock(Locks.ContentTree, never), 100)
+    const stalled = inRequest(
+      'POST /publish',
+      () => db.locks.withLock(Locks.ContentTree, never),
+      100,
+    )
     await expect(stalled).rejects.toMatchObject({
       contention: 'heldTooLong',
       message: 'This took too long, so nothing was changed. Try again in a moment.',
     })
     expect(performance.now() - started).toBeLessThan(2000)
     expect(heard).toEqual([
-      { route: 'POST /merge', lock: 'ContentTree', heldMs: expect.any(Number) },
+      { route: 'POST /publish', lock: 'ContentTree', heldMs: expect.any(Number) },
     ])
     expect(heard[0]?.heldMs).toBeGreaterThanOrEqual(90)
     expect(await db.locks.withLock(Locks.ContentTree, async () => 'next')).toBe('next')
@@ -123,7 +127,7 @@ describe(`a lock a request holds (${dialectUnderTest})`, () => {
     const finished = deferred()
     const late: unknown[] = []
     const stalled = inRequest(
-      'POST /merge',
+      'POST /publish',
       () =>
         db.locks.withLock(Locks.MediaTree, () =>
           db.locks.withLock(Locks.ContentTree, () =>
@@ -293,7 +297,7 @@ describe(`a merge that stalls (${dialectUnderTest})`, () => {
   test('past its bound it is rolled back whole, files too, and frees its connections', async () => {
     const { db, sale, workspaces, title, file, stalling, merge } = await mergeSite()
     const paused = deferred()
-    const cut = inRequest('POST /workspaces/merge', () => merge(stalling(paused.promise)), 300)
+    const cut = inRequest('POST /workspaces/publish', () => merge(stalling(paused.promise)), 300)
     await expect(cut).rejects.toMatchObject({ contention: 'heldTooLong' })
     expect(existsSync(file)).toBe(false)
     expect(await title()).toBe('Welcome')

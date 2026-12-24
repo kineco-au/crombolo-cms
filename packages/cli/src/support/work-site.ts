@@ -13,6 +13,7 @@ import { chooseSite, type ProfileFlagValues, siteFolder } from '../profiles/choo
 import { problemOf } from '../remote/client.ts'
 import { signedInPerson } from './acting.ts'
 import { runningServer, siteOrigin } from './local-sign-in.ts'
+import { SAYS_PUBLISH, throughNamesBefore } from './names-before.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import { siteConfig } from './site.ts'
 
@@ -118,7 +119,7 @@ const sameSite = (flags: ProfileFlagValues) =>
 const GATEWAY_TIMEOUTS = new Set([504, 524])
 
 /**
- * Story 607: staging and merging go on at the site after the connection closes, so one cut
+ * Story 607: staging and publishing go on at the site after the connection closes, so one cut
  * off says it may still be running, and how to see, rather than that it failed.
  */
 export async function orCutOff(
@@ -128,15 +129,15 @@ export async function orCutOff(
   flag: string,
   send: () => Promise<Response>,
 ): Promise<Response> {
-  const merging = method === 'POST' && /^workspaces\/(.+\/)?merge$/.test(path)
+  const publishing = method === 'POST' && /^workspaces\/(.+\/)?publish$/.test(path)
   const staging = method === 'PUT' && /^changes(\/from-site)?(\?|$)/.test(path)
-  if (!merging && !staging) return send()
+  if (!publishing && !staging) return send()
   const cutOff = () =>
     new CliError(
       'timeout',
-      `The connection to ${where} closed before it answered. The ${merging ? 'merge' : 'change'} may still be ${merging ? 'running' : 'going in'} there.`,
+      `The connection to ${where} closed before it answered. ${publishing ? 'It may still be publishing' : 'The change may still be going in'} there.`,
       {
-        hint: `See whether it finished before trying again: crombolo ${merging ? 'changes' : 'workspace list'}${flag}`,
+        hint: `See whether it finished before trying again: crombolo ${publishing ? 'changes' : 'workspace list'}${flag}`,
       },
     )
   let answered: Response
@@ -160,7 +161,7 @@ export async function workSite(
   if (chosen?.kind === 'hosted') {
     const { site, discovery, client, environment } = await connectSite(chosen)
     const env = needEnvironment(flags.env ?? environment, discovery)
-    const call = (
+    const asked = (
       method: string,
       path: string,
       body?: unknown,
@@ -183,6 +184,8 @@ export async function workSite(
               }),
         }),
       )
+    const offers = (capability: string) => discovery.capabilities?.includes(capability) ?? false
+    const call = offers(SAYS_PUBLISH) ? asked : throughNamesBefore(asked, site.name)
     return {
       kind: 'hosted',
       site: site.name,
@@ -195,7 +198,7 @@ export async function workSite(
       where: whereOf(site.name, env),
       call,
       json: async (method, path, body) => jsonOf(await call(method, path, body)),
-      offers: (capability) => discovery.capabilities?.includes(capability) ?? false,
+      offers,
       close: async () => {},
     }
   }

@@ -12,6 +12,7 @@ import { MergeUndo } from '@crombolo/content'
 import { normaliseUuid, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   ChangeRepository,
+  type ChangeSource,
   type Db,
   DocumentRepository,
   LEFT_OUT_PREFIX,
@@ -129,6 +130,18 @@ async function pagesSaid(db: Db, pages: readonly TransferChange[]) {
   })
 }
 
+/** A change's kind as it is answered (story 794): `merge` is only how it is stored and bundled. */
+export type ChangeKindName = Exclude<ChangeSource, 'merge'> | 'published-workspace'
+
+export const changeKindName = (kind: ChangeSource): ChangeKindName =>
+  kind === 'merge' ? 'published-workspace' : kind
+
+/** A change as it is answered. */
+export const changeAnswered = <T extends { kind: ChangeSource }>(change: T) => ({
+  ...change,
+  kind: changeKindName(change.kind),
+})
+
 type Client = { ipAddress: string | null; forwardedFor: string | null }
 
 export function createChangesApi(
@@ -154,7 +167,7 @@ export function createChangesApi(
     const pages = await new TransferRunRepository(db).changes(id)
     const open = await openPagesOf(db, change)
     return {
-      ...change,
+      ...changeAnswered(change),
       pageEdits:
         change.kind === 'edit' && change.madeBy
           ? await changes.pageEditsBy(
@@ -368,7 +381,8 @@ export function createChangesApi(
     read('', async ({ url }) => {
       const skip = Math.max(0, Number(url.searchParams.get('skip') ?? 0) || 0)
       const take = Math.min(200, Math.max(1, Number(url.searchParams.get('take') ?? 50) || 50))
-      return json(await changes.list(skip, take))
+      const listed = await changes.list(skip, take)
+      return json({ ...listed, items: listed.items.map(changeAnswered) })
     }),
     // Story 406: every page the changes since one affect, and the views' problems. Only reads.
     write('POST', 'check', 'allowed', async ({ request }) => {
@@ -391,7 +405,7 @@ export function createChangesApi(
         out.push({
           changeId: v.changeId,
           name: change?.name ?? null,
-          kind: change?.kind,
+          kind: change ? changeKindName(change.kind) : undefined,
           madeBy: change?.madeBy ?? null,
           at: change?.startedAt,
           class: v.class,

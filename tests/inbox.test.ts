@@ -168,7 +168,7 @@ async function site() {
     const sent = await people.writer.post(`${WORKSPACES}/${space}/send`, {
       accept: (
         await people.writer.json<{ findings: Array<{ id: string }> }>(
-          `${WORKSPACES}/${space}/merge`,
+          `${WORKSPACES}/${space}/publish`,
         )
       ).findings.map((f) => f.id),
     })
@@ -363,7 +363,7 @@ describe(`the Inbox narrowed (${dialectUnderTest}, story 632)`, () => {
       (await s.people.legal.post(`${APPROVALS}/workspace/${request}/approve`, {})).status,
     ).toBe(200)
     expect((await list('show=done&kind=approval')).items).toEqual([
-      expect.objectContaining({ key: request, state: 'merged' }),
+      expect.objectContaining({ key: request, state: 'published' }),
     ])
     expect((await list('show=you&kind=approval', s.people.legal)).total).toBe(1)
   }, 60_000)

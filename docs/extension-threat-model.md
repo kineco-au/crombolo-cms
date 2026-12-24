@@ -161,7 +161,7 @@ someone vouched for. Unrestricted, for back-office code, went with it (story 431
 | 750 | An extension's fields and functions for the site's forms: an input held to its field, a check that fails closed (T6, T22, T23) |
 | 459 | An extension owns one root of the site and runs on every node; no headless work, its writes in the person's workspace (T20, T21) |
 
-Story 303 is absorbed by 306 and 312, and 307 was merged into them.
+Story 303 is absorbed by 306 and 312, and 307 was published into them.
 
 ## Decisions (2026-11-09)
 

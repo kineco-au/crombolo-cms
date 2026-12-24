@@ -13,7 +13,6 @@ import {
   FormEntryRepository,
   type FormEntryState,
   WorkspaceHandoverRepository,
-  type WorkspaceRequestState,
   workflowsAreOn,
 } from '@crombolo/data'
 import type { Approvals } from './approvals.ts'
@@ -73,7 +72,7 @@ export interface InboxWorkspace {
   key: string
   workspace: { key: string; name: string }
   workflows: Array<{ alias: string; name: string; state: string; stages: string[] }>
-  state: WorkspaceRequestState
+  state: WorkspaceRequestView['state']
   sentBy: { key: string; name: string }
   note: string | null
   at: string

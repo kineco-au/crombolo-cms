@@ -122,7 +122,7 @@ An extension runs once per site, beside it, and owns at most one place in it.
   `api` made while answering one carries that request's workspace
   (`BundleCaller.workspace`, `createBundleApi`'s `workspace`), and the API holds it to
   the rules its own calls meet: one the person may use, `mine` opening their own, a
-  merged one refused. On a site requiring workspaces, a back-office route's call naming
+  published one refused. On a site requiring workspaces, a back-office route's call naming
   none is sent in the person's own, so it is never refused for naming none.
 - **Every node runs it.** A `web` node loads the site's extensions too, for their
   components, public routes and writes to their own tables, which every node opens
@@ -137,7 +137,7 @@ An extension runs once per site, beside it, and owns at most one place in it.
   and waits; upgrading the extension there releases it, and Apply goes through with nothing
   sent again. On a site with a newer one, or without it, it is refused. Upgrading where
   content is made leaves each workspace that changed one of its items before the upgrade a
-  finding to settle at its merge. [`changes.md`](changes.md), "An extension's version".
+  finding to settle at its publish. [`changes.md`](changes.md), "An extension's version".
 
 ## The channel
 
@@ -459,7 +459,7 @@ window.addEventListener(WORKSPACE_CHOSEN, (event) => mark(event.detail.key))
   `{ key, resolve, reject }`; the back office cancels it to take it on. Uncancelled, nothing
   took it, and it rejects as "Workspaces are off here."
 
-An extension cannot ask a question at a workspace's merge (story 786). `mergeChoices`, which did, is
+An extension cannot ask a question at a workspace's publish (story 786). `mergeChoices`, which did, is
 ignored and named in the start-up log, `crombolo status` and `crombolo upgrade check`: remove it.
 
 ## Watching one

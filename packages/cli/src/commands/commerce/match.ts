@@ -186,7 +186,7 @@ export default class CommerceMatch extends BaseCommand {
     )
     if (dryRun) this.say('Nothing was changed (--dry-run).')
     else if (changing > 0 && workspace)
-      this.say(`Saved in the workspace "${workspace}", to be looked at and merged.`)
+      this.say(`Saved in the workspace "${workspace}", to be looked at and published.`)
     else if (changing > 0) this.say('Saved as drafts: `crombolo content publish` takes them live.')
     if (!dryRun && results.some((r) => r.outcome === 'differs'))
       this.say('A page already holding other products was kept: --replace sets those too.')

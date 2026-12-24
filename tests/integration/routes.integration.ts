@@ -283,7 +283,7 @@ describe('a site’s routes and middleware, end to end (story 773)', () => {
       ...['--kind', 'types', '--approver', 'legal'],
     )
     const lossy = ['--accept-lossy', 'route-removed']
-    const unsent = await site.run('workspace', 'merge', SPACE, '--yes', ...lossy)
+    const unsent = await site.run('workspace', 'publish', SPACE, '--yes', ...lossy)
     expect(unsent.code).not.toBe(0)
     expect(unsent.out + unsent.err).toContain(
       'A workflow covers this workspace: send it for approval.',
@@ -302,7 +302,7 @@ describe('a site’s routes and middleware, end to end (story 773)', () => {
     const shown = await site.done('approvals', 'show', SPACE)
     expect(shown).toMatch(/stock\.ts +Routes +Changed/)
     expect(shown).toContain('stock.tsx')
-    expect(await site.done('approvals', 'approve', SPACE)).toContain('approved and merged')
+    expect(await site.done('approvals', 'approve', SPACE)).toContain('approved and published')
     site.as(ADMIN_LOGIN)
     await until(
       'the live site answers it',
@@ -330,11 +330,11 @@ describe('a site’s routes and middleware, end to end (story 773)', () => {
     const lost = ['Nothing will answer /api/price-list.', 'contentPage.tsx may still call it.']
     const dry = await site.refused(
       OUTCOMES.lossy_unaccepted.code,
-      ...['workspace', 'merge', 'No prices', '--dry-run'],
+      ...['workspace', 'publish', 'No prices', '--dry-run'],
     )
     const stopped = await site.refused(
       OUTCOMES.lossy_unaccepted.code,
-      ...['workspace', 'merge', 'No prices', '--yes'],
+      ...['workspace', 'publish', 'No prices', '--yes'],
     )
     for (const words of lost) {
       expect(dry).toContain(words)
@@ -343,8 +343,8 @@ describe('a site’s routes and middleware, end to end (story 773)', () => {
     expect(existsSync(mainFile('routes/prices.ts'))).toBe(true)
     expect(await answer(visitor, '/api/price-list')).toEqual([200, { rye: 4 }])
 
-    const merge = ['workspace', 'merge', 'No prices', '--yes', '--accept-lossy', 'route-removed']
-    expect(await site.done(...merge)).toContain('merged')
+    const merge = ['workspace', 'publish', 'No prices', '--yes', '--accept-lossy', 'route-removed']
+    expect(await site.done(...merge)).toContain('published')
     expect(existsSync(mainFile('routes/prices.ts'))).toBe(false)
     await until(
       'nothing answers it',
@@ -414,11 +414,11 @@ describe('a site’s routes and middleware, end to end (story 773)', () => {
     expect(existsSync(mainFile('middleware/moved.ts'))).toBe(false)
 
     const added = /middleware +added +Moved +Request, \/old\/:path\*/
-    expect(await site.done('workspace', 'merge', space, '--dry-run')).toMatch(added)
+    expect(await site.done('workspace', 'publish', space, '--dry-run')).toMatch(added)
     expect(await sent(visitor)).toEqual([404, null])
-    const merged = await site.done('workspace', 'merge', space, '--yes')
+    const merged = await site.done('workspace', 'publish', space, '--yes')
     expect(merged).toMatch(added)
-    expect(merged).toContain('merged')
+    expect(merged).toContain('published')
     await until('the live site sends a visitor on', async () => (await sent(visitor))[0] === 307)
     expect(await sent(visitor)).toEqual([307, '/bread'])
 

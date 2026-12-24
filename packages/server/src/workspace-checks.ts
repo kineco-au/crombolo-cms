@@ -35,7 +35,7 @@ export type NotCheckedWhy =
   | 'no-template'
   | 'over-the-limit'
   | 'not-published'
-  | 'at-merge'
+  | 'at-publish'
   | 'at-start'
   | 'previews-paused'
 
@@ -336,14 +336,14 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
         ...siteFiles.map((path) => ({
           kind: 'file' as const,
           item: path.slice('site/'.length),
-          why: 'at-merge' as const,
-          says: `${path.slice('site/'.length)} takes effect at the merge.`,
+          why: 'at-publish' as const,
+          says: `${path.slice('site/'.length)} takes effect when it is published.`,
         })),
         {
           kind: 'site',
           item: '',
           why: 'at-start',
-          says: 'Dependencies and routes the site reads as it starts are not checked until the merge.',
+          says: 'Dependencies and routes the site reads as it starts are not checked until it is published.',
         },
       ]
       return { ok: failures.length === 0, pages: rendered, failures, notChecked }

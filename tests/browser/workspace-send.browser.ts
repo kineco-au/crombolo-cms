@@ -121,7 +121,7 @@ test('sent from the bar, it waits read only under its banner, is withdrawn, and 
     await settle(page)
     const send = controlButton(page, 'Send for approval')
     await expect(send).toBeEnabled({ timeout: 30_000 })
-    await expect(controlButton(page, 'Merge into Main')).toHaveCount(0)
+    await expect(controlButton(page, 'Publish')).toHaveCount(0)
     await send.click()
 
     const view = page.locator('crombolo-workspace-request')
@@ -175,7 +175,7 @@ test('sent from the bar, it waits read only under its banner, is withdrawn, and 
 
     // Sent again and sent back: who did, why, and each workflow's state.
     const findings = (
-      (await (await page.request.get(`${WORKSPACES}/${workspace}/merge`)).json()) as {
+      (await (await page.request.get(`${WORKSPACES}/${workspace}/publish`)).json()) as {
         findings?: Array<{ id: string }>
       }
     ).findings
@@ -245,7 +245,7 @@ test('every workflow skipped on the send view, Send is Merge and it merges at on
     await expect(view.getByRole('button', { name: 'Send', exact: true })).toBeVisible()
     await skip.check()
     await expect(asked).toContainText('Skipped')
-    const merge = view.getByRole('button', { name: 'Merge', exact: true })
+    const merge = view.getByRole('button', { name: 'Publish', exact: true })
     await expect(merge).toBeEnabled({ timeout: 30_000 })
     await merge.click()
     await expect(switchButton(page)).not.toContainText('Waiting for approval', { timeout: 30_000 })
@@ -324,7 +324,7 @@ test('held once approved, it waits with Publish and Change it (story 787)', asyn
     })
 
     const findings = (
-      (await (await page.request.get(`${WORKSPACES}/${workspace}/merge`)).json()) as {
+      (await (await page.request.get(`${WORKSPACES}/${workspace}/publish`)).json()) as {
         findings?: Array<{ id: string }>
       }
     ).findings

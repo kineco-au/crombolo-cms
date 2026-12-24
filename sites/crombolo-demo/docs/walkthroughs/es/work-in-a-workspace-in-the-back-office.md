@@ -3,7 +3,7 @@ title: Trabajar en un espacio de trabajo en el panel
 summary: Cambia el sitio sin afectar a los demás, mantente al día con Main e incorpora tus cambios cuando estén listos.
 ---
 
-Un espacio de trabajo es tu propia copia del sitio para hacer cambios. Ni los visitantes ni los demás editores ven nada hasta que se fusiona. Aquí todo se hace en el panel, en <http://localhost:8080/crombolo>.
+Un espacio de trabajo es tu propia copia del sitio para hacer cambios. Ni los visitantes ni los demás editores ven nada hasta que se publica. Aquí todo se hace en el panel, en <http://localhost:8080/crombolo>.
 
 ## Haz un cambio
 
@@ -17,7 +17,7 @@ Abre **Site**. Al final del menú que hay debajo, elige el signo más, **New wor
 
 Elige **Workspaces** en el menú de **Site** y después **Main** en su lista.
 
-> Verás todos los espacios de trabajo abiertos y su estado: *Visit us* está *Ready to merge*. Elígelo para ver quién lo creó, con quién se comparte y qué cambia.
+> Verás todos los espacios de trabajo abiertos y su estado: *Visit us* está *Ready to publish*. Elígelo para ver quién lo creó, con quién se comparte y qué cambia.
 
 ### Cambia la página de inicio
 
@@ -65,9 +65,9 @@ Abre el menú con el nombre del espacio de trabajo y elige **Changes (1)**.
 
 > Verás *Visit us · Changes*: cada cambio a la izquierda y el que elijas junto al de Main. **Undo change** devuelve uno a como está en Main.
 
-### Fusiónalo
+### Publícalo
 
-Elige **Merge into Main** al final del menú después **Merge into Main** otra vez y **Publish**.
+Elige **Publish** al final del menú y después **Publish** en la página que se abre. Elige **Publish** otra vez para confirmar.
 
 > Verás *Published*. El sitio dice *Fresh every morning* y la pestaña vuelve a estar en Main.
 

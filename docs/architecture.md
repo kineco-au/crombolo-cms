@@ -89,15 +89,15 @@ the rules do not depend on what started the change.
   the system is exempt, since it carries out what was already decided. Before
   this, only the backoffice's pickers held to it. The rule is one function,
   `ContentTypeRepository.placementRefusal`, which `crombolo content new` and a
-  workspace's merge (each page it makes or moves, against Main's definitions
-  as the merge leaves them) apply too. `site apply`, from a bundle or a site's
+  workspace's publish (each page it makes or moves, against Main's definitions
+  as the publish leaves them) apply too. `site apply`, from a bundle or a site's
   content files, writes through the repository and is not checked.
 - **A page's name beside others** (story `739`). A page made, renamed, moved, restored from
   the recycle bin or rolled back to another name, where a page at the same place has that name,
   takes a free one, "Team (1)", as a copy does, whatever the case of either. The rule is
   `page-names.ts` in `@crombolo/data`, kept by `DocumentRepository` on every write, so nothing
   that writes a page goes round it; `keepNames` leaves names as given, for what has settled them
-  already: a staged change, a merge and an import. A name is beside others in its own language,
+  already: a staged change, a publish and an import. A name is beside others in its own language,
   and a page in no language is beside every language's. A save that leaves a name alone never
   changes it, nor does a sort or a publish. In a workspace the pages beside it are Main's as the
   workspace has them, and its own. A page moved while live, with nothing unpublished, has its new
@@ -235,7 +235,7 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
   node, so every wait and hold has a limit, and none is a setting:
   - *A lock taken inside a transaction uses that transaction's connection.* The
     first lock a chain takes opens a transaction for its advisory lock; locks it
-    nests take theirs on the same one. A merge (Schema, MediaTree, ContentTree,
+    nests take theirs on the same one. A publish (Schema, MediaTree, ContentTree,
     then its own transaction) holds two pooled connections, where it held four
     of the five.
   - *Waiting for a pooled connection* is bounded as a content lock's wait is
@@ -259,8 +259,8 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
     connection, they hold behind any pooler (PgBouncer, RDS Proxy); a single
     statement outside a transaction has no database-side limit. A migration step
     lifts both for its own transaction.
-  - *A merge's files* are written through its `MergeUndo`, which puts each back
-    when the merge is undone or cut off, and refuses any write after.
+  - *A published workspace's files* are written through its `MergeUndo`, which puts each back
+    when the publish is undone or cut off, and refuses any write after.
   - *Outbound calls* a request waits on are bounded: a CI issuer's discovery and
     key set 10s, each schema store call 30s.
 - **Background jobs** (`core/jobs`): interval scheduler for version cleanup,

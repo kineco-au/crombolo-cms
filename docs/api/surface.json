@@ -703,7 +703,6 @@
   "@crombolo/crombolo/publishing": {
     "names": [
       "bringBack",
-      "mergeWorkspace",
       "type PageValues",
       "publish",
       "type PublishedPage",
@@ -713,6 +712,7 @@
       "type PublishingPlace",
       "type PublishingRefused",
       "type PublishingWaits",
+      "publishWorkspace",
       "saveDraft",
       "schedule",
       "unpublish"
@@ -720,7 +720,6 @@
     "deprecated": [],
     "mayChange": [
       "bringBack",
-      "mergeWorkspace",
       "PageValues",
       "publish",
       "PublishedPage",
@@ -730,6 +729,7 @@
       "PublishingPlace",
       "PublishingRefused",
       "PublishingWaits",
+      "publishWorkspace",
       "saveDraft",
       "schedule",
       "unpublish"

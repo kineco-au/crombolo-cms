@@ -13,11 +13,11 @@ import {
   cromboloPlan,
   DbDate,
   migrate,
+  publishedNamesMigration,
   UserGroupRepository,
   WorkspaceRepository,
   WorkspaceRequestRepository,
   workspaceHoldsMigration,
-  workspaceNowLiveMigration,
 } from '@crombolo/data'
 import { type EmailMessage, REMOTE_API_PATH } from '@crombolo/server'
 import { webhookPayload } from '../packages/server/src/webhooks.ts'
@@ -211,7 +211,7 @@ async function site() {
   }
   const send = async (key: string, body: Record<string, unknown> = {}) => {
     const { findings } = await people.editor.json<{ findings: Array<{ id: string }> }>(
-      `${WORKSPACES}/${key}/merge`,
+      `${WORKSPACES}/${key}/publish`,
     )
     return ok(
       await call(people.editor, 'POST', `${WORKSPACES}/${key}/send`, {
@@ -236,11 +236,11 @@ async function site() {
   const request = (key: string, who: Harness = people.editor) =>
     who.json<{ request: Shown | null; past: Shown[] }>(`${WORKSPACES}/${key}/request`)
   const viewOf = (key: string, who: Harness = people.editor) =>
-    who.json<{ state: string; sent: boolean; approvedAt: string | null; mayMerge: boolean }>(
+    who.json<{ state: string; sent: boolean; approvedAt: string | null; mayPublish: boolean }>(
       `${WORKSPACES}/${key}`,
     )
   const merge = (who: Harness, key: string, body: unknown = {}) =>
-    call(who, 'POST', `${WORKSPACES}/${key}/merge`, body)
+    call(who, 'POST', `${WORKSPACES}/${key}/publish`, body)
   const inMain = async (key: string) => {
     const doc = await admin.json<{
       values: Array<{ alias: string; value: unknown }>
@@ -328,10 +328,10 @@ describe(`an approved workspace held (${dialectUnderTest}, story 787)`, () => {
   test('sent without a hold, the last approval merges it, and nobody is told it is ready', async () => {
     const s = await site()
     const { privacy, key, shown } = await approved(s, {})
-    expect(shown.state).toBe('merged')
+    expect(shown.state).toBe('published')
     expect([shown.heldBy, shown.approvedAt]).toEqual([null, null])
     expect(await s.inMain(privacy)).toEqual({ body: 'Privacy new', state: 'Published' })
-    expect((await s.viewOf(key)).state).toBe('merged')
+    expect((await s.viewOf(key)).state).toBe('published')
     expect(await s.ready(s.people.editor)).toEqual([])
     expect((await s.events()).map((e) => e.alias)).not.toContain('Ready')
   })
@@ -345,7 +345,7 @@ describe(`an approved workspace held (${dialectUnderTest}, story 787)`, () => {
     expect(await s.viewOf(key)).toMatchObject({
       state: 'open',
       sent: true,
-      mayMerge: true,
+      mayPublish: true,
       approvedAt: shown.approvedAt,
     })
     expect(
@@ -475,7 +475,7 @@ describe(`merging a held workspace by hand (${dialectUnderTest}, story 787)`, ()
       ['Legal', ['legal@example.com']],
     ])
     expect((await s.request(key)).past[0]).toMatchObject({
-      state: 'merged',
+      state: 'published',
       changeKey: change?.key,
     })
     const finished = (await s.events()).filter((e) => e.alias === 'Finished')
@@ -536,7 +536,7 @@ describe(`merging a held workspace by hand (${dialectUnderTest}, story 787)`, ()
     const refused = await s.merge(s.people.editor, key)
     expect(refused.status).toBe(409)
     const said = (await refused.json()) as { message: string; blockers: string[] }
-    expect(said.message).toBe('It cannot be merged as it is.')
+    expect(said.message).toBe('It cannot be published as it is.')
     expect(said.blockers.join(' ')).toContain('Privacy')
     expect((await s.inMain(privacy)).body).toBe('Privacy elsewhere')
     expect(await s.viewOf(key)).toMatchObject({ state: 'open', sent: true })
@@ -548,11 +548,11 @@ describe(`merging a held workspace by hand (${dialectUnderTest}, story 787)`, ()
     const { privacy, key } = await approved(s)
     const note = await s.page('note', 'Note')
     const plain = await s.workspace('Plain', [[note, 'Note new']])
-    const refused = await s.call(s.people.editor, 'POST', `${WORKSPACES}/merge`, {
+    const refused = await s.call(s.people.editor, 'POST', `${WORKSPACES}/publish`, {
       workspaces: [key, plain],
     })
     expect(refused.status).toBe(409)
-    expect(await refused.text()).toContain('is approved: merge it on its own')
+    expect(await refused.text()).toContain('is approved: publish it on its own')
     expect((await s.inMain(privacy)).body).toBe('Privacy first')
     expect((await s.inMain(note)).body).toBe('Note first')
   })
@@ -596,7 +596,7 @@ describe(`opening, withdrawing and handing over (${dialectUnderTest}, story 787)
     expect((await s.merge(s.people.editor, key)).status).toBe(409)
     await s.send(key)
     expect((await s.request(key)).request).toMatchObject({ state: 'waiting', heldBy: null })
-    expect((await s.approve(s.people.legal, key)).state).toBe('merged')
+    expect((await s.approve(s.people.legal, key)).state).toBe('published')
   })
 
   test('one still waiting is not opened', async () => {
@@ -662,7 +662,7 @@ describe(`a time that passed before the last approval (${dialectUnderTest}, stor
     const { privacy, shown } = await approved(s, {
       at: new Date(Date.now() + 3600_000).toISOString(),
     })
-    expect(shown.state).toBe('merged')
+    expect(shown.state).toBe('published')
     expect((await s.inMain(privacy)).state).not.toBe('Published')
   })
 
@@ -719,17 +719,18 @@ describe(`migration 163 (${dialectUnderTest}, story 787)`, () => {
     await undoWorkspaceHolds(s.db)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceHoldsMigration.from,
-      workspaceNowLiveMigration.to,
+      publishedNamesMigration.to,
     ])
     expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddWorkspaceHolds',
       'AddWorkspaceNowLive',
+      'AddPublishedNames',
     ])
     const [waiting] = await new WorkspaceRequestRepository(s.db).waiting()
     expect(waiting).toMatchObject({ heldBy: null, approvedAt: null, passedAt: null })
     expect(
       await new ApprovalNoticeRepository(s.db).toldTo(waiting?.sentBy as string, 'all'),
     ).toEqual([])
-    expect((await s.approve(s.people.legal, key)).state).toBe('merged')
+    expect((await s.approve(s.people.legal, key)).state).toBe('published')
   })
 })

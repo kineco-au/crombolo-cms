@@ -1,7 +1,10 @@
 import { createExtensionRegistry } from '@crombolo/backoffice-host/registry'
 import {
   bundlesWithMergeChoices,
+  loadSiteConfig,
   mergeChoicesIgnored,
+  type RenamedSetting,
+  renamedSettingWords,
   retiredSettingAdvice,
   retiredSettings,
 } from '@crombolo/server'
@@ -10,7 +13,7 @@ import { BaseCommand } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
 import { findingsOf, printFindings } from '../../support/describe.ts'
 import { backupTaken, many } from '../../support/flags.ts'
-import { type Io, siteConfig } from '../../support/site.ts'
+import { cwd, type Io } from '../../support/site.ts'
 import { loadTypes, parseSet, raiseVersion, upgradeCheck } from '../../support/types.ts'
 import {
   type ActionsMovePlan,
@@ -52,6 +55,7 @@ export default class UpgradeCheck extends BaseCommand {
     "A route in the config's `routes` is listed with the file in components/routes/ it becomes, or with why it is left and what to write; --fix writes the files, the site's own code that only routes use among them, and takes the routes out of the config: every file or none. What components/routes/ holds already that is no route is named too, as it stops the site starting.",
     'A group file or an extension naming an area or permission as it was before 0.105 is named with what each is now; --fix rewrites the group files.',
     "A bundle that still declares `forms`, as before 0.109, is named with what is in it and what to declare in its place. One the site's config imports blocks the upgrade, as the site would not start.",
+    'A setting under its name of before 0.111 is named with what it is called now: a site with one does not start.',
     'What is in components/middleware/ and is no middleware is named with where to move it: every module there is run as one now, and a site with any other does not start.',
     'Pages beside another of the same name are listed with where they are, and changed by nothing here: rename one of them, as a change holding both cannot be passed on to another copy of the site.',
   ].join('\n\n')
@@ -341,10 +345,36 @@ export default class UpgradeCheck extends BaseCommand {
         items: { type: 'string' },
       },
       {
+        name: 'renamedSettings',
+        type: 'array',
+        description:
+          'each setting under its old name, which stops the site until it is renamed (story 794)',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'was', type: 'string' },
+            { name: 'now', type: 'string' },
+          ],
+        },
+      },
+      {
+        name: 'webhookEvents',
+        type: 'array',
+        description: "each webhook the upgrade moves to an event's new name (story 794)",
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'webhook', type: 'string' },
+            { name: 'was', type: 'string' },
+            { name: 'now', type: 'string' },
+          ],
+        },
+      },
+      {
         name: 'mergeChoices',
         type: 'array',
         description:
-          'each extension that still asks questions at a merge, which are no longer asked (story 786)',
+          'each extension that still asks questions as a workspace is published, which are no longer asked (story 786)',
         items: { type: 'string' },
       },
       {
@@ -386,13 +416,23 @@ export default class UpgradeCheck extends BaseCommand {
 
   async run() {
     const { flags } = await this.parse(UpgradeCheck)
-    const config = await siteConfig()
+    const renamedSettings: RenamedSetting[] = []
+    const config = await loadSiteConfig(cwd(), {
+      renamed: (settings) => renamedSettings.push(...settings),
+    })
+    for (const setting of renamedSettings)
+      this.say(
+        `  setting  ${renamedSettingWords(setting)} The site does not start until it is renamed.`,
+      )
     const set = parseSet(flags.set)
     const actions = planActionsMove(config)
     const names = () => planRenamedNames(config, loadTypes(config))
     const bundleForms = planBundleForms(config)
     const middleware = await middlewareProblems(config)
-    const codeBlocks = bundleForms.some(({ blocks }) => blocks) || middleware.length > 0
+    const codeBlocks =
+      bundleForms.some(({ blocks }) => blocks) ||
+      middleware.length > 0 ||
+      renamedSettings.length > 0
     for (const line of bundleFormsLines(bundleForms)) this.say(line)
     for (const line of middlewareLines(middleware)) this.say(line)
     // What stops a form's conversion is settled on the release before, so the database is left as that has it.
@@ -443,11 +483,13 @@ export default class UpgradeCheck extends BaseCommand {
         renamed: renamedNamesReport(renamed),
         bundleForms,
         middleware,
+        renamedSettings,
         deprecated: report.deprecated,
         ciWithoutGroup: report.ciWithoutGroup,
         perPageRequests: report.perPageRequests,
         workflowChanges: report.workflowChanges,
         nowLive: report.nowLive,
+        webhookEvents: report.webhookEvents,
         webhookChanges: report.webhookChanges,
         webhookFiles: report.webhookFiles,
         sameNames: report.sameNames,
@@ -505,6 +547,7 @@ export default class UpgradeCheck extends BaseCommand {
       renamed: renamedNamesReport(renamed, written),
       bundleForms,
       middleware,
+      renamedSettings,
       deprecated: [],
     }
   }

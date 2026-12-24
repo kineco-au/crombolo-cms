@@ -1,5 +1,5 @@
 /**
- * Main takes changes only by a merge (`CROMBOLO_MAIN_MERGE_ONLY`, after story 670): every direct
+ * Main takes changes only from a workspace (`CROMBOLO_MAIN_WORKSPACE_ONLY`, after story 670): every direct
  * write to Main is refused, as if a workflow covered it, administrators included, on every
  * route; the change is made in a workspace and reaches Main by its merge. A workspace no
  * workflow covers merges directly; one a workflow covers still waits for approval.
@@ -44,8 +44,8 @@ import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const PLUGIN = `${BACKOFFICE}/crombolo/api`
 const WORKSPACES = `${PLUGIN}/workspaces`
-const TITLE = 'Main takes changes only by a merge'
-const WORDS = 'Main takes changes only by a merge: make this change in a workspace.'
+const TITLE = 'Main takes changes only from a workspace'
+const WORDS = 'Main takes changes only from a workspace: make this change in one.'
 const REASON = {
   'crombolo-without-approval': 'true',
   'crombolo-without-approval-reason': 'launch day',
@@ -88,7 +88,7 @@ interface Problem {
   operationStatus?: string
   covered?: {
     workflow?: string
-    mergeOnly?: boolean
+    workspaceOnly?: boolean
     page: string
     kind?: string
     mayOverride?: boolean
@@ -109,7 +109,7 @@ afterAll(() => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true })
 })
 
-async function site(options: { mergeOnly: boolean; workflow?: boolean; leftover?: object }) {
+async function site(options: { workspaceOnly: boolean; workflow?: boolean; leftover?: object }) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'main-merge-only-'))
   made.push(root)
@@ -135,7 +135,7 @@ async function site(options: { mergeOnly: boolean; workflow?: boolean; leftover?
       mediaDir: join(root, 'media'),
       schemaWritable: true,
       workspaces: true,
-      mainMergeOnly: options.mergeOnly,
+      mainWorkspaceOnly: options.workspaceOnly,
       ...options.leftover,
       remote: {
         enabled: true,
@@ -213,7 +213,7 @@ async function site(options: { mergeOnly: boolean; workflow?: boolean; leftover?
     return { space, keys }
   }
   const merge = (space: string, who = admin) =>
-    call(who, 'POST', `${WORKSPACES}/${space}/merge`, {})
+    call(who, 'POST', `${WORKSPACES}/${space}/publish`, {})
   /** Pages no workflow covers, made in a workspace and merged straight into Main. */
   const merged = async (...pages: Array<{ name: string; parent?: string }>) => {
     const { space, keys } = await staged(pages)
@@ -251,7 +251,7 @@ const refusedAsMergeOnly = async (answer: Response, label: string, workflow?: st
   expect(problem.title, label).toBe(TITLE)
   expect(problem.detail, label).toBe(WORDS)
   expect(problem.operationStatus, label).toBe('Covered')
-  expect(problem.covered?.mergeOnly, label).toBe(true)
+  expect(problem.covered?.workspaceOnly, label).toBe(true)
   // Story 703: a workflow covering it too is named, for the prompt to say why.
   expect(problem.covered?.workflow, label).toBe(workflow)
   expect(problem.covered?.mayOverride, label).toBeUndefined()
@@ -282,38 +282,38 @@ async function walk(admin: Harness, writes: Writes, key: string, expected: Reado
 }
 
 describe(`the setting (${dialectUnderTest})`, () => {
-  test('is off unless set, read from CROMBOLO_MAIN_MERGE_ONLY or mainMergeOnly', () => {
+  test('is off unless set, read from CROMBOLO_MAIN_WORKSPACE_ONLY or mainWorkspaceOnly', () => {
     const env = Bun.env as Record<string, string | undefined>
-    const before = env.CROMBOLO_MAIN_MERGE_ONLY
+    const before = env.CROMBOLO_MAIN_WORKSPACE_ONLY
     try {
-      delete env.CROMBOLO_MAIN_MERGE_ONLY
-      expect(loadConfig({}).mainMergeOnly).toBe(false)
-      expect(loadConfig({ mainMergeOnly: true } as Partial<CromboloConfig>).mainMergeOnly).toBe(
-        true,
-      )
-      env.CROMBOLO_MAIN_MERGE_ONLY = 'true'
-      expect(loadConfig({}).mainMergeOnly).toBe(true)
-      env.CROMBOLO_MAIN_MERGE_ONLY = 'false'
-      expect(loadConfig({}).mainMergeOnly).toBe(false)
+      delete env.CROMBOLO_MAIN_WORKSPACE_ONLY
+      expect(loadConfig({}).mainWorkspaceOnly).toBe(false)
+      expect(
+        loadConfig({ mainWorkspaceOnly: true } as Partial<CromboloConfig>).mainWorkspaceOnly,
+      ).toBe(true)
+      env.CROMBOLO_MAIN_WORKSPACE_ONLY = 'true'
+      expect(loadConfig({}).mainWorkspaceOnly).toBe(true)
+      env.CROMBOLO_MAIN_WORKSPACE_ONLY = 'false'
+      expect(loadConfig({}).mainWorkspaceOnly).toBe(false)
     } finally {
-      if (before === undefined) delete env.CROMBOLO_MAIN_MERGE_ONLY
-      else env.CROMBOLO_MAIN_MERGE_ONLY = before
+      if (before === undefined) delete env.CROMBOLO_MAIN_WORKSPACE_ONLY
+      else env.CROMBOLO_MAIN_WORKSPACE_ONLY = before
     }
   })
 
   test('a site still setting what story 670 retired is pointed at it', () => {
     expect(retiredSettingAdvice('CROMBOLO_WORKSPACES_REQUIRED')).toBe(
-      'set CROMBOLO_MAIN_MERGE_ONLY in its place',
+      'set CROMBOLO_MAIN_WORKSPACE_ONLY in its place',
     )
     expect(retiredSettingAdvice('workspacesRequired (crombolo.config.ts)')).toBe(
-      'set mainMergeOnly in its place',
+      'set mainWorkspaceOnly in its place',
     )
   })
 })
 
-describe(`Main takes changes only by a merge (${dialectUnderTest})`, () => {
+describe(`Main takes changes only from a workspace (${dialectUnderTest})`, () => {
   test('every Management API document write is refused in Main, administrators included', async () => {
-    const s = await site({ mergeOnly: true })
+    const s = await site({ workspaceOnly: true })
     const [key, other] = (await s.merged({ name: 'One' }, { name: 'Two' })) as [string, string]
     // Pages below one, for sorting them.
     await s.merged({ name: 'Child b', parent: other }, { name: 'Child a', parent: other })
@@ -381,7 +381,7 @@ describe(`Main takes changes only by a merge (${dialectUnderTest})`, () => {
   })
 
   test('no reason or skip gets a write past it; an editor is refused the same; a workspace takes it', async () => {
-    const s = await site({ mergeOnly: true })
+    const s = await site({ workspaceOnly: true })
     const [key] = (await s.merged({ name: 'Terms' })) as [string]
     const update = {
       template: null,
@@ -418,7 +418,7 @@ describe(`Main takes changes only by a merge (${dialectUnderTest})`, () => {
   })
 
   test('every media and Library write is refused in Main, or exempt for its reason', async () => {
-    const s = await site({ mergeOnly: false })
+    const s = await site({ workspaceOnly: false })
     const call = (method: string, path: string, body?: unknown) =>
       s.call(s.admin, method, path, body)
     const created = async (answer: Response) => {
@@ -447,7 +447,7 @@ describe(`Main takes changes only by a merge (${dialectUnderTest})`, () => {
       await call('POST', `${V1}/element/folder`, { name: 'Old', parent: null }),
     )
     const element = await created(await call('POST', `${V1}/element`, menu('Main', box)))
-    s.admin.server.config.mainMergeOnly = true
+    s.admin.server.config.mainWorkspaceOnly = true
     const update = (name: string) => ({
       values: [],
       variants: [{ culture: null, segment: null, name }],
@@ -508,7 +508,7 @@ describe(`Main takes changes only by a merge (${dialectUnderTest})`, () => {
   })
 
   test('every Types and code and Settings write is refused in Main, the own routes and the remote included', async () => {
-    const s = await site({ mergeOnly: true })
+    const s = await site({ workspaceOnly: true })
     const families =
       /^(Post|Put|Delete|Patch)(DocumentType|MediaType|MemberType|DataType|PartialView|Script|Stylesheet|Template|RedirectManagement)/
     const reads = /AvailableCompositions|QueryExecute|Filter$/
@@ -590,7 +590,7 @@ describe(`Main takes changes only by a merge (${dialectUnderTest})`, () => {
   })
 
   test('a workspace no workflow covers merges directly; one with a covered change waits for approval', async () => {
-    const s = await site({ mergeOnly: true, workflow: true })
+    const s = await site({ workspaceOnly: true, workflow: true })
     const editor = await signInAsGroup(s.admin, 'editor')
     const legal = await signInAsGroup(s.admin, 'legal')
     open.push(editor, legal)
@@ -639,13 +639,13 @@ describe(`Publish to Main in one step (${dialectUnderTest}, story 703)`, () => {
     )
 
   test('a page no workflow covers that the person could publish goes; the rest fall back', async () => {
-    const s = await site({ mergeOnly: true, workflow: true })
+    const s = await site({ workspaceOnly: true, workflow: true })
     const editor = await signInAsGroup(s.admin, 'editor')
     const writer = await signInAsGroup(s.admin, 'writer')
     const legal = await signInAsGroup(s.admin, 'legal')
     open.push(editor, writer, legal)
     expect(
-      (await editor.json<{ mainMergeOnly: boolean }>(`${WORKSPACES}/mine`)).mainMergeOnly,
+      (await editor.json<{ mainWorkspaceOnly: boolean }>(`${WORKSPACES}/mine`)).mainWorkspaceOnly,
     ).toBe(true)
     const [hours] = (await s.merged({ name: 'Hours' })) as [string]
     expect(await direct(editor, hours)).toEqual({
@@ -692,19 +692,20 @@ describe(`Publish to Main in one step (${dialectUnderTest}, story 703)`, () => {
     }
     const saved = await s.call(editor, 'PUT', `${V1}/document/${hours}`, update, s.inside(space))
     expect(saved.status, await saved.clone().text()).toBe(200)
-    const merged = await s.call(editor, 'POST', `${WORKSPACES}/${space}/merge`, { accept: [] })
+    const merged = await s.call(editor, 'POST', `${WORKSPACES}/${space}/publish`, { accept: [] })
     expect(merged.status, await merged.clone().text()).toBe(200)
     expect(await s.body(hours)).toBe('Mon–Fri 8:00–20:00')
   })
 
   test('whatever mergeChoices the config still has (story 786); off, nothing changes', async () => {
-    const two = await site({ mergeOnly: true, leftover: { mergeChoices: [{}, {}] } })
+    const two = await site({ workspaceOnly: true, leftover: { mergeChoices: [{}, {}] } })
     const [page] = (await two.merged({ name: 'Two' })) as [string]
     expect((await direct(two.admin, page)).direct).toBe(true)
 
-    const off = await site({ mergeOnly: false })
+    const off = await site({ workspaceOnly: false })
     expect(
-      (await off.admin.json<{ mainMergeOnly: boolean }>(`${WORKSPACES}/mine`)).mainMergeOnly,
+      (await off.admin.json<{ mainWorkspaceOnly: boolean }>(`${WORKSPACES}/mine`))
+        .mainWorkspaceOnly,
     ).toBe(false)
     const made = await off.call(off.admin, 'POST', `${V1}/document`, off.newPage('Plain'))
     expect(made.status, await made.clone().text()).toBe(201)
@@ -728,7 +729,7 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
   }
 
   test('a schedule merged into Main publishes and takes down there, recorded as any merge is', async () => {
-    const s = await site({ mergeOnly: true })
+    const s = await site({ workspaceOnly: true })
     const [hours] = (await s.merged({ name: 'Hours' })) as [string]
     const space = await s.workspace('Hours')
     const soon = new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_000)
@@ -749,7 +750,7 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
     const { db, schema } = s.admin.server
     const docs = new DocumentRepository(db, { nodeState: schema.nodeState })
     expect(await docs.scheduleEntries(hours)).toEqual([])
-    const merged = await s.call(s.admin, 'POST', `${WORKSPACES}/${space}/merge`, { accept: [] })
+    const merged = await s.call(s.admin, 'POST', `${WORKSPACES}/${space}/publish`, { accept: [] })
     expect(merged.status, await merged.clone().text()).toBe(200)
     const done = (await merged.json()) as { changeId: string }
     expect(await docs.scheduleEntries(hours)).toEqual([
@@ -763,7 +764,7 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
       .selectFrom('audit_entry')
       .select('action')
       .where('entity_key', '=', space)
-      .where('action', '=', 'Merge')
+      .where('action', '=', 'Publish')
       .execute()
     expect(audited).toHaveLength(1)
     const events = await s.admin.server.db.q
@@ -777,7 +778,7 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
           (e) =>
             (JSON.parse(String(e.facts)) as { webhook: { alias: string; key: string } }).webhook,
         )
-        .filter((e) => e.alias === 'Crombolo.WorkspaceMerged' && e.key === space),
+        .filter((e) => e.alias === 'Crombolo.WorkspacePublished' && e.key === space),
     ).toHaveLength(1)
 
     await s.admin.server.jobs.runScheduledPublishing(new Date(soon.getTime() + 1000))
@@ -787,7 +788,7 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
   }, 60_000)
 
   test('unpublish reaches Main in one merge; who may not is told so', async () => {
-    const s = await site({ mergeOnly: true })
+    const s = await site({ workspaceOnly: true })
     const [hours] = (await s.merged({ name: 'Hours' })) as [string]
     const groups = new UserGroupRepository(s.admin.server.db)
     const editors = (await groups.byAlias('editor')) as NonNullable<
@@ -817,7 +818,7 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
   }, 60_000)
 
   test('the pages below go too; one a workflow covers refuses the merge, the change kept', async () => {
-    const s = await site({ mergeOnly: true, workflow: true })
+    const s = await site({ workspaceOnly: true, workflow: true })
     const [top] = (await s.merged({ name: 'Top' })) as [string]
     const [below] = (await s.merged({ name: 'Below', parent: top })) as [string]
     const branch = async () => {
@@ -871,7 +872,7 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
 
 describe(`with the setting off (${dialectUnderTest})`, () => {
   test('pages, media, the Library, types and code and settings are written to Main as before', async () => {
-    const s = await site({ mergeOnly: false })
+    const s = await site({ workspaceOnly: false })
     const page = await s.call(s.admin, 'POST', `${V1}/document`, s.newPage('Direct'))
     expect(page.status, await page.clone().text()).toBe(201)
     const media = await s.call(s.admin, 'POST', `${V1}/media`, {
@@ -901,7 +902,7 @@ describe(`with the setting off (${dialectUnderTest})`, () => {
 
 describe('at the command line', () => {
   let local: LocalSite
-  const ON = { CROMBOLO_MAIN_MERGE_ONLY: 'true' }
+  const ON = { CROMBOLO_MAIN_WORKSPACE_ONLY: 'true' }
   const run = (args: string[], env: Record<string, string> = ON) => cli(local, args, env)
   const ok = (args: string[], env: Record<string, string> = ON) => {
     const answer = run(args, env)

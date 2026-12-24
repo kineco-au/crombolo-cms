@@ -24,6 +24,7 @@ import {
   migrate,
   ownWorkspaceName,
   pageRequestsRemovedMigration,
+  publishedNamesMigration,
   rolledBackToMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
@@ -31,7 +32,6 @@ import {
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
-  workspaceNowLiveMigration,
 } from '@crombolo/data'
 import { type CromboloConfig, STAGED_WHOLE } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
@@ -306,7 +306,7 @@ describe('content commands in a named workspace', () => {
   }, 180_000)
 
   test('its merge takes live what was changed and made there', () => {
-    ok('workspace', 'merge', 'Spring', '--yes')
+    ok('workspace', 'publish', 'Spring', '--yes')
     const home = show('/Home')
     expect(title(home)).toBe('Spring sale')
     expect(home.variants[0]?.state).toBe('Published')
@@ -326,7 +326,7 @@ describe('content commands in a named workspace', () => {
     expect(show('/Home/Mine').path).toBe('/Home/Mine')
     const check = cli(['upgrade', 'check'], retired)
     expect(check.out).toContain(
-      '  setting  CROMBOLO_WORKSPACES_REQUIRED is no longer read: set CROMBOLO_MAIN_MERGE_ONLY in its place',
+      '  setting  CROMBOLO_WORKSPACES_REQUIRED is no longer read: set CROMBOLO_MAIN_WORKSPACE_ONLY in its place',
     )
     const json = cli(['upgrade', 'check', '-o', 'json'], retired)
     expect(JSON.parse(json.out).retiredSettings).toEqual(['CROMBOLO_WORKSPACES_REQUIRED'])
@@ -382,7 +382,7 @@ describe('content commands in a named workspace', () => {
           entryWorkMigration.to,
           formsTablesDroppedMigration.to,
           workspaceHoldsMigration.to,
-          workspaceNowLiveMigration.to,
+          publishedNamesMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

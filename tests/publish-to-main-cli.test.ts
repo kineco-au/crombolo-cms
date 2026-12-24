@@ -1,6 +1,6 @@
 /**
  * Story 703: `--merge` on the content commands that save or publish. Where Main takes changes
- * only by a merge, the change is made in a workspace named after the page and merged at once as
+ * only from a workspace, the change is made in a workspace named after the page and merged at once as
  * whoever is signed in; refused, writing nothing, where a workflow covers it,
  * where the person may not merge it, and on a site whose Main is not merge-only.
  */
@@ -55,7 +55,7 @@ type Run = { code: number | null; out: string; err: string }
 describe('--merge from the command line (story 703)', () => {
   let here: LocalSite
   const base = { CROMBOLO_CLI_ACCESS: 'sign-in', CROMBOLO_WORKSPACES: 'true' }
-  const on = { ...base, CROMBOLO_MAIN_MERGE_ONLY: 'true' }
+  const on = { ...base, CROMBOLO_MAIN_WORKSPACE_ONLY: 'true' }
   const run = (...args: string[]) => cli(here, args, on)
   const as = async (login: string) => keepSignIn(here, await sessionFor(here, login))
   const ok = (done: Run) => {
@@ -97,7 +97,7 @@ describe('--merge from the command line (story 703)', () => {
     } finally {
       await h.db.close()
     }
-    // Made in Main before it takes changes only by a merge.
+    // Made in Main before it takes changes only from a workspace.
     await as(ADMIN.username)
     const made = (...args: string[]) => ok(cli(here, args, base))
     made('content', 'new', '/Hours', '--type', 'note', '--set', 'body=Nine to five', '--publish')
@@ -120,22 +120,22 @@ describe('--merge from the command line (story 703)', () => {
   test('publishes through a workspace named after the page, merged at once', async () => {
     await as('editor@example.com')
     const done = ok(
-      run('content', 'update', '/Hours', '--set', 'body=Eight to eight', '--publish', '--merge'),
+      run('content', 'update', '/Hours', '--set', 'body=Eight to eight', '--publish', '--to-main'),
     )
-    expect(done.out).toContain('Hours was merged into Main.')
-    expect(done.out).not.toContain('crombolo workspace merge')
+    expect(done.out).toContain('Hours was published.')
+    expect(done.out).not.toContain('crombolo workspace publish')
     const shown = ok(run('content', 'show', '/Hours', '-o', 'json'))
     expect(shown.out).toContain('Eight to eight')
     expect(await workspaces()).toEqual([{ name: 'Hours', state: 'merged' }])
 
     const json = JSON.parse(
-      ok(run('content', 'publish', '/Hours', '--merge', '-o', 'json')).out,
+      ok(run('content', 'publish', '/Hours', '--to-main', '-o', 'json')).out,
     ) as {
-      merged: { workspace: string; changeId: string }
+      published: { workspace: string; changeId: string }
     }
-    expect(json.merged).toEqual({ workspace: 'Hours', changeId: expect.any(String) })
+    expect(json.published).toEqual({ workspace: 'Hours', changeId: expect.any(String) })
     const change = await withSiteDb(here, (db) =>
-      new ChangeRepository(db).byId(json.merged.changeId),
+      new ChangeRepository(db).byId(json.published.changeId),
     )
     expect(change?.name).toBe('Hours')
   }, 120_000)
@@ -143,14 +143,22 @@ describe('--merge from the command line (story 703)', () => {
   test('refused, writing nothing, where a workflow covers it or it is not theirs to merge', async () => {
     const before = await workspaces()
     await as('editor@example.com')
-    const covered = run('content', 'publish', '/Recall', '--merge')
+    const covered = run('content', 'publish', '/Recall', '--to-main')
     expect(covered.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(covered.err).toContain('Legal covers "Recall"')
     expect(covered.err).toContain('Nothing was written.')
     expect(await workspaces()).toEqual(before)
 
     await as('writer@example.com')
-    const theirs = run('content', 'update', '/Hours', '--set', 'body=Mine', '--publish', '--merge')
+    const theirs = run(
+      'content',
+      'update',
+      '/Hours',
+      '--set',
+      'body=Mine',
+      '--publish',
+      '--to-main',
+    )
     expect(theirs.code, theirs.out + theirs.err).not.toBe(0)
     // The workspace opened for it is discarded again.
     expect((await workspaces()).filter((w) => w.state === 'open')).toEqual([])
@@ -175,40 +183,40 @@ describe('--merge from the command line (story 703)', () => {
 
   test('content unpublish --merge takes it down in one step (story 778)', async () => {
     await as('editor@example.com')
-    const done = ok(run('content', 'unpublish', '/Hours', '--merge'))
-    expect(done.out).toContain('Hours was merged into Main.')
+    const done = ok(run('content', 'unpublish', '/Hours', '--to-main'))
+    expect(done.out).toContain('Hours was published.')
     expect((await pages('/Hours'))[0]?.published).toBe(false)
-    ok(run('content', 'publish', '/Hours', '--merge'))
+    ok(run('content', 'publish', '/Hours', '--to-main'))
 
     const before = await workspaces()
-    const covered = run('content', 'unpublish', '/Recall', '--merge')
+    const covered = run('content', 'unpublish', '/Recall', '--to-main')
     expect(covered.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(covered.err).toContain('Legal covers "Recall"')
     expect(covered.err).toContain('Nothing was written.')
     expect(await workspaces()).toEqual(before)
 
-    const off = cli(here, ['content', 'unpublish', '/Hours', '--merge', '-o', 'json'], base)
+    const off = cli(here, ['content', 'unpublish', '/Hours', '--to-main', '-o', 'json'], base)
     expect(off.code, off.out + off.err).toBe(0)
-    expect(JSON.parse(off.out).merged).toBeNull()
+    expect(JSON.parse(off.out).published).toBeNull()
     expect(await workspaces()).toEqual(before)
-    ok(run('content', 'publish', '/Hours', '--merge'))
+    ok(run('content', 'publish', '/Hours', '--to-main'))
   }, 120_000)
 
   test('--at and --until merge a schedule; --descendants the pages below, a covered one refused (story 778)', async () => {
     await as('editor@example.com')
     const at = new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_000).toISOString()
     const until = new Date(Date.parse(at) + 3_600_000).toISOString()
-    ok(run('content', 'publish', '/Hours', '--merge', '--at', at, '--until', until))
+    ok(run('content', 'publish', '/Hours', '--to-main', '--at', at, '--until', until))
     expect((await pages('/Hours'))[0]?.schedule).toEqual([
       { culture: null, publishTime: at, unpublishTime: until },
     ])
     ok(run('content', 'unschedule', '/Hours', '--workspace', 'Clear'))
-    ok(run('workspace', 'merge', 'Clear', '--yes'))
+    ok(run('workspace', 'publish', 'Clear', '--yes'))
 
     ok(cli(here, ['content', 'new', '/Hours/Holidays', '--type', 'note'], base))
     expect((await pages('/Hours/Holidays'))[0]?.published).toBe(false)
     // It goes with the draft it holds in Main, which a merge otherwise asks about.
-    ok(run('content', 'publish', '/Hours', '--merge', '--descendants'))
+    ok(run('content', 'publish', '/Hours', '--to-main', '--descendants'))
     expect((await pages('/Hours/Holidays'))[0]?.published).toBe(true)
 
     await as(ADMIN.username)
@@ -232,7 +240,7 @@ describe('--merge from the command line (story 703)', () => {
     await as('editor@example.com')
     const before = await workspaces()
     for (const verb of ['publish', 'unpublish']) {
-      const refused = run('content', verb, '/Hours', '--merge', '--descendants')
+      const refused = run('content', verb, '/Hours', '--to-main', '--descendants')
       expect(refused.code, refused.out + refused.err).toBe(ERROR_KINDS.refused.exitCode)
       expect(refused.err).toContain('Legal covers "Warning"')
     }
@@ -242,9 +250,9 @@ describe('--merge from the command line (story 703)', () => {
   test('a site whose Main is not merge-only ignores it, publishing in Main', async () => {
     await as('editor@example.com')
     const before = await workspaces()
-    const off = cli(here, ['content', 'publish', '/Hours', '--merge', '-o', 'json'], base)
+    const off = cli(here, ['content', 'publish', '/Hours', '--to-main', '-o', 'json'], base)
     expect(off.code, off.out + off.err).toBe(0)
-    expect(JSON.parse(off.out).merged).toBeNull()
+    expect(JSON.parse(off.out).published).toBeNull()
     expect(await workspaces()).toEqual(before)
   }, 120_000)
 })

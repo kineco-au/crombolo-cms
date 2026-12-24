@@ -394,7 +394,7 @@ if (page?.contentType === 'article') {
 **The generated file** (`packages/schema/src/generate-delivery.ts`) is read from
 the site's definition files, as `crombolo generate` is, so it needs no running site. It holds
 one properties interface per page type, element type and media type, with
-compositions merged, and `DeliveryTypes`, the map the client takes as its
+compositions published, and `DeliveryTypes`, the map the client takes as its
 generic. Running it again on an unchanged schema writes the same file. A page
 type the API does not serve (`allowedContentTypeAliases` /
 `disallowedContentTypeAliases`) is left out. Every property is `| null`, because

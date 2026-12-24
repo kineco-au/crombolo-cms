@@ -273,7 +273,7 @@ export async function moveWorkspaceFiles(
     ).map((w) => `"${String(w.name)}"`)
     if (names.length > 0)
       throw new ConversionError(
-        `${names.sort().join(', ')} changed member types, which are the site's settings now and kept in no workspace, so nothing was moved. Merge ${names.length === 1 ? 'it' : 'them'} first, or discard ${names.length === 1 ? 'it' : 'them'} with --discard-workspace.`,
+        `${names.sort().join(', ')} changed member types, which are the site's settings now and kept in no workspace, so nothing was moved. Publish ${names.length === 1 ? 'it' : 'them'} first, or discard ${names.length === 1 ? 'it' : 'them'} with --discard-workspace.`,
       )
   }
   for (const [workspaceId, rowsOf] of byWorkspace) {

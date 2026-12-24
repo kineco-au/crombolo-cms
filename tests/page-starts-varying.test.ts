@@ -276,7 +276,7 @@ test(`a type varying only in a workspace, and Danish added there: English is sti
   expect(await s.visit(DA)).toEqual(['Home', 'Welcome', 'Footer'])
   expect(await s.languages(home)).toEqual({ all: ['Home', 'Published'] })
 
-  const merged = await s.h.post(`${WORKSPACES}/${key}/merge`, {})
+  const merged = await s.h.post(`${WORKSPACES}/${key}/publish`, {})
   expect(merged.status, await merged.clone().text()).toBe(200)
   expect(await s.languages(home)).toEqual({
     [EN]: ['Home', 'Published'],

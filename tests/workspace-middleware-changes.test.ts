@@ -56,7 +56,9 @@ const live = async (s: RoutesSite) =>
 const ranOn = async (there: { fetch: (path: string) => Promise<Response> }) =>
   (await there.fetch('/')).headers.get('x-ran')
 const merge = async (s: RoutesSite, key: string) => {
-  const response = await s.send('POST', `${WORKSPACES}/${key}/merge`, { accept: ['file-removed'] })
+  const response = await s.send('POST', `${WORKSPACES}/${key}/publish`, {
+    accept: ['file-removed'],
+  })
   return { status: response.status, says: await response.text() }
 }
 const diff = async (s: RoutesSite, key: string) =>
@@ -412,7 +414,7 @@ ${marks('Words', 'order: word.length')}`,
     const key = await s.workspace('Spring', { '/middleware/new.ts': marks('New') })
     await s.need(s.send('PATCH', `${WORKSPACES}/${key}`, { visibility: 'editors' }))
     const editor = await signInAsGroup(s.h, 'editor')
-    const refused = await s.send('POST', `${WORKSPACES}/${key}/merge`, {}, undefined, editor)
+    const refused = await s.send('POST', `${WORKSPACES}/${key}/publish`, {}, undefined, editor)
     expect(refused.ok).toBe(false)
     expect(await live(s)).toBe('Main')
     await editor.db.close().catch(() => {})

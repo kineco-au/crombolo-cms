@@ -25,7 +25,7 @@ export default class WorkflowsOff extends BaseCommand {
   static override flags = {
     ...siteFlags,
     accept: Flags.string({
-      summary: 'a workspace waiting on them, merged without their approval; repeatable',
+      summary: 'a workspace waiting on them, published without their approval; repeatable',
       multiple: true,
       helpValue: '<workspace>',
     }),
@@ -51,7 +51,7 @@ export default class WorkflowsOff extends BaseCommand {
     outputFields: [
       whereField,
       { name: 'on', type: 'boolean' },
-      { name: 'merged', type: 'array', items: { type: 'string' } },
+      { name: 'published', type: 'array', items: { type: 'string' } },
       { name: 'sentBack', type: 'array', items: { type: 'string' } },
       { name: 'carriedOn', type: 'array', items: { type: 'string' } },
     ],
@@ -85,7 +85,7 @@ export default class WorkflowsOff extends BaseCommand {
       this.say(args.workflow ? `  turned off ${args.workflow}` : '  Workflows are off.')
       return {
         on: done.on,
-        merged: done.merged,
+        published: done.published,
         sentBack: done.sentBack,
         carriedOn: done.carriedOn,
       }

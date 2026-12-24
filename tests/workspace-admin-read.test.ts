@@ -107,12 +107,12 @@ describe(`an administrator reading a workspace they are not in (${dialectUnderTe
     const view = await s.send(s.h, 'GET', asked())
     expect(view.status).toBe(200)
     expect(await view.json()).toMatchObject({ key, name: 'Spring sale', member: false })
-    for (const path of ['/changes', '/merge', '/members'])
+    for (const path of ['/changes', '/publish', '/members'])
       expect((await s.send(s.h, 'GET', asked(path))).status, path).toBe(200)
 
     // Writes stay with its owner and members, but for its merge: an administrator merges any
     // (story 650).
-    expect((await s.send(s.h, 'POST', asked('/merge'), { rehearse: true })).status).toBe(200)
+    expect((await s.send(s.h, 'POST', asked('/publish'), { rehearse: true })).status).toBe(200)
     expect((await s.send(s.h, 'PATCH', asked(), { name: 'Mine now' })).status).toBe(404)
 
     // An administrator reading it is not one of its members.

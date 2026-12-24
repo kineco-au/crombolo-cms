@@ -113,7 +113,7 @@ test('a page goes out, comes back, is merged and then served in its new language
   expect(await titles('fr-FR')).toEqual([])
   expect(run('translation', 'status', '/Plan')).toContain('not translated')
 
-  run('workspace', 'merge', job.workspace?.key as string, '--yes')
+  run('workspace', 'publish', job.workspace?.key as string, '--yes')
   expect(run('translation', 'status', '/Plan')).toContain('up to date')
   expect(await titles('fr-FR')).toEqual([])
   run('content', 'publish', '/Plan', '--culture', 'fr-FR')

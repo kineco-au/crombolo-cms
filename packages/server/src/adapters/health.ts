@@ -128,7 +128,7 @@ const GROUPS: HealthCheckGroup[] = [
       {
         ...CHECKS.workspaces,
         description:
-          'Open workspaces made before 0.94, which cannot be opened or merged until the site converts them.',
+          'Open workspaces made before 0.94, which cannot be opened or published until the site converts them.',
       },
     ],
   },
@@ -499,11 +499,11 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
     [CHECKS.workspaces.id]: async () => {
       const left = await new WorkspaceFileRepository(options.db).leftBehind()
       if (left.length === 0)
-        return [result('Success', 'Every open workspace can be opened and merged.')]
+        return [result('Success', 'Every open workspace can be opened and published.')]
       return left.map((w) =>
         result(
           'Warning',
-          `"${w.name}" was made before 0.94 and cannot be opened or merged. Run \`crombolo upgrade definitions\` on the site to bring it up to date, or discard it.`,
+          `"${w.name}" was made before 0.94 and cannot be opened or published. Run \`crombolo upgrade definitions\` on the site to bring it up to date, or discard it.`,
         ),
       )
     },

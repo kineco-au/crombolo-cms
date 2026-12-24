@@ -162,12 +162,12 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     )
     const approved = run('approvals', 'approve', 'Spring sale')
     expect(approved.code, approved.err).toBe(0)
-    expect(approved.out).toContain('Spring sale  approved and merged')
+    expect(approved.out).toContain('Spring sale  approved and published')
     const history = json<{ workspaces: Shown[] }>(
       run('approvals', 'list', '--history', '-o', 'json'),
     )
     expect(history.workspaces.map((w) => [w.workspace.name, w.state])).toEqual([
-      ['Spring sale', 'merged'],
+      ['Spring sale', 'published'],
     ])
   }, 120_000)
 
@@ -180,7 +180,7 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     const approved = run('approvals', 'approve', 'Held')
     expect(approved.code, approved.err).toBe(0)
     expect(approved.out).toContain('approved since')
-    expect(approved.out).not.toContain('merged')
+    expect(approved.out).not.toContain('published')
 
     await as('editor@example.com')
     expect(run('workspace', 'list').out).toMatch(/Held .*approved since/)
@@ -210,12 +210,12 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     expect(held).toMatchObject({ state: 'approved', heldBy: { name: 'legal@example.com' } })
 
     await as('editor@example.com')
-    const merged = run('workspace', 'merge', 'Held', '--yes')
+    const merged = run('workspace', 'publish', 'Held', '--yes')
     expect(merged.code, merged.out + merged.err).toBe(0)
     const history = json<{ workspaces: Held[] }>(
       run('approvals', 'list', '--history', '-o', 'json'),
     )
-    expect(history.workspaces.find((w) => w.workspace.name === 'Held')?.state).toBe('merged')
+    expect(history.workspaces.find((w) => w.workspace.name === 'Held')?.state).toBe('published')
   }, 180_000)
 
   test('sent back with a note, and withdrawn by its sender', async () => {
@@ -245,7 +245,7 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     changed('Direct', 'Cookies')
     const text = run(
       'workspace',
-      'merge',
+      'publish',
       'Direct',
       '--yes',
       '--accept-lossy',
@@ -254,7 +254,7 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     // As any merge refused for what stands in its way: conflicts present.
     expect(text.code).toBe(22)
     expect(text.out + text.err).toContain('A workflow covers this workspace: send it for approval.')
-    const json = run('workspace', 'merge', 'Direct', '--yes', '-o', 'json')
+    const json = run('workspace', 'publish', 'Direct', '--yes', '-o', 'json')
     expect(json.code).toBe(22)
     expect(json.out + json.err).toContain('A workflow covers this workspace: send it for approval.')
     expect(send('Direct').code).toBe(0)
@@ -437,7 +437,7 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     expect(run('workspace', 'open', 'Empty').code).toBe(0)
     const refused = run('workspace', 'send', 'Empty')
     expect(refused.code).toBe(ERROR_KINDS.conflict.exitCode)
-    expect(refused.err).toContain('No workflow covers this workspace: merge it instead.')
+    expect(refused.err).toContain('No workflow covers this workspace: publish it instead.')
   }, 120_000)
 
   test('story 675: an approver talks in it by --workspace, and its threads stay once merged', async () => {
@@ -465,11 +465,11 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     const merged = json<{
       total: number
       threads: Array<{ resolved: unknown; comments: unknown[] }>
-    }>(run('content', 'comments', '/Hours', '--merged', '-o', 'json'))
+    }>(run('content', 'comments', '/Hours', '--published', '-o', 'json'))
     expect(merged.total).toBe(2)
     expect(merged.threads.every((t) => t.resolved !== null)).toBe(true)
-    const text = run('content', 'comments', '/Hours', '--merged').out
-    expect(text).toContain('Talk, merged')
+    const text = run('content', 'comments', '/Hours', '--published').out
+    expect(text).toContain('Talk, published')
     expect(text).toContain('sent by editor@example.com')
     expect(text).toContain('Until nine')
 
@@ -477,15 +477,15 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     const listed = run('content', 'history', '/Hours')
     expect(listed.code, listed.err).toBe(0)
     expect(listed.out).toContain(
-      'merged from Talk by legal@example.com, sent by editor@example.com',
+      'published from Talk by legal@example.com, sent by editor@example.com',
     )
     const history = json<{
-      merges: Array<{ id: string; name: string; versions: string[] }>
-      versions: Array<{ id: string; merge?: string }>
+      workspaces: Array<{ id: string; name: string; versions: string[] }>
+      versions: Array<{ id: string; workspace?: string }>
     }>(run('content', 'history', '/Hours', '-o', 'json'))
-    expect(history.merges.map((m) => m.name)).toEqual(['Talk'])
-    expect(history.versions.filter((v) => v.merge).map((v) => v.id)).toEqual(
-      history.merges[0]?.versions as string[],
+    expect(history.workspaces.map((m) => m.name)).toEqual(['Talk'])
+    expect(history.versions.filter((v) => v.workspace).map((v) => v.id)).toEqual(
+      history.workspaces[0]?.versions as string[],
     )
   }, 120_000)
 

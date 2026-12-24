@@ -171,7 +171,7 @@ async function site(config: Record<string, unknown> = {}, workflows = true) {
   }
   const findings = async (key: string) =>
     (
-      await people.editor.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${key}/merge`)
+      await people.editor.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${key}/publish`)
     ).findings.map((f) => f.id)
   const send = async (key: string) =>
     ok(
@@ -324,8 +324,8 @@ describe(`one workflow turned off (${dialectUnderTest}, story 687)`, () => {
       await s.ok(
         await s.turn(s.admin, { on: false, accept: ['Spring campaign', 'Menu photos'] }, 'legal'),
       )
-    ).json()) as { merged: string[]; carriedOn: string[] }
-    expect(done).toMatchObject({ merged: ['Menu photos'], carriedOn: ['Spring campaign'] })
+    ).json()) as { published: string[]; carriedOn: string[] }
+    expect(done).toMatchObject({ published: ['Menu photos'], carriedOn: ['Spring campaign'] })
     expect(await s.published(alone.pages[0] as string)).toBe('Published')
     expect((await s.lastRequest(alone.key))?.outcome).toContain('Not approved')
 
@@ -356,7 +356,7 @@ describe(`one workflow turned off (${dialectUnderTest}, story 687)`, () => {
     await s.ok(
       await s.call(s.people.legal, 'POST', `${APPROVALS}/workspace/${carried?.key}/approve`, {}),
     )
-    expect((await s.lastRequest(both.key))?.state).toBe('merged')
+    expect((await s.lastRequest(both.key))?.state).toBe('published')
 
     // On again: it covers from then on.
     await s.ok(await s.turn(s.admin, { on: true }, 'legal'))
@@ -411,8 +411,12 @@ describe(`every workflow turned off (${dialectUnderTest}, story 687)`, () => {
           configuration: 'keep',
         }),
       )
-    ).json()) as { merged: string[]; sentBack: string[]; on: boolean }
-    expect(done).toMatchObject({ merged: ['Spring campaign'], sentBack: ['Gift cards'], on: false })
+    ).json()) as { published: string[]; sentBack: string[]; on: boolean }
+    expect(done).toMatchObject({
+      published: ['Spring campaign'],
+      sentBack: ['Gift cards'],
+      on: false,
+    })
     expect(await s.published(merged.pages[0] as string)).toBe('Published')
     expect((await s.lastRequest(back.key))?.state).toBe('sent-back')
     const audit = await s.db.q
@@ -530,7 +534,7 @@ describe(`no approval webhook, never set up or turned off (${dialectUnderTest}, 
     'Crombolo.ApprovalStalled',
     'Crombolo.ApprovalFinished',
     'Crombolo.ApprovalSkipped',
-    'Crombolo.MergedWithoutApproval',
+    'Crombolo.PublishedWithoutApproval',
   ]
 
   for (const [when, setUp] of [
@@ -556,7 +560,7 @@ describe(`no approval webhook, never set up or turned off (${dialectUnderTest}, 
             contentTypeKeys: [],
             headers: {},
             url: `${receiver.url}hook`,
-            events: [...APPROVAL_EVENTS, 'Crombolo.WorkspaceMerged', 'Crombolo.ContentPublish'],
+            events: [...APPROVAL_EVENTS, 'Crombolo.WorkspacePublished', 'Crombolo.ContentPublish'],
           }),
           201,
         )
@@ -564,7 +568,7 @@ describe(`no approval webhook, never set up or turned off (${dialectUnderTest}, 
         const send = await s.call(s.people.editor, 'POST', `${WORKSPACES}/${spring.key}/send`, {})
         expect(send.status).toBe(409)
         await s.ok(
-          await s.call(s.people.editor, 'POST', `${WORKSPACES}/${spring.key}/merge`, {
+          await s.call(s.people.editor, 'POST', `${WORKSPACES}/${spring.key}/publish`, {
             accept: [],
           }),
         )
@@ -597,7 +601,7 @@ describe(`no approval webhook, never set up or turned off (${dialectUnderTest}, 
 
         await Bun.sleep(20)
         await s.admin.server.jobs.runWebhooks()
-        expect(heard).toContain('Crombolo.WorkspaceMerged')
+        expect(heard).toContain('Crombolo.WorkspacePublished')
         expect(heard).toContain('Crombolo.ContentPublish')
         expect(heard.filter((e) => APPROVAL_EVENTS.includes(e))).toEqual([])
       } finally {

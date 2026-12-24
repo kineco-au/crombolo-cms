@@ -50,6 +50,7 @@ import {
   inChunks,
   isPlainKey,
   isWorkspaceMember,
+  type LinkEnd,
   LinkedWorkspaceRepository,
   MAIN_WORKSPACE_KEY,
   NodeRepository,
@@ -171,7 +172,7 @@ const problem = (status: number, title: string, detail?: string) =>
  */
 const WORKSPACE_READS = new Set([
   'changes',
-  'merge',
+  'publish',
   'conflicts',
   'diff',
   'errors',
@@ -271,7 +272,7 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
     if (!found || !principal || !(vouched || reviewing || mayUse(found, principal)))
       return problem(404, 'There is no such workspace.')
     if (found.state === 'merged')
-      return problem(409, 'This workspace was merged', 'Open another to go on working.')
+      return problem(409, 'This workspace was published', 'Open another to go on working.')
     if ((await files.leftBehind(found.id)).length > 0)
       return problem(409, LEFT_BEHIND.title, LEFT_BEHIND.detail)
     if (refusal) return problem(409, 'Not in a workspace', refusal)
@@ -386,11 +387,11 @@ export interface WorkspaceView {
    * Story 650: whether the person asking may merge it; each change still asks its own.
    * Story 664: never one a workflow covers, which is sent for approval instead.
    */
-  mayMerge: boolean
+  mayPublish: boolean
   /** Story 664: a workflow covers what it would merge, so it is sent for approval. */
   covered: boolean
-  state: 'open' | 'merged'
-  mergedAt: string | null
+  state: 'open' | 'published'
+  publishedAt: string | null
   createdAt: string
   updatedAt: string
 }
@@ -418,6 +419,10 @@ function descriptionOf(asked: Record<string, unknown>): string | null | undefine
   return asked.description.trim().slice(0, 1000) || null
 }
 
+/** A workspace's state as it is answered: `merged` is only how it is stored. */
+const stateOf = (workspace: Pick<Workspace, 'state'>): 'open' | 'published' =>
+  workspace.state === 'merged' ? 'published' : 'open'
+
 const viewOf = (
   workspace: Workspace,
   principal: Principal,
@@ -440,12 +445,12 @@ const viewOf = (
   staged: workspace.stagedReadOnly === true && !!workspace.stagedChanges,
   sent: workspace.sent === true,
   approvedAt: workspace.approvedAt?.toISOString() ?? null,
-  mayMerge:
+  mayPublish:
     !covered &&
     (mayMerge(workspace, principal, mayApply) || mayMergeApproved(workspace, principal, mayApply)),
   covered,
-  state: workspace.state,
-  mergedAt: workspace.mergedAt?.toISOString() ?? null,
+  state: stateOf(workspace),
+  publishedAt: workspace.mergedAt?.toISOString() ?? null,
   createdAt: workspace.createdAt.toISOString(),
   updatedAt: workspace.updatedAt.toISOString(),
 })
@@ -475,10 +480,10 @@ export const MAIN_VIEW = {
   staged: false,
   sent: false,
   approvedAt: null,
-  mayMerge: false,
+  mayPublish: false,
   covered: false,
   state: 'open',
-  mergedAt: null,
+  publishedAt: null,
   createdAt: null,
   updatedAt: null,
 } as const
@@ -488,12 +493,12 @@ export const SHARED_REFUSALS: Record<string, string> = {
   rename: 'Main cannot be renamed: it is what the site holds.',
   discard: 'Main cannot be discarded or deleted: it is what the site holds.',
   members: 'Main has no members: everyone who may use workspaces may read it.',
-  merge: 'Main is not merged: it is what workspaces are merged into.',
+  publish: 'Main is not published: it is what workspaces are published to.',
   update: 'Main is not brought up to date: it is what workspaces are brought up to.',
   conflicts: 'Main has no conflicts of its own: a conflict is a workspace’s, with Main.',
   pending: 'Main has nothing waiting to go: what it holds is the site.',
   'site-files':
-    'Main’s own code is not carried here: change it in a workspace, and it arrives when that is merged.',
+    'Main’s own code is not carried here: change it in a workspace, and it arrives when that is published.',
   files: 'Main’s files are not a workspace’s changes: `crombolo changes` lists what changed them.',
   change: 'Main is not taken as a change: stage a workspace, or apply a change made elsewhere.',
   marks: 'Main marks nothing: a mark is what a workspace changed of it.',
@@ -536,6 +541,21 @@ export interface SharedRoutes {
 const json = (body: unknown, status = 200) => Response.json(body, { status })
 const refused = (message: string, status: number) => json({ message }, status)
 
+/** A route from before story 794: 410, naming the one now, for an older crombolo too. */
+const goneFor = (route: string) =>
+  refused(
+    `This is now ${route}. A crombolo from before 0.111 needs upgrading to publish a workspace here.`,
+    410,
+  )
+
+/** What publishing did, as it is answered: `published` for its pages. */
+const publishedAs = ({ merged, ...outcome }: Extract<WorkspaceMergeOutcome, { ok: true }>) => ({
+  ...outcome,
+  published: merged,
+})
+
+const endedAs = (how: LinkEnd) => (how === 'merged' ? 'published' : how)
+
 /** Story 642: the site's own workspace is Main, so no other may be called so. */
 const MAIN_NAME_TAKEN = "Main is the site's own workspace: choose another name."
 /** Story 729: a name another open workspace has. */
@@ -543,7 +563,7 @@ const nameTaken = (name: string) =>
   `Another open workspace is called "${name}": choose another name.`
 const isMainName = (name: string) => name.trim().toLowerCase() === 'main'
 
-/** Story 678: a change goes between workspaces by a copy, and into Main only by a merge. */
+/** Story 678: a change goes between workspaces by a copy, and into Main only from a workspace. */
 const COPY_MAIN = 'A change is copied between workspaces, never to or from Main.'
 
 /** Story 678: the changes of a page a copy carries; a new order alone, or a page Main lost, is not. */
@@ -581,7 +601,7 @@ export const sentProblem = (workspace: SentWorkspace) =>
 
 /** "Prices is waiting for approval", or approved: for what another workspace asks of it. Pure. */
 export const sentWords = (workspace: SentWorkspace & { name: string }, quoted = true): string =>
-  `${quoted ? `"${workspace.name}"` : workspace.name} is ${workspace.approvedAt ? 'approved and not merged yet' : 'waiting for approval'}`
+  `${quoted ? `"${workspace.name}"` : workspace.name} is ${workspace.approvedAt ? 'approved and not published yet' : 'waiting for approval'}`
 
 /** Story 664: what is still done to a workspace waiting for approval: looking, sharing, its request. */
 const OPEN_WHILE_SENT = new Set([
@@ -620,7 +640,7 @@ export const sentRefuses = (
   !(sub === undefined && method === 'PATCH') &&
   // A copy takes nothing from it; a move is refused where it is made.
   !(sub === 'changes' && member === 'copy') &&
-  !(approved && sub === 'merge' && !member) &&
+  !(approved && sub === 'publish' && !member) &&
   !OPEN_WHILE_SENT.has(sub ?? '')
 
 /** Story 664: why a workspace a workflow covers is not merged directly. */
@@ -1144,8 +1164,8 @@ const AREA_REFUSALS: Record<ReturnType<typeof areaOfFile>, string> = {
   webhook: 'You may not change the site’s webhooks.',
   settings: 'You may not change the site’s settings.',
   mediaAccess: 'You may not change who may see media.',
-  admin: 'Only an administrator merges a change to the site’s own code or settings.',
-  tableRows: 'Only an administrator merges a change to the site’s own tables.',
+  admin: 'Only an administrator publishes a change to the site’s own code or settings.',
+  tableRows: 'Only an administrator publishes a change to the site’s own tables.',
 }
 
 /**
@@ -1356,8 +1376,8 @@ export function createWorkspacesApi(
     nudgeEvents?: () => void
     /** Story 695: why this person may not send or merge a locked staged workspace, if not. */
     mayStage?: (principal: Principal, workspace: Workspace) => Promise<string | undefined>
-    /** Story 703: whether Main takes changes only by a merge. */
-    mergeOnly?: () => boolean
+    /** Story 703: whether Main takes changes only from a workspace. */
+    workspaceOnly?: () => boolean
     /** Story 785: the page operations of Main, or of a workspace, for the publishing request. */
     documents?: (workspace?: Workspace) => DocumentOperations | undefined
     /** Story 793: a workspace's Library operations, for bringing an item back. */
@@ -1406,7 +1426,7 @@ export function createWorkspacesApi(
         return refused(
           one.stagedChanges
             ? `Applying "${one.name}" needs "Apply changes from another copy of the site".`
-            : `You may not merge "${one.name}".`,
+            : `You may not publish "${one.name}".`,
           403,
         )
     // Story 664: what a workflow covers reaches Main only by being sent for approval.
@@ -1464,7 +1484,7 @@ export function createWorkspacesApi(
     if (!outcome.ok)
       return json(
         {
-          message: 'It cannot be merged as it is.',
+          message: 'It cannot be published as it is.',
           blockers: outcome.blockers,
           ...planView(outcome.plan),
         },
@@ -1477,13 +1497,13 @@ export function createWorkspacesApi(
       for (const one of chosen)
         await audit(
           principal,
-          'Merge',
+          'Publish',
           one,
-          `Merged "${one.name}"${together}: ${outcome.merged.length} page(s), ${outcome.done.length} move(s) or delete(s)${namesSaid(outcome.warnings)}`,
+          `Published "${one.name}"${together}: ${outcome.merged.length} page(s), ${outcome.done.length} move(s) or delete(s)${namesSaid(outcome.warnings)}`,
           client,
         )
     }
-    return json(outcome)
+    return json(publishedAs(outcome))
   }
 
   /** Story 739: the names a merge's pages could not have, for its audit. */
@@ -1544,7 +1564,7 @@ export function createWorkspacesApi(
     warnings?: string[]
   }> => {
     const merging = options.merge?.()
-    if (!merging) return { refusals: [], blockers: ['Merging is not available here.'] }
+    if (!merging) return { refusals: [], blockers: ['Publishing is not available here.'] }
     if ((await new WorkspaceFileRepository(db).leftBehind(one.id)).length > 0)
       return { refusals: [], blockers: [LEFT_BEHIND.detail] }
     const refusals = await approvedRefusals(merging, one, principal, run)
@@ -1592,7 +1612,7 @@ export function createWorkspacesApi(
     ...(options.nudgeEvents ? { nudge: options.nudgeEvents } : {}),
     preview: async (one) => {
       const merging = options.merge?.()
-      if (!merging) throw new Error('Merging is not available here.')
+      if (!merging) throw new Error('Publishing is not available here.')
       return merging.preview(one)
     },
     rehearse: (one, principal, accepted, skipped, approvedBy) =>
@@ -1641,9 +1661,9 @@ export function createWorkspacesApi(
       options.onClosed?.(fresh.key)
       await audit(
         sender,
-        'Merge',
+        'Publish',
         fresh,
-        `Merged "${fresh.name}" ${run.imported ? 'as it was imported' : `${run.withoutApproval ? 'without the approval of' : 'on approval through'} ${run.approvals}`}: ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s)${namesSaid(done.warnings)}`,
+        `Published "${fresh.name}" ${run.imported ? 'as it was imported' : `${run.withoutApproval ? 'without the approval of' : 'on approval through'} ${run.approvals}`}: ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s)${namesSaid(done.warnings)}`,
         { ipAddress: null, forwardedFor: null },
       )
       return {
@@ -1662,7 +1682,10 @@ export function createWorkspacesApi(
     asked: Record<string, unknown>,
   ): Promise<Response> => {
     try {
-      return json(await requests.mergeHeld(principal, one, { rehearse: asked.rehearse === true }))
+      const outcome = await requests.mergeHeld(principal, one, {
+        rehearse: asked.rehearse === true,
+      })
+      return json(outcome?.ok ? publishedAs(outcome) : outcome)
     } catch (error) {
       return requestRefused(error)
     }
@@ -1926,7 +1949,7 @@ export function createWorkspacesApi(
     // Story 672: and merges one without approval, whoever it is shared with.
     const adminMerge =
       request.method === 'POST' &&
-      (sub === 'merge' || sub === 'without-approval') &&
+      (sub === 'publish' || sub === 'without-approval') &&
       !member &&
       principal.isAdmin
     const adminRead = !usable && principal.isAdmin && (aRead || adminMerge)
@@ -2010,7 +2033,7 @@ export function createWorkspacesApi(
     client: Client,
   ): Promise<Response> => {
     if (!usable) return refused('Only its members change a workspace.', 403)
-    if (found.state === 'merged') return refused('This workspace was merged already.', 409)
+    if (found.state === 'merged') return refused('This workspace was published already.', 409)
     if (found.stagedReadOnly) return refused(STAGED_WHOLE, 409)
     const undone =
       'page' in item
@@ -2190,8 +2213,8 @@ export function createWorkspacesApi(
       return refused('There is no such workspace.', 404)
     if (!mayUse(to, principal)) return refused('Only its members change a workspace.', 403)
     if (to.id === found.id) return refused('Choose another workspace to copy it to.', 400)
-    if (found.state === 'merged') return refused('This workspace was merged already.', 409)
-    if (to.state === 'merged') return refused(`${to.name} was merged already.`, 409)
+    if (found.state === 'merged') return refused('This workspace was published already.', 409)
+    if (to.state === 'merged') return refused(`${to.name} was published already.`, 409)
     if (to.sent) return refused(`${sentWords(to, false)}, so nothing is copied into it.`, 409)
     if (to.stagedReadOnly)
       return refused(`${to.name} holds a staged change, so nothing is copied into it.`, 409)
@@ -2425,7 +2448,7 @@ export function createWorkspacesApi(
     client: Client,
   ): Promise<Response> => {
     if (!usable) return refused('Only its members change a workspace.', 403)
-    if (found.state === 'merged') return refused('This workspace was merged already.', 409)
+    if (found.state === 'merged') return refused('This workspace was published already.', 409)
     if (found.stagedReadOnly) return refused(STAGED_WHOLE, 409)
     const keep = asked.keep === 'mine' ? 'mine' : asked.keep === 'main' ? 'theirs' : undefined
     if (asked.keep !== undefined && !keep) return refused('Keep "mine" or "main".', 400)
@@ -2660,22 +2683,22 @@ export function createWorkspacesApi(
    */
   const kindChoices = async (principal: Principal, kind: string, item: string, list: boolean) => {
     if (!KINDS_SAVED.has(kind)) return refused('Name media, library, types or settings.', 400)
-    const mergeOnly = options.mergeOnly?.() === true
+    const workspaceOnly = options.workspaceOnly?.() === true
     const covered =
-      mergeOnly ||
+      workspaceOnly ||
       workflowsCovering(
         (await readWorkflows(db)).map((s) => s.workflow),
         kind as WorkflowKind,
       ).length > 0
     if (!covered) return uncoveredChoices(principal, list, null, item)
     const may =
-      !mergeOnly &&
+      !workspaceOnly &&
       (await withoutApprovalRefused(db, principal, options.withoutApproval?.() !== false)) ===
         undefined
     const library = kind === 'library'
     return json({
       covered,
-      saveInMain: library && !mergeOnly && (await mayDraftInMain(db, principal)),
+      saveInMain: library && !workspaceOnly && (await mayDraftInMain(db, principal)),
       withoutApproval: !library && may,
       publish: library ? (may ? 'reason' : 'none') : 'keep',
       ...(await intoShown(principal, list, null, item)),
@@ -2738,8 +2761,8 @@ export function createWorkspacesApi(
   /** Merging, a page's conflict and a pending item all need a merge that can still happen. */
   const mergeable = async (found: Workspace) => {
     const merging = options.merge?.()
-    if (!merging) return refused('Merging is not available here.', 404)
-    if (found.state === 'merged') return refused('This workspace was merged already.', 409)
+    if (!merging) return refused('Publishing is not available here.', 404)
+    if (found.state === 'merged') return refused('This workspace was published already.', 409)
     if ((await new WorkspaceFileRepository(db).leftBehind(found.id)).length > 0)
       return refused(LEFT_BEHIND.detail, 409)
     return merging
@@ -2768,7 +2791,7 @@ export function createWorkspacesApi(
       },
       documents: (workspace) => options.documents?.(workspace),
       elements: (workspace) => options.elements?.(workspace),
-      mergeOnly: () => options.mergeOnly?.() === true,
+      workspaceOnly: () => options.workspaceOnly?.() === true,
       withoutApprovalOn: () => options.withoutApproval?.() === true,
       workspacesRefusal: (principal) =>
         !options.enabled()
@@ -2780,7 +2803,7 @@ export function createWorkspacesApi(
         const found = UUID.test(key) ? await workspaces.byKey(normaliseUuid(key)) : undefined
         if (!found || !(mayUse(found, principal) || principal.isAdmin))
           return 'There is no such workspace.'
-        if (found.state === 'merged') return 'This workspace was merged already.'
+        if (found.state === 'merged') return 'This workspace was published already.'
         if (found.sent) return sentReadOnly(found)
         if (found.stagedReadOnly && !found.stagedChanges) return STAGED_READ_ONLY
         return found
@@ -2864,12 +2887,12 @@ export function createWorkspacesApi(
         contentLocked: locked,
         editedAt: locked ? (options.editedAt?.() ?? null) : null,
         // Story 703: Publish in Main goes there in one step where it may.
-        mainMergeOnly: options.mergeOnly?.() === true,
+        mainWorkspaceOnly: options.workspaceOnly?.() === true,
       })
     }),
 
     // Story 703: whether Save and publish of this page in Main goes there in one step: Main
-    // takes changes only by a merge, no workflow covers it and the person could publish it
+    // takes changes only from a workspace, no workflow covers it and the person could publish it
     // directly. With its name, for its workspace, and (story 778) whether they may take it
     // down too.
     read(
@@ -2881,7 +2904,7 @@ export function createWorkspacesApi(
         if (!node || node.objectType !== ObjectTypes.Document) return json({ direct: false })
         const chain = (await chainsOf(db, [node.id])).get(node.id) ?? []
         const direct =
-          options.mergeOnly?.() === true &&
+          options.workspaceOnly?.() === true &&
           !principal.ci &&
           mayChangeAt(principal, 'document', chain, ['update', 'publish']) &&
           !(await coveredInMain(db, [{ key: node.key, does: 'publish' }]))
@@ -2894,7 +2917,7 @@ export function createWorkspacesApi(
     ),
 
     // Story 716: the bottom bar of a page open in Main: whether a workflow covers its save (or
-    // Main takes changes only by a merge), whether this person keeps a plain Save, which publish
+    // Main takes changes only from a workspace), whether this person keeps a plain Save, which publish
     // button they see, and whether there is a workspace to save it into. `?page=<key>` for a page
     // Main holds, `?parent=<key>&type=<key>` for one being made. Story 777: `workspaces=true`
     // lists those workspaces, and a page nothing covers is offered them too.
@@ -2907,14 +2930,14 @@ export function createWorkspacesApi(
         if (kind !== null) return kindChoices(principal, kind, asked.get('item') ?? '', list)
         const write = await pageWriteOf(asked)
         if (!write) return refused('Name the page, or its parent and type.', 400)
-        const mergeOnly = options.mergeOnly?.() === true
+        const workspaceOnly = options.workspaceOnly?.() === true
         const by = await coveredInMain(db, [write.change])
-        const covered = mergeOnly || by !== undefined
+        const covered = workspaceOnly || by !== undefined
         if (!covered) return uncoveredChoices(principal, list, write.key)
         return json({
           covered,
-          saveInMain: !mergeOnly && (await mayDraftInMain(db, principal)),
-          publish: mergeOnly ? 'keep' : await publishShown(principal, write.publish),
+          saveInMain: !workspaceOnly && (await mayDraftInMain(db, principal)),
+          publish: workspaceOnly ? 'keep' : await publishShown(principal, write.publish),
           ...(await intoShown(principal, list, write.key)),
         })
       }),
@@ -3024,15 +3047,27 @@ export function createWorkspacesApi(
       }),
     ),
 
-    // Several merged as one (story 380): `POST /merge { workspaces: [key], accept }`.
-    // A staged change merges here as the change it is (`lockedMerge`).
+    // Story 794: the routes named merge before, which do nothing and name the ones now.
+    any(
+      'merge',
+      'allowed',
+      guarded(() => goneFor('workspaces/publish')),
+    ),
+    any(
+      ':key/merge/*member',
+      'allowed',
+      guarded(({ parts }) => goneFor(`workspaces/${parts()[0]}/publish`)),
+    ),
+
+    // Several published as one (story 380): `POST /publish { workspaces: [key], accept }`.
+    // A staged change goes in here as the change it is (`lockedMerge`).
     write(
       'POST',
-      'merge',
+      'publish',
       'allowed',
       guarded(async ({ principal, client, body }) => {
         const merging = options.merge?.()
-        if (!merging) return refused('Merging is not available here.', 404)
+        if (!merging) return refused('Publishing is not available here.', 404)
         const asked = await body()
         if (
           Array.isArray(asked.workspaces) &&
@@ -3040,7 +3075,7 @@ export function createWorkspacesApi(
             (k) => typeof k === 'string' && k.toLowerCase() === MAIN_WORKSPACE_KEY,
           )
         )
-          return refused(SHARED_REFUSALS.merge as string, 400)
+          return refused(SHARED_REFUSALS.publish as string, 400)
         const keys = Array.isArray(asked.workspaces)
           ? asked.workspaces.filter((k): k is string => typeof k === 'string' && UUID.test(k))
           : []
@@ -3049,14 +3084,14 @@ export function createWorkspacesApi(
           const one = await workspaces.byKey(k)
           if (!one || !(mayUse(one, principal) || principal.isAdmin))
             return refused('There is no such workspace.', 404)
-          if (one.state === 'merged') return refused(`"${one.name}" was merged already.`, 409)
+          if (one.state === 'merged') return refused(`"${one.name}" was published already.`, 409)
           // Story 787: one approved is merged on its own approvals, never with others.
           if (one.approvedAt && new Set(keys.map(normaliseUuid)).size > 1)
-            return refused(`"${one.name}" is approved: merge it on its own.`, 409)
+            return refused(`"${one.name}" is approved: publish it on its own.`, 409)
           if (one.sent && !one.approvedAt) return refused(`${sentWords(one)}.`, 409)
           chosen.push(one)
         }
-        if (chosen.length === 0) return refused('Name the workspaces to merge.', 400)
+        if (chosen.length === 0) return refused('Name the workspaces to publish.', 400)
         const [only] = chosen
         if (only?.approvedAt) return lockedMerge(chosen) ?? mergeApproved(only, principal, asked)
         return lockedMerge(chosen) ?? mergeNow(merging, chosen, principal, asked, client)
@@ -3224,10 +3259,10 @@ export function createWorkspacesApi(
         const ended = (await linked.ended(principal)).find((l) => l.workspaceKey === key)
         if (ended?.ended)
           return json({
-            workspace: { key, name: ended.ended.name, state: ended.ended.how },
+            workspace: { key, name: ended.ended.name, state: endedAs(ended.ended.how) },
             link: null,
             ended: {
-              how: ended.ended.how,
+              how: endedAs(ended.ended.how),
               site: ended.site,
               workspace: ended.otherKey,
               name: ended.otherName,
@@ -3241,7 +3276,7 @@ export function createWorkspacesApi(
         const link = w.found.state === 'open' ? await linked.view(w.found) : undefined
         const agreed = new URL(request.url).searchParams.get('agreed') === 'true' && w.usable
         return json({
-          workspace: { key: w.found.key, name: w.found.name, state: w.found.state },
+          workspace: { key: w.found.key, name: w.found.name, state: stateOf(w.found) },
           link: link ?? null,
           ...(agreed && link ? { agreed: (await linked.linkOf(w.found))?.agreed } : {}),
         })
@@ -3257,7 +3292,7 @@ export function createWorkspacesApi(
         const linked = options.linked?.()
         if (!linked) return undefined
         if (!usable) return refused('Only its members change a workspace.', 403)
-        if (found.state === 'merged') return refused('This workspace was merged already.', 409)
+        if (found.state === 'merged') return refused('This workspace was published already.', 409)
         const asked = await body()
         const link = linkAsked(asked)
         const { revision, agreed, toBring } = asked
@@ -3512,7 +3547,7 @@ export function createWorkspacesApi(
             added: c.base === null,
             removed: c.now === null,
             // Read only as the site starts (story 377): it takes effect when merged.
-            ...(c.path.startsWith('site/') ? { takesEffect: 'at merge' } : {}),
+            ...(c.path.startsWith('site/') ? { takesEffect: 'at publish' } : {}),
             // Story 679: Main has changed it since the workspace's copy began.
             ...(behind.has(c.path) ? { changedInMain: true } : {}),
           })),
@@ -3531,7 +3566,7 @@ export function createWorkspacesApi(
         if (!schema) return undefined
         if (!principal.isAdmin)
           return refused('Only an administrator changes the site’s own code.', 403)
-        if (found.state === 'merged') return refused('This workspace was merged already.', 409)
+        if (found.state === 'merged') return refused('This workspace was published already.', 409)
         const asked = await body()
         const path = typeof asked.path === 'string' ? asked.path : ''
         const text =
@@ -3541,7 +3576,7 @@ export function createWorkspacesApi(
             'Name the package, the config, or a route, job or middleware file, with its text or null.',
             400,
           )
-        return json({ path, takesEffect: 'at merge' })
+        return json({ path, takesEffect: 'at publish' })
       }),
     ),
     // Story 379: a member opens the workspace's site to look at it; links let someone else look.
@@ -3551,7 +3586,7 @@ export function createWorkspacesApi(
       'allowed',
       inOne(async ({ request, principal, body }, { found, adminRead, heldToAccess, mayRead }) => {
         if (!options.open) return undefined
-        if (found.state === 'merged') return refused('This workspace was merged already.', 409)
+        if (found.state === 'merged') return refused('This workspace was published already.', 409)
         const asked = await body()
         const path = asked.path === undefined || asked.path === null ? '/' : asked.path
         if (!isSitePath(path))
@@ -3585,7 +3620,7 @@ export function createWorkspacesApi(
       inOne(async ({ request, principal, client, body }, { found }) => {
         const links = options.links?.()
         if (!links) return undefined
-        if (found.state === 'merged') return refused('This workspace was merged already.', 409)
+        if (found.state === 'merged') return refused('This workspace was published already.', 409)
         const most = links.maxDays()
         if (most <= 0) return refused('This site does not make links to a workspace.', 403)
         const asked = await body()
@@ -3645,7 +3680,7 @@ export function createWorkspacesApi(
       inOne(async ({ principal, client }, { found, owner }) => {
         const transfer = options.changes?.()
         if (!transfer) return refused('Changes do not move between sites here.', 404)
-        if (found.state !== 'open') return refused('This workspace was merged already.', 409)
+        if (found.state !== 'open') return refused('This workspace was published already.', 409)
         if (!found.stagedChanges)
           return refused('It holds no staged change: there is nothing to send back.', 409)
         if (!found.stagedReadOnly)
@@ -3789,7 +3824,7 @@ export function createWorkspacesApi(
       ':key/editable',
       'allowed',
       inOne(async ({ principal }, { found }) => {
-        if (found.state !== 'open') return refused('This workspace was merged already.', 409)
+        if (found.state !== 'open') return refused('This workspace was published already.', 409)
         if (!found.stagedChanges)
           return refused('It holds no staged change: it is one to work in.', 409)
         if (!mayApply(principal)) return refused(APPLY_REFUSED, 403)
@@ -3806,7 +3841,7 @@ export function createWorkspacesApi(
         if (staged) return staged
         const schema = options.schema?.()
         if (!schema) return undefined
-        if (found.state === 'merged') return refused('This workspace was merged already.', 409)
+        if (found.state === 'merged') return refused('This workspace was published already.', 409)
         const updated = await schema.updateFromShared({ id: found.id, key: found.key })
         // Story 400: what Main's changes settled is raised again if it conflicts later.
         await workspaces.settled(found.id, {
@@ -3861,9 +3896,9 @@ export function createWorkspacesApi(
       }),
     ),
 
-    // A staged change merges here as the change it is (`lockedMerge`).
+    // A staged change goes in here as the change it is (`lockedMerge`).
     any(
-      ':key/merge/*member',
+      ':key/publish/*member',
       'allowed',
       inOne(async ({ request, principal, client, body }, { found, answer }, _sub, member) => {
         const merging = await mergeable(found)
@@ -3922,7 +3957,7 @@ export function createWorkspacesApi(
                   items: files.items,
                 }
               : { writes: [], conflicts: [], problems: [], class: 'none', items: [] },
-            mayMerge:
+            mayPublish:
               (mayMerge(found, principal, mayApply) && !covered) ||
               mayMergeApproved(found, principal, mayApply),
             covered,
@@ -4185,7 +4220,7 @@ export function createWorkspacesApi(
     ): Promise<Response> {
       if (request.method !== 'POST') return new Response(null, { status: 405 })
       const body = ((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>
-      if (action !== 'merge' && options.locked?.()) return lockedRefusal(options.editedAt?.())
+      if (action !== 'workspace' && options.locked?.()) return lockedRefusal(options.editedAt?.())
       return publishingFor(client).handle(
         principal,
         action,

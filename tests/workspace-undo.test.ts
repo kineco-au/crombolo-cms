@@ -299,7 +299,7 @@ describe(`a file put back as Main has it (${dialectUnderTest})`, () => {
     expect((await s.files(sale.key)).conflicts).toEqual([])
     expect(await raised()).toEqual([])
     expect((await s.readType(s.typeKey, sale.key))?.name).toBe('Plain page')
-    expect((await s.send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect((await s.send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
   })
 })
 
@@ -337,7 +337,7 @@ describe(`putting back refused (${dialectUnderTest})`, () => {
     expect(staged.status).toBe(409)
     expect(((await staged.json()) as { message: string }).message).toContain('staged change')
     await new WorkspaceRepository(s.db).setStaged(sale.id, null, false)
-    expect((await s.send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect((await s.send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
     expect((await s.undo(sale.key, { page: home })).status).toBe(409)
   })
 

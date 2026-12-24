@@ -292,7 +292,7 @@ describe('a site', () => {
     ).json()
     expect((theirs as { content: string }).content).toContain('Sale:')
 
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
     expect(readFileSync(file, 'utf8')).toContain('Sale:')
     const changes = new ChangeRepository(h.server.db)
     const items = []

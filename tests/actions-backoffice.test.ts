@@ -998,7 +998,7 @@ describe('a workspace’s actions merge with it (story 723)', () => {
     files: { writes: string[]; conflicts: Array<{ path: string }>; problems: string[] }
   }
   const merging = async (send: Sent, key: string) => {
-    const preview = (await (await send('GET', `${WORKSPACES}/${key}/merge`)).json()) as Preview
+    const preview = (await (await send('GET', `${WORKSPACES}/${key}/publish`)).json()) as Preview
     return preview
   }
   type Sent = (
@@ -1008,7 +1008,7 @@ describe('a workspace’s actions merge with it (story 723)', () => {
     workspace?: string,
   ) => Promise<Response>
   const refusedWith = async (send: Sent, key: string) => {
-    const refused = await send('POST', `${WORKSPACES}/${key}/merge`, {})
+    const refused = await send('POST', `${WORKSPACES}/${key}/publish`, {})
     expect(refused.status).toBe(409)
     return ((await refused.json()) as { blockers: string[] }).blockers
   }
@@ -1067,7 +1067,7 @@ describe('a workspace’s actions merge with it (story 723)', () => {
     const bundle = Buffer.from(Bun.gunzipSync(new Uint8Array(await taken.arrayBuffer())))
     expect(bundle.includes("ok('drafted')")).toBe(true)
 
-    const done = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const done = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
     expect(done.status, await done.clone().text()).toBe(200)
     expect(MAIN_CART()).toBe(merged)
     // The change the merge is recorded as lists it among its actions.
@@ -1089,13 +1089,13 @@ describe('a workspace’s actions merge with it (story 723)', () => {
       (await save('/actions/cart.ts', CART.replace("ok('removed')", "ok('theirs')"))).status,
     ).toBe(200)
     expect((await merging(send, sale.key)).files.conflicts.map((c) => c.path)).toEqual([CART_KEY])
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(409)
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(409)
     const settled = await send('POST', `${WORKSPACES}/${sale.key}/files/resolve`, {
       path: CART_KEY,
       side: 'mine',
     })
     expect(settled.status, await settled.clone().text()).toBe(200)
-    const done = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const done = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
     expect(done.status, await done.clone().text()).toBe(200)
     expect(MAIN_CART()).toBe(mine)
   })
@@ -1111,7 +1111,7 @@ describe('a workspace’s actions merge with it (story 723)', () => {
     expect((await merging(send, sale.key)).files.writes).toEqual([
       'components/parts/add-button.tsx',
     ])
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
     expect(MAIN_CART()).toBe(theirs)
   })
 
@@ -1138,7 +1138,7 @@ export const SignUp = defineForm({ name: 'Sign up', type: trader, fields: ['name
     const button = BUTTON.replace('Add<', 'Add one<')
     expect((await save('/parts/add-button.tsx', button, sale.key)).status).toBe(200)
     expect((await merging(send, sale.key)).files.problems).toEqual([])
-    const merged = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const merged = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
     expect(merged.status, await merged.clone().text()).toBe(200)
   })
 
@@ -1193,8 +1193,8 @@ export const SignUp = defineForm({ name: 'Sign up', type: trader, fields: ['name
     ).toBe(200)
     const blockers = await refusedWith(send, four.key)
     expect(blockers.filter((b) => b.startsWith('A component would break'))).toEqual([
-      'A component would break: components/content-types/contentPage.tsx: imports components/actions/cart.ts, which this merge removes.',
-      'A component would break: components/parts/add-button.tsx: imports components/actions/cart.ts, which this merge removes.',
+      'A component would break: components/content-types/contentPage.tsx: imports components/actions/cart.ts, which publishing it removes.',
+      'A component would break: components/parts/add-button.tsx: imports components/actions/cart.ts, which publishing it removes.',
     ])
     unchanged()
     for (const { key } of [one, two, three, four])
@@ -1213,7 +1213,7 @@ export const SignUp = defineForm({ name: 'Sign up', type: trader, fields: ['name
       userKey: (await writer.json<{ id: string }>(`${V1}/user/current`)).id,
     })
     expect(joined.status, await joined.clone().text()).toBeLessThan(300)
-    const refused = await writer.call(`${WORKSPACES}/${sale.key}/merge`, {
+    const refused = await writer.call(`${WORKSPACES}/${sale.key}/publish`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({}),

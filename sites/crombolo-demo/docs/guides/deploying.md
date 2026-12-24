@@ -144,19 +144,19 @@ To apply the definitions as a pipeline step instead, set `CROMBOLO_SYNC_SCHEMA_A
 ## Moving a change, not a whole site
 
 With workspaces, which are on unless `CROMBOLO_WORKSPACES=false`, a change is the thing you move. Open a
-workspace, change it, check it and push it; it waits on the site you pushed to, unmerged,
-where it can be looked at, and is merged there:
+workspace, change it, check it and push it; it waits on the site you pushed to, unpublished,
+where it can be looked at, and is published there:
 
 ```sh
 crombolo workspace open "Spring sale"
 crombolo workspace check "Spring sale"
 crombolo workspace push "Spring sale" --to riverside --to-env production --yes
-crombolo workspace merge "Spring sale" --profile riverside --env production --yes
+crombolo workspace publish "Spring sale" --profile riverside --env production --yes
 ```
 
 A profile names a site, and each command its environment with `--env`. `crombolo
 workspaces`, `crombolo changes` and `crombolo revert <change>` look after what is there;
-`crombolo workspace pull --from <site> --from-env <env> --yes` brings back what was merged
+`crombolo workspace pull --from <site> --from-env <env> --yes` brings back what was published
 there. A site that takes its content only by a change (`CROMBOLO_CONTENT=locked`) is
 deployed to this way alone.
 

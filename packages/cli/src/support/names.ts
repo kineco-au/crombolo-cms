@@ -4,6 +4,7 @@
  * with the names allowed.
  */
 import { WEBHOOK_EVENTS } from '@crombolo/api-management'
+import { RENAMED_EVENTS } from '@crombolo/api-management/domain'
 import {
   areaName,
   eventName,
@@ -47,12 +48,20 @@ export const EVENTS = WEBHOOK_EVENTS.map((event) => ({
   kind: event.eventType,
 }))
 
+/** Events by the plain names they had before story 794. */
+const EVENTS_BEFORE: Readonly<Record<string, string>> = {
+  'workspace-merged': 'workspace-published',
+  'merged-without-approval': 'published-without-approval',
+}
+
 /** The stored event aliases for events given by plain name or alias. */
 export function eventAliases(given: readonly string[] | undefined): string[] | undefined {
   return given?.map((name) => {
     const wanted = name.trim().toLowerCase()
     const found = EVENTS.find((e) => e.name === wanted || e.alias.toLowerCase() === wanted)
     if (found) return found.alias
+    const now = EVENTS_BEFORE[wanted] ?? RENAMED_EVENTS[name.trim()]
+    if (now) throw new CliError('refused', `"${name}" is now "${now}".`)
     throw new CliError(
       'refused',
       `"${name}" is not an event: one of ${EVENTS.map((e) => e.name).join(', ')}.`,

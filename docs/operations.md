@@ -513,7 +513,7 @@ does, a protected page is **rewritten** to its login or error page rather than
 redirected, so the visitor keeps the URL they asked for; the nearest protected
 ancestor governs, and a login page inside the branch it protects still renders.
 A rule is part of its page (story 460): set in a workspace it is the workspace's until
-the merge, served on the workspace's address, and it moves to another site with the
+the publish, served on the workspace's address, and it moves to another site with the
 page's change ([`workspaces.md`](workspaces.md), [`changes.md`](changes.md)).
 A template receives the member as a prop:
 
@@ -602,7 +602,7 @@ group object ids, which is what the `map` keys are.
 - The account is found by the `external_login` row (provider and subject), so
   a changed email doesn't break it.
 - A first sign-in is linked or created as the options say, and a taken email
-  is refused rather than merged.
+  is refused rather than published.
 - It ends exactly as a password sign-in does. A member gets the member cookie,
   so protected pages and the Delivery API's app sign-in work unchanged; an app
   can send `identity_provider=UmbracoMembers.<id>` to go straight to the
@@ -862,11 +862,11 @@ starting and names the new setting. A developer's `crombolo` can then:
   permission, and with `CROMBOLO_REMOTE_APPROVALS` it waits for someone else
   to approve it.
 
-**A change may take up to 30 seconds to answer.** Exporting, staging, previewing and merging one
+**A change may take up to 30 seconds to answer.** Exporting, staging, previewing and publishing one
 send nothing until they are done, so the server lets those requests wait 30 seconds, where others
 keep its usual 10 (story 607). It is a limit, not the time to expect. A proxy or load balancer in
 front of the site has a limit of its own: give it 30 seconds or more. When a connection closes
-first, the staging or merge goes on at the site, and the command says so: look at
+first, the staging or publish goes on at the site, and the command says so: look at
 `crombolo workspace list` or `crombolo changes` before trying again.
 
 The permissions are under "Moving whole sites" in a user group. A bundle of

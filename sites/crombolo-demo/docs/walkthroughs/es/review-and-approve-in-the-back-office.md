@@ -27,7 +27,7 @@ Los comentarios en el espacio de trabajo llegan a quien lo envió y a las demás
 
 ### Apruébalo
 
-Elige **Approve** cuando todo esté aceptado. Maya decide en las dos etapas, así que aprueba una vez en cada una. Cuando aprueba la última etapa, el espacio de trabajo se fusiona y sus páginas se publican, o esperan a su hora de publicación.
+Elige **Approve** cuando todo esté aceptado. Maya decide en las dos etapas, así que aprueba una vez en cada una. Cuando aprueba la última etapa, el espacio de trabajo se publica y sus páginas quedan publicadas, o esperan a su hora de publicación.
 
 > Verás el nuevo título de la página de inicio en el sitio.
 

@@ -34,6 +34,7 @@ import {
   SENT_BACK,
   stagedName,
 } from './change-transfer.ts'
+import { changeAnswered } from './changes-api.ts'
 import type { CromboloConfig } from './config.ts'
 import {
   type LinkAsked,
@@ -383,7 +384,11 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
       taking(async (_, { url }) => {
         const skip = Number(url.searchParams.get('skip') ?? 0) || 0
         const take = Math.min(Number(url.searchParams.get('take') ?? 50) || 50, 500)
-        return Response.json(await new ChangeRepository(options.db).list(skip, take))
+        const listed = await new ChangeRepository(options.db).list(skip, take)
+        // Story 794: `workspace pull` of 0.110 and before asks exactly this and skips a kind it
+        // does not know, leaving the change behind unsaid.
+        if (url.search === '?take=500') return Response.json(listed)
+        return Response.json({ ...listed, items: listed.items.map(changeAnswered) })
       }),
     ),
     read(

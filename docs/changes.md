@@ -1,6 +1,6 @@
 # Changes
 
-Every change to a site is recorded (story `381`): a merged workspace, a definition or a
+Every change to a site is recorded (story `381`): a published workspace, a definition or a
 file edited straight in Main, an applied bundle, a revert, and what changed on disk
 outside the back office (story `493`). One history holds them
 all, as the runs an applied bundle has always written (`content_transfer_run`), so a
@@ -8,8 +8,8 @@ change's pages are recorded the way a bundle's are, and reverted the same way.
 
 ## What a change holds
 
-- **Its name, its identity and who made it:** a merge is named after its workspace, made
-  by the workspace's owner and applied by whoever merged it; a direct edit is its
+- **Its name, its identity and who made it:** a publish is named after its workspace, made
+  by the workspace's owner and applied by whoever published it; a direct edit is its
   author's. Its identity (`change_key`) is the one it will carry to another site (`383`).
 - **Each file it touched,** a type's or data type's file included, as a `change_item`
   with its text before and after, kept once by hash in `file_blob` with the workspaces'
@@ -19,10 +19,10 @@ change's pages are recorded the way a bundle's are, and reverted the same way.
   module: each of its exports is an endpoint anyone can post to. A change's detail in the
   changes API, a workspace's diff, `PUT changes?check=true` and staging from another site
   answer `actions`, each module the change adds, changes or removes with its actions' ids
-  (`changedActions`, `action-modules.ts`); the merge and apply view lists them first under
+  (`changedActions`, `action-modules.ts`); the publish and apply view lists them first under
   Actions, "Anyone can send to these from the site.", and `changes stage` and `workspace diff`
   print them as `action` lines. Since story 723 a workspace's own actions are among them: its
-  merge writes them, the change it is exported as carries them, and staging it on another site
+  publish writes them, the change it is exported as carries them, and staging it on another site
   (`PUT changes?stage=true`, `workspace push`) answers them as the check does.
 - **Whether each page is live, and was (story 793).** A change's detail in the changes API gives each of
   `pageChanges` its `kind`, `name`, `live` (as it is now), `wasLive` (before the change), `trashed` and `image`,
@@ -44,7 +44,7 @@ by its hash (`file_blob`) and never shows them as files. Between the two is a li
   (`content/dictionary.jsonl`) and the settings a change carries (story 544, below), these
   up to 16 MB. Media, the site's own code and `public/` are not listed,
   and neither is any other file in those folders.
-- **Every recorded change keeps it.** A file item recorded for a change (a merge's, a
+- **Every recorded change keeps it.** A file item recorded for a change (a publish's, a
   direct edit's, a revert's) sets the list to what the change wrote, in the same
   transaction.
 - **A tree is the whole list,** kept once under a hash of its lines (`file_tree`,
@@ -66,7 +66,7 @@ When it reconciles:
 | --- | --- |
 | Start-up, after the schema sync and under its lock | the pending import's change, the expected one's, or a change made outside |
 | `crombolo types sync`, and any command that applies the schema | the pending import's change, the expected one's, or a change made outside |
-| Before a merge, an export of changes, a site staged as a change, a workspace opening, and a bundle's import or revert | a change made outside, so a save made while the site ran is never folded into someone else's change |
+| Before a publish, an export of changes, a site staged as a change, a workspace opening, and a bundle's import or revert | a change made outside, so a save made while the site ran is never folded into someone else's change |
 | After a bundle's import, and after its revert | that run's own files |
 
 **An import's files arrive with the restart** (story `685`). A bundle's import or install,
@@ -134,7 +134,7 @@ per item with its `key`, in key order.
   search and sharing and redirects. In Main, each save by someone is their direct edit.
   The settings screens and the `redirects` capability read and write where the request
   works (`settings-edits.ts`).
-- **Merged by item:** an item changed on one side comes through; one changed on both is a
+- **Published by item:** an item changed on one side comes through; one changed on both is a
   conflict, settled by choosing a side.
 - **Applied item by item:** an item the file names is written, one it drops is removed, and
   one neither names is left. So media a site made itself, by a member or an extension,
@@ -144,7 +144,7 @@ per item with its `key`, in key order.
   when the site restarts, which applying them marks as pending.
 - **At the upgrade** a site lists its settings files as they are and records nothing
   (`Crombolo.SiteFiles.SettingsTaken`). The first change a person makes after it, an edit or
-  a merge, carries each settings file whole, as items of kind `file-levelled` with nothing
+  a publish, carries each settings file whole, as items of kind `file-levelled` with nothing
   before; a revert leaves those.
 - **On a locked site,** a setting that the change and the site hold differently is no
   conflict but a finding, `settings-overwritten`, one for each file: accepted (by its kind,
@@ -160,7 +160,7 @@ per item with its `key`, in key order.
 A site file applied to a site is a change (`bundle`, or `replace` for a whole site
 applied over one), and since story 493 it holds what any change holds: its pages, and
 each listed file it wrote with its text before and after. It is shown, exported, staged
-on another site and merged there as a merge's change is.
+on another site and published there as a publish's change is.
 
 - **A bundle applied before the files were listed** names no tree, and recorded its pages
   alone. Exporting it is refused (`409 bundle-before-files`): moved as it is, its pages
@@ -174,9 +174,9 @@ on another site and merged there as a merge's change is.
 - **A change larger than a site takes** (`CROMBOLO_REMOTE_MAX_UPLOAD_GB`) is refused at
   export (`413 change-too-large`), not sent to fail where it arrives.
 - **Pages placed where their type is not allowed.** A bundle's import places a page where
-  the bundle has it, whatever the types allow; a merge refuses a page a person puts
+  the bundle has it, whatever the types allow; a publish refuses a page a person puts
   there. So a workspace holding a staged change lists such pages as one finding,
-  `misplaced-pages`, naming the first five and how many more: its merge is refused until
+  `misplaced-pages`, naming the first five and how many more: its publish is refused until
   that is accepted, once for them all, and then they arrive where the change has them. The bundle's
   import lists each one too, as a finding that stops nothing (`misplaced`), asked of the
   types as the import leaves them: the site's with the bundle's over them, or the
@@ -201,7 +201,7 @@ At `<backoffice>/crombolo/api/changes`, for people with Content:
 
 | | |
 | --- | --- |
-| `GET /` `?skip&take` | the changes, newest first: kind (`merge`, `edit`, `bundle`, `replace`, `revert`, `outside`), name, who, when, how many files and pages |
+| `GET /` `?skip&take` | the changes, newest first: kind (`publish`, `edit`, `bundle`, `replace`, `revert`, `outside`), name, who, when, how many files and pages |
 | `GET /{id}` | one: each file with its text before and after, each page and what it did, and a direct edit's page saves counted |
 | `GET /versions?path=` | a file's versions: each change that touched it |
 | `GET /{id}/compare?path=` | that change's version of the file against the file now |
@@ -210,7 +210,7 @@ At `<backoffice>/crombolo/api/changes`, for people with Content:
 
 ### Main checked since a change (story 406)
 
-A workspace's check covers that workspace. Once work is merged, two workspaces that
+A workspace's check covers that workspace. Once work is published, two workspaces that
 each passed can break a page between them, so Main has a check of its own:
 `POST /check { since }` renders every page affected by the changes after `since`, a
 change's id, as Main serves it.
@@ -219,7 +219,7 @@ change's id, as Main serves it.
   type and each view whose file they changed, found as a workspace's affected pages
   are. With no `since`, or `all: true`, every published page. Only published pages are
   rendered, and no cache is read or written.
-- **As it is now:** a merge tells every node of its views, and a check asked at once
+- **As it is now:** a publish tells every node of its views, and a check asked at once
   would render the ones before. The node answering first takes what it has been told
   and reads the views again.
 - **"After" is by when a change was last added to,** not when it began: a person's
@@ -243,7 +243,7 @@ change's id, as Main serves it.
 - **`notChecked` is a list of `{ kind, item, why, says }`** (story `418`; a list of
   sentences before 0.78.0): `kind` is `page`, `file` or `site`; `why` is `no-template`,
   `not-published`, `over-the-limit` or, while the site is short of memory,
-  `previews-paused` (story `699`) for a page, `at-merge` or `at-start` for the rest;
+  `previews-paused` (story `699`) for a page, `at-publish` or `at-start` for the rest;
   `says` is a sentence to show.
 - **A `since` the site does not hold** answers 404. A change applied from another site
   is known by the key it travelled with as well as its id here.
@@ -270,7 +270,7 @@ Content section, only the remote's rights:
 | | |
 | --- | --- |
 | `GET <backoffice>/crombolo/api/changes/{id}/bundle` | a recorded change, as the tarball the remote gives, with `Crombolo-Sha256`. Needs *Pull* |
-| `GET <backoffice>/crombolo/api/workspaces/{key}/change` | an open workspace, as the change its merge will be. Needs *Pull*, and to be in it or an administrator; otherwise 404 (story `660`) |
+| `GET <backoffice>/crombolo/api/workspaces/{key}/change` | an open workspace, as the change its publish will be. Needs *Pull*, and to be in it or an administrator; otherwise 404 (story `660`) |
 | `PUT <backoffice>/crombolo/api/changes` | a change, with `?check`, `?stage`, `&into`, `&editable` and `?accept` as on the remote. Needs *Apply changes*, and *Install code* when it carries templates or the site's own code |
 
 - **The same limits:** `Crombolo-Sha256` is required and checked, and the body is
@@ -286,7 +286,7 @@ Content section, only the remote's rights:
   changes* is honoured only for a sign-in exchanged through a provider's
   `remoteExchange.applyAudience` (story `364`), here and on the remote alike. A
   person's own sign-in, however their groups are set, can then not stage or apply a
-  change, nor merge, open to work in or send back one staged, and the host's tool that
+  change, nor publish, open to work in or send back one staged, and the host's tool that
   exchanges for them decides when it happens (story `661`).
 - **The record** names the person, as the remote's import does, and a staged workspace
   is theirs.
@@ -294,8 +294,8 @@ Content section, only the remote's rights:
 ## Many pages at once
 
 A change can hold hundreds of pages, and a database on another machine takes a millisecond or
-more to answer each query. So the four jobs that go through them, export, staging, the merge
-preview and the merge, ask about the pages in sets of up to 400 (story 607):
+more to answer each query. So the four jobs that go through them, export, staging, the publish
+preview and the publish, ask about the pages in sets of up to 400 (story 607):
 
 - **Read ahead.** `ReadAhead` (`packages/data/src/read-ahead.ts`) is told which pages a job is
   about to go through. The first time one of them is asked for something, the same is read for the
@@ -313,7 +313,7 @@ preview and the merge, ask about the pages in sets of up to 400 (story 607):
   (`onPage`), so it is a conflict naming it and the others stand. Moves, deletes and restores are
   done one at a time, after the set before them. A set holds the tree's lock while it is written,
   which is why it is no larger.
-- **The merge** is one transaction. What every page leaves for it is gathered (`PagesInHand`) and
+- **The publish** is one transaction. What every page leaves for it is gathered (`PagesInHand`) and
   written once for all of them: the audit log, the event outbox, the search queue, whether each
   page is edited, its files, and the word to the other nodes. This happens after the pages are
   written and before anything moves or is deleted, so each event says what it did before. Each
@@ -330,15 +330,15 @@ anything new that a save writes must be held too, or it is sent for each page. `
 
 A revert is a change of its own, and can itself be reverted. Its pages go back through
 the revert a run has (`revertRun`), which refuses where a page was edited since; its
-files go back to their text before the change, synced and written as a merge's are. It
+files go back to their text before the change, synced and written as a publish's are. It
 is refused where a later change, still applied, touched the same file or page, naming
 them; a later change since reverted no longer stands in the way. With `toWorkspace`, the
 work is reopened as a workspace holding the change's files and pages as it left them,
-to carry on with and merge again. An applied bundle is reverted with `crombolo content
+to carry on with and publish again. An applied bundle is reverted with `crombolo content
 revert`.
 
 A revert is whole or not at all (story 608): its pages, its files and its record are one
-transaction, under the locks a merge takes, and files already written are put back if it fails.
+transaction, under the locks a publish takes, and files already written are put back if it fails.
 A page the change made, now in the recycle bin, does not keep a type the revert takes away. Any
 other page of that type does, and the revert answers 409 naming it, with nothing changed.
 
@@ -368,17 +368,17 @@ Management API's (above, "Moving a change without the remote").
   rule where the change set, changed or removed it (story `460`, below). A page the change
   deleted is kept among its items as it stood, since a delete takes its history.
   Languages, forms, workflows and the dictionary travel as files, blueprints as pages
-  (story 392); on the target the dictionary merges by item, against its rows.
-- **A change's media waits for its merge** (story 659). Staged, the files it carries
+  (story 392); on the target the dictionary publishes by item, against its rows.
+- **A change's media waits for its publish** (story 659). Staged, the files it carries
   are held under the workspace's own key (`.staged/<workspace>/` in the media store,
   which no address reaches) and served only on that workspace's own site; checking a
-  change holds none. The merge puts them live, and asks of each one that replaces a
+  change holds none. The publish puts them live, and asks of each one that replaces a
   file already there what changing that media item asks (`media:update` at its place,
-  the media start folder). A refused, discarded or merged workspace's are cleared at
+  the media start folder). A refused, discarded or published workspace's are cleared at
   the next staging. Only a file one of the change's items names is taken: any other
   under `media/` is left out, and staging says which.
 - **The folders above a blueprint or Library item** travel with it (`folders`, story `616`).
-  On a site without them it is staged at the top level, and the merge makes the folders, with
+  On a site without them it is staged at the top level, and the publish makes the folders, with
   their keys, and puts it there. Discarding the workspace leaves none. Folders already there
   keep their names and places. A change made before 0.102.0 names none, so such an item is a
   conflict on a site without its folder.
@@ -392,18 +392,18 @@ Management API's (above, "Moving a change without the remote").
   prefix (a site bundle staged from a site takes the workspace `into` names, as before). A name an open workspace there already has, whatever its case, is
   refused before anything is staged (409, `refused: true`, `nameTaken` the workspace's name),
   checked or staged; staged `&into=` a workspace, it takes that one's name and is not refused.
-  It is applied whole by its merge or rejected whole by its discard (story
+  It is applied whole by its publish or rejected whole by its discard (story
   `457`): nothing is edited, updated from Main or settled in it, a conflict included, until
   someone holding *Apply changes* opens it to work in (`POST <plugin>/api/workspaces/{key}/editable`, or
   `editable=true` when staging), after which it is an ordinary workspace and nothing more is
   staged into it but by its link. Each file is put in with the change's *before* as its base and its
   *after* as its text, so the merge goes three ways against the target's now; a file an
   earlier change staged there left as this one found it keeps the base it has and takes this
-  one's *after*, so two changes to one file merge as the later left it; each page
+  one's *after*, so two changes to one file publish as the later left it; each page
   with only the fields the change altered. A field the target changed since, a page made
   separately at the same address (below), a delete of a page edited or still used there, or a
   move of a page moved there since, is a conflict. Its address serves it (`379`), and its
-  merge applies it, recording the change under its own key with every change it holds
+  publish applies it, recording the change under its own key with every change it holds
   in `applied_change` (migration 088), so a change is applied once. One reverted where it
   was applied is held no longer, so staged again it applies again, under a run of its own
   that `applied_change` then names: whether it is held is what its latest run left, and
@@ -416,19 +416,19 @@ Management API's (above, "Moving a change without the remote").
   staged there skips it. A page that cannot be staged is a conflict naming it.
 - **A site takes no change a copy with the same history must refuse over a name** (story
   `739`). A page made, renamed or moved beside one of its name takes a free one when it is
-  written, at a merge too ([architecture](architecture.md#content-writes)), and the change
+  written, at a publish too ([architecture](architecture.md#content-writes)), and the change
   carries the name that was saved, so every site that takes the same changes has the same names.
   - **Staging changes no name.** A page a change brings beside one here of the same name, that
     the change did not bring, is a conflict ("was made here too"; "is at the address of another
     page here" for one renamed or moved). It is looked for once the whole change is staged, in
     the workspace as it then is (`namesMet`), so a page the same change renames, moves or deletes
     is in nobody's way.
-  - **The page is staged all the same,** and the workspace merges once either of the two has
+  - **The page is staged all the same,** and the workspace publishes once either of the two has
     another name (the finding `same-address`, `blocking`): by a change with the rename staged into
     it (`&into=`), by a rename in Main here, or by one made in the workspace, opened to work in.
-    Before 0.108.0 the page was left out, and the merge went without it.
-  - **A page Main here gained after the staging** is no conflict: the merge gives the page it
-    brings a free name, as any merge does.
+    Before 0.108.0 the page was left out, and the publish went without it.
+  - **A page Main here gained after the staging** is no conflict: the publish gives the page it
+    brings a free name, as any publish does.
   - **Two pages of one name from before 0.108.0** stay as they are. `crombolo upgrade check` lists
     them, with where they are and their keys. Their owner renames one, and the change that made
     the second passes on staged with the change that renamed it. `workspace pull --from` brings
@@ -456,8 +456,8 @@ Management API's (above, "Moving a change without the remote").
   site does not have". Staging, applying, `check` and `changes/from-site` alike.
 - **A field the target changed since** (story `439`) is staged with the change's value all
   the same, and the staged change keeps what the change found as that field's base
-  (`StagedChange.bases`), so the workspace's merge asks, as it does for a workspace's own
-  page: `GET <plugin>/api/workspaces/{key}/merge` lists it with both values, the merge is
+  (`StagedChange.bases`), so the workspace's publish asks, as it does for a workspace's own
+  page: `GET <plugin>/api/workspaces/{key}/publish` lists it with both values, the publish is
   refused naming it, and `POST /{key}/conflicts { page, answers }` settles it, `mine` the
   change's value and `theirs` this site's. A change this site lacks is named beside it.
 - **Who may see a page goes with it** (story `460`). A page's state carries `access`
@@ -465,7 +465,7 @@ Management API's (above, "Moving a change without the remote").
   memberUserNames }`, the pages by key and the groups and members by name, as a site
   export's does but readable, as a change's values are; `null` where it removed one.
   Absent, the change did not touch it, and the target's rule stays as it is, which is
-  how a bundle written before 0.86.0 reads. A workspace's merge records the rule before
+  how a bundle written before 0.86.0 reads. A workspace's publish records the rule before
   and after among its change's items (`access/<page key>`), and so does a rule set
   straight in Main, with the page, closing the person's change as a publish does: it is
   live once set, so it is announced at once, `Kind: access`. Staged, the rule goes on
@@ -475,7 +475,7 @@ Management API's (above, "Moving a change without the remote").
   the target, the workspace it goes into and the changes being staged all lack is refused
   before anything is staged (409), naming the page by key. A group the target lacks is no
   refusal: the rule names it, nobody is in it there until someone is, and the stage and
-  `check` answers say so in `notes`, as the merge view does.
+  `check` answers say so in `notes`, as the publish view does.
 - **An import's change carries it too** (story `604`). An import keeps who may see each page it
   wrote, changed or not, as `access/<page key>`; its schedules; and where a page it moved stood.
   A whole site staged (`changes/from-site`) carries each page's rule and schedule, and edits since
@@ -483,13 +483,13 @@ Management API's (above, "Moving a change without the remote").
   the rules it found.
 - **An import made before 0.101.0 kept no rules.** Its change is exported with `openPages`: the
   pages only members see there, whose rule neither it nor a later change recorded. They are named
-  in `notes` by the change itself, the stage and `check` answers and the merge, and by the
+  in `notes` by the change itself, the stage and `check` answers and the publish, and by the
   commands. Nothing is closed for you.
 - **What no change carries is named as left out:** a page's earlier addresses, and, when a whole
   site is staged, who may see a media item.
 - **A type goes with its last pages** (story `604`). A change that removes a type and deletes its
-  pages is staged and merged, each accepted; a page of the type it does not delete refuses it, by
-  name, and the merge looks again as it runs.
+  pages is staged and published, each accepted; a page of the type it does not delete refuses it, by
+  name, and the publish looks again as it runs.
 - **A page carries no template** (stories `498`, `505`): it is drawn by its type's. A
   change is format 2; one of format 1, made by 0.92 or earlier, whose pages carried
   their template, is refused, naming 0.92 as the release to apply it with.
@@ -505,34 +505,34 @@ Management API's (above, "Moving a change without the remote").
   $.values[?(@.alias == 'tags' …)].value: Maximum 1 entries, 1 too many."), so the
   change is not applied and its workspace stays open for the page to be fixed there
   ([`api-contract.md`](api-contract.md), "Blocks are validated as Umbraco's are").
-- **Opened to work in, a staged workspace merges as a change of its own** (story `458`),
+- **Opened to work in, a staged workspace publishes as a change of its own** (story `458`),
   under the workspace's key, with the changes staged in it recorded as applied; a locked
-  one merges under the staged change's key when it holds one.
-- **Applied** (`PUT changes`), it is staged and merged at once. A conflict leaves the
+  one publishes under the staged change's key when it holds one.
+- **Applied** (`PUT changes`), it is staged and published at once. A conflict leaves the
   workspace holding the change, staged and locked as any staged workspace is (story `457`),
   and changes nothing in Main; a finding
   (`382`) is counted against the target and refused until accepted there (`?accept=`).
-  Before anything is written it asks what merging the same change staged asks (story `655`):
+  Before anything is written it asks what publishing the same change staged asks (story `655`):
   each change's own permission and each file's area, of everyone applying it, CI and
   exchanged sign-ins too, and answers 409 naming each one refused, the workspace left
   staged. A CI job has what the groups its trust rule names give it (`remote-protocol.md`,
   "Signing in from CI"). Where a workflow here covers it and none let it through where it was
-  made (story `695`), it is not merged but sent for approval from its locked workspace, and the
-  answer names it (`workspace`, `request`); under Main merge-only one nothing covers is left
+  made (story `695`), it is not published but sent for approval from its locked workspace, and the
+  answer names it (`workspace`, `request`); under Main workspace-only one nothing covers is left
   there for its owner. On a locked site a change a workflow let through is applied as before.
 - **A locked staged workspace is sent for approval** (story `695`) by whoever may stage it
   ("Apply changes", and "Install code on this site" where it carries code): those rights stand
-  in for each change's own permission while it is locked, at the send and at the merge its last
+  in for each change's own permission while it is locked, at the send and at the publish its last
   approval makes. A send-back returns it locked; opened to work in, story `665`'s rules apply.
   Imports come this way ([workflows](workflows.md#imports-go-through-the-workflows-story-695)).
-- **An open workspace** exports as the change its merge will be, under the workspace's
-  key, since a whole workspace's merge takes its key as its change's. It carries where a page
+- **An open workspace** exports as the change its publish will be, under the workspace's
+  key, since a whole workspace's publish takes its key as its change's. It carries where a page
   Main holds was moved to (story `730`), but no reorder or schedule set there.
 - **A workspace pushed or pulled is linked to its copy** (story `730`): its change goes into the
   one it is linked to, merged three ways from what the two last agreed, whether that one is
   locked or opened to work in ([workspaces](workspaces.md#linked-to-its-copy-on-another-site-story-730)).
-  Its staged change is marked `linked`, so its merge records it neither under its key nor as held:
-  each end's merge is a change of its own the other may take. Asked for with `linked=true`, an
+  Its staged change is marked `linked`, so its publish records it neither under its key nor as held:
+  each end's publish is a change of its own the other may take. Asked for with `linked=true`, an
   open workspace's change names in `asAgreed` what stands as the two agreed though it is not
   among its items.
 - **Page edits since a point** export as one change, each page as it stood then and now.
@@ -544,11 +544,11 @@ Management API's (above, "Moving a change without the remote").
   of the content. Its import, however the copy is made (`crombolo pull --from`, into an empty
   folder or over a site, `start --from`, `site import`, a push to a hosted site), records each
   one it lacks in `applied_change` under its own run (`heldWith`), so `workspace pull --from`
-  the source brings only what was merged there since, and says "Nothing to bring" when there
+  the source brings only what was published there since, and says "Nothing to bring" when there
   is none. One it holds already stays on the run that holds it, so reverting the copy takes away
   only what it brought; a key longer than a change's own, an import known by its bundle's id, is
   not recorded. An import a workflow sends for approval carries them as its staged change's
-  `includes`, held at its merge. A replace leaves what the site held before as it was.
+  `includes`, held at its publish. A replace leaves what the site held before as it was.
 - **A copy made before 0.108.0 holds none of them.** Its file has no `changes.json`, the import
   says "changes  not known", and `workspace pull --from` the source offers every change there,
   the newest 500: one whose result the copy has is staged as nothing (story `459`), and the
@@ -577,9 +577,9 @@ made with, so it applies only where that version runs.
   - **The same:** it applies as any change does.
   - **Older here:** staged, it waits. The stage and `check` answers list it in `waiting`
     ("Made with Shop 2.1.0; this site has 2.0.0. Upgrade Shop to apply it."), the staged
-    workspace's merge view (`GET <plugin>/api/workspaces/{key}/merge`) says so in `waiting`
-    and the back office's Apply is off, and its merge is refused (409) with the same words.
-    The staged change keeps the versions it names (`StagedChange.extensions`), and the merge
+    workspace's publish view (`GET <plugin>/api/workspaces/{key}/publish`) says so in `waiting`
+    and the back office's Apply is off, and its publish is refused (409) with the same words.
+    The staged change keeps the versions it names (`StagedChange.extensions`), and the publish
     compares them with what is installed each time, so once the site upgrades, Apply goes
     through with nothing sent again. A one-step apply (`PUT changes`) is refused (409) with
     the same words, and nothing is staged.
@@ -592,14 +592,14 @@ made with, so it applies only where that version runs.
     item and the extension.
 - **An extension's own install and upgrade** are changes like any other and name their
   version: an upgrade's change waits on a site not yet upgraded, and once that site upgrades
-  its items are already as the change leaves them, so its merge writes nothing of them and
+  its items are already as the change leaves them, so its publish writes nothing of them and
   records the change as applied.
-- **Where a change is made,** a workspace opened before an upgrade has a finding at its merge
+- **Where a change is made,** a workspace opened before an upgrade has a finding at its publish
   for each extension item it changed from what Main held before the upgrade: "\"Widget\":
   made with Shop 1.0.0; Shop 2.0.0 is installed now." It is settled as a conflict is:
   answering the page's conflicts (`POST /{key}/conflicts`) or updating the workspace from
   Main (`POST /{key}/update`, for a type's file) bases the item on Main as it is now, and
-  accepting `extension-upgraded` merges it as it is. Either way the change the merge makes
+  accepting `extension-upgraded` publishes it as it is. Either way the change the publish makes
   names the version installed then. An item the workspace changed from Main as it is now
   is none: the version is the workspace's opening's, from the package's installs and
   upgrades (`content_transfer_run`), so nothing more is stored for it.
@@ -615,10 +615,10 @@ of the next change.
 - **Every change bundle may name `includes`:** changes whose effect it carries. Applied,
   each is recorded as applied under its own key (`applied_change`), one the site holds
   already left as it is. A change's bundle names as `includes` every change its run applied
-  besides itself, so a merge of a workspace opened to work in carries the changes staged in
+  besides itself, so a publish of a workspace opened to work in carries the changes staged in
   it, and the changes those include.
-- **The merge report names the change behind each conflict:** in a staged workspace,
-  `GET <plugin>/api/workspaces/{key}/merge` gives each conflict, a page's field or a file,
+- **The publish report names the change behind each conflict:** in a staged workspace,
+  `GET <plugin>/api/workspaces/{key}/publish` gives each conflict, a page's field or a file,
   the change here that last changed it, `lastChange: { key, name }`.
 - **Reject and send back** (`POST <plugin>/api/workspaces/{key}/send-back`, the remote
   protocol's `workspaces/{key}/send-back`, the back office's *Reject and send back*, which
@@ -637,10 +637,10 @@ of the next change.
   kept: what that site sends next should settle them, and the workspace can still be opened
   to work in here.
 - **Staged where its changes were made,** a send-back always opens a workspace of its own,
-  opened to work in: `into` is refused, and no workspace open there changes. It merges three
+  opened to work in: `into` is refused, and no workspace open there changes. It publishes three
   ways against that site's Main like any workspace, so an item it changed too is a
-  conflict settled there, and its merge is a change of its own that includes the send-back
-  and the changes it carries. A send-back staged again after that merge is skipped as held.
+  conflict settled there, and its publish is a change of its own that includes the send-back
+  and the changes it carries. A send-back staged again after that publish is skipped as held.
 - **Staged back here,** an item in conflict only with a change the staged changes include is
   taken as the last staged change to touch it left it: this site's last change to it is one
   of them, so the staged changes have settled it. That holds for a page's fields (and its
@@ -655,7 +655,7 @@ of the next change.
 ### A site bundle staged as a change (story 399)
 
 A pipeline whose checkout has no database stages what it holds into a workspace on a
-site, to be looked at and merged there like any other change, rather than replacing
+site, to be looked at and published there like any other change, rather than replacing
 the site. The site works out the change itself, measured from a base.
 
 - **`PUT <backoffice>/crombolo/api/changes/from-site?source=&into=&base=&prune=&check=`**,
@@ -675,7 +675,7 @@ the site. The site works out the change itself, measured from a base.
   is replaced only by its owner or an administrator; anyone else's staging is put beside
   it, and the answer's `notes` say so.
 - **What travels:** its definitions, components, stylesheets and scripts, its dictionary
-  (as the workspace keeps one, `content/dictionary.jsonl`, merged by item), and its
+  (as the workspace keeps one, `content/dictionary.jsonl`, published by item), and its
   pages, media items (with their files), Library items and blueprints, with the folders
   the last two are in (story `616`). Its code, `public/` and folders nothing in the change
   needs are left out and listed (`leftOut`).
@@ -683,18 +683,18 @@ the site. The site works out the change itself, measured from a base.
   has not got is matched to the site's item of the same name; a translation for a
   language the site lacks is dropped and listed (`dictionary: Greeting (fr-FR)`); and an
   item the base has and the bundle lacks is kept unless `prune`, when its removal is
-  accepted at the merge (`dictionary-item-removed`).
-- **The base is a source's last merge.** `source` names where it comes from. When a
-  change staged from it merges, the site keeps the bundle's items as they were in it
+  accepted at the publish (`dictionary-item-removed`).
+- **The base is a source's last publish.** `source` names where it comes from. When a
+  change staged from it publishes, the site keeps the bundle's items as they were in it
   (`change_source`, migration 094), and the next staging from the source measures from
   them: a later edit in Main to an item the bundle left alone is kept, and one to an
-  item it changed is a conflict. A staging discarded, or staged again before it merged,
+  item it changed is a conflict. A staging discarded, or staged again before it published,
   leaves the base as it was.
 - **The first staging from a source** names its base: `base=now`, the site as it is, or
   `base=<change key>`, the site as that change left it. Without one it is refused (409).
   Either may be given later too, in place of the source's.
 - **Nothing is deleted unless asked:** with `prune`, an item the base had and the bundle
-  lacks is deleted in the change, and the merge asks for each to be accepted.
+  lacks is deleted in the change, and the publish asks for each to be accepted.
 - **`into`** names an open workspace, by key or name, or a name to open one with. Staging
   again from the same source replaces the workspace it staged before.
 - **`check=true`** says what staging would do, as `PUT changes?check=true` does, and
@@ -712,7 +712,7 @@ A site whose Main holds schema or content made before workspaces were on has no 
 that carries it, so changes moved from it later can refer to what never travelled. Bring
 the target level first with the whole site as one change: export it
 (`crombolo site export --out site.tgz`) and stage it on the target with
-`changes/from-site?source=baseline&into=Baseline&base=now`, then look at it and merge it.
+`changes/from-site?source=baseline&into=Baseline&base=now`, then look at it and publish it.
 Changes move as usual after that. A change that still needs what the target lacks is
 refused, naming it (story `403`).
 
@@ -730,7 +730,7 @@ With `CROMBOLO_CONTENT=locked` (story `388`), a site takes its pages, media, Lib
 items, types, data types and code only by a change applied to it: the back office and
 the Management API refuse every write of them (409, "This site takes its content by
 change"), and opening a workspace is refused. Applying a change (`PUT changes`, Apply
-changes) and merging a change staged there still write. Members and their groups, form
+changes) and publishing a change staged there still write. Members and their groups, form
 entries, what visitors upload, the redirects it records, its jobs and its logs are
 written as before; a member a directory keeps is the directory's alone (story `445`,
 docs/configuration.md, "Members managed from outside the site"). The site the content is
@@ -776,7 +776,7 @@ way, with `Change.Kind` saying which (story `411`):
 - **What the change holds:** each page's place before and after (`places/<key>`: its
   parent, whether it was published, whether it was in the recycle bin), and for a reorder
   the parent's children before and after (`orders/<key>`, `orders/root` for the top
-  level). A page deleted keeps its last state (`pages/<key>`), as a merge's delete does.
+  level). A page deleted keeps its last state (`pages/<key>`), as a publish's delete does.
 - **In the bundle:** an unpublish is `before.published: true`, `after.published: false`; a
   move is `beforeParentKey`; a restore is `restored: true`; a delete is `action:
   'delete'`; a reorder is `orders: [{ parentKey, keys, before }]`; a publish with nothing
@@ -789,7 +789,7 @@ way, with `Change.Kind` saying which (story `411`):
   recycle bin (or made again, if deleted there for good), moved to the recycle bin once
   `page-deleted` is accepted; the parent's children it has are put in the change's order, the rest after.
   A parent reordered there since the change began is a conflict, as a moved page is.
-- **A delete of a page only the workspace has waits for the merge** (story `606`), its branch
+- **A delete of a page only the workspace has waits for the publish** (story `606`), its branch
   with it, as the change that deletes or restores a branch names only its top page. See
   [workspaces](workspaces.md).
 - **A delete arrives in the recycle bin** (story `430`), with the page's history and the
@@ -842,7 +842,7 @@ which ones it applied (story `395`), so editors there are offered only what is l
   data type, template, component, stylesheet or script with no workspace, or in a
   person's own, is refused (409, "Build this in a workspace"). The command line and
   installed code are not refused.
-- **Schema merged but not served** stays in the Settings tree. Outside a named
+- **Schema published but not served** stays in the Settings tree. Outside a named
   workspace it is left out of the types offered for a new page or Library item
   (`allowed-at-root`, `allowed-children`, `allowed-in-library`), and, for a request
   that says it is making content (`Crombolo-Purpose: content`, which the back office
@@ -855,14 +855,14 @@ which ones it applied (story `395`), so editors there are offered only what is l
 - **Setting or clearing a schedule** closes the person's change and raises the event,
   as a publish does. The change carries the page's schedule, and applying it sets the
   same schedule there, which fires at its time.
-- **A workspace sent for approval passes on one change,** the one its merge makes at the
-  last approval (story `664`), which a workspace's merge does not raise: it waits for a release
+- **A workspace sent for approval passes on one change,** the one its publish makes at the
+  last approval (story `664`), which a workspace's publish does not raise: it waits for a release
   like any other. It carries who let it through (`approvals`: each workflow that approved,
   with who; each skipped, with who; each an administrator went ahead without, with who and
   why), and a locked site taking it does not ask those workflows again (story `676`,
   [`workflows.md`](workflows.md#a-locked-site-takes-what-was-let-through-stories-598-676)).
 - **A page's approval from before passes on two changes** (stories `413`, `593`, `669`): the
-  editor's (their own edits, or their workspace's merge), closed if open, then a change of the
+  editor's (their own edits, or their workspace's publish), closed if open, then a change of the
   approval's own (`approval`, named `Approved "<page>"`, made by the editor and applied by the
   approver) holding what it did: the page published, taken down, or its times. Each raises
   the event, in that order; the second names the approver (`ApprovedBy`) and the workflow
@@ -873,13 +873,13 @@ which ones it applied (story `395`), so editors there are offered only what is l
 - **A page whose content was not live when its change was taken arrives unpublished**
   (story `593`): its bundle page says `draft`, however the page stood before. A change that only publishes a page, an approval's or a
   publish with nothing saved, publishes it where it is taken when the page there holds
-  the content it published, publishing a draft there that the merge would otherwise
+  the content it published, publishing a draft there that the publish would otherwise
   refuse to; when the page there holds other changes, it is a conflict. It publishes only the
   languages the change published. Up to 0.109.0 only an approval's change said it published:
   any other arrived, was merged with nothing in it and answered as a success (story `782`).
-  Staged and then merged, whoever merges it is asked to accept `publishes-shared-draft`.
-- **A merge that changes nothing says so** (story `782`): its answer has `nothingToDo: true`, as
-  when the page is published there already, and `crombolo workspace merge` says it changed
+  Staged and then published, whoever publishes it is asked to accept `publishes-shared-draft`.
+- **A publish that changes nothing says so** (story `782`): its answer has `nothingToDo: true`, as
+  when the page is published there already, and `crombolo workspace publish` says it changed
   nothing in Main. A change made on 0.109.0 or earlier does not say it publishes, unless it is
   taken from the site that made it once that runs 0.110.0.
 - **A change that only schedules says so** (story `417`): `Change.Kind: "schedule"`, with
@@ -887,18 +887,18 @@ which ones it applied (story `395`), so editors there are offered only what is l
   down on Friday) says no kind and carries `Change.Schedule` too. Clearing a time through
   the Management API's publish publishes the page now, so it is told as a publish with an
   empty `Schedule`.
-- **A schedule set in a workspace goes with its change** (story `414`). A merge sets
+- **A schedule set in a workspace goes with its change** (story `414`). A publish sets
   each page's schedule in Main as the workspace has it, a cleared one cleared, and its
   change holds it as one set in Main does; a page made there arrives unpublished, with
   its schedule. A schedule Main changed since the workspace set its own is a conflict, settled by
   accepting `schedule-changed`, which keeps the workspace's.
-- **A staged change's schedule is set by the merge** (story `423`), however the workspace
-  it was staged in is merged: `PUT changes` with no `stage`, `POST workspaces/{key}/merge`,
+- **A staged change's schedule is set by the publish** (story `423`), however the workspace
+  it was staged in is published: `PUT changes` with no `stage`, `POST workspaces/{key}/publish`,
   the back office or the command line. It replaces what Main had for the page, names
-  the change that carried it when it fires, and is held by the change the merge makes,
+  the change that carried it when it fires, and is held by the change the publish makes,
   so a site taking it from here has it too. A rehearsal sets nothing.
 - **A schedule never publishes a page a workflow covers without its approval** (stories `423`,
-  `664`, `669`). A workspace's times are set on its pages by the merge its last approval makes,
+  `664`, `669`). A workspace's times are set on its pages by the publish its last approval makes,
   or at the time its sender chose for the whole request. A staged change applied as it came
   that brings a time for such a page is refused as its publish is, naming the workflow, unless
   content is locked and a workflow let the change through where it was made: then the time is
@@ -907,7 +907,7 @@ which ones it applied (story `395`), so editors there are offered only what is l
   carried in UTC. As it fires, each raises the page's ordinary webhooks and
   `Crombolo.ChangePublished` naming the change that set it (`Kind: "unpublish"` for a
   page coming down). A host taking that change again finds it applied already.
-- **A workspace's merge raises none:** it waits for a release.
+- **A workspace's publish raises none:** it waits for a release.
 - **The event says who made the change:** `By: "person"`, or `"tool"` for a sign-in
   exchanged with an actor (story `364`), named in `Tool`.
 - **A host leaves the person a notice** of how it went with

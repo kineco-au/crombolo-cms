@@ -295,10 +295,11 @@ export function retiredSettings(config: object): string[] {
 
 /** What a site still setting a retired setting does instead, said beside its name. */
 export function retiredSettingAdvice(name: string): string {
-  if (name === 'CROMBOLO_WORKSPACES_REQUIRED') return 'set CROMBOLO_MAIN_MERGE_ONLY in its place'
-  if (name.startsWith('workspacesRequired')) return 'set mainMergeOnly in its place'
+  if (name === 'CROMBOLO_WORKSPACES_REQUIRED')
+    return 'set CROMBOLO_MAIN_WORKSPACE_ONLY in its place'
+  if (name.startsWith('workspacesRequired')) return 'set mainWorkspaceOnly in its place'
   if (name.startsWith('mergeChoices'))
-    return "remove it, as a merge asks no questions of the site's own now"
+    return "remove it, as publishing a workspace asks no questions of the site's own now"
   return 'remove it'
 }
 
@@ -678,14 +679,14 @@ export interface CromboloConfig {
   applyChangesBy: 'any' | 'exchange'
   /**
    * Story 672: whether an administrator may publish without approval, with a reason, past the
-   * workflows covering a change. `CROMBOLO_MERGE_WITHOUT_APPROVAL`, on unless set to `false`.
+   * workflows covering a change. `CROMBOLO_PUBLISH_WITHOUT_APPROVAL`, on unless set to `false`.
    */
-  mergeWithoutApproval: boolean
+  publishWithoutApproval: boolean
   /**
-   * Whether Main takes changes only by a merge: every direct write to Main is refused, as if a
-   * workflow covered it, administrators included. `CROMBOLO_MAIN_MERGE_ONLY`, off unless `true`.
+   * Whether Main takes changes only from a workspace: every direct write to Main is refused, as if a
+   * workflow covered it, administrators included. `CROMBOLO_MAIN_WORKSPACE_ONLY`, off unless `true`.
    */
-  mainMergeOnly: boolean
+  mainWorkspaceOnly: boolean
   /**
    * Story 687: workflows on or off for the whole site, winning over the toggle on the
    * Workflows card, which then shows it read only. `CROMBOLO_WORKFLOWS`; unset, the toggle decides.
@@ -1322,19 +1323,69 @@ function installsElsewhereFromEnv(): Pick<CromboloConfig, 'installsElsewhere'> {
 }
 
 /** The config of the site in `dir`: its `crombolo.config.ts`, then environment, then defaults. */
-export async function loadSiteConfig(dir: string): Promise<CromboloConfig> {
+export async function loadSiteConfig(
+  dir: string,
+  options: {
+    /** Told each setting set by its old name, which stops the site: for `upgrade check` to say. */
+    renamed?: (settings: RenamedSetting[]) => void
+  } = {},
+): Promise<CromboloConfig> {
   const file = join(dir, 'crombolo.config.ts')
   const overrides = existsSync(file)
     ? ((await import(file)).default as Partial<CromboloConfig>)
     : {}
-  return loadConfig(overrides, dir)
+  if (!options.renamed) return loadConfig(overrides, dir)
+  options.renamed(renamedSettings(overrides))
+  return configFrom(
+    Object.fromEntries(
+      Object.entries(overrides).filter(([key]) => !RENAMED_KEYS.some(([was]) => was === key)),
+    ),
+    dir,
+  )
 }
+
+/** Settings story 794 renamed, in `crombolo.config.ts` and in the environment. */
+const RENAMED_KEYS: ReadonlyArray<readonly [string, string]> = [
+  ['mainMergeOnly', 'mainWorkspaceOnly'],
+  ['mergeWithoutApproval', 'publishWithoutApproval'],
+]
+const RENAMED_ENV: ReadonlyArray<readonly [string, string]> = [
+  ['CROMBOLO_MAIN_MERGE_ONLY', 'CROMBOLO_MAIN_WORKSPACE_ONLY'],
+  ['CROMBOLO_MERGE_WITHOUT_APPROVAL', 'CROMBOLO_PUBLISH_WITHOUT_APPROVAL'],
+]
+
+export interface RenamedSetting {
+  was: string
+  now: string
+}
+
+/**
+ * Each setting given by a name from before story 794, whatever its value and with the new one
+ * beside it or not. A site with any does not start.
+ */
+export function renamedSettings(config: object): RenamedSetting[] {
+  // Read directly: they are no longer settings, only names to refuse.
+  const env = RENAMED_ENV.filter(([was]) => Bun.env[was] !== undefined)
+  const keys = RENAMED_KEYS.filter(([was]) => was in config)
+  return [...env, ...keys].map(([was, now]) => ({ was, now }))
+}
+
+export const renamedSettingWords = ({ was, now }: RenamedSetting) => `\`${was}\` is now \`${now}\`.`
 
 /** Builds the effective config: explicit values, then environment, then defaults. */
 export function loadConfig(
   overrides: Partial<CromboloConfig> = {},
   cwd = process.cwd(),
 ): CromboloConfig {
+  const renamed = renamedSettings(overrides)
+  if (renamed.length > 0)
+    throw new Error(
+      `${renamed.map(renamedSettingWords).join(' ')} Rename ${renamed.length === 1 ? 'it' : 'them'} to start.`,
+    )
+  return configFrom(overrides, cwd)
+}
+
+function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloConfig {
   const memory = memorySettings()
   const share = workspaceProcessShare(memory.limitMb)
   const fromEnv: CromboloConfig = {
@@ -1433,8 +1484,8 @@ export function loadConfig(
     cliTokenMaxDays: Math.floor(positiveNumber(setting('CROMBOLO_CLI_TOKEN_MAX_DAYS'), 90)),
     workspaces: workspacesSetting(),
     applyChangesBy: (setting('CROMBOLO_APPLY_CHANGES_BY') || 'any') as 'any' | 'exchange',
-    mergeWithoutApproval: setting('CROMBOLO_MERGE_WITHOUT_APPROVAL') !== 'false',
-    mainMergeOnly: envFlag(setting('CROMBOLO_MAIN_MERGE_ONLY')) === true,
+    publishWithoutApproval: setting('CROMBOLO_PUBLISH_WITHOUT_APPROVAL') !== 'false',
+    mainWorkspaceOnly: envFlag(setting('CROMBOLO_MAIN_WORKSPACE_ONLY')) === true,
     ...(setting('CROMBOLO_WORKFLOWS')
       ? { workflows: setting('CROMBOLO_WORKFLOWS') !== 'false' }
       : {}),

@@ -17,7 +17,6 @@ import { backupTaken } from '../../support/flags.ts'
 import {
   importWorkspaceFlags,
   localStager,
-  mergeFlag,
   orStagingRefused,
   sayCovered,
   sayStaged,
@@ -25,6 +24,7 @@ import {
   skipWorkflowsFlag,
   stagedFields,
   stagedResult,
+  toMainFlag,
 } from '../../support/import-staging.ts'
 import { confirm, passphraseForPeople, passphraseToOpen } from '../../support/prompt.ts'
 import { siteConfig } from '../../support/site.ts'
@@ -64,7 +64,7 @@ export default class SiteImport extends BaseCommand {
     'backup-taken': backupTaken,
     'skip-workflows': skipWorkflowsFlag,
     ...importWorkspaceFlags,
-    merge: mergeFlag,
+    'to-main': toMainFlag,
   }
   static override audit = { category: 'content', action: 'Import', entityType: 'Bundle' } as const
   static override access = 'site' as const
@@ -178,7 +178,7 @@ export default class SiteImport extends BaseCommand {
     const stager = localStager(config, {
       workspace: flags.workspace,
       editable: flags.editable,
-      merge: flags.merge,
+      toMain: flags['to-main'],
     })
     const imported = await orStagingRefused(async () =>
       ops.contentImport(config, {
@@ -202,7 +202,7 @@ export default class SiteImport extends BaseCommand {
         notSent: imported.staged?.notSent,
         notStaged: imported.staged?.notStaged,
         notes: imported.staged?.notes,
-        merged: imported.staged?.merged,
+        publishedToMain: imported.staged?.publishedToMain,
       })
       return { ...result, ...stagedResult(imported.staged) }
     }

@@ -64,7 +64,7 @@ describe('translation in a site folder (story 585)', () => {
     const { job } = json<{ job: JobDetail }>(translation('import', id, file, '-o', 'json'))
     expect(job).toMatchObject({ state: 'review', items: [{ texts: 2, returned: 2 }] })
     expect(translation('show', id).out).toContain('in review in the workspace')
-    const merged = run('workspace', 'merge', job.workspace?.key as string, '--yes')
+    const merged = run('workspace', 'publish', job.workspace?.key as string, '--yes')
     expect(merged.code, merged.out + merged.err).toBe(0)
     expect(translation('status', '/Plan').out).toContain('fr-FR  up to date')
     const marked = json<PageStatus>(
@@ -94,7 +94,7 @@ describe('translation in a site folder (story 585)', () => {
       'title=Accueil',
       ...IN,
     )
-    expect(ok('workspace', 'merge', 'French', '--yes')).toMatch(/goes live +.*\(fr-FR\)/)
+    expect(ok('workspace', 'publish', 'French', '--yes')).toMatch(/goes live +.*\(fr-FR\)/)
   }, 120_000)
 
   test('a job named by its page and language, its file read back alone (story 640)', () => {
@@ -132,7 +132,7 @@ describe('translation in a site folder (story 585)', () => {
     const { job } = json<{ job: JobDetail }>(translation('import', file, '-o', 'json'))
     expect(job).toMatchObject({ id, state: 'review', items: [{ texts: 2, returned: 2 }] })
     expect(translation('import', file).code).toBe(conflict.exitCode)
-    expect(translation('merge', '/Dock', '--to', 'fr-FR').out).toContain('--yes merges it')
+    expect(translation('merge', '/Dock', '--to', 'fr-FR').out).toContain('--yes publishes it')
     expect(translation('show', id).out).toContain('in review')
     const merged = json<{ merged: boolean }>(
       translation('merge', '/Dock', '--to', 'fr-FR', '--yes', '-o', 'json'),

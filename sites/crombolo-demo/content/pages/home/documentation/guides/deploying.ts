@@ -146,15 +146,15 @@ CMD [&quot;bun&quot;, &quot;run&quot;, &quot;start&quot;]
 <p>To apply the definitions as a pipeline step instead, set <code>CROMBOLO_SYNC_SCHEMA_AT_BOOT=false</code> and run <code>crombolo types sync</code> before the new nodes start. <a href="/documentation/guides/schema-as-code">Content types</a> has the detail.</p>
 <h2 id="moving-a-change-not-a-whole-site">Moving a change, not a whole site</h2>
 <p>With workspaces, which are on unless <code>CROMBOLO_WORKSPACES=false</code>, a change is the thing you move. Open a
-workspace, change it, check it and push it; it waits on the site you pushed to, unmerged,
-where it can be looked at, and is merged there:</p>
+workspace, change it, check it and push it; it waits on the site you pushed to, unpublished,
+where it can be looked at, and is published there:</p>
 <pre><code class="language-sh">crombolo workspace open &quot;Spring sale&quot;
 crombolo workspace check &quot;Spring sale&quot;
 crombolo workspace push &quot;Spring sale&quot; --to riverside --to-env production --yes
-crombolo workspace merge &quot;Spring sale&quot; --profile riverside --env production --yes
+crombolo workspace publish &quot;Spring sale&quot; --profile riverside --env production --yes
 </code></pre>
 <p>A profile names a site, and each command its environment with <code>--env</code>. <code>crombolo workspaces</code>, <code>crombolo changes</code> and <code>crombolo revert &lt;change&gt;</code> look after what is there;
-<code>crombolo workspace pull --from &lt;site&gt; --from-env &lt;env&gt; --yes</code> brings back what was merged
+<code>crombolo workspace pull --from &lt;site&gt; --from-env &lt;env&gt; --yes</code> brings back what was published
 there. A site that takes its content only by a change (<code>CROMBOLO_CONTENT=locked</code>) is
 deployed to this way alone.</p>
 <h2 id="upgrading-crombolo">Upgrading crombolo</h2>
@@ -314,15 +314,15 @@ CMD [&quot;bun&quot;, &quot;run&quot;, &quot;start&quot;]
 <p>To apply the definitions as a pipeline step instead, set <code>CROMBOLO_SYNC_SCHEMA_AT_BOOT=false</code> and run <code>crombolo types sync</code> before the new nodes start. <a href="/es/documentacion/guias/schema-as-code">Content types</a> has the detail.</p>
 <h2 id="moving-a-change-not-a-whole-site">Moving a change, not a whole site</h2>
 <p>With workspaces, which are on unless <code>CROMBOLO_WORKSPACES=false</code>, a change is the thing you move. Open a
-workspace, change it, check it and push it; it waits on the site you pushed to, unmerged,
-where it can be looked at, and is merged there:</p>
+workspace, change it, check it and push it; it waits on the site you pushed to, unpublished,
+where it can be looked at, and is published there:</p>
 <pre><code class="language-sh">crombolo workspace open &quot;Spring sale&quot;
 crombolo workspace check &quot;Spring sale&quot;
 crombolo workspace push &quot;Spring sale&quot; --to riverside --to-env production --yes
-crombolo workspace merge &quot;Spring sale&quot; --profile riverside --env production --yes
+crombolo workspace publish &quot;Spring sale&quot; --profile riverside --env production --yes
 </code></pre>
 <p>A profile names a site, and each command its environment with <code>--env</code>. <code>crombolo workspaces</code>, <code>crombolo changes</code> and <code>crombolo revert &lt;change&gt;</code> look after what is there;
-<code>crombolo workspace pull --from &lt;site&gt; --from-env &lt;env&gt; --yes</code> brings back what was merged
+<code>crombolo workspace pull --from &lt;site&gt; --from-env &lt;env&gt; --yes</code> brings back what was published
 there. A site that takes its content only by a change (<code>CROMBOLO_CONTENT=locked</code>) is
 deployed to this way alone.</p>
 <h2 id="upgrading-crombolo">Upgrading crombolo</h2>

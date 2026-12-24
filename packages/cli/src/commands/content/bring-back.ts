@@ -10,7 +10,7 @@ import { bringBackPage, publishArgs } from '../../support/publish.ts'
 export default class ContentBringBack extends BaseCommand {
   static override summary = 'bring back a page taken down, so it goes live with its workspace'
   static override description = [
-    'A page taken down stays down when its workspace is merged, even when it is changed there: this makes it go live with it. It undoes `content unpublish --workspace` too.',
+    'A page taken down stays down when its workspace is published, even when it is changed there: this makes it go live with it. It undoes `content unpublish --workspace` too.',
     '--culture for one language; without it, every language the page is down in.',
     'A Library element is named `library:/…`.',
   ].join('\n\n')

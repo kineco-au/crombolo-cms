@@ -215,7 +215,7 @@ beforeAll(async () => {
       'sent-back',
       'approval-finished',
       'approval-skipped',
-      'merged-without-approval',
+      'published-without-approval',
     ].flatMap((e) => ['--event', e]),
   )
 }, 600_000)
@@ -255,12 +255,12 @@ describe('approvals per workspace, end to end (story 686)', () => {
 
     site.as(BO)
     expect(await site.done('approvals', 'approve', 'Privacy update')).toContain(
-      'approved and merged',
+      'approved and published',
     )
     await site.serves('/policies/privacy', 'Privacy, revised')
 
     const done = await request('Privacy update')
-    expect(done.state).toBe('merged')
+    expect(done.state).toBe('published')
     site.as(ADMIN_LOGIN)
     const merged = await site.json<{ change: Record<string, unknown> }>(
       'changes',
@@ -329,7 +329,7 @@ describe('approvals per workspace, end to end (story 686)', () => {
     )
     await site.serves('/news/opening', 'Open at nine')
     site.as(BO)
-    expect(await site.done('approvals', 'approve', 'Spring')).toContain('approved and merged')
+    expect(await site.done('approvals', 'approve', 'Spring')).toContain('approved and published')
     await site.serves('/policies/cookies', 'Cookies, fewer')
     await site.serves('/news/opening', 'Open at eight')
 
@@ -360,7 +360,7 @@ describe('approvals per workspace, end to end (story 686)', () => {
       '--without-approval',
       'noticeReview',
     )
-    expect(skipped.state).toBe('merged')
+    expect(skipped.state).toBe('published')
     await site.serves('/news/opening', 'Open at seven')
 
     await change('/Home/Policies/Privacy', 'Privacy, skipped', 'Skip policy')
@@ -384,7 +384,7 @@ describe('approvals per workspace, end to end (story 686)', () => {
     await site.done('workspace', 'send', 'Urgent terms')
     const notAdmin = await site.run(
       'workspace',
-      'merge',
+      'publish',
       'Urgent terms',
       '--yes',
       '--without-approval',
@@ -399,7 +399,7 @@ describe('approvals per workspace, end to end (story 686)', () => {
     site.as(ADMIN_LOGIN)
     const noReason = await site.run(
       'workspace',
-      'merge',
+      'publish',
       'Urgent terms',
       '--yes',
       '--without-approval',
@@ -407,7 +407,7 @@ describe('approvals per workspace, end to end (story 686)', () => {
     expect(noReason.code).toBe(ERROR_KINDS.usage.exitCode)
     const blank = await site.run(
       'workspace',
-      'merge',
+      'publish',
       'Urgent terms',
       '--yes',
       '--without-approval',
@@ -420,7 +420,7 @@ describe('approvals per workspace, end to end (story 686)', () => {
 
     await site.done(
       'workspace',
-      'merge',
+      'publish',
       'Urgent terms',
       '--yes',
       '--without-approval',
@@ -429,7 +429,7 @@ describe('approvals per workspace, end to end (story 686)', () => {
     )
     await site.serves('/policies/terms', 'Terms, urgent')
     const merged = await request('Urgent terms')
-    expect(merged.state).toBe('merged')
+    expect(merged.state).toBe('published')
     expect(merged.outcome).toContain('The regulator asked for it today')
   }, 300_000)
 
@@ -456,7 +456,7 @@ describe('approvals per workspace, end to end (story 686)', () => {
 
     site.as(MO)
     expect(await site.done('approvals', 'show', 'Photos')).toContain('Harbour')
-    expect(await site.done('approvals', 'approve', 'Photos')).toContain('approved and merged')
+    expect(await site.done('approvals', 'approve', 'Photos')).toContain('approved and published')
     site.as(ADA)
     expect(await site.done('media', 'list')).toContain('Harbour')
   }, 300_000)
@@ -477,7 +477,7 @@ describe('approvals per workspace, end to end (story 686)', () => {
     await site.done('approvals', 'approve', "Wren's cookies")
     site.as(BO)
     expect(await site.done('approvals', 'approve', "Wren's cookies")).toContain(
-      'approved and merged',
+      'approved and published',
     )
     await site.serves('/policies/cookies', 'Cookies, by Wren')
     expect((await request("Wren's cookies")).sentBy.name).toBe(ADA)
@@ -507,6 +507,6 @@ describe('approvals per workspace, end to end (story 686)', () => {
     await hooks.heard('Crombolo.ApprovalSentBack')
     await hooks.heard('Crombolo.ApprovalFinished')
     await hooks.heard('Crombolo.ApprovalSkipped')
-    await hooks.heard('Crombolo.MergedWithoutApproval')
+    await hooks.heard('Crombolo.PublishedWithoutApproval')
   }, 120_000)
 })

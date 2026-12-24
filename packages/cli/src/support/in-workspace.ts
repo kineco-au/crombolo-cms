@@ -98,7 +98,7 @@ export function refuseLibraryInWorkspace(workspace: string | undefined): void {
 
 /** Where a change went, for a command to end with. */
 export const heldIn = (workspace: Pick<Workspace, 'name'>): string =>
-  `\nIn the workspace "${workspace.name}": \`crombolo workspace merge\` brings it into the site.`
+  `\nIn the workspace "${workspace.name}": \`crombolo workspace publish\` brings it into the site.`
 
 /**
  * Story 671: a covered change made in Main all the same, where every workflow covering it lets

@@ -1,5 +1,5 @@
 /**
- * Story 695: an import carrying what a workflow covers, or any import under Main merge-only,
+ * Story 695: an import carrying what a workflow covers, or any import where Main takes changes only from a workspace,
  * is staged whole into a workspace and sent for approval. Its flags, its output fields, its
  * words, and the stager a command in the site's folder uses.
  */
@@ -16,10 +16,10 @@ export const skipWorkflowsFlag = Flags.boolean({
     'write everything to Main without approval, rather than a workspace; administrators only',
 })
 
-/** Story 700: an import nothing covers, merged at once under Main merge-only. */
-export const mergeFlag = Flags.boolean({
+/** Story 700: an import nothing covers, published at once where Main takes changes only from a workspace. */
+export const toMainFlag = Flags.boolean({
   summary:
-    'when Main takes changes only by a merge and no workflow covers the import, merge it into Main at once',
+    'when Main takes changes only from a workspace and no workflow covers the import, publish it at once',
 })
 
 export const importWorkspaceFlags = {
@@ -63,7 +63,7 @@ export const stagedFields = [
     ],
   },
   {
-    name: 'merged',
+    name: 'publishedToMain',
     type: 'object',
     nullable: true,
     fields: [{ name: 'changeId', type: 'string' }],
@@ -85,8 +85,8 @@ export interface StagedAnswer {
   notSent?: { message: string; items: string[] } | null
   notStaged?: string[]
   notes?: string[]
-  /** Story 700: merged into Main at once. */
-  merged?: { changeId: string } | null
+  /** Story 700: published at once. */
+  publishedToMain?: { changeId: string } | null
 }
 
 /** Refuses `--skip-workflows` to someone signed in who is not an administrator. */
@@ -124,8 +124,8 @@ export function sayStaged(io: Io, staged: StagedAnswer): void {
     return
   }
   const name = staged.workspace.name
-  if (staged.merged) {
-    io.say(`\n  ${name} was merged into Main.`)
+  if (staged.publishedToMain) {
+    io.say(`\n  ${name} was published.`)
     return
   }
   if (staged.request) {
@@ -139,7 +139,7 @@ export function sayStaged(io: Io, staged: StagedAnswer): void {
     io.warning(`  ${staged.notSent.message}`)
     for (const item of staged.notSent.items) io.warning(`    ${item}`)
   }
-  io.say(`\n  ${name} holds the import. Main is unchanged until it is merged.`)
+  io.say(`\n  ${name} holds the import. Main is unchanged until it is published.`)
 }
 
 /** As `-o json` gives them. */
@@ -147,7 +147,7 @@ export const stagedResult = (staged: StagedAnswer | null | undefined) => ({
   workspace: staged?.workspace ?? null,
   request: staged?.request ?? null,
   notSent: staged?.notSent ?? null,
-  merged: staged?.merged ?? null,
+  publishedToMain: staged?.publishedToMain ?? null,
   notes: staged?.notes ?? [],
 })
 
@@ -162,19 +162,19 @@ export function localStager(
     editable?: boolean
     owner?: string
     server?: ServerHandle
-    /** Story 700: `--merge`. */
-    merge?: boolean
+    /** Story 700: `--to-main`. */
+    toMain?: boolean
   },
 ) {
   return importStager(config, asked)
 }
 
-/** Story 707: under Main merge-only, the stager's server, for the import to share. */
+/** Story 707: where Main takes changes only from a workspace, the stager's server, for the import to share. */
 export async function sharedServer(
   config: CromboloConfig,
   stager: ReturnType<typeof localStager>,
 ): Promise<{ server?: ServerHandle }> {
-  return config.mainMergeOnly ? { server: await stager.server() } : {}
+  return config.mainWorkspaceOnly ? { server: await stager.server() } : {}
 }
 
 /** A staging refused, as the command line says it: nothing was staged. */

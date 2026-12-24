@@ -150,6 +150,6 @@ export const bringBack = (page, options = {}) =>
     ...(options.dryRun ? { dryRun: true } : {}),
   })
 
-/** Merges a workspace into Main now, by its key. */
-export const mergeWorkspace = (workspace, options = {}) =>
-  ask('merge', undefined, { workspace: String(workspace), ...common(options) })
+/** Publishes a workspace now, by its key. */
+export const publishWorkspace = (workspace, options = {}) =>
+  ask('workspace', undefined, { workspace: String(workspace), ...common(options) })

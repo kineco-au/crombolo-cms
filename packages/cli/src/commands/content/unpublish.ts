@@ -4,10 +4,10 @@ import { libraryInWorkspace, needSection, refersToLibrary } from '../../support/
 import { publishElement } from '../../support/library-content.ts'
 import {
   dryRunAtOnce,
-  mergeAtOnceFlags,
-  mergedField,
-  refuseLibraryMerge,
-  withMergeAtOnce,
+  publishedField,
+  refuseLibraryToMain,
+  toMainFlags,
+  withPublishAtOnce,
 } from '../../support/merge-at-once.ts'
 import {
   FOR_APPROVAL_RETIRED,
@@ -25,13 +25,13 @@ export default class ContentUnpublish extends BaseCommand {
     '--culture per culture; --at and --until schedule it instead.',
     '--workspace does it in a workspace, opened if there is none; a page a workflow covers is changed only there, and the workspace is sent for approval with `crombolo workspace send`. `content bring-back` undoes it there; a page made there is deleted instead.',
     'A Library element, named `library:/…`, is unpublished now. A menu reaches templates and the Delivery API only once it is published.',
-    '--merge, where Main takes changes only by a merge, takes it down in a workspace named after the page and merges that into Main at once; refused, writing nothing, where a workflow covers it or you may not merge it.',
+    '--to-main, where Main takes changes only from a workspace, takes it down in a workspace named after the page and publishes that at once; refused, writing nothing, where a workflow covers it or you may not publish it.',
   ].join('\n\n')
   static override examples = ['<%= config.bin %> content unpublish "/Home/Visit us"']
   static override args = publishArgs
   static override flags = {
     ...publishFlags,
-    ...mergeAtOnceFlags,
+    ...toMainFlags,
     'dry-run': Flags.boolean({
       summary: 'say what it would do, changing nothing',
       exclusive: ['workspace'],
@@ -41,7 +41,7 @@ export default class ContentUnpublish extends BaseCommand {
   static override section = ['site', 'library'] as const
   static override spec = {
     ...publishSpec,
-    outputFields: [...publishSpec.outputFields, mergedField],
+    outputFields: [...publishSpec.outputFields, publishedField],
   }
 
   async run() {
@@ -49,14 +49,14 @@ export default class ContentUnpublish extends BaseCommand {
     if (flags['for-approval']) this.fail('usage', FOR_APPROVAL_RETIRED)
     refuseHostedPublish(flags)
     if (await refersToLibrary(args.page)) {
-      refuseLibraryMerge(flags.merge)
+      refuseLibraryToMain(flags['to-main'])
       libraryInWorkspace(flags.workspace)
       return publishElement(this, false, args.page, flags)
     }
     needSection(false)
     if (flags['dry-run'])
       return dryRunAtOnce(this, flags, () => publishRequest(false, args.page, flags), 'take down')
-    return withMergeAtOnce(
+    return withPublishAtOnce(
       this,
       flags,
       (io, workspace) => publishPages(io, false, args.page, { ...flags, workspace }),

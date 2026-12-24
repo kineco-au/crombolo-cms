@@ -13,9 +13,9 @@ import {
 /** Sends a workspace for approval as one request (story 664). */
 export default class WorkspaceSend extends BaseCommand {
   static override summary =
-    'send a workspace for approval: the last approval merges it, unless it is held'
+    'send a workspace for approval: the last approval publishes it, unless it is held'
   static override description =
-    'Every workflow covering anything in it approves it, side by side. It is checked as a merge would be first, and refused naming what to settle. Once sent it is read only until it is decided, sent back or withdrawn. --at publishes what it publishes at that time instead of at the merge. --hold leaves it approved at its last approval, to be merged with `workspace merge`. A workspace no workflow covers is merged instead. --without-approval skips a workflow that lets you, which is recorded; with every one skipped it is merged at once. --dry-run makes the same checks and sends nothing.'
+    'Every workflow covering anything in it approves it, side by side. It is checked first as one being published is, and refused naming what to settle. Once sent it is read only until it is decided, sent back or withdrawn. --at publishes what it publishes at that time instead of when it is published. --hold leaves it approved at its last approval, to be published with `workspace publish`. A workspace no workflow covers is published instead. --without-approval skips a workflow that lets you, which is recorded; with every one skipped it is published at once. --dry-run makes the same checks and sends nothing.'
   static override examples = [
     '<%= config.bin %> workspace send "Spring sale" --note "Ready for launch"',
     '<%= config.bin %> workspace send "Spring sale" --at 2027-03-01T09:00:00Z',
@@ -31,7 +31,7 @@ export default class WorkspaceSend extends BaseCommand {
       summary: 'when what it publishes goes live, as an ISO date and time',
       helpValue: '<time>',
     }),
-    hold: Flags.boolean({ summary: 'hold it once approved, rather than merge it' }),
+    hold: Flags.boolean({ summary: 'hold it once approved, rather than publish it' }),
     'dry-run': Flags.boolean({ summary: 'make the checks sending makes, sending nothing' }),
     'without-approval': Flags.string({
       summary: 'a workflow to skip, by its name or alias, where it lets you; repeatable',
@@ -82,7 +82,7 @@ export default class WorkspaceSend extends BaseCommand {
         this.say(
           names.length > 0
             ? `  ${chosen?.name}  would be sent to ${names.join(', ')}`
-            : `  ${chosen?.name}  would be merged`,
+            : `  ${chosen?.name}  would be published`,
         )
         for (const w of checked.workflows.filter(isSkipped)) this.say(`    ${w.name}  skipped`)
         return {

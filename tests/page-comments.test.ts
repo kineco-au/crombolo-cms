@@ -331,7 +331,7 @@ describe(`comments on a page (${dialectUnderTest}, story 583)`, () => {
 
     // Story 675: an open thread blocks nothing; the merge closes it.
     const plan = await s.ok<{ findings: Array<{ id: string }> }>(
-      s.call(s.sam, 'GET', `${API}/workspaces/${spring.key}/merge`),
+      s.call(s.sam, 'GET', `${API}/workspaces/${spring.key}/publish`),
     )
     expect(plan.findings).toEqual([])
   }, 60_000)

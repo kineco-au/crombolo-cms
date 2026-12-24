@@ -7,6 +7,7 @@
 import { eventNameProblem, type RaisedWebhookEvent } from '@crombolo/api-management/domain'
 import type { InterceptPlace } from '@crombolo/common'
 import {
+  currentEvent,
   type Db,
   type MergedPage,
   NodeRepository,
@@ -293,7 +294,7 @@ export interface WebhookFacts extends RaisedWebhookEvent {
     key: string
     name: string
     owner: string
-    state: 'open' | 'merged'
+    state: 'open' | 'published'
   }
   /** Who did it, for a workspace event: a person, or a tool acting for one. */
   by?: 'person' | 'tool'
@@ -446,6 +447,25 @@ const workspaceApprovalOf = (a: WorkspaceApprovalFacts) => ({
   ...(a.heldBy ? { HeldBy: { Key: a.heldBy.key, Name: a.heldBy.name } } : {}),
   ...(a.outcome ? { Outcome: a.outcome } : {}),
 })
+
+/** An event the release before raised (story 794), by the names it has now. Pure. */
+export function raisedAsNow(facts: WebhookFacts): WebhookFacts {
+  const { workspace, workspaceApproval } = facts as {
+    workspace?: { state: string }
+    workspaceApproval?: { outcome?: string }
+  }
+  const alias = currentEvent(facts.alias)
+  return {
+    ...facts,
+    alias,
+    ...(facts.workspace && workspace?.state === 'merged'
+      ? { workspace: { ...facts.workspace, state: 'published' as const } }
+      : {}),
+    ...(facts.workspaceApproval && workspaceApproval?.outcome === 'merged'
+      ? { workspaceApproval: { ...facts.workspaceApproval, outcome: 'published' as const } }
+      : {}),
+  }
+}
 
 /** What a webhook is posted. Pure. */
 export function webhookPayload(
@@ -883,7 +903,8 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
       const item = await itemFacts(db, event.key, pages)
       return item ? { ...event, ...item } : { ...event }
     },
-    async enqueueFor(db, eventId, facts) {
+    async enqueueFor(db, eventId, raised) {
+      const facts = raisedAsNow(raised)
       const webhooks = await all()
       const subscribers = subscribersFor(
         facts,

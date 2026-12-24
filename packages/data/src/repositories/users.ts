@@ -976,16 +976,28 @@ export class UserGroupRepository {
           element: start('element'),
           blueprint: start('blueprint'),
         },
-        permissions: permissions
-          .filter((p) => normaliseUuid(String(p.user_group_key)) === key)
-          .map((p) => String(p.permission)),
-        granular: granular
-          .filter((g) => normaliseUuid(String(g.user_group_key)) === key)
-          .map((g) => ({
-            key: g.unique_id ? normaliseUuid(String(g.unique_id)) : null,
-            permission: String(g.permission),
-            context: String(g.context),
-          })),
+        // A name from before is read as the one beside it (migration 165).
+        permissions: [
+          ...new Set(
+            permissions
+              .filter((p) => normaliseUuid(String(p.user_group_key)) === key)
+              .map((p) => currentVerb(String(p.permission))),
+          ),
+        ],
+        granular: [
+          ...new Map(
+            granular
+              .filter((g) => normaliseUuid(String(g.user_group_key)) === key)
+              .map((g) => {
+                const held = {
+                  key: g.unique_id ? normaliseUuid(String(g.unique_id)) : null,
+                  permission: currentVerb(String(g.permission)),
+                  context: String(g.context),
+                }
+                return [`${held.key} ${held.permission} ${held.context}`, held] as const
+              }),
+          ).values(),
+        ],
         owners: owners
           .filter((o) => normaliseUuid(String(o.user_group_key)) === key)
           .map((o) => normaliseUuid(String(o.owner_group_key))),

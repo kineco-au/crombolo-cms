@@ -856,7 +856,7 @@ export interface ContentImportInput extends TransferInput {
   firstContent?: boolean
   /**
    * Story 695: stages the import whole into a workspace and sends it, when it carries what a
-   * workflow covers or Main takes changes only by a merge. Without it such an import is refused.
+   * workflow covers or Main takes changes only from a workspace. Without it such an import is refused.
    */
   stage?: (staged: ImportToStage) => Promise<ImportStageOutcome>
   publish?: boolean
@@ -1086,14 +1086,14 @@ async function installBundleContentAs(
   // a workspace and sent for approval, unless an administrator skips the workflows.
   const covered = await coveredOf(db, set, prepared.under, replace, { config, carried })
   const coveredAll = [...covered.carried, ...covered.kept, ...covered.files]
-  const mergeOnly = config.mainMergeOnly === true && input.firstContent !== true
-  const skipping = input.firstContent === true || (input.skipWorkflows === true && !mergeOnly)
-  if (!skipping && (coveredAll.length > 0 || mergeOnly)) {
+  const workspaceOnly = config.mainWorkspaceOnly === true && input.firstContent !== true
+  const skipping = input.firstContent === true || (input.skipWorkflows === true && !workspaceOnly)
+  if (!skipping && (coveredAll.length > 0 || workspaceOnly)) {
     if (!input.stage)
       return {
         ...refuse([
-          mergeOnly
-            ? 'Main takes changes only by a merge: make this change in a workspace.'
+          workspaceOnly
+            ? 'Main takes changes only from a workspace: make this change in one.'
             : `a workflow covers what this import brings: ${coveredAll.map((page) => `"${page.name}" (${page.workflow})`).join(', ')}`,
         ]),
         covered: coveredAll,

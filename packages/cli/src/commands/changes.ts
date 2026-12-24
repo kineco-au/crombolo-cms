@@ -52,11 +52,11 @@ export default class Changes extends BaseCommand {
           status: string
           startedAt: string
         }>
-      }>('GET', `changes?take=${flags.take}`)
+      }>('GET', `changes?skip=0&take=${flags.take}`)
       // Story 690: an import expected and not yet come, by its bundle's id.
       for (const c of items)
         this.say(
-          `  ${c.startedAt.slice(0, 16)}  ${c.kind.padEnd(8)} ${c.status === 'expected' ? `expected ${c.key}` : (c.name ?? '')}  ${c.id}`,
+          `  ${c.startedAt.slice(0, 16)}  ${c.kind.padEnd(19)} ${c.status === 'expected' ? `expected ${c.key}` : (c.name ?? '')}  ${c.id}`,
         )
       return { items, change: null }
     })

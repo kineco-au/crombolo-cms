@@ -11,12 +11,13 @@ import {
   cromboloPlan,
   DocumentRepository,
   migrate,
+  publishedNamesMigration,
   workspaceNowLiveMigration,
   workspacesNowLive,
 } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { bringBack } from './support/bring-back.ts'
-import { dialectUnderTest } from './support/db.ts'
+import { dialectUnderTest, undoWorkspaceNowLive } from './support/db.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -215,10 +216,10 @@ async function site() {
       .key
   const plan = async (workspace: string, as?: Harness) =>
     (await (
-      await send('GET', `${WORKSPACES}/${workspace}/merge`, undefined, { ...(as ? { as } : {}) })
+      await send('GET', `${WORKSPACES}/${workspace}/publish`, undefined, { ...(as ? { as } : {}) })
     ).json()) as Plan
   const merge = async (workspace: string, accept: string[] = []) =>
-    (await (await send('POST', `${WORKSPACES}/${workspace}/merge`, { accept })).json()) as {
+    (await (await send('POST', `${WORKSPACES}/${workspace}/publish`, { accept })).json()) as {
       changeId?: string
       done?: unknown
     }
@@ -470,7 +471,7 @@ describe(`what a merge makes of each page (${dialectUnderTest}, story 793)`, () 
     await s.save(home, 'Home new', { workspace: one })
     await s.save(down, 'Down new', { workspace: two })
     const made = await s.page('Made', { workspace: two })
-    await s.send('POST', `${WORKSPACES}/merge`, { workspaces: [one, two] })
+    await s.send('POST', `${WORKSPACES}/publish`, { workspaces: [one, two] })
     expect(await s.live(home)).toEqual({ all: 'Home new' })
     expect(await s.live(made)).toEqual({ all: 'Made' })
     expect(await s.live(down)).toBeUndefined()
@@ -485,7 +486,7 @@ describe(`what a merge makes of each page (${dialectUnderTest}, story 793)`, () 
     // It began from the draft, so it holds it.
     const { findings } = await s.plan(ws)
     expect(findings.map((f) => f.id)).toEqual([`publishes-shared-draft:${home}`])
-    await s.send('POST', `${WORKSPACES}/${ws}/merge`, {}, { status: 409 })
+    await s.send('POST', `${WORKSPACES}/${ws}/publish`, {}, { status: 409 })
     await s.merge(ws, ['publishes-shared-draft'])
     expect(await s.live(home)).toEqual({ all: 'Home new' })
   }, 60_000)
@@ -573,16 +574,16 @@ describe(`who may publish a workspace (${dialectUnderTest}, story 793)`, () => {
     expect(refusals[0]).toContain('News new')
     expect(refusals[0]).not.toContain('Down')
     const paths: Array<[string, string, unknown]> = [
-      ['the merge', `${WORKSPACES}/${ws}/merge`, {}],
-      ['its rehearsal', `${WORKSPACES}/${ws}/merge`, { rehearse: true }],
-      ['the remote protocol', `${REMOTE}/workspaces/${ws}/merge`, {}],
-      ['several together', `${WORKSPACES}/merge`, { workspaces: [ws, second] }],
+      ['the merge', `${WORKSPACES}/${ws}/publish`, {}],
+      ['its rehearsal', `${WORKSPACES}/${ws}/publish`, { rehearse: true }],
+      ['the remote protocol', `${REMOTE}/workspaces/${ws}/publish`, {}],
+      ['several together', `${WORKSPACES}/publish`, { workspaces: [ws, second] }],
     ]
     for (const [name, path, body] of paths) {
       const answer = await s.send('POST', path, body, { as: editor, status: 403 })
       expect(await answer.text(), name).toContain(said)
     }
-    const asked = await s.send('POST', `${PUBLISHING}/merge`, { workspace: ws }, { as: editor })
+    const asked = await s.send('POST', `${PUBLISHING}/workspace`, { workspace: ws }, { as: editor })
     expect(await asked.json()).toMatchObject({ outcome: 'refused' })
     expect(await s.live(home)).toEqual({ all: 'News' })
     // Nor may they bring one back, which would go live.
@@ -603,7 +604,7 @@ describe(`who may publish a workspace (${dialectUnderTest}, story 793)`, () => {
     expect(await stands(publisher, down)).toEqual({ unpublish: false, bringBack: true })
 
     expect((await s.plan(ws, publisher)).refusals).toEqual([])
-    await s.send('POST', `${WORKSPACES}/${ws}/merge`, {}, { as: publisher })
+    await s.send('POST', `${WORKSPACES}/${ws}/publish`, {}, { as: publisher })
     expect(await s.live(home)).toEqual({ all: 'News new' })
   }, 60_000)
 })
@@ -625,11 +626,10 @@ describe(`migration 164 (${dialectUnderTest}, story 793)`, () => {
     await s.save(home, 'Home new', at)
     await s.save(down, 'Down new', at)
     await s.page('Offers', at)
-    await s.db.exec('ALTER TABLE workspace DROP COLUMN now_live')
-    await s.db.exec("DELETE FROM migration_history WHERE name = 'AddWorkspaceNowLive'")
+    await undoWorkspaceNowLive(s.db)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceNowLiveMigration.from,
-      workspaceNowLiveMigration.to,
+      publishedNamesMigration.to,
     ])
     // Counted before the upgrade, and the same after it.
     const names = ['Home', 'Offers']

@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
+import { currentEvent, eventsStored } from '../schema/published-names.ts'
 
 export interface WebhookRow {
   key: string
@@ -81,7 +82,7 @@ export class WebhookRepository {
       description: (row.description as string | null) ?? null,
       url: String(row.url),
       enabled: fromDbBool(row.enabled),
-      events: parseList(row.events),
+      events: [...new Set(parseList(row.events).map(currentEvent))],
       contentTypeKeys: parseList(row.content_type_keys),
       workflows: parseList(row.workflows),
       payload: row.payload === 'crombolo' || row.payload === 'minimal' ? row.payload : null,
@@ -101,7 +102,7 @@ export class WebhookRepository {
       description: webhook.description,
       url: webhook.url,
       enabled: this.#db.dialect.boolValue(webhook.enabled),
-      events: JSON.stringify(webhook.events),
+      events: JSON.stringify(eventsStored(webhook.events)),
       content_type_keys: JSON.stringify(webhook.contentTypeKeys),
       workflows: webhook.workflows.length > 0 ? JSON.stringify(webhook.workflows) : null,
       payload: webhook.payload,
@@ -182,6 +183,19 @@ const DELIVERY_COLUMNS = [
   'event_id',
 ] as const
 
+/** A delivery the release before queued (story 794), saying `published` as one queued now does. */
+function deliveredAsNow(payload: unknown): unknown {
+  const held = payload as {
+    Workspace?: { State?: string }
+    Approval?: { Workspace?: unknown; Outcome?: string }
+  } | null
+  if (held?.Workspace?.State === 'merged')
+    return { ...held, Workspace: { ...held.Workspace, State: 'published' } }
+  if (held?.Approval?.Workspace && held.Approval.Outcome === 'merged')
+    return { ...held, Approval: { ...held.Approval, Outcome: 'published' } }
+  return payload
+}
+
 const hydrateDelivery = (row: Record<string, unknown>): WebhookDelivery => {
   let payload: unknown = null
   try {
@@ -192,8 +206,8 @@ const hydrateDelivery = (row: Record<string, unknown>): WebhookDelivery => {
   return {
     id: String(row.id),
     subscriber: String(row.subscriber),
-    eventAlias: String(row.event_alias),
-    payload,
+    eventAlias: currentEvent(String(row.event_alias)),
+    payload: deliveredAsNow(payload),
     state: String(row.state) as WebhookDeliveryState,
     attempts: Number(row.attempts),
     lastError: (row.last_error as string | null) ?? null,

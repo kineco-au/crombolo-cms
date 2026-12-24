@@ -597,7 +597,7 @@ class Planner {
         ({ workspace, files }): FormsStop => ({
           kind: 'workspace',
           name: workspace,
-          message: `the workspace "${workspace}" changes ${files.join(', ')}: merge it on the release before, or undo the change`,
+          message: `the workspace "${workspace}" changes ${files.join(', ')}: publish it on the release before, or undo the change`,
         }),
       ),
       ...runs.map(

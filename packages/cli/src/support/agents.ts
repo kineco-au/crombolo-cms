@@ -39,7 +39,7 @@ This is a [crombolo](https://github.com/kineco-au/crombolo-cms) site, made with 
 - **Types:** a template imports its type from the file beside it: \`PageProps<typeof home>\`.
 - **Work in a workspace, and move it as one change:** \`crombolo workspace open <name>\`, change
   it, \`crombolo workspace check <name>\`, then \`crombolo workspace push <name> --to <site> --to-env
-  <env> --yes\` and \`crombolo workspace merge <name> --profile <site> --env <env> --yes\` there.
+  <env> --yes\` and \`crombolo workspace publish <name> --profile <site> --env <env> --yes\` there.
   Every command says where it acts first and answers with \`-o json\`; nothing asks a question, and
   the exit code says why it stopped (22: conflicts, 20: checks failed, 23: a lossy change not accepted).
 - **Before a push:** \`crombolo components check\` and \`crombolo site build\` must pass.

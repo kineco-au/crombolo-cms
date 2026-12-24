@@ -299,6 +299,17 @@ function rowOf(entry: AuditEntryInput) {
   }
 }
 
+/** Actions story 794 renamed, which entries written before keep: either name finds both. */
+const ACTIONS_RENAMED: ReadonlyArray<readonly [string, string]> = [
+  ['Merge', 'Publish'],
+  ['Merged', 'Published'],
+  ['Merged on approval', 'Published on approval'],
+  ['Merged without approval', 'Published without approval'],
+]
+
+const sameAction = (action: string): readonly string[] =>
+  ACTIONS_RENAMED.find((names) => names.includes(action)) ?? [action]
+
 export class AuditLog {
   #db: Db
 
@@ -328,7 +339,7 @@ export class AuditLog {
     }
     const { category, action, since, until } = filter
     if (category !== undefined) where.push((eb) => eb('category', '=', category))
-    if (action !== undefined) where.push((eb) => eb('action', '=', action))
+    if (action !== undefined) where.push((eb) => eb('action', 'in', sameAction(action)))
     if (since !== undefined) where.push((eb) => eb('occurred_at', '>=', DbDate.toDb(since)))
     if (until !== undefined) where.push((eb) => eb('occurred_at', '<', DbDate.toDb(until)))
     const needle = filter.text?.trim().toLowerCase()

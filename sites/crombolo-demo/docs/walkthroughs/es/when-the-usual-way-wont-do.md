@@ -9,13 +9,13 @@ Las aprobaciones valen para todos. Estas son las formas de saltárselas, y cada 
 
 ### Publica sin aprobación
 
-Un administrador siempre puede fusionar un espacio de trabajo que espera aprobación, dando un motivo. Se avisa a quienes aprueban.
+Un administrador siempre puede publicar un espacio de trabajo que espera aprobación, dando un motivo. Se avisa a quienes aprueban.
 
 ```sh
-bunx crombolo workspace merge "Spring update" --without-approval --reason "The spring menu starts today" --yes
+bunx crombolo workspace publish "Spring update" --without-approval --reason "The spring menu starts today" --yes
 ```
 
-> Verás `merged without the approval of "Sign off"`. La página de inicio dice *Spring at the bakery*.
+> Verás `published without the approval of "Sign off"`. La página de inicio dice *Spring at the bakery*.
 
 ### Sáltate un flujo de trabajo
 
@@ -28,7 +28,7 @@ bunx crombolo content update /Home --workspace "Opening hours" --set title="Open
 bunx crombolo workspace send "Opening hours" --without-approval signOff
 ```
 
-> Verás el flujo de trabajo modificado y después `Opening hours merged` y `Sign off skipped`.
+> Verás el flujo de trabajo modificado y después `Opening hours published` y `Sign off skipped`.
 
 ### Importa un sitio
 

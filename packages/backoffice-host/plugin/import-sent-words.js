@@ -25,7 +25,7 @@ export const sentSays = (workspace, workflows) =>
 
 /** Under Main merge-only with nothing covered: left in its workspace for its owner to merge. */
 export const heldSays = (workspace) =>
-  `${workspace} holds the import. Main is unchanged until it is merged.`
+  `${workspace} holds the import. Main is unchanged until it is published.`
 
 /** The workspace an import goes into unless renamed: its name and the day. */
 export const importWorkspaceName = (label, at = new Date()) =>

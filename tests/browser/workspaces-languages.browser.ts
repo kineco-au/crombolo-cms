@@ -108,16 +108,16 @@ async function renameInEditor(page: Page, key: string, name: string) {
 /** The merge view, from the button in the bar. */
 async function mergeView(page: Page) {
   await settle(page)
-  await workspaceControl(page, 'Merge into Main').click()
-  await expect(page).toHaveURL(/view=merge/)
+  await workspaceControl(page, 'Publish').click()
+  await expect(page).toHaveURL(/view=publish/)
   return page.locator('crombolo-workspaces-page')
 }
 
 async function mergeIt(page: Page) {
   const place = page.locator('crombolo-workspaces-page')
-  await place.getByRole('button', { name: 'Merge into Main', exact: true }).click()
+  await place.getByRole('button', { name: 'Publish', exact: true }).click()
   await confirmPublish(page)
-  await expect(page).toHaveURL(/view=merged&change=[0-9a-f-]+/, { timeout: 15_000 })
+  await expect(page).toHaveURL(/view=published&change=[0-9a-f-]+/, { timeout: 15_000 })
 }
 
 test('a page renamed in one language merges with nothing to settle', async ({

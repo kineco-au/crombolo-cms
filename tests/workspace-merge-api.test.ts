@@ -1,5 +1,5 @@
 /**
- * Story 380: merging a workspace over HTTP. `GET <plugin>/api/workspaces/{key}/merge`
+ * Story 380: merging a workspace over HTTP. `GET <plugin>/api/workspaces/{key}/publish`
  * says what a merge would do, `POST` does it, for whoever may work in it, holding every
  * change's own verbs (story 650); a conflict is answered in the
  * workspace, a pending change can be dropped, and a merged workspace takes no
@@ -142,18 +142,18 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
     const sale = await opened(h, 'Spring sale')
     expect((await save(h, home, 'Sale on', sale.key)).status).toBe(200)
 
-    const preview = await h.json<{ pages: unknown[]; mayMerge: boolean; refusals: string[] }>(
-      `${WORKSPACES}/${sale.key}/merge`,
+    const preview = await h.json<{ pages: unknown[]; mayPublish: boolean; refusals: string[] }>(
+      `${WORKSPACES}/${sale.key}/publish`,
     )
     expect(preview).toMatchObject({
       pages: [{ key: home, name: 'Home', changes: ['title'] }],
-      mayMerge: true,
+      mayPublish: true,
       refusals: [],
     })
     expect(await titleOf(h, home)).toBe('Welcome')
 
     const events = await count('content_event')
-    const merged = await send(h, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const merged = await send(h, 'POST', `${WORKSPACES}/${sale.key}/publish`, {})
     expect(merged.status).toBe(200)
     expect(await titleOf(h, home)).toBe('Sale on')
     expect(await count('content_event')).toBeGreaterThan(events)
@@ -161,14 +161,14 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
       .selectFrom('audit_entry')
       .select(['action', 'detail'])
       .where('entity_key', '=', sale.key)
-      .where('action', '=', 'Merge')
+      .where('action', '=', 'Publish')
       .execute()
     expect(audited).toHaveLength(1)
 
     const after = await h.json<{ state: string }>(`${WORKSPACES}/${sale.key}`)
-    expect(after.state).toBe('merged')
+    expect(after.state).toBe('published')
     expect((await save(h, home, 'Again', sale.key)).status).toBe(409)
-    expect((await send(h, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(409)
+    expect((await send(h, 'POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(409)
   })
 
   test('whoever may work in it merges it, each change by its own permission (story 650)', async () => {
@@ -177,14 +177,14 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
     const writer = await signInAsGroup(h, 'editor')
     const sale = await opened(writer, 'Spring sale')
     expect((await save(writer, home, 'Sale on', sale.key)).status).toBe(200)
-    const preview = await writer.json<{ mayMerge: boolean; refusals: string[] }>(
-      `${WORKSPACES}/${sale.key}/merge`,
+    const preview = await writer.json<{ mayPublish: boolean; refusals: string[] }>(
+      `${WORKSPACES}/${sale.key}/publish`,
     )
-    expect(preview).toMatchObject({ mayMerge: true, refusals: [] })
-    expect((await writer.json<{ mayMerge: boolean }>(`${WORKSPACES}/${sale.key}`)).mayMerge).toBe(
-      true,
-    )
-    expect((await send(writer, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect(preview).toMatchObject({ mayPublish: true, refusals: [] })
+    expect(
+      (await writer.json<{ mayPublish: boolean }>(`${WORKSPACES}/${sale.key}`)).mayPublish,
+    ).toBe(true)
+    expect((await send(writer, 'POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
     expect(await titleOf(h, home)).toBe('Sale on')
   })
 
@@ -196,9 +196,9 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
     expect((await save(writer, home, 'Sale on', sale.key)).status).toBe(200)
     // A writer may save in the workspace, but what it holds goes live with it (story 793).
     const cannot = { refusals: ['You can’t publish Home'] }
-    expect(await writer.json(`${WORKSPACES}/${sale.key}/merge`)).toMatchObject(cannot)
+    expect(await writer.json(`${WORKSPACES}/${sale.key}/publish`)).toMatchObject(cannot)
     for (const body of [{ rehearse: true }, {}]) {
-      const refused = await send(writer, 'POST', `${WORKSPACES}/${sale.key}/merge`, body)
+      const refused = await send(writer, 'POST', `${WORKSPACES}/${sale.key}/publish`, body)
       expect(refused.status).toBe(403)
       expect(await refused.json()).toMatchObject(cannot)
     }
@@ -206,11 +206,11 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
       .updateTable('workspace_document')
       .set({ published: db.dialect.boolValue(false) as boolean })
       .execute()
-    const unpublish = await send(writer, 'GET', `${WORKSPACES}/${sale.key}/merge`)
+    const unpublish = await send(writer, 'GET', `${WORKSPACES}/${sale.key}/publish`)
     expect(((await unpublish.json()) as { refusals: string[] }).refusals).toEqual([
       'You may not make these changes to the page "Home".',
     ])
-    const refused = await send(writer, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const refused = await send(writer, 'POST', `${WORKSPACES}/${sale.key}/publish`, {})
     expect(refused.status).toBe(403)
     expect(((await refused.json()) as { refusals: string[] }).refusals).toEqual([
       'You may not make these changes to the page "Home".',
@@ -236,19 +236,19 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
     // Story 650: nothing checks it any more.
     await db.q
       .insertInto('user_group_permission')
-      .values({ user_group_key: String(group[0]?.key), permission: WorkspacePermissions.Merge })
+      .values({ user_group_key: String(group[0]?.key), permission: WorkspacePermissions.Publish })
       .execute()
-    const shown = await editor.json<{ mayMerge: boolean }>(`${WORKSPACES}/${sale.key}/merge`)
-    expect(shown.mayMerge).toBe(false)
-    expect((await send(editor, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(404)
+    const shown = await editor.json<{ mayPublish: boolean }>(`${WORKSPACES}/${sale.key}/publish`)
+    expect(shown.mayPublish).toBe(false)
+    expect((await send(editor, 'POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(404)
     expect(
-      (await send(editor, 'POST', `${WORKSPACES}/merge`, { workspaces: [sale.key] })).status,
+      (await send(editor, 'POST', `${WORKSPACES}/publish`, { workspaces: [sale.key] })).status,
     ).toBe(404)
     expect(await titleOf(h, home)).toBe('Welcome')
     // The administrator is not in it, and merges it.
-    const listed = await h.json<{ items: Array<{ key: string; mayMerge: boolean }> }>(WORKSPACES)
-    expect(listed.items.find((w) => w.key === sale.key)?.mayMerge).toBe(true)
-    expect((await send(h, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    const listed = await h.json<{ items: Array<{ key: string; mayPublish: boolean }> }>(WORKSPACES)
+    expect(listed.items.find((w) => w.key === sale.key)?.mayPublish).toBe(true)
+    expect((await send(h, 'POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
     expect(await titleOf(h, home)).toBe('Sale on')
   })
 
@@ -260,7 +260,7 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
     expect((await save(h, home, 'Hello world')).status).toBe(200)
 
     const accept = ['publishes-shared-draft']
-    const refused = await send(h, 'POST', `${WORKSPACES}/${sale.key}/merge`, { accept })
+    const refused = await send(h, 'POST', `${WORKSPACES}/${sale.key}/publish`, { accept })
     expect(refused.status).toBe(409)
     expect(await refused.json()).toMatchObject({
       blockers: ['"Home": title was changed in both the workspace and Main.'],
@@ -274,7 +274,7 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
     expect(((await answered.json()) as { conflicts: unknown[] }).conflicts).toEqual([])
     expect(
       (
-        await send(h, 'POST', `${WORKSPACES}/${sale.key}/merge`, {
+        await send(h, 'POST', `${WORKSPACES}/${sale.key}/publish`, {
           accept: ['publishes-shared-draft'],
         })
       ).status,
@@ -296,12 +296,12 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
     )
     expect(moved.status).toBe(200)
     const preview = await h.json<{ pending: Array<{ id: number; kind: string }> }>(
-      `${WORKSPACES}/${sale.key}/merge`,
+      `${WORKSPACES}/${sale.key}/publish`,
     )
     expect(preview.pending).toEqual([expect.objectContaining({ kind: 'move' })])
     const id = preview.pending[0]?.id as number
     expect((await send(h, 'DELETE', `${WORKSPACES}/${sale.key}/pending/${id}`)).status).toBe(204)
-    expect((await send(h, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect((await send(h, 'POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
     const node = await new DocumentRepository(db).nodes.byKey(b)
     expect(node?.parentId).toBe(-1)
   })
@@ -314,7 +314,7 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
     const rebrand = await opened(h, 'Rebrand')
     expect((await save(h, home, 'Sale on', sale.key)).status).toBe(200)
     expect((await save(h, about, 'About the new us', rebrand.key)).status).toBe(200)
-    const both = await send(h, 'POST', `${WORKSPACES}/merge`, {
+    const both = await send(h, 'POST', `${WORKSPACES}/publish`, {
       workspaces: [sale.key, rebrand.key],
     })
     expect(both.status).toBe(200)
@@ -327,7 +327,7 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
     const two = await opened(h, 'Two')
     expect((await save(h, home, 'One says', one.key)).status).toBe(200)
     expect((await save(h, home, 'Two says', two.key)).status).toBe(200)
-    const clash = await send(h, 'POST', `${WORKSPACES}/merge`, { workspaces: [one.key, two.key] })
+    const clash = await send(h, 'POST', `${WORKSPACES}/publish`, { workspaces: [one.key, two.key] })
     expect(clash.status).toBe(409)
     expect(((await clash.json()) as { blockers: string[] }).blockers).toEqual([
       '"Home": title is changed differently in "One" and "Two"; settle it in one of them.',
@@ -350,7 +350,7 @@ describe(`a site that still sets the retired setting (${dialectUnderTest}, story
         contentLocked: false,
         editedAt: null,
         enabled: true,
-        mainMergeOnly: false,
+        mainWorkspaceOnly: false,
       })
       expect((await save(h, home, 'Directly')).status).toBe(200)
       expect(await titleOf(h, home)).toBe('Directly')
@@ -378,14 +378,14 @@ describe(`a host merges a workspace through the remote (${dialectUnderTest})`, (
     }
     const { h, page, opened, save, titleOf } = await site({ remote } as Partial<CromboloConfig>)
     const discovery = await h.json<{ capabilities: string[] }>(REMOTE_DISCOVERY_PATH)
-    expect(discovery.capabilities).toContain('workspace-merge')
+    expect(discovery.capabilities).toContain('workspace-publish')
     const home = await page('Home', 'Welcome')
     const sale = await opened(h, 'Spring sale')
     expect((await save(h, home, 'Sale on', sale.key)).status).toBe(200)
     const api = (client: Harness, method: string) =>
       client.server.fetch(
         new Request(
-          `${ORIGIN}${REMOTE_API_PATH}/environments/production/workspaces/${sale.key}/merge`,
+          `${ORIGIN}${REMOTE_API_PATH}/environments/production/workspaces/${sale.key}/publish`,
           {
             method,
             headers: { cookie: client.cookie(), 'content-type': 'application/json' },
@@ -475,7 +475,9 @@ describe(`answering a page's conflicts keeps what Main changed without one (${di
       values: { title: 'Theirs', summary: 'Longer' },
     })
     const merge = () =>
-      s.send(s.h, 'POST', `${WORKSPACES}/${work.key}/merge`, { accept: ['publishes-shared-draft'] })
+      s.send(s.h, 'POST', `${WORKSPACES}/${work.key}/publish`, {
+        accept: ['publishes-shared-draft'],
+      })
     const refused = await merge()
     expect(refused.status).toBe(409)
     expect(

@@ -327,7 +327,7 @@ describe('Data Transfer (story 650)', () => {
       line: 'A members file: adds and changes the people who sign in to the site, their passwords included.',
     })
     expect(OWNED_VERBS.has(RemotePermissions.ImportMembers)).toBe(true)
-    expect(TRANSFER.some((t) => t.verb === WorkspacePermissions.Merge)).toBe(false)
-    expect(OWNED_VERBS.has(WorkspacePermissions.Merge)).toBe(false)
+    expect(TRANSFER.some((t) => t.verb === WorkspacePermissions.Publish)).toBe(false)
+    expect(OWNED_VERBS.has(WorkspacePermissions.Publish)).toBe(false)
   })
 })

@@ -186,12 +186,12 @@ describe(`a workspace's views (${dialectUnderTest})`, () => {
     expect(files.changes).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ path: 'components/parts/heading.tsx' }),
-        expect.objectContaining({ path: 'site/package.json', takesEffect: 'at merge' }),
+        expect.objectContaining({ path: 'site/package.json', takesEffect: 'at publish' }),
       ]),
     )
     expect(readFileSync(join(root, 'package.json'), 'utf8')).not.toContain('private')
 
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
     expect(readFileSync(join(root, 'components', 'parts', 'heading.tsx'), 'utf8')).toContain(
       'Sale on',
     )
@@ -206,7 +206,7 @@ describe(`a workspace's views (${dialectUnderTest})`, () => {
       "import Heading from '../parts/missing.tsx'\nexport default () => <main><Heading /></main>\n",
       sale.key,
     )
-    const refused = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const refused = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
     expect(refused.status).toBe(409)
     const blockers = ((await refused.json()) as { blockers: string[] }).blockers
     expect(

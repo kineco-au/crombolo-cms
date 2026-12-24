@@ -34,6 +34,7 @@ import { RemoteError } from '../remote/client.ts'
 import { approvalHint, commandActor } from './acting.ts'
 import { refusalWords, workspaceForPages } from './in-workspace.ts'
 import { inLibrary, resolveLibrary } from './library.ts'
+import { historyNow } from './names-before.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import type { Io } from './site.ts'
 import { siteConfig } from './site.ts'
@@ -41,8 +42,8 @@ import { resolveItem, resolvePlace, TOP } from './tree.ts'
 
 export type { BinItem, Compared, HistoryEntry, HistoryVersion, ItemHistory, PageVersion }
 
-/** A site from before 0.108.0 names no merges. */
-type History = Omit<ItemHistory, 'merges'> & { merges?: HistoryMerge[] }
+/** A site from before 0.108.0 names no workspaces. */
+type History = Omit<ItemHistory, 'workspaces'> & { workspaces?: HistoryMerge[] }
 
 /** Story 592: what a rollback brings back: everything, languages, or chosen properties. */
 export interface RollbackScope {
@@ -261,9 +262,11 @@ async function hostedUndo(site: HostedSite, needs: keyof typeof CAPABILITIES): P
     return ref.trim().toLowerCase()
   }
   return {
-    history: (ref, show = 'all') =>
-      client.json<History>(
-        `${env}/content/${byKey(ref, 'the page')}/history${show === 'all' ? '' : `?show=${encodeURIComponent(show)}`}`,
+    history: async (ref, show = 'all') =>
+      historyNow(
+        await client.json<History>(
+          `${env}/content/${byKey(ref, 'the page')}/history${show === 'all' ? '' : `?show=${encodeURIComponent(show)}`}`,
+        ),
       ),
     compare: (page, from, to, show) =>
       client.json<Compared>(
@@ -413,9 +416,9 @@ export function describeVersion(version: HistoryEntry, now = Date.now()): string
   return `${DONE[version.kind] ?? 'Saved'} by ${who}, ${ago(version.date, now)}`
 }
 
-/** "merged from Spring campaign by Jonas, sent by Priya". */
+/** "published from Spring campaign by Jonas, sent by Priya". */
 export const saidMerge = (merge: HistoryMerge): string =>
-  `merged from ${merge.name} by ${merge.by?.name ?? 'the site'}${merge.sentBy ? `, sent by ${merge.sentBy.name}` : ''}`
+  `published from ${merge.name} by ${merge.by?.name ?? 'the site'}${merge.sentBy ? `, sent by ${merge.sentBy.name}` : ''}`
 
 /** ": French: Title, Body · All languages: Hero", grouped by language; nothing when none. */
 export function saidChanges(

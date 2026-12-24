@@ -177,7 +177,7 @@ describe(`approval webhooks (${dialectUnderTest})`, () => {
       (
         await editor.post(`${WORKSPACES}/${space}/send`, {
           accept: (
-            await editor.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${space}/merge`)
+            await editor.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${space}/publish`)
           ).findings.map((f) => f.id),
         })
       ).status,

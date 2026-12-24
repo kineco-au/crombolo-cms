@@ -102,7 +102,7 @@ describe('what may be chosen', () => {
   const workspaces = [
     { key: 'A1', name: 'Sale', state: 'open', member: true },
     { key: 'b1', name: 'Theirs', state: 'open', member: false },
-    { key: 'c1', name: 'Merged', state: 'merged', member: true },
+    { key: 'c1', name: 'Merged', state: 'published', member: true },
   ]
   test('an open workspace the person is in, whatever its key’s case; Main; none', () => {
     expect(choiceFor('a1', { workspaces })).toEqual({ kept: { key: 'A1', name: 'Sale' } })

@@ -221,7 +221,7 @@ export async function send(_form: FormData, { preview, workspace }: ActionContex
 ## Changing one in a workspace
 
 A workspace holds its own copy of the site's actions, so a field added to a form and to the action
-that reads it are changed, tried and merged together (stories 722 to 724).
+that reads it are changed, tried and published together (stories 722 to 724).
 
 1. **Open one:** `crombolo workspace open "Spring sale"`, or **+** beside Workspaces in the back office.
 2. **Change the action and its form there.** With the workspace chosen, Components → Actions lists its
@@ -230,17 +230,17 @@ that reads it are changed, tried and merged together (stories 722 to 724).
    folders of actions are made in Main.
 3. **Try it on the workspace's site,** *Open at its address* in the workspace menu, or in a page's
    preview. A form drawn there posts to the workspace's action. The live site keeps its own.
-4. **See what a merge would bring:** `crombolo workspace merge "Spring sale" --dry-run`, or the merge
+4. **See what a publish would bring:** `crombolo workspace publish "Spring sale" --dry-run`, or the publish
    view, lists actions first, under Actions, as anyone can post to them.
-5. **Merge it:** `crombolo workspace merge "Spring sale" --yes`, or *Merge into Main*. The live site
+5. **Publish it:** `crombolo workspace publish "Spring sale" --yes`, or *Publish*. The live site
    runs the new action with no restart.
 
 - **It merges by line,** as any component does, and what both changed on one line is a conflict to
   settle. It is refused, with nothing written and the file named, where Main's actions would not
   load after it, or a component still imports one it removes.
-- **Merging one needs the Code permission.** Where a workflow covers *Types and code*
-  ([`workflows.md`](workflows.md)), a workspace that changed an action is not merged: it is sent for
-  approval, *Send for approval* or `crombolo workspace send`, and its last approval merges it. A
+- **Publishing one needs the Code permission.** Where a workflow covers *Types and code*
+  ([`workflows.md`](workflows.md)), a workspace that changed an action is not published: it is sent for
+  approval, *Send for approval* or `crombolo workspace send`, and its last approval publishes it. A
   workflow covering only pages lets an action ride along.
 - **A post never falls back to Main's action.** A workspace that cannot answer says so, naming
   itself (503). How a post finds its workspace, who may post and what is audited are in
@@ -430,7 +430,7 @@ Posted on a workspace's site, `register` makes no member and sends nothing: the 
 - **How long it lasts.** An hour after the visit's last request; each request moves it on, at
   most once a minute. *Exit preview*, in the back office or in the label on every page a
   [preview link](rendering.md#preview) opened (story 757), ends the visit's store at once and clears
-  its cookie, and a workspace's merge or discard ends every visit's store in it. Rows an hour old are deleted
+  its cookie, and a workspace's publish or discard ends every visit's store in it. Rows an hour old are deleted
   every five minutes by the node that runs jobs (`sweepScratchRecords`). The visit's session,
   links, e-mails, files and a developer's own records are rows of the same table, so they end
   with it. Nothing here is audited, as
@@ -465,7 +465,7 @@ sees.
   request off the live site is answered as part of the visit (`scratch.visiting()`), in the
   workspace it began in, so it is nobody to another visit, to another workspace, to the live site
   (a form the live site drew included, whatever cookies come with it), to a bundle's route, a job
-  and the Delivery API. *Clear*, Exit preview, the hour, a merge and a discard end it.
+  and the Delivery API. *Clear*, Exit preview, the hour, a publish and a discard end it.
 - **A reset** (`ForgotPasswordForm`, `ResetPasswordForm`): asked for a member of the store's, the
   e-mail is written by `members.resetPasswordEmail`, or in Crombolo's words, kept with the store
   and never sent. Its link opens the page on the address the visit is on. The link's token is the

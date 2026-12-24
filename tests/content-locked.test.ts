@@ -181,7 +181,7 @@ async function site(extra: Record<string, unknown> = {}, files: Record<string, s
     return (await response.json()) as { key: string }
   }
   const merge = async (key: string, accept: string[] = []) => {
-    const response = await send('POST', `${WORKSPACES}/${key}/merge`, { accept })
+    const response = await send('POST', `${WORKSPACES}/${key}/publish`, { accept })
     expect(response.status, await response.clone().text()).toBe(200)
   }
   const changes = async () =>
@@ -842,7 +842,7 @@ describe(`a schedule set in a workspace goes with its change (${dialectUnderTest
     // Main sets its own meanwhile.
     const other = new Date(at.getTime() + 3_600_000)
     expect((await schedule(s, BETA, { unpublishTime: other.toISOString() })).status).toBe(200)
-    const refused = await s.send('POST', `${WORKSPACES}/${named.key}/merge`, { accept: [] })
+    const refused = await s.send('POST', `${WORKSPACES}/${named.key}/publish`, { accept: [] })
     expect(refused.status).toBe(409)
     expect(await refused.text()).toContain('schedule-changed')
 
@@ -850,7 +850,7 @@ describe(`a schedule set in a workspace goes with its change (${dialectUnderTest
     expect(await entriesOf(s, BETA)).toEqual([
       { culture: null, publishTime: null, unpublishTime: at.toISOString() },
     ])
-    const merged = (await s.changes()).find((c) => c.kind === 'merge')
+    const merged = (await s.changes()).find((c) => c.kind === 'published-workspace')
     const items = await new ChangeRepository(s.h.server.db).itemsOf(merged?.id as string, {
       pages: true,
     })
@@ -917,7 +917,7 @@ describe(`a staged change’s schedule is set however it is merged (${dialectUnd
     const served = await site(LOCKED)
     await threePages(served)
     const workspace = await stagedAndMerged(served, made.bundle)
-    const rehearsed = await served.send('POST', `${WORKSPACES}/${workspace}/merge`, {
+    const rehearsed = await served.send('POST', `${WORKSPACES}/${workspace}/publish`, {
       accept: [],
       rehearse: true,
     })
@@ -979,7 +979,7 @@ export const notices = workflow({
     })
     // Story 669: not approved where it was made, it is not merged as it came.
     const workspace = await stagedAndMerged(served, made.bundle)
-    const merged = await served.send('POST', `${WORKSPACES}/${workspace}/merge`, { accept: [] })
+    const merged = await served.send('POST', `${WORKSPACES}/${workspace}/publish`, { accept: [] })
     expect(merged.status).toBe(409)
     expect(await merged.text()).toContain('Notices covers \\"Coming soon\\"')
     expect(await entriesOf(served, key)).toEqual([])
@@ -1045,7 +1045,7 @@ describe(`a page that arrives by a change takes its place in the order (${dialec
     const named = await source.opened('Spring')
     await source.page('Delta', { title: 'D' }, { parent: HOME, workspace: named.key })
     await source.merge(named.key)
-    const merged = (await source.changes()).find((c) => c.kind === 'merge')
+    const merged = (await source.changes()).find((c) => c.kind === 'published-workspace')
     const items = await new ChangeRepository(source.h.server.db).itemsOf(merged?.id as string, {
       pages: true,
     })
@@ -1168,7 +1168,7 @@ describe(`a promoted delete goes to the recycle bin (${dialectUnderTest}, story 
     // Staged, the merge says where it goes, and asks for it.
     const staged = await s.put(deleted as Bytes, '?stage=true')
     const { workspace } = (await staged.json()) as { workspace: string }
-    const refused = await s.send('POST', `${WORKSPACES}/${workspace}/merge`, { accept: [] })
+    const refused = await s.send('POST', `${WORKSPACES}/${workspace}/publish`, { accept: [] })
     expect(refused.status).toBe(409)
     expect(await refused.text()).toContain('moved to the recycle bin')
     await s.merge(workspace, ['page-deleted'])

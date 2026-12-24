@@ -169,7 +169,7 @@ async function site() {
     }
   }
   const merge = async (workspace: string) => {
-    const merged = await send('POST', `${WORKSPACES}/${workspace}/merge`, {})
+    const merged = await send('POST', `${WORKSPACES}/${workspace}/publish`, {})
     expect(merged.status, await merged.clone().text()).toBe(200)
   }
   /** A change, packed, sent as a host sends one. */
@@ -209,7 +209,7 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     // The first staging from a source names its base.
     const refused = await s.stage(first, 'source=ci&into=CI')
     expect(refused.status).toBe(409)
-    expect(refused.body.message).toContain('Nothing has been merged from ci yet')
+    expect(refused.body.message).toContain('Nothing has been published from ci yet')
 
     await s.edit(home, { title: 'Draft' })
     const staged = await s.stage(first, 'source=ci&into=CI&base=now')
@@ -348,7 +348,7 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     const pruned = await s.stage(bundle, 'source=ci&into=CI&base=now&prune=true')
     expect(pruned.body.files.map((f) => f.path)).toEqual(['content/dictionary.jsonl'])
     const merge = (accept: string[]) =>
-      s.h.call(`${WORKSPACES}/${pruned.body.workspace}/merge`, {
+      s.h.call(`${WORKSPACES}/${pruned.body.workspace}/publish`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ accept }),

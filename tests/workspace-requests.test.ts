@@ -243,7 +243,7 @@ async function site(files: Record<string, string> = {}, extraGroups: string[] = 
   /** What a merge would ask to be accepted: a page Main never published, here. */
   const findings = async (key: string) =>
     (
-      await people.editor.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${key}/merge`)
+      await people.editor.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${key}/publish`)
     ).findings.map((f) => f.id)
   const send = async (
     key: string,
@@ -264,7 +264,7 @@ async function site(files: Record<string, string> = {}, extraGroups: string[] = 
     await people.editor.json<{
       sent: boolean
       state: string
-      mayMerge: boolean
+      mayPublish: boolean
       covered: boolean
     }>(`${WORKSPACES}/${key}`)
   const request = async (key: string) =>
@@ -379,11 +379,11 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
     const merged = (await (
       await s.ok(await s.decide(s.people.brand, key, 'approve'))
     ).json()) as Shown
-    expect(merged.state).toBe('merged')
+    expect(merged.state).toBe('published')
     expect(merged.changeKey).toBeTruthy()
     expect(await s.inMain(privacy)).toEqual({ body: 'Privacy new', state: 'Published' })
     expect(await s.inMain(banner)).toEqual({ body: 'Banner new', state: 'Published' })
-    expect((await s.viewOf(key)).state).toBe('merged')
+    expect((await s.viewOf(key)).state).toBe('published')
     // Story 783: its event says each page was published.
     expect(await s.mergedPages(key)).toEqual([
       [
@@ -400,8 +400,8 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
     ])
     const audited = await s.audit(key)
     expect(audited).toContain('Sent for approval')
-    expect(audited).toContain('Merged on approval')
-    expect(audited).toContain('Merge')
+    expect(audited).toContain('Published on approval')
+    expect(audited).toContain('Publish')
     expect(audited.filter((a) => a === 'Approved')).toHaveLength(2)
   })
 
@@ -486,7 +486,7 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
     const merged = (await (
       await s.ok(await s.decide(s.people.brand, 'Guides', 'approve'))
     ).json()) as Shown
-    expect(merged.state).toBe('merged')
+    expect(merged.state).toBe('published')
     expect((await s.inMain(guide)).body).toBe('Howto new')
   })
 
@@ -521,7 +521,7 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
         key,
       ),
     )
-    await refused(await s.call(s.people.editor, 'POST', `${WORKSPACES}/${key}/merge`, {}))
+    await refused(await s.call(s.people.editor, 'POST', `${WORKSPACES}/${key}/publish`, {}))
     await refused(await s.call(s.people.editor, 'DELETE', `${WORKSPACES}/${key}`))
     await refused(
       await s.call(s.people.editor, 'DELETE', `${WORKSPACES}/${key}/changes`, { page: privacy }),
@@ -579,7 +579,7 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
     const merged = (await (
       await s.ok(await s.decide(s.people.legal, 'Timed', 'approve'))
     ).json()) as Shown
-    expect(merged.state).toBe('merged')
+    expect(merged.state).toBe('published')
     expect((await s.inMain(privacy)).state).not.toBe('Published')
     // Story 783: its event says the page was scheduled, not published.
     expect(await s.mergedPages(key)).toEqual([
@@ -602,12 +602,14 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
     const s = await site()
     const note = await s.page('note', 'Memo')
     const key = await s.workspace('Plain', [[note, 'Memo new']])
-    expect(await s.viewOf(key)).toMatchObject({ covered: false, mayMerge: true })
+    expect(await s.viewOf(key)).toMatchObject({ covered: false, mayPublish: true })
     const response = await s.send(key)
     expect(response.status).toBe(409)
-    expect(await response.text()).toContain('No workflow covers this workspace: merge it instead.')
+    expect(await response.text()).toContain(
+      'No workflow covers this workspace: publish it instead.',
+    )
     await s.ok(
-      await s.call(s.people.editor, 'POST', `${WORKSPACES}/${key}/merge`, {
+      await s.call(s.people.editor, 'POST', `${WORKSPACES}/${key}/publish`, {
         accept: await s.findings(key),
       }),
     )
@@ -620,25 +622,25 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
     const note = await s.page('note', 'Memo')
     const covered = await s.workspace('Covered', [[privacy, 'Privacy new']])
     const plain = await s.workspace('Plain', [[note, 'Memo new']])
-    expect(await s.viewOf(covered)).toMatchObject({ covered: true, mayMerge: false })
+    expect(await s.viewOf(covered)).toMatchObject({ covered: true, mayPublish: false })
     const listed = await s.people.editor.json<{
-      items: Array<{ key: string; covered: boolean; mayMerge: boolean }>
+      items: Array<{ key: string; covered: boolean; mayPublish: boolean }>
     }>(WORKSPACES)
     expect(listed.items.find((w) => w.key === covered)).toMatchObject({
       covered: true,
-      mayMerge: false,
+      mayPublish: false,
     })
     expect(listed.items.find((w) => w.key === plain)).toMatchObject({
       covered: false,
-      mayMerge: true,
+      mayPublish: true,
     })
-    const preview = await s.people.editor.json<{ mayMerge: boolean; refusals: string[] }>(
-      `${WORKSPACES}/${covered}/merge`,
+    const preview = await s.people.editor.json<{ mayPublish: boolean; refusals: string[] }>(
+      `${WORKSPACES}/${covered}/publish`,
     )
-    expect(preview.mayMerge).toBe(false)
+    expect(preview.mayPublish).toBe(false)
     expect(preview.refusals).toContain('A workflow covers this workspace: send it for approval.')
 
-    const one = await s.call(s.people.editor, 'POST', `${WORKSPACES}/${covered}/merge`, {
+    const one = await s.call(s.people.editor, 'POST', `${WORKSPACES}/${covered}/publish`, {
       accept: await s.findings(covered),
     })
     expect(one.status).toBe(409)
@@ -646,7 +648,7 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
       'A workflow covers this workspace: send it for approval.',
     )
     // Merged together with one no workflow covers, neither goes.
-    const both = await s.call(s.people.editor, 'POST', `${WORKSPACES}/merge`, {
+    const both = await s.call(s.people.editor, 'POST', `${WORKSPACES}/publish`, {
       workspaces: [plain, covered],
       accept: [...(await s.findings(covered)), ...(await s.findings(plain))],
     })
@@ -662,7 +664,7 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
     const merged = (await (
       await s.ok(await s.decide(s.people.legal, 'Covered', 'approve'))
     ).json()) as Shown
-    expect(merged.state).toBe('merged')
+    expect(merged.state).toBe('published')
     expect((await s.inMain(privacy)).body).toBe('Privacy new')
   })
 })
@@ -733,7 +735,7 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     )
   const sendAs = async (s: Site, who: Harness, key: string, body: Record<string, unknown> = {}) => {
     const { findings } = await who.json<{ findings: Array<{ id: string }> }>(
-      `${WORKSPACES}/${key}/merge`,
+      `${WORKSPACES}/${key}/publish`,
     )
     return s.call(who, 'POST', `${WORKSPACES}/${key}/send`, {
       accept: findings.map((f) => f.id),
@@ -790,7 +792,7 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     const merged = (await (
       await s.ok(await s.decide(s.people.legal, 'Mine', 'approve'))
     ).json()) as Shown
-    expect(merged.state, merged.outcome ?? '').toBe('merged')
+    expect(merged.state, merged.outcome ?? '').toBe('published')
     expect(await s.inMain(privacy)).toEqual({ body: 'Privacy new', state: 'Published' })
   })
 
@@ -872,7 +874,7 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     const merged = (await (
       await s.ok(await s.decide(s.people.legal, 'Flyer down', 'approve'))
     ).json()) as Shown
-    expect(merged.state, merged.outcome ?? '').toBe('merged')
+    expect(merged.state, merged.outcome ?? '').toBe('published')
     expect((await s.inMain(leaflet)).state).not.toBe('Published')
   })
 
@@ -889,7 +891,7 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     const merged = (await (
       await s.ok(await s.decide(s.people.legal, 'Later', 'approve'))
     ).json()) as Shown
-    expect(merged.state, merged.outcome ?? '').toBe('merged')
+    expect(merged.state, merged.outcome ?? '').toBe('published')
     expect((await s.inMain(privacy)).state).not.toBe('Published')
     await s.admin.server.jobs.runScheduledPublishing(new Date(at.getTime() + 1000))
     expect(await s.inMain(privacy)).toEqual({ body: 'Privacy new', state: 'Published' })
@@ -917,7 +919,7 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     const merged = (await (
       await s.ok(await s.decide(s.people.legal, 'Only later', 'approve'))
     ).json()) as Shown
-    expect(merged.state, merged.outcome ?? '').toBe('merged')
+    expect(merged.state, merged.outcome ?? '').toBe('published')
     expect((await s.inMain(privacy)).state).not.toBe('Published')
     await s.admin.server.jobs.runScheduledPublishing(new Date(at.getTime() + 1000))
     expect(await s.inMain(privacy)).toEqual({ body: 'Privacy first', state: 'Published' })
@@ -1001,7 +1003,7 @@ describe(`a workflow changed in Main reaches a waiting workspace (${dialectUnder
     const merged = (await (
       await s.ok(await s.decide(s.people.brand, key, 'approve'))
     ).json()) as Shown
-    expect(merged.state).toBe('merged')
+    expect(merged.state).toBe('published')
     expect((await s.inMain(privacy)).body).toBe('Privacy new')
   })
 
@@ -1158,7 +1160,7 @@ describe(`a workspace sent through a branching workflow (${dialectUnderTest}, st
 
     // The last approval merges it.
     const merged = await decided(marketing, 'approve')
-    expect(merged.state).toBe('merged')
+    expect(merged.state).toBe('published')
     expect(part(merged).state).toBe('approved')
     expect(await s.inMain(summer)).toEqual({ body: 'Summer new', state: 'Published' })
   })
@@ -1351,7 +1353,7 @@ describe(`a workspace through a branching workflow's other shapes (${dialectUnde
     expect(one.workflows[0]?.waitingOn).toEqual(['compliance'])
     expect((await s.inMain(flyer)).body).toBe('Autumn first')
     const both = (await (await s.ok(await s.decide(compliance, key, 'approve'))).json()) as Shown
-    expect(both.state).toBe('merged')
+    expect(both.state).toBe('published')
     expect(await s.inMain(flyer)).toEqual({ body: 'Autumn new', state: 'Published' })
   })
 
@@ -1395,7 +1397,7 @@ describe(`a workspace through a branching workflow's other shapes (${dialectUnde
     ).json()) as Shown
     expect(joined.workflows[0]?.waitingOn).toEqual(['final'])
     const merged = (await (await s.ok(await s.decide(compliance, key, 'approve'))).json()) as Shown
-    expect(merged.state).toBe('merged')
+    expect(merged.state).toBe('published')
     expect((await s.inMain(memo)).body).toBe('Rota new')
   })
 })
@@ -1426,11 +1428,11 @@ describe(`a workspace whose every part approved but never merged (${dialectUnder
         reason: 'It never merged',
       }),
     )
-    expect((await s.viewOf(key)).state).toBe('merged')
-    expect((await s.request(key)).past.map((r) => r.state)).toEqual(['merged'])
+    expect((await s.viewOf(key)).state).toBe('published')
+    expect((await s.request(key)).past.map((r) => r.state)).toEqual(['published'])
     expect(await s.inMain(privacy)).toEqual({ body: 'Privacy new', state: 'Published' })
     expect(await s.inMain(banner)).toEqual({ body: 'Banner new', state: 'Published' })
-    expect((await s.audit(key)).filter((a) => a === 'Merged on approval')).toHaveLength(1)
+    expect((await s.audit(key)).filter((a) => a === 'Published on approval')).toHaveLength(1)
   })
 })
 
@@ -1476,12 +1478,12 @@ describe(`a workspace decided at the same moment (${dialectUnderTest}, story 705
       expect(waited).toBe(true)
       expect(recorded).toBe(0)
       expect(answers.map((a) => a.status)).toEqual([200, 200])
-      expect((await s.viewOf(key)).state).toBe('merged')
+      expect((await s.viewOf(key)).state).toBe('published')
       expect(await s.inMain(privacy)).toEqual({ body: 'Privacy new', state: 'Published' })
       const audited = await s.audit(key)
-      expect(audited.filter((a) => a === 'Merged on approval')).toHaveLength(1)
+      expect(audited.filter((a) => a === 'Published on approval')).toHaveLength(1)
       expect(audited.filter((a) => a === 'Approved')).toHaveLength(2)
-      expect((await s.request(key)).past.map((r) => r.state)).toEqual(['merged'])
+      expect((await s.request(key)).past.map((r) => r.state)).toEqual(['published'])
     },
   )
   test.skipIf(dialectUnderTest !== 'postgres')(
@@ -1520,13 +1522,13 @@ describe(`a workspace decided at the same moment (${dialectUnderTest}, story 705
       expect(await lost.text()).toContain('This request has already been decided.')
       expect((await s.request(key)).past.map((r) => r.state)).toEqual([won])
       const after = await s.viewOf(key)
-      if (won === 'merged') expect(after.state).toBe('merged')
+      if (won === 'merged') expect(after.state).toBe('published')
       else expect(after.sent).toBe(false)
       const main = await s.inMain(privacy)
       if (won === 'merged') expect(main).toEqual({ body: 'Privacy new', state: 'Published' })
       else expect(main.body).toBe('Privacy first')
       const audited = await s.audit(key)
-      expect(audited.filter((a) => a === 'Merged on approval')).toHaveLength(
+      expect(audited.filter((a) => a === 'Published on approval')).toHaveLength(
         won === 'merged' ? 1 : 0,
       )
       expect(audited.filter((a) => a === 'Withdrew approval request')).toHaveLength(

@@ -118,7 +118,7 @@ describe('turning workflows off and on from the command line (story 687)', () =>
     const done = ok(
       run('workflows', 'off', '--accept', 'Spring campaign', '--reject', 'Gift cards', '--keep'),
     )
-    expect(done.out).toContain('merged     Spring campaign')
+    expect(done.out).toContain('published  Spring campaign')
     expect(done.out).toContain('sent back  Gift cards')
     expect(done.out).toContain('Workflows are off.')
     expect(ok(run('content', 'show', '/Spring')).out).toContain('published')
@@ -143,7 +143,7 @@ describe('turning workflows off and on from the command line (story 687)', () =>
     )
     const status = ok(run('workspace', 'status', 'Summer'))
     expect(status.out).not.toMatch(/approv|workflow/i)
-    ok(run('workspace', 'merge', 'Summer', '--yes'))
+    ok(run('workspace', 'publish', 'Summer', '--yes'))
     expect(ok(run('content', 'show', '/Summer')).out).toContain('published')
     expect(ok(run('inbox')).out).not.toMatch(/approv|Legal/)
     expect(ok(run('upgrade', 'check')).out).not.toMatch(/workflow|approv/i)

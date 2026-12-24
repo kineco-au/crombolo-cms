@@ -7,7 +7,7 @@ export default class WorkspaceOpen extends BaseCommand {
   static override summary =
     'open a workspace, to change pages, types and files apart from Main; with --from, once level with another site’s Main'
   static override description =
-    'With --from it first brings the changes merged on that site that this one lacks, as `crombolo workspace pull --from` does, then opens the workspace here and an empty one of the same name there, and links the two: `crombolo workspace push` then needs no --to. A name taken at either site, or no right to stage changes there, refuses it before anything is brought. A change that meets a conflict here stops it, and nothing is opened.'
+    'With --from it first brings the changes published on that site that this one lacks, as `crombolo workspace pull --from` does, then opens the workspace here and an empty one of the same name there, and links the two: `crombolo workspace push` then needs no --to. A name taken at either site, or no right to stage changes there, refuses it before anything is brought. A change that meets a conflict here stops it, and nothing is opened.'
   static override examples = [
     '<%= config.bin %> workspace open "Spring sale"',
     '<%= config.bin %> workspace open "Spring sale" --profile riverside --env production',
@@ -18,7 +18,7 @@ export default class WorkspaceOpen extends BaseCommand {
     ...siteFlags,
     from: Flags.string({
       summary:
-        'the site to start from, by its profile: its merged changes are brought first, and the two workspaces are linked',
+        'the site to start from, by its profile: its published changes are brought first, and the two workspaces are linked',
       helpValue: '<name>',
     }),
     'from-env': Flags.string({

@@ -16,10 +16,10 @@ import {
   LinkedWorkspaceRepository,
   linkedWorkspacesMigration,
   migrate,
+  publishedNamesMigration,
   UserGroupRepository,
   WorkspaceFileRepository,
   WorkspaceRepository,
-  workspaceNowLiveMigration,
 } from '@crombolo/data'
 import { encodePng, REMOTE_API_PATH } from '@crombolo/server'
 import { beside, dropBesides } from './support/beside.ts'
@@ -100,7 +100,7 @@ interface Answer {
 }
 
 /** One copy of the site, holding Home as every copy began. */
-async function site(name: string, options: { mainMergeOnly?: boolean; review?: boolean } = {}) {
+async function site(name: string, options: { mainWorkspaceOnly?: boolean; review?: boolean } = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'linked-'))
   dirs.push(root)
@@ -124,7 +124,7 @@ async function site(name: string, options: { mainMergeOnly?: boolean; review?: b
       mediaDir: join(root, 'media'),
       schemaWritable: true,
       workspaces: true,
-      ...(options.mainMergeOnly ? { mainMergeOnly: true } : {}),
+      ...(options.mainWorkspaceOnly ? { mainWorkspaceOnly: true } : {}),
       remote: {
         enabled: true,
         environment: 'production',
@@ -206,8 +206,8 @@ async function site(name: string, options: { mainMergeOnly?: boolean; review?: b
       }
     ).key
   const merge = async (key: string) =>
-    ok(await send('POST', `${WORKSPACES}/${key}/merge`, { accept: ['page-deleted'] }))
-  if (options.mainMergeOnly) {
+    ok(await send('POST', `${WORKSPACES}/${key}/publish`, { accept: ['page-deleted'] }))
+  if (options.mainWorkspaceOnly) {
     const begun = await openWorkspace('Begun')
     await make(HOME, 'Home', { title: 'Welcome' }, begun)
     await merge(begun)
@@ -312,7 +312,7 @@ async function site(name: string, options: { mainMergeOnly?: boolean; review?: b
       ended?: { how: string }
     }
   const plan = async (key: string) =>
-    (await (await ok(await send('GET', `${WORKSPACES}/${key}/merge`))).json()) as {
+    (await (await ok(await send('GET', `${WORKSPACES}/${key}/publish`))).json()) as {
       conflicts: Array<{ field: string }>
       linked?: Array<{
         site: string
@@ -432,7 +432,7 @@ describe(`migration 157, linked workspaces (${dialectUnderTest})`, () => {
       await undoLinkedWorkspaces(db)
       await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
         linkedWorkspacesMigration.from,
-        workspaceNowLiveMigration.to,
+        publishedNamesMigration.to,
       ])
       await expect(new LinkedWorkspaceRepository(db).ended()).rejects.toThrow()
       await migrate(db, cromboloPlan, { by: 'test' })
@@ -528,7 +528,7 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
     expect(await counts(there, theirs)).toEqual({ toSend: 0, toBring: 0, conflicts: 1 })
     expect(await counts(here, mine)).toEqual(EVEN)
     // Until it is settled the workspace does not merge, and it is not sent back.
-    const refused = await there.send('POST', `${WORKSPACES}/${theirs}/merge`, { accept: [] })
+    const refused = await there.send('POST', `${WORKSPACES}/${theirs}/publish`, { accept: [] })
     expect(refused.status).toBe(409)
     expect(((await refused.json()) as { blockers: string[] }).blockers).toEqual([
       '"Home": intro was changed in both the workspace and its copy on dev.example.',
@@ -705,7 +705,7 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
     const pushed = await exchange(here, mine, there)
     expect(pushed.conflicts.map((c) => c.says).join()).toContain('"Team" was made here too')
     expect(await there.field('title', theirs, HOME)).toBe('Spring')
-    const refused = await there.send('POST', `${WORKSPACES}/${theirs}/merge`, { accept: [] })
+    const refused = await there.send('POST', `${WORKSPACES}/${theirs}/publish`, { accept: [] })
     expect(refused.status).toBe(409)
     expect(await refused.text()).toContain('rename one of them first')
 
@@ -732,7 +732,7 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
 
   test('locked there until opened, it takes each push; opened to work in, it still does, on a Main that is merge-only', async () => {
     const here = await site('dev.example')
-    const there = await beside(() => site('staging.example', { mainMergeOnly: true }))
+    const there = await beside(() => site('staging.example', { mainWorkspaceOnly: true }))
     const mine = await here.openWorkspace('Spring')
     await here.edit({ title: 'One' }, mine)
     const { workspace: theirs } = (await exchange(here, mine, there)) as { workspace: string }
@@ -757,7 +757,7 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
   test('merged at the other end, the link ends there and says so; it is never skipped as held after', async () => {
     const { here, there, mine, theirs } = await linkedPair()
     await there.merge(theirs)
-    expect(await there.link(theirs)).toMatchObject({ link: null, ended: { how: 'merged' } })
+    expect(await there.link(theirs)).toMatchObject({ link: null, ended: { how: 'published' } })
     expect((await exchange(here, mine, there)).code).toBe('not-found')
     // Told, neither end is linked, and the workspace here keeps its work.
     await there.ok(await there.send('DELETE', `${WORKSPACES}/${theirs}/link`), 204)
@@ -778,6 +778,16 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
       await here.remote(`changes/held?keys=${items.map((c) => c.key).join(',')}`)
     ).json()) as { held: string[] }
     expect(held.held).toEqual([])
+    // Asked as 0.110 asks before it pulls, and as nothing else does, it is told that site's word.
+    const kindOf = async (query: string) =>
+      (
+        (await (await there.remote(`changes${query}`)).json()) as {
+          items: Array<{ name: string; kind: string }>
+        }
+      ).items.find((c) => c.name === 'Spring')?.kind
+    expect(await kindOf('?take=500')).toBe('merge')
+    for (const query of ['', '?take=5', '?skip=0&take=500'])
+      expect(await kindOf(query)).toBe('published-workspace')
   }, 120_000)
 
   test('discarded at either end, whoever was in it is told, and nobody else', async () => {
@@ -805,7 +815,7 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
   test('waiting for approval there, a push is refused naming who sent it, and nothing is staged', async () => {
     const { here, there, mine, theirs } = await linkedPair({ review: true })
     const accept = (
-      await there.h.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${theirs}/merge`)
+      await there.h.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${theirs}/publish`)
     ).findings.map((f) => f.id)
     await there.ok(await there.send('POST', `${WORKSPACES}/${theirs}/send`, { accept }), 201)
     await here.edit({ title: 'Later' }, mine)

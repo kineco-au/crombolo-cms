@@ -32,7 +32,7 @@ Comments on the workspace reach its owner and the other approvers.
 
 ### Approve it
 
-**Approve** when everything is accepted. Maya decides both stages, so approve once for each. When the last stage approves, the workspace merges and its pages go live, or wait for their publish time.
+**Approve** when everything is accepted. Maya decides both stages, so approve once for each. When the last stage approves, the workspace is published and its pages go live, or wait for their publish time.
 
 > You'll see the home page's new title on the site.
 

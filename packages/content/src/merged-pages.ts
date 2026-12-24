@@ -1,5 +1,5 @@
 /**
- * Story 783: what a workspace's merge did to each page, as its `WorkspaceMerged` event says it.
+ * Story 783: what a workspace's merge did to each page, as its `WorkspacePublished` event says it.
  */
 import { normaliseUuid } from '@crombolo/core'
 import type { MergedPage } from '@crombolo/data'

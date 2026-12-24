@@ -138,7 +138,7 @@ Lleva la traducción al sitio.
 bunx crombolo translation merge /Home --to de-DE --yes
 ```
 
-> Verás `merged`.
+> Verás `published`.
 
 ### Comprueba que está al día
 

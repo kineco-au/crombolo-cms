@@ -208,8 +208,8 @@ export const onInit = async (host, extensionRegistry) => {
   registerWorkspaceBar(extensionRegistry, IN_WORKSPACE_CONDITION)
   const { installNowLive } = await import('./workspace-now-live.js')
   installNowLive()
-  // Story 703: where Main takes changes only by a merge, Publish goes there in one step.
-  if (mine.mainMergeOnly) {
+  // Story 703: where Main takes changes only from a workspace, Publish goes there in one step.
+  if (mine.mainWorkspaceOnly) {
     const { registerPublishToMain } = await import('./publish-to-main.js')
     registerPublishToMain(extensionRegistry)
   }

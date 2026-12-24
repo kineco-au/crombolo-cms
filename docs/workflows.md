@@ -2,7 +2,7 @@
 
 A change a workflow covers is not made onto Main: it is made in a workspace, and the
 workspace is sent for approval as one request. Each workflow covering anything in it runs
-its own stages, side by side, and the last approval merges the workspace, publishing and
+its own stages, side by side, and the last approval publishes the workspace, publishing and
 taking down what it holds ([A workspace sent for approval](#a-workspace-sent-for-approval-story-664)).
 Umbraco leaves this to Umbraco Workflow, a paid add-on; here it is in core. Stories `028`,
 `664`–`676`.
@@ -22,7 +22,7 @@ An acyclic graph of **stages**, drawn on a canvas on the *Workflows* card in Set
 - **Arrows** run from a stage to the stages that follow it. A stage with several
   arrows out starts all of them at once; a stage with several arrows in waits
   until every one of them has approved. When every last stage has approved, the
-  workflow has approved; once every covering workflow has, the workspace merges. A loop is refused, in the designer as it is drawn and in
+  workflow has approved; once every covering workflow has, the workspace publishes. A loop is refused, in the designer as it is drawn and in
   the file on load.
 - **Sending back** from a stage goes where the stage says: to the editor, which
   sends the whole workspace back, or to an earlier stage on its path, which runs again — and so
@@ -76,7 +76,7 @@ the pages it covers, any of `media`, `library`, `types` (*Types and code*) and `
 A workflow covers everything of a kind it names, in a workspace: a workspace changing it
 needs that workflow's approval even with no page in it. **Several workflows may name the
 same kind,** and a workspace changing it then needs each of their approvals. A file is of
-the kind a merge's permissions put it in (`areaOfFile`, [permissions](permissions.md)):
+the kind a publish's permissions put it in (`areaOfFile`, [permissions](permissions.md)):
 
 | Kind | What a workspace changes |
 | --- | --- |
@@ -149,7 +149,7 @@ Main's store, applying `onChange` (story `689`, `docs/content-transfer.md`, "Rep
   the `Crombolo-Workspace` header. Saving needs Settings and Code, the code not locked and the
   site writable. A save in Main is not recorded as a person's change: a workflow is not a
   change, and a change never carries one ([workspaces](workspaces.md#workflows-are-set-in-main-story-674)).
-- **Deleting one with requests waiting** raises, as it is saved, the finding a merge raised
+- **Deleting one with requests waiting** raises, as it is saved, the finding a publish raised
   while workflows were a workspace's: `workflow-requests-withdrawn`, a `409` naming how many
   are withdrawn, until the delete accepts it (`{ accept: ['workflow-requests-withdrawn'] }`;
   the card's confirmation, which lists them, does).
@@ -167,7 +167,7 @@ Main's store, applying `onChange` (story `689`, `docs/content-transfer.md`, "Rep
 
 **Workflows can be turned off for the whole site,** even with workflows set up and workspaces
 waiting, and the site then works as if they had never been set up: Main takes every change, a
-workspace merges directly with no send, no request reaches the Inbox, and nothing of
+workspace publishes directly with no send, no request reaches the Inbox, and nothing of
 approvals is shown — no gate in Main for pages or kinds, no import sent for approval, no
 review in `workspace status`, no approvals in `inbox`, no workflow lines in `upgrade check`,
 and story 682's check on rights asks what it asks on a site without workflows: a new owner only
@@ -200,16 +200,16 @@ enabled once all are chosen. A workflow turned off alone with nothing waiting on
 off at once.
 
 - **Accept** ends the workflows turned off as passed over: a workspace with no workflow left
-  waiting merges, as an administrator's merge without approval (story 672's *Not approved*
+  waiting publishes, as an administrator's publish without approval (story 672's *Not approved*
   record, the switch-off its reason, the approvers told); one still waiting on another
   workflow carries on, the part turned off ended `not-approved` (audit *Passed over*), and the
-  last approval of the rest merges it. A workspace sent back merges likewise where nothing else
+  last approval of the rest publishes it. A workspace sent back publishes likewise where nothing else
   covers it, and is left with its owner where something does.
 - **Reject** sends a waiting workspace back whole (*Sent back by <name>: Workflows were turned
   off.*); one sent back already stays as it is.
 - **One operation:** the server refuses while any listed workspace is not named (409, naming
-  them), rehearses every accepted merge before changing anything, and a merge that cannot go
-  ahead stops it, naming the workspace (*"<name>" cannot be merged as it is, so nothing was
+  them), rehearses every accepted publish before changing anything, and a publish that cannot go
+  ahead stops it, naming the workspace (*"<name>" cannot be published as it is, so nothing was
   turned off.*), with its blockers. Then each is decided, the switch turns or the file is
   written, and the audit log says so (*Workflows turned off*, *Workflow turned off*, *… turned
   on*).
@@ -236,11 +236,11 @@ an approver. Read only: nothing is decided from here.
   *Sent*, filtered by *All*, *Waiting*, *Sent back* and *Scheduled*, each with its count.
 - **A workspace under two workflows is listed on each,** with its stage in that one. One sent
   back is listed only on the workflow that sent it back; the others' parts were withdrawn with
-  it. One scheduled was merged on its last approval and is listed until its time passes.
+  it. One scheduled was published on its last approval and is listed until its time passes.
 - ***Open*** switches the tab to the workspace, read only, as an approver's look round does
   (story 667): an administrator looks round any workspace whose latest request waits or was
   sent back (`inAWorkflow`, `packages/server/src/workspace-approvers.ts`). A scheduled one was
-  merged already, so its row has no *Open*.
+  published already, so its row has no *Open*.
 - **The *Workflows* card's list** has an *In progress* column for administrators (artboard 23):
   the count, linking to the tab (`?workflow=<alias>&tab=in-progress`).
 - **Routes:** `<backoffice>/crombolo/api/approvals/workflows` carries `inProgress`, the count,
@@ -323,12 +323,12 @@ workspace, so the dialog above no longer follows a button that promised somethin
   *Publish with descendants* and *Unpublish* in its menu, only for those who may use it: a
   publisher every covering workflow lets skip it (story 671), and an administrator, who is asked a
   *Reason* first (story 672). Nobody else sees a publish button.
-- **Where Main takes changes only by a merge**, every page's *Save* is the menu, an
+- **Where Main takes changes only from a workspace**, every page's *Save* is the menu, an
   administrator's too, and the publish button is story 703's.
 - **A site's own code, the command line and *Publish to Main*** publish through one request that
   keeps the same rules (story 785, [`workspaces.md`](workspaces.md), "One request for each
   publishing action"): what a workflow covers is sent for approval, kept in its workspace (*Publish
-  to Main*) or refused (`--merge`), never published past it.
+  to Main*) or refused (`--to-main`), never published past it.
 - **The server's answer.** `GET <backoffice>/crombolo/api/workspaces/save-choices?page=<key>`, or
   `?parent=<key>&type=<key>&name=<name>` for a page being made, answers `{ covered, saveInMain,
   publish, offered, into }`: `publish` is `keep` (the bar as it is), `skip`, `reason` or `none`, and
@@ -375,7 +375,7 @@ Media, a Library item, and a type, template, file or setting a workflow covers b
 - **Which workspaces.** `GET <backoffice>/crombolo/api/workspaces/save-choices?kind=<media |
   library | types | settings>&item=<name>` answers `{ covered, saveInMain, withoutApproval,
   publish, offered, into }`, and `workspaces` as above: covered where any workflow names the kind (or
-  Main is merge-only), and each workspace's `changesThis` read from its marks by the name the item's tree knows it by (a
+  Main is workspace-only), and each workspace's `changesThis` read from its marks by the name the item's tree knows it by (a
   key, a file's path as `%2Fsite%dot%css`, `form:<alias>`, and a setting by the file a workspace
   keeps it in, story 544's `settings/seo.jsonl`, `settings/media-access.jsonl` or
   `settings/synonyms.jsonl`: `SETTINGS_FILES` in `covered-save-model.js`). A save into a workspace from Main
@@ -416,7 +416,7 @@ dialogs and refusals: pages (a new one too, and on *Save and preview*), media, L
   `tests/covered-save-backoffice.test.ts`, `tests/covered-cli.test.ts` (`--workspace` on such a
   page) and `tests/browser/save-choices.browser.ts`.
 
-**A merge** that publishes or takes down a covered page without its workspace's approval (a
+**A publish** that publishes or takes down a covered page without its workspace's approval (a
 staged change applied as it came) is refused, naming the workflow. On a locked site a change a
 workflow let through where it was made is not asked again
 ([below](#a-locked-site-takes-what-was-let-through-stories-598-676)).
@@ -428,14 +428,14 @@ workflow let through where it was made is not asked again
 
 An import that carries a page, media or Library item or file a workflow covers is staged **whole**
 into a workspace, uncovered changes included, and sent for approval; Main is unchanged until the
-last approval merges it. Every import comes this way: `crombolo site import`, `site apply` (here
+last approval publishes it. Every import comes this way: `crombolo site import`, `site apply` (here
 and `--profile`), the Changes dashboard's import, `start --bundle` on a site that is not starting
 for the first time, and a change applied as it came (`PUT changes`) that a workflow here covers
 and none let through where it was made. One that carries nothing covered is written to Main as
 before.
 
 - **One way in.** `installBundleContent` decides (`coveredInSet` and its kinds, as stories 669
-  and 684 read them, or `mainMergeOnly`) and hands the import to `import-staging.ts`, which
+  and 684 read them, or `mainWorkspaceOnly`) and hands the import to `import-staging.ts`, which
   stages it as story 399 stages a site (`stageSite` with `asImport`, measured from Main now),
   sends it (story 664) and answers `{ workspace, request }`. The command line's paths reach it
   through a server in their own process (`localStager`), the remote's and the dashboard's
@@ -443,7 +443,7 @@ before.
   sends through `sendStaged`. What the import's answers keep or leave out is honoured
   (`leftByAnswers`); a page live where it came from goes live with the workspace, one that was not
   arrives down, and one down here comes back with `--publish` alone (story 793). A
-  merge's findings are accepted as it is sent: an import writes what it brings.
+  publish's findings are accepted as it is sent: an import writes what it brings.
 - **Covered as approval reads it.** Once staged, the workspace's coverage (`workspaceCoverage`)
   is asked; where no workflow would approve any of it after all (a draft no workflow covers the
   publishing of), it is set aside and the import written to Main as one nothing covers.
@@ -452,7 +452,7 @@ before.
   work in, after which story 665's rules apply to its sender.
 - **The import's rights stand in.** While it is locked, whoever may run the import ("Apply
   changes", and "Install code on this site" where it carries code) may send it and have it
-  merged at the last approval, rather than holding each change's own permission (`mayStage`,
+  published at the last approval, rather than holding each change's own permission (`mayStage`,
   asked by `sendable` and `checkedMerge`). A send-back returns it still locked, to be sent again.
 - **Its workspace** is named by `--workspace <name>` (the dashboard's *Workspace*), or after the
   import and the day ("replace from site.tgz, 20 Dec 2026"), owned by whoever ran it. Naming one
@@ -462,13 +462,13 @@ before.
   said (`notSent`).
 - **`start --bundle`** with covered items needs `--owner <user>`, who owns and sends the
   workspace; without it the start refuses, naming `--owner` and `--skip-workflows`. A bundle
-  staged and waiting, or staged and merged, is not staged again at the next start. A site's
+  staged and waiting, or staged and published, is not staged again at the next start. A site's
   first start writes its content whole: nothing is in Main yet for a workflow to keep.
 - **An administrator writes it to Main instead,** never by default: *Skip the workflows* on the
   dashboard (the workspace fields go, "Everything is written to Main without approval.", and the
   button reads *Import*), or `--skip-workflows` on every command (an administrator's sign-in or a
   CI deploy; no reason asked). Each is in the audit log as *Workflows skipped*, naming the items
-  and their workflows. Never past Main merge-only.
+  and their workflows. Never past Main workspace-only.
 - **Unchanged:** syncing files on disk, pushes, the site's own code and workflow files (a staged
   replace never deletes a workflow or member type), member types, and a change a workflow let
   through where it was made applied on a locked site (stories 598, 676). What no change carries
@@ -477,51 +477,51 @@ before.
   (`workspace`, `request`). The workflows read are those already here, not ones the bundle
   brings.
 
-#### An unattended import under Main merge-only (story 700)
+#### An unattended import under Main workspace-only (story 700)
 
-A deploy nobody watches (`crombolo site import|apply --merge`, here or `--profile`; `merge: true`
-in `Crombolo-Options` on the remote's `bundles` route; `merge: true` to `importStager` in code) is
-staged as above, then, when nothing in its workspace is covered, merged at once as its importer,
-with *Merge* in the audit log
+A deploy nobody watches (`crombolo site import|apply --to-main`, here or `--profile`; `toMain: true`
+in `Crombolo-Options` on the remote's `bundles` route; `toMain: true` to `importStager` in code) is
+staged as above, then, when nothing in its workspace is covered, published at once as its importer,
+with *Publish* in the audit log
 ("as it was imported"). When anything is covered it is sent for approval exactly as without
-`--merge`. Off merge-only `--merge` is taken and ignored. The Changes dashboard does not offer it.
+`--to-main`. Off workspace-only `--to-main` is taken and ignored. The Changes dashboard does not offer it.
 
-- **The import's rights.** The merge needs what staging needed (decision 4 above): "Apply
+- **The import's rights.** The publish needs what staging needed (decision 4 above): "Apply
   changes", and "Install code on this site" where it carries code; no administrator. It is
   `WorkspaceRequests.mergeImported`, made while the workspace is locked, so `checkedMerge` asks
   `mayStage` (`importRights`) in place of each change's own permission. Refused, or blocked by
-  Main, it is left in its workspace as without `--merge`, and `notSent` says why ("You may not
+  Main, it is left in its workspace as without `--to-main`, and `notSent` says why ("You may not
   make every change it holds.", with the refusal in `items`). `--editable` opens it only then.
-- **What happened** is in the answer: `merged: { changeId }`, or `request` (sent), or `notSent`
+- **What happened** is in the answer: `publishedToMain: { changeId }`, or `request` (sent), or `notSent`
   (left), on the command line's `-o json`, `contentImport`'s `staged` and the remote's answer.
-- **From code:** `importStager(config, { workspace?, owner?, editable?, merge?, server? })`
+- **From code:** `importStager(config, { workspace?, owner?, editable?, toMain?, server? })`
   from `@crombolo/cli` returns `{ stage, server, close }`, passed as `contentImport`'s `stage`; it
   makes a server in the process only when an import has to be staged, and stages as `owner`, the
   person signed in, or the site's administrator. The command line's `localStager` is built on it.
 - **One database pool (story 707).** `contentImport(config, { ...input, server })` does the whole
   import on that server's database, opens none of its own and leaves the server open; the stager
-  stages through the same server. Given only a stager, under merge-only `contentImport` borrows
+  stages through the same server. Given only a stager, under workspace-only `contentImport` borrows
   the stager's server, made up front (`stager.server()`), rather than opening a database beside
-  it; off merge-only it borrows one only where the stager already has one. `close()` closes only
+  it; off workspace-only it borrows one only where the stager already has one. `close()` closes only
   the server the stager made. The command line passes the stager's server to the import under
-  merge-only. The stage function is tied to its stager by a `WeakMap` in `stager-server.ts`, so a
+  workspace-only. The stage function is tied to its stager by a `WeakMap` in `stager-server.ts`, so a
   host passing `stage: stager.stage` changes nothing.
 
-### Main takes changes only by a merge
+### Main takes changes only from a workspace
 
-A site setting `CROMBOLO_MAIN_MERGE_ONLY=true` (`mainMergeOnly`) treats every write to Main as
+A site setting `CROMBOLO_MAIN_WORKSPACE_ONLY=true` (`mainWorkspaceOnly`) treats every write to Main as
 covered, pages and every kind alike, whether or not a workflow covers it. It is the same gate
 in the same places — `coveredBy` in `node-operations.ts` answers `mergeOnlyInMain`
 (`workspace-requests.ts`) in place of `coveredInMain`, and `kindCoveredInMain` refuses every
-item when given `mergeOnly` — so every path meets it, administrators included. The refusal is
-the kind `covered` with `covered: { mergeOnly: true, page, key, kind? }` and no workflow:
-*Main takes changes only by a merge: make this change in a workspace.*, titled *Main takes
-changes only by a merge*. It comes before the workflows: no skip (671) and no reason (672)
+item when given `workspaceOnly` — so every path meets it, administrators included. The refusal is
+the kind `covered` with `covered: { workspaceOnly: true, page, key, kind? }` and no workflow:
+*Main takes changes only from a workspace: make this change in one.*, titled *Main takes
+changes only from a workspace*. It comes before the workflows: no skip (671) and no reason (672)
 gets a write past it, so the prompt offers only *Create workspace*. What is exempt from the
 gate above is exempt from it (the recycle bin, domains, workflow files, syncing files on
 disk, pushes, the site itself). Every import is staged (story 695): one nothing covers is left
-in its workspace for its owner to merge, not sent, or with `--merge` merged at once (story 700). The merge is
-unchanged: a workspace no workflow covers merges directly; one a workflow covers waits for
+in its workspace for its owner to publish, not sent, or with `--to-main` published at once (story 700). The publish is
+unchanged: a workspace no workflow covers publishes directly; one a workflow covers waits for
 its approval. `tests/main-merge-only.test.ts` walks every write route with it on.
 
 ## A stage nobody can approve (stories 229, 676)
@@ -551,8 +551,8 @@ Each step of a workspace's request raises a webhook another system can hear, onc
 request, naming the workspace, every workflow its request runs and the pages it touches:
 `Crombolo.ApprovalSent`, `ApprovalStageReached`, `ApprovalApproved`, `ApprovalSentBack`,
 `ApprovalWithdrawn`, `ApprovalSkipped` (a workflow its sender skipped, story 671),
-`ApprovalReady` (approved and waiting to be merged, story 787),
-`MergedWithoutApproval` (an administrator's, story 672) and `ApprovalFinished` (merged at the
+`ApprovalReady` (approved and waiting to be published, story 787),
+`PublishedWithoutApproval` (an administrator's, story 672) and `ApprovalFinished` (published at the
 last approval, or with every workflow skipped). Each carries the facts and never a note, a
 comment or a reason ([`webhooks.md`](webhooks.md)). A webhook may be narrowed to some
 workflows, and by the types of the pages in it. `ApprovalStalled` stays in the catalog, raised
@@ -586,27 +586,27 @@ them.
 
 A site whose content is locked (`CROMBOLO_CONTENT=locked`, [`changes.md`](changes.md)) takes
 a change a workflow let through where it was made: its own copy of the workflow doesn't ask
-again, so a change merged there publishes, takes down and schedules as it says to.
+again, so a change published there publishes, takes down and schedules as it says to.
 
 - **The change carries who let it through** (`approvals` in its bundle): each workflow that
   approved its workspace, with who approved; each its sender skipped (`skippedBy`); each an
-  administrator merged it without (`notApproved`, who and why). The locked site's merge records
+  administrator published it without (`notApproved`, who and why). The locked site's publish records
   them on its own change, so a change passed on again carries them too.
 - **It names the pages they cover** (`covered`), as it is sent: the pages a workflow covers
   where it was made, and for a change that carries `approvals`, only those a workflow among
   them covers. A staged change is not asked again for those.
 - Everything else is still asked about on the locked site: a page no such workflow covers; a
-  workspace sent before it was merged, page edits since a point, and a whole site staged as a
+  workspace sent before it was published, page edits since a point, and a whole site staged as a
   change; a change opened to work in, which is sent for approval there; any change sent by a
   site older than 0.100.1.
 
-A site that is edited itself sends what a merge brings for approval, as a workspace.
+A site that is edited itself sends what a publish brings for approval, as a workspace.
 
 ## A workspace sent for approval (story 664)
 
 A workspace is sent for approval as one request (`crombolo workspace send`, the routes in
 [workspaces](workspaces.md#sent-for-approval-story-664)), rather than each page it publishes
-being sent on its own at its merge.
+being sent on its own at its publish.
 
 - **Which workflows.** `workspaceCoverage` (`packages/server/src/workspace-requests.ts`)
   finds every workflow covering anything the workspace makes, changes, publishes, takes
@@ -624,7 +624,7 @@ being sent on its own at its merge.
 - **Branching runs as for a page** (story 697, tested in `tests/workspace-requests.test.ts` on
   both databases): a stage with several arrows out starts them all; one with several in waits
   for each; a send-back to an earlier stage runs it and every stage after it again, discarding
-  their approvals, while a stage on another branch keeps its own; the last approval merges it.
+  their approvals, while a stage on another branch keeps its own; the last approval publishes it.
   The test found no fault in the workspace path.
 - **Decisions at the same moment** (story 705). Approving, sending back and withdrawing take
   the request's `approval_request` row (`rowLock(tx, 'update')`) and read its state and steps
@@ -632,31 +632,31 @@ being sent on its own at its merge.
   reached; a request decided meanwhile is refused, *This request has already been decided.* A
   workspace's part takes its `workspace_request` row first. Whether every part has approved
   is asked under that lock, in the decision's transaction, and only the decision that approved
-  the last part merges it. Withdrawing the workspace, sending it back whole and passing over
+  the last part publishes it. Withdrawing the workspace, sending it back whole and passing over
   workflows being turned off take the same row first and read it again: once it no longer
-  waits, or every part is done and its merge is under way, they are refused, *This request has
-  already been decided.*, so a workspace ends merged or withdrawn, never both. An
-  administrator's merge without approval claims the parts still waiting under the same lock
-  before it merges, gives them back if the merge is refused, and finishes the request in a
-  transaction under the lock. A request whose every part approved but which never merged
-  (its merge cut short) is merged on its approvals by an administrator's merge without
+  waits, or every part is done and its publish is under way, they are refused, *This request has
+  already been decided.*, so a workspace ends published or withdrawn, never both. An
+  administrator's publish without approval claims the parts still waiting under the same lock
+  before it publishes, gives them back if the publish is refused, and finishes the request in a
+  transaction under the lock. A request whose every part approved but which never published
+  (its publish cut short) is published on its approvals by an administrator's publish without
   approval; withdrawing it stays refused. A workflow changed or removed (story 674) restarts or
-  withdraws each request under its row's lock, a workspace's request's row first. The merge
-  itself refuses a workspace already merged, *This workspace was merged already.*, so two
-  merges at once cannot both write. SQLite has one writer and is left alone, as `rowLock` does.
-- **The last approval merges it,** as its sender, rehearsed again first: a conflict or
+  withdraws each request under its row's lock, a workspace's request's row first. The publish
+  itself refuses a workspace already published, *This workspace was published already.*, so two
+  publishes at once cannot both write. SQLite has one writer and is left alone, as `rowLock` does.
+- **The last approval publishes it,** as its sender, rehearsed again first: a conflict or
   finding that has come up since sends it back, naming it, and nothing is written. Its
-  publishes and take-downs happen in that merge, approved. Held, or approved after its time, it
+  publishes and take-downs happen in that publish, approved. Held, or approved after its time, it
   waits instead ([below](#held-once-approved-story-787)).
-- **A time on the request** (`--at`) merges it at the last approval and schedules each
+- **A time on the request** (`--at`) publishes it at the last approval and schedules each
   publish and take-down for that time, as a page's schedule; a workflow without `scheduling`
-  refuses a time. Everything else is live at the merge.
+  refuses a time. Everything else is live at the publish.
 - **Parts are decided only through the workspace** (`approvals/workspaces/{workspace}/…`),
   and raise a workspace's webhooks (story 676).
 - **Audit.** Sending, each decision (as `Workspace` entries), sending back, withdrawing and
-  the merge (`Merged on approval`, then `Merge`) are in the audit log; the change the merge
+  the publish (`Published on approval`, then `Publish`) are in the audit log; the change the publish
   makes records each workflow and who approved it (`content_transfer_run.approvals`).
-- **Only so:** a workspace a workflow covers is not merged directly; its merge is refused,
+- **Only so:** a workspace a workflow covers is not published directly; its publish is refused,
   *A workflow covers this workspace: send it for approval.* An administrator may publish it
   without approval, with a reason (story 672, below). A staged change applied as it came is
   not asked.
@@ -670,31 +670,31 @@ being sent on its own at its merge.
 
 ## Held once approved (story 787)
 
-A workspace's request can be held, so its last approval does not merge it: it is `approved`,
-waiting to be merged by hand, and still read only.
+A workspace's request can be held, so its last approval does not publish it: it is `approved`,
+waiting to be published by hand, and still read only.
 
 - **Who holds it.** Its sender as they send it (`hold` on the send, `--hold`), or any approver at
   any stage as they approve (`hold` on the approval, `--hold`). `workspace_request.held_by`
   (migration 163) is the first who asked. A hold is never taken off: it ends with the request,
-  merged, withdrawn or sent back.
+  published, withdrawn or sent back.
 - **A time that passed.** One with `publishAt`, not held, whose last approval comes after that
   time, waits in the same way: `publish_at` is cleared and kept as `passed_at`. Approved before
-  its time and not held, it merges and is scheduled as before. Held with a time to come, the
-  merge by hand schedules what it publishes for then; once that time has passed too, it goes live
-  at the merge.
+  its time and not held, it publishes and is scheduled as before. Held with a time to come, the
+  publish by hand schedules what it publishes for then; once that time has passed too, it goes live
+  at the publish.
 - **Approved and waiting** (`approved_at`, since when; no limit): nothing is in Main. Every change
   to it is refused, *Approved, so it can't be changed.* It can no longer be decided, sent, deleted
-  or merged without approval, nor merged together with others: *"X" is approved: merge it on its
+  or published without approval, nor published together with others: *"X" is approved: publish it on its
   own.*
-- **Who merges it** (`WorkspaceRequests.mergeHeld`, the workspace's own `merge` route): someone
+- **Who publishes it** (`WorkspaceRequests.mergeHeld`, the workspace's own `publish` route): someone
   working in it, or an administrator, where one with a staged change also needs *Apply changes*
-  as any merge of it does. They must also be able to make each of its changes themselves, except
+  as any publish of it does. They must also be able to make each of its changes themselves, except
   what a workflow approved; else it is refused, naming what they may not do. An approver who is
-  not in it may not merge it.
-- **As whom.** It is written as its sender, as the merge at the last approval is, so the sender's
+  not in it may not publish it.
+- **As whom.** It is written as its sender, as the publish at the last approval is, so the sender's
   rights are checked again, and a sender who can no longer sign in stops it. The change records
-  each workflow and who approved it. The audit log's *Merged on approval* names who pressed it.
-- **Refused, it stays approved.** The merge is rehearsed against Main as it is then. A conflict, a
+  each workflow and who approved it. The audit log's *Published on approval* names who pressed it.
+- **Refused, it stays approved.** The publish is rehearsed against Main as it is then. A conflict, a
   finding not accepted at the send, or a right lost writes nothing and is answered in words. It
   runs on the approvals it has: a workflow changed or turned off since asks nothing more.
 - **Opened to change** (`POST workspaces/{key}/reopen`), by anyone working in it: the request ends
@@ -702,10 +702,10 @@ waiting to be merged by hand, and still read only.
   start. Its sender's withdraw does the same.
 - **Told once.** Its sender and whoever held it each have an Inbox item, "<name> is approved and
   ready to publish" (`approval_notice.kind` `ready`), and an e-mail where the site sends them; one
-  person who is both is told once. Merged, opened or withdrawn, the item is read for them.
+  person who is both is told once. Published, opened or withdrawn, the item is read for them.
   `POST <backoffice>/crombolo/api/inbox/ready/{id}/read`; `crombolo inbox --kind ready`.
 - **Turning workflows off** asks nothing about an approved workspace, which needs no more
-  approval. One still waiting and held, accepted there by an administrator, is merged.
+  approval. One still waiting and held, accepted there by an administrator, is published.
 - **At the upgrade** a request already waiting is held by nobody, and is decided as it was sent.
 
 ## Skipping a workflow (story 671)
@@ -730,10 +730,10 @@ A publisher's skip, per workflow, chosen each time and never assumed.
   key; the check (`check: true`) answers each workflow's `maySkip`. A skip not allowed is
   refused (`403`) and nothing is sent. Each workflow skipped is a part in the state `skipped`,
   its history one `skipped` entry by the sender, and nobody is asked; every other covering
-  workflow runs. The merge's rehearsal and the merge itself take Publish and Unpublish of the
+  workflow runs. The publish's rehearsal and the publish itself take Publish and Unpublish of the
   sender for what only skipped workflows cover (`approvedActs(coverage, skipped)`).
-- **Every one skipped** merges at once, by the sender's own permissions, Publish included:
-  the request ends `merged`, its parts all `skipped`.
+- **Every one skipped** publishes at once, by the sender's own permissions, Publish included:
+  the request ends `published`, its parts all `skipped`.
 - **In Main.** A covered save or publish (making, saving, publishing, scheduling, taking
   down) goes ahead when the write asks to skip (`Crombolo-Without-Approval: true` on the
   Management API, `--without-approval` on the command line) and every workflow covering it
@@ -744,8 +744,8 @@ A publisher's skip, per workflow, chosen each time and never assumed.
 - **The record.** Each skip is on the change (`content_transfer_run.approvals`, the workflow
   with `skippedBy`), on the request (the part *Skipped*, with who and when, on the request and
   the waiting panel) and in the audit log: `Skipped approval`, *Skipped "<workflow>" for
-  "<workspace>"*, at the send; a merge of a workspace whose every workflow was skipped is
-  `Merged`, not `Merged on approval`; a write to Main says *Skipped "<workflow>"* in its entry.
+  "<workspace>"*, at the send; a workspace whose every workflow was skipped is
+  `Published`, not `Published on approval`; a write to Main says *Skipped "<workflow>"* in its entry.
 
 ## Kinds in Main (story 684)
 
@@ -764,7 +764,7 @@ workflow names a kind of is as it was.
   settings); by the type designer's routes and those of forms, `seo/type` and the
   schema import; by `schema/edits` on the remote protocol; and by the command line's file
   writes (`packages/cli/src/support/kinds.ts`).
-- **Who is asked.** People, the command line and API clients. The system (schedules, merges,
+- **Who is asked.** People, the command line and API clients. The system (schedules, publishes,
   migrations) and members are not, as for pages.
 - **The refusal.** `409`, `operationStatus: Covered`, titled *"<workflow>" covers <kind>*
   (*Brand covers Media*), its `covered` carrying `kind`. A workflow file is not a covered
@@ -801,15 +801,15 @@ typed reason, always recorded, and the approvers passed over are told.
   to publish without approval.*, *Publishing without approval is turned off on this site.*,
   *CI never publishes without approval.*, *An API client never publishes without approval.*,
   *A sign-in through a provider never publishes without approval.*
-- **On by default; a site turns it off** with `CROMBOLO_MERGE_WITHOUT_APPROVAL=false`
-  (`mergeWithoutApproval`). Off, it is not offered and every way in is refused.
+- **On by default; a site turns it off** with `CROMBOLO_PUBLISH_WITHOUT_APPROVAL=false`
+  (`publishWithoutApproval`). Off, it is not offered and every way in is refused.
 - **On a workspace.** `POST workspaces/{key}/without-approval` with `{ reason, accept?,
-  rehearse? }` merges a waiting workspace, or one a workflow covers not yet sent. It rehearses
-  first, as any merge: a conflict or a finding not accepted refuses it (`409`, *It cannot be
-  merged as it is.*, with each thing to settle) and the request keeps waiting. It merges as the
-  administrator, keeping the request's time and accepted findings. The request ends `merged`,
+  rehearse? }` publishes a waiting workspace, or one a workflow covers not yet sent. It rehearses
+  first, as any publish: a conflict or a finding not accepted refuses it (`409`, *It cannot be
+  published as it is.*, with each thing to settle) and the request keeps waiting. It publishes as the
+  administrator, keeping the request's time and accepted findings. The request ends `published`,
   each workflow still waiting a part `not-approved` (history `not-approved`, the reason its
-  comment), its outcome *Not approved: merged by <name>. Reason: <reason>*. Workflows already
+  comment), its outcome *Not approved: published by <name>. Reason: <reason>*. Workflows already
   approved or skipped by the sender keep that. `rehearse: true` answers the workflows it would
   pass over and changes nothing.
 - **In Main.** A covered save or publish (the same writes as the publisher's skip) goes ahead
@@ -820,8 +820,8 @@ typed reason, always recorded, and the approvers passed over are told.
   administrator where the site allows it; the prompt then asks a *Reason* before *Publish without
   approval*, where the publisher's skip is not offered.
 - **The record.** The change carries each workflow passed over with `notApproved: { by, reason }`
-  (`content_transfer_run.approvals`); the audit log has `Merged without approval`, *Merged
-  "<workspace>" without the approval of "<workflow>": <reason>*, and the `Merge` entry says
+  (`content_transfer_run.approvals`); the audit log has `Published without approval`, *Published
+  "<workspace>" without the approval of "<workflow>": <reason>*, and the `Publish` entry says
   *without the approval of*; a write to Main says *Without the approval of "<workflow>":
   <reason>*. The request's part says *Not approved*.
 - **Approvers told, once.** Everyone in any stage's approver groups of each workflow passed
@@ -844,7 +844,7 @@ typed reason, always recorded, and the approvers passed over are told.
   *Translations*, each with how many it lists, and beside them are *For you* (what waits on the
   reader), *Everything* (all they may read) and *Done* (decided, or read). Comments are only the
   reader's own ([`comments.md`](comments.md)). Translations are jobs back for review, for whoever
-  sent them and whom they are shared with until merged, discarded or cancelled (story 600,
+  sent them and whom they are shared with until published, discarded or cancelled (story 600,
   [`translation.md`](translation.md), "In the Inbox"). A list holds 25 at a time, and its address holds what is
   chosen: `view/items?kind&show&page&item`.
 - **Published without approval** (story 672) — a *Not approved* item, for each approver
@@ -916,7 +916,7 @@ typed reason, always recorded, and the approvers passed over are told.
   with its alias beside it, locked, in the back office's own name-and-alias control: a new
   workflow's alias follows its name until the lock is opened. Three tabs: *Details*, which
   opens first, with *Covers* (*Pages under*, *Pages of type*, and *Also include* with the four
-  kinds, story 673); *Stages*, the flow from *Sent* through each stage to *Merged* on the
+  kinds, story 673); *Stages*, the flow from *Sent* through each stage to *Published* on the
   canvas, stages dragged into place, *Add a stage* and *Connect stages* above it (clicking an
   arrow removes it; stages side by side still show so), and beside it the selected stage's
   *Name*, *Alias*, *Approvers*, *How many*, *Sending back goes to* and *Remove*; *Settings*,
@@ -925,7 +925,7 @@ typed reason, always recorded, and the approvers passed over are told.
   workflow changes*). A saved workflow keeps its *Source* tab. *Delete* and *Save* are in the
   footer. Read-only where the schema directory is.
 - **A page's Info tab** (story 692, artboard 35) — the workflow covering it, headed
-  *Workflow: <name>*, its stages drawn from *Sent* to *Merged* with the groups that approve
+  *Workflow: <name>*, its stages drawn from *Sent* to *Published* with the groups that approve
   each, by name, and *Edit this workflow* for whoever may change workflows, opening the
   designer at it (`workflow-info.js`, a `workspaceInfoApp`). Nothing shows where none covers
   the page, or workflows are off. It reads `approvals/covering/{page}`, which needs Read on the
@@ -952,7 +952,7 @@ signed in (`crombolo login`):
 - `crombolo workspace send <workspace> [--note] [--at] [--hold] [--accept-lossy]` sends a
   workspace for approval, and `crombolo workspace withdraw <workspace>` takes it back (story 664).
   `--without-approval <workflow>`, repeatable, skips a workflow that lets the person signed in
-  skip it (story 671); with every one skipped it is merged at once. `content new|update|publish|
+  skip it (story 671); with every one skipped it is published at once. `content new|update|publish|
   unpublish|unschedule` and `content block …` take `--without-approval` for a covered change in
   Main.
 - `crombolo workflows off|on [<workflow>]` turns them all, or one, off and on (story 687),
@@ -961,7 +961,7 @@ signed in (`crombolo login`):
 - `crombolo approvals list` lists the workspaces waiting for approval. `--waiting-for-me`
   keeps those on a stage the reader may decide, and `--history` lists the decided ones.
 - `--hold` on `workspace send` and `approvals approve` holds it once approved (story 787). Then
-  `crombolo workspace merge <workspace>` merges it, and `crombolo workspace reopen <workspace>
+  `crombolo workspace publish <workspace>` publishes it, and `crombolo workspace reopen <workspace>
   --yes` opens it to change. `workspace list` says since when it is approved, and
   `workspace status` who holds it and what Main changed since.
 - `crombolo approvals approve|send-back <workspace> [--workflow] [--stage] [--note]` decides a
@@ -1012,7 +1012,7 @@ its alias the export's name.
   `crombolo workflows new` and the `workflows` edits do the same.
 - **A type moved or renamed** is followed into the workflows that import it.
 - **In a workspace** a workflow is changed in the workspace's copy and merged by line;
-  a merge that leaves it unreadable is a conflict (story 505).
+  a publish that leaves it unreadable is a conflict (story 505).
 - **It changes as code does** (story 527): saving one needs the Code permission as well as
   Workflows, and nothing changes it where the code is locked (`contentFilesLocked`). Without
   Code, or where the code cannot change, the designer opens read-only and says why. A schema

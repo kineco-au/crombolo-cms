@@ -17,10 +17,10 @@ export interface ProblemDetails {
   invalidProperties?: string[]
   failedBranchItems?: Array<{ id: string; operationStatus: string }>
   /**
-   * Story 669: the workflow covering the page a write to Main was refused for; `mergeOnly` in
-   * its place where Main takes changes only by a merge.
+   * Story 669: the workflow covering the page a write to Main was refused for; `workspaceOnly` in
+   * its place where Main takes changes only from a workspace.
    */
-  covered?: { workflow?: string; mergeOnly?: true; page: string; key: string | null }
+  covered?: { workflow?: string; workspaceOnly?: true; page: string; key: string | null }
 }
 
 export const PROBLEM_TYPE = 'Error'
@@ -38,8 +38,8 @@ export function problemResponse(problem: ProblemDetails, headers?: HeadersInit):
   })
 }
 
-/** The title of a direct write's refusal where Main takes changes only by a merge. */
-export const MAIN_MERGE_ONLY_TITLE = 'Main takes changes only by a merge'
+/** The title of a direct write's refusal where Main takes changes only from a workspace. */
+export const MAIN_MERGE_ONLY_TITLE = 'Main takes changes only from a workspace'
 
 /**
  * Story 669: a write to Main of a page a workflow covers, made in a workspace instead. Story
@@ -48,7 +48,7 @@ export const MAIN_MERGE_ONLY_TITLE = 'Main takes changes only by a merge'
 export const coveredProblem = (
   covered: {
     workflow?: string
-    mergeOnly?: true
+    workspaceOnly?: true
     page: string
     key: string | null
     kind?: WorkflowKind
@@ -56,7 +56,7 @@ export const coveredProblem = (
   detail: string,
 ) =>
   problemDetails({
-    title: covered.mergeOnly
+    title: covered.workspaceOnly
       ? MAIN_MERGE_ONLY_TITLE
       : covered.kind
         ? `${covered.workflow} covers ${WORKFLOW_KIND_WORDS[covered.kind]}`

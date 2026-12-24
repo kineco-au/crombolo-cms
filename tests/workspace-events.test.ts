@@ -148,15 +148,15 @@ describe(`a workspace's life, raised (${dialectUnderTest})`, () => {
     ])
 
     await s.save(home, { title: 'Sale on' }, sale.key)
-    const merged = await s.send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const merged = await s.send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
     expect(merged.status).toBe(200)
-    const [announced] = await s.of('Crombolo.WorkspaceMerged')
+    const [announced] = await s.of('Crombolo.WorkspacePublished')
     expect(announced).toMatchObject({
       key: sale.key,
-      workspace: { state: 'merged' },
+      workspace: { state: 'published' },
       change: { key: sale.key, name: 'Spring sale' },
     })
-    expect(await s.of('Crombolo.WorkspaceMerged')).toHaveLength(1)
+    expect(await s.of('Crombolo.WorkspacePublished')).toHaveLength(1)
 
     const footer = await s.opened('Footer')
     expect((await s.send('DELETE', `${WORKSPACES}/${footer.key}`)).status).toBe(204)
@@ -300,12 +300,12 @@ describe('what a workspace event is posted', () => {
       key: 'w1',
       name: 'Spring sale',
       owner: 'u1',
-      state: 'merged' as const,
+      state: 'published' as const,
     }
     expect(
       webhookPayload(
         {
-          alias: 'Crombolo.WorkspaceMerged',
+          alias: 'Crombolo.WorkspacePublished',
           key: 'w1',
           workspace,
           by: 'tool',
@@ -316,7 +316,7 @@ describe('what a workspace event is posted', () => {
       ),
     ).toEqual({
       Id: 'w1',
-      Workspace: { Key: 'w1', Name: 'Spring sale', Owner: 'u1', State: 'merged' },
+      Workspace: { Key: 'w1', Name: 'Spring sale', Owner: 'u1', State: 'published' },
       By: 'tool',
       Tool: { Id: 'agent-7', Name: 'Release bot' },
       Change: { Key: 'c1', Name: 'Spring sale' },

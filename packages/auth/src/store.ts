@@ -4,7 +4,7 @@
  * Everything bearer-shaped is stored hashed, so a database read cannot yield a
  * usable credential.
  */
-import { normaliseUuid } from '@crombolo/core'
+import { currentVerb, normaliseUuid } from '@crombolo/core'
 import { type Db, DbDate, fromDbBool, UserRepository } from '@crombolo/data'
 import { AgentStore } from './agents.ts'
 import { DeviceStore } from './device.ts'
@@ -493,10 +493,10 @@ export class AuthStore {
       groupNames: groups.map((g) => String(g.name ?? g.alias)),
       isAdmin: groups.some((g) => String(g.alias) === 'admin'),
       hasAccessToAllLanguages: groups.some((g) => fromDbBool(g.has_access_to_all_languages)),
-      permissions: permissions.map((p) => String(p.permission)),
+      permissions: [...new Set(permissions.map((p) => currentVerb(String(p.permission))))],
       granular: granular.map((g) => ({
         nodeKey: String(g.unique_id),
-        permission: String(g.permission),
+        permission: currentVerb(String(g.permission)),
         context: String(g.context),
       })),
     }

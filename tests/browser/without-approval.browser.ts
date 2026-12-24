@@ -99,7 +99,7 @@ test('a waiting workspace: Publish without approval asks a reason, then merges i
     })
     expect(put.status(), await put.text()).toBe(200)
     const findings = (
-      (await (await page.request.get(`${WORKSPACES}/${workspace}/merge`)).json()) as {
+      (await (await page.request.get(`${WORKSPACES}/${workspace}/publish`)).json()) as {
         findings?: Array<{ id: string }>
       }
     ).findings

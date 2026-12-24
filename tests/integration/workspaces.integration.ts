@@ -310,7 +310,7 @@ describe('a workspace on a running site, end to end', () => {
 
     // What the merge would do, then the merge.
     const preview = await json<{ pages: unknown[]; files: { writes: string[] } }>(
-      await call('GET', `${WORKSPACES}/${sale.key}/merge`),
+      await call('GET', `${WORKSPACES}/${sale.key}/publish`),
     )
     expect(preview.files.writes).toEqual(
       expect.arrayContaining([
@@ -319,7 +319,7 @@ describe('a workspace on a running site, end to end', () => {
       ]),
     )
     expect(preview.pages).toHaveLength(1)
-    await json(await call('POST', `${WORKSPACES}/${sale.key}/merge`, {}))
+    await json(await call('POST', `${WORKSPACES}/${sale.key}/publish`, {}))
 
     expect(pageFile()).toContain('strapline')
     expect(bannerFile()).toContain('Sale on')
@@ -352,7 +352,7 @@ describe('a workspace on a running site, end to end', () => {
       ).status,
     ).toBe(200)
 
-    const refused = await call('POST', `${WORKSPACES}/${rebrand.key}/merge`, {})
+    const refused = await call('POST', `${WORKSPACES}/${rebrand.key}/publish`, {})
     expect(refused.status).toBe(409)
     expect(((await refused.json()) as { blockers: string[] }).blockers).toEqual([
       'The definition components/content-types/textPage.type.ts was changed in both the workspace and Main.',
@@ -363,7 +363,7 @@ describe('a workspace on a running site, end to end', () => {
         side: 'mine',
       }),
     )
-    await json(await call('POST', `${WORKSPACES}/${rebrand.key}/merge`, {}))
+    await json(await call('POST', `${WORKSPACES}/${rebrand.key}/publish`, {}))
     expect(
       readFileSync(join(site(), 'components', 'content-types', 'textPage.type.ts'), 'utf8'),
     ).toContain("name: 'Landing page'")
@@ -469,9 +469,9 @@ describe('a workspace on a running site, end to end', () => {
     // Both changed both fields: the merge is refused, naming each.
     const plan = await json<{
       conflicts: Array<{ field: string; mine: unknown; theirs: unknown }>
-    }>(await call('GET', `${WORKSPACES}/${copy.key}/merge`))
+    }>(await call('GET', `${WORKSPACES}/${copy.key}/publish`))
     expect(plan.conflicts.map((c) => c.field).sort()).toEqual(['strapline||', 'title||'])
-    const refused = await call('POST', `${WORKSPACES}/${copy.key}/merge`, {})
+    const refused = await call('POST', `${WORKSPACES}/${copy.key}/publish`, {})
     expect(refused.status).toBe(409)
 
     // One answer from each side, then the merge goes.
@@ -481,7 +481,7 @@ describe('a workspace on a running site, end to end', () => {
         answers: { 'title||': 'mine', 'strapline||': 'theirs' },
       }),
     )
-    await json(await call('POST', `${WORKSPACES}/${copy.key}/merge`, {}))
+    await json(await call('POST', `${WORKSPACES}/${copy.key}/publish`, {}))
     await liveSays('Ours, from the workspace')
     const merged = await json<{ values: Array<{ alias: string; value: unknown }> }>(
       await call('GET', `${API}/document/${home}`),

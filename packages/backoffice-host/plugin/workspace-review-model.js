@@ -142,7 +142,7 @@ export function reviewModel(full, now = new Date(), timeZone = undefined) {
  * merged, every read in it is refused. `tab` is the tab's workspace, null for Main. Pure.
  */
 export const closedHere = (request, tab) =>
-  request?.state === 'merged' && Boolean(tab?.key) && tab.key === request.workspace?.key
+  request?.state === 'published' && Boolean(tab?.key) && tab.key === request.workspace?.key
 
 /** What a press of Accept or Reject sets: pressing the mark it has takes it away. */
 export const markAfter = (row, pressed) =>

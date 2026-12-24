@@ -328,37 +328,37 @@ describe('covered pages at the command line (story 669)', () => {
     ok('types', 'sync')
     const file = join(site, 'content/pages/home.ts')
     writeFileSync(file, readFileSync(file, 'utf8').replace("'Welcome'", "'Merged here'"))
-    const mergeOnly = { CROMBOLO_MAIN_MERGE_ONLY: 'true' }
+    const workspaceOnly = { CROMBOLO_MAIN_WORKSPACE_ONLY: 'true' }
     const apply = ['site', 'apply', '--resolve-all=take-bundle', '-o', 'json']
     type Answer = {
       workspace: { name: string } | null
       request: unknown
       notSent: unknown
-      merged: { changeId: string } | null
+      publishedToMain: { changeId: string } | null
     }
     const answer = (...more: string[]) => {
-      const run = cli([...apply, ...more], mergeOnly)
+      const run = cli([...apply, ...more], workspaceOnly)
       expect(run.code, run.out + run.err).toBe(0)
       return JSON.parse(run.out) as Answer
     }
     const left = answer()
-    expect(left).toMatchObject({ request: null, notSent: null, merged: null })
+    expect(left).toMatchObject({ request: null, notSent: null, publishedToMain: null })
     expect(left.workspace).toBeTruthy()
-    const merged = answer('--merge')
+    const merged = answer('--to-main')
     expect(merged).toMatchObject({ request: null, notSent: null })
-    expect(merged.merged?.changeId).toBeTruthy()
+    expect(merged.publishedToMain?.changeId).toBeTruthy()
     expect(title('/Home')).toBe('Merged here')
     writeFiles(site, { 'components/workflows/signOff.ts': WORKFLOW })
     ok('types', 'sync')
-    // Covered: staged and not merged, as without --merge (here left: the workspaces open above
+    // Covered: staged and not merged, as without --to-main (here left: the workspaces open above
     // conflict with it, so it is not sent).
     const covered = cli(
-      ['site', 'import', 'before.tgz', '--replace', '--merge', '-o', 'json'],
-      mergeOnly,
+      ['site', 'import', 'before.tgz', '--replace', '--to-main', '-o', 'json'],
+      workspaceOnly,
     )
     expect(covered.code, covered.out + covered.err).toBe(0)
     const kept = JSON.parse(covered.out) as Answer
     expect(kept.workspace).toBeTruthy()
-    expect(kept.merged).toBeNull()
+    expect(kept.publishedToMain).toBeNull()
   }, 120_000)
 })

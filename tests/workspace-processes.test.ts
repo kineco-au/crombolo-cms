@@ -179,7 +179,7 @@ describe(`a workspace's own process (${dialectUnderTest})`, () => {
       expect(alive(pid)).toBe(true)
       const closed =
         close === 'merge'
-          ? await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+          ? await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
           : await send('DELETE', `${WORKSPACES}/${sale.key}`)
       expect(closed.status).toBeLessThan(300)
       expect(h.server.workspaceProcesses?.pidOf(sale.key)).toBeUndefined()

@@ -24,7 +24,7 @@ December 2026, release 0.99. Some 460 stories are done, across epics A to V
   [`packaging-and-upgrades.md`](packaging-and-upgrades.md)).
 - **Headless or rendered:** the Delivery API, a Next.js integration and a single-page
   front end, or templates with islands rendered by Crombolo itself.
-- **Workspaces** carry changes to pages, types and code apart from what is live, merged
+- **Workspaces** carry changes to pages, types and code apart from what is live, published
   with approvals ([`workspaces.md`](workspaces.md)).
 - **A site from the command line:** `crombolo` builds, moves and runs a site, here or on
   another one through the remote protocol.

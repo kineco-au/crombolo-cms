@@ -43,7 +43,7 @@ const json = <T>(site: string, ...args: string[]) =>
 /** A change to Home merged on a site from a workspace of its own name. */
 function merged(site: string, name: string, ...sets: string[]) {
   edit(site, name, ...sets)
-  ok(site, 'workspace', 'merge', name, '--yes')
+  ok(site, 'workspace', 'publish', name, '--yes')
 }
 const edit = (site: string, workspace: string, ...sets: string[]) =>
   ok(
@@ -150,7 +150,7 @@ describe('a workspace started from another site (story 732)', () => {
   test('without --yes it says what would be brought, and opens nothing', () => {
     const dry = ok('local', ...from('Spring'))
     expect(dry.out).toContain('← shared.example › local (main)')
-    expect(dry.out).toMatch(/merge\s+One\n\s+merge\s+Two\n/)
+    expect(dry.out).toMatch(/published-workspace\s+One\n\s+published-workspace\s+Two\n/)
     expect(dry.out).toContain('would open "Spring" here, and an empty "Spring" there, linked to it')
     expect(dry.out).toContain('Nothing was brought or opened: --yes brings them and opens it.')
     const said = json<Opened>('local', ...from('Spring'))

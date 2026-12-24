@@ -71,18 +71,19 @@ const heldIn = (site: string) => withDb(site, (db) => new ChangeRepository(db).h
 
 /** A change merged on `site` from a workspace of its own name: its key. */
 function merged(site: string, name: string, set: string): string {
-  ok(site, 'content', 'update', '/Home', '--set', set, '--publish', '--workspace', name)
+  ok(site, 'content', 'update', '/Home', '--set', set, '--workspace', name)
   const listed = json<{ items: Array<{ key: string; name: string; state: string }> }>(
     site,
     'workspace',
     'list',
   ).items.find((w) => w.name === name && w.state === 'open') as { key: string }
-  ok(site, 'workspace', 'merge', listed.key, '--yes')
+  ok(site, 'workspace', 'publish', listed.key, '--yes')
   const { items } = json<{ items: Array<{ key: string; kind: string; name: string }> }>(
     site,
     'changes',
   )
-  return (items.find((c) => c.kind === 'merge' && c.name === name) as { key: string }).key
+  return (items.find((c) => c.kind === 'published-workspace' && c.name === name) as { key: string })
+    .key
 }
 
 /** A fresh copy of the source folder in `name`, its own site, for a pull to replace. */
@@ -208,7 +209,6 @@ describe('a copy of a site and the changes its source holds', () => {
       '/Home',
       '--set',
       'title=From the copy',
-      '--publish',
       '--workspace',
       'Back',
     )
@@ -226,7 +226,7 @@ describe('a copy of a site and the changes its source holds', () => {
       'a',
       '--yes',
     )
-    ok(at('a'), 'workspace', 'merge', pushed.workspace, '--yes')
+    ok(at('a'), 'workspace', 'publish', pushed.workspace, '--yes')
     expect(await valueIn(at('a'), 'title')).toBe('From the copy')
     expect(await valueIn(at('a'), 'intro')).toBe('From the source')
   }, 240_000)

@@ -122,8 +122,8 @@ describe('merges in the list (story 714)', () => {
     ...plain,
     versions: [
       v('5', '2026-12-16T10:00:00Z', { draft: true, before: { id: '4', date: '' } }),
-      v('4', '2026-12-15T10:00:01Z', { merge: 'm', kind: 'publish' }),
-      v('3', '2026-12-15T10:00:00Z', { merge: 'm' }),
+      v('4', '2026-12-15T10:00:01Z', { workspace: 'm', kind: 'publish' }),
+      v('3', '2026-12-15T10:00:00Z', { workspace: 'm' }),
       v('1', first.date),
     ],
     removed: [
@@ -133,10 +133,10 @@ describe('merges in the list (story 714)', () => {
         by,
         changes: [],
         restorable: false,
-        merge: 'm',
+        workspace: 'm',
       },
     ],
-    merges: [
+    workspaces: [
       merge('m', '2026-12-15T10:00:02Z', {
         sentBy: { key: 'p', name: 'Priya' },
         goesLiveAt: '2026-12-20T06:00:00Z',
@@ -150,23 +150,23 @@ describe('merges in the list (story 714)', () => {
 
   test('a merge is one entry in place of its versions, one that wrote none listed too', () => {
     const entries = timeline(history)
-    expect(entries.map((e) => e.id)).toEqual(['5', 'merge-m', 'merge-n', '1'])
+    expect(entries.map((e) => e.id)).toEqual(['5', 'workspace-m', 'workspace-n', '1'])
     expect(entries[1]).toMatchObject({
       title: 'Spring campaign',
       version: '4',
       changes: [{ language: '', names: 'Hours' }],
     })
-    expect(entries[1]?.line).toMatch(/^Merged .+ by Ada · sent by Priya$/)
+    expect(entries[1]?.line).toMatch(/^Published .+ by Ada · sent by Priya$/)
     expect(entries[1]?.goesLive).not.toBe('')
-    expect(entries[2]?.line).toMatch(/^Merged .+ by Ada$/)
+    expect(entries[2]?.line).toMatch(/^Published .+ by Ada$/)
     expect(entries[2]?.version).toBeUndefined()
   })
 
   test('the newest that is not only the draft is chosen at first', () => {
     const entries = timeline(history)
-    expect(firstPick(entries)?.id).toBe('merge-m')
+    expect(firstPick(entries)?.id).toBe('workspace-m')
     expect(firstPick(entries.slice(0, 1))?.id).toBe('5')
-    expect(firstPick(entries.slice(2, 3))?.id).toBe('merge-n')
+    expect(firstPick(entries.slice(2, 3))?.id).toBe('workspace-n')
   })
 
   test('it is compared with the version before it, the draft and others offered', () => {
@@ -227,7 +227,7 @@ describe('the bar at the foot (story 714)', () => {
 
   test('offers nothing for the draft, nor for a merge with no version kept', () => {
     expect(labels({ ...entry, draft: true })).toEqual([])
-    expect(labels({ ...entry, type: 'merge', version: undefined })).toEqual([])
+    expect(labels({ ...entry, type: 'workspace', version: undefined })).toEqual([])
     expect(labels(undefined)).toEqual([])
   })
 

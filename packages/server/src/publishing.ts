@@ -30,7 +30,7 @@ export const PUBLISHING_ACTIONS = [
   'schedule',
   'unpublish',
   'bring-back',
-  'merge',
+  'workspace',
 ] as const
 export type PublishingAction = (typeof PUBLISHING_ACTIONS)[number]
 
@@ -46,8 +46,8 @@ interface Place {
   name: string
 }
 
-/** Where the work went: the caller's workspace, Main directly, or Main by a merge. */
-export type PublishingRoute = 'workspace' | 'main' | 'merge'
+/** Where the work went: the caller's workspace, Main directly, or Main from a workspace. */
+export type PublishingRoute = 'workspace' | 'main' | 'to-main'
 
 export type PublishingAnswer =
   | {
@@ -74,8 +74,8 @@ export type PublishingAnswer =
       outcome: 'refused'
       reasons: string[]
       keptIn: Place | null
-      /** Where it stopped: the checks, the work itself, or the merge. */
-      stage: 'check' | 'work' | 'merge'
+      /** Where it stopped: the checks, the work itself, or publishing it. */
+      stage: 'check' | 'work' | 'publish'
       kind?: string
       errors?: Array<{ alias: string; culture: string | null; messages: string[] }>
       blocked?: Array<{ name: string; reasons: string[] }>
@@ -101,7 +101,7 @@ export interface PublishingAsked {
   note: string | null
   withoutApproval: string | undefined
   dryRun: boolean
-  /** The command line's `--merge`: a page a workflow covers is refused, not sent. */
+  /** The command line's `--to-main`: a page a workflow covers is refused, not sent. */
   ifCovered: 'send' | 'refuse'
   accept: string[]
 }
@@ -141,13 +141,14 @@ export function publishingAsked(
   if (page && !UUID.test(page)) return 'Name the page by its key.'
   const values =
     body.values && typeof body.values === 'object' ? (body.values as Record<string, unknown>) : null
-  if (action !== 'merge' && !page && !values) return 'Name the page, or give a new one its values.'
-  if (!page && values && action !== 'merge' && !values.documentType)
+  if (action !== 'workspace' && !page && !values)
+    return 'Name the page, or give a new one its values.'
+  if (!page && values && action !== 'workspace' && !values.documentType)
     return 'A new page needs its type.'
   const publishAt = timeOf(body.publishAt)
   const unpublishAt = timeOf(body.unpublishAt)
-  if (action === 'merge' && (publishAt || unpublishAt))
-    return 'A merge takes no time: it goes into Main now.'
+  if (action === 'workspace' && (publishAt || unpublishAt))
+    return 'A workspace is published now: leave out the time.'
   if (publishAt === 'invalid' || unpublishAt === 'invalid')
     return 'Give the time as an ISO date and time.'
   for (const at of [publishAt, unpublishAt])
@@ -158,8 +159,8 @@ export function publishingAsked(
     return 'Say when, with publishAt or unpublishAt.'
   const into = body.into as Record<string, unknown> | undefined
   const workspace = typeof body.workspace === 'string' ? body.workspace : null
-  if (action === 'merge' && (!workspace || !UUID.test(workspace)))
-    return 'Name the workspace to merge by its key.'
+  if (action === 'workspace' && (!workspace || !UUID.test(workspace)))
+    return 'Name the workspace to publish by its key.'
   const withoutApproval =
     typeof body.withoutApproval === 'string' ? body.withoutApproval : undefined
   return {
@@ -235,7 +236,7 @@ export interface PublishingDeps {
   documents(workspace?: Workspace): DocumentOperations | undefined
   /** A workspace's Library operations: an item there is brought back as a page is. */
   elements(workspace: Workspace): ElementOperations | undefined
-  mergeOnly(): boolean
+  workspaceOnly(): boolean
   withoutApprovalOn(): boolean
   /** Why this person may not work in workspaces here, if not. */
   workspacesRefusal(principal: Principal): string | undefined
@@ -276,7 +277,7 @@ interface Thrown {
 
 const refusedAnswer = (
   reasons: readonly string[],
-  stage: 'check' | 'work' | 'merge',
+  stage: 'check' | 'work' | 'publish',
   more: Partial<Extract<PublishingAnswer, { outcome: 'refused' }>> = {},
 ): PublishingAnswer => ({
   outcome: 'refused',
@@ -373,7 +374,7 @@ export function createPublishing(deps: PublishingDeps) {
   async function work(
     ops: DocumentOperations,
     principal: Principal,
-    action: Exclude<PublishingAction, 'merge'>,
+    action: Exclude<PublishingAction, 'workspace'>,
     asked: PublishingAsked,
     key: string,
     exists: boolean,
@@ -489,7 +490,7 @@ export function createPublishing(deps: PublishingDeps) {
 
   async function pageAction(
     principal: Principal,
-    action: Exclude<PublishingAction, 'merge'>,
+    action: Exclude<PublishingAction, 'workspace'>,
     asked: PublishingAsked,
     callerWorkspace: string | null,
   ): Promise<PublishingAnswer> {
@@ -531,7 +532,7 @@ export function createPublishing(deps: PublishingDeps) {
     const writes: CoveredWrite[] = exists
       ? pages.map((p) => ({
           key: p.key,
-          // The command line's `--merge` refuses a page any workflow covers, its take-down too.
+          // The command line's `--to-main` refuses a page any workflow covers, its take-down too.
           does: asked.ifCovered === 'refuse' ? ('publish' as const) : doesOf(action),
         }))
       : [
@@ -545,7 +546,7 @@ export function createPublishing(deps: PublishingDeps) {
     if (exists && asked.values && action !== 'unpublish' && action !== 'save-draft')
       writes.unshift({ key, does: 'change' })
     const covered = await coveredBy(writes)
-    const mergeOnly = deps.mergeOnly()
+    const workspaceOnly = deps.workspaceOnly()
     const named = (p: { key: string; name: string }) => ({ key: p.key, name: p.name })
     const listed: PublishedPage[] = pages.map((p) => ({ ...named(p), changed: false }))
     const intoMain = async (w: Workspace, takes: Place[]): Promise<PublishingAnswer> => {
@@ -555,7 +556,7 @@ export function createPublishing(deps: PublishingDeps) {
       if (merged.status >= 200 && merged.status < 300)
         return {
           outcome: 'done',
-          route: 'merge',
+          route: 'to-main',
           name,
           pages: listed,
           workspace: placeOf(w),
@@ -609,7 +610,7 @@ export function createPublishing(deps: PublishingDeps) {
           asked.withoutApproval,
         )
         if ('refused' in skip && skip.refused) return refusedAnswer([skip.refused], 'check', dry)
-        if (!mergeOnly) {
+        if (!workspaceOnly) {
           if (asked.dryRun)
             return {
               outcome: 'done',
@@ -644,7 +645,7 @@ export function createPublishing(deps: PublishingDeps) {
             })
             return {
               outcome: 'done',
-              route: 'merge',
+              route: 'to-main',
               name,
               pages: listed,
               workspace: placeOf(w),
@@ -666,7 +667,7 @@ export function createPublishing(deps: PublishingDeps) {
         dry,
         async (w) => {
           // The covered page below was a draft left out of the branch, so nothing here is covered.
-          if (mergeOnly && asked.includeUnpublished === false && !(await deps.covered(w)))
+          if (workspaceOnly && asked.includeUnpublished === false && !(await deps.covered(w)))
             return intoMain(w, (await draftsTaken(pages, action, asked)).pages)
           const { asPublished: _, ...kept } = w
           const workflows = await deps.workflowsOf(kept)
@@ -690,7 +691,7 @@ export function createPublishing(deps: PublishingDeps) {
         { workflow: covered.workflow },
       )
     }
-    if (!mergeOnly) {
+    if (!workspaceOnly) {
       if (asked.dryRun)
         return {
           outcome: 'done',
@@ -706,7 +707,7 @@ export function createPublishing(deps: PublishingDeps) {
       return inMain(principal, action, asked, key, exists, name)
     }
     const takes = await draftsTaken(pages, action, asked)
-    if (asked.dryRun && takes.refusal) return refusedAnswer([takes.refusal], 'merge', dry)
+    if (asked.dryRun && takes.refusal) return refusedAnswer([takes.refusal], 'publish', dry)
     return throughWorkspace(
       principal,
       action,
@@ -751,13 +752,13 @@ export function createPublishing(deps: PublishingDeps) {
   const mergeWords = (body: Record<string, unknown>): string => {
     const items = itemsOf(body)
     if (items.length > 0) return items.join(' ')
-    return String(body.message ?? body.title ?? 'It could not be merged.')
+    return String(body.message ?? body.title ?? 'It could not be published.')
   }
 
   /** The work done in Main itself, where it may be changed directly. */
   async function inMain(
     principal: Principal,
-    action: Exclude<PublishingAction, 'merge'>,
+    action: Exclude<PublishingAction, 'workspace'>,
     asked: PublishingAsked,
     key: string,
     exists: boolean,
@@ -841,7 +842,7 @@ export function createPublishing(deps: PublishingDeps) {
   /** The work done in a workspace the caller already works in, held there. */
   async function inWorkspace(
     principal: Principal,
-    action: Exclude<PublishingAction, 'merge'>,
+    action: Exclude<PublishingAction, 'workspace'>,
     asked: PublishingAsked,
     workspace: Workspace,
     _opened: boolean,
@@ -911,7 +912,7 @@ export function createPublishing(deps: PublishingDeps) {
    */
   async function throughWorkspace(
     principal: Principal,
-    action: Exclude<PublishingAction, 'merge'>,
+    action: Exclude<PublishingAction, 'workspace'>,
     asked: PublishingAsked,
     name: string,
     key: string,
@@ -937,7 +938,7 @@ export function createPublishing(deps: PublishingDeps) {
         }
       return {
         outcome: 'done',
-        route: action === 'save-draft' && asked.into ? 'workspace' : 'merge',
+        route: action === 'save-draft' && asked.into ? 'workspace' : 'to-main',
         name,
         pages: listed,
         workspace: null,
@@ -975,14 +976,14 @@ export function createPublishing(deps: PublishingDeps) {
       // Not theirs to merge: nothing stays written, as with the merge route's own refusal.
       if (thrown.merge && (thrown.status === 400 || thrown.status === 403)) {
         holds = false
-        return refusedAnswer([thrown.message], 'merge', { kind: 'forbidden' })
+        return refusedAnswer([thrown.message], 'publish', { kind: 'forbidden' })
       }
       if (typeof thrown.status !== 'number') throw error
       return refusedAnswer(
         thrown.items && thrown.items.length > 0 && !thrown.merge
           ? [thrown.message, ...thrown.items]
           : [thrown.message],
-        'merge',
+        'publish',
         { keptIn: placeOf(workspace) },
       )
     } finally {
@@ -1004,7 +1005,7 @@ export function createPublishing(deps: PublishingDeps) {
     const failed = (error: unknown): PublishingAnswer => {
       const thrown = error as Thrown
       if (typeof thrown.status !== 'number') throw error
-      return refusedAnswer([thrown.message, ...(thrown.items ?? [])], 'merge', {
+      return refusedAnswer([thrown.message, ...(thrown.items ?? [])], 'publish', {
         ...dry,
         keptIn: kept,
       })
@@ -1020,7 +1021,7 @@ export function createPublishing(deps: PublishingDeps) {
           })
           return {
             outcome: 'done',
-            route: 'merge',
+            route: 'to-main',
             name: found.name,
             pages: [],
             workspace: kept,
@@ -1061,7 +1062,7 @@ export function createPublishing(deps: PublishingDeps) {
     if (merged.status >= 200 && merged.status < 300)
       return {
         outcome: 'done',
-        route: 'merge',
+        route: 'to-main',
         name: found.name,
         pages: [],
         workspace: kept,
@@ -1070,7 +1071,7 @@ export function createPublishing(deps: PublishingDeps) {
         warnings: Array.isArray(merged.body.warnings) ? (merged.body.warnings as string[]) : [],
         ...dry,
       }
-    return refusedAnswer([mergeWords(merged.body)], 'merge', { ...dry, keptIn: kept })
+    return refusedAnswer([mergeWords(merged.body)], 'publish', { ...dry, keptIn: kept })
   }
 
   return {
@@ -1081,16 +1082,18 @@ export function createPublishing(deps: PublishingDeps) {
       body: Record<string, unknown>,
       callerWorkspace: string | null,
     ): Promise<Response> {
+      if (action === 'merge')
+        return Response.json({ message: 'This is now publishing/workspace.' }, { status: 410 })
       if (!(PUBLISHING_ACTIONS as readonly string[]).includes(action))
         return Response.json({ message: 'There is no such action.' }, { status: 404 })
       const asked = publishingAsked(action as PublishingAction, body)
       if (typeof asked === 'string') return Response.json({ message: asked }, { status: 400 })
       const answer =
-        action === 'merge'
+        action === 'workspace'
           ? await mergeAction(principal, asked)
           : await pageAction(
               principal,
-              action as Exclude<PublishingAction, 'merge'>,
+              action as Exclude<PublishingAction, 'workspace'>,
               asked,
               callerWorkspace,
             )

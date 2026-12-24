@@ -22,9 +22,9 @@ const gz = (sha: string) => ({ 'content-type': 'application/gzip', 'crombolo-sha
 
 export default class WorkspacePull extends BaseCommand {
   static override summary =
-    'bring changes from another site: those merged there that this site lacks, or one of its workspaces to work on here'
+    'bring changes from another site: those published there that this site lacks, or one of its workspaces to work on here'
   static override description =
-    'Named a workspace, the first pull opens it here to work in and links the two. Every one after it brings what changed there since the two last agreed into the workspace here, and needs no --from. What both changed differently is left here to settle: `crombolo workspace conflicts` lists it. With no workspace named, it brings the changes merged there that this site lacks.'
+    'Named a workspace, the first pull opens it here to work in and links the two. Every one after it brings what changed there since the two last agreed into the workspace here, and needs no --from. What both changed differently is left here to settle: `crombolo workspace conflicts` lists it. With no workspace named, it brings the changes published there that this site lacks.'
   static override examples = [
     '<%= config.bin %> workspace pull --from riverside --from-env production --yes',
     '<%= config.bin %> workspace pull "Spring sale" --from riverside --from-env production --yes',

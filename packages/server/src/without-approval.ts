@@ -132,12 +132,7 @@ const listed = (names: readonly string[]) =>
 
 /** The e-mail's subject and text. Pure. */
 export function toldWords(told: Omit<Told, 'workflows'> & { workflows: readonly string[] }) {
-  const what =
-    told.subject.kind === 'workspace'
-      ? 'merged'
-      : told.subject.kind === 'item'
-        ? 'changed'
-        : 'published'
+  const what = told.subject.kind === 'item' ? 'changed' : 'published'
   return {
     subject: `Not approved: ${told.subject.name}`,
     text: `${told.by.name} ${what} "${told.subject.name}" without the approval of ${listed(told.workflows.map((w) => `"${w}"`))}.\n\nReason: ${told.reason}`,

@@ -19,7 +19,7 @@ export default class ContentRollback extends BaseCommand {
     '--culture restores that language alone (repeatable); what every language shares is left. --property restores one property (repeatable): with --culture, in those languages; without, a shared one. `@name` is the name. Each language it writes must be one you may edit.',
     'Where the page type has changed since, it first says what is emptied, replaced or kept, and what cannot be brought back; --dry-run stops there.',
     'With --publish it is then published as `content publish` publishes it, approvals included.',
-    'A page or Library item a workflow covers is rolled back in a workspace: --workspace names it, opened if there is none, and the site stays as it is until that is merged. There the versions are Main’s and the workspace’s own, and the rollback is the workspace’s newest version.',
+    'A page or Library item a workflow covers is rolled back in a workspace: --workspace names it, opened if there is none, and the site stays as it is until that is published. There the versions are Main’s and the workspace’s own, and the rollback is the workspace’s newest version.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> content rollback /Home previous',

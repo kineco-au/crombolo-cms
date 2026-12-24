@@ -6,15 +6,25 @@ point at `docs/stories/`.
 
 ## Unreleased
 
-- **A workspace is published whole (793).** Every page in a workspace goes live when it is merged: one made there,
+- **A workspace is published, not merged, in every name and word (794).** The back office, the command line, the
+  e-mails and the audit log say *Publish* for making a workspace live, and so does every name a program meets: the
+  routes, the events, the fields and states answered, the permission, the command, the flag and the settings. The old
+  names are not kept, so read "Names that changed" below. A change still passes between a site on 0.110.0 and one on this
+  release, both ways, by push, by staging and between linked workspaces. New: `workspace-publish` among a site's
+  capabilities, in place of `workspace-merge`, which says that it answers the new names. The two halves of a file are
+  still merged, and so is `crombolo translation merge`.
+- **Migration 165** (`AddPublishedNames`) only adds: beside each stored grant of `Crombolo.Workspace.Merge`, in a group
+  or a CI rule, `Crombolo.Workspace.Publish`, and beside each old event on a webhook its new name. Nobody gains or loses
+  a right. The old ones are read as the new, and stay for the release before while it still runs.
+- **A workspace is published whole (793).** Every page in a workspace goes live when it is published: one made there,
   and a live one changed there. A page taken down in Main stays down, with its changes, until it is brought back; one
   taken down in the workspace comes down. Each language follows the same rule by itself, and Library items are as
   pages. No page is left live with a newer draft behind it. In a workspace a page has *Save*, *Save and preview* and a
   menu with *Unpublish* or *Bring back*; *Save and publish* and *Publish with descendants* are Main's alone, and
-  *Schedule publish* stays in the menu for now. Merging says first what goes live, comes down and stays down, and
-  afterwards what did; `crombolo workspace merge --dry-run` and `workspace status` say the same (`goesLive`,
+  *Schedule publish* stays in the menu for now. Publishing says first what goes live, comes down and stays down, and
+  afterwards what did; `crombolo workspace publish --dry-run` and `workspace status` say the same (`goesLive`,
   `comesDown`, `staysDown`, `scheduled`). New: `crombolo content bring-back <page> --workspace <name>`, `bringBack(page)`
-  in `@crombolo/crombolo/publishing`, `publishing/bring-back`, and `stays` and `scheduled` on each page of a merge's
+  in `@crombolo/crombolo/publishing`, `publishing/bring-back`, and `stays` and `scheduled` on each page of a workspace's
   plan. Where Main can be changed directly, *Save* there keeps a draft as before. `docs/workspaces.md`, "What goes live".
 - **What was not live on another site arrives not live (793).** A change or a whole site staged into a workspace keeps
   every page: one not live where it came from stays down and is named, a page's schedule keeps its times, and a live page
@@ -26,71 +36,128 @@ point at `docs/stories/`.
   (`leftOut` in its JSON). A content file's `published` also takes the languages it is live in: `published: ['en-US']`.
   Files exported before are read as they were: check them for edits you did not mean to publish.
 - **Migration 164** (`AddWorkspaceNowLive`) only adds: `now_live` on `workspace`.
-- **An approved workspace can wait to be merged (787).** Whoever sends a workspace, or any approver at any stage,
+- **An approved workspace can wait to be published (787).** Whoever sends a workspace, or any approver at any stage,
   can hold it: *Hold once approved* in *Send for approval* and in the Inbox, `--hold` on `crombolo workspace send`
   and `approvals approve`. Its last approval then leaves it approved and read only, with nothing in Main, until
-  someone who may merge it presses *Publish*, or `crombolo workspace merge`; it is merged as its sender. Where Main
+  someone who may publish it presses *Publish*, or `crombolo workspace publish`; it is published as its sender. Where Main
   has changed in its way nothing is written and it stays approved. *Change it*, or `crombolo workspace reopen --yes`,
   opens it again and takes its approvals away. Its sender and whoever held it are told it is ready, in the Inbox and
-  by e-mail. A request approved after the time set on it now waits in the same way, where it was merged at once.
+  by e-mail. A request approved after the time set on it now waits in the same way, where it was published at once.
   New: the event `Crombolo.ApprovalReady`, the request state `approved`, `approvedAt` on a workspace,
   `crombolo inbox --kind ready`, and `workspace-holds` on the remote protocol. In *Send for approval*, *Publish* is
   now *Go live* and *At a time* is *At a scheduled time*.
 - **Migration 163** (`AddWorkspaceHolds`) only adds: `held_by`, `approved_at` and `passed_at` on
   `workspace_request`, and `kind` on `approval_notice`. Requests waiting at the upgrade are decided as they were sent.
 - **A site's own code publishes as the back office's buttons do (785).** `@crombolo/crombolo/publishing` exports
-  `saveDraft`, `publish`, `schedule`, `unpublish` and `mergeWorkspace`. Each is one request, taking the route the
-  site's buttons take: in Main, by a merge where Main takes changes only by one, or in the tab's workspace, and
+  `saveDraft`, `publish`, `schedule`, `unpublish` and `publishWorkspace`. Each is one request, taking the route the
+  site's buttons take: in Main, from a workspace where Main takes changes only from one, or in the tab's workspace, and
   sending what a workflow covers for approval. A page open in the editor beside it is saved first with what is
   typed. Each answers `done`, `sent`, `needs-approval` or `refused`; `dryRun` writes nothing. The calls may change
   in a minor release until 1.0, marked `mayChange` in `docs/api/surface.json`. The server's request is
   `POST <backoffice>/crombolo/api/publishing/{action}`, and `publishing/{action}` on the remote protocol;
-  `--merge` on `content publish`, `content unpublish` and `content update` now uses it, with the same words and
+  `--to-main` on `content publish`, `content unpublish` and `content update` now uses it, with the same words and
   exit codes, and `content publish` and `content unpublish` gain `--dry-run`. *Publish to Main*, its menu and a page's
   *Save as new workspace* make it too, looking and saying as before, so a tab closed halfway no longer leaves a
-  workspace open. A time sent with `merge` is refused, saying why. No migration.
+  workspace open. A time sent for a whole workspace is refused, saying why. No migration.
 - **A page leads back to your own drafts of it (784).** A page, media item or Library item says at the top of its
   screen which of your workspaces change it, latest first, with *Open it there*, and who else changed it in the last
   week, naming their workspace only where you may open it. *Save as new workspace* says when you have one already.
   `crombolo workspace list --page <page>` lists the same. `GET workspaces/touched/{item}` adds `mine` and, on each
   item, `at`. No migration.
 - **A merge asks no question of an extension's or the site's own (786).** `mergeChoices`, in an extension or
-  `crombolo.config.ts`, is gone with nothing in its place, so merging a workspace, *Send for approval*, the Inbox,
+  `crombolo.config.ts`, is gone with nothing in its place, so publishing a workspace, *Send for approval*, the Inbox,
   *Publish to Main* and *Schedule publish* no longer ask it. *Publish to Main* always has that name, and shows on a
   site that declared several questions too. `crombolo status` now also names each setting the site still has that is
   no longer read. No migration.
-- **A merge's event says what became of each page (783).** `Crombolo.WorkspaceMerged` carries `Pages`: each page the
-  merge published, unpublished, scheduled, changed without publishing, moved or deleted, with its languages and the
-  times it set, in UTC, up to 1,000, and `PagesMore` when there are more. Several workspaces merged together each name
+- **A published workspace's event says what became of each page (783).** `Crombolo.WorkspacePublished` carries `Pages`: each page that
+  publishing it published, unpublished, scheduled, changed without publishing, moved or deleted, with its languages and the
+  times it set, in UTC, up to 1,000, and `PagesMore` when there are more. Several workspaces published together each name
   their own. Nothing it carried before changes, and an event queued before the upgrade is sent as it was. No migration.
 
 ### Upgrade notes
 
 - **What breaks (793): a page saved and not published in a workspace now goes live with it.** Run `crombolo upgrade
   check` first: it names each open workspace holding such pages (`nowLive` in its JSON). Each says so once in the back
-  office, and a waiting request shows its approvers. Take out what is not ready with *Undo change* before merging.
+  office, and a waiting request shows its approvers. Take out what is not ready with *Undo change* before publishing.
 - **Publishing a page in a workspace is refused (793),** through the Management API, the remote protocol, an API client,
   a site's own code, `publish()` and the command line: `content publish --workspace`, and `--publish` with `--workspace`
   on `content new`, `update` and `rollback`. Take it out of your scripts, as saving is enough, and use `content
   bring-back` for a page that is down. `--at` and `--until` still set a time there. Taking down a page made in the
   workspace is refused too.
-- **Merging needs Publish on each page it makes live (793),** and Unpublish on each it takes down. Someone who may only
-  update works in the workspace, and someone who may publish merges it. A workflow's approval lets it through as before.
+- **Publishing needs Publish on each page it makes live (793),** and Unpublish on each it takes down. Someone who may only
+  update works in the workspace, and someone who may publish its pages publishes it. A workflow's approval lets it through as before.
 - **A whole site staged in place of this one from a file of drafts made before 0.111.0 is refused (793)** where it holds
   live pages, as it cannot say what was live: export it again.
 - **Reading a request's state (787).** An integration that reads `state` from a workspace's request may now find
-  `approved`: approved, and not merged yet. Without a hold or a time that passed, the last approval still merges.
+  `approved`: approved, and not published yet. Without a hold or a time that passed, the last approval still publishes.
 - **What breaks (786).** An extension or a site's code that read an answer finds none: `Choices` is gone from
-  `Crombolo.WorkspaceMerged`, and `choices` from a change, its bundle, the audit log and every answer of the API and
-  the command line. Gone too are `--choice` on `workspace merge` and `send`, `content publish`, `unpublish` and
+  `Crombolo.WorkspacePublished`, and `choices` from a change, its bundle, the audit log and every answer of the API and
+  the command line. Gone too are `--choice` on `workspace publish` and `send`, `content publish`, `unpublish` and
   `update`, `site import` and `apply`, and `translation merge`; `crombolo approvals choose`;
   `GET workspaces/choices`; the remote protocol's `merge-choices`; and, from the packages, `MergeChoice` and the
   `choices` option of `importStager`.
 - **What to remove (786).** `mergeChoices` from `crombolo.config.ts` and from your extensions, and `--choice` from
   scripts, which is refused as an unknown flag. A `mergeChoices` left behind stops nothing: it is ignored, and
   `crombolo upgrade check`, `crombolo status` and the start-up log name it.
-- **Workspaces waiting for approval (786)** are approved and merged as any other, their answers unused. Answers
+- **Workspaces waiting for approval (786)** are approved and published as any other, their answers unused. Answers
   already recorded stay in the database and are no longer shown.
+
+#### Names that changed (794)
+
+**What breaks: every name that said merge of a workspace says publish, and the old one is not answered.** A route's old
+path answers `410` with the new one and does nothing; the old command and flags are usage errors that name the new ones.
+
+| Where | Before | Now |
+|---|---|---|
+| Command | `crombolo workspace merge` | `crombolo workspace publish` |
+| Flag, on `content publish`, `unpublish` and `update`, `site apply` and `site import` | `--merge` | `--to-main` |
+| Flag, on `content comments` | `--merged` | `--published` |
+| Setting: **the site does not start with the old one**, whatever its value | `mainMergeOnly`, `CROMBOLO_MAIN_MERGE_ONLY` | `mainWorkspaceOnly`, `CROMBOLO_MAIN_WORKSPACE_ONLY` |
+| Setting: the same | `mergeWithoutApproval`, `CROMBOLO_MERGE_WITHOUT_APPROVAL` | `publishWithoutApproval`, `CROMBOLO_PUBLISH_WITHOUT_APPROVAL` |
+| Event | `Crombolo.WorkspaceMerged` | `Crombolo.WorkspacePublished` |
+| Event | `Crombolo.MergedWithoutApproval` | `Crombolo.PublishedWithoutApproval` |
+| The same, by plain name to `crombolo webhooks` | `workspace-merged`, `merged-without-approval` | `workspace-published`, `published-without-approval` |
+| `Outcome` in `Crombolo.ApprovalFinished`, and `State` of a `Workspace` in a payload | `merged` | `published` |
+| Permission | `Crombolo.Workspace.Merge`, `workspaces:merge` | `Crombolo.Workspace.Publish`, `workspaces:publish` |
+| Routes, of the back office and the remote protocol | `workspaces/{key}/merge`, `workspaces/merge` | `workspaces/{key}/publish`, `workspaces/publish` |
+| | `comments/merged` | `comments/published` |
+| Address in the back office | `?workspace=<key>&view=merge` | `view=publish` |
+| Capability in a site's discovery | `workspace-merge` | `workspace-publish` |
+| A workspace, and its request | `state: "merged"`, `mergedAt`, `mayMerge` | `"published"`, `publishedAt`, `mayPublish` |
+| What may be done with a request | `can.merge`, `can.mergeWithoutApproval` | `can.publish`, `can.publishWithoutApproval` |
+| `GET workspaces/mine` | `mainMergeOnly` | `mainWorkspaceOnly` |
+| Publishing a workspace, the pages; `workspace publish -o json` | `merged` | `published` |
+| `content publish` and `unpublish -o json` | `merged` | `published` |
+| `content update`, `site apply` and `site import -o json`, and an import's answer | `merged` | `publishedToMain` |
+| An import's request | `merge: true` | `toMain: true` |
+| Turning workflows off | `merged` | `published` |
+| A change's `kind` | `merge` | `published-workspace` |
+| A page's history | `merges`, and `merge` on a version | `workspaces`, and `workspace` |
+| A thread kept from a published workspace | `merge` | `workspace` |
+| A page's change | id `merge-…` | id `workspace-…` |
+| How a workspace's link ended | `how: "merged"` | `how: "published"` |
+| A workspace's check | code `at-merge`, `takesEffect: "at merge"` | `at-publish`, `"at publish"` |
+| A write Main refuses | `covered.mergeOnly` | `covered.workspaceOnly` |
+| The audit log's new entries | *Merged*, *Merged on approval*, *Merged without approval* | *Published*, *Published on approval*, *Published without approval* |
+
+The audit log's entries from before stay as written, and its filter finds both by either name.
+
+**Before upgrading:**
+
+1. Run `crombolo upgrade check` with this release. It fails on a setting by its old name, and names each webhook the
+   upgrade will move to a new event.
+2. Have whatever receives a webhook accept the new event names and values beside the old ones. The upgrade moves the
+   webhook; it cannot change what receives it.
+3. Rename the settings in `crombolo.config.ts` and the environment **as part of the upgrade, not ahead of it**: this
+   release does not start with an old name, even beside the new one, and 0.110.0 does not know the new one, so a site on
+   it with only the new name would leave Main open to direct changes.
+4. Change scripts, CI jobs and API clients to the new names, to go out with the upgrade.
+
+**After upgrading:**
+
+1. Upgrade the command line and any other copy of the site. Until then a change still passes between the two, but a
+   command that publishes a workspace on a site on the other side is refused, writes nothing and says which to upgrade.
+2. Take the old events and values out of what receives your webhooks.
 
 ## v0.110.0 — 2026-12-24
 

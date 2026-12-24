@@ -66,7 +66,7 @@ import { type Told, withoutApprovalRefused } from './without-approval.ts'
 import {
   APPROVAL_READY,
   APPROVAL_SKIPPED,
-  MERGED_WITHOUT_APPROVAL,
+  PUBLISHED_WITHOUT_APPROVAL,
   recordWorkspaceApproval,
   type WorkspaceApprovalAbout,
   type WorkspaceApprovalEvent,
@@ -408,7 +408,7 @@ export async function coveredInMain(
 }
 
 /**
- * Where Main takes changes only by a merge (`CROMBOLO_MAIN_MERGE_ONLY`): every write to Main is
+ * Where Main takes changes only from a workspace (`CROMBOLO_MAIN_WORKSPACE_ONLY`): every write to Main is
  * covered, as if a workflow covered it, naming the page it is about and any workflow covering it.
  */
 export async function mergeOnlyInMain(
@@ -420,11 +420,12 @@ export async function mergeOnlyInMain(
   // Story 703: the workflow covering it too, so the prompt says why it needs a workspace.
   const by = await coveredInMain(db, writes)
   const workflow = by ? { workflow: by.workflow } : {}
-  if (write.does === 'make') return { mergeOnly: true, ...workflow, page: write.name, key: null }
+  if (write.does === 'make')
+    return { workspaceOnly: true, ...workflow, page: write.name, key: null }
   // A page that is not there is answered as not found, as a covered write's is.
   const node = await new NodeRepository(db).byKey(normaliseUuid(write.key))
   return node
-    ? { mergeOnly: true, ...workflow, page: node.text ?? node.key, key: node.key }
+    ? { workspaceOnly: true, ...workflow, page: node.text ?? node.key, key: node.key }
     : undefined
 }
 
@@ -674,7 +675,7 @@ export function approvedActs(
 export interface WorkspaceRequestView {
   key: string
   workspace: { key: string; name: string }
-  state: WorkspaceRequestState
+  state: Exclude<WorkspaceRequestState, 'merged'> | 'published'
   sentBy: { key: string; name: string }
   sentAt: string
   note: string | null
@@ -712,15 +713,15 @@ export interface WorkspaceRequestView {
     can: { approve: string[]; sendBack: string[] }
   }>
   /**
-   * What the person asking may do with it now; story 672: `mergeWithoutApproval`, an
-   * administrator's *Publish without approval*; story 787: `merge` and `reopen`, for one
+   * What the person asking may do with it now; story 672: `publishWithoutApproval`, an
+   * administrator's *Publish without approval*; story 787: `publish` and `reopen`, for one
    * approved and waiting.
    */
   can: {
     withdraw: boolean
     decide: boolean
-    mergeWithoutApproval: boolean
-    merge: boolean
+    publishWithoutApproval: boolean
+    publish: boolean
     reopen: boolean
   }
   /**
@@ -926,7 +927,7 @@ export class RequestRefused extends ApprovalRefused {
 }
 
 const SAID = {
-  notCovered: 'No workflow covers this workspace: merge it instead.',
+  notCovered: 'No workflow covers this workspace: publish it instead.',
   waiting: 'This workspace is already waiting for approval.',
   notWaiting: 'This workspace is not waiting for approval.',
   decided: 'This request has already been decided.',
@@ -938,12 +939,12 @@ const SAID = {
   staged: 'A staged change is not sent for approval: apply it, or open it to work in.',
   notYours: 'There is nothing for you to decide in this workspace.',
   mayNotSee: 'You may not see this request.',
-  mergeBlocked: 'It cannot be merged as it is.',
+  mergeBlocked: 'It cannot be published as it is.',
   approved: 'This workspace is already approved.',
-  notApproved: 'This workspace is not approved and waiting to be merged.',
-  mayNotMerge: 'You may not merge this workspace.',
+  notApproved: 'This workspace is not approved and waiting to be published.',
+  mayNotMerge: 'You may not publish this workspace.',
   mayNotOpen: 'Only someone working in it can open it to change.',
-  senderGone: 'Whoever sent it can no longer sign in, so it cannot be merged as them.',
+  senderGone: 'Whoever sent it can no longer sign in, so it cannot be published as them.',
 } as const
 
 /** Story 666, the board's words: what a rejection does to Approve. */
@@ -1199,7 +1200,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     return {
       key: request.key,
       workspace: { key: found?.key ?? '', name: found?.name ?? '' },
-      state: request.state,
+      state: request.state === 'merged' ? 'published' : request.state,
       sentBy: person(request.sentBy),
       sentAt: request.sentAt.toISOString(),
       note: request.note,
@@ -1241,12 +1242,12 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       can: {
         withdraw: (waiting || approved) && sender,
         decide: decides,
-        mergeWithoutApproval:
+        publishWithoutApproval:
           waiting &&
           principal.isAdmin &&
           (await withoutApprovalRefused(db, principal, options.withoutApproval?.() === true)) ===
             undefined,
-        merge: approved && options.mayMerge?.(principal, found) === true,
+        publish: approved && options.mayMerge?.(principal, found) === true,
         reopen: approved && !principal.ci && worksIn(found, principal),
       },
       marks: marks.map((m) => {
@@ -1579,13 +1580,13 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     await changes.setApprovals(changeId, approvals)
     const change = await changes.byId(changeId)
     await records().finish(request.id, 'merged', null, change?.key ?? changeId)
-    await announce('Crombolo.ApprovalFinished', about, { by: principal, outcome: 'merged' })
+    await announce('Crombolo.ApprovalFinished', about, { by: principal, outcome: 'published' })
     const allSkipped = approvals.every((a) => a.skippedBy)
     await audit(
       principal,
-      allSkipped ? 'Merged' : 'Merged on approval',
+      allSkipped ? 'Published' : 'Published on approval',
       workspace,
-      `Merged "${workspace.name}", sent by ${sender.name}, ${allSkipped ? 'through' : 'approved through'} ${throughWords(approvals)}${request.publishAt && request.publishAt.getTime() > Date.now() ? `; what it publishes goes live at ${describeTime(request.publishAt)}` : ''}`,
+      `Published "${workspace.name}", sent by ${sender.name}, ${allSkipped ? 'through' : 'approved through'} ${throughWords(approvals)}${request.publishAt && request.publishAt.getTime() > Date.now() ? `; what it publishes goes live at ${describeTime(request.publishAt)}` : ''}`,
     )
   }
 
@@ -1626,7 +1627,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       principal,
       'Approved',
       workspace,
-      `"${workspace.name}" is approved through ${through} and waits to be merged${holder ? `, held by ${holder.name}` : ''}${passed ? `; its time, ${describeTime(passed)}, had passed` : ''}`,
+      `"${workspace.name}" is approved through ${through} and waits to be published${holder ? `, held by ${holder.name}` : ''}${passed ? `; its time, ${describeTime(passed)}, had passed` : ''}`,
     )
     await options.tellReady?.({
       workspace: { key: workspace.key, name: workspace.name },
@@ -1662,8 +1663,8 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         request,
         workspace,
         principal,
-        'Approved, but whoever sent it can no longer merge it.',
-        'approved, but whoever sent it can no longer merge it',
+        'Approved, but whoever sent it can no longer publish it.',
+        'approved, but whoever sent it can no longer publish it',
         said,
       )
       return
@@ -1721,7 +1722,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     asked: SendAsked,
   ): Promise<Sendable> {
     if (workspace.state !== 'open')
-      throw new ApprovalRefused('This workspace was merged already.', 409)
+      throw new ApprovalRefused('This workspace was published already.', 409)
     const open = await records().openFor(workspace.id)
     if (open)
       throw new ApprovalRefused(open.state === 'approved' ? SAID.approved : SAID.waiting, 409)
@@ -1927,7 +1928,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         : await withoutApprovalRefused(db, principal, options.withoutApproval?.() === true, reason)
       if (refused) throw new ApprovalRefused(refused, 403)
       if (workspace.state !== 'open')
-        throw new ApprovalRefused('This workspace was merged already.', 409)
+        throw new ApprovalRefused('This workspace was published already.', 409)
       if (workspace.stagedAsCame) throw new ApprovalRefused(SAID.staged, 409)
       if (workspace.approvedAt) throw new ApprovalRefused(SAID.approved, 409)
       const waiting = await records().waitingFor(workspace.id)
@@ -2020,7 +2021,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       const changes = new ChangeRepository(db)
       await changes.setApprovals(merged.changeId, approvals)
       const changeKey = (await changes.byId(merged.changeId))?.key ?? merged.changeId
-      const outcome = `Not approved: merged by ${principal.name}. Reason: ${reason}`
+      const outcome = `Not approved: published by ${principal.name}. Reason: ${reason}`
       let request = waiting
       if (request) {
         const finishing = request
@@ -2065,14 +2066,18 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           return made
         })
       }
-      await announce(MERGED_WITHOUT_APPROVAL, await aboutOf(principal, request, workspace, held), {
-        by: principal,
-      })
+      await announce(
+        PUBLISHED_WITHOUT_APPROVAL,
+        await aboutOf(principal, request, workspace, held),
+        {
+          by: principal,
+        },
+      )
       await audit(
         principal,
-        'Merged without approval',
+        'Published without approval',
         workspace,
-        `Merged "${workspace.name}" without the approval of ${without}: ${reason}`,
+        `Published "${workspace.name}" without the approval of ${without}: ${reason}`,
       )
       await options.tell?.({
         subject: { kind: 'workspace', key: workspace.key, name: workspace.name },
@@ -2097,7 +2102,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       asked: { accept?: readonly string[] },
     ): Promise<{ changeId: string }> {
       if (workspace.state !== 'open')
-        throw new ApprovalRefused('This workspace was merged already.', 409)
+        throw new ApprovalRefused('This workspace was published already.', 409)
       if (!workspace.stagedAsCame) throw new ApprovalRefused(SAID.mergeBlocked, 409)
       const merged = await options.merge(workspace, principal, {
         accepted: [...(asked.accept ?? [])],
@@ -2261,7 +2266,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         reason: string
         rehearse?: boolean
       },
-    ): Promise<'merged' | 'carried-on' | 'sent-back' | 'left'> {
+    ): Promise<'published' | 'carried-on' | 'sent-back' | 'left'> {
       const on = (alias: string) => !asked.aliases || asked.aliases.includes(alias)
       const waiting = await records().waitingFor(workspace.id)
       const parts = waiting
@@ -2326,7 +2331,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         rehearse: asked.rehearse === true,
         turningOff: true,
       })
-      return 'merged'
+      return 'published'
     },
 
     /** Its sender takes it back: the workspace opens again as it was. */

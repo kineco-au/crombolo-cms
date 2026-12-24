@@ -95,17 +95,17 @@ describe('a workspace’s routes from the command line (story 769)', () => {
     for (const line of lines) expect(diff).toMatch(line)
     expect(diff.indexOf('  route ')).toBeLessThan(diff.indexOf('  file '))
 
-    const dry = run('workspace', 'merge', 'Spring', '--dry-run', '-o', 'json')
+    const dry = run('workspace', 'publish', 'Spring', '--dry-run', '-o', 'json')
     const told = JSON.parse(dry.out) as { routes: Array<{ address: string }>; blockers: string[] }
     expect(told.routes[0]).toMatchObject({ address: '/api/old/:id', change: 'removed' })
     expect(told.blockers.join()).toContain('route-removed')
 
-    const stopped = run('workspace', 'merge', 'Spring', '--yes')
+    const stopped = run('workspace', 'publish', 'Spring', '--yes')
     expect(stopped.code).not.toBe(0)
     expect(stopped.out).toContain('contentPage.tsx may still call it.')
     expect(readFileSync(join(site(), 'components/routes/old.ts'), 'utf8')).toBe(OLD)
 
-    ok('workspace', 'merge', 'Spring', '--yes', '--accept-lossy', 'route-removed')
+    ok('workspace', 'publish', 'Spring', '--yes', '--accept-lossy', 'route-removed')
     expect(readFileSync(join(site(), 'components/routes/old.ts'), 'utf8')).toBe(NEW)
     expect(existsSync(join(site(), 'components/routes/gift.ts'))).toBe(true)
   }, 240_000)

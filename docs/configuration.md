@@ -32,7 +32,7 @@ so it stays complete. Only the Postgres address (`CROMBOLO_POSTGRES_URL`, which
 carries the password), the lock timeout and the path to Deno have no field: they
 belong to the machine the site runs on, not to the site.
 
-Grouped settings — `seo`, `remote`, `deliveryApi` — merge field by field, so a
+Grouped settings — `seo`, `remote`, `deliveryApi` — publish field by field, so a
 config file that sets the title suffix keeps the environment's sitemap switch.
 Relative paths are resolved against the site's own folder, not wherever the
 process was started.
@@ -152,7 +152,7 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_CONTENT_CLIENT_SECRET` | string | — | That service account's secret. Kept secret: never printed. |
 | `CROMBOLO_WORKSPACES` | `true` / `false` | `true` | Whether people may open workspaces, to change pages apart from what everyone else sees and look after them there. On unless set to false; off, every workspace route is refused, pages cannot be sent for translation, and nothing else changes. |
 | `CROMBOLO_PURGE_AFTER_DAYS` | number | `0` | The fewest days between removing a property from a type and deleting its values for good. A purge sooner than that is refused. |
-| `CROMBOLO_WORKSPACES_HOST` | string | — | Where a workspace is looked at before it is merged: a host with `{workspace}` in it, such as `{workspace}.preview.example.com`, and `{host}` for one of the site’s own hosts. Unset, a workspace is opened in a browser on the site’s own address. |
+| `CROMBOLO_WORKSPACES_HOST` | string | — | Where a workspace is looked at before it is published: a host with `{workspace}` in it, such as `{workspace}.preview.example.com`, and `{host}` for one of the site’s own hosts. Unset, a workspace is opened in a browser on the site’s own address. |
 | `CROMBOLO_LINK_MAX_DAYS` | number | `0` | The longest a link made for someone to look at a workspace or at Main may last, in days. 0 makes no such links. |
 | `CROMBOLO_WORKSPACE_LINK_MAX_DAYS` | number | — | Replaced by CROMBOLO_LINK_MAX_DAYS, and read for this release only where that is unset, with a warning at start-up. |
 | `CROMBOLO_WORKSPACE_SITES` | number | `3` | How many workspaces one server keeps ready to be looked at at once. |
@@ -161,8 +161,8 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_WORKSPACE_PROCESS_IDLE_MINUTES` | number | `30` | How long a workspace with changed templates is kept running after the last time it was looked at. |
 | `CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB` | number | `1024` | How much memory a workspace with changed templates may use before it is stopped, to start again when next asked for. Where the memory limit is known, the default is its share of half of it. |
 | `CROMBOLO_WORKSPACE_RENDER_SECONDS` | number | `30` | How long a page of a workspace with changed templates may take to show before it is stopped and the page answers with an error. |
-| `CROMBOLO_MERGE_WITHOUT_APPROVAL` | `true` / `false` | `true` | Whether an administrator may publish without approval, typing a reason, past the workflows covering a change: on a workspace waiting for approval, on a page in Main and from the command line. The approvers passed over are told. Read by the server and the command line. |
-| `CROMBOLO_MAIN_MERGE_ONLY` | `true` / `false` | `false` | Whether Main takes changes only by a merge: every change to pages, media, the Library, types and code and settings is made in a workspace, administrators included, and reaches Main when the workspace is merged. Where a workflow covers a change, its merge still waits for approval. Read by the server and the command line. |
+| `CROMBOLO_PUBLISH_WITHOUT_APPROVAL` | `true` / `false` | `true` | Whether an administrator may publish without approval, typing a reason, past the workflows covering a change: on a workspace waiting for approval, on a page in Main and from the command line. The approvers passed over are told. Read by the server and the command line. |
+| `CROMBOLO_MAIN_WORKSPACE_ONLY` | `true` / `false` | `false` | Whether Main takes changes only from a workspace: every change to pages, media, the Library, types and code and settings is made in a workspace, administrators included, and reaches Main when the workspace is published. Where a workflow covers a change, the workspace still waits for approval. Read by the server and the command line. |
 | `CROMBOLO_WORKFLOWS` | `true` / `false` | — | Turns approval workflows on or off for the whole site, winning over the toggle on the Workflows card. Unset, the toggle decides. Read by the server and the command line. |
 | `CROMBOLO_APPLY_CHANGES_BY` | `any`, `exchange` | `any` | Who may stage or apply a change from another copy of the site. `exchange`: only a sign-in exchanged through an identity provider's `applyAudience`, so a person's own sign-in never can. |
 | `CROMBOLO_SYNC_SCHEMA_AT_BOOT` | `true` / `false` | `true` | Syncs the schema files when the server starts. Turn it off when a deploy runs `crombolo types sync` itself. |
@@ -760,7 +760,7 @@ The members are the live site's: they sign up, change their details and sign in 
   and stays 200: see docs/operations.md, "`/health` on a site whose members another site
   holds".
 - **A check looks for a rule's groups there** (story 494). Checking a bundle or a site
-  file, a change before it is staged, and a workspace's merge view each say when a page's
+  file, a change before it is staged, and a workspace's publish view each say when a page's
   rule names a member group that does not exist. With `liveSite` set the group is
   looked for on the live site, and what is said names that site as where to add it.
   While it isn't answering they say so once, naming the pages whose groups could not be
@@ -834,7 +834,7 @@ It writes itself:
   content. Without it a user group is content, refused here;
 - webhooks, made, changed and deleted as anywhere else (stories 555, 708);
 - throwing away a workspace a change was staged into and that is still only looked at:
-  never merged, never opened to work in, by whoever staged it or an administrator. It
+  never published, never opened to work in, by whoever staged it or an administrator. It
   sends nothing back; any other workspace's delete is content (story 557);
 - emptying the recycle bin, and the redirects it records when a page moves;
 - its jobs, caches, indexes, notices, maintenance and logs;

@@ -172,7 +172,7 @@ describe('a translation back for review (story 600)', () => {
     )
     expect(itemNamed(itemId(back))).toEqual({ kind: 'translation', key: 'j1' })
     expect(stateTag(back)?.[1]).toBe('In review')
-    expect(stateTag({ ...back, state: 'done' })?.[1]).toBe('Merged')
+    expect(stateTag({ ...back, state: 'done' })?.[1]).toBe('Published')
     expect(stateTag({ ...back, state: 'sent' })?.[1]).toBe('Discarded')
   })
 

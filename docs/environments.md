@@ -60,6 +60,6 @@ only by a change: `CROMBOLO_ENVIRONMENT_VALUES_READONLY=true`, or `CROMBOLO_CONT
 
 Turning it on keeps a property's values as its shared value. Turning it off keeps the
 shared value and drops each environment's own: a lossy change
-(`property-environments-dropped`, story `382`) that a merge refuses until it is accepted.
+(`property-environments-dropped`, story `382`) that a publish refuses until it is accepted.
 An environment taken out of `names` keeps its values, shown as belonging to an
 environment the site no longer has until they are removed.

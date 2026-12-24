@@ -451,7 +451,7 @@ const inWorkspace = (what: string) =>
       title: `This ${what} is being changed in a workspace`,
       status: 409,
       detail:
-        'It cannot be deleted while that work is open. An administrator can delete it anyway, and the workspace must then settle it when it is merged.',
+        'It cannot be deleted while that work is open. An administrator can delete it anyway, and the workspace must then settle it when it is published.',
       operationStatus: 'InWorkspace',
     }),
   )

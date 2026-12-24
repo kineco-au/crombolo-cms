@@ -83,7 +83,7 @@ describe('a translation service in a site folder (story 600)', () => {
         translation('collect', '/Plan', '--to', 'fr-FR', '-o', 'json'),
       )
       expect(job).toMatchObject({ id, state: 'review', items: [{ texts: 2, returned: 2 }] })
-      const merged = run('workspace', 'merge', job.workspace?.key as string, '--yes')
+      const merged = run('workspace', 'publish', job.workspace?.key as string, '--yes')
       expect(merged.code, merged.out + merged.err).toBe(0)
       expect(translation('status', '/Plan').out).toContain('fr-FR  up to date')
     } finally {

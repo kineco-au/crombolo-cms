@@ -641,7 +641,7 @@ export function createRemote(options: RemoteOptions): Remote {
     if (!found || !mayUse(found, principal))
       return problem(404, { code: 'no-such-workspace', title: 'There is no such workspace' })
     if (found.state === 'merged')
-      return problem(409, { code: 'conflict', title: 'This workspace was merged' })
+      return problem(409, { code: 'conflict', title: 'This workspace was published' })
     if (request.method !== 'GET' && found.sent)
       return problem(409, { code: 'conflict', title: sentReadOnly(found) })
     if (request.method !== 'GET' && found.stagedReadOnly)
@@ -1200,7 +1200,8 @@ export function createRemote(options: RemoteOptions): Remote {
           ? raw.workspace.trim().slice(0, 255)
           : undefined,
       editable: raw.editable === true,
-      merge: raw.merge === true,
+      toMain: raw.toMain === true,
+      mergeBefore: raw.merge !== undefined,
       label: typeof raw.label === 'string' ? raw.label.slice(0, 200) : undefined,
       resolutions,
       resolveAll,
@@ -1240,6 +1241,13 @@ export function createRemote(options: RemoteOptions): Remote {
     if (!declared || !/^[0-9a-f]{64}$/.test(declared))
       return problem(400, { code: 'hash-required', title: 'Crombolo-Sha256 is required' })
     const asked = applyOptions(request)
+    // Story 794: ignored, what it asked to publish would be left waiting with nobody told.
+    if (asked.mergeBefore)
+      return problem(400, {
+        code: 'renamed',
+        title:
+          '`merge` is now `toMain`, so nothing was written: upgrade the crombolo sending this to 0.111 or later',
+      })
     if (asked.publish) {
       const covered = await workflowCovers(
         principal,
@@ -1393,7 +1401,7 @@ export function createRemote(options: RemoteOptions): Remote {
                 stage: options.stager(principal, {
                   ...(asked.workspace ? { workspace: asked.workspace } : {}),
                   editable: asked.editable,
-                  ...(asked.merge ? { merge: true } : {}),
+                  ...(asked.toMain ? { toMain: true } : {}),
                 }),
               }
             : {}),
@@ -1427,7 +1435,7 @@ export function createRemote(options: RemoteOptions): Remote {
           workspace: result.staged?.workspace ?? null,
           request: result.staged?.request ?? null,
           notSent: result.staged?.notSent ?? null,
-          merged: result.staged?.merged ?? null,
+          publishedToMain: result.staged?.publishedToMain ?? null,
           notStaged: result.staged?.notStaged ?? [],
           notes: result.staged?.notes ?? [],
           covered: result.covered ?? [],

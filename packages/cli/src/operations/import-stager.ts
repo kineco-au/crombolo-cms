@@ -13,7 +13,7 @@ import type {
 } from '@crombolo/server'
 import { registerStagerServer } from './stager-server.ts'
 
-/** What an import's workspace is asked to be, and whether it is merged at once. */
+/** What an import's workspace is asked to be, and whether it is published at once. */
 export interface ImportStagerOptions {
   /** The workspace by name or key; a new one named after the import when absent. */
   workspace?: string
@@ -21,8 +21,8 @@ export interface ImportStagerOptions {
   owner?: string
   /** Opened to work in at once, rather than locked. */
   editable?: boolean
-  /** Under Main merge-only, merged at once when nothing in it is covered. */
-  merge?: boolean
+  /** Where Main takes changes only from a workspace, published at once when nothing in it is covered. */
+  toMain?: boolean
   /** A server already made for this site, used rather than one made here. */
   server?: ServerHandle
 }
@@ -50,7 +50,7 @@ export function importStager(config: CromboloConfig, asked: ImportStagerOptions 
     return server.importStaging.stager(principal, {
       ...(asked.workspace ? { workspace: asked.workspace } : {}),
       ...(asked.editable ? { editable: true } : {}),
-      ...(asked.merge ? { merge: true } : {}),
+      ...(asked.toMain ? { toMain: true } : {}),
     })(input)
   }
   registerStagerServer(stage, {

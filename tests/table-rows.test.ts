@@ -423,7 +423,7 @@ describe(`story 549: a change carries rows to another site (${dialectUnderTest})
     expect(staged.status, await staged.clone().text()).toBe(200)
     const { workspace } = (await staged.json()) as { workspace: string }
     const merge = (accept: string[]) =>
-      target.call(`${BACKOFFICE}/crombolo/api/workspaces/${workspace}/merge`, {
+      target.call(`${BACKOFFICE}/crombolo/api/workspaces/${workspace}/publish`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ accept }),

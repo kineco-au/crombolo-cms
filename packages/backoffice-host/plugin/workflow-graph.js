@@ -173,7 +173,7 @@ export function drawGraph(stages, options = {}) {
           return svg`<path class="flow" d=${curve(a.x + BOX.width, a.y + BOX.height / 2, ends.merged.x, ends.merged.y + END.height / 2)} marker-end="url(#crombolo-arrowhead)"></path>`
         }),
         pill(ends.sent, 'Sent'),
-        pill(ends.merged, 'Merged'),
+        pill(ends.merged, 'Published'),
       ]
     : []
   const shift = ends ? END.width + END.gap + 8 : 0

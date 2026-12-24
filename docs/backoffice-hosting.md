@@ -489,7 +489,7 @@ The login shell at `/umbraco/login` is the same minus `umb-css.css`, loading
 
 ## Import map
 
-Merged from every discovered `umbraco-package.json`:
+Published from every discovered `umbraco-package.json`:
 
 1. `packages/backoffice-dist/dist/umbraco-package.json` — the core manifest, ~143 entries
    generated from the client's `package.json` `exports`
@@ -671,7 +671,7 @@ Umbraco's History box from both Info views, so media keeps its own. The tab read
 `<backoffice>/crombolo/api/history/`, the remote protocol's history routes mounted for the
 back office's session (`createUndoRoutes`, `remote-undo.ts`): a page's or item's history by
 language, a compare, and a restore. It reads the whole history and pages it itself, five entries
-a page, a merge being one (story 714). Its workings, the list, the word diff and what a
+a page, a publish being one (story 714). Its workings, the list, the word diff and what a
 restore sends and warns of, are `history-model.js`, tested on their own.
 
 Its restore buttons are in the workspace's footer. The open tab says what they are in
@@ -745,7 +745,7 @@ editor asks as it opens. In three parts:
     expression and a template string's `${…}` tokens of their own.
   - The fork's `codeEditorThemes` seam adds `code-editor-themes.js`'s rules to Umbraco's
     `umb-light` and `umb-dark`. The code editor defines its themes each time one opens, so
-    the seam merges them in there, after Umbraco's own rules.
+    the seam publishes them in there, after Umbraco's own rules.
   - Tailwind's classes are coloured by decorations, from the class list: the server marks
     the site's own, those Tailwind's own stylesheet alone doesn't make. Their styles go in
     the editor's own shadow root.

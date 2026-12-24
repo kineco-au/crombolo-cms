@@ -160,7 +160,7 @@ async function site() {
     const sent = await people.writer.post(`${BACKOFFICE}/crombolo/api/workspaces/${space}/send`, {
       accept: (
         await people.writer.json<{ findings: Array<{ id: string }> }>(
-          `${BACKOFFICE}/crombolo/api/workspaces/${space}/merge`,
+          `${BACKOFFICE}/crombolo/api/workspaces/${space}/publish`,
         )
       ).findings.map((f) => f.id),
     })
