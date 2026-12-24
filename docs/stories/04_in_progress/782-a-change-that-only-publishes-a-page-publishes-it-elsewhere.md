@@ -60,14 +60,39 @@ Taken as defaults:
 
 ## Acceptance criteria
 
-- [ ] A test first shows it, over the remote protocol: a change that only publishes a page, taken by
+- [x] A test first shows it, over the remote protocol: a change that only publishes a page, taken by
       another site, publishes nothing there.
-- [ ] The page is published there and named in `merged`, whether it was live before or never, and
+- [x] The page is published there and named in `merged`, whether it was live before or never, and
       whether a workspace or a person published it.
-- [ ] Only the languages the change published are published there.
-- [ ] Another draft there is a conflict, and the page stays as it is.
-- [ ] A page a workflow covers there waits for approval, and publishing needs the rights it did.
-- [ ] A change that only unpublishes a page does so there.
-- [ ] A merge that changes nothing says so, in the answer and from `crombolo workspace merge`.
-- [ ] A bundle made by 0.109.0 is still taken, and is told when it does nothing.
-- [ ] `docs/changes.md`, `docs/remote-protocol.md` and the release notes say so.
+- [x] Only the languages the change published are published there.
+- [x] Another draft there is a conflict, and the page stays as it is.
+- [x] A page a workflow covers there waits for approval, and publishing needs the rights it did.
+- [x] A change that only unpublishes a page does so there.
+- [x] A merge that changes nothing says so, in the answer and from `crombolo workspace merge`.
+- [x] A bundle made by 0.109.0 is still taken, and is told when it does nothing.
+- [x] `docs/changes.md`, `docs/remote-protocol.md` and the release notes say so.
+
+## Implementation
+
+- **The bundle** (`ChangeBundlePage.publishes`, `packages/transfer/src/change-bundle.ts`): set as a change
+  is exported, from the kind and languages of the version it left; for a workspace not merged yet from what
+  it published, and for page edits since a point from what was published since.
+- **Staging** (`stagePage`, `packages/server/src/change-transfer.ts`): the branch story 593 added for approvals
+  takes any change that says it publishes. It goes through the workspace and its merge as before, so rights and
+  workflows are asked as they were.
+- **The answer:** `nothingToDo` on a merge's outcome (`workspace-merge-run.ts`), so on `PUT changes`, on
+  the merge routes and in `crombolo workspace merge`, with `-o json` too. Words added, in the command line
+  alone: "merged: it changed nothing in Main" and "it would change nothing in Main".
+- **Tests:** `tests/change-transfer.test.ts` (each case above; 11 of its 13 failed before the fix, some for
+  `nothingToDo` alone), `tests/approvals.test.ts` (a covered page), `tests/workspace-cli.test.ts`, and
+  `tests/integration/change-transfer.integration.ts` between two running sites. Rights were not given a test
+  of their own here: `tests/merge-permissions.test.ts` still passes.
+
+Found and left:
+
+- A change that edits a page in languages as well as publishing it still publishes every language where it is
+  taken, whichever were published where it was made.
+- One language of several unpublished is not carried by a change: read in the code, not tried.
+- A change staged with a conflict on a page's publish can still be merged: it leaves the page out, and is held
+  as applied. The answer now says `nothingToDo` when that was all it held.
+- The back office says "merged into Main" for a merge that changed nothing.
