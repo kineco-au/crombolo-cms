@@ -43,18 +43,18 @@ export function timeline(history, show = 'all') {
     if (one || !varies) return 'Live'
     return `Live in ${liveIn.map((c) => languageName(languages, c)).join(', ')}`
   }
-  const merges = history.merges ?? []
-  const alone = (v) => !merges.some((m) => m.id === v.merge)
+  const merges = history.workspaces ?? []
+  const alone = (v) => !merges.some((m) => m.id === v.workspace)
   return [
     ...merges.map((m) => ({
-      type: 'merge',
-      id: `merge-${m.id}`,
+      type: 'published-workspace',
+      id: `workspace-${m.id}`,
       version: m.versions[0],
       before: m.before,
       date: m.date,
       when: when(m.date),
       title: m.name,
-      line: `Merged ${when(m.date)} by ${m.by?.name ?? 'The site'}${m.sentBy ? ` · sent by ${m.sentBy.name}` : ''}`,
+      line: `Published ${when(m.date)} by ${m.by?.name ?? 'The site'}${m.sentBy ? ` · sent by ${m.sentBy.name}` : ''}`,
       goesLive: m.goesLiveAt ? when(m.goesLiveAt) : '',
       cleaned: m.cleaned,
       where: history.versions.some((v) => v.where) ? WHERE.main : '',
@@ -102,12 +102,13 @@ export function timeline(history, show = 'all') {
 export const firstPick = (entries) =>
   entries.find((e) => e.version && !(e.draft && e.type === 'version')) ??
   entries.find((e) => e.version) ??
-  entries.find((e) => e.type === 'merge')
+  entries.find((e) => e.type === 'published-workspace')
 
 const mergeName = (e) => `${e.title}, ${e.when}`
 
 /** What a comparison calls an entry. */
-export const entryName = (e) => (e.draft ? 'The draft' : e.type === 'merge' ? mergeName(e) : e.when)
+export const entryName = (e) =>
+  e.draft ? 'The draft' : e.type === 'published-workspace' ? mergeName(e) : e.when
 
 /** Nothing, which an item's first version is compared with. */
 export const NOTHING = { version: 'none', name: 'Nothing', at: -1 }
@@ -134,7 +135,10 @@ export function comparedWith(entries, picked) {
 
 /** The two sides of a comparison, the older first whichever was chosen. */
 export function inOrder(picked, other) {
-  const mine = { ...side(picked), ...(picked.type === 'merge' ? { name: mergeName(picked) } : {}) }
+  const mine = {
+    ...side(picked),
+    ...(picked.type === 'published-workspace' ? { name: mergeName(picked) } : {}),
+  }
   const [older, newer] = other.at < mine.at ? [other, mine] : [mine, other]
   return { older, newer, to: newer.draft ? undefined : newer.version }
 }

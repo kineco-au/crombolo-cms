@@ -123,7 +123,7 @@ export function pillsFor(side, counts) {
 const WORKSPACE_STATES = {
   waiting: ['warning', 'Waiting'],
   approved: ['positive', 'Approved'],
-  merged: ['positive', 'Approved'],
+  published: ['positive', 'Approved'],
   'sent-back': ['danger', 'Sent back'],
   withdrawn: ['default', 'Withdrawn'],
 }
@@ -135,7 +135,7 @@ const ENTRY_STATES = {
 
 const TRANSLATION_STATES = {
   review: ['warning', 'In review'],
-  done: ['positive', 'Merged'],
+  done: ['positive', 'Published'],
   sent: ['default', 'Discarded'],
   cancelled: ['default', 'Cancelled'],
 }

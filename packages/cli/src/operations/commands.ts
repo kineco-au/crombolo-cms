@@ -46,6 +46,7 @@ import {
   UserGroupRepository,
   type WritesPaused,
   webhookChangesInWorkspaces,
+  webhooksOfEventsBefore,
   workflowChangesInWorkspaces,
   workspacesNowLive,
   writeReport,
@@ -247,7 +248,7 @@ export async function contentImport(
   if (given) stager?.use(given)
   // Under merge-only the import is staged, so the stager's server is made now and shared.
   const server =
-    given ?? (await stager?.server(config.mainMergeOnly === true && rest.firstContent !== true))
+    given ?? (await stager?.server(config.mainWorkspaceOnly === true && rest.firstContent !== true))
   const db = server ? server.db : (await bootstrapDatabase(config)).db
   try {
     // The operator's own shell: a bundle's templates come in, as its code does (story 336).
@@ -680,6 +681,7 @@ export async function upgradeCheck(
       perPageRequests,
       workflowChanges: workflowsOn ? await workflowChangesInWorkspaces(db) : [],
       nowLive: await workspacesNowLive(db).catch(() => []),
+      webhookEvents: await webhooksOfEventsBefore(db).catch(() => []),
       webhookChanges: await webhookChangesInWorkspaces(db),
       webhookFiles: webhookFilesLeft(config.schemaDir),
       // Before the first migration there is nothing to read.

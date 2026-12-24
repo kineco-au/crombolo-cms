@@ -55,8 +55,8 @@ export interface HistoryVersion {
   where?: 'main' | 'workspace'
   /** Story 691: for a rollback, when the version it brought back was made. */
   rolledBackTo?: string
-  /** Story 714: the merge that wrote it, by its id among `merges`. */
-  merge?: string
+  /** Story 714: the workspace that wrote it, by its id among `workspaces`. */
+  workspace?: string
   /** The version before it, whatever the view lists; null for the first. */
   before: VersionBefore | null
 }
@@ -97,8 +97,8 @@ export interface RemovedSave {
   changes: Changed[]
   /** A record cleanup left: nothing to show, compare or restore. */
   restorable: false
-  /** Story 714: the merge that wrote it, by its id among `merges`. */
-  merge?: string
+  /** Story 714: the workspace that wrote it, by its id among `workspaces`. */
+  workspace?: string
 }
 
 /** Something done to it that made no version: unpublished, scheduled, an approval's steps. */
@@ -124,7 +124,7 @@ export interface ItemHistory {
   /** Newest first. The log does not say which languages, so every language lists them. */
   events: HistoryEvent[]
   /** Every workspace merged into the page, newest first, whatever part of the rest is asked for. */
-  merges: HistoryMerge[]
+  workspaces: HistoryMerge[]
   /** How many entries of the other three the whole history holds, in the view asked for. */
   total: number
 }
@@ -259,7 +259,7 @@ export async function itemHistory(
   const merges = kind === 'document' ? await mergesOf(db, history.key) : []
   const mergeOf = (id: string) => {
     const merge = merges.find((m) => inMerge(m, id))
-    return merge ? { merge: merge.id } : {}
+    return merge ? { workspace: merge.id } : {}
   }
   const before = versionsBefore(
     history,
@@ -298,10 +298,10 @@ export async function itemHistory(
       history.key,
       history.versions.filter((v) => v.kind === 'publish').map((v) => v.versionDate.getTime()),
     ),
-    merges: [],
+    workspaces: [],
     total: 0,
   }
-  full.merges = merges
+  full.workspaces = merges
     .map((merge) => mergeEntry(merge, full))
     .sort((a, b) => b.date.localeCompare(a.date))
   return pageOf(filterHistory(full, show), skip, take)
@@ -328,11 +328,11 @@ function versionsBefore(history: PageHistory, base: string | null): Map<string, 
 }
 
 function mergeEntry(merge: PageMerge, history: ItemHistory): HistoryMerge {
-  const own = history.versions.filter((v) => v.merge === merge.id)
+  const own = history.versions.filter((v) => v.workspace === merge.id)
   const changes = new Map<string, Changed>()
   for (const { changes: some } of [
     ...own.toReversed(),
-    ...history.removed.filter((r) => r.merge === merge.id),
+    ...history.removed.filter((r) => r.workspace === merge.id),
   ])
     for (const c of some) changes.set(`${c.property}|${c.culture ?? ''}`, c)
   return {
@@ -408,7 +408,7 @@ export function filterHistory(history: ItemHistory, show: HistoryShow): ItemHist
     removed: history.removed
       .filter((r) => r.changes.some(keep))
       .map((r) => ({ ...r, changes: r.changes.filter(keep) })),
-    merges: history.merges
+    workspaces: history.workspaces
       .filter(
         (m) =>
           m.draft ||

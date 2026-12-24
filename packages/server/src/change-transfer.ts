@@ -3520,7 +3520,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       return refused(
         409,
         'base-required',
-        `Nothing has been merged from ${input.source} yet: name its base`,
+        `Nothing has been published from ${input.source} yet: name its base`,
         'Give base=now to measure from the site as it is, or base=<change key> to measure from the site as that change left it.',
       )
 

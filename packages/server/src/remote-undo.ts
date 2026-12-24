@@ -382,7 +382,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
       return found ? Response.json(found) : notHere('There is no such page')
     }),
     any('content/:key/changes/:id', 'allowed', async ({ request, principal }, { key, id }) => {
-      if (!isKey(key) || !/^(merge|version)-[0-9a-f-]+$/i.test(id ?? '')) return undefined
+      if (!isKey(key) || !/^(workspace|version)-[0-9a-f-]+$/i.test(id ?? '')) return undefined
       const refusal = historyRefusal(principal)
       if (refusal) return refusal
       if (request.method !== 'GET') return new Response(null, { status: 405 })
@@ -395,12 +395,12 @@ export function createUndoRoutes(options: UndoRouteOptions) {
       'content/:key/changes/:id/comments',
       'allowed',
       async ({ request, principal }, { key, id }) => {
-        if (!isKey(key) || !/^merge-[0-9a-f-]+$/i.test(id ?? '')) return undefined
+        if (!isKey(key) || !/^workspace-[0-9a-f-]+$/i.test(id ?? '')) return undefined
         const refusal = historyRefusal(principal)
         if (refusal) return refusal
         if (request.method !== 'GET') return new Response(null, { status: 405 })
         const threads = (await maySeePage(principal, key as string))
-          ? await mergedThreads(db, key as string, (id as string).slice('merge-'.length))
+          ? await mergedThreads(db, key as string, (id as string).slice('workspace-'.length))
           : undefined
         return threads ? Response.json({ threads }) : notHere('There is no such change')
       },

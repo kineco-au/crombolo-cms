@@ -10,7 +10,7 @@ export const WITHDRAW_LABEL = 'Withdraw'
 export const VIEW_REQUEST = 'View request'
 export const SEE_CHANGES = 'See changes'
 export const READ_ONLY_LINE = "Waiting for approval, so it can't be changed."
-/** Story 787: approved and waiting to be merged. */
+/** Story 787: approved and waiting to be published. */
 export const APPROVED_LABEL = 'Approved'
 export const APPROVED_READ_ONLY_LINE = "Approved, so it can't be changed."
 export const PUBLISH_LABEL = 'Publish'
@@ -111,7 +111,7 @@ export function coversWords(items = []) {
 export const SKIP_LABEL = 'Skip this approval'
 export const SKIPPED_LABEL = 'Skipped'
 export const SEND = 'Send'
-export const MERGE = 'Merge'
+export const PUBLISH = 'Publish'
 
 /**
  * Who is asked, a row for each covering workflow, from the check or its refusal: story 671,
@@ -131,7 +131,7 @@ export const whoIsAsked = (workflows = [], skipped = []) =>
 
 /** Story 671: Send, or Merge once every workflow is skipped. */
 export const sendLabel = (asked = []) =>
-  asked.length > 0 && asked.every((row) => row.skipped) ? MERGE : SEND
+  asked.length > 0 && asked.every((row) => row.skipped) ? PUBLISH : SEND
 
 /** A refusal from the check, as the send view lists it: the reason, and each thing to settle. */
 export const refusalOf = (error) => ({
@@ -326,7 +326,7 @@ export function markedRows(marks = []) {
  * @param {any} request
  * @param {Date} [now]
  * @param {string} [timeZone]
- * @returns {{ heading: string, sent: string, publishes: string, rows: Array<{ name: string, state: string, color?: string, detail: string }>, sentBack?: { line: string, note: string }, marked: ReturnType<typeof markedRows>, mayWithdraw: boolean, mayMergeWithoutApproval: boolean }}
+ * @returns {{ heading: string, sent: string, publishes: string, rows: Array<{ name: string, state: string, color?: string, detail: string }>, sentBack?: { line: string, note: string }, marked: ReturnType<typeof markedRows>, mayWithdraw: boolean, mayPublishWithoutApproval: boolean }}
  */
 export function requestModel(request, now = new Date(), timeZone = undefined) {
   const back = request.state === 'sent-back'
@@ -349,7 +349,7 @@ export function requestModel(request, now = new Date(), timeZone = undefined) {
     marked: back ? markedRows(request.marks) : [],
     mayWithdraw: request.state === 'waiting' && request.can?.withdraw === true,
     // Story 672: an administrator's *Publish without approval*.
-    mayMergeWithoutApproval:
-      request.state === 'waiting' && request.can?.mergeWithoutApproval === true,
+    mayPublishWithoutApproval:
+      request.state === 'waiting' && request.can?.publishWithoutApproval === true,
   }
 }

@@ -1,6 +1,6 @@
 /**
  * Story 703: what *Publish to Main* decides (`publish-to-main.js`), with nothing of the page
- * itself. Where Main takes changes only by a merge, a page no workflow covers, which the person
+ * itself. Where Main takes changes only from a workspace, a page no workflow covers, which the person
  * could publish directly, goes to Main in one step; the tab stays in Main. A failed merge leaves
  * the change in its workspace and switches there, saying why. Story 778: its menu holds
  * *Schedule publish*, *Publish with descendants* and *Unpublish*, each going to Main the same
@@ -108,7 +108,7 @@ export function afterAnswer(answer) {
     return {
       next: 'move',
       to: kept,
-      ...(answer.stage === 'merge' ? { said: PUBLISH_TO_MAIN_WORDS.notPublished(said) } : {}),
+      ...(answer.stage === 'publish' ? { said: PUBLISH_TO_MAIN_WORDS.notPublished(said) } : {}),
       ...(answer.stage === 'work' && said ? { told: said } : {}),
     }
   return { next: 'nothing', ...(said ? { told: said } : {}) }

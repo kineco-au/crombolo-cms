@@ -23,8 +23,8 @@ import {
   recordWorkspaceEvent,
   WORKSPACE_CONFLICTED,
   WORKSPACE_DISCARDED,
-  WORKSPACE_MERGED,
   WORKSPACE_OPENED,
+  WORKSPACE_PUBLISHED,
   type WorkspaceFacts,
 } from './workspace-events.ts'
 import { WorkspaceFileRepository } from './workspace-files.ts'
@@ -191,7 +191,7 @@ const factsOf = (workspace: Workspace): WorkspaceFacts => ({
   key: workspace.key,
   name: workspace.name,
   owner: workspace.ownerKey,
-  state: workspace.state,
+  state: workspace.state === 'merged' ? 'published' : workspace.state,
 })
 
 export class WorkspaceRepository {
@@ -949,7 +949,7 @@ export class WorkspaceRepository {
   }
 
   /**
-   * Story 400: a merge closed it, making `change`: raises `WorkspaceMerged`, in the merge's
+   * Story 400: a merge closed it, making `change`: raises `WorkspacePublished`, in the merge's
    * transaction, with what it did to each page (story 783).
    */
   async announceMerged(
@@ -960,7 +960,7 @@ export class WorkspaceRepository {
   ): Promise<void> {
     const merged = await this.byId(id)
     if (merged)
-      await recordWorkspaceEvent(this.#db, WORKSPACE_MERGED, factsOf(merged), {
+      await recordWorkspaceEvent(this.#db, WORKSPACE_PUBLISHED, factsOf(merged), {
         by,
         change,
         ...(pages ? { pages } : {}),

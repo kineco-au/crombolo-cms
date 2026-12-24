@@ -77,7 +77,7 @@ function itemsOf(config: CromboloConfig, files: readonly Written[]): KindItem[] 
 
 /** Whether the site keeps any workflow, so that one might name a kind: none needs no database. */
 const mainGated = (config: CromboloConfig): boolean => {
-  if (config.mainMergeOnly === true) return true
+  if (config.mainWorkspaceOnly === true) return true
   const dir = join(config.componentsDir, 'workflows')
   return existsSync(dir) && readdirSync(dir, { recursive: true }).length > 0
 }
@@ -119,8 +119,8 @@ export async function placeForFiles(
       return { workspace }
     }
     const verdict = await kindCoveredInMain(db, actor, items, {
-      on: config.mergeWithoutApproval !== false,
-      mergeOnly: config.mainMergeOnly === true,
+      on: config.publishWithoutApproval !== false,
+      workspaceOnly: config.mainWorkspaceOnly === true,
     })
     if (!verdict) return { main: true }
     if ('refusal' in verdict)
@@ -189,8 +189,8 @@ export async function settingWhere<T>(
   if (workspace) return { value: await runInWorkspace(workspace, save), workspace }
   const verdict = mainGated(config)
     ? await kindCoveredInMain(db, actor, [{ kind: 'settings', ...item, does: 'change' }], {
-        on: config.mergeWithoutApproval !== false,
-        mergeOnly: config.mainMergeOnly === true,
+        on: config.publishWithoutApproval !== false,
+        workspaceOnly: config.mainWorkspaceOnly === true,
       })
     : undefined
   if (verdict && 'refusal' in verdict)
@@ -217,8 +217,8 @@ export async function gateMain(
   })
   const verdict = mainGated(config)
     ? await kindCoveredInMain(db, actor, items, {
-        on: config.mergeWithoutApproval !== false,
-        mergeOnly: config.mainMergeOnly === true,
+        on: config.publishWithoutApproval !== false,
+        workspaceOnly: config.mainWorkspaceOnly === true,
       })
     : undefined
   if (verdict && 'refusal' in verdict)

@@ -8,7 +8,7 @@ import { connectSite, hostedFlags } from '../../../support/remote.ts'
 export default class RemoteTrustGroups extends BaseCommand {
   static override summary = 'set the user groups a trusted CI job acts as'
   static override description =
-    "A change it applies asks what the same change merged by someone in those groups asks: their areas, start places and languages. The groups given replace the rule's own; its tokens stop working, and the job signs in again."
+    "A change it applies asks what the same change published by someone in those groups asks: their areas, start places and languages. The groups given replace the rule's own; its tokens stop working, and the job signs in again."
   static override examples = [
     '<%= config.bin %> remote trust groups 4b19 --profile production --group deploys',
   ]

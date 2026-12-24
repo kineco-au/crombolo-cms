@@ -16,7 +16,7 @@ import {
 
 export default class WorkspaceDiff extends BaseCommand {
   static override summary =
-    'how a workspace differs: from Main (what a merge changes), from where it began, or from another environment'
+    'how a workspace differs: from Main (what publishing it changes), from where it began, or from another environment'
   static override examples = [
     '<%= config.bin %> workspace diff "Spring sale"',
     '<%= config.bin %> workspace diff "Spring sale" --against base',

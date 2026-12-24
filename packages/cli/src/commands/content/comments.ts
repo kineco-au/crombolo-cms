@@ -1,9 +1,9 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import {
-  type MergeView,
-  mergeLine,
   onComments,
+  type PublishedView,
+  publishedLine,
   type Thread,
   threadFields,
   threadLines,
@@ -15,11 +15,11 @@ import { whereField } from '../../support/site-flags.ts'
 export default class ContentComments extends BaseCommand {
   static override summary = 'the comments on a page, by thread'
   static override description =
-    'The threads on a page and its properties, oldest first, each with its id, which `content comment` answers, resolves and deletes by. Each workspace has its own; without --workspace, those in Main. With --merged, those the workspaces merged into the page left there, read only, newest merge first.'
+    'The threads on a page and its properties, oldest first, each with its id, which `content comment` answers, resolves and deletes by. Each workspace has its own; without --workspace, those in Main. With --published, those left there by the workspaces published to the page, read only, newest first.'
   static override examples = [
     '<%= config.bin %> content comments /Home --open',
     '<%= config.bin %> content comments /Home --workspace "Spring sale" -o json',
-    '<%= config.bin %> content comments /Home --merged --limit 20',
+    '<%= config.bin %> content comments /Home --published --limit 20',
   ]
   static override args = {
     page: Args.string({ required: true, description: 'the page: a path or a uuid' }),
@@ -29,13 +29,17 @@ export default class ContentComments extends BaseCommand {
     workspace: Flags.string({ summary: 'the workspace they were written in, by name or key' }),
     open: Flags.boolean({ summary: 'only threads not resolved', default: false }),
     property: Flags.string({ summary: 'only threads on this property, by its alias' }),
-    merged: Flags.boolean({
-      summary: 'the threads of the workspaces merged into the page, read only',
+    published: Flags.boolean({
+      summary: 'the threads of the workspaces published to the page, read only',
       default: false,
       exclusive: ['workspace'],
     }),
-    limit: Flags.integer({ summary: 'with --merged: how many to list', default: 50, min: 1 }),
-    offset: Flags.integer({ summary: 'with --merged: how many to skip first', default: 0, min: 0 }),
+    limit: Flags.integer({ summary: 'with --published: how many to list', default: 50, min: 1 }),
+    offset: Flags.integer({
+      summary: 'with --published: how many to skip first',
+      default: 0,
+      min: 0,
+    }),
   }
   static override access = 'site' as const
   static override section = 'site' as const
@@ -58,7 +62,7 @@ export default class ContentComments extends BaseCommand {
         name: 'total',
         type: 'integer',
         optional: true,
-        description: 'with --merged: how many threads the merges left',
+        description: 'with --published: how many threads those workspaces left',
       },
       { name: 'offset', type: 'integer', optional: true },
       { name: 'truncated', type: 'boolean', optional: true },
@@ -68,7 +72,7 @@ export default class ContentComments extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentComments)
-    if (flags.merged) return this.merged(args.page, flags)
+    if (flags.published) return this.published(args.page, flags)
     return onComments(this, flags, async (ask) => {
       const found = await ask<{
         page: { key: string; name: string }
@@ -86,8 +90,8 @@ export default class ContentComments extends BaseCommand {
     })
   }
 
-  /** Story 675: what the merged workspaces said of the page, under each merge. */
-  merged(
+  /** Story 675: what the published workspaces said of the page, under each. */
+  published(
     pageRef: string,
     flags: {
       open: boolean
@@ -102,10 +106,10 @@ export default class ContentComments extends BaseCommand {
       const found = await ask<{
         page: { key: string; name: string }
         total: number
-        threads: Array<Thread & { merge: MergeView }>
+        threads: Array<Thread & { workspace: PublishedView }>
       }>(
         'GET',
-        `comments/merged?page=${encodeURIComponent(pageRef)}&skip=${flags.offset}&take=${flags.limit}`,
+        `comments/published?page=${encodeURIComponent(pageRef)}&skip=${flags.offset}&take=${flags.limit}`,
       )
       const threads = found.threads.filter(
         (t) =>
@@ -114,8 +118,8 @@ export default class ContentComments extends BaseCommand {
       )
       let under: string | undefined
       for (const thread of threads) {
-        if (thread.merge.id !== under) this.say(mergeLine(thread.merge))
-        under = thread.merge.id
+        if (thread.workspace.id !== under) this.say(publishedLine(thread.workspace))
+        under = thread.workspace.id
         for (const line of threadLines(thread)) this.say(line)
       }
       if (threads.length === 0) this.say('  No comments.')

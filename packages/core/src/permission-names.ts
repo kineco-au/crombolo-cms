@@ -103,7 +103,7 @@ export const PERMISSION_NAMES: readonly PermissionName[] = [
     Create: 'Create tokens that let scripts run commands as you',
   }),
   ...area('workspaces', WorkspacePermissions, {
-    Merge: 'No longer checked: whoever may work in a workspace merges it. Goes in 1.0',
+    Publish: 'No longer checked: whoever may work in a workspace publishes it. Goes in 1.0',
   }).map((p) => ({ ...p, deprecated: true as const })),
 ]
 

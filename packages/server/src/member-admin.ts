@@ -985,7 +985,7 @@ async function accessStatus(
   if (status === 'ok' || status === 'entry-not-found') return
   if (status === 'covered') {
     const refusal = await operations.coveredRefusal(actor, { key: page, does: 'change' })
-    if (refusal?.covered?.mergeOnly) throw new MemberAdminError('conflict', refusal.reason)
+    if (refusal?.covered?.workspaceOnly) throw new MemberAdminError('conflict', refusal.reason)
   }
   if (status === 'forbidden')
     throw new MemberAdminError('refused', 'You may not change who may see this page.')

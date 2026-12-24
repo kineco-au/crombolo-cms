@@ -7,9 +7,9 @@ import {
   type ChangedMiddleware,
   type ChangedRoutes,
   goesFields,
-  mergeWithoutApproval,
-  mergeWorkspaces,
   onSite,
+  publishWithoutApproval,
+  publishWorkspaces,
   sayActions,
   sayMiddleware,
   sayRoutes,
@@ -17,17 +17,17 @@ import {
   whereField,
 } from '../../support/workspace-commands.ts'
 
-export default class WorkspaceMerge extends BaseCommand {
+export default class WorkspacePublish extends BaseCommand {
   static override summary =
-    'merge workspaces into Main, all or none: a dry run says what it would do and runs the checks'
+    'publish workspaces, all or none: a dry run says what it would do and runs the checks'
   static override description =
-    'One that is approved and held is merged on its approvals, by anyone who may merge it, on its own.'
+    'One that is approved and held is published on its approvals, by anyone who may publish it, on its own.'
   static override examples = [
-    '<%= config.bin %> workspace merge "Spring sale" --dry-run',
-    '<%= config.bin %> workspace merge "Spring sale" --yes --accept-lossy property-retired',
-    '<%= config.bin %> workspace merge "Spring sale" --yes --accept-lossy route-removed',
-    '<%= config.bin %> workspace merge "Spring sale,Footer" --yes',
-    '<%= config.bin %> workspace merge "Recall notice" --without-approval --reason "Product recall" --yes',
+    '<%= config.bin %> workspace publish "Spring sale" --dry-run',
+    '<%= config.bin %> workspace publish "Spring sale" --yes --accept-lossy property-retired',
+    '<%= config.bin %> workspace publish "Spring sale" --yes --accept-lossy route-removed',
+    '<%= config.bin %> workspace publish "Spring sale,Footer" --yes',
+    '<%= config.bin %> workspace publish "Recall notice" --without-approval --reason "Product recall" --yes',
   ]
   static override args = {
     workspaces: Args.string({
@@ -38,18 +38,18 @@ export default class WorkspaceMerge extends BaseCommand {
   static override flags = {
     ...siteFlags,
     'dry-run': Flags.boolean({ summary: 'say what it would do, changing nothing' }),
-    yes: Flags.boolean({ summary: 'merge, rather than only saying what would' }),
+    yes: Flags.boolean({ summary: 'publish, rather than only saying what would' }),
     'accept-lossy': Flags.string({
       summary: 'a change that loses data, removes or renames, by its id or kind; repeatable',
       multiple: true,
       helpValue: '<item>',
     }),
     'without-approval': Flags.boolean({
-      summary: 'an administrator merges it without the approval it waits for; needs --reason',
+      summary: 'an administrator publishes it without the approval it waits for; needs --reason',
       dependsOn: ['reason'],
     }),
     reason: Flags.string({
-      summary: 'why it is merged without approval; recorded, and told to its approvers',
+      summary: 'why it is published without approval; recorded, and told to its approvers',
       helpValue: '<text>',
       dependsOn: ['without-approval'],
     }),
@@ -62,7 +62,7 @@ export default class WorkspaceMerge extends BaseCommand {
     confirmationBypassArg: '--yes',
     outputFields: [
       whereField,
-      { name: 'merged', type: 'boolean' },
+      { name: 'published', type: 'boolean' },
       { name: 'blockers', type: 'array', items: { type: 'string' } },
       { name: 'changeId', type: 'string', nullable: true },
       ...goesFields,
@@ -70,7 +70,7 @@ export default class WorkspaceMerge extends BaseCommand {
       { name: 'routes', type: 'array', items: { type: 'object' } },
       // Story 771: the middleware it adds, takes away or changes, or would, and the order they run in.
       { name: 'middleware', type: 'array', items: { type: 'object' } },
-      // Story 723: the action modules it merges, or would, with their actions' ids.
+      // Story 723: the action modules it publishes, or would, with their actions' ids.
       { name: 'actions', type: 'array', items: { type: 'object' } },
       {
         name: 'warnings',
@@ -81,7 +81,7 @@ export default class WorkspaceMerge extends BaseCommand {
       {
         name: 'nothingToDo',
         type: 'boolean',
-        description: 'there when the merge changes nothing in Main (story 782)',
+        description: 'there when it changes nothing in Main (story 782)',
       },
     ],
     outcomes: ['conflicts_found', 'lossy_unaccepted'],
@@ -89,24 +89,29 @@ export default class WorkspaceMerge extends BaseCommand {
   } as const
 
   async run() {
-    const { args, flags } = await this.parse(WorkspaceMerge)
+    const { args, flags } = await this.parse(WorkspacePublish)
     const names = args.workspaces
       .split(',')
       .map((n) => n.trim())
       .filter(Boolean)
     const first = names.length === 1 ? names[0] : undefined
     if (flags['without-approval']) {
-      if (!first) this.fail('usage', 'Merge one workspace at a time without approval.')
+      if (!first) this.fail('usage', 'Publish one workspace at a time without approval.')
       return onSite(this, flags, first, async (site, chosen) => {
         const key = (chosen ?? (await workspaceNamed(site, first as string))).key
         const changes = await this.#changes(site, [key])
-        const { outcome, changedNothing, ...merged } = await mergeWithoutApproval(this, site, key, {
-          ...flags,
-          reason: flags.reason as string,
-        })
+        const { outcome, changedNothing, ...published } = await publishWithoutApproval(
+          this,
+          site,
+          key,
+          {
+            ...flags,
+            reason: flags.reason as string,
+          },
+        )
         if (outcome) this.outcome = outcome
         if (changedNothing) this.changedNothing = true
-        return { ...merged, ...changes }
+        return { ...published, ...changes }
       })
     }
     return onSite(this, flags, first, async (site, chosen) => {
@@ -119,12 +124,17 @@ export default class WorkspaceMerge extends BaseCommand {
         : whole
           ? [whole.key]
           : await Promise.all(names.map(async (n) => (await workspaceNamed(site, n)).key))
-      if (!chosen && !whole) this.say(`  merging ${names.join(', ')} as one`)
+      if (!chosen && !whole) this.say(`  publishing ${names.join(', ')} as one`)
       const changes = await this.#changes(site, keys)
-      const { outcome, changedNothing, ...merged } = await mergeWorkspaces(this, site, keys, flags)
+      const { outcome, changedNothing, ...published } = await publishWorkspaces(
+        this,
+        site,
+        keys,
+        flags,
+      )
       if (outcome) this.outcome = outcome
       if (changedNothing) this.changedNothing = true
-      return { ...merged, ...changes }
+      return { ...published, ...changes }
     })
   }
 

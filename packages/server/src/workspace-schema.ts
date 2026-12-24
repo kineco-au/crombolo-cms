@@ -548,7 +548,7 @@ export function createWorkspaceSchema(
               removed.map(([key]) => key),
             ).map((o) => ({
               file: `components/${o.file}`,
-              message: `imports ${o.module}, which this merge removes.`,
+              message: `imports ${o.module}, which publishing it removes.`,
             }))
       const named = new Set(orphans.map((o) => o.file))
       const problems = [...orphans, ...report.problems.filter((p) => !named.has(p.file))].map(
@@ -1121,7 +1121,7 @@ export function createWorkspaceSchema(
       const definitions = definitionWrites(writes)
       const refusals: string[] = misplaced.map(
         (path) =>
-          `${JSON.stringify(path)} is not written as one place inside the site, so it is not merged. Discard it from the workspace.`,
+          `${JSON.stringify(path)} is not written as one place inside the site, so it is not published. Discard it from the workspace.`,
       )
       // Story 549: rows for a table this site does not have yet wait for its code.
       for (const [key, text] of Object.entries(writes)) {
@@ -1133,7 +1133,7 @@ export function createWorkspaceSchema(
       for (const [key, text] of definitions)
         if (text === null && (await files.changedInOpenWorkspace(key, workspaceId)))
           refusals.push(
-            `The definition ${shown(key)} is being changed in another workspace, so it cannot be removed until that work is merged or discarded.`,
+            `The definition ${shown(key)} is being changed in another workspace, so it cannot be removed until that work is published or discarded.`,
           )
       const leaving = await leavingWith(handle, workspaceId)
       for (const found of costed)
@@ -1183,7 +1183,7 @@ export function createWorkspaceSchema(
       const misplaced = Object.keys(plan.writes).find((key) => !isPlainFilePath(key))
       if (misplaced !== undefined)
         throw new FileMergeRefused(
-          `${JSON.stringify(misplaced)} is not written as one place inside the site, so nothing is merged.`,
+          `${JSON.stringify(misplaced)} is not written as one place inside the site, so nothing is published.`,
         )
       // Each file as the change records it (story 381): its text before and after.
       const described = await describeWrites(tx, plan.writes, (key) => plan.befores[key] ?? null)

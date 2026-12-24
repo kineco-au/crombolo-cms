@@ -20,7 +20,7 @@ import {
 } from '../../support/workspace-requests.ts'
 
 export default class WorkspaceStatus extends BaseCommand {
-  static override summary = 'what a workspace has changed, and whether it would merge now'
+  static override summary = 'what a workspace has changed, and whether it could be published now'
   static override examples = ['<%= config.bin %> workspace status "Spring sale"']
   static override args = { workspace: workspaceArg }
   static override flags = { ...siteFlags }
@@ -53,14 +53,14 @@ export default class WorkspaceStatus extends BaseCommand {
         type: 'object',
         nullable: true,
         description:
-          'while it waits, is approved and not merged, or once sent back (story 697): state, heldBy, approvedAt, passedAt, changedInMain, and each workflow with its stages in order (state, approvedBy, after, sentBack) and its items with a mark at each stage; uncovered',
+          'while it waits, is approved and not published, or once sent back (story 697): state, heldBy, approvedAt, passedAt, changedInMain, and each workflow with its stages in order (state, approvedBy, after, sentBack) and its items with a mark at each stage; uncovered',
       },
       {
         name: 'linked',
         type: 'object',
         nullable: true,
         description:
-          'its copy on another site: site, environment, workspace (its key there), name, toSend and toBring (the changes each side has that the other lacks), conflicts (to settle here), ended (merged or discarded there, or null) and asked (whether that site answered; if not, toBring is as the last push or pull left it)',
+          'its copy on another site: site, environment, workspace (its key there), name, toSend and toBring (the changes each side has that the other lacks), conflicts (to settle here), ended (published or discarded there, or null) and asked (whether that site answered; if not, toBring is as the last push or pull left it)',
       },
     ],
     errors: ['usage', 'auth', 'not_found', 'refused'],
@@ -94,7 +94,7 @@ export default class WorkspaceStatus extends BaseCommand {
         linked?: unknown[]
         findings: unknown[]
         notes?: Array<{ says: string }>
-      }>('GET', `workspaces/${key}/merge`)
+      }>('GET', `workspaces/${key}/publish`)
       const notes = (plan.notes ?? []).map((n) => n.says)
       // Story 667: what the reviews left on each change, once it was sent.
       const marks = await site

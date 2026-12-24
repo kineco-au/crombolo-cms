@@ -472,7 +472,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
     if (item.action === 'main') return enter('main')
     if (item.action === 'enter') return enter(item.workspace.key)
     if (item.action === 'changes') return changesPanel(current, this)
-    if (item.action === 'merge') return showWorkspace(current.key, 'merge')
+    if (item.action === 'publish') return showWorkspace(current.key, 'publish')
     if (item.action === 'send') return showWorkspace(current.key, 'send')
     if (item.action === 'request') return showWorkspace(current.key, 'request')
     if (item.action === 'address') {
@@ -750,9 +750,9 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
           : main
             ? button(main.label, main.icon, () => this.#main(main, current), main.enabled, main.why)
             : button(
-                'Merge into Main',
+                'Publish',
                 'icon-merge',
-                () => showWorkspace(current.key, 'merge'),
+                () => showWorkspace(current.key, 'publish'),
                 merge.enabled,
                 merge.why,
               )

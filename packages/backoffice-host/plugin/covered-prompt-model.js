@@ -6,7 +6,7 @@
  * sends it again to Main, saying so. Story 672: where they may not, an administrator may still,
  * with a *Reason*, which goes with it. Story 684: media, a Library item, a file of *Types and
  * code* or a *Settings* value a workflow's kind covers asks the same, titled by the kind. Where
- * Main takes changes only by a merge, every write to Main asks it, with no skip. Story 703: it is
+ * Main takes changes only from a workspace, every write to Main asks it, with no skip. Story 703: it is
  * titled *New workspace*, and an info box under the title gives the reason.
  */
 
@@ -18,7 +18,7 @@ export const PROMPT_WORDS = {
   title: 'New workspace',
   covers: (workflow, kind) =>
     KIND_WORDS[kind] ? `${workflow} covers ${KIND_WORDS[kind]}` : `${workflow} covers this page`,
-  mergeOnly: 'Main takes changes only by a merge',
+  workspaceOnly: 'Main takes changes only from a workspace',
   needsWorkspace: (why) => `${why}, so this change needs a new workspace.`,
   name: 'Workspace',
   create: 'Create workspace',
@@ -63,10 +63,10 @@ export function markWithoutApproval(request, answer) {
 export function coveredOf(status, body) {
   if (status !== 409 || body?.operationStatus !== 'Covered') return undefined
   const covered = body.covered
-  // Where Main takes changes only by a merge, nothing is let past: there is no skip to offer.
-  if (covered?.mergeOnly === true)
+  // Where Main takes changes only from a workspace, nothing is let past: there is no skip to offer.
+  if (covered?.workspaceOnly === true)
     return {
-      mergeOnly: true,
+      workspaceOnly: true,
       // Story 703: a workflow covering it too is the reason the prompt gives.
       ...(covered.workflow ? { workflow: String(covered.workflow) } : {}),
       page: String(covered.page ?? ''),
@@ -92,7 +92,9 @@ export function coveredOf(status, body) {
 export const promptModel = (covered) => ({
   title: PROMPT_WORDS.title,
   info: PROMPT_WORDS.needsWorkspace(
-    covered.workflow ? PROMPT_WORDS.covers(covered.workflow, covered.kind) : PROMPT_WORDS.mergeOnly,
+    covered.workflow
+      ? PROMPT_WORDS.covers(covered.workflow, covered.kind)
+      : PROMPT_WORDS.workspaceOnly,
   ),
   name: covered.page.trim(),
   maySkip: covered.maySkip === true || covered.mayOverride === true,

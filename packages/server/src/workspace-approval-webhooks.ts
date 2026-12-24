@@ -8,7 +8,7 @@ import { normaliseUuid } from '@crombolo/core'
 import { ContentEventRepository, type Db } from '@crombolo/data'
 
 export const APPROVAL_SKIPPED = 'Crombolo.ApprovalSkipped'
-export const MERGED_WITHOUT_APPROVAL = 'Crombolo.MergedWithoutApproval'
+export const PUBLISHED_WITHOUT_APPROVAL = 'Crombolo.PublishedWithoutApproval'
 /** Story 787: approved by every workflow, and waiting for someone to merge it. */
 export const APPROVAL_READY = 'Crombolo.ApprovalReady'
 
@@ -21,7 +21,7 @@ export type WorkspaceApprovalEvent =
   | 'Crombolo.ApprovalWithdrawn'
   | 'Crombolo.ApprovalFinished'
   | typeof APPROVAL_SKIPPED
-  | typeof MERGED_WITHOUT_APPROVAL
+  | typeof PUBLISHED_WITHOUT_APPROVAL
   | typeof APPROVAL_READY
 
 /** What an approval webhook says of a workspace's request. */
@@ -42,7 +42,7 @@ export interface WorkspaceApprovalFacts {
   /** ApprovalReady: who held it; absent where its time had passed. */
   heldBy?: { key: string; name: string }
   /** ApprovalFinished: merged at the last approval or by hand after it, or with every workflow skipped. */
-  outcome?: 'merged'
+  outcome?: 'published'
 }
 
 /** The workspace's request as every event about it names it, before the step. */
@@ -72,8 +72,11 @@ export async function recordWorkspaceApproval(
     ...(step.outcome ? { outcome: step.outcome } : {}),
   }
   await new ContentEventRepository(db).record({
-    // The outbox's kind is 32 characters at most: `approval:MergedWithoutApproval`.
-    kind: `approval:${alias.replace(/^Crombolo\.(Approval)?/, '')}`,
+    // The outbox's kind is 32 characters at most, one fewer than the event's own name makes.
+    kind:
+      alias === PUBLISHED_WITHOUT_APPROVAL
+        ? 'approval:MergedWithoutApproval'
+        : `approval:${alias.replace(/^Crombolo\.(Approval)?/, '')}`,
     entityType: 'WorkspaceRequest',
     entityKey: about.request,
     facts: {

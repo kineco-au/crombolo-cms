@@ -28,7 +28,7 @@ import {
 
 export default class WorkspacePush extends BaseCommand {
   static override summary =
-    'send a workspace from here to its copy on another site, where it is looked at and merged; it never merges'
+    'send a workspace from here to its copy on another site, where it is looked at and published; it never publishes'
   static override description =
     'The first push opens a workspace there under the same name and links the two. Every one after it updates that workspace with what changed here since the two last agreed, and needs no --to. With --to naming another site it sends that one a copy, which is not linked, and leaves the link as it is. What both changed differently is left there to settle: `crombolo workspace conflicts` lists it. A workspace waiting for approval there takes nothing until it is withdrawn or decided.'
   static override examples = [

@@ -57,12 +57,12 @@ export const WEBHOOK_EVENTS: readonly WebhookEventInfo[] = [
   event('ApprovalFinished', 'Approval Finished', 'Content'),
   // Story 676: a workspace's request, beside the steps a page's had.
   event('ApprovalSkipped', 'Approval Skipped', 'Content'),
-  event('MergedWithoutApproval', 'Merged Without Approval', 'Content'),
+  event('PublishedWithoutApproval', 'Published Without Approval', 'Content'),
   // Story 787: approved, and waiting for someone to merge it.
-  event('ApprovalReady', 'Approved and Ready to Merge', 'Content'),
+  event('ApprovalReady', 'Approved and Ready to Publish', 'Content'),
   event('ChangePublished', 'Change Published', 'Content'),
   event('WorkspaceOpened', 'Workspace Opened', 'Content'),
-  event('WorkspaceMerged', 'Workspace Merged', 'Content'),
+  event('WorkspacePublished', 'Workspace Published', 'Content'),
   event('WorkspaceDiscarded', 'Workspace Discarded', 'Content'),
   event('WorkspaceConflicted', 'Workspace In Conflict With Main', 'Content'),
   event('CommerceProductChanged', 'Shop Product Changed', 'Commerce'),
@@ -116,15 +116,19 @@ export const RENAMED_EVENTS: Readonly<Record<string, string>> = {
   mediaMoved: 'Crombolo.MediaMoved',
   mediaMovedToRecycleBin: 'Crombolo.MediaMovedToRecycleBin',
   mediaEmptiedRecycleBin: 'Crombolo.MediaEmptiedRecycleBin',
+  // Story 794, moved by migration 165.
+  'Crombolo.WorkspaceMerged': 'Crombolo.WorkspacePublished',
+  'Crombolo.MergedWithoutApproval': 'Crombolo.PublishedWithoutApproval',
 }
 
 /** Why an event name cannot be used, said as whoever wrote it reads it; undefined when it can. */
 export function eventNameProblem(alias: string): string | undefined {
   if (WEBHOOK_EVENT_ALIASES.has(alias)) return undefined
   const renamed = RENAMED_EVENTS[alias]
-  return renamed
-    ? `"${alias}" is now "${renamed}": every event is named "Crombolo." and its word.`
-    : `"${alias}" is not an event this site raises.`
+  if (!renamed) return `"${alias}" is not an event this site raises.`
+  return alias.startsWith('Crombolo.')
+    ? `"${alias}" is now "${renamed}".`
+    : `"${alias}" is now "${renamed}": every event is named "Crombolo." and its word.`
 }
 
 /** Raised when a publish finishes a person's change (story 388), naming it. */

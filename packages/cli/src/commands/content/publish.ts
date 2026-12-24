@@ -5,10 +5,10 @@ import { libraryInWorkspace, needSection, refersToLibrary } from '../../support/
 import { publishElement } from '../../support/library-content.ts'
 import {
   dryRunAtOnce,
-  mergeAtOnceFlags,
-  mergedField,
-  refuseLibraryMerge,
-  withMergeAtOnce,
+  publishedField,
+  refuseLibraryToMain,
+  toMainFlags,
+  withPublishAtOnce,
 } from '../../support/merge-at-once.ts'
 import {
   FOR_APPROVAL_RETIRED,
@@ -26,13 +26,13 @@ export default class ContentPublish extends BaseCommand {
     '--culture per culture; --at and --until schedule it instead.',
     'In a workspace nothing is published: its pages go live when it is, and `content bring-back` brings back one taken down. --workspace takes --at and --until alone.',
     'A Library element, named `library:/…`, is published now. A menu reaches templates and the Delivery API only once it is published.',
-    '--merge, where Main takes changes only by a merge, publishes it in a workspace named after the page and merges that into Main at once; refused, writing nothing, where a workflow covers it or you may not merge it.',
+    '--to-main, where Main takes changes only from a workspace, publishes it in a workspace named after the page and publishes that at once; refused, writing nothing, where a workflow covers it or you may not publish it.',
   ].join('\n\n')
   static override examples = ['<%= config.bin %> content publish "/Home/Visit us"']
   static override args = publishArgs
   static override flags = {
     ...publishFlags,
-    ...mergeAtOnceFlags,
+    ...toMainFlags,
     'dry-run': Flags.boolean({
       summary: 'say what it would do, changing nothing',
       exclusive: ['workspace'],
@@ -42,7 +42,7 @@ export default class ContentPublish extends BaseCommand {
   static override section = ['site', 'library'] as const
   static override spec = {
     ...publishSpec,
-    outputFields: [...publishSpec.outputFields, mergedField],
+    outputFields: [...publishSpec.outputFields, publishedField],
   }
 
   async run() {
@@ -51,7 +51,7 @@ export default class ContentPublish extends BaseCommand {
     refuseHostedPublish(flags)
     const now = flags.at === undefined && flags.until === undefined
     if (await refersToLibrary(args.page)) {
-      refuseLibraryMerge(flags.merge)
+      refuseLibraryToMain(flags['to-main'])
       refusePublishThere({ workspace: flags.workspace, publish: now }, true)
       libraryInWorkspace(flags.workspace)
       return publishElement(this, true, args.page, flags)
@@ -60,7 +60,7 @@ export default class ContentPublish extends BaseCommand {
     refusePublishThere({ workspace: flags.workspace, publish: now })
     if (flags['dry-run'])
       return dryRunAtOnce(this, flags, () => publishRequest(true, args.page, flags), 'publish')
-    return withMergeAtOnce(
+    return withPublishAtOnce(
       this,
       flags,
       (io, workspace) => publishPages(io, true, args.page, { ...flags, workspace }),

@@ -64,12 +64,13 @@ export const OUTCOMES = {
   },
   conflicts_found: {
     code: 22,
-    description: 'A workspace has conflicts to resolve: `workspace conflicts`, `workspace merge`.',
+    description:
+      'A workspace has conflicts to resolve: `workspace conflicts`, `workspace publish`.',
   },
   lossy_unaccepted: {
     code: 23,
     description:
-      'A change loses data, removes or renames, and was not accepted: `workspace merge --accept-lossy`.',
+      'A change loses data, removes or renames, and was not accepted: `workspace publish --accept-lossy`.',
   },
 } as const
 

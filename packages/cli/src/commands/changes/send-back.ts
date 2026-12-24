@@ -9,7 +9,7 @@ export default class ChangesSendBack extends BaseCommand {
   static override summary =
     "reject a staged workspace and write this site's changes behind its conflicts, as one change to send back to where it was made"
   static override description = [
-    'The change holds every item of the changes made here behind the conflicts, and names them as what it includes. Staged where the staged changes were made, it opens a workspace of its own to settle them in; what that merge sends back includes them, so it applies here.',
+    'The change holds every item of the changes made here behind the conflicts, and names them as what it includes. Staged where the staged changes were made, it opens a workspace of its own to settle them in; what that workspace sends back once published includes them, so it applies here.',
     'A change this site took from there, or sent back before, is not sent again. With nothing left to send it is refused, and the workspace is kept: it can still be opened to work in.',
   ].join('\n\n')
   static override examples = [

@@ -31,12 +31,12 @@ export interface Link {
   conflicts: number
 }
 
-/** What a site says of one of its workspaces' link; `ended` once the workspace is gone or merged. */
+/** What a site says of one of its workspaces' link; `ended` once the workspace is gone or published. */
 export interface LinkSaid {
   workspace: { key: string; name: string; state: string } | null
   link: Link | null
   agreed?: unknown
-  ended?: { how: 'merged' | 'discarded'; site?: LinkSite; workspace?: string; name?: string }
+  ended?: { how: 'published' | 'discarded'; site?: LinkSite; workspace?: string; name?: string }
 }
 
 /** What an exchange answers. */
@@ -75,7 +75,7 @@ export async function linkAt(
   return (await response.json()) as LinkSaid
 }
 
-/** A linked workspace merged or discarded here, by its name or key, whose other end is untold. */
+/** A linked workspace published or discarded here, by its name or key, whose other end is untold. */
 export async function endedNamed(site: WorkSite, name: string): Promise<Chosen | undefined> {
   if (!site.offers(LINKS)) return undefined
   const { items } = await site.json<{ items: Chosen[] }>('GET', 'workspaces/linked/ended')
@@ -233,7 +233,7 @@ export async function level(
   link: Link,
   there: WorkSite,
   way: Way,
-): Promise<{ link: Link; theirs: Link; name: string } | { ended: 'merged' | 'discarded' }> {
+): Promise<{ link: Link; theirs: Link; name: string } | { ended: 'published' | 'discarded' }> {
   if (!there.offers(LINKS))
     throw new CliError(
       'refused',
@@ -246,7 +246,7 @@ export async function level(
       `"${link.name}" on ${link.site.name} is not shared with you. ${WAYS[way].nothing}`,
     )
   if (said.ended) return { ended: said.ended.how }
-  if (!said.workspace || said.workspace.state === 'merged') return { ended: 'merged' }
+  if (!said.workspace || said.workspace.state === 'published') return { ended: 'published' }
   const { name } = said.workspace
   if (said.link && said.link.workspace !== chosen.key)
     throw new CliError(
@@ -365,8 +365,8 @@ export interface LinkedStanding {
   toSend: number
   toBring: number
   conflicts: number
-  /** The other end was merged or discarded, which ends the link at the next push or pull. */
-  ended: 'merged' | 'discarded' | null
+  /** The other end was published or discarded, which ends the link at the next push or pull. */
+  ended: 'published' | 'discarded' | null
   /** Whether the other end was asked; else `toBring` is as the last push or pull left it. */
   asked: boolean
 }
@@ -394,7 +394,8 @@ export function linkReader(site: WorkSite) {
       if (!link) return null
       const there = await other(link)
       const said = there ? await linkAt(there, link.workspace).catch(() => undefined) : undefined
-      const ended = said?.ended?.how ?? (said?.workspace?.state === 'merged' ? 'merged' : null)
+      const ended =
+        said?.ended?.how ?? (said?.workspace?.state === 'published' ? 'published' : null)
       return {
         site: link.site.name,
         environment: link.site.environment,
@@ -435,7 +436,7 @@ export function sayExchanged(io: Io, body: Exchanged): void {
 }
 
 /**
- * A link whose one end was merged or discarded: with `yes` both ends are told and it is
+ * A link whose one end was published or discarded: with `yes` both ends are told and it is
  * gone; either way nothing was sent or brought, and this says why. The other end keeps its work.
  */
 export async function linkEnded(
@@ -443,7 +444,7 @@ export async function linkEnded(
   here: WorkSite,
   chosen: Chosen,
   other: { site: WorkSite; key: string; name: string; flags: { profile?: string; env?: string } },
-  ended: { how: 'merged' | 'discarded'; end: 'here' | 'there' },
+  ended: { how: 'published' | 'discarded'; end: 'here' | 'there' },
   yes: boolean,
 ): Promise<never> {
   if (yes) {
@@ -461,8 +462,8 @@ export async function linkEnded(
   const next =
     ended.end === 'here'
       ? undefined
-      : ended.how === 'merged'
-        ? `Bring what it merged into Main here: crombolo workspace pull${siteArgs(other.flags, { profile: from.flag, env: from.env })} --yes`
+      : ended.how === 'published'
+        ? `Bring what it published here: crombolo workspace pull${siteArgs(other.flags, { profile: from.flag, env: from.env })} --yes`
         : `Open a new one there: crombolo workspace push "${chosen.name}"${siteArgs(other.flags, { profile: WAYS.push.flag, env: WAYS.push.env })} --yes`
   throw new CliError(
     'refused',

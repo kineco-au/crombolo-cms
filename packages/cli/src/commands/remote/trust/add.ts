@@ -17,7 +17,7 @@ export default class RemoteTrustAdd extends BaseCommand {
   static override description = [
     "The job proves who it is with its provider's identity token, so nothing secret is set up: it needs only this rule on the site. An administrator's own sign-in adds it, and the site's audit log records it.",
     'push-protected lets the job change a protected environment with nobody approving it.',
-    'A change it applies asks what the same change merged by a person asks: --group names the user groups whose areas, start places and languages it has. Administrators is not one.',
+    'A change it applies asks what the same change published by a person asks: --group names the user groups whose areas, start places and languages it has. Administrators is not one.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> remote trust add --profile production --name "Deploys" --provider github --repository acme/site --branch main --may push --may push-protected',

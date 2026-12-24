@@ -17,7 +17,7 @@ import {
 export default class TranslationImport extends BaseCommand {
   static override summary = 'take a translated file back, into a workspace for review'
   static override description =
-    'The file says which job it is for; a job named before it must be the same one. Opens a workspace holding the translation as drafts. Nothing reaches the site until it is merged, with `translation merge`.'
+    'The file says which job it is for; a job named before it must be the same one. Opens a workspace holding the translation as drafts. Nothing reaches the site until that is published, with `translation merge`.'
   static override examples = [
     '<%= config.bin %> translation import about-fr.xlf',
     '<%= config.bin %> translation import /about about-fr.xlf --to fr-FR',

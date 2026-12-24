@@ -30,6 +30,7 @@ import {
   sayStaged,
   stagedResult,
 } from './import-staging.ts'
+import { SAYS_PUBLISH, siteTooOld } from './names-before.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import { writeSeedPackage } from './seed.ts'
 import type { Io } from './site.ts'
@@ -39,7 +40,7 @@ type ApplyFlags = TransferFlagValues & {
   'skip-workflows'?: boolean
   workspace?: string
   editable?: boolean
-  merge?: boolean
+  'to-main'?: boolean
   structure?: boolean
   label?: string
 }
@@ -121,6 +122,8 @@ export async function applyToRemote(
 ) {
   const { site, client, discovery, environment } = await connectSite(remote)
   const env = needEnvironment(environment, discovery)
+  if (flags['to-main'] && !discovery.capabilities.includes(SAYS_PUBLISH))
+    throw siteTooOld(site.name)
   const formats = bundleFormatProblem(discovery, 'send')
   if (formats) throw new CliError('refused', formats)
   const input = transferInput(source, flags)
@@ -138,7 +141,7 @@ export async function applyToRemote(
         skipWorkflows: flags['skip-workflows'] === true,
         ...(flags.workspace ? { workspace: flags.workspace } : {}),
         editable: flags.editable === true,
-        ...(flags.merge ? { merge: true } : {}),
+        ...(flags['to-main'] ? { toMain: true } : {}),
         label: flags.label,
         resolutions: input.resolutions,
         resolveAll: input.resolveAll,
@@ -167,7 +170,7 @@ export async function applyToRemote(
       notSent: report.notSent,
       notStaged: report.notStaged,
       notes: report.notes,
-      merged: report.merged,
+      publishedToMain: report.publishedToMain,
     })
   } else if (report.dryRun) {
     io.say(

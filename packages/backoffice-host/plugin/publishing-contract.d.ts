@@ -13,7 +13,7 @@ export interface PublishedPage {
 /** It is in Main, or saved where asked. */
 export interface PublishingDone {
   outcome: 'done'
-  route: 'main' | 'merge' | 'workspace'
+  route: 'main' | 'to-main' | 'workspace'
   name: string
   pages: PublishedPage[]
   workspace: PublishingPlace | null
@@ -40,7 +40,7 @@ export interface PublishingRefused {
   outcome: 'refused'
   reasons: string[]
   keptIn: PublishingPlace | null
-  stage?: 'check' | 'work' | 'merge'
+  stage?: 'check' | 'work' | 'publish'
   kind?: string
   blocked?: Array<{ name: string; reasons: string[] }>
   dryRun?: true
@@ -100,7 +100,7 @@ export function bringBack(
   page: string,
   options?: { cultures?: string[]; dryRun?: boolean },
 ): Promise<PublishingAnswer>
-export function mergeWorkspace(
+export function publishWorkspace(
   workspace: string,
   options?: PublishingOptions,
 ): Promise<PublishingAnswer>

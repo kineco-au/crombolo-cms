@@ -21,7 +21,6 @@ import {
   importWorkspaceFlags,
   localStager,
   maySkipWorkflows,
-  mergeFlag,
   orStagingRefused,
   sayCovered,
   sayStaged,
@@ -29,6 +28,7 @@ import {
   skipWorkflowsFlag,
   stagedFields,
   stagedResult,
+  toMainFlag,
 } from '../../support/import-staging.ts'
 import { passphraseToOpen } from '../../support/prompt.ts'
 import { profileFlags } from '../../support/remote.ts'
@@ -61,7 +61,7 @@ export default class SiteApply extends BaseCommand {
     'dry-run': dryRun,
     'skip-workflows': skipWorkflowsFlag,
     ...importWorkspaceFlags,
-    merge: mergeFlag,
+    'to-main': toMainFlag,
     save: Flags.boolean({ summary: 'with --dry-run: write the answers into the package' }),
     ...profileFlags,
     structure: Flags.boolean({
@@ -131,7 +131,7 @@ export default class SiteApply extends BaseCommand {
       'skip-workflows'?: boolean
       workspace?: string
       editable?: boolean
-      merge?: boolean
+      'to-main'?: boolean
       save?: boolean
       /** The site's own content files, built here (story 060). */
       local?: boolean
@@ -206,7 +206,7 @@ export default class SiteApply extends BaseCommand {
     const stager = localStager(config, {
       workspace: flags.workspace,
       editable: flags.editable,
-      merge: flags.merge,
+      toMain: flags['to-main'],
     })
     const result = await orStagingRefused(async () =>
       ops.contentImport(
@@ -234,7 +234,7 @@ export default class SiteApply extends BaseCommand {
         notSent: result.staged?.notSent,
         notStaged: result.staged?.notStaged,
         notes: result.staged?.notes,
-        merged: result.staged?.merged,
+        publishedToMain: result.staged?.publishedToMain,
       })
       return {
         runId: null,

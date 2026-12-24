@@ -10,7 +10,7 @@ import {
   onTranslation,
   translationFlags,
 } from '../../support/translation.ts'
-import { goesFields, mergeWorkspaces } from '../../support/workspace-commands.ts'
+import { goesFields, publishWorkspaces } from '../../support/workspace-commands.ts'
 
 const NOT_IN_REVIEW = {
   sent: 'Its translation has not come back yet: `translation import` takes it.',
@@ -21,7 +21,7 @@ const NOT_IN_REVIEW = {
 export default class TranslationMerge extends BaseCommand {
   static override summary =
     'merge a job’s translation into Main: a dry run says what it would do and runs the checks'
-  static override description = 'Merges the workspace the job’s translation came back into.'
+  static override description = 'Publishes the workspace the job’s translation came back into.'
   static override examples = [
     '<%= config.bin %> translation merge /about --to fr-FR',
     '<%= config.bin %> translation merge /about --to fr-FR --yes',
@@ -71,7 +71,7 @@ export default class TranslationMerge extends BaseCommand {
         (await site.json<JobDetail>('GET', `translation/jobs/${encodeURIComponent(named.id)}`))
       if (job.state !== 'review' || !job.workspace)
         throw new CliError('conflict', NOT_IN_REVIEW[job.state as keyof typeof NOT_IN_REVIEW])
-      const { outcome, changedNothing, ...merged } = await mergeWorkspaces(
+      const { outcome, changedNothing, published, ...rest } = await publishWorkspaces(
         this,
         site,
         [job.workspace.key],
@@ -79,7 +79,7 @@ export default class TranslationMerge extends BaseCommand {
       )
       if (outcome) this.outcome = outcome
       if (changedNothing) this.changedNothing = true
-      return merged
+      return { merged: published, ...rest }
     })
   }
 }

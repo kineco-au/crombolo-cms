@@ -281,7 +281,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
       })
       changed()
       // Every workflow skipped, it merged at once.
-      showWorkspace(this.workspace.key, sent?.state === 'merged' ? undefined : 'request')
+      showWorkspace(this.workspace.key, sent?.state === 'published' ? undefined : 'request')
     } catch (error) {
       this._refusal = refusalOf(error)
     } finally {
@@ -304,7 +304,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     }
   }
 
-  /** Story 787: an approved workspace merged by hand. */
+  /** Story 787: an approved workspace published by hand. */
   async #publish() {
     this._said = ''
     this._busy = true
@@ -329,15 +329,15 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     }
   }
 
-  /** Story 672: an administrator merges it without approval, once they say why. */
+  /** Story 672: an administrator publishes it without approval, once they say why. */
   async #withoutApproval(request) {
     this._said = ''
     const reason = await askWithoutApproval(request)
     if (!reason) return
     try {
-      const accept = await this.#lost(`Merge ${this.workspace.name}?`, 'Merge')
+      const accept = await this.#lost(`Publish ${this.workspace.name}?`, 'Publish')
       if (!accept) return
-      await workspacesApi.mergeWithoutApproval(this.workspace.key, reason, accept)
+      await workspacesApi.publishWithoutApproval(this.workspace.key, reason, accept)
       if (tabWorkspace()?.key === this.workspace.key)
         await switchWorkspace(null, { force: true, reopen: false }).catch(() => {})
       changed()
@@ -500,7 +500,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
         ${this._said ? html`<p class="said" role="alert">${this._said}</p>` : nothing}
       </section>
       ${actionButtons(
-        shown.mayMergeWithoutApproval && {
+        shown.mayPublishWithoutApproval && {
           kind: 'danger',
           label: WITHOUT_APPROVAL_WORDS.action,
           onClick: () => this.#withoutApproval(request),

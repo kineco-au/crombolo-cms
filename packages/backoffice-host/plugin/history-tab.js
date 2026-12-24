@@ -164,9 +164,9 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
 
   async #readComments() {
     const picked = this.#pickedEntry()
-    if (picked?.type !== 'merge' || this._talk?.id === picked.id) return
+    if (picked?.type !== 'published-workspace' || this._talk?.id === picked.id) return
     this._talk = { id: picked.id }
-    const answer = await mergeComments(this._key, picked.id.slice('merge-'.length))
+    const answer = await mergeComments(this._key, picked.id.slice('workspace-'.length))
     if (this._talk?.id === picked.id) this._talk = { id: picked.id, answer }
   }
 
@@ -351,7 +351,7 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
   #panel(history) {
     const picked = this.#pickedEntry()
     if (!picked) return nothing
-    const merge = picked.type === 'merge'
+    const merge = picked.type === 'published-workspace'
     return html`<header>
         <h2>${picked.title}</h2>
         <span class="line"

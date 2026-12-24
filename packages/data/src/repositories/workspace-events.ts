@@ -9,13 +9,13 @@ import type { Db } from '../database.ts'
 import { ContentEventRepository } from './content-events.ts'
 
 export const WORKSPACE_OPENED = 'Crombolo.WorkspaceOpened'
-export const WORKSPACE_MERGED = 'Crombolo.WorkspaceMerged'
+export const WORKSPACE_PUBLISHED = 'Crombolo.WorkspacePublished'
 export const WORKSPACE_DISCARDED = 'Crombolo.WorkspaceDiscarded'
 export const WORKSPACE_CONFLICTED = 'Crombolo.WorkspaceConflicted'
 
 export const WORKSPACE_EVENT_ALIASES = [
   WORKSPACE_OPENED,
-  WORKSPACE_MERGED,
+  WORKSPACE_PUBLISHED,
   WORKSPACE_DISCARDED,
   WORKSPACE_CONFLICTED,
 ] as const
@@ -48,12 +48,12 @@ export interface WorkspaceFacts {
   key: string
   name: string
   owner: string
-  state: 'open' | 'merged'
+  state: 'open' | 'published'
 }
 
 const KINDS: Record<string, string> = {
   [WORKSPACE_OPENED]: 'workspace-opened',
-  [WORKSPACE_MERGED]: 'workspace-merged',
+  [WORKSPACE_PUBLISHED]: 'workspace-merged',
   [WORKSPACE_DISCARDED]: 'workspace-discarded',
   [WORKSPACE_CONFLICTED]: 'workspace-conflicted',
 }

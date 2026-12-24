@@ -146,7 +146,7 @@ export class MergeUndo {
 
   /** Runs `write`, which returns what puts it back; refused once the merge is undone. */
   keep(write: () => () => void): void {
-    if (this.#undone) throw new Error('The merge was undone, so it writes nothing more.')
+    if (this.#undone) throw new Error('Publishing it was undone, so it writes nothing more.')
     this.#restores.push(write())
   }
 
@@ -680,8 +680,8 @@ export async function runWorkspaceMerge(
           if ((await workspaces.byId(workspace.id))?.state === 'merged')
             mergedAlready.push(
               list.length > 1
-                ? `"${workspace.name}" was merged already.`
-                : 'This workspace was merged already.',
+                ? `"${workspace.name}" was published already.`
+                : 'This workspace was published already.',
             )
         const stopped = mergedAlready.length === 0 ? await options.still?.(tx) : undefined
         const blockers = [

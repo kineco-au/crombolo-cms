@@ -5,10 +5,10 @@ import { refusePublishThere, workspaceField } from '../../support/in-workspace.t
 import { libraryInWorkspace, needSection, refersToLibrary } from '../../support/library.ts'
 import { updateElement } from '../../support/library-content.ts'
 import {
-  mergeAtOnceFlags,
-  mergedField,
   type PublishingDone,
-  refuseLibraryMerge,
+  publishedToMainField,
+  refuseLibraryToMain,
+  toMainFlags,
   withMergeAtOnce,
 } from '../../support/merge-at-once.ts'
 import {
@@ -30,8 +30,8 @@ export default class ContentUpdate extends BaseCommand {
   static override description = [
     'Saved as a draft, as the back office’s Save is: what is published stays until the page is published again, which --publish does.',
     'Values are given in the shorthand content files use. A value its property cannot take is refused with the reason, and nothing is saved.',
-    '--workspace changes it in an open workspace, and the site stays as it is until that is merged. The page goes live with it, so --publish is not for one there.',
-    '--merge, where Main takes changes only by a merge, makes the change in a workspace named after the page and merges that into Main at once; refused, writing nothing, where a workflow covers it or you may not merge it.',
+    '--workspace changes it in an open workspace, and the site stays as it is until that is published. The page goes live with it, so --publish is not for one there.',
+    '--to-main, where Main takes changes only from a workspace, makes the change in a workspace named after the page and publishes that at once; refused, writing nothing, where a workflow covers it or you may not publish it.',
     'A Library element is named `library:/<folder>/<name>`, or by its key; a Library folder takes --name alone.',
   ].join('\n\n')
   static override examples = [
@@ -40,7 +40,7 @@ export default class ContentUpdate extends BaseCommand {
     '<%= config.bin %> content update /Home --culture fr-FR --name Accueil --set title=Bienvenue',
     '<%= config.bin %> content update /Home --set title="Spring sale" --workspace "Spring"',
     '<%= config.bin %> content update library:/Menus/Footer --set alias=footer --publish',
-    '<%= config.bin %> content update "/Home/Visit us" --set title="Find us" --publish --merge',
+    '<%= config.bin %> content update "/Home/Visit us" --set title="Find us" --publish --to-main',
   ]
   static override args = {
     page: Args.string({
@@ -52,7 +52,7 @@ export default class ContentUpdate extends BaseCommand {
     ...pageFlags,
     unset: Flags.string({ summary: 'take a value away', helpValue: '<property>', multiple: true }),
     name: Flags.string({ summary: "the page's name", helpValue: '<name>' }),
-    ...mergeAtOnceFlags,
+    ...toMainFlags,
   }
   static override access = 'site' as const
   static override section = ['site', 'library'] as const
@@ -71,7 +71,7 @@ export default class ContentUpdate extends BaseCommand {
       { name: 'changed', type: 'boolean' },
       { name: 'published', type: 'boolean' },
       workspaceField,
-      mergedField,
+      publishedToMainField,
     ],
     errors: ['not_found', 'usage', 'refused', 'conflict'],
   } as const
@@ -83,7 +83,7 @@ export default class ContentUpdate extends BaseCommand {
       throw new CliError('usage', 'Say what to change: --set, --unset, --name or --publish.')
     if (await refersToLibrary(args.page)) {
       refusePublishThere(flags, true)
-      refuseLibraryMerge(flags.merge)
+      refuseLibraryToMain(flags['to-main'])
       libraryInWorkspace(flags.workspace)
       return updateElement(this, args.page, flags)
     }
@@ -176,7 +176,7 @@ export default class ContentUpdate extends BaseCommand {
           },
           { ...flags, workspace: into },
         ),
-      // Story 785: with --merge, what is set is read here and the site does the rest in one request.
+      // Story 785: with --to-main, what is set is read here and the site does the rest in one request.
       () =>
         withPages(
           async (site) => {

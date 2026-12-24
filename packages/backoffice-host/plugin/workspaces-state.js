@@ -1,7 +1,7 @@
 /**
  * What the Workspaces place shares between its list, in the sidebar, and what it shows
- * beside it. Which workspace is chosen, and whether it is being merged, are in the
- * address (`?workspace=<key>&view=merge`), and so is its page's tab (`&tab=records`), so
+ * beside it. Which workspace is chosen, and whether it is being published, are in the
+ * address (`?workspace=<key>&view=publish`), and so is its page's tab (`&tab=records`), so
  * Back, a reload and a link all come to the same view.
  */
 import { WORKSPACES } from './content-strip-items.js'
@@ -17,12 +17,12 @@ const tell = (what) => {
 export const chosenWorkspace = () =>
   new URLSearchParams(location.search).get('workspace') ?? undefined
 
-/** What is shown of it: `merge`, or what it is. */
+/** What is shown of it: `publish`, or what it is. */
 /**
  * The views a workspace is shown in besides its page: its merge, and its changes to read;
  * story 668: sending it for approval, and its request.
  */
-const VIEWS = new Set(['merge', 'changes', 'merged', 'send', 'request'])
+const VIEWS = new Set(['publish', 'changes', 'published', 'send', 'request'])
 
 export const chosenView = () => {
   const view = new URLSearchParams(location.search).get('view')
@@ -39,7 +39,7 @@ export const chosenChange = () => new URLSearchParams(location.search).get('chan
 /** The address of a past merge's summary, by the change it was recorded as. */
 export const mergedAddress = (changeId) => {
   const to = new URL(WORKSPACES.path, document.baseURI)
-  to.searchParams.set('view', 'merged')
+  to.searchParams.set('view', 'published')
   to.searchParams.set('change', changeId)
   return `${to.pathname}${to.search}`
 }

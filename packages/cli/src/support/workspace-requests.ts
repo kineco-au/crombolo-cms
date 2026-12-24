@@ -10,7 +10,7 @@ import type { WorkSite } from './work-site.ts'
 export interface ShownWorkspaceRequest {
   key: string
   workspace: { key: string; name: string }
-  state: 'waiting' | 'approved' | 'merged' | 'sent-back' | 'withdrawn'
+  state: 'waiting' | 'approved' | 'published' | 'sent-back' | 'withdrawn'
   sentBy: { key: string; name: string }
   sentAt: string
   note: string | null
@@ -43,19 +43,19 @@ export const workspaceRequestFields = [
     name: 'heldBy',
     type: 'object',
     nullable: true,
-    description: 'who holds it once approved, so its last approval does not merge it',
+    description: 'who holds it once approved, so its last approval does not publish it',
   },
   {
     name: 'approvedAt',
     type: 'string',
     nullable: true,
-    description: 'since when it is approved, for one that waits, or waited, to be merged',
+    description: 'since when it is approved, for one that waits, or waited, to be published',
   },
   {
     name: 'passedAt',
     type: 'string',
     nullable: true,
-    description: 'the time it was to go live at, where that passed before it was merged',
+    description: 'the time it was to go live at, where that passed before it was published',
   },
   { name: 'workflows', type: 'array', items: { type: 'object' } },
 ] as const
@@ -63,7 +63,7 @@ export const workspaceRequestFields = [
 const STATES: Record<ShownWorkspaceRequest['state'], string> = {
   waiting: 'waiting for approval',
   approved: 'approved',
-  merged: 'approved and merged',
+  published: 'approved and published',
   'sent-back': 'sent back',
   withdrawn: 'withdrawn',
 }
@@ -71,7 +71,7 @@ const STATES: Record<ShownWorkspaceRequest['state'], string> = {
 /** A minute as a person reads it, in UTC. Pure. */
 const minute = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`
 
-/** Story 787: who holds a request, and what stands in the way of merging it. Pure. */
+/** Story 787: who holds a request, and what stands in the way of publishing it. Pure. */
 const heldLines = (request: ShownWorkspaceRequest): string[] => [
   ...(request.state === 'approved' && request.approvedAt
     ? [`    approved since ${minute(request.approvedAt)}`]
@@ -89,7 +89,7 @@ const heldLines = (request: ShownWorkspaceRequest): string[] => [
     : []),
 ]
 
-/** Refused where the site would not know a hold, and merge at the last approval instead. */
+/** Refused where the site would not know a hold, and publish at the last approval instead. */
 export function needsHolds(site: WorkSite): void {
   if (!site.offers('workspace-holds'))
     throw new CliError(
@@ -105,21 +105,21 @@ export function workflowLine(part: ShownWorkspaceRequest['workflows'][number]): 
     .filter((s) => part.waitingOn.includes(s.alias))
     .map((s) => `${s.name} (${s.approvals}/${s.needed})`)
     .join(', ')
-  // Story 672: a workflow an administrator merged without.
+  // Story 672: a workflow an administrator published without.
   const state = part.state === 'not-approved' ? 'not approved' : part.state
   return `    ${part.workflow.name}${stage ? ` › ${stage}` : ''}  ${state}`
 }
 
 /** A workspace's request as lines: the workspace, where it stands, who sent it, and each workflow. Pure. */
 export function workspaceRequestLines(request: ShownWorkspaceRequest): string[] {
-  // Story 671: one whose every workflow was skipped was merged, never approved.
+  // Story 671: one whose every workflow was skipped was published, never approved.
   const skippedAll =
-    request.state === 'merged' && request.workflows.every((w) => w.state === 'skipped')
-  // Story 672: one an administrator merged without approval.
+    request.state === 'published' && request.workflows.every((w) => w.state === 'skipped')
+  // Story 672: one an administrator published without approval.
   const notApproved =
-    request.state === 'merged' && request.workflows.some((w) => w.state === 'not-approved')
+    request.state === 'published' && request.workflows.some((w) => w.state === 'not-approved')
   return [
-    `  ${request.workspace.name}  ${notApproved ? 'merged without approval' : skippedAll ? 'merged' : STATES[request.state]}  sent by ${request.sentBy.name}, ${minute(request.sentAt)}`,
+    `  ${request.workspace.name}  ${notApproved ? 'published without approval' : skippedAll ? 'published' : STATES[request.state]}  sent by ${request.sentBy.name}, ${minute(request.sentAt)}`,
     ...(request.publishAt ? [`    goes live at ${minute(request.publishAt)}`] : []),
     ...heldLines(request),
     ...(request.outcome ? [`    ${request.outcome}`] : []),

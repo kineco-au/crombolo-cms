@@ -115,12 +115,12 @@ export type CoveredWrite =
 
 /**
  * The workflow covering a write, and the page it is about; or, on a site where Main takes
- * changes only by a merge, `mergeOnly` in place of a workflow.
+ * changes only from a workspace, `workspaceOnly` in place of a workflow.
  */
 export interface CoveredBy {
   workflow?: string
-  /** Main takes changes only by a merge (`CROMBOLO_MAIN_MERGE_ONLY`): nothing is written to it directly. */
-  mergeOnly?: true
+  /** Main takes changes only from a workspace (`CROMBOLO_MAIN_WORKSPACE_ONLY`): nothing is written to it directly. */
+  workspaceOnly?: true
   page: string
   key: string | null
   /** Story 684: the kind the workflow covers, for an item that is not a page. */
@@ -140,13 +140,13 @@ export interface CoveredBy {
  */
 export type SkipInMain = { workflows: string[] } | { refused: string }
 
-/** Why every direct write is refused where Main takes changes only by a merge. */
+/** Why every direct write is refused where Main takes changes only from a workspace. */
 export const MAIN_MERGE_ONLY_WORDS =
-  'Main takes changes only by a merge: make this change in a workspace.'
+  'Main takes changes only from a workspace: make this change in one.'
 
 /** Story 669: why a covered write is refused in Main. */
 export const coveredWords = (by: CoveredBy) =>
-  by.mergeOnly
+  by.workspaceOnly
     ? MAIN_MERGE_ONLY_WORDS
     : `${by.workflow} covers "${by.page}": make the change in a workspace.`
 
@@ -548,8 +548,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     if (actor.kind !== 'user' && actor.kind !== 'operator') return undefined
     const by = writes.length > 0 ? await options.coveredBy(writes) : undefined
     if (!by) return undefined
-    // Main takes changes only by a merge: no skip or reason gets a write past it.
-    if (by.mergeOnly) return { ...refuse('covered', 409, coveredWords(by)), covered: by }
+    // Main takes changes only from a workspace: no skip or reason gets a write past it.
+    if (by.workspaceOnly) return { ...refuse('covered', 409, coveredWords(by)), covered: by }
     const principal = actor.kind === 'user' ? actor.principal : undefined
     const without = actor.withoutApproval
     // Story 672: an administrator, with a reason, past every covering workflow.
@@ -595,7 +595,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     if (draft && actor.kind === 'user' && workspace === undefined && options.coveredBy) {
       const by = await options.coveredBy([write])
       if (!by) return undefined
-      if (!by.mergeOnly && by.workflow && (await options.draftInMain?.(actor.principal))) {
+      if (!by.workspaceOnly && by.workflow && (await options.draftInMain?.(actor.principal))) {
         if (!draft.workflows.includes(by.workflow)) draft.workflows.push(by.workflow)
         return undefined
       }

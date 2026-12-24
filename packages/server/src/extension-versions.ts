@@ -247,7 +247,7 @@ export async function upgradedSince(
       id: `extension-upgraded:${key}`,
       key,
       name: item.name,
-      says: `${item.said}: made with ${owner.extensionName} ${known.before}; ${owner.extensionName} ${known.now} is installed now. ${item.file ? 'Update the workspace from Main' : 'Settle its conflicts with Main'}, or accept "extension-upgraded" to merge it as it is.`,
+      says: `${item.said}: made with ${owner.extensionName} ${known.before}; ${owner.extensionName} ${known.now} is installed now. ${item.file ? 'Update the workspace from Main' : 'Settle its conflicts with Main'}, or accept "extension-upgraded" to publish it as it is.`,
     })
   }
   return out

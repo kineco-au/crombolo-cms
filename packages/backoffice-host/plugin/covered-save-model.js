@@ -3,7 +3,7 @@
  * of the page itself. *Save* and *Save and preview* hold *Save as new workspace* and *Save into
  * workspace*; an administrator's main click keeps the draft in Main, anyone else's opens the
  * menu. *Publish without approval* takes the place of *Save and publish* for those who may use
- * it, and nobody else sees a publish button. Where Main takes changes only by a merge, Save is
+ * it, and nobody else sees a publish button. Where Main takes changes only from a workspace, Save is
  * the menu for everyone and the publish button is story 703's. Story 777: where nothing covers it
  * and Main can be changed, Umbraco's own *Save* and *Save and preview* hold the two choices.
  */

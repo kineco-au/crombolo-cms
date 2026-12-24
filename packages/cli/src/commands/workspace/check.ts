@@ -4,7 +4,7 @@ import { onSite, siteFlags, whereField, workspaceArg } from '../../support/works
 
 export default class WorkspaceCheck extends BaseCommand {
   static override summary =
-    'every check before a merge: each changed page rendered, a sample per changed type and template, every file’s problems'
+    'every check before a workspace is published: each changed page rendered, a sample per changed type and template, every file’s problems'
   static override examples = [
     '<%= config.bin %> workspace check "Spring sale"',
     '<%= config.bin %> workspace check "Spring sale" --all',

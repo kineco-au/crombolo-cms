@@ -9,7 +9,6 @@
 /** @mayChange until story 618. */
 export {
   bringBack,
-  mergeWorkspace,
   type PageValues,
   type PublishedPage,
   type PublishingAnswer,
@@ -19,6 +18,7 @@ export {
   type PublishingRefused,
   type PublishingWaits,
   publish,
+  publishWorkspace,
   saveDraft,
   schedule,
   unpublish,

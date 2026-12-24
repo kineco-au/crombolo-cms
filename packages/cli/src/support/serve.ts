@@ -509,7 +509,7 @@ async function importStartupBundles(
         'refused',
         `${target} carries what a workflow covers, so it goes into a workspace sent for approval. The site has not started.`,
         {
-          hint: config.mainMergeOnly
+          hint: config.mainWorkspaceOnly
             ? 'Name who owns and sends that workspace with --owner <user>.'
             : 'Name who owns and sends that workspace with --owner <user>, or write it to Main with --skip-workflows (administrators only).',
         },
@@ -664,8 +664,8 @@ async function importStartupBundles(
       )
       for (const problem of prepared.problems) io.warning(`  ${problem}`)
       const covered = isNew ? [] : await coveredInBundle(db, set, prepared.under)
-      const mergeOnly = config.mainMergeOnly && !isNew
-      if (mergeOnly || (covered.length > 0 && !skipWorkflows)) {
+      const workspaceOnly = config.mainWorkspaceOnly && !isNew
+      if (workspaceOnly || (covered.length > 0 && !skipWorkflows)) {
         const staged = await stage(target, {
           payloadDir: resolved.payloadDir,
           opened: { set, openBlob: resolved.openBlob },

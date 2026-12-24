@@ -83,10 +83,10 @@ async function nameOf(db: Db, item: KindItem): Promise<string> {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** Where Main takes changes only by a merge, a write of any kind is refused, nothing let past. */
+/** Where Main takes changes only from a workspace, a write of any kind is refused, nothing let past. */
 async function mergeOnlyRefusal(db: Db, item: KindItem): Promise<KindVerdict> {
   const covered: CoveredBy = {
-    mergeOnly: true,
+    workspaceOnly: true,
     page: await nameOf(db, item),
     key: item.key,
     kind: item.kind,
@@ -112,11 +112,11 @@ export async function kindCoveredInMain(
   db: Db,
   actor: MediaActor,
   items: readonly KindItem[],
-  options: { on: boolean; mergeOnly?: boolean; workflows?: readonly SchemaWorkflow[] },
+  options: { on: boolean; workspaceOnly?: boolean; workflows?: readonly SchemaWorkflow[] },
 ): Promise<KindVerdict> {
   if (actor.kind !== 'user' && actor.kind !== 'operator') return undefined
   if (items.length === 0) return undefined
-  if (options.mergeOnly) return mergeOnlyRefusal(db, items[0] as KindItem)
+  if (options.workspaceOnly) return mergeOnlyRefusal(db, items[0] as KindItem)
   const all = options.workflows ?? (await readWorkflows(db)).map((s) => s.workflow)
   if (all.length === 0) return undefined
   const covering = new Map<string, SchemaWorkflow>()
@@ -229,7 +229,7 @@ export async function recordKindPassed(
 export function kindGate(
   db: Db,
   kind: 'media' | 'library',
-  options: { on: () => boolean; mergeOnly?: () => boolean; tell?: TellOptions },
+  options: { on: () => boolean; workspaceOnly?: () => boolean; tell?: TellOptions },
 ) {
   return async (
     actor: MediaActor,
@@ -237,7 +237,7 @@ export function kindGate(
   ): Promise<KindGateAnswer> => {
     const verdict = await kindCoveredInMain(db, actor, [{ kind, ...write }], {
       on: options.on(),
-      mergeOnly: options.mergeOnly?.() === true,
+      workspaceOnly: options.workspaceOnly?.() === true,
     })
     if (!verdict) return undefined
     if ('refusal' in verdict) return { refusal: verdict.refusal }
@@ -288,11 +288,11 @@ export async function gateKindRequest(
   db: Db,
   actor: MediaActor,
   items: readonly KindItem[],
-  options: { on: boolean; mergeOnly?: boolean; tell?: TellOptions },
+  options: { on: boolean; workspaceOnly?: boolean; tell?: TellOptions },
 ): Promise<RequestGate> {
   const verdict = await kindCoveredInMain(db, actor, items, {
     on: options.on,
-    ...(options.mergeOnly ? { mergeOnly: true } : {}),
+    ...(options.workspaceOnly ? { workspaceOnly: true } : {}),
   })
   if (!verdict) return undefined
   if ('refusal' in verdict)

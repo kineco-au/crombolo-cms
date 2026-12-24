@@ -120,7 +120,7 @@ export function bundlesWithMergeChoices(
 
 /** Story 786: what is said of each of them. */
 export const mergeChoicesIgnored = (id: string) =>
-  `The extension "${id}" still has mergeChoices, which is no longer read: a merge asks no questions of an extension's now. Remove it, or ask its author to.`
+  `The extension "${id}" still has mergeChoices, which is no longer read: publishing a workspace asks no questions of an extension's now. Remove it, or ask its author to.`
 
 /** A site route's path as written: `route('/shop/cart', …)`, a string with nothing computed in it. */
 const SITE_ROUTE = /\broute\s*(?:<[^>]*>)?\s*\(\s*(['"`])(\/[^'"`$]*)\1/g

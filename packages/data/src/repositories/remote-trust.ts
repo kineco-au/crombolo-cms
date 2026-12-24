@@ -96,7 +96,7 @@ const ruleOf = (row: RuleRow): TrustRule => ({
     ? row.ref_kind
     : 'branch') as TrustRefKind,
   refValue: row.ref_value,
-  permissions: listOf(row.permissions).map(currentVerb),
+  permissions: [...new Set(listOf(row.permissions).map(currentVerb))],
   groups: listOf(row.group_keys),
   disabled: row.disabled_at !== null && row.disabled_at !== undefined,
   createdBy: row.created_by,

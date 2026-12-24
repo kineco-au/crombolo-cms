@@ -46,7 +46,7 @@ export default class UpgradeDefinitions extends BaseCommand {
   static override description = [
     'Run it before upgrading past 0.92: the release after reads only TypeScript.',
     'Run it before starting 0.94 on a site from before it: it moves every definition into components/, and the imports that name them, in the site and in its open workspaces.',
-    'Each open workspace is converted with the site, so it merges afterwards with only its own changes. One that cannot be converted stops the command before anything is written; --discard-workspace discards it instead. Run again on a site whose workspaces were left behind, it converts them.',
+    'Each open workspace is converted with the site, so it is published afterwards with only its own changes. One that cannot be converted stops the command before anything is written; --discard-workspace discards it instead. Run again on a site whose workspaces were left behind, it converts them.',
     'It names the database whose workspaces it reads and writes. On a copy of a site, pass --no-workspaces: the files are converted and the database is never opened for writing; run the command on the site itself once the files are back.',
     'A data type in the format before 0.103 is written with the editors and settings Umbraco 19 has. Files not converted are still read.',
     'It reports before it writes, and writes nothing when the converted site would not load as the same schema.',
@@ -268,7 +268,7 @@ export default class UpgradeDefinitions extends BaseCommand {
             this.say(`  workspace ${w.name}: cannot be converted: ${w.problem}`)
           if (stuck.length > 0)
             throw new ConversionError(
-              `${stuck.length === 1 ? 'An open workspace' : `${stuck.length} open workspaces`} cannot be converted, so nothing was written. Merge or discard ${stuck.length === 1 ? 'it' : 'each'} first, or name ${stuck.length === 1 ? 'it' : 'each'} with --discard-workspace "<name>" to discard ${stuck.length === 1 ? 'it' : 'them'} here.`,
+              `${stuck.length === 1 ? 'An open workspace' : `${stuck.length} open workspaces`} cannot be converted, so nothing was written. Publish or discard ${stuck.length === 1 ? 'it' : 'each'} first, or name ${stuck.length === 1 ? 'it' : 'each'} with --discard-workspace "<name>" to discard ${stuck.length === 1 ? 'it' : 'them'} here.`,
             )
           const done = {
             any: converted.length + discard.length > 0,

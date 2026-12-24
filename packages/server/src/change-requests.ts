@@ -1,5 +1,5 @@
 /**
- * The requests that export, stage, preview or merge a change (story 607). Nothing is sent
+ * The requests that export, stage, preview or publish a change (story 607). Nothing is sent
  * until the job is done, so these alone are let wait longer than the server's idle limit.
  * docs/operations.md.
  */
@@ -9,9 +9,9 @@ export const CHANGE_REQUEST_IDLE_SECONDS = 30
 
 const ID = '[0-9a-f-]{36}'
 const JOBS: Record<string, RegExp> = {
-  GET: new RegExp(`^(changes/(${ID}/bundle|since)|workspaces/${ID}/(change|merge))$`, 'i'),
+  GET: new RegExp(`^(changes/(${ID}/bundle|since)|workspaces/${ID}/(change|publish))$`, 'i'),
   PUT: /^changes(\/from-site)?$/i,
-  POST: new RegExp(`^workspaces/(${ID}/)?merge$`, 'i'),
+  POST: new RegExp(`^workspaces/(${ID}/)?publish$`, 'i'),
 }
 
 /** Whether `pathname` is one of them, below any of the `roots` they are answered at. */

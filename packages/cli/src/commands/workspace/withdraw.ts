@@ -11,7 +11,7 @@ import {
 export default class WorkspaceWithdraw extends BaseCommand {
   static override summary = 'take back a workspace you sent for approval, to change it again'
   static override description =
-    'Only whoever sent it, while it waits or once it is approved and not merged. The workspace opens again as it was, and its approvers have nothing more to decide.'
+    'Only whoever sent it, while it waits or once it is approved and not published. The workspace opens again as it was, and its approvers have nothing more to decide.'
   static override examples = ['<%= config.bin %> workspace withdraw "Spring sale"']
   static override args = { workspace: workspaceArg }
   static override flags = { ...siteFlags }

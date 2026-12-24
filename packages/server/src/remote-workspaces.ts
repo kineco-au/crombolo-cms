@@ -2,7 +2,7 @@
  * The remote protocol's workspace routes (stories 380, 386): a host merging one, and
  * the command line working in them. `workspaces` lists and opens; `workspaces/{key}`
  * and what is under it (members, diff, update, conflicts, files, check, pages, errors,
- * render, open, links, merge) are the workspace routes' own, at the `content` level,
+ * render, open, links, publish) are the workspace routes' own, at the `content` level,
  * as the person, by the same rules as the back office.
  */
 import type { Principal } from '@crombolo/api-management/domain'
@@ -46,11 +46,13 @@ export interface WorkspaceRouteOptions {
   gate?: Gate
 }
 
-const MERGE_PATH = /^workspaces\/([0-9a-f-]{36})\/merge$/i
+const PUBLISH_PATH = /^workspaces\/([0-9a-f-]{36})\/publish$/i
+
+const CODES: Record<number, string> = { 403: 'forbidden', 409: 'conflict', 410: 'gone' }
 
 export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
   const routes = routeTable<RemoteContext>([
-    // Story 785: the command line's `--merge` and `--dry-run`, in one request. Classified inside.
+    // Story 785: the command line's `--to-main` and `--dry-run`, in one request. Classified inside.
     any('publishing/:action', 'allowed', async ({ request, principal }, { action }) => {
       const publishing = options.workspaces()?.publishing
       if (!publishing || !action) return undefined
@@ -66,9 +68,9 @@ export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
       const workspaceRoutes = options.workspaces()
       if (!workspaceRoutes) return undefined
       const what = rest ? `workspaces/${rest}` : 'workspaces'
-      const key = what.match(MERGE_PATH)?.[1]
+      const key = what.match(PUBLISH_PATH)?.[1]
       if (!options.atLeast('content'))
-        return options.notAtLevel('content', key ? 'merging a workspace' : 'workspaces')
+        return options.notAtLevel('content', key ? 'publishing a workspace' : 'workspaces')
       if (!options.enabled())
         return options.problem(404, {
           code: 'not-enabled',
@@ -86,9 +88,8 @@ export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
       }
       const items = body.blockers ?? body.refusals
       return options.problem(answered.status, {
-        code:
-          answered.status === 409 ? 'conflict' : answered.status === 403 ? 'forbidden' : 'refused',
-        title: body.message ?? (key ? 'The workspace cannot be merged' : 'It was refused'),
+        code: CODES[answered.status] ?? 'refused',
+        title: body.message ?? (key ? 'The workspace cannot be published' : 'It was refused'),
         ...(items ? { items } : {}),
       })
     }),
@@ -97,7 +98,7 @@ export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
   return {
     capabilities(): string[] {
       return options.enabled() && options.atLeast('content') && options.workspaces()
-        ? ['workspace-merge', 'workspaces']
+        ? ['workspace-publish', 'workspaces']
         : []
     },
 

@@ -91,18 +91,18 @@ export const CliTokenPermissions = {
 } as const
 
 /**
- * Workspaces (story 380): merging one into Main, apart from editing.
+ * Workspaces (story 380): publishing one, apart from editing.
  *
- * @deprecated Story 650: no longer checked. Whoever may work in a workspace merges it,
+ * @deprecated Story 650: no longer checked. Whoever may work in a workspace publishes it,
  * when they could make each change in it directly; story 619 removes it before 1.0.
  */
 export const WorkspacePermissions = {
-  Merge: 'Crombolo.Workspace.Merge',
+  Publish: 'Crombolo.Workspace.Publish',
 } as const
 
 /** Permissions a group may still name that nothing checks, each going in a release. */
 export const DEPRECATED_PERMISSIONS: ReadonlyMap<string, string> = new Map([
-  [WorkspacePermissions.Merge, '1.0'],
+  [WorkspacePermissions.Publish, '1.0'],
 ])
 
 /**

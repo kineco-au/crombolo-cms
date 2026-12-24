@@ -18,9 +18,9 @@ import { schemaLookup } from './seed/values.ts'
 import type { Who } from './undo.ts'
 
 export interface PageChange {
-  /** `merge-<change>` or `version-<version>`. */
+  /** `workspace-<change>` or `version-<version>`. */
   id: string
-  kind: 'merge' | 'saved' | 'published'
+  kind: 'published-workspace' | 'saved' | 'published'
   /** The merged workspace's name; null for a save or publish in Main. */
   name: string | null
   at: string
@@ -70,8 +70,8 @@ async function gathered(db: Db, key: string): Promise<Gathered[] | undefined> {
       merge,
       versions: own,
       change: {
-        id: `merge-${merge.id}`,
-        kind: 'merge',
+        id: `workspace-${merge.id}`,
+        kind: 'published-workspace',
         name: merge.name,
         at: merge.at.toISOString(),
         by: merge.sentBy ?? merge.by,
@@ -178,7 +178,7 @@ export async function pageMerges(db: Db, key: string): Promise<Map<string, PageC
 /** A thread a merge kept, read only, with the merge it came in. */
 export interface MergedThread {
   id: string
-  merge: { id: string; name: string; at: string; by: Who }
+  workspace: { id: string; name: string; at: string; by: Who }
   property: { alias: string; name: string } | null
   culture: string | null
   resolved: { by: Who; at: string } | null
@@ -225,7 +225,7 @@ export async function mergedThreads(
       return [
         {
           id: t.id,
-          merge: { id: t.changeId, name: merge.name ?? '', at: merge.at, by: merge.by },
+          workspace: { id: t.changeId, name: merge.name ?? '', at: merge.at, by: merge.by },
           property: t.property
             ? { alias: t.property, name: names.get(t.property) ?? t.property }
             : null,
@@ -242,5 +242,5 @@ export async function mergedThreads(
         },
       ]
     })
-    .sort((a, b) => b.merge.at.localeCompare(a.merge.at))
+    .sort((a, b) => b.workspace.at.localeCompare(a.workspace.at))
 }

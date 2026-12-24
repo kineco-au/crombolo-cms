@@ -1,5 +1,5 @@
 /**
- * What another site merged that this one lacks, brought into this one's Main in the order it
+ * What another site published that this one lacks, brought into this one's Main in the order it
  * was made there: `workspace pull --from` (story 386) and `workspace open --from` (story 732).
  */
 import type { Io } from './site.ts'
@@ -25,11 +25,11 @@ export interface Brought {
   error?: unknown
 }
 
-/** The changes merged there that this site lacks, oldest first. */
+/** The changes made there that this site lacks, oldest first. */
 export async function changesLacked(here: WorkSite, there: WorkSite): Promise<ComingChange[]> {
-  const { items } = await there.json<{ items: ComingChange[] }>('GET', 'changes?take=500')
+  const { items } = await there.json<{ items: ComingChange[] }>('GET', 'changes?skip=0&take=500')
   const candidates = items
-    .filter((c) => c.kind === 'merge' || c.kind === 'edit' || c.kind === 'approval')
+    .filter((c) => c.kind === 'published-workspace' || c.kind === 'edit' || c.kind === 'approval')
     .reverse()
   const { held } = await here.json<{ held: string[] }>(
     'GET',
@@ -39,7 +39,7 @@ export async function changesLacked(here: WorkSite, there: WorkSite): Promise<Co
 }
 
 export function sayLacked(io: Io, lacked: readonly ComingChange[]): void {
-  for (const c of lacked) io.say(`  ${c.kind.padEnd(8)} ${c.name ?? c.key}`)
+  for (const c of lacked) io.say(`  ${c.kind.padEnd(19)} ${c.name ?? c.key}`)
   if (lacked.length === 0) io.say('  Nothing to bring: this site holds every change there.')
 }
 

@@ -590,7 +590,7 @@ const DECLARED = [
     kind: 'string',
     section: 'Schema',
     description:
-      'Where a workspace is looked at before it is merged: a host with `{workspace}` in it, such as `{workspace}.preview.example.com`, and `{host}` for one of the site’s own hosts. Unset, a workspace is opened in a browser on the site’s own address.',
+      'Where a workspace is looked at before it is published: a host with `{workspace}` in it, such as `{workspace}.preview.example.com`, and `{host}` for one of the site’s own hosts. Unset, a workspace is opened in a browser on the site’s own address.',
   },
   {
     env: 'CROMBOLO_LINK_MAX_DAYS',
@@ -654,7 +654,7 @@ const DECLARED = [
       'How long a page of a workspace with changed templates may take to show before it is stopped and the page answers with an error.',
   },
   {
-    env: 'CROMBOLO_MERGE_WITHOUT_APPROVAL',
+    env: 'CROMBOLO_PUBLISH_WITHOUT_APPROVAL',
     kind: 'boolean',
     default: 'true',
     section: 'Schema',
@@ -663,13 +663,13 @@ const DECLARED = [
       'Whether an administrator may publish without approval, typing a reason, past the workflows covering a change: on a workspace waiting for approval, on a page in Main and from the command line. The approvers passed over are told.',
   },
   {
-    env: 'CROMBOLO_MAIN_MERGE_ONLY',
+    env: 'CROMBOLO_MAIN_WORKSPACE_ONLY',
     kind: 'boolean',
     default: 'false',
     section: 'Schema',
     appliesTo: 'both',
     description:
-      'Whether Main takes changes only by a merge: every change to pages, media, the Library, types and code and settings is made in a workspace, administrators included, and reaches Main when the workspace is merged. Where a workflow covers a change, its merge still waits for approval.',
+      'Whether Main takes changes only from a workspace: every change to pages, media, the Library, types and code and settings is made in a workspace, administrators included, and reaches Main when the workspace is published. Where a workflow covers a change, the workspace still waits for approval.',
   },
   {
     env: 'CROMBOLO_WORKFLOWS',

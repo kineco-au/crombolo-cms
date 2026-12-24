@@ -643,7 +643,7 @@ export function createSchemaTransfer(
         if (held.length > 0)
           return refused(
             409,
-            'It is being changed in a workspace, so it cannot be removed while that work is open. An administrator can remove it anyway, and the workspace must then settle it when it is merged.',
+            'It is being changed in a workspace, so it cannot be removed while that work is open. An administrator can remove it anyway, and the workspace must then settle it when it is published.',
             held,
             'in-workspace',
           )

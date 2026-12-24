@@ -46,7 +46,7 @@ export interface TurnOff {
 }
 
 export interface TurnedOff {
-  merged: string[]
+  published: string[]
   sentBack: string[]
   carriedOn: string[]
 }
@@ -61,7 +61,7 @@ export const SWITCH_WORDS = {
   undecided: (names: readonly string[]) =>
     `Accept or reject each workspace waiting for approval first: ${names.map((n) => `"${n}"`).join(', ')}.`,
   unknown: (name: string) => `No workspace called "${name}" waits on what is turned off.`,
-  blocked: (name: string) => `"${name}" cannot be merged as it is, so nothing was turned off.`,
+  blocked: (name: string) => `"${name}" cannot be published as it is, so nothing was turned off.`,
   reasonAll: 'Workflows were turned off.',
   reasonOne: (name: string) => `The workflow "${name}" was turned off.`,
 } as const
@@ -167,7 +167,7 @@ export function createWorkflowsSwitch(options: WorkflowsSwitchOptions) {
     const undecided = waiting.filter((w) => !decisions.has(w.key))
     if (undecided.length > 0)
       throw new ApprovalRefused(SWITCH_WORDS.undecided(undecided.map((w) => w.name)), 409)
-    const done: TurnedOff = { merged: [], sentBack: [], carriedOn: [] }
+    const done: TurnedOff = { published: [], sentBack: [], carriedOn: [] }
     if (!requests || waiting.length === 0) return done
     const workspaces = new WorkspaceRepository(db)
     const each = async (rehearse: boolean) => {
@@ -182,7 +182,7 @@ export function createWorkflowsSwitch(options: WorkflowsSwitchOptions) {
             rehearse,
           })
           if (rehearse) continue
-          if (outcome === 'merged') done.merged.push(row.name)
+          if (outcome === 'published') done.published.push(row.name)
           else if (outcome === 'sent-back') done.sentBack.push(row.name)
           else if (outcome === 'carried-on') done.carriedOn.push(row.name)
         } catch (error) {
@@ -238,7 +238,7 @@ export function createWorkflowsSwitch(options: WorkflowsSwitchOptions) {
         'Workflows turned off',
         [
           `Turned workflows off; the workflow configuration was ${asked.configuration === 'remove' ? 'removed' : 'kept'}`,
-          ...(done.merged.length > 0 ? [`merged ${done.merged.join(', ')}`] : []),
+          ...(done.published.length > 0 ? [`published ${done.published.join(', ')}`] : []),
           ...(done.sentBack.length > 0 ? [`sent back ${done.sentBack.join(', ')}`] : []),
         ].join('; '),
       )
@@ -263,7 +263,7 @@ export function createWorkflowsSwitch(options: WorkflowsSwitchOptions) {
     ): Promise<TurnedOff> {
       mayChangeOne(principal, mayChange)
       const workflow = await workflowNamed(ref)
-      if (workflow.enabled === false) return { merged: [], sentBack: [], carriedOn: [] }
+      if (workflow.enabled === false) return { published: [], sentBack: [], carriedOn: [] }
       const listed = await waiting(principal, workflow.alias)
       const done = await decideEach(
         principal,

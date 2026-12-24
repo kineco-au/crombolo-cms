@@ -30,7 +30,7 @@ export default class WorkspaceList extends BaseCommand {
         type: 'array',
         items: { type: 'object' },
         description:
-          'each workspace: `sent` while it is read only for approval, `approvedAt` since when it is approved and not merged; one linked to its copy on another site has `linked`, as `workspace status` says it',
+          'each workspace: `sent` while it is read only for approval, `approvedAt` since when it is approved and not published; one linked to its copy on another site has `linked`, as `workspace status` says it',
       },
       {
         name: 'mine',

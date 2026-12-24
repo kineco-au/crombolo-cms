@@ -314,7 +314,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       ? {}
       : {
           coveredBy: (writes) =>
-            options.config.mainMergeOnly === true
+            options.config.mainWorkspaceOnly === true
               ? mergeOnlyInMain(db, writes)
               : coveredInMain(db, writes),
           skipInMain: (principal, writes) => skipInMain(db, principal, writes),
@@ -323,7 +323,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
               db,
               principal,
               writes,
-              options.config.mergeWithoutApproval !== false,
+              options.config.publishWithoutApproval !== false,
               reason,
             ),
           draftInMain: (principal) => mayDraftInMain(db, principal),
@@ -342,8 +342,8 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       ? {}
       : {
           coveredKind: kindGate(db, kind, {
-            on: () => options.config.mergeWithoutApproval !== false,
-            mergeOnly: () => options.config.mainMergeOnly === true,
+            on: () => options.config.publishWithoutApproval !== false,
+            workspaceOnly: () => options.config.mainWorkspaceOnly === true,
             tell: { email: options.email, backOfficeUrl: options.backOfficeUrl },
           }),
         }
@@ -428,7 +428,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         conflicts: [
           ...planned.conflicts.map((c) =>
             c.otherType
-              ? `The definition ${c.path} is a type Main also made, under the same alias. Update the workspace from Main to join them, then merge.`
+              ? `The definition ${c.path} is a type Main also made, under the same alias. Update the workspace from Main to join them, then publish.`
               : `The ${c.definition ? 'definition' : 'file'} ${c.path} was changed in both the workspace and Main.`,
           ),
           // Story 377: a component that would not work with Main's, saying where.
@@ -597,7 +597,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         repository,
         events: contentEvents,
         actor: userActor(principal, {
-          via: `a merge of ${list.length > 1 ? 'the workspaces' : 'the workspace'} ${names}`,
+          via: `publishing ${list.length > 1 ? 'the workspaces' : 'the workspace'} ${names}`,
         }),
         userId: run.userId,
         userKey: principal.id,
