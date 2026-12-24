@@ -142,6 +142,7 @@ import { createUserRoutes } from './remote-users.ts'
 import { type RemoteWebhooksHost, WEBHOOKS } from './remote-webhooks.ts'
 import { createWorkspaceRoutes, type WorkspaceRouteOptions } from './remote-workspaces.ts'
 import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
+import { askFor } from './scheduled-in-main.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
@@ -2507,6 +2508,7 @@ export function createRemote(options: RemoteOptions): Remote {
       if (!settings.enabled) return notEnabled()
       // A CI token is good here and nowhere else; a person's is the back office's own.
       const principal = (await ci.principalOf(request)) ?? (await options.authenticate(request))
+      askFor(principal)
       if (!principal)
         return problem(401, {
           code: 'sign-in-required',

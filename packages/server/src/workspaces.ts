@@ -42,18 +42,21 @@ import {
 } from '@crombolo/core'
 import {
   ApprovalNoticeRepository,
+  afterWrite,
   appliedWith,
   ContentTypeRepository,
   clearScratchOf,
   type Db,
   DocumentRepository,
   describeRefFailure,
+  goingAhead,
   inChunks,
   isPlainKey,
   isWorkspaceMember,
   type LinkEnd,
   LinkedWorkspaceRepository,
   MAIN_WORKSPACE_KEY,
+  mainWriter,
   NodeRepository,
   type NodeSchemaState,
   readWorkflows,
@@ -93,6 +96,7 @@ import type { WorkspaceMerging } from './node-operations.ts'
 import { createPublishing } from './publishing.ts'
 import { packChange } from './remote-changes.ts'
 import { any, type Gate, type Params, read, routeTable, write, writes } from './route-table.ts'
+import { ACCEPT_SCHEDULED } from './scheduled-in-main.ts'
 import { kindCounts, kindsOf, listedRecord } from './scratch-listed.ts'
 import { originOf } from './seo.ts'
 import type { SharedCheckResult } from './shared-check.ts'
@@ -113,6 +117,7 @@ import {
   isPage as isCopiedPage,
 } from './workspace-copy.ts'
 import {
+  ConflictsWithScheduled,
   createWorkspaceGoLive,
   GO_LIVE_REASONS,
   GO_LIVE_SAID,
@@ -416,6 +421,8 @@ export interface ScheduledView {
   /** `cannot-publish` while something is in its way; `not-published` once its time passed. */
   state: 'scheduled' | 'cannot-publish' | 'not-published'
   reason: string | null
+  /** Story 789: its conflicts with one scheduled before it wait to be settled. */
+  settle?: true
   /** Whether the person asking may take the time off. */
   mayUnschedule: boolean
 }
@@ -1522,8 +1529,11 @@ export function createWorkspacesApi(
     // Story 383: the changes from other sites it holds are applied by it, each recorded once.
     const staged = chosen.flatMap((one) => one.stagedChanges ?? [])
     const appliedChanges = appliedWith(staged)
-    const outcome = await merging
-      .run(chosen, principal, {
+    const publishing = accepted.includes(ACCEPT_SCHEDULED)
+      ? goingAhead
+      : <T>(work: () => T): T => work()
+    const outcome = await publishing(async () =>
+      merging.run(chosen, principal, {
         accepted,
         rehearse: asked.rehearse === true,
         ...(await userIdOf(db, principal)),
@@ -1532,13 +1542,13 @@ export function createWorkspacesApi(
         ...(staged.length === 1 && chosen.length === 1 && chosen[0]?.stagedAsCame
           ? { changeKey: staged[0]?.key }
           : {}),
-      })
-      .catch(async (error: unknown) => {
-        // Main's definitions refused the merged ones as it ran: nothing was written.
-        if (!(error instanceof FileMergeRefused)) throw error
-        const plan = await merging.preview(chosen[0] as Workspace)
-        return { ok: false as const, blockers: [error.message], plan }
-      })
+      }),
+    ).catch(async (error: unknown) => {
+      // Main's definitions refused the merged ones as it ran: nothing was written.
+      if (!(error instanceof FileMergeRefused)) throw error
+      const plan = await merging.preview(chosen[0] as Workspace)
+      return { ok: false as const, blockers: [error.message], plan }
+    })
     if (!outcome.ok)
       return json(
         {
@@ -1550,6 +1560,7 @@ export function createWorkspacesApi(
       )
     if (!outcome.rehearsed) {
       for (const one of chosen) options.onClosed?.(one.key)
+      afterWrite(() => void goLive.recheckOthers())
       const together =
         chosen.length > 1 ? ` with ${chosen.map((w) => `"${w.name}"`).join(', ')}` : ''
       for (const one of chosen)
@@ -1691,6 +1702,7 @@ export function createWorkspacesApi(
       if (!merging) throw new Error('Publishing is not available here.')
       return merging.preview(one)
     },
+    clashesAt: (one, at, principal) => goLive.inTheWayAt(one, at, principal),
     rehearse: (one, principal, accepted, skipped, approvedBy) =>
       checkedMerge(one, principal, {
         accepted,
@@ -1787,14 +1799,32 @@ export function createWorkspacesApi(
         ...((await merging.waiting?.(one)) ?? []),
       ]
     },
+    // Story 789: only tried out here: what it is in the way of is looked at by its time.
     rehearse: (one, principal, accepted, approval) =>
-      checkedMerge(one, principal, {
-        accepted,
-        rehearse: true,
-        ...(approval
-          ? { skipped: approval.skipped, approvedBy: approval.approvedBy }
-          : { uncovered: true }),
-      }),
+      goingAhead(() =>
+        checkedMerge(one, principal, {
+          accepted,
+          rehearse: true,
+          ...(approval
+            ? { skipped: approval.skipped, approvedBy: approval.approvedBy }
+            : { uncovered: true }),
+        }),
+      ),
+    rehearseAfter: async (before, one, principal, accepted, answers) => {
+      const outcome = await goingAhead(() =>
+        mergingHere().run([...before, one], principal, {
+          accepted,
+          rehearse: true,
+          approved: true,
+          answers: new Map([[one.id, answers]]),
+        }),
+      )
+      const own = `In "${one.name}": `
+      return outcome.ok
+        ? []
+        : outcome.blockers.flatMap((b) => (b.startsWith(own) ? [b.slice(own.length)] : []))
+    },
+    reopen: (principal, one) => requests.settled(principal, one),
     merge: async (one, principal, { scheduled, ...run }) => {
       const done = await checkedMerge(one, principal, {
         ...run,
@@ -1847,6 +1877,18 @@ export function createWorkspacesApi(
       : refused('Give the time as an ISO date and time.', 400)
   }
 
+  /** Story 789: `{ <conflict>: 'mine' | 'theirs' }`, or a refusal for what is not that. */
+  const answersAsked = (
+    given: unknown,
+  ): Record<string, 'mine' | 'theirs'> | Response | undefined => {
+    if (given === undefined || given === null) return undefined
+    return typeof given === 'object' &&
+      !Array.isArray(given) &&
+      Object.values(given).every((take) => take === 'mine' || take === 'theirs')
+      ? (given as Record<string, 'mine' | 'theirs'>)
+      : refused('Settle each conflict with "mine" or "theirs".', 400)
+  }
+
   /** Story 788: scheduled, or its time changed: answered as publishing it would be, and `scheduled`. */
   const scheduleOne = async (
     one: Workspace,
@@ -1861,11 +1903,14 @@ export function createWorkspacesApi(
     const accept = Array.isArray(asked.accept)
       ? asked.accept.filter((a): a is string => typeof a === 'string')
       : []
+    const answers = answersAsked(asked.answers)
+    if (answers instanceof Response) return answers
     try {
-      const outcome = await goLive.schedule(principal, one, {
+      const { outcome, reopened } = await goLive.schedule(principal, one, {
         at,
-        accept,
+        accept: mainWriter()?.goesAhead ? [...accept, ACCEPT_SCHEDULED] : accept,
         rehearse: asked.rehearse === true,
+        ...(answers ? { answers } : {}),
       })
       const now = asked.rehearse === true ? one : ((await workspaces.byId(one.id)) ?? one)
       const scheduled = (await scheduledViews([now], principal)).get(now.id)
@@ -1873,6 +1918,8 @@ export function createWorkspacesApi(
         ...(outcome?.ok ? publishedAs(outcome) : {}),
         rehearsed: asked.rehearse === true,
         at: at.toISOString(),
+        // Story 789: settled, an approved one is sent for approval again.
+        ...(reopened ? { reopened } : {}),
         ...(scheduled ? { goLive: scheduled } : {}),
       })
     } catch (error) {
@@ -1887,6 +1934,12 @@ export function createWorkspacesApi(
   ): Promise<Map<number, ScheduledView>> => {
     const waiting = list.filter((w) => w.goLive)
     const people = await peopleNamed(waiting.flatMap((w) => (w.goLive ? [w.goLive.by] : [])))
+    const reasons = new Map<number, string | null>()
+    const toSettle = new Set<number>()
+    for (const w of waiting) {
+      reasons.set(w.id, await goLive.reasonFor(w, principal))
+      if (await goLive.unsettled(w)) toSettle.add(w.id)
+    }
     return new Map(
       waiting.map((w) => {
         const time = w.goLive as WorkspaceGoLive
@@ -1901,7 +1954,8 @@ export function createWorkspacesApi(
                 : time.reason
                   ? 'cannot-publish'
                   : 'scheduled',
-            reason: time.reason,
+            reason: reasons.get(w.id) ?? null,
+            ...(toSettle.has(w.id) ? { settle: true as const } : {}),
             mayUnschedule: principal.isAdmin || mayMergeOpen(w, principal, mayApply),
           },
         ]
@@ -1924,9 +1978,10 @@ export function createWorkspacesApi(
     asked: Record<string, unknown>,
   ): Promise<Response> => {
     try {
-      const outcome = await requests.mergeHeld(principal, one, {
-        rehearse: asked.rehearse === true,
-      })
+      const going = Array.isArray(asked.accept) && asked.accept.includes(ACCEPT_SCHEDULED)
+      const merge = () => requests.mergeHeld(principal, one, { rehearse: asked.rehearse === true })
+      const outcome = await (going ? goingAhead(merge) : merge())
+      if (asked.rehearse !== true) afterWrite(() => void goLive.recheckOthers())
       return json(outcome?.ok ? publishedAs(outcome) : outcome)
     } catch (error) {
       return requestRefused(error)
@@ -1952,6 +2007,8 @@ export function createWorkspacesApi(
         ...(error instanceof RequestRefused && error.items.length > 0
           ? { blockers: error.items }
           : {}),
+        // Story 789: each conflict with one scheduled before it, to be settled.
+        ...(error instanceof ConflictsWithScheduled ? { conflicts: error.conflicts } : {}),
         // Story 668: who it would go to, where that was known before it was refused.
         ...(error instanceof ApprovalRefused && 'workflows' in error
           ? { workflows: error.workflows }

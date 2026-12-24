@@ -32,7 +32,9 @@ import {
   ApprovalRepository,
   ChangeRepository,
   type Db,
+  goingAhead,
   isWorkspaceMember,
+  mainWriter,
   NodeRepository,
   readWorkflows,
   requestOpen,
@@ -66,6 +68,7 @@ import type { ReadyToMerge } from './approved-ready.ts'
 import { areaOfFile, type FileArea } from './change-areas.ts'
 import { isWorkflowKey } from './definition-tree.ts'
 import { principalOf } from './principal.ts'
+import { anythingScheduled, mainThen, touchesIn } from './scheduled-in-main.ts'
 import { type Told, withoutApprovalRefused } from './without-approval.ts'
 import {
   APPROVAL_READY,
@@ -871,6 +874,8 @@ export interface WorkspaceRequestsOptions {
     skipped?: readonly string[],
     approvedBy?: readonly StoredWorkflow[],
   ): Promise<{ refusals: string[]; blockers: string[]; outcome?: WorkspaceMergeOutcome }>
+  /** Story 789: refuses giving it this time before a scheduled one it clashes with. */
+  clashesAt?(workspace: Workspace, at: Date, reader: Principal): Promise<void>
   /** Story 787: whether this person may merge the workspace, approved: as they may any other. */
   mayMerge?(principal: Principal, workspace: Workspace): boolean
   /** Story 787: what of the workspace this person may not change, as a merge says it. */
@@ -1699,6 +1704,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         await records(tx).approve(request, passed, timed !== null)
         if (timed) {
           await new WorkspaceGoLiveRepository(tx).set(workspace.id, {
+            main: await mainThen(tx, await touchesIn(tx, workspace)),
             at: timed,
             by: request.sentBy,
             holds: (await records(tx).byId(request.id))?.approvedHolds ?? '',
@@ -1821,6 +1827,39 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     await mergeAudited(principal, workspace, sender, approvals)
   }
 
+  /**
+   * Story 789: the last approval publishes it, or gives it its time: refused before it is given
+   * where that is in the way of another scheduled one, unless told to go ahead.
+   */
+  async function askOfScheduled(
+    principal: Principal,
+    request: WorkspaceRequest,
+    workspace: Workspace,
+    parts: readonly RequestView[],
+    deciding: readonly RequestView[],
+  ): Promise<void> {
+    if (mainWriter()?.goesAhead !== false || request.heldBy) return
+    const last = parts.every((p) => {
+      if (p.state === 'approved' || p.state === 'skipped') return true
+      const left = p.stages.filter((s) => s.state === 'waiting' || s.state === 'pending')
+      const [stage] = left
+      return (
+        deciding.includes(p) &&
+        left.length === 1 &&
+        stage !== undefined &&
+        stage.approvals + 1 >= stage.needed
+      )
+    })
+    if (!last || !(await anythingScheduled(db))) return
+    const at = request.publishAt
+    if (at && at.getTime() <= Date.now()) return
+    if (at) return options.clashesAt?.(workspace, at, principal)
+    const sender = await senderOf(request.sentBy)
+    if (!sender) return
+    const skipped = parts.filter((p) => p.state === 'skipped').map((p) => p.workflow.alias)
+    await options.rehearse(workspace, sender, request.accepted, skipped)
+  }
+
   /** What sending a workspace meets before anything is written, refused as sending is. */
   async function sendable(
     principal: Principal,
@@ -1910,7 +1949,9 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         409,
       )
     const accepted = [...(asked.accept ?? [])]
-    const rehearsed = await options.rehearse(workspace, principal, accepted, skipped)
+    const tryOut = () => options.rehearse(workspace, principal, accepted, skipped)
+    // Story 789: asked of what is scheduled at the last approval, which this is with none to give.
+    const rehearsed = await (askedOf.length === 0 && !at ? tryOut() : goingAhead(tryOut))
     if (rehearsed.refusals.length > 0)
       throw new RequestRefused(SAID.sendRefused, 403, rehearsed.refusals)
     if (rehearsed.blockers.length > 0)
@@ -2616,6 +2657,22 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     },
 
     /**
+     * Story 789: one approved and waiting settled with another scheduled, by whoever may schedule
+     * it: not what was approved, so it is sent again.
+     */
+    async settled(principal: Principal, workspace: Workspace): Promise<void> {
+      const request = await records().openFor(workspace.id)
+      if (request?.state !== 'approved') throw new ApprovalRefused(SAID.notApproved, 409)
+      await endApproved(principal, request, workspace, `Opened to change by ${principal.name}.`)
+      await audit(
+        principal,
+        'Opened to change',
+        workspace,
+        `Opened "${workspace.name}" to change, which takes its approvals away`,
+      )
+    },
+
+    /**
      * Approves or sends back one workflow's part, at a stage the person may decide. Sent back
      * to its editor, all of it goes back; the last approval merges it.
      */
@@ -2651,7 +2708,10 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         )
       const part = named[0]
       if (!part || !may(part)) throw new ApprovalRefused(SAID.noStage, 403)
-      if (verb === 'approve') await refuseRejected(workspace, [[part, asked.stage]])
+      if (verb === 'approve') {
+        await refuseRejected(workspace, [[part, asked.stage]])
+        if (!asked.hold) await askOfScheduled(principal, request, workspace, parts, [part])
+      }
       const about = await aboutOf(principal, request, workspace)
       const before = waitingIn(parts)
       const { part: decided, merge } = await engine().decideWorkspacePart(
@@ -2694,7 +2754,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         if (asked.hold && !request.heldBy)
           await audit(principal, 'Held', workspace, `Held "${workspace.name}" once approved`)
         // Story 705: asked under the request's lock, so only one decision merges it.
-        if (merge) await approvedWhole(principal, request, workspace, about)
+        if (merge) await goingAhead(() => approvedWhole(principal, request, workspace, about))
         else await announceReached(about, await engine().ofWorkspace(principal, request.id), before)
       }
       return view(principal, (await records().byId(request.id)) as WorkspaceRequest)
@@ -2724,13 +2784,17 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           workspace,
           mine.map((part) => [part, undefined] as const),
         )
+      if (verb === 'approve' && !hold)
+        await askOfScheduled(principal, request, workspace, parts, mine)
       let done: WorkspaceRequestView | undefined
       for (const part of verb === 'approve' ? mine : mine.slice(0, 1))
-        done = await this.decide(principal, workspace, verb, {
-          workflow: part.workflow.alias,
-          ...(note ? { note } : {}),
-          ...(hold ? { hold } : {}),
-        })
+        done = await goingAhead(() =>
+          this.decide(principal, workspace, verb, {
+            workflow: part.workflow.alias,
+            ...(note ? { note } : {}),
+            ...(hold ? { hold } : {}),
+          }),
+        )
       return done as WorkspaceRequestView
     },
 

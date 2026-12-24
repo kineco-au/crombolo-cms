@@ -22,6 +22,7 @@ import {
 } from './definition-folders.ts'
 import { addressesLost, filesCalling } from './route-changes.ts'
 import type { DeclaredRoute } from './routes.ts'
+import { filesInTheWay } from './scheduled-in-main.ts'
 import {
   listedRoutes,
   pagesHidden,
@@ -186,6 +187,10 @@ export async function changeRouteFolder(
     )
     if (problems.length > 0) return { ok: false, status: 'conflict', message: problems.join('\n') }
   }
+  await filesInTheWay(
+    db,
+    moved.map((one) => ({ path: `components/${one.from}`, before: one.text, after: null })),
+  )
   const result = await renameFolder(top, from, to, options)
   if (!result.ok) return result
   for (const one of moved) {

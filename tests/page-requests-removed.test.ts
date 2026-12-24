@@ -27,7 +27,7 @@ import {
   WorkspaceRequestRepository,
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
-  workspaceGoLiveMigration,
+  scheduledClashesMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoPageRequestsRemoved } from './support/db.ts'
@@ -150,7 +150,7 @@ describe(`migration 152, before and after (${dialectUnderTest})`, () => {
         entryWorkMigration.to,
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
-        workspaceGoLiveMigration.to,
+        scheduledClashesMigration.to,
       ],
     )
     return { db, requests, page, part, step }

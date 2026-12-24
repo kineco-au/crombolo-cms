@@ -70,11 +70,8 @@ export interface MovedFile {
   after: string | null
 }
 
-/**
- * Moves the files and rewrites the imports of every source file under `roots`.
- * Returns what changed; the caller has checked that nothing is in the way.
- */
-export function moveFiles(
+/** What moving the files would change, their imports followed; nothing is moved. */
+export function movedFiles(
   roots: readonly string[],
   moves: ReadonlyMap<string, string>,
 ): MovedFile[] {
@@ -83,17 +80,33 @@ export function moveFiles(
   for (const file of new Set(roots.flatMap(sourceFilesIn))) {
     const before = readFileSync(file, 'utf8')
     const after = followMoves(before, file, moves)
-    if (after !== before) rewritten.set(file, after)
-    if (after !== before && !moves.has(file)) changed.push({ path: file, before, after })
+    if (after === before) continue
+    rewritten.set(file, after)
+    if (!moves.has(file)) changed.push({ path: file, before, after })
   }
   for (const [from, to] of moves) {
-    const before = /\.tsx?$/.test(from) ? readFileSync(from, 'utf8') : null
-    mkdirSync(dirname(to), { recursive: true })
-    renameSync(from, to)
-    if (before === null) continue
+    if (!/\.tsx?$/.test(from)) continue
+    const before = readFileSync(from, 'utf8')
     changed.push({ path: from, before, after: null })
     changed.push({ path: to, before: null, after: rewritten.get(from) ?? before })
   }
-  for (const [file, text] of rewritten) writeFileSync(moves.get(file) ?? file, text)
+  return changed
+}
+
+/**
+ * Moves the files and rewrites the imports of every source file under `roots`.
+ * Returns what changed; the caller has checked that nothing is in the way.
+ */
+export function moveFiles(
+  roots: readonly string[],
+  moves: ReadonlyMap<string, string>,
+): MovedFile[] {
+  const changed = movedFiles(roots, moves)
+  for (const [from, to] of moves) {
+    mkdirSync(dirname(to), { recursive: true })
+    renameSync(from, to)
+  }
+  for (const { path, before, after } of changed)
+    if (after !== null && (before === null || !moves.has(path))) writeFileSync(path, after)
   return changed
 }

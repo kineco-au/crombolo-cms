@@ -7,6 +7,7 @@
 import { DATABASE_FILE_LIMIT, type Db, WorkspaceFileRepository } from '@crombolo/data'
 import { recordEdit } from './adapters/change-recording.ts'
 import { afterDatabaseFile, applyDatabaseFile, databaseFileText } from './database-files.ts'
+import { anythingScheduled, filesInTheWay } from './scheduled-in-main.ts'
 import { currentWorkspace } from './workspaces.ts'
 
 /** Why a settings file would not be saved: it would pass the limit. Pure. */
@@ -50,6 +51,7 @@ export function settingsPlace(db: Db, path: string): SettingsPlace {
       }
       const before = await shared()
       if (before === text) return undefined
+      await filesInTheWay(db, [{ path, before, after: text }])
       await db.transaction(async (tx) => {
         await applyDatabaseFile(tx, path, text, before)
         await recordEdit(tx, by, path, before, text)
@@ -63,16 +65,26 @@ export function settingsPlace(db: Db, path: string): SettingsPlace {
 /**
  * Records a save made straight to Main's rows by a store's own code as `by`'s edit: the file
  * before and after. For stores whose writes keep their own checks (a media rule's node, a
- * redirect's match).
+ * redirect's match). With anything scheduled, `write` runs in one transaction, undone where it
+ * is in the way (story 789).
  */
 export async function recordSettingsEdit<T>(
   db: Db,
   path: string,
   by: string | undefined,
-  write: () => Promise<T>,
+  write: (tx: Db) => Promise<T>,
 ): Promise<T> {
+  if (await anythingScheduled(db))
+    return db.transaction(async (tx) => {
+      const before = await databaseFileText(tx, path)
+      const result = await write(tx)
+      const after = await databaseFileText(tx, path)
+      await filesInTheWay(tx, [{ path, before, after }])
+      await recordEdit(tx, by, path, before, after)
+      return result
+    })
   const before = by ? await databaseFileText(db, path) : null
-  const result = await write()
+  const result = await write(db)
   if (by) {
     const after = await databaseFileText(db, path)
     if (after !== before) await recordEdit(db, by, path, before, after)

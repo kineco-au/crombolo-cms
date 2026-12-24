@@ -8,6 +8,7 @@ import type { FileResult, FileSystemPort } from '@crombolo/api-management/domain
 import { type ChangeClass, costlier } from '@crombolo/core'
 import { ChangeRepository, type Db } from '@crombolo/data'
 import { describeFileChange } from '@crombolo/schema'
+import { filesInTheWay } from '../scheduled-in-main.ts'
 import { noteFileWritten } from '../workspace-conflicts.ts'
 
 /** The class one file's change costs, by its path in the site and its items. */
@@ -56,6 +57,8 @@ export function recordingFilePort(db: Db, prefix: string, port: FileSystemPort):
   return {
     ...port,
     async create(parentPath, name, content, by) {
+      const made = keyOf([parentPath, name].filter(Boolean).join('/'))
+      await filesInTheWay(db, [{ path: made, before: null, after: content }])
       return recorded(
         by,
         '',
@@ -65,7 +68,8 @@ export function recordingFilePort(db: Db, prefix: string, port: FileSystemPort):
       )
     },
     async update(path, content, by) {
-      const before = by ? await textOf(path) : null
+      const before = await textOf(path)
+      await filesInTheWay(db, [{ path: keyOf(path), before, after: content }])
       return recorded(
         by,
         path,
@@ -75,7 +79,8 @@ export function recordingFilePort(db: Db, prefix: string, port: FileSystemPort):
       )
     },
     async rename(path, name, by) {
-      const before = by ? await textOf(path) : null
+      const before = await textOf(path)
+      await filesInTheWay(db, [{ path: keyOf(path), before, after: null }])
       const result = await port.rename(path, name, by)
       if (result.ok && by && result.path !== path) {
         await recordEdit(db, by, keyOf(path), before, null)
@@ -84,7 +89,8 @@ export function recordingFilePort(db: Db, prefix: string, port: FileSystemPort):
       return result
     },
     async delete(path, by) {
-      const before = by ? await textOf(path) : null
+      const before = await textOf(path)
+      await filesInTheWay(db, [{ path: keyOf(path), before, after: null }])
       return recorded(
         by,
         path,

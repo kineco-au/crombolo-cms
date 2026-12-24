@@ -5,7 +5,8 @@ import { existsSync } from 'node:fs'
 import { ambient, ambientFor, cutOffs, untilCutOff } from './ambient.ts'
 import { ContentBusyError } from './busy.ts'
 import { type Dialect, type DialectName, dialectFor } from './dialect.ts'
-import { createLockManager, DEFAULT_LOCK_TIMEOUT_MS, type LockManager } from './locks.ts'
+import { createLockManager, DEFAULT_LOCK_TIMEOUT_MS, type LockManager, locksHeld } from './locks.ts'
+import { throughCheckpoint } from './main-checkpoint.ts'
 import { type Query, queryFor } from './query.ts'
 
 export interface Db {
@@ -218,9 +219,13 @@ class SqliteDb implements Db {
       this.#db.exec(readOnlyHandles.has(this.#db) ? 'BEGIN' : 'BEGIN IMMEDIATE')
       const store = { owner: this.#db, tx: tx as unknown }
       try {
-        const result = await untilCutOff(() => ambient.run(store, () => fn(tx)), signal)
+        const done = await untilCutOff(
+          () => ambient.run(store, () => throughCheckpoint(tx, locksHeld(), () => fn(tx))),
+          signal,
+        )
         this.#db.exec('COMMIT')
-        return result
+        done.committed()
+        return done.value
       } catch (error) {
         // SQLite ends the transaction itself on some failures, a full disk among them: what
         // failed is what is said, not that there was nothing left to roll back.
@@ -392,7 +397,8 @@ class PostgresDb implements Db {
     if (this.#inTransaction) return fn(this)
     const signal = cutOffs.getStore()
     if (signal?.aborted) throw signal.reason
-    return this.#connected((connection) =>
+    let committed = () => {}
+    const value = await this.#connected((connection) =>
       connection.begin(async (sql) => {
         if (this.#readOnly) await sql.unsafe('SET TRANSACTION READ ONLY')
         await sql.unsafe(setLocal({ ...POSTGRES_TRANSACTION_LIMITS, ...settings }))
@@ -400,12 +406,19 @@ class PostgresDb implements Db {
         const tx = new PostgresDb(sql, this.locks, true, undefined, this.#readOnly)
         const store = { owner: this, tx: tx as unknown }
         try {
-          return await untilCutOff(() => ambient.run(store, () => fn(tx)), signal)
+          const done = await untilCutOff(
+            () => ambient.run(store, () => throughCheckpoint(tx, locksHeld(), () => fn(tx))),
+            signal,
+          )
+          committed = done.committed
+          return done.value
         } finally {
           store.tx = undefined
         }
       }),
     )
+    committed()
+    return value
   }
 
   /** A `REPEATABLE READ, READ ONLY` transaction: one snapshot for every statement in it. */

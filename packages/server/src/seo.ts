@@ -459,8 +459,8 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
       await saveOwn()
       return Response.json(await settings())
     }
-    const saved = await recordSettingsEdit(db, SETTINGS_SEO_FILE, principal.id, () =>
-      saveSeoSettings(db, config, parsed.overrides),
+    const saved = await recordSettingsEdit(db, SETTINGS_SEO_FILE, principal.id, (tx) =>
+      saveSeoSettings(tx, config, parsed.overrides),
     )
     if (!saved.ok) return Response.json({ message: saved.message }, { status: 400 })
     memo = { at: Date.now(), state: saved.settings }

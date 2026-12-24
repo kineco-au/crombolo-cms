@@ -35,7 +35,7 @@ import {
   webhooksInDatabaseMigration,
   workflowsInMainMigration,
   workspaceActionsMigration,
-  workspaceGoLiveMigration,
+  scheduledClashesMigration,
   workspaceHandoversMigration,
   workspaceHoldsMigration,
   workspaceMarksMigration,
@@ -196,7 +196,7 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
         entryWorkMigration.to,
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
-        workspaceGoLiveMigration.to,
+        scheduledClashesMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

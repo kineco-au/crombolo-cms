@@ -7,6 +7,7 @@ import { dirname, relative } from 'node:path'
 import type { Db } from '@crombolo/data'
 import type { LoadedSchema, SchemaProblem } from '@crombolo/schema'
 import { recordEdit } from './adapters/change-recording.ts'
+import { filesInTheWay } from './scheduled-in-main.ts'
 
 export interface DefinitionSource {
   path: string
@@ -63,6 +64,7 @@ export async function saveDefinitionSource(options: {
     writeFileSync(file, before)
     return { ok: false, status: 400, message, ...(line ? { line } : {}) }
   }
+  await filesInTheWay(options.db, [{ path: shown, before, after: content }])
   writeFileSync(file, content)
   const after = options.load()
   const fresh = after.problems.filter((p) => !already.has(said(p)))

@@ -528,7 +528,6 @@ export function createBundleAdmin(options: {
           ok: false,
           message: 'Keeping a secret setting needs CROMBOLO_SECRET_KEY set on the server.',
         }
-      const store = new ExtensionSettingRepository(db)
       const by = actor.email ?? actor.name
       const file = extensionSettingsFile(pkg.id)
       const workspace = currentWorkspace()
@@ -547,7 +546,8 @@ export function createBundleAdmin(options: {
         db,
         file,
         workspace ? undefined : (actor.id ?? undefined),
-        async () => {
+        async (tx) => {
+          const store = new ExtensionSettingRepository(tx)
           for (const [key, value] of workspace ? secrets : given)
             await store.set(
               pkg.id,

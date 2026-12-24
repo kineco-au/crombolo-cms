@@ -21,6 +21,8 @@ export interface ProblemDetails {
    * its place where Main takes changes only from a workspace.
    */
   covered?: { workflow?: string; workspaceOnly?: true; page: string; key: string | null }
+  /** Story 789: the scheduled changes a write to Main is in the way of, and when each goes live. */
+  scheduled?: readonly unknown[]
 }
 
 export const PROBLEM_TYPE = 'Error'

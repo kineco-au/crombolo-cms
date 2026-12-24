@@ -13,6 +13,7 @@ import type {
 } from '@crombolo/api-management/domain'
 import { normaliseUuid } from '@crombolo/core'
 import { type Db, DictionaryRepository, WorkspaceFileRepository } from '@crombolo/data'
+import { anythingScheduled, filesInTheWay } from '../scheduled-in-main.ts'
 
 /** Where a workspace keeps its dictionary among its files. */
 export const WORKSPACE_DICTIONARY = 'content/dictionary.jsonl'
@@ -265,11 +266,34 @@ export async function workspaceDictionary(db: Db, workspaceId: number) {
 export function recordingDictionaryPort(
   db: Db,
   port: DictionaryPort,
-  record: (by: string, before: string, after: string) => Promise<void>,
+  record: (by: string, before: string, after: string, tx?: Db) => Promise<void>,
+  /** Story 789: the port on a transaction, and what follows a write made through it. */
+  on: { tx(tx: Db): DictionaryPort; changed(): void },
 ): DictionaryPort {
-  const recorded = async (by: string | undefined, write: () => Promise<DictionaryWriteStatus>) => {
+  /** Made in one transaction while anything is scheduled, undone where it is in the way. */
+  const heldTo = async (
+    by: string | undefined,
+    write: (port: DictionaryPort) => Promise<DictionaryWriteStatus>,
+  ) => {
+    const status = await db.transaction(async (tx) => {
+      const before = await sharedDictionaryLines(tx)
+      const status = await write(on.tx(tx))
+      if (status !== 'Success') return status
+      const after = await sharedDictionaryLines(tx)
+      await filesInTheWay(tx, [{ path: WORKSPACE_DICTIONARY, before, after }])
+      if (by && after !== before) await record(by, before, after, tx)
+      return status
+    })
+    if (status === 'Success') on.changed()
+    return status
+  }
+  const recorded = async (
+    by: string | undefined,
+    write: (port: DictionaryPort) => Promise<DictionaryWriteStatus>,
+  ) => {
+    if (await anythingScheduled(db)) return heldTo(by, write)
     const before = by ? await sharedDictionaryLines(db) : ''
-    const status = await write()
+    const status = await write(port)
     if (status === 'Success' && by) {
       const after = await sharedDictionaryLines(db)
       if (after !== before) await record(by, before, after)
@@ -278,10 +302,10 @@ export function recordingDictionaryPort(
   }
   return {
     ...port,
-    create: (item, by) => recorded(by, () => port.create(item)),
-    update: (key, change, by) => recorded(by, () => port.update(key, change)),
-    move: (key, parentKey, by) => recorded(by, () => port.move(key, parentKey)),
-    delete: (key, by) => recorded(by, () => port.delete(key)),
+    create: (item, by) => recorded(by, (own) => own.create(item)),
+    update: (key, change, by) => recorded(by, (own) => own.update(key, change)),
+    move: (key, parentKey, by) => recorded(by, (own) => own.move(key, parentKey)),
+    delete: (key, by) => recorded(by, (own) => own.delete(key)),
   }
 }
 

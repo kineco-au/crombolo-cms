@@ -807,8 +807,8 @@ export async function saveMediaAccess(
 ): Promise<string | undefined> {
   const { db } = context
   if (!currentWorkspace()) {
-    await recordSettingsEdit(db, SETTINGS_MEDIA_ACCESS_FILE, by, () =>
-      saveShared(context, key, body),
+    await recordSettingsEdit(db, SETTINGS_MEDIA_ACCESS_FILE, by, (tx) =>
+      saveShared({ ...context, db: tx }, key, body),
     )
     return undefined
   }

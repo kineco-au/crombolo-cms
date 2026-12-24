@@ -1843,6 +1843,36 @@ export class DocumentRepository {
     return this.#load(node)
   }
 
+  // ---------------------------------------------------------------- in the way (story 789)
+
+  /**
+   * An item's values as Main served them at these events, by the field a merge knows each by:
+   * what every language shares at `event`, and each language's at its own.
+   */
+  async servedFields(
+    nodeId: number,
+    event: number,
+    cultures: ReadonlyArray<{ languageId: number; eventId: number }> = [],
+  ): Promise<Map<string, unknown>> {
+    const typeId = await this.#contentTypeNodeId(nodeId)
+    if (typeId === undefined) return new Map()
+    const varies = await this.#variesByCulture(nodeId)
+    const languages = await this.#languages()
+    const values = await this.#readPublishedValues(
+      nodeId,
+      await this.#propertyTypes(typeId),
+      languages,
+      event,
+      varies ? cultures : languages.map((l) => ({ languageId: l.id, eventId: event })),
+    )
+    return new Map(
+      values.map((v) => [
+        `${v.alias}|${v.culture ?? ''}|${v.segment ?? ''}${v.environment ? `|${v.environment}` : ''}`,
+        v.value,
+      ]),
+    )
+  }
+
   // ---------------------------------------------------------------- merging (story 380)
 
   /** Each page the workspace changed or made, with every field as begun, in it, and in Main now. */
