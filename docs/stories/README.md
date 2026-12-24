@@ -265,6 +265,9 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `648` | Server actions run in a worker, swapped when they change | could | L | backlog | 644, 647, 649 |
 | `649` | An action in a worker reaches the site through the server | could | L | backlog | 644 |
 | `776` | The command line's tests share a start | should | M | in progress | — |
+| `796` | Named test files run in parallel | should | S | ready | — |
+| `797` | The tests a change affects are picked for you | should | M | backlog | 796 |
+| `798` | One command writes every generated file | should | S | ready | — |
 
 ### Epic S — Workspaces and changes
 

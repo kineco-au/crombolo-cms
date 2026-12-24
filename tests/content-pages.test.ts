@@ -367,6 +367,7 @@ export const pageBlocks = dataType({
   }, 60_000)
 
   test('exported as a content file, aliases and all, and read back the same', () => {
+    ok('content', 'publish', '/Home')
     ok('content', 'export', '--root', '/Home')
     const file = readFileSync(join(site, 'content/pages/home.ts'), 'utf8')
     expect(file).toContain("alias: 'sourdough'")
