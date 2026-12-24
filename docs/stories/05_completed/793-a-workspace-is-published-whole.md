@@ -170,8 +170,9 @@ artboard 42.
 
 ## Acceptance criteria
 
-- [ ] In a workspace a page and a Library item offer *Save* and *Save and preview*, with *Unpublish* or
-      *Bring back* in a menu, and nothing else that publishes, for everyone.
+- [x] In a workspace a page and a Library item offer *Save*, and a page *Save and preview*, with *Unpublish*
+      or *Bring back* in a menu, and nothing else that publishes, for everyone. A page's own *Schedule
+      publish* stays in the menu until story `788`. A Library item has no preview, in Main or a workspace.
 - [x] Publishing a workspace does what each row of the rule says, in each language, and leaves no page
       live with a newer draft behind it.
 - [x] A change put back (story `677`) is not published.
@@ -196,8 +197,9 @@ artboard 42.
       take-down refused, and `workspace merge --dry-run` saying what goes live, comes down and stays
       down. The same refusal through the Management API and the remote protocol. `cli:spec` and
       `api:snapshot` updated.
-- [ ] The back office is as drawn, with its words.
-- [ ] Tests on SQLite and Postgres, browser tests of a page's bar and of a publish,
+- [x] The back office is as drawn, with its words, but for *Schedule publish* above and a *Scheduled* row in
+      the publish dialog.
+- [x] Tests on SQLite and Postgres, browser tests of a page's bar and of a publish,
       `docs/workspaces.md`, `docs/workflows.md`, `docs/permissions.md`, `docs/remote-protocol.md`,
       `docs/content-transfer.md`, the walkthroughs that publish in a workspace, and release notes under
       breaking changes with what an operator must do.
