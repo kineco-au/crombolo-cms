@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.110.0 — 2026-12-24
+
+Not tried beside 0.109.0: 0.110.0 declares breaking migrations.
+
 **A site's own server code is kept with its components (stories 767 to 773).** Routes, the addresses a site answers
 with code of its own, are files in `components/routes/`, no longer a list in `crombolo.config.ts`. Middleware can be
 kept in `components/middleware/`. Both change on every server as they are saved, with no restart, are listed in
@@ -118,6 +122,7 @@ A site with no routes does step 3 alone, and one with a form called `add`, `all`
   `crombolo upgrade check --fix` and `crombolo upgrade` there, and then upgrades to this release. Let a form's handler
   that is waiting finish, or drop it on 0.109.0 with `crombolo jobs drop <id>`.
 - A script that runs `crombolo forms entries` uses `crombolo entries`.
+- **A post to `/crombolo/forms/<key>`** is still told that the page has changed. The 0.109.0 notes said that this ended here.
 - **Migration 162** (`DropOldForms`), a contract: drops `form_handler_run`, `form_handler_secret` and
   `content_type.form_key`, and retires the content types forms made for their Library forms.
 - **A site with `routes` in `crombolo.config.ts` does not start (768)** until they are moved. Run `crombolo upgrade check`
