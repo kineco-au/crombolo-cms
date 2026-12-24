@@ -52,11 +52,11 @@ Taken as defaults, not asked:
 
 ## Design
 
-Drawn 2026-12-24, waiting for approval: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 39.
+Approved 2026-12-24, with its wording: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 39.
 
 ## Acceptance criteria
 
-- [ ] The design is approved on the board.
+- [x] The design is approved on the board.
 - [ ] Opening a page in Main that workspaces of the person's own change says so, naming each, latest
       first, with when it last changed the page, and opens the page there in one click. The same for media
       and Library items.
