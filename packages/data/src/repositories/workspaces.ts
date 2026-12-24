@@ -568,7 +568,6 @@ export class WorkspaceRepository {
         if (gone && !options.quiet)
           await recordWorkspaceEvent(tx, WORKSPACE_DISCARDED, factsOf(gone), { by })
         if (gone) await new LinkedWorkspaceRepository(tx).end(gone, 'discarded')
-        if (gone?.goLive || gone?.release) await releasesChanged(tx)
         const versions = () =>
           tx.q.selectFrom('content_version').select('id').where('workspace_id', '=', id)
         // Story 434: its pages first; its types and data types go with its schema, after them.
@@ -612,6 +611,7 @@ export class WorkspaceRepository {
         await dropWorkspaceSchema(tx, id)
         if (gone) await deleteKeyValue(tx, workspaceMiddlewareKey(gone.key))
         await tx.q.deleteFrom('workspace').where('id', '=', id).execute()
+        if (gone?.goLive || gone?.release) await releasesChanged(tx)
       }),
     )
   }

@@ -504,15 +504,15 @@ export class WorkspaceGoLiveRepository {
                 .executeTakeFirst()
             ).numUpdatedRows ?? 0,
           ) > 0
-    if (reason === null) {
-      const was = await this.#db.q
-        .selectFrom('workspace')
-        .select('go_live_reason')
-        .where('id', '=', id)
-        .where('go_live_token', '=', token)
-        .executeTakeFirst()
-      if (was?.go_live_reason) await releasesChanged(this.#db)
-    }
+    const was =
+      reason === null
+        ? await this.#db.q
+            .selectFrom('workspace')
+            .select('go_live_reason')
+            .where('id', '=', id)
+            .where('go_live_token', '=', token)
+            .executeTakeFirst()
+        : undefined
     await this.#db.q
       .updateTable('workspace')
       .set({
@@ -525,6 +525,8 @@ export class WorkspaceGoLiveRepository {
       .where('go_live_state', '=', 'scheduled')
       .where('go_live_token', '=', token)
       .execute()
+    // After the row: whoever schedules takes the two in that order.
+    if (was?.go_live_reason) await releasesChanged(this.#db)
     return news
   }
 

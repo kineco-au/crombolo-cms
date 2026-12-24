@@ -204,7 +204,7 @@ export function releaseLines(release, timeZone) {
     failed: state === 'not-published' ? `Not published ${at}: ${goLive.reason}` : '',
     warnings: [
       ...(state === 'cannot-publish' ? [`Can’t be published: ${goLive.reason}`] : []),
-      ...(state === 'conflict' ? release.says : []),
+      ...(release.conflicts.length > 0 || state === 'conflict' ? release.says : []),
     ],
   }
 }
@@ -220,13 +220,16 @@ export function releaseActions(release) {
   if (state === 'published') return []
   if (state === 'scheduled' || state === 'cannot-publish')
     return [...does('change', release.mayPublish), ...does('unschedule', goLive?.mayUnschedule)]
-  if (state === 'not-published')
+  if (state === 'not-published') {
+    const settled = !(release.waiting > 0) && release.conflicts.length === 0
     return [
-      ...does('publish', release.mayPublish),
-      ...does('change', release.mayPublish),
+      ...does('publish', settled && release.mayPublish),
+      ...does('change', settled && release.mayPublish),
+      ...does('settle', canSettle(release.conflicts)),
       ...does('unschedule', goLive?.mayUnschedule),
       ...does('addWorkspace'),
     ]
+  }
   return [
     ...does('publish', state === 'ready' && release.mayPublish),
     ...does('schedule', state === 'ready' && release.mayPublish),

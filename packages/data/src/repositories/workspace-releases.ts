@@ -545,7 +545,7 @@ export class WorkspaceReleaseRepository {
             .executeTakeFirst()
         ).numUpdatedRows ?? 0,
       ) > 0
-    if (reason === null && (await this.byId(id))?.goLive?.reason) await releasesChanged(this.#db)
+    const cleared = reason === null && !!(await this.byId(id))?.goLive?.reason
     await of
       .set({
         go_live_reason: reason,
@@ -554,6 +554,8 @@ export class WorkspaceReleaseRepository {
         ...(trial ? { go_live_trial: trial } : {}),
       })
       .execute()
+    // After the row: whoever schedules takes the two in that order.
+    if (cleared) await releasesChanged(this.#db)
     return news
   }
 

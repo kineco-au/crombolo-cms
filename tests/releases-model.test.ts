@@ -78,6 +78,14 @@ const conflict = {
 const actions = (one: object) => releaseActions(one).map((a) => a.label)
 
 describe('a release in the back office (story 790)', () => {
+  test('one not published is not offered again while a workspace waits or two conflict', () => {
+    const goLive = { mayUnschedule: true, at: '2027-01-04T08:00:00Z', by: { name: 'Priya Nair' } }
+    const missed = (more: object = {}) => actions(release('not-published', { goLive, ...more }))
+    expect(missed()).toEqual(['Publish', 'Change time', 'Unschedule', 'Add workspace'])
+    expect(missed({ waiting: 1 })).toEqual(['Unschedule', 'Add workspace'])
+    expect(missed({ conflicts: [conflict] })).toEqual(['Settle', 'Unschedule', 'Add workspace'])
+  })
+
   test('each state has its tag, and none for one with nothing in it', () => {
     expect(releaseTag(release('waiting', { waiting: 1 }))?.says).toBe('Waiting for 1 workspace')
     expect(releaseTag(release('waiting', { waiting: 2 }))?.says).toBe('Waiting for 2 workspaces')
