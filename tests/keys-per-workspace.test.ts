@@ -31,6 +31,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     count: 2,
     why: 'the File type and its body: every copy, which ships with the same wording',
   },
+  'packages/server/src/scheduled-in-main.ts': {
+    count: 1,
+    why: "the items a workspace just published: Main's only, workspace_id IS NULL",
+  },
   'packages/content/src/media-operations.ts': {
     count: 1,
     why: 'a media type, never workspace-made',
