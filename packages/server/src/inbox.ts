@@ -59,6 +59,7 @@ export const INBOX_KINDS = [
   'translation',
   'handover',
   'not-approved',
+  'ready',
 ] as const
 export type InboxKind = (typeof INBOX_KINDS)[number]
 
@@ -104,6 +105,17 @@ export interface InboxNotApproved {
   at: string
 }
 
+/** Story 787: a workspace approved and waiting to be merged, told to its sender and holder. */
+export interface InboxReady {
+  kind: 'ready'
+  key: string
+  workspace: { key: string; name: string }
+  workflows: string[]
+  by: { key: string; name: string }
+  state: 'read' | 'unread'
+  at: string
+}
+
 export interface InboxEntry {
   kind: 'entry'
   key: string
@@ -132,6 +144,7 @@ export type InboxListed =
   | InboxTranslation
   | InboxHandover
   | InboxNotApproved
+  | InboxReady
 
 export type { InboxTranslation }
 
@@ -167,6 +180,7 @@ export type InboxItem =
   | InboxTranslation
   | InboxHandover
   | InboxNotApproved
+  | InboxReady
 
 export interface InboxPage {
   total: number
@@ -221,11 +235,33 @@ export function createInbox({
   forms,
   decisions,
 }: InboxOptions): Inbox {
-  /** Story 672: what was published without approval, told to this person, as `show` asks. */
-  async function notApprovedShown(principal: Principal, show: EntryFilters['show']) {
+  /** What this person was told of a workspace, a page or an item, as `show` asks. */
+  async function noticesShown(principal: Principal, show: EntryFilters['show']) {
     if (!approvals) return []
     const which = { you: 'unread', everything: 'all', done: 'read' } as const
-    const all = await new ApprovalNoticeRepository(db).toldTo(principal.id, which[show])
+    return new ApprovalNoticeRepository(db).toldTo(principal.id, which[show])
+  }
+
+  /** Story 787: the workspaces approved and ready to merge, told to this person. */
+  async function readyShown(principal: Principal, show: EntryFilters['show']) {
+    return (await noticesShown(principal, show))
+      .filter((n) => n.kind === 'ready')
+      .map(
+        (n): InboxReady => ({
+          kind: 'ready',
+          key: String(n.id),
+          workspace: { key: n.subject.key, name: n.subject.name },
+          workflows: n.workflows,
+          by: n.by,
+          state: n.readAt ? 'read' : 'unread',
+          at: n.at.toISOString(),
+        }),
+      )
+  }
+
+  /** Story 672: what was published without approval, told to this person, as `show` asks. */
+  async function notApprovedShown(principal: Principal, show: EntryFilters['show']) {
+    const all = (await noticesShown(principal, show)).filter((n) => n.kind === null)
     return all.map(
       (n): InboxNotApproved => ({
         kind: 'not-approved',
@@ -385,6 +421,16 @@ export function createInbox({
     }
   }
 
+  async function readyListed(principal: Principal, show: EntryFilters['show']) {
+    const all = await readyShown(principal, show)
+    return {
+      total: all.length,
+      found: all.map(
+        (item): Found => ({ key: item.key, at: Date.parse(item.at), item: async () => item }),
+      ),
+    }
+  }
+
   async function handoversListed(principal: Principal, show: EntryFilters['show']) {
     const all = await handoversShown(principal, show)
     return {
@@ -417,6 +463,7 @@ export function createInbox({
         handover: handovers?.() === true && hasSection(principal, 'site'),
         // Story 672: only for someone who was ever told, so nobody else meets an empty pill.
         'not-approved': (await notApprovedShown(principal, 'everything')).length > 0,
+        ready: (await readyShown(principal, 'everything')).length > 0,
       }
       const read = (kind: InboxKind, take: number, filters: InboxQuery) =>
         kind === 'approval'
@@ -429,7 +476,9 @@ export function createInbox({
                 ? handoversListed(principal, query.show)
                 : kind === 'not-approved'
                   ? notApprovedListed(principal, query.show)
-                  : translationsShown(principal, query.show)
+                  : kind === 'ready'
+                    ? readyListed(principal, query.show)
+                    : translationsShown(principal, query.show)
       const plain: InboxQuery = { show: query.show, skip: 0, take: 0 }
       const counts: InboxList['counts'] = {}
       const found: Found[] = []
@@ -468,13 +517,15 @@ export function createInbox({
           ? await handoversShown(principal, 'you')
           : []
       const passedOver = await notApprovedShown(principal, 'you')
+      const ready = await readyShown(principal, 'you')
       const total =
         workspaces.total +
         entries.total +
         unread.length +
         back.length +
         handed.length +
-        passedOver.length
+        passedOver.length +
+        ready.length
       if (take === 0) return { total, items: [] }
       const items: InboxItem[] = [
         ...workspaces.items.map(workspaceItem),
@@ -482,6 +533,7 @@ export function createInbox({
         ...unread.map((item): InboxComment => ({ kind: 'comment', ...item })),
         ...handed,
         ...passedOver,
+        ...ready,
         ...entries.found.map(
           ({ entry, form }): InboxEntry => ({
             kind: 'entry',

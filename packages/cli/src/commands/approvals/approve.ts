@@ -1,3 +1,4 @@
+import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import {
   approvalSiteFlags,
@@ -13,15 +14,17 @@ import { whereField } from '../../support/site-flags.ts'
 export default class ApprovalsApprove extends BaseCommand {
   static override summary = "approve a workspace's request at a stage you can approve"
   static override description =
-    'As the Inbox does: only for a stage whose groups you are in, never your own request where the workflow refuses that, and with a note where the workflow asks for one. The workspace is named by its name or key: --workflow chooses among the workflows you may decide it in, --stage among their stages, and the last approval merges it.'
+    'As the Inbox does: only for a stage whose groups you are in, never your own request where the workflow refuses that, and with a note where the workflow asks for one. The workspace is named by its name or key: --workflow chooses among the workflows you may decide it in, --stage among their stages, and the last approval merges it, unless it is held: --hold leaves it approved, to be merged with `workspace merge`.'
   static override examples = [
     '<%= config.bin %> approvals approve "Spring sale"',
+    '<%= config.bin %> approvals approve "Spring sale" --hold',
     '<%= config.bin %> approvals approve "Spring sale" --workflow "Legal review" --note "Looks right"',
   ]
   static override args = { workspace: approvalSubjectArg }
   static override flags = {
     ...approvalSiteFlags,
     ...workspaceDecisionFlags,
+    hold: Flags.boolean({ summary: 'hold it once approved, rather than merge it' }),
   }
   static override access = 'site' as const
   static override section = 'site' as const

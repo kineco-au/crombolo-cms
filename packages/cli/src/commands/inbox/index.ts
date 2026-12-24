@@ -58,6 +58,13 @@ type Item =
       at: string
     }
   | {
+      kind: 'ready'
+      key: string
+      workspace: { key: string; name: string }
+      state: string
+      at: string
+    }
+  | {
       kind: 'handover'
       key: string
       workspace: { key: string; name: string }
@@ -84,6 +91,7 @@ const STATES: Record<string, string> = {
   scheduled: 'approved, waiting for its time',
   superseded: 'replaced by a direct publish',
   merged: 'approved and merged',
+  approved: 'approved, not merged yet',
 }
 
 const when = (at: string) => at.slice(0, 16).replace('T', ' ')
@@ -127,6 +135,10 @@ function itemLine(item: Item, states = false): string {
     const what = item.subject.kind === 'workspace' ? 'merged' : 'published'
     return `  ${item.subject.name}  Not approved: ${what} by ${item.by.name} without ${item.workflows.map((w) => `"${w}"`).join(', ')}: ${item.reason}, ${when(item.at)}${read}`
   }
+  if (item.kind === 'ready') {
+    const read = states && item.state === 'read' ? '  (read)' : ''
+    return `  ${item.workspace.name} is approved and ready to publish, ${when(item.at)}${read}`
+  }
   if (item.kind === 'handover') {
     // Story 682: a workspace handed to them when its owner's rights were taken away.
     const read = states && item.state === 'read' ? '  (read)' : ''
@@ -156,8 +168,8 @@ export default class Inbox extends BaseCommand {
     ...profileFlags,
     kind: Flags.string({
       summary:
-        'only approvals, form entries, comments, translations, workspaces handed to you, or what was published without approval',
-      options: ['approval', 'entry', 'comment', 'translation', 'handover', 'not-approved'],
+        'only approvals, form entries, comments, translations, workspaces handed to you, what was published without approval, or your workspaces approved and ready',
+      options: ['approval', 'entry', 'comment', 'translation', 'handover', 'not-approved', 'ready'],
     }),
     show: Flags.string({
       summary: 'what waits for you, everything you may read, or what is done',
@@ -196,6 +208,7 @@ export default class Inbox extends BaseCommand {
                 'translation',
                 'handover',
                 'not-approved',
+                'ready',
               ],
             },
             { name: 'key', type: 'string' },

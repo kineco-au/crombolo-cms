@@ -7,7 +7,9 @@ import type { Principal } from '@crombolo/api-management/domain'
 import {
   ApprovalRepository,
   type Db,
+  requestOpen,
   type Workspace,
+  type WorkspaceRequest,
   WorkspaceRequestRepository,
 } from '@crombolo/data'
 
@@ -20,7 +22,7 @@ export async function approverIn(
   const mine = new Set(principal.groups.map((g) => g.alias))
   if (mine.size === 0) return false
   const [latest] = await new WorkspaceRequestRepository(db).forWorkspace(workspace.id, 1)
-  if (!latest || (latest.state !== 'waiting' && latest.state !== 'sent-back')) return false
+  if (!latest || !inProgress(latest)) return false
   const parts = await new ApprovalRepository(db).ofWorkspaceRequest(latest.id)
   return parts.some((part) =>
     part.workflow.stages.some((stage) => stage.approvers.some((alias) => mine.has(alias))),
@@ -28,11 +30,14 @@ export async function approverIn(
 }
 
 /**
- * Story 693: whether a workspace is in progress under a workflow, waiting or sent back, so an
+ * Story 693: whether a workspace is in progress under a workflow, waiting, approved or sent back, so an
  * administrator may open it read only from the workflow's page, as its approvers look round.
  */
 export async function inAWorkflow(db: Db, workspace: Workspace): Promise<boolean> {
   if (workspace.state !== 'open') return false
   const [latest] = await new WorkspaceRequestRepository(db).forWorkspace(workspace.id, 1)
-  return latest?.state === 'waiting' || latest?.state === 'sent-back'
+  return latest !== undefined && inProgress(latest)
 }
+
+/** Waiting for approval, approved and not merged, or sent back. */
+const inProgress = (latest: WorkspaceRequest) => requestOpen(latest) || latest.state === 'sent-back'

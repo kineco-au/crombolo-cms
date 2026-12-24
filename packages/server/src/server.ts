@@ -477,6 +477,7 @@ import {
   WITHOUT_APPROVAL_REASON_HEADER,
 } from '@crombolo/content/rules'
 import type { RouteTrial } from './adapters/route-file-port.ts'
+import { tellReady } from './approved-ready.ts'
 import { backOfficeUrl } from './back-office-url.ts'
 import { backofficeAudience } from './backoffice-external.ts'
 import { createChangeTransfer } from './change-transfer.ts'
@@ -724,9 +725,9 @@ import {
   mayUse,
   onOrigin,
   runInWorkspace,
-  SENT_READ_ONLY,
   STAGED_READ_ONLY,
   STAGED_WHOLE,
+  sentReadOnly,
   workspaceHeaderOf,
   workspaceOriginOf,
 } from './workspaces.ts'
@@ -1213,7 +1214,7 @@ export async function createServer(
       if (!found || !mayUse(found, principal))
         return { status: 404, message: 'There is no such workspace.' }
       if (found.state === 'merged') return { status: 409, message: 'This workspace was merged.' }
-      if (found.sent) return { status: 409, message: SENT_READ_ONLY }
+      if (found.sent) return { status: 409, message: sentReadOnly(found) }
       if (found.stagedReadOnly) return { status: 409, message: STAGED_READ_ONLY }
       return { workspace: found }
     },
@@ -3103,6 +3104,8 @@ export async function createServer(
     // Story 672: an administrator's publish without approval, and the approvers told.
     withoutApproval: () => config.mergeWithoutApproval,
     tell: (told) => tellApprovers(db, { email, backOfficeUrl: backOfficeUrl(config) }, told),
+    // Story 787: whoever sent and held a workspace told it is approved.
+    tellReady: (ready) => tellReady(db, { email, backOfficeUrl: backOfficeUrl(config) }, ready),
     nudgeEvents: () => wake('events'),
     // Story 695: an import's rights stand in for the sender of its locked workspace.
     mayStage: (principal, workspace) => importRights(principal, workspace),
@@ -6969,7 +6972,7 @@ export async function createServer(
     if (!found || !mayUse(found, principal)) return said(404, 'There is no such workspace.')
     if (found.state === 'merged') return said(409, 'This workspace was merged.')
     const writes = request.method !== 'GET' && !rest.endsWith('/plan')
-    if (writes && found.sent) return said(409, SENT_READ_ONLY)
+    if (writes && found.sent) return said(409, sentReadOnly(found))
     if (writes && found.stagedReadOnly) return said(409, STAGED_WHOLE)
     return runInWorkspace(found, answer)
   }
@@ -7736,11 +7739,12 @@ export async function createServer(
     const done = await new WorkspaceHandoverRepository(db).markRead(id, principal.id)
     return done ? new Response(null, { status: 204 }) : new Response('Not Found', { status: 404 })
   }
-  // Story 672: a publish without approval told to the person reading it, marked read.
+  // Stories 672 and 787: a publish without approval, or a workspace ready to merge, told to the
+  // person reading it, marked read.
   const apiNotApprovedRead: PluginApiHandler = async ({ request, pathname }) => {
     const principal = await authenticate(request)
     if (!principal) return new Response('Unauthorized', { status: 401 })
-    const id = Number(/\/not-approved\/(\d+)\/read$/.exec(pathname)?.[1])
+    const id = Number(/\/(?:not-approved|ready)\/(\d+)\/read$/.exec(pathname)?.[1])
     if (!Number.isInteger(id)) return new Response('Bad Request', { status: 400 })
     const done = await new ApprovalNoticeRepository(db).markRead(id, principal.id)
     return done ? new Response(null, { status: 204 }) : new Response('Not Found', { status: 404 })
@@ -8170,6 +8174,7 @@ export async function createServer(
     // Marks the reader's own notice read, as reading a comment does on a locked site too.
     write('POST', 'inbox/handovers/:id/read', 'allowed', apiHandoverRead),
     write('POST', 'inbox/not-approved/:id/read', 'allowed', apiNotApprovedRead),
+    write('POST', 'inbox/ready/:id/read', 'allowed', apiNotApprovedRead),
     // classified inside page-comments-routes
     any('comments/*rest', 'allowed', apiComments),
     // classified inside translation-routes

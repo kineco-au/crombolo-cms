@@ -183,21 +183,25 @@ export class WorkspaceRequestRepository {
   }
 
   /** Every request still waiting, oldest first. */
-  waiting(): Promise<WorkspaceRequest[]> {
-    return this.#inState('waiting')
-  }
-
-  /** Story 787: every request approved and not merged yet, oldest first. */
-  approved(): Promise<WorkspaceRequest[]> {
-    return this.#inState('approved')
-  }
-
-  async #inState(state: WorkspaceRequestState): Promise<WorkspaceRequest[]> {
+  async waiting(): Promise<WorkspaceRequest[]> {
     const rows = await this.#db.q
       .selectFrom('workspace_request')
       .selectAll()
-      .where('state', '=', state)
+      .where('state', '=', 'waiting')
       .orderBy('id')
+      .execute()
+    return rows.map(requestFrom)
+  }
+
+  /** Story 787: every request approved whose workspace is not merged yet, oldest first. */
+  async approved(): Promise<WorkspaceRequest[]> {
+    const rows = await this.#db.q
+      .selectFrom('workspace_request as r')
+      .innerJoin('workspace as w', 'w.id', 'r.workspace_id')
+      .selectAll('r')
+      .where('r.state', '=', 'approved')
+      .where('w.state', '=', 'open')
+      .orderBy('r.id')
       .execute()
     return rows.map(requestFrom)
   }

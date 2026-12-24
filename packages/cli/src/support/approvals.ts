@@ -9,7 +9,11 @@ import { problemOf } from '../remote/client.ts'
 import { profileFlags } from './remote.ts'
 import type { Io } from './site.ts'
 import type { WorkSite } from './work-site.ts'
-import { type ShownWorkspaceRequest, workspaceRequestLines } from './workspace-requests.ts'
+import {
+  needsHolds,
+  type ShownWorkspaceRequest,
+  workspaceRequestLines,
+} from './workspace-requests.ts'
 
 /** The capability a site offers its approval routes under. */
 export const APPROVAL_REQUESTS = 'approval-requests'
@@ -97,7 +101,7 @@ export async function decide(
   site: WorkSite,
   subject: string,
   verb: 'approve' | 'send-back' | 'withdraw',
-  flags: { stage?: string; comment?: string; note?: string; workflow?: string },
+  flags: { stage?: string; comment?: string; note?: string; workflow?: string; hold?: boolean },
 ): Promise<object> {
   if (flags.comment !== undefined)
     throw new CliError('usage', '--comment is gone: say it with --note.')
@@ -106,6 +110,7 @@ export async function decide(
       'refused',
       'This site needs a newer crombolo to decide a workspace from the command line.',
     )
+  if (flags.hold) needsHolds(site)
   const done = await site.json<ShownWorkspaceRequest>(
     'POST',
     `approvals/workspaces/${encodeURIComponent(subject)}/${verb}`,
@@ -113,6 +118,7 @@ export async function decide(
       ...(flags.workflow ? { workflow: flags.workflow } : {}),
       ...(flags.stage ? { stage: flags.stage } : {}),
       ...(flags.note ? { note: flags.note } : {}),
+      ...(flags.hold ? { hold: true } : {}),
     },
   )
   for (const line of workspaceRequestLines(done)) io.say(line)

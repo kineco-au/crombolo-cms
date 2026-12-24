@@ -50,6 +50,9 @@ export const WORKFLOW_WORKSPACES = 'workflow-workspaces'
 /** Story 666: offered where a workspace's request is shown with its items, and each is marked. */
 export const WORKSPACE_MARKS = 'workspace-marks'
 
+/** Story 787: offered where a workspace is held once approved, merged by hand or opened to change. */
+export const WORKSPACE_HOLDS = 'workspace-holds'
+
 const CODES: Record<number, string> = {
   400: 'invalid',
   403: 'forbidden',
@@ -103,6 +106,7 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
           ...(text(said.workflow) ? { workflow: text(said.workflow) } : {}),
           ...(text(said.stage) ? { stage: text(said.stage) } : {}),
           ...(text(said.note) ? { note: text(said.note) } : {}),
+          hold: said.hold === true,
         }),
       )
     } catch (error) {
@@ -267,7 +271,7 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
     get capabilities(): string[] {
       return [
         ...(options.workspaceRequests?.()
-          ? [APPROVAL_REQUESTS, WORKSPACE_APPROVALS, WORKSPACE_MARKS]
+          ? [APPROVAL_REQUESTS, WORKSPACE_APPROVALS, WORKSPACE_MARKS, WORKSPACE_HOLDS]
           : [APPROVAL_REQUESTS]),
         WORKFLOW_WORKSPACES,
         ...(options.workflowsSwitch?.() ? [WORKFLOWS_SWITCH] : []),

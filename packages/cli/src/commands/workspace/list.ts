@@ -30,7 +30,7 @@ export default class WorkspaceList extends BaseCommand {
         type: 'array',
         items: { type: 'object' },
         description:
-          'each workspace; one linked to its copy on another site has `linked`, as `workspace status` says it',
+          'each workspace: `sent` while it is read only for approval, `approvedAt` since when it is approved and not merged; one linked to its copy on another site has `linked`, as `workspace status` says it',
       },
       {
         name: 'mine',
@@ -61,6 +61,8 @@ export default class WorkspaceList extends BaseCommand {
           state: string
           updatedAt: string | null
           conflicts?: number
+          sent?: boolean
+          approvedAt?: string | null
           linked?: unknown
         }>
       }>('GET', `workspaces${flags.all ? '?all=true' : ''}`)
@@ -78,8 +80,14 @@ export default class WorkspaceList extends BaseCommand {
       if (items.length === 0) this.say('  No workspaces.')
       for (const w of items) {
         const link = links.get(w.key)
+        // Story 787: approved and waiting to be merged, since when; or waiting for approval.
+        const sent = w.approvedAt
+          ? `  approved since ${w.approvedAt.slice(0, 16).replace('T', ' ')}`
+          : w.sent
+            ? '  waiting for approval'
+            : ''
         this.say(
-          `  ${w.name.padEnd(32)} ${w.state.padEnd(7)} ${(w.updatedAt ?? '').slice(0, 16)}${w.conflicts ? `  ${w.conflicts} in conflict` : ''}${link ? `  linked to ${standingWords(link)}` : ''}`,
+          `  ${w.name.padEnd(32)} ${w.state.padEnd(7)} ${(w.updatedAt ?? '').slice(0, 16)}${sent}${w.conflicts ? `  ${w.conflicts} in conflict` : ''}${link ? `  linked to ${standingWords(link)}` : ''}`,
         )
       }
       return {

@@ -278,8 +278,10 @@ const workspaceDecide =
       await found.requests.decide(ctx.principal, found.workspace, verb, {
         workflow: text(b.workflow),
         ...(note ? { note } : {}),
+        hold: b.hold === true,
       })
-    else await found.requests.decideMine(ctx.principal, found.workspace, verb, note)
+    else
+      await found.requests.decideMine(ctx.principal, found.workspace, verb, note, b.hold === true)
     return json({ ok: true, ...(await found.requests.inFull(ctx.principal, key as string)) })
   }
 

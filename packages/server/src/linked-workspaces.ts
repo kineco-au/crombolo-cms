@@ -54,6 +54,7 @@ import {
 } from './linked-state.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { holdStaged } from './staged-media.ts'
+import { sentWords } from './workspaces.ts'
 
 type Received = { change: ChangeBundle; media: Map<string, Uint8Array> }
 
@@ -305,18 +306,13 @@ export function createLinkedWorkspaces(options: {
     if (!link || link.otherKey !== asked.workspace)
       throw new LinkRefused(409, 'not-linked', `"${found.name}" is not linked to that workspace`)
     if (found.sent) {
-      const request = await new WorkspaceRequestRepository(db).waitingFor(found.id)
+      const request = await new WorkspaceRequestRepository(db).openFor(found.id)
       const by = request?.sentBy ?? found.ownerKey
       const sender = await new UserRepository(db).byKey(by)
-      throw new LinkRefused(
-        409,
-        'waiting-for-approval',
-        `"${found.name}" is waiting for approval`,
-        {
-          name: sender?.name ?? 'someone',
-          you: normaliseUuid(principal.id) === normaliseUuid(by),
-        },
-      )
+      throw new LinkRefused(409, 'waiting-for-approval', sentWords(found), {
+        name: sender?.name ?? 'someone',
+        you: normaliseUuid(principal.id) === normaliseUuid(by),
+      })
     }
     if (asked.revision !== undefined && asked.revision !== link.revision)
       throw new LinkRefused(
