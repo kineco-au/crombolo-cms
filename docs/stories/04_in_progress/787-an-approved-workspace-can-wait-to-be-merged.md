@@ -71,26 +71,26 @@ artboard 41.
 
 ## Acceptance criteria
 
-- [ ] A workspace held by its sender, or by an approver at any stage, is approved and waiting after its
+- [x] A workspace held by its sender, or by an approver at any stage, is approved and waiting after its
       last approval: nothing is in Main, and it takes no change.
-- [ ] Without it, the last approval merges it as today, and a test holds that.
-- [ ] It is merged by whoever may merge it, as its sender's merge is today, the change recording each
+- [x] Without it, the last approval merges it as today, and a test holds that.
+- [x] It is merged by whoever may merge it, as its sender's merge is today, the change recording each
       workflow and who approved.
-- [ ] Where Main has changed in its way, merging it writes nothing and says what is in the way, and it
+- [x] Where Main has changed in its way, merging it writes nothing and says what is in the way, and it
       stays approved. Opening it to change it or to settle that takes its approvals away, after asking,
       and it has to be sent again.
-- [ ] Its sender and whoever held it are each told once that it is ready, by e-mail too where the site
+- [x] Its sender and whoever held it are each told once that it is ready, by e-mail too where the site
       sends them.
-- [ ] A request with a time, approved after that time, is approved and waiting with no time, and is not
+- [x] A request with a time, approved after that time, is approved and waiting with no time, and is not
       merged.
-- [ ] Withdrawing and discarding it work as for one waiting for approval.
-- [ ] An administrator's merge without approval (story `672`) is as it is.
-- [ ] A request waiting at the upgrade is decided as it was sent.
-- [ ] An event says a workspace is approved and waiting, with its row in `docs/webhooks.md`.
+- [x] Withdrawing and discarding it work as for one waiting for approval.
+- [x] An administrator's merge without approval (story `672`) is as it is.
+- [x] A request waiting at the upgrade is decided as it was sent.
+- [x] An event says a workspace is approved and waiting, with its row in `docs/webhooks.md`.
 - [ ] **The command line:** `crombolo workspace send --hold`, `crombolo approvals approve --hold`, the state in `workspace list` and
       `workspace show`, and `workspace merge` merging it. `cli:spec` updated.
-- [ ] The back office is as drawn, with its words.
-- [ ] Tests on SQLite and Postgres, `docs/workflows.md`, `docs/workspaces.md`, release notes.
+- [x] The back office is as drawn, with its words.
+- [x] Tests on SQLite and Postgres, `docs/workflows.md`, `docs/workspaces.md`, release notes.
 
 ## Notes
 
