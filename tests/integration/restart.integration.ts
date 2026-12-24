@@ -180,7 +180,7 @@ describe('restarting a supervised site, end to end', () => {
   test('on a small instance the old server stops first, having answered what it had', async () => {
     const config = join(site(), 'crombolo.config.ts')
     const kept = readFileSync(config, 'utf8')
-    const slow = `${kept.replace('defineConfig({', 'defineConfig({ middleware: { request: [slow] },')}
+    const slow = `${kept.replace('request: [', 'request: [slow, ')}
 async function slow(request: Request, next: () => Promise<Response>) {
   if (new URL(request.url).pathname !== '/slow') return next()
   await Bun.sleep(1_500)
@@ -245,7 +245,7 @@ async function slow(request: Request, next: () => Promise<Response>) {
     const kept = readFileSync(config, 'utf8')
     writeFileSync(
       config,
-      `${kept.replace('defineConfig({', 'defineConfig({ middleware: { request: [memory] },')}
+      `${kept.replace('request: [', 'request: [memory, ')}
 let filled: Buffer | undefined
 async function memory(request: Request, next: () => Promise<Response>) {
   const { pathname } = new URL(request.url)
