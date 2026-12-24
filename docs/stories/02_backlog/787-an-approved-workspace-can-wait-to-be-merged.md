@@ -64,10 +64,10 @@ artboard 41.
   approved*. It was *Publish*, with *When approved* and *At a time*.
 - The Inbox: *Hold once approved* above *Approve*; where it is held already, "Held once approved, by
   <name>".
-- The workspace: *Approved*, "Approved by <workflows>, <when>", "Held by <name>", with *Merge into Main*
-  and *Change it*. "Main has changed since: <items>" and "Its time has passed: <time>" where they apply.
+- The workspace: *Approved*, "Approved by <workflows>, <when>", "Held by <name>", with *Publish* and
+  *Change it*. "Main has changed since: <items>" and "Its time has passed: <time>" where they apply.
 - *Change it* asks: "Change <name>?", "It will need approval again."
-- Told: "<name> is approved and ready to merge", with *Open*.
+- Told: "<name> is approved and ready to publish", with *Open*.
 
 ## Acceptance criteria
 
