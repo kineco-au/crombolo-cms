@@ -3644,3 +3644,260 @@ describe(`a type and the pages nested under it arrive in one go (${dialectUnderT
     expect(type).toEqual([])
   }, 60_000)
 })
+
+/** Story 782: a page both copies hold, whose draft one change publishes and nothing else. */
+describe(`a change that only publishes or unpublishes (${dialectUnderTest}, story 782)`, () => {
+  type Copy = Awaited<ReturnType<typeof site>>
+  const PAGE = '6b2f1f0e-3c1d-4a8e-9f00-000000000782'
+  const FINDING = `publishes-shared-draft:${PAGE}`
+  const inside = (workspace?: string): Record<string, string> =>
+    workspace ? { 'crombolo-workspace': workspace } : {}
+  /** Home's type is shared by every language, so a page in two has one of its own. */
+  const VARIED = {
+    'components/content-types/varied.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const varied = pageType({
+  name: 'Varied',
+  allowAtRoot: true,
+  variesByCulture: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`,
+    'components/content-types/varied.tsx': 'export default () => <main />\n',
+  }
+
+  const act = async (s: Copy, method: string, path: string, body: unknown, workspace?: string) => {
+    const response = await s.send(method, `${V1}/${path}`, body, inside(workspace))
+    expect(response.status, await response.clone().text()).toBeLessThan(300)
+  }
+  const publish = (s: Copy, workspace?: string, culture: string | null = null) =>
+    act(s, 'PUT', `document/${PAGE}/publish`, { publishSchedules: [{ culture }] }, workspace)
+  const unpublish = (s: Copy, workspace?: string) =>
+    act(s, 'PUT', `document/${PAGE}/unpublish`, { cultures: null }, workspace)
+  const save = async (s: Copy, title: string, workspace?: string) => {
+    const page = await s.read(PAGE, workspace)
+    const values = page.values.map((v) => (v.alias === 'title' ? { ...v, value: title } : v))
+    await act(s, 'PUT', `document/${PAGE}`, { ...page, values }, workspace)
+  }
+  const make = async (s: Copy, workspace: string, cultures: Array<string | null> = [null]) => {
+    const alias = cultures[0] === null ? 'contentPage' : 'varied'
+    const type = await new ContentTypeRepository(s.h.server.db).byAlias(alias)
+    await act(
+      s,
+      'POST',
+      'document',
+      {
+        id: PAGE,
+        documentType: { id: type?.key },
+        parent: null,
+        values: [{ alias: 'title', culture: null, segment: null, value: 'One' }],
+        variants: cultures.map((culture) => ({ culture, segment: null, name: 'News' })),
+      },
+      workspace,
+    )
+  }
+  const danish = async (s: Copy) => {
+    const language = (isoCode: string, name: string, isDefault: boolean) => ({
+      isoCode,
+      name,
+      isDefault,
+      isMandatory: false,
+      fallbackIsoCode: null,
+    })
+    await act(s, 'POST', 'language', language('da-DK', 'Danish', false))
+    await act(s, 'PUT', 'language/en-US', language('en-US', 'English', true))
+  }
+  const newest = async (s: Copy) =>
+    s.take(`changes/${((await s.changes())[0] as { id: string }).id}/bundle`)
+  /** Work done in a workspace and merged, as its change. */
+  const merged = async (s: Copy, name: string, work: (workspace: string) => Promise<unknown>) => {
+    const { key } = await s.opened(name)
+    await work(key)
+    await s.merge(key, [FINDING])
+    return newest(s)
+  }
+  const states = async (s: Copy) =>
+    Object.fromEntries(
+      ((await s.read(PAGE)).variants as Array<{ culture: string | null; state: string }>).map(
+        (v) => [v.culture ?? 'all', v.state],
+      ),
+    )
+  /** Staged, then merged over the remote protocol, as a host does. */
+  const stagedAndMerged = async (s: Copy, change: Bytes, accept: string[] = []) => {
+    const staged = await s.put(change, '?stage=true')
+    const said = (await staged.json()) as {
+      workspace: string
+      conflicts: Array<{ says: string }>
+    }
+    const merge = async (accepted: string[]) => {
+      const response = await s.remote(`workspaces/${said.workspace}/merge`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ accept: accepted }),
+      })
+      return { status: response.status, body: (await response.json()) as Record<string, unknown> }
+    }
+    return { staged: staged.status, conflicts: said.conflicts, merge, ...(await merge(accept)) }
+  }
+  const LIVE = [{ key: PAGE, name: 'News', published: true, unpublished: false }]
+
+  const pages: Record<string, (s: Copy) => Promise<Bytes[]>> = {
+    'never published': async (s) => [await merged(s, 'Drafted', (w) => make(s, w))],
+    'live with a newer draft': async (s) => [
+      await merged(s, 'Made', async (w) => {
+        await make(s, w)
+        await publish(s, w)
+      }),
+      await merged(s, 'Drafted', (w) => save(s, 'Two', w)),
+    ],
+  }
+  const ways: Record<string, (s: Copy) => Promise<Bytes>> = {
+    'by a merged workspace': (s) => merged(s, 'Go live', (w) => publish(s, w)),
+    'by a workspace not merged yet': async (s) => {
+      const { key } = await s.opened('Go live')
+      await publish(s, key)
+      return s.take(`workspaces/${key}/change`)
+    },
+    'straight in Main': async (s) => {
+      await publish(s)
+      return newest(s)
+    },
+  }
+  const holding = async (earlier: Bytes[], options: Parameters<typeof site>[0] = {}) => {
+    const target = await site(options)
+    for (const change of earlier) expect((await target.put(change)).status).toBe(200)
+    return target
+  }
+
+  for (const [page, begin] of Object.entries(pages))
+    for (const [way, golive] of Object.entries(ways))
+      test(`a page ${page}, published ${way}, is published where the change is taken`, async () => {
+        const source = await site()
+        const earlier = await begin(source)
+        const change = await golive(source)
+        await source.close()
+
+        const target = await holding(earlier)
+        expect((await states(target)).all).not.toBe('Published')
+        const taken = await stagedAndMerged(target, change)
+        // The draft it publishes is this site's too, so whoever merges it is asked.
+        expect(taken).toMatchObject({ staged: 200, status: 409 })
+        const answer = await taken.merge([FINDING])
+        expect(answer.body).toMatchObject({ ok: true, merged: LIVE })
+        expect(answer.body.nothingToDo).toBeUndefined()
+        expect(await states(target)).toEqual({ all: 'Published' })
+        await target.close()
+
+        const atOnce = await holding(earlier)
+        const applied = await atOnce.put(change)
+        expect(applied.status, await applied.clone().text()).toBe(200)
+        expect(await applied.json()).not.toHaveProperty('nothingToDo')
+        expect(await states(atOnce)).toEqual({ all: 'Published' })
+      }, 60_000)
+
+  test('published there already, nothing is merged, and the answer says so', async () => {
+    const source = await site()
+    const earlier = await pages['never published']?.(source)
+    const change = (await ways['by a merged workspace']?.(source)) as Bytes
+    await source.close()
+    const target = await holding(earlier as Bytes[])
+    await publish(target)
+    const taken = await stagedAndMerged(target, change)
+    expect(taken).toMatchObject({ status: 200, body: { merged: [], done: [], nothingToDo: true } })
+    await target.close()
+
+    const atOnce = await holding(earlier as Bytes[])
+    await publish(atOnce)
+    expect(await (await atOnce.put(change)).json()).toMatchObject({ ok: true, nothingToDo: true })
+  }, 60_000)
+
+  for (const page of Object.keys(pages))
+    test(`a page ${page} with another draft here is a conflict, and stays as it is`, async () => {
+      const source = await site()
+      const earlier = (await pages[page]?.(source)) as Bytes[]
+      const change = (await ways['by a merged workspace']?.(source)) as Bytes
+      await source.close()
+      const target = await holding(earlier)
+      await save(target, 'Ours')
+      const before = await states(target)
+      const refused = await target.put(change)
+      expect(refused.status).toBe(409)
+      expect(await refused.text()).toContain('was changed here since, so it is not published.')
+      expect(await states(target)).toEqual(before)
+      expect(await target.fieldValue(PAGE, 'title')).toBe('Ours')
+    }, 60_000)
+
+  test('without the change that made the page, it is refused, naming that change', async () => {
+    const source = await site()
+    await pages['never published']?.(source)
+    const change = (await ways['by a merged workspace']?.(source)) as Bytes
+    await source.close()
+    const target = await site()
+    const refused = await target.put(change)
+    expect(refused.status).toBe(409)
+    expect(await refused.text()).toContain('which this site does not have')
+  }, 60_000)
+
+  test('one language published is the one language published there', async () => {
+    const source = await site({ files: VARIED })
+    await danish(source)
+    const drafted = await merged(source, 'Drafted', (w) => make(source, w, ['en-US', 'da-DK']))
+    const change = await merged(source, 'Go live', (w) => publish(source, w, 'da-DK'))
+    const there = await states(source)
+    expect(there).toEqual({ 'en-US': 'Draft', 'da-DK': 'Published' })
+    await source.close()
+    const target = await site({ files: VARIED })
+    await danish(target)
+    expect((await target.put(drafted)).status).toBe(200)
+    expect((await target.put(change)).status).toBe(200)
+    expect(await states(target)).toEqual(there)
+  }, 60_000)
+
+  test('a page only unpublished is unpublished where the change is taken', async () => {
+    const source = await site()
+    const earlier = await merged(source, 'Made', async (w) => {
+      await make(source, w)
+      await publish(source, w)
+    })
+    const change = await merged(source, 'Take down', (w) => unpublish(source, w))
+    await source.close()
+    const target = await holding([earlier])
+    expect(await stagedAndMerged(target, change)).toMatchObject({
+      status: 200,
+      body: { merged: [{ key: PAGE, name: 'News', published: false, unpublished: true }] },
+    })
+    expect(await states(target)).toEqual({ all: 'Draft' })
+    await target.close()
+
+    const down = await holding([earlier])
+    await unpublish(down)
+    expect(await stagedAndMerged(down, change)).toMatchObject({
+      status: 200,
+      body: { merged: [], nothingToDo: true },
+    })
+  }, 60_000)
+
+  test('a change taken from 0.109.0, which does not say it publishes, is told to have done nothing', async () => {
+    const source = await site()
+    const earlier = (await pages['live with a newer draft']?.(source)) as Bytes[]
+    const change = (await ways['by a merged workspace']?.(source)) as Bytes
+    await source.close()
+    const bundle = JSON.parse(
+      new TextDecoder().decode(
+        untar(change.bytes as Uint8Array<ArrayBuffer>).get('change.json') as Uint8Array,
+      ),
+    ) as ChangeBundle
+    expect(bundle.pages).toMatchObject([{ publishes: { cultures: null } }])
+    for (const page of bundle.pages) delete page.publishes
+    const old = packChange(bundle, new Map())
+    const target = await holding(earlier)
+    const sent = {
+      bytes: old,
+      sha: new Bun.CryptoHasher('sha256').update(old).digest('hex'),
+    }
+    expect(await stagedAndMerged(target, sent)).toMatchObject({
+      status: 200,
+      body: { merged: [], nothingToDo: true },
+    })
+  }, 60_000)
+})

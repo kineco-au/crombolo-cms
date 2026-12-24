@@ -8915,6 +8915,7 @@ crombolo workspace merge "Spring sale" --choice releases.release=wait --yes
 - `actions` (array of object)
 - `choices` (array of object)
 - `warnings` (array of string)
+- `nothingToDo` (boolean)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`, `confirmation_required`.
 

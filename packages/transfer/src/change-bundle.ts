@@ -84,6 +84,12 @@ export interface ChangeBundlePage {
    * merge waiting for approval leaves it, so it is not published where it is taken.
    */
   draft?: true
+  /**
+   * Story 782: the change published it, with the languages it published, null for a page in
+   * none: what `before` and `after` cannot say of a page live before with a newer draft.
+   * Absent when it did not, and before 0.110.0.
+   */
+  publishes?: { cultures: string[] | null }
 }
 
 /** A folder of the Library or of blueprints (story 616): a name and a place. */

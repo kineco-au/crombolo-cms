@@ -369,6 +369,23 @@ describe('workspaces from the command line', () => {
     expect(pulled.applied.length).toBeGreaterThan(0)
   }, 180_000)
 
+  test('a merge that changes nothing says so (story 782)', () => {
+    ok(siteA(), 'workspace', 'open', 'Empty')
+    const key = json<Listed>(siteA(), 'workspace', 'list').items.find((w) => w.name === 'Empty')
+      ?.key as string
+    expect(ok(siteA(), 'workspace', 'merge', key, '--dry-run').out).toContain(
+      'it would change nothing in Main',
+    )
+    const merged = json<{ merged: boolean; nothingToDo?: boolean }>(
+      siteA(),
+      'workspace',
+      'merge',
+      key,
+      '--yes',
+    )
+    expect(merged).toMatchObject({ merged: true, nothingToDo: true })
+  }, 120_000)
+
   test('a workspace named with a comma is merged by its name, as a translation job’s is (story 613)', () => {
     ok(siteA(), 'workspace', 'open', 'Translation: Home, French (France)')
     const merged = json<{ merged: boolean }>(

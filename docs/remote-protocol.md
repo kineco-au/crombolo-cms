@@ -1453,7 +1453,7 @@ level is `content`:
 | | |
 | --- | --- |
 | `GET <api>/environments/{id}/workspaces/{key}/merge` | what the merge would do: `{ pages, pending, conflicts, findings, mayMerge, refusals }` |
-| `POST <api>/environments/{id}/workspaces/{key}/merge` `{ accept?, rehearse? }` | merges it, all or nothing: `{ merged, forApproval, done, rehearsed }` |
+| `POST <api>/environments/{id}/workspaces/{key}/merge` `{ accept?, rehearse? }` | merges it, all or nothing: `{ merged, forApproval, done, rehearsed, nothingToDo? }` |
 
 - **By the same rules as the back office's** (story 650): the person must own or be a
   member of the workspace, or be an administrator (otherwise 404); a staged change needs
@@ -1461,6 +1461,8 @@ level is `content`:
   (403 `forbidden`, naming each in `items`), as [permissions](permissions.md) lists it.
 - **A conflict, a pending change that cannot go, or a finding not accepted** is 409
   `conflict`, each named in `items`; nothing is written. `accept` names findings by id.
+- **A merge that changed nothing** (story 782, from 0.110.0) is 200 with `nothingToDo: true`, there
+  only then. `merged` counts pages alone, so it is empty for a merge of files too.
 - **One change put back** (story 677): `DELETE <api>/environments/{id}/workspaces/{key}/changes`
   `{ page | path }`, the back office's route ([workspaces](workspaces.md#putting-one-change-back-story-677)),
   at level `content`; `crombolo workspace undo` sends it. A refusal is `forbidden` (403),
@@ -1544,7 +1546,7 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
 | `GET <api>/environments/{id}/workspaces/{key}/change` | an open workspace as the change its merge will be, with the workspace's key; to someone in it or an administrator, and 404 to anyone else (story 660). With `linked=true`, for the workspace it is linked to (story 730) |
 | `GET <api>/environments/{id}/changes/since?at=` | every page edited since `at` (ISO), as one change |
 | `POST <api>/environments/{id}/changes/check` `{ since?, all? }` | checks what the site shares since a change, or as a whole: `{ ok, since, upTo, changes, pages, failures, notChecked }` (story 406, [changes](changes.md#main-checked-since-a-change-story-406)), `notChecked` a list of `{ kind, item, why, says }` since 0.78.0 (story 418); needs Pull |
-| `PUT <api>/environments/{id}/changes` `?accept=` | applies the change in the body (`Crombolo-Sha256` required): `{ ok, skipped, changeId }`, or 409 `{ conflicts, workspace }` |
+| `PUT <api>/environments/{id}/changes` `?accept=` | applies the change in the body (`Crombolo-Sha256` required): `{ ok, skipped, changeId, nothingToDo? }`, or 409 `{ conflicts, workspace }`; `nothingToDo: true` when it changed nothing here (story 782) |
 | `PUT <api>/environments/{id}/changes?check=true` | what applying it would do, staged and set aside again: `{ name, skipped, conflicts, pages, files, notes?, waiting? }`, `name` what the workspace staging it opens is called (story 729), or 409 `{ skipped, conflicts, refused: true, nameTaken? }` when it is refused before anything is staged, `nameTaken` naming the open workspace that already has its name |
 | `PUT <api>/environments/{id}/changes?stage=true` `&into=` `&editable=true` `&visibility=editors` | stages it, in a new workspace or `into` a staged one: `{ workspace, name, skipped, conflicts, actions, notes?, waiting? }`; a new workspace is named as the change is, a pushed workspace's by the workspace's name, and a name an open workspace there has, whatever its case, is 409 `refused: true` with `nameTaken`, nothing staged (story 729); with `editable=true` it lands open to work in rather than locked, under the route's own rights (stories 386, 729); `actions` its action modules as the check lists them (story 723), or 409 with `refused: true` when it is refused before anything is staged, `notes` naming what is staged as it comes but should be known, such as a group a page's rule names that the site lacks (story 460) or a page only members see where the change was made, which the change does not say (story 604), `waiting` each extension version it waits for this site to run (story 462); with `visibility=editors`, shown to the site's editors to read before it is applied (story 416); `into` stages over the changes staged there before, skipping one already staged (story 421), into a staged workspace the person is in, and 404 for any other (story 658) |
 | `POST <api>/environments/{id}/workspaces/{key}/send-back` | rejects a staged workspace and answers this site's changes behind its conflicts as one change bundle, naming them in `includes` (story 458, [changes](changes.md#a-conflict-sent-back-story-458)); 409 `conflict` when there is nothing to send back. Needs level `content`, as the workspace routes do |
@@ -1571,6 +1573,9 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
     `sentBy: { name, you }`; 400 `bad-link` for one that cannot be read.
   - `GET`, `PUT` and `DELETE workspaces/{key}/link` and `GET workspaces/linked/ended` are the
     workspace routes' own. `GET` says `ended` of a workspace merged or discarded here.
+- **A page the change published** (story 782, from 0.110.0) says so in `change.json`: `publishes:
+  { cultures }` on the page, the languages it published, or null for a page in none. A site on
+  0.109.0 ignores it, and publishes such a page only where it was not live before the change.
 - **A body that does not match its hash,** or is not a whole change bundle, is 400.
 - **A slow answer** (story 607): a change's bundle, a workspace's change, staging, and the merge
   and its preview (`workspaces/{key}/merge`) may go 30 seconds without sending anything. A caller

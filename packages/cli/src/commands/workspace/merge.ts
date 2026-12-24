@@ -78,6 +78,11 @@ export default class WorkspaceMerge extends BaseCommand {
         items: { type: 'string' },
         description: 'the names pages could not have, and what they are called (story 739)',
       },
+      {
+        name: 'nothingToDo',
+        type: 'boolean',
+        description: 'there when the merge changes nothing in Main (story 782)',
+      },
     ],
     outcomes: ['conflicts_found', 'lossy_unaccepted'],
     errors: ['usage', 'auth', 'not_found', 'refused', 'conflict', 'confirmation_required'],

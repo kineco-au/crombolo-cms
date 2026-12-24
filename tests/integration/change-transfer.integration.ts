@@ -250,6 +250,12 @@ class Site {
 
   /** A page's title set and published, in a workspace when one is named. */
   async retitle(key: string, value: string, workspace?: string) {
+    await this.draft(key, value, workspace)
+    await this.publish(key, workspace)
+  }
+
+  /** A page's title set and left unpublished, in a workspace when one is named. */
+  async draft(key: string, value: string, workspace?: string) {
     const document = (await (
       await this.call('GET', `${API}/document/${key}`, undefined, workspace)
     ).json()) as Record<string, unknown> & { values: Array<{ alias: string }> }
@@ -263,7 +269,6 @@ class Site {
       workspace,
     )
     expect(saved.status, await saved.clone().text()).toBe(200)
-    await this.publish(key, workspace)
   }
 
   async publish(key: string, workspace?: string) {
@@ -277,12 +282,16 @@ class Site {
   }
 
   /** Whatever `work` does in a workspace, merged here and taken as a change. */
-  async changeOf(name: string, work: (workspace: string) => Promise<unknown>) {
+  async changeOf(
+    name: string,
+    work: (workspace: string) => Promise<unknown>,
+    accept: string[] = [],
+  ) {
     const workspace = (await (await this.call('POST', WORKSPACES, { name })).json()) as {
       key: string
     }
     await work(workspace.key)
-    const merged = await this.call('POST', `${WORKSPACES}/${workspace.key}/merge`, { accept: [] })
+    const merged = await this.call('POST', `${WORKSPACES}/${workspace.key}/merge`, { accept })
     expect(merged.status, await merged.clone().text()).toBe(200)
     const list = (await (await this.send(`${REMOTE}/changes`)).json()) as {
       items: Array<{ id: string; key: string; name: string }>
@@ -455,5 +464,37 @@ describe('a change moved between two running copies of a site', () => {
     for (let n = 0; n < 60 && !(await served.live('/events/')).includes('Events'); n++)
       await Bun.sleep(500)
     expect(await served.live('/events/')).toContain('Events')
+  }, 120_000)
+
+  test('story 782: a change that only publishes a page publishes it, and is told to have', async () => {
+    let news = ''
+    const live = await made.changeOf('News', async (w) => {
+      news = await made.newPage('News', 'News', w)
+    })
+    expect((await served.put(live)).status).toBe(200)
+    const drafted = await made.changeOf('News drafted', (w) => made.draft(news, 'Latest', w))
+    expect((await served.put(drafted)).status).toBe(200)
+    const finding = `publishes-shared-draft:${news}`
+    const change = await made.changeOf('News live', (w) => made.publish(news, w), [finding])
+    expect(await served.live('/news/')).not.toContain('Latest')
+
+    const staged = await served.put(change, '?stage=true')
+    expect(staged.status, await staged.clone().text()).toBe(200)
+    const { workspace } = (await staged.json()) as { workspace: string }
+    const merge = (accept: string[]) =>
+      served.send(`${REMOTE}/workspaces/${workspace}/merge`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ accept }),
+      })
+    expect((await merge([])).status).toBe(409)
+    const merged = await merge([finding])
+    expect(merged.status, await merged.clone().text()).toBe(200)
+    expect(await merged.json()).toMatchObject({
+      merged: [{ key: news, name: 'News', published: true }],
+    })
+    for (let n = 0; n < 60 && !(await served.live('/news/')).includes('Latest'); n++)
+      await Bun.sleep(500)
+    expect(await served.live('/news/')).toContain('Latest')
   }, 120_000)
 })

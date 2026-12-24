@@ -418,6 +418,8 @@ export type ApplyOutcome =
       changeId: string | null
       /** What it applied as it came but should be known. */
       notes?: ChangeConflict[]
+      /** Story 782: the merge changed nothing here. */
+      nothingToDo?: true
       /**
        * Story 695: a workflow covers it here, so it was staged and sent for approval rather
        * than merged: the workspace it waits in, and the request.
@@ -553,6 +555,12 @@ export function fieldsOf(state: ChangePageState | null): Map<string, unknown> {
   return out
 }
 
+/** A page's content as a publish takes it: who may see it is live as it is set. */
+const contentOf = (state: ChangePageState | null) =>
+  JSON.stringify([...fieldsOf(state)].filter(([f]) => f !== ACCESS_FIELD).sort())
+/** Whether a change left a page's content as it found it. */
+const sameContent = (page: ChangeBundlePage) => contentOf(page.before) === contentOf(page.after)
+
 /** What two stagings of one change each found of the fields this site changed since. Pure. */
 const basesJoined = (
   before: NonNullable<StagedChange['bases']> = {},
@@ -678,6 +686,28 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     )
     const earlier = rows?.find((r) => Number(r.event_id) <= from && String(r.change_key) !== self)
     return earlier?.change_key ? String(earlier.change_key) : null
+  }
+
+  /** Story 782: which of these events published their page, with the languages each published. */
+  async function publishedAt(events: readonly number[]) {
+    const out = new Map<number, NonNullable<ChangeBundlePage['publishes']>>()
+    for (const some of inChunks(new Set(events))) {
+      const rows = await db.q
+        .selectFrom('content_version as v')
+        .leftJoin('content_version_language as vl', 'vl.version_id', 'v.id')
+        .leftJoin('language as l', 'l.id', 'vl.language_id')
+        .select(['v.id', 'l.iso_code'])
+        .where('v.id', 'in', some)
+        .where('v.kind', '=', 'publish')
+        .orderBy('l.id')
+        .execute()
+      for (const row of rows) {
+        const cultures = out.get(Number(row.id))?.cultures ?? []
+        if (row.iso_code) cultures.push(String(row.iso_code))
+        out.set(Number(row.id), { cultures: cultures.length > 0 ? cultures : null })
+      }
+    }
+    return out
   }
 
   /** The changes that made the pages and media a state refers to. */
@@ -948,6 +978,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       rows.map((row) => row.nodeKey),
       rows.flatMap((row) => [row.beforeEventId, row.eventId]),
     )
+    const published = await publishedAt(rows.flatMap((row) => row.eventId ?? []))
     for (const row of rows) {
       if (!isPageKind(row.kind)) continue
       const before =
@@ -981,6 +1012,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       const place = places.get(normaliseUuid(row.nodeKey))
       if (place) placeOn(page, place)
+      // Story 782: read from the event the change left, as `before` is published as it is now.
+      const publishes = row.eventId === null ? undefined : published.get(row.eventId)
+      if (publishes && page.after?.published && !page.draft) {
+        page.publishes = publishes
+        if (page.before && row.beforePublishedEventId === null && sameContent(page))
+          page.before.published = false
+      }
       if (page.kind === 'document' && (action === 'create' || page.beforeParentKey !== undefined)) {
         const among = siblings.get(page.parentKey ? normaliseUuid(page.parentKey) : 'root')
         if (among) page.siblings = among
@@ -1075,6 +1113,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         out.after.access = (rule.mine ?? null) as PageAccess | null
         if (out.before) out.before.access = (rule.base ?? null) as PageAccess | null
       }
+      const live = page.cultures.filter((c) => c.here).map((c) => c.iso)
+      if (out.after?.published && (live.length > 0 || page.published.here))
+        out.publishes = { cultures: live.length > 0 ? live : null }
       pages.push(out)
     }
     // Story 730: where it moved a page Main holds, to a place either site knows by its key.
@@ -1159,6 +1200,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           .sort((a, b) => new Date(b.versionDate).getTime() - new Date(a.versionDate).getTime())[0]
         const before = then ? await stateAt(kind, Number(then.id), reads) : null
         const page = pageOf(key, kind, before ? 'update' : 'create', now, before, now, null)
+        // Story 782: published since, and nothing saved after it.
+        const stands = then ? await r.eventMarkers(key) : undefined
+        if (then && stands?.published !== undefined && stands.published === stands.head) {
+          const live = stands.served.filter((s) => (s.eventId ?? 0) > Number(then.id))
+          if (live.length > 0)
+            page.publishes = {
+              cultures: live[0]?.culture ? live.flatMap((s) => s.culture ?? []) : null,
+            }
+        }
         if (page.after && kind === 'document' && (!before || recorded.has(key))) {
           const rule = rules.get(normaliseUuid(key)) ?? null
           if (before || rule) page.after.access = rule
@@ -2269,8 +2319,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const draftHere = own?.workspaceId === workspace.id && !now.published
     const publish =
       (taken.size > 0 || binned || draftHere) && after.published === true && !page.draft
-    const published = (to: DocumentRepository) =>
-      doing('publish', () => to.publish(page.key, null, { answer: false }))
+    const published = (to: DocumentRepository, cultures: string[] | null = null) =>
+      doing('publish', () => to.publish(page.key, cultures, { answer: false }))
     if (publish && !placed)
       await onPage(async (to) => {
         await save(to)
@@ -2293,20 +2343,21 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
     if (publish) {
       if (placed) await published(here)
-    } else if (
-      page.before &&
-      !page.before.published &&
-      after.published &&
-      (!now.published || now.edited)
-    ) {
+    } else if (page.before && after.published && (page.publishes || !page.before.published)) {
       // Story 593: published by the change and nothing else, as an approval publishes: what
       // is here is published, when it is what the change published.
-      const content = (fields: Map<string, unknown>) =>
-        JSON.stringify([...fields].filter(([f]) => f !== ACCESS_FIELD).sort())
-      if (content(fieldsOf(stateOf(now))) === content(afterFields)) {
-        await published(here)
+      const cultures = page.publishes?.cultures ?? null
+      const waits =
+        !now.published ||
+        (cultures
+          ? now.variants.some(
+              (v) => v.culture && cultures.includes(v.culture) && v.state !== 'Published',
+            )
+          : now.edited)
+      if (waits && contentOf(stateOf(now)) === contentOf(after)) {
+        await published(here, cultures)
         accept(`publishes-shared-draft:${page.key}`)
-      } else {
+      } else if (waits && (!page.before.published || sameContent(page))) {
         moved(label)
         conflict(label, `${label} was changed here since, so it is not published.`)
       }
@@ -2671,6 +2722,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       ok: true,
       skipped,
       changeId: outcome.changeId ?? null,
+      ...(outcome.nothingToDo ? { nothingToDo: true as const } : {}),
       ...(named.length > 0 ? { notes: named } : {}),
     }
   }

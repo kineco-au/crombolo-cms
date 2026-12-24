@@ -141,6 +141,8 @@ export interface Merged {
   choices: RecordedChoice[]
   /** Story 739: the names Main gained since, each with the one its page has instead. */
   warnings?: string[]
+  /** Story 782: the workspace held nothing Main did not have already. */
+  nothingToDo?: true
 }
 
 /** Merges workspaces into Main, or only says what it would without `yes`; says each line. */
@@ -171,6 +173,7 @@ export async function mergeWorkspaces(
     changeId?: string
     choices?: RecordedChoice[]
     warnings?: string[]
+    nothingToDo?: boolean
   }
   // Story 696: a choice or option the site does not know.
   if (response.status === 400)
@@ -190,8 +193,13 @@ export async function mergeWorkspaces(
   }
   const chosen = answer.choices ?? []
   const warnings = answer.warnings ?? []
+  const nothing = answer.nothingToDo ? { nothingToDo: true as const } : {}
   if (rehearse) {
-    io.say(`  it would merge${flags.yes ? '' : ': --yes merges it'}`)
+    io.say(
+      answer.nothingToDo
+        ? '  it would change nothing in Main'
+        : `  it would merge${flags.yes ? '' : ': --yes merges it'}`,
+    )
     sayChoices(io, chosen)
     for (const warning of warnings) io.say(`  ${warning}`)
     return {
@@ -201,9 +209,10 @@ export async function mergeWorkspaces(
       changedNothing: true,
       choices: chosen,
       warnings,
+      ...nothing,
     }
   }
-  io.say('  merged')
+  io.say(answer.nothingToDo ? '  merged: it changed nothing in Main' : '  merged')
   sayChoices(io, chosen)
   for (const warning of warnings) io.say(`  ${warning}`)
   return {
@@ -213,6 +222,7 @@ export async function mergeWorkspaces(
     changedNothing: false,
     choices: chosen,
     warnings,
+    ...nothing,
   }
 }
 
