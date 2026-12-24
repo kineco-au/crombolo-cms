@@ -60,9 +60,9 @@ Postgres on every push to `main` (story 085; a pull request runs SQLite alone), 
 each job runs `bun run test:ci:shard --shard <n>/4`, its share of the files split
 again across two processes, so no job runs much past ten minutes (one SQLite job had
 grown past half an hour). The shares come from `tests/shard-weights.json`, each
-file's seconds on Postgres in CI: each Postgres job uploads what it timed
-(`test-timings-postgres-<n>`), and `bun run ci:weights <run-id>` rewrites the
-weights from a run, so the shards stay even as files are added. A whole local Postgres
+file's seconds on Postgres in CI: `bun run ci:weights <run-id>` rewrites them from
+the logs of a run's Postgres jobs, adding up the time each test took, so the shards
+stay even as files are added. A whole local Postgres
 run can give them too:
 
 ```sh

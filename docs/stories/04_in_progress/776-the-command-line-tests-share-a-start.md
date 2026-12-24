@@ -54,12 +54,12 @@ Proposed; the suggestion of each was taken as a default on 2026-12-24, and is th
 - [x] A command that never ends, or ends its process, fails its own test by name and not the next one's.
 - [x] The tests of decision 2 start the real one, and `docs/testing.md` lists which those are and says when
       a new test should.
-- [ ] The full SQLite and Postgres suites pass. The time of the 80 files, and of the whole suite,
+- [x] The full SQLite and Postgres suites pass. The time of the 80 files, and of the whole suite,
       is in the Implementation before and after, and `tests/shard-weights.json` is made again from CI.
 - [x] No operation is added, so there is no command.
 
 The first is unticked because the machine was not idle. The measurement itself is below, and is well past a quarter.
-The one on the full suites is unticked: SQLite's passes (below); Postgres's and the shard weights need CI.
+The full suites passed on both databases in CI (run 51523930422).
 
 ## Implementation
 
@@ -93,3 +93,7 @@ that leave everything they can and others that look, in both orders, and has one
   held another way, in a closure or a class's static field, is not found. The scan sees no static field that changes now.
 - A command given standard input, or run where there is a `.env`, starts its own process, as Bun reads those as it starts.
 - A file's own small function that names its folder and environment stays, and calls the helper.
+
+**The shard weights, 2026-12-24,** are from that run. `bun run ci:weights` first gave 73 seconds for all 734 files: on GitHub
+`bun test`'s output now comes all at the end, and a file was timed by when its lines came. It adds up the time each test took
+instead, from the jobs' logs, which comes to 97% of what the jobs' processes ran. The timings the jobs uploaded are gone.

@@ -200,17 +200,7 @@ jobs:
               env:
                   # Two processes on a runner's four CPUs, as `bun run test` would choose.
                   CROMBOLO_TEST_SHARDS: '2'
-                  # Each file's seconds, for `bun run ci:weights <run>` to rebalance the shards.
-                  CROMBOLO_TEST_TIMINGS: output/test-timings.json
               run: bun run test:ci:shard --shard ${{ matrix.shard }}/${{ matrix.shards }} --timeout 20000
-            - name: Keep each file's time
-              if: ${{ always() && matrix.dialect == 'postgres' }}
-              uses: actions/upload-artifact@v6
-              with:
-                  name: test-timings-postgres-${{ matrix.shard }}
-                  path: output/test-timings.json
-                  if-no-files-found: ignore
-                  retention-days: 30
 
     # The integration suites drive the real CLI as a pipeline would: a process per
     # step and two SQLite databases, for content transfer (a bundle written to disk

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT } from '../scripts/packages.ts'
-import { jobShard, readTimed } from '../scripts/test-parallel.ts'
+import { jobShard, secondsOf } from '../scripts/test-parallel.ts'
 import { shards, testFiles } from '../scripts/test-shard.ts'
 import { mergeWeights, secondsFromLog } from '../scripts/test-weights.ts'
 
@@ -162,28 +162,27 @@ describe('a CI job’s share, across its processes', () => {
     expect(() => jobShard(['--shard', 'two'])).toThrow('<n>/<total>')
   })
 
-  test('each file is timed from its header to the next, as bun prints them on GitHub', async () => {
-    const lines = ['##[group]tests/a.test.ts:\n', '(pass) one\n', 'tests/b.test.ts:\n', ' 2 pass\n']
-    let clock = 0
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        for (const line of lines) controller.enqueue(new TextEncoder().encode(line))
-        controller.close()
-      },
-    })
-    const timed = await readTimed(stream, () => {
-      clock += 1000
-      return clock
-    })
-    expect(Object.keys(timed.seconds).sort()).toEqual(['tests/a.test.ts', 'tests/b.test.ts'])
-    expect(timed.text).toContain('(pass) one')
+  test('a file’s time is the sum of its tests’, as bun prints them on GitHub and in a terminal', () => {
+    const output = [
+      '##[group]tests/a.test.ts:',
+      '(pass) one [1500.00ms]',
+      '(fail) two > has [brackets] [2.50s]',
+      '(skip) three',
+      'tests/b.test.ts:',
+      '\x1b[0m\x1b[32m(pass)\x1b[0m four\x1b[0m \x1b[2m[250.00ms]\x1b[0m',
+      ' 2 pass',
+      'Ran 4 tests across 2 files. [90.00s]',
+    ].join('\n')
+    expect(secondsOf(output)).toEqual({ 'tests/a.test.ts': 4, 'tests/b.test.ts': 0.25 })
   })
 
-  test('the weights from a run: a log read header to header, merged over what was there', () => {
+  test('the weights from a run: a log whose lines all came at once, merged over what was there', () => {
     const log = [
-      '2026-11-24T14:06:00.0Z ##[group]tests/a.test.ts:',
-      '2026-11-24T14:06:10.0Z ##[group]tests/b.test.ts:',
-      '2026-11-24T14:06:12.5Z  4 pass',
+      '2026-11-24T14:06:12.0Z ##[group]tests/a.test.ts:',
+      '2026-11-24T14:06:12.0Z (pass) one [10000.00ms]',
+      '2026-11-24T14:06:12.0Z ##[group]tests/b.test.ts:',
+      '2026-11-24T14:06:12.0Z (pass) two [2500.00ms]',
+      '2026-11-24T14:06:12.0Z  4 pass',
     ].join('\n')
     expect(secondsFromLog(log)).toEqual({ 'tests/a.test.ts': 10, 'tests/b.test.ts': 2.5 })
     expect(

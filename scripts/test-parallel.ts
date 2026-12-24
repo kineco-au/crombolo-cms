@@ -96,40 +96,25 @@ export function jobShard(args: readonly string[]): {
 export const FILE_HEADER = /^(?:##\[group\])?(tests\/[^\s:]+\.test\.tsx?):\s*$/
 
 /**
- * A stream read to its end, noting when each test file's results began: a file's time is
- * from its header to the next one, or to the end. Times what `bun test` prints, so one
- * process's files are timed apart though it runs them together.
+ * Seconds per file, from what `bun test` printed: the sum of its tests' own times. When the
+ * lines arrived says nothing, as on GitHub Actions they all come at the end. Pure.
  */
-export async function readTimed(
-  stream: ReadableStream<Uint8Array>,
-  now: () => number = () => performance.now(),
-): Promise<{ text: string; seconds: Record<string, number> }> {
-  const decoder = new TextDecoder()
+export function secondsOf(output: string): Record<string, number> {
   const seconds: Record<string, number> = {}
-  let text = ''
-  let pending = ''
-  let current: { file: string; at: number } | undefined
-  const close = (at: number) => {
-    if (current) seconds[current.file] = (seconds[current.file] ?? 0) + (at - current.at) / 1000
+  let file: string | undefined
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: colour codes are what it strips
+  for (const line of output.replace(/\x1b\[[0-9;]*m/g, '').split('\n')) {
+    const header = FILE_HEADER.exec(line)?.[1]
+    if (header) {
+      file = header
+      seconds[file] ??= 0
+      continue
+    }
+    const took = /^\((?:pass|fail)\) .*\[([\d.]+)(ms|s)\]\s*$/.exec(line)
+    if (file && took)
+      seconds[file] = (seconds[file] ?? 0) + Number(took[1]) / (took[2] === 's' ? 1 : 1000)
   }
-  const line = (l: string) => {
-    const header = FILE_HEADER.exec(l)
-    if (!header) return
-    const at = now()
-    close(at)
-    current = { file: header[1] as string, at }
-  }
-  for await (const chunk of stream) {
-    const part = decoder.decode(chunk, { stream: true })
-    text += part
-    pending += part
-    const lines = pending.split('\n')
-    pending = lines.pop() ?? ''
-    for (const l of lines) line(l)
-  }
-  if (pending) line(pending)
-  close(now())
-  return { text, seconds }
+  return seconds
 }
 
 /** The counts `bun test` prints at the end of a run. */
@@ -189,15 +174,13 @@ async function main(argv: string[]): Promise<number> {
         stdout: 'pipe',
         stderr: 'pipe',
       })
-      // Each file timed as its results arrive, on whichever stream `bun test` reports them:
-      // stderr in a terminal, stdout on GitHub Actions.
       const [out, err, code] = await Promise.all([
-        readTimed(run.stdout),
-        readTimed(run.stderr),
+        new Response(run.stdout).text(),
+        new Response(run.stderr).text(),
         run.exited,
       ])
-      Object.assign(timings, out.seconds, err.seconds)
-      const output = out.text + err.text
+      const output = out + err
+      Object.assign(timings, secondsOf(output))
       const seconds = ((performance.now() - started) / 1000).toFixed(0)
       console.log(
         `\n── shard ${i + 1}/${sets.length}: ${files.length} files, done at ${seconds}s ──`,
@@ -214,7 +197,7 @@ async function main(argv: string[]): Promise<number> {
     }),
     before,
   )
-  // For `bun run ci:weights`: each file's seconds, where CI asks for them.
+  // For `bun run ci:weights`: each file's seconds, where a run asks for them.
   if (Bun.env.CROMBOLO_TEST_TIMINGS)
     writeFileSync(Bun.env.CROMBOLO_TEST_TIMINGS, `${JSON.stringify(timings, null, 2)}\n`)
   const failed = results.filter((r) => r.code !== 0).map((r) => r.shard)
