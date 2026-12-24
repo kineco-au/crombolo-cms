@@ -2,7 +2,7 @@
  * Story 785: *Publish to Main*, its menu and *Save as new workspace* as one publishing request
  * each. What a person is asked and told is Umbraco's own: its dialogs, its checks of the page
  * and what it says once done; only the writing is the request's, with what is typed taken from
- * the editor (`publishing-editor-model.js`). docs/workflows.md, "Publish to Main".
+ * the editor (`publishing-editor-model.js`). docs/workspaces.md, "Publishing to Main in one step".
  */
 import { UMB_ACTION_EVENT_CONTEXT } from '@umbraco-cms/backoffice/action'
 import { UmbControllerBase } from '@umbraco-cms/backoffice/class-api'

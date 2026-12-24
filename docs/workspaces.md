@@ -1538,11 +1538,16 @@ needs no prompt: the change goes to Main as a merge, by that person.
   *Unpublish* shows only to those who may. *Publish with
   descendants* accepts that the pages go with the drafts they hold in Main (`publishes-shared-draft`),
   as publishing them there would. The button holds only its own menu, never Umbraco's items.
-- **What it does** (`publish-to-main-model.js`): opens a workspace named after the page, as
-  *Create workspace*'s field starts; makes the save and publish there through the covered
-  prompt's interceptors (`inWorkspace`); merges it at once (`POST /{key}/merge`); then reloads the page and
-  stays in Main. The workspace, the change, the audit log's merge entry and
-  `Crombolo.WorkspaceMerged` are as if made by hand. Nothing is sent for approval.
+- **What it does** (story 785, `publishing-steps.js`, deciding by `publish-to-main-model.js`):
+  asks what Umbraco's own asks (the languages, the times, whether the unpublished pages below go
+  too, discarding unsaved changes before *Unpublish*) and checks the page as it does, then makes
+  the one publishing request below with what is typed, every language and upload included. The
+  request opens a workspace named after the page, as *Create workspace*'s field starts, makes the
+  save and publish there, merges it at once and discards what it opened where nothing was kept;
+  the button then reloads the page and stays in Main, saying what Umbraco and the server's answers
+  said before. The workspace, the change, the audit log and `Crombolo.WorkspaceMerged` are as the
+  steps the browser made before (`tests/publishing.test.ts` compares them). A page a workflow
+  covers is refused, writing nothing (`ifCovered: 'refuse'`); nothing is sent for approval.
 - **Whether it shows:** `GET /publish-to-main/{page}` answers `{ direct, unpublish, page }`: Main is
   merge-only, no workflow covers the page, the person may update and publish it where it stands,
   and it is not CI. `GET /mine` answers `mainMergeOnly`,
@@ -1556,9 +1561,12 @@ needs no prompt: the change goes to Main as a merge, by that person.
   (`covered.workflow`) for it. Inside a named workspace nothing changes.
 - **A failed merge** (a conflict, a refusal) leaves the change in its workspace and switches the
   tab there, the page saying "Not published to Main: <reason> Your change is kept here."
-  (`publish-to-main-line.js`, in the screen banner). A publish refused or stopped once the page was
-  saved leaves it there too. Where nothing was saved, a cancelled dialog or a refused save, the
-  workspace is discarded and the page keeps what was typed.
+  (`publish-to-main-line.js`, in the screen banner). A publish refused once the page was saved
+  leaves it there too, and one Umbraco's checks stop is saved as typed in a workspace named after
+  the page (a `save-draft` request), the tab moving there, as Umbraco saves a page whose publish it
+  stops. Where nothing was saved, a cancelled dialog or a refused save, no workspace is left and
+  the page keeps what was typed. A merge refused as not the person's to make (`400`, `403`)
+  discards the workspace, as the command line's `--merge` does, and says why.
 - **From the command line:** `crombolo content publish <page> --merge`, `content unpublish <page>
   --merge` (story 778) and `content update … --merge`: a workspace named after the page, the change made
   there, merged at once as whoever is signed in, as `site import
@@ -1585,8 +1593,16 @@ the workspace routes). The command line's `--merge` and `@crombolo/crombolo/publ
 - **The body:** `page` (none for a new one, whose `values.id` is its key), `values` (the
   Management API's model of a page, languages and uploads included), `cultures`, `below`,
   `publishAt` and `unpublishAt` for `schedule`, `into`, `workspace` for `merge`, `send`, `note`,
-  `withoutApproval`, `dryRun`, and `ifCovered: 'refuse'`, which the command line sends so a page
-  a workflow covers is refused rather than sent.
+  `withoutApproval`, `dryRun`, and `ifCovered: 'refuse'`, which the command line and *Publish to
+  Main* send so a page a workflow covers is refused rather than sent. Two more are the back
+  office's, so its buttons write as Umbraco's did: `schedules`, each language's
+  `{ culture, publishAt, unpublishAt }`, publishes with those times as Umbraco's *Schedule
+  publish* does; `includeUnpublished` with `below` publishes the branch as Umbraco's *Publish with
+  descendants* does, its unpublished pages too or not. Without them a schedule sets the times and
+  `below` publishes each page, as the command line always has.
+- **A time sent with `merge`** (`publishAt` or `unpublishAt`) is refused with a `400`, *A merge
+  takes no time: it goes into Main now.*, and nothing is merged. A merge that waits is the
+  proposal [`scheduled-releases.md`](proposals/scheduled-releases.md).
 - **The answer is `200`** for every outcome: `done` (`route`, `pages`, `workspace`, `changeId`,
   `takes`, `warnings`), `sent` and `needs-approval` (`workflow`, `workspace`), or `refused`
   (`reasons`, `stage`, `kind`, `blocked`, `keptIn`). A refusal before anything was saved discards
@@ -1595,12 +1611,18 @@ the workspace routes). The command line's `--merge` and `@crombolo/crombolo/publ
 - **A dry run** checks each rule and says what would be done and taken, opening, writing and
   auditing nothing.
 - **Audited as the buttons are:** the workspace opened, each write in it, the merge and
-  `Crombolo.WorkspaceMerged`; the request itself writes no entry of its own.
+  `Crombolo.WorkspaceMerged`; the request itself writes no entry of its own. From the back office
+  each carries the source `request` and the person's address, as the Management API's writes do.
+  Through the remote protocol, the command line's `--merge`, the workspace opened and each write
+  carry the source `cli`, and the merge and a discard `request`, as before story 785, when the
+  command line opened the workspace and wrote there itself and asked the site to merge
+  (`tests/publishing-cli.test.ts`).
 - **Nothing gets round a rule:** `tests/publishing.test.ts` holds each, a person without the
   permission, a page a workflow covers and one below it, a conflict, a draft in Main, content
-  locked, and an administrator's and an editor's rights. *Publish to Main* and *Save as new
-  workspace* in the back office still run their own sequence (`publish-to-main-model.js`): their
-  browser tests watch the requests they make, so moving them is left for a decision.
+  locked, and an administrator's and an editor's rights. *Publish to Main*, its menu and a page's
+  *Save as new workspace* make it too (`publishing-steps.js`); their tests watch that one request.
+  The *Save as new workspace* of media, Library items, types and code and settings (story 720) is
+  still each screen's own save, sent into the workspace it opens.
 
 An extension's routes and screens (story 459) are sent the tab's workspace too, and what
 they write through `api` lands there, in the person's rights; one naming none lands in

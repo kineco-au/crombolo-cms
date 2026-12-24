@@ -303,7 +303,8 @@ workspace, so the dialog above no longer follows a button that promised somethin
 - **Save** and **Save and preview** each hold *Save as new workspace* and *Save into
   workspace*. For anyone but an administrator a click opens the menu, so nothing is done that was
   not chosen. *Save as new workspace* asks for its *Name*, starting as the page's, opens it,
-  saves the change there and switches to it. *Save into workspace* lists the workspaces the person
+  saves the change there and switches to it; a page's is one publishing request, a `save-draft`
+  `into` the new workspace with what is typed (story 785). *Save into workspace* lists the workspaces the person
   may change (open, theirs or shared with them, not waiting for approval), each with whose it is
   and how many changes it holds, and is not offered where there is none; choosing one already
   changing the page says *<workspace> already changes this page.*, with *Open it there* (the
@@ -325,9 +326,10 @@ workspace, so the dialog above no longer follows a button that promised somethin
   *Reason* first (story 672). Nobody else sees a publish button.
 - **Where Main takes changes only by a merge**, every page's *Save* is the menu, an
   administrator's too, and the publish button is story 703's.
-- **A site's own code and the command line** publish through one request that keeps the same
-  rules (story 785, [`workspaces.md`](workspaces.md), "One request for each publishing action"):
-  what a workflow covers is sent for approval or refused, never published past it.
+- **A site's own code, the command line and *Publish to Main*** publish through one request that
+  keeps the same rules (story 785, [`workspaces.md`](workspaces.md), "One request for each
+  publishing action"): what a workflow covers is sent for approval or refused, never published
+  past it.
 - **The server's answer.** `GET <backoffice>/crombolo/api/workspaces/save-choices?page=<key>`, or
   `?parent=<key>&type=<key>&name=<name>` for a page being made, answers `{ covered, saveInMain,
   publish, offered, into }`: `publish` is `keep` (the bar as it is), `skip`, `reason` or `none`, and

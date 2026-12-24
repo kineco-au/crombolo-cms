@@ -126,7 +126,7 @@ taken, and its words go to the proposal's first story.
       merge keeps the workspace and names it.
 - [x] A request cut off halfway leaves either the finished work or a workspace that holds it, never an
       empty workspace, and a test cuts one off.
-- [ ] A page open in the tab's editor is saved first, with what is typed in every language, an upload and a
+- [x] A page open in the tab's editor is saved first, with what is typed in every language, an upload and a
       new page included. One not open there is published as last saved.
 - [x] What a workflow covers never reaches the live site before it is approved. It is sent for approval,
       with `note`, unless `send: false`.
@@ -137,13 +137,13 @@ taken, and its words go to the proposal's first story.
       covers, a page below that one covers, a conflict, a draft in Main the publish would take, content
       locked, and each of an administrator's and an editor's
       rights.
-- [ ] The audit log, the change, its history and the events are as those of the built-in buttons.
-- [ ] *Publish to Main*, its menu and *Save as new workspace* use the same request, as does `--merge` on
+- [x] The audit log, the change, its history and the events are as those of the built-in buttons.
+- [x] *Publish to Main*, its menu and *Save as new workspace* use the same request, as does `--merge` on
       `content publish`, `content unpublish` and `content update`. Their words, dialogs and exit codes do
       not change. The command line's tests pass unchanged; the buttons' two test files watch the one
       request, and assert everything a person sees as before (decision 6).
-- [ ] `merge-at-once.ts` and `publish-to-main-model.js` no longer hold the sequence.
-- [ ] A site's screen calls each of them in a browser test, on a site whose Main takes changes only by a
+- [x] `merge-at-once.ts` and `publish-to-main-model.js` no longer hold the sequence.
+- [x] A site's screen calls each of them in a browser test, on a site whose Main takes changes only by a
       merge and on one where it does not.
 - [x] **The command line:** every action has its command already (`content publish`, `unpublish`,
       `update`, `workspace merge`). `--dry-run` answers the same facts as `dryRun`, with
@@ -170,8 +170,8 @@ taken, and its words go to the proposal's first story.
 
 ## Implementation
 
-Built in four commits on `story-785`; the buttons were left as they are (below), and the time on a merge is
-in a commit of its own, its last, while how it is to work is reconsidered.
+Built in four commits on `story-785`, the time on a merge in a commit of its own that is not merged
+(decision 5); the buttons moved onto the request after, on `story-785-buttons` (decision 6).
 
 - **The request** is `packages/server/src/publishing.ts`, `createPublishing(deps).handle(principal, action,
   body, workspace)`, given what it needs of the workspace routes by `publishingFor` in `workspaces.ts`:
@@ -185,8 +185,13 @@ in a commit of its own, its last, while how it is to work is reconsidered.
   dialogs and exit codes are those of story 703 and 778, and `tests/publish-to-main-cli.test.ts` passes
   unchanged. `ifCovered: 'refuse'` keeps `--merge`'s refusal of a page a workflow covers, a take-down
   included. `content publish` and `content unpublish` gain `--dry-run`, which asks the request's dry run;
-  on a merge-only site without `--merge` it refuses as the command would. The audit entries of a
-  `--merge` now carry the source `request`, as they come through the server.
+  on a merge-only site without `--merge` it refuses as the command would. A `--merge` is recorded as
+  before this story: the workspace opened and each write with the source `cli`, the merge and a
+  discard with `request`. The remote protocol's route passes `source: 'cli'`, which `publishingFor`
+  gives the writes' actor and the workspace's opening; the back office's request gives `request` and
+  the person's address, as the Management API's writes have.
+- **A time sent with `merge`** is refused with a `400` saying *A merge takes no time: it goes into
+  Main now.* (`publishingAsked`).
 - **The module** is `@crombolo/crombolo/publishing`, re-exporting `publishing-contract.js` (with its
   `.d.ts`), which a site bundles as a copy and which imports only `workspace-contract.js`. Before a call
   it asks the back office for what is typed with `crombolo:editor-values`; after one, `crombolo:published`.
@@ -195,21 +200,41 @@ in a commit of its own, its last, while how it is to work is reconsidered.
   Management API's model (`publishing-editor-model.js`). `unpublish` saves nothing typed. A `@mayChange`
   mark on an export list puts its names under `mayChange` in `docs/api/surface.json`
   (`scripts/api-surface.ts`). `mergeWorkspace` takes no time (decision 5).
-- **The buttons are still to move** (decision 6). *Publish to Main* and *Save as new workspace* run
-  `publish-to-main-model.js`'s sequence until then.
+- **The buttons** (decision 6) are `publishing-steps.js`: *Publish to Main* and its menu
+  (`publishInOneStep`) and a page's *Save as new workspace* (`saveAsNewInOneStep`, from
+  `covered-save.js`). Each asks what Umbraco's own asks, with Umbraco's own dialogs (the languages,
+  `UMB_DOCUMENT_SCHEDULE_MODAL`, `UMB_DOCUMENT_PUBLISH_WITH_DESCENDANTS_MODAL`, *Unpublish*'s
+  through `UmbContentUnpublishEntityAction` with a repository of its own,
+  `Crombolo.Repository.Document.PublishToMain`), checks the page as Umbraco does
+  (`runMandatoryValidationForSaveData`, `askServerToValidate`, `validateVariantsAndSubmit`), then
+  sends one request with what is typed (`constructSaveData` mapped by `typedIn`). What follows is
+  `publish-to-main-model.js`'s `afterAnswer`: stay in Main and reload; or move to `keptIn`, with the
+  *Not published to Main* line where the merge refused it; or say why and keep what was typed. A
+  publish Umbraco's checks stop is saved as typed in a workspace named after the page
+  (`keptRequest`, a `save-draft`) and the tab moves there, as Umbraco's own saved it there. The
+  toasts the Management API's answers carried (*Document saved*, *Publishing scheduled*,
+  *<n> published*, each warning) are said from the answer (`SERVER_SAID`), and Umbraco's own after
+  them. To write as Umbraco's did, the request takes `schedules` (each language's times, published
+  as Umbraco's publish with times) and `includeUnpublished` (a branch publish); a page a workflow
+  covers is refused, as with `--merge` (`ifCovered: 'refuse'`). The preview of *Save and preview*'s
+  *Save as new workspace* is opened in the workspace through the covered prompt's `inWorkspace`.
+  The *Save as new workspace* of media, Library items, types and code and settings (story 720) is
+  not a page's, and stays each screen's own save sent into the workspace it opens.
+- **What a person sees that is not as before:** a merge refused as not the person's to make (`400`,
+  `403`; the button shows only where it is theirs) now discards the workspace and says why, where
+  it was kept and switched to; a page below one a workflow covers, with *Publish with descendants*,
+  is refused writing nothing, where the merge refused it before and kept it; the merge's own
+  warnings now show with the save's. The Management API's `Umb-Notifications` toasts are said by
+  the button from the answer, not by the server's header.
 - **The time on a merge** was built on `7a5545fc1` and is not merged (decision 5).
 - **Tests:** `tests/publishing.test.ts` (each route, outcomes, dry run, refusals, a request cut off, a
-  workflow, without approval, and each of *No new way round anything*), `tests/publishing-cli.test.ts`,
-  `tests/publishing-contract.test.ts` (the calls and the editor's model, an upload and every language
-  included) and `tests/browser/publishing.browser.ts` (a site's panel calls each, beside an editor with
-  typed changes, on this site and the merge-only one). A new page open in the editor is covered by the
-  unit tests only.
-
-## Left to build
-
-- The buttons on the request, with their two test files (decision 6), and `publish-to-main-model.js`
-  without the sequence.
-- A browser test of a new page, not yet saved, open in the editor.
-- The audit log, the change, its history and the events checked against the built-in buttons', and the
-  source of a command line's `--merge` put back.
-- A time sent with `merge` refused.
+  workflow, without approval, each of *No new way round anything*, a time on a merge refused, and the
+  audit log, the change, its history and the events of each button's request against the steps the
+  browser made before, *Save as new workspace* included), `tests/publishing-cli.test.ts` (with the
+  sources of a `--merge`), `tests/publishing-contract.test.ts` (the calls and the editor's model, an
+  upload and every language included), `tests/publish-to-main.test.ts` (the button's requests and
+  what follows each answer), `tests/browser/publish-to-main.browser.ts` (each button watched making
+  the one request and none of the steps it replaced, everything a person sees asserted as before,
+  *Save as new workspace* saving for real) and `tests/browser/publishing.browser.ts` (a site's panel
+  calls each, beside an editor with typed changes, on this site and the merge-only one, and a new
+  page not yet saved open in the editor).
