@@ -15,6 +15,7 @@
 | `bun run test:all` | both dialects in sequence — the real gate |
 | `bun run docker:test` / `docker:test:sqlite` / `docker:test:postgres` / `docker:test:all` | the same four, inside a container over the mounted source |
 | `bun run docker:test:first` | the SQLite suite in a container, the test files changed since `main` first; a failure there stops the run |
+| `bun run docker:test:affected` | the unit tests the change since `main` is likeliest to break, 40 at most, in a container on SQLite; `--list` prints them with why and runs nothing, `--most <n>` changes the limit |
 | `bun run test:integration` / `docker:test:integration` | the CLI suites: creating a site, content transfer, a split deployment and the upgrade, spawned per step |
 | `bun run smoke:next --next 15\|16 [--template next\|demo/harbourstone-next]` | the Next.js front end (story 208): the packages packed as they publish, a site scaffolded under `output/`, its CMS and its built app answering real requests; CI runs both majors and both templates. On the Harbourstone it opens the shop, search and contact pages and what they ask for in the browser (story 712). `--analytics` adds, in Chromium, story 626's checks (visits counted by a stand-in Plausible), the shop's sort, the search and the contact form, and fails on any 500 the browser is answered; which then needs Playwright's Chromium. Any `DYNAMIC_SERVER_USAGE` the app logs fails the run. Needs Node.js |
 | `bun run smoke:spa [--keep]` | the single-page Harbourstone (story 347): the delivery client packed as it publishes, `demo/harbourstone-spa` scaffolded under `output/`, its static build served beside its CMS, and Chromium following links, going back and forward, opening an address directly, sending the contact form, signing a member in and out and opening a draft by preview token; CI runs it. `--analytics` adds story 626's checks of the visits counted. Needs Node.js and Playwright's Chromium |
@@ -54,6 +55,22 @@ seconds rather than at the end of a full run. `bun run docker:test:first` sets i
 unit test files changed since `main` (committed on the branch, changed or new in the
 tree), then runs the rest sharded as usual; the totals add both. CI's `--shard` jobs
 ignore it.
+
+**The tests a change affects** (story 797). `bun run docker:test:affected` picks them on the
+host from what differs from `main`, committed or not, and runs them as named files are. The
+tests changed on the branch come first, then five that any change can break (`ALWAYS` in
+`scripts/test-affected.ts`), then the likeliest, by:
+
+- what changed with the same files in earlier stories, the recent ones counting for more and
+  one that changed very many tests for less; a new file goes by others added to its folder;
+- the names and quoted text in the change's lines that the test has too, those taken away most;
+- what imports a changed file, names it or is called as it is, more where few do;
+- for a new migration, the tests that name the one before it, as each that rewinds does.
+
+A change only to docs picks the tests that read docs. Browser and integration files are named
+and not run. **It is a help, not a gate:** over the last 30 finished stories it picked 42% of
+the existing tests a story had to change, and it had picked 82% and 61% over older ones (story 797
+has the figures). A change of a word or a rule used everywhere needs the suite.
 
 **What a test run writes stays in its container.** `cms-test-sqlite` and `cms-test`
 mount a volume of their own over `output/` and `.crombolo/`, which `--rm` removes: on

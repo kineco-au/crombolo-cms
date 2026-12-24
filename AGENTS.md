@@ -27,6 +27,8 @@
 - Run the bun wrapper scripts don't invoke the test frameworks directly
 - Local tests should be run through the docker containers not on the local system
 - Run tests in the background and report when complete
+- `bun run docker:test:affected` picks and runs the tests a change is likeliest to break (`--list` to see them);
+  it misses some, so add those you know of (`docs/testing.md`)
 - Only run the database dialect tests when the changes impact the data layer
 - Don't run the browser playwright tests unless either asked to or explicitly needed to verify changes which can't be verified by the other tests
 
