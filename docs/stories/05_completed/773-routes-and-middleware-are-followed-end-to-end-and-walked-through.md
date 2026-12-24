@@ -47,7 +47,7 @@ Taken 2026-12-23.
     `crombolo upgrade check --fix`, and answering at the same addresses.
 - [x] The file is in `test:integration:postgres`, and anything that runs on one database only is
       listed in `docs/testing.md`.
-- [ ] A browser test of the Routes and Middleware rows: a route made and saved, the question at a
+- [x] A browser test of the Routes and Middleware rows: a route made and saved, the question at a
       protection turned off, a middleware moved up, one turned off; and the accessibility sweep
       knows the new screens.
 - [x] Both walkthroughs, in both languages, followed by `cli-site.integration.ts` as the others are.
@@ -63,14 +63,13 @@ Taken 2026-12-23.
 
 ## Implementation
 
-Built 2026-12-24. What waits for CI is under *Left*.
+Built 2026-12-24.
 
 - **`tests/integration/routes.integration.ts`** has every journey named, and one of its own: middleware made in Main while
   the site runs, put in order, turned off and on. All eight tests pass on SQLite. It is in `test:integration:postgres`, and
   nothing in it runs on one database only. It starts its own commands, as everything in `tests/integration/` does.
 - **The browser tests** were there already, from `767`, `769` and `770`: `routes`, `middleware` and `workspace-routes`, and four
-  screens in `accessibility-screens.ts`. They hold all the criterion names, so none was added. Browser suites are left to CI, so
-  neither they nor the accessibility sweep of the four screens has been run, and the criterion waits for that.
+  screens in `accessibility-screens.ts`. They hold all the criterion names, so none was added.
 - **Docs:** `docs/permissions.md` has "What Code reaches", which the actions guide and the threat model point at.
   `docs/rendering.md` said the Routes row was read-only in a workspace, and no longer does. All were read again once `771` was
   on `main`.
@@ -83,6 +82,7 @@ Built 2026-12-24. What waits for CI is under *Left*.
 - **What follows it:** `cli-site.integration.ts` runs both walkthroughs on a site that is up throughout, saving in the workspace
   as the back office does. `tests/docs-server-code.test.ts` type-checks, checks and lists the guide's examples.
 
-Left:
-
-- CI: the integration file on Postgres, the browser files and the accessibility sweep. None of them was run here.
+**In CI, 2026-12-24** (run 51523930422, the commit tagged `v0.110.0`): the browser suite and the integration files on both
+databases passed. The accessibility sweep is not in CI and was run locally: the Routes and Middleware screens pass in Light, Dark,
+High contrast and by keyboard. High contrast fails elsewhere, on one green (`#1cae5e` on white, 2.89:1): a key's name on two
+Analytics screens and the *Save* label on a covered page.
