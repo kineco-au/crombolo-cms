@@ -235,16 +235,17 @@ export function affected(
   )
 }
 
-/** Whether a test, or a helper it imports, opens files under `docs/` or the README. */
+/** Whether a test, or a helper or script it imports, opens files of docs or the README. */
 function readsDocs(test: string, files: ReadonlyMap<string, string>): boolean {
   const text = files.get(test) ?? ''
-  const helpers = [...text.matchAll(/['"]\.\/(support\/[^'"]+)['"]/g)].map(
-    ([, helper]) => files.get(`tests/${helper}`) ?? files.get(`tests/${helper}.ts`) ?? '',
+  const helpers = [...text.matchAll(/['"]\.\.?\/((?:support|scripts)\/[^'"]+)['"]/g)].map(
+    ([, helper = '']) =>
+      files.get(helper.startsWith('support/') ? `tests/${helper}` : helper) ?? '',
   )
   return [text, ...helpers].some(
     (code) =>
       /readFile|readdir|Bun\.file|Glob\(/.test(code) &&
-      /['"`](?:\.\.\/)*(?:docs(?:\/[^'"`]*)?|(?:README|AGENTS)\.md)['"`]/.test(code),
+      /['"`](?:[\w.-]+\/)*(?:docs(?:\/[^'"`]*)?|(?:README|AGENTS)\.md)['"`]/.test(code),
   )
 }
 

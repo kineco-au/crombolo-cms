@@ -160,11 +160,14 @@ describe('what is picked', () => {
       'tests/basket.test.ts': "readFileSync(join(ROOT, 'docs', 'shop.md'))",
       'tests/orders.test.ts': "import { commands } from './support/doc-commands.ts'",
       'tests/support/doc-commands.ts': "readdirSync('docs/')",
+      'tests/walkthroughs.test.ts': "import { DOCS } from '../scripts/docs-site.ts'",
+      'scripts/docs-site.ts': "readFileSync(join(ROOT, 'sites/demo/docs'))",
     })
     for (const path of ['docs/shop.md', 'docs/stories/03_ready/101-one.md'])
       expect(files(choose(affected(change([path]), past, all)).unit)).toEqual([
         'tests/basket.test.ts',
         'tests/orders.test.ts',
+        'tests/walkthroughs.test.ts',
       ])
   })
 })
