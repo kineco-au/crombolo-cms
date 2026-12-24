@@ -1,7 +1,9 @@
+import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { libraryInWorkspace, needSection, refersToLibrary } from '../../support/library.ts'
 import { publishElement } from '../../support/library-content.ts'
 import {
+  dryRunAtOnce,
   mergeAtOnceFlags,
   mergedField,
   refuseLibraryMerge,
@@ -12,6 +14,7 @@ import {
   publishArgs,
   publishFlags,
   publishPages,
+  publishRequest,
   publishSpec,
   refuseHostedPublish,
 } from '../../support/publish.ts'
@@ -26,7 +29,14 @@ export default class ContentPublish extends BaseCommand {
   ].join('\n\n')
   static override examples = ['<%= config.bin %> content publish "/Home/Visit us"']
   static override args = publishArgs
-  static override flags = { ...publishFlags, ...mergeAtOnceFlags }
+  static override flags = {
+    ...publishFlags,
+    ...mergeAtOnceFlags,
+    'dry-run': Flags.boolean({
+      summary: 'say what it would do, changing nothing',
+      exclusive: ['workspace'],
+    }),
+  }
   static override access = 'site' as const
   static override section = ['site', 'library'] as const
   static override spec = {
@@ -44,8 +54,13 @@ export default class ContentPublish extends BaseCommand {
       return publishElement(this, true, args.page, flags)
     }
     needSection(false)
-    return withMergeAtOnce(this, args.page, flags, (io, workspace) =>
-      publishPages(io, true, args.page, { ...flags, workspace }),
+    if (flags['dry-run'])
+      return dryRunAtOnce(this, flags, () => publishRequest(true, args.page, flags), 'publish')
+    return withMergeAtOnce(
+      this,
+      flags,
+      (io, workspace) => publishPages(io, true, args.page, { ...flags, workspace }),
+      () => publishRequest(true, args.page, flags),
     )
   }
 }

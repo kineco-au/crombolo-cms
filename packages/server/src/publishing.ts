@@ -1,0 +1,970 @@
+/**
+ * Story 785: one request for each publishing action, the same for the back office, the command
+ * line and a site's own back-office code (`@crombolo/crombolo/publishing`). The route is the
+ * site's: in the caller's workspace, in Main directly, or through a workspace named after the
+ * page that is merged at once or sent for approval. It opens, writes, merges and undoes what it
+ * opened. docs/workspaces.md, "Publishing in one request".
+ */
+
+import type { Principal } from '@crombolo/api-management/domain'
+import { mayChangeAt } from '@crombolo/api-management/domain'
+import type { CoveredWrite } from '@crombolo/content'
+import {
+  type DocumentInput,
+  type DocumentOperations,
+  type Refusal,
+  type ScheduleEntry,
+  userActor,
+} from '@crombolo/content'
+import { type DocumentValue, normaliseUuid, ObjectTypes } from '@crombolo/core'
+import { type Db, DocumentRepository, NodeRepository, type Workspace } from '@crombolo/data'
+import { coveredInMain, withoutApprovalInMain } from './workspace-requests.ts'
+
+export const PUBLISHING_ACTIONS = [
+  'save-draft',
+  'publish',
+  'schedule',
+  'unpublish',
+  'merge',
+] as const
+export type PublishingAction = (typeof PUBLISHING_ACTIONS)[number]
+
+/** A page as an answer names it. */
+export interface PublishedPage {
+  key: string
+  name: string
+  changed: boolean
+}
+
+interface Place {
+  key: string
+  name: string
+}
+
+/** Where the work went: the caller's workspace, Main directly, or Main by a merge. */
+export type PublishingRoute = 'workspace' | 'main' | 'merge'
+
+export type PublishingAnswer =
+  | {
+      outcome: 'done'
+      route: PublishingRoute
+      name: string
+      pages: PublishedPage[]
+      workspace: Place | null
+      changeId: string | null
+      takes: Place[]
+      warnings: string[]
+      dryRun?: true
+    }
+  | {
+      outcome: 'sent' | 'needs-approval'
+      name: string
+      workflow: { name: string }
+      workflows: string[]
+      workspace: Place | null
+      pages: PublishedPage[]
+      dryRun?: true
+    }
+  | {
+      outcome: 'refused'
+      reasons: string[]
+      keptIn: Place | null
+      /** Where it stopped: the checks, the work itself, or the merge. */
+      stage: 'check' | 'work' | 'merge'
+      kind?: string
+      errors?: Array<{ alias: string; culture: string | null; messages: string[] }>
+      blocked?: Array<{ name: string; reasons: string[] }>
+      covered?: { workflow: string; page: string }
+      dryRun?: true
+    }
+
+/** What the request asks, read from its body. */
+export interface PublishingAsked {
+  page: string | null
+  values: Record<string, unknown> | null
+  cultures: string[] | null
+  below: boolean
+  publishAt: Date | null
+  unpublishAt: Date | null
+  into: { key: string } | { name: string } | null
+  workspace: string | null
+  send: boolean
+  note: string | null
+  withoutApproval: string | undefined
+  dryRun: boolean
+  /** The command line's `--merge`: a page a workflow covers is refused, not sent. */
+  ifCovered: 'send' | 'refuse'
+  accept: string[]
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+const timeOf = (value: unknown): Date | null | 'invalid' => {
+  if (value === undefined || value === null || value === '') return null
+  const at = new Date(String(value))
+  return Number.isNaN(at.getTime()) ? 'invalid' : at
+}
+
+/** The request's body as what it asks, or why it cannot be read. Pure. */
+export function publishingAsked(
+  action: PublishingAction,
+  body: Record<string, unknown>,
+  now = Date.now(),
+): PublishingAsked | string {
+  const page = typeof body.page === 'string' && body.page ? body.page : null
+  if (page && !UUID.test(page)) return 'Name the page by its key.'
+  const values =
+    body.values && typeof body.values === 'object' ? (body.values as Record<string, unknown>) : null
+  if (action !== 'merge' && !page && !values) return 'Name the page, or give a new one its values.'
+  if (!page && values && action !== 'merge' && !values.documentType)
+    return 'A new page needs its type.'
+  const publishAt = timeOf(body.publishAt)
+  const unpublishAt = timeOf(body.unpublishAt)
+  if (publishAt === 'invalid' || unpublishAt === 'invalid')
+    return 'Give the time as an ISO date and time.'
+  for (const at of [publishAt, unpublishAt])
+    if (at && at.getTime() <= now) return 'Pick a time in the future.'
+  if (action === 'schedule' && !publishAt && !unpublishAt)
+    return 'Say when, with publishAt or unpublishAt.'
+  const into = body.into as Record<string, unknown> | undefined
+  const workspace = typeof body.workspace === 'string' ? body.workspace : null
+  if (action === 'merge' && (!workspace || !UUID.test(workspace)))
+    return 'Name the workspace to merge by its key.'
+  const withoutApproval =
+    typeof body.withoutApproval === 'string' ? body.withoutApproval : undefined
+  return {
+    page: page ? normaliseUuid(page) : null,
+    values,
+    cultures: Array.isArray(body.cultures)
+      ? body.cultures.filter((c): c is string => typeof c === 'string')
+      : null,
+    below: body.below === true,
+    publishAt,
+    unpublishAt,
+    into:
+      typeof into?.key === 'string'
+        ? { key: into.key }
+        : typeof into?.name === 'string' && into.name.trim()
+          ? { name: into.name.trim() }
+          : null,
+    workspace,
+    send: body.send !== false,
+    note: typeof body.note === 'string' && body.note.trim() ? body.note.trim() : null,
+    withoutApproval,
+    dryRun: body.dryRun === true,
+    ifCovered: body.ifCovered === 'refuse' ? 'refuse' : 'send',
+    accept: Array.isArray(body.accept)
+      ? body.accept.filter((a): a is string => typeof a === 'string')
+      : [],
+  }
+}
+
+const ref = (value: unknown): string | null => {
+  const id = (value as { id?: unknown } | null | undefined)?.id
+  return typeof id === 'string' && id ? id : null
+}
+
+/** A page's values as the editor sends them, an environment's (story 387) kept. Pure. */
+export function inputOf(key: string, values: Record<string, unknown>): DocumentInput {
+  const list = Array.isArray(values.values) ? (values.values as Record<string, unknown>[]) : []
+  const variants = Array.isArray(values.variants)
+    ? (values.variants as Record<string, unknown>[])
+    : []
+  return {
+    key,
+    contentTypeKey: ref(values.documentType) ?? '',
+    componentKey: ref(values.template),
+    parentKey: ref(values.parent),
+    values: list.map(
+      (v): DocumentValue => ({
+        alias: String(v.alias ?? ''),
+        culture: (v.culture as string | null) ?? null,
+        segment: (v.segment as string | null) ?? null,
+        ...(typeof v.environment === 'string' && v.environment
+          ? { environment: v.environment }
+          : {}),
+        value: v.value,
+      }),
+    ),
+    variants: variants.map((v) => ({
+      culture: (v.culture as string | null) ?? null,
+      segment: (v.segment as string | null) ?? null,
+      name: String(v.name ?? ''),
+    })),
+  }
+}
+
+/** What the publishing request needs of the workspace routes it sits beside. */
+export interface PublishingDeps {
+  db: Db
+  documents(workspace?: Workspace): DocumentOperations | undefined
+  mergeOnly(): boolean
+  withoutApprovalOn(): boolean
+  /** Why this person may not work in workspaces here, if not. */
+  workspacesRefusal(principal: Principal): string | undefined
+  /** The caller's own workspace by its key, or why it is not theirs to work in. */
+  usable(key: string, principal: Principal): Promise<Workspace | string>
+  open(name: string, principal: Principal): Promise<Workspace>
+  discard(workspace: Workspace, principal: Principal): Promise<void>
+  /** The merge route's answer, as its status and body. */
+  merge(
+    workspace: Workspace,
+    principal: Principal,
+    asked: { accept: string[]; rehearse?: boolean },
+  ): Promise<{ status: number; body: Record<string, unknown> }>
+  /** Story 716: why a page saved into this workspace from Main is refused: it changes it already. */
+  alreadyChanges(workspace: Workspace, page: string): Promise<string | undefined>
+  /** Whether a workflow covers the workspace, so it merges only by approval. */
+  covered(workspace: Workspace): Promise<boolean>
+  send(
+    principal: Principal,
+    workspace: Workspace,
+    asked: { note: string | null; at: Date | null; check: boolean; accept: string[] },
+  ): Promise<{ workflows: string[] }>
+  mergeWithoutApproval(
+    principal: Principal,
+    workspace: Workspace,
+    asked: { reason: string; accept: string[]; rehearse: boolean },
+  ): Promise<{ changeId: string | null; warnings: string[] }>
+  /** The workflows covering a workspace, by name. */
+  workflowsOf(workspace: Workspace): Promise<string[]>
+}
+
+/** An error a dependency throws with a status and the reasons it was refused. */
+interface Thrown {
+  message: string
+  status?: number
+  items?: string[]
+}
+
+const refusedAnswer = (
+  reasons: readonly string[],
+  stage: 'check' | 'work' | 'merge',
+  more: Partial<Extract<PublishingAnswer, { outcome: 'refused' }>> = {},
+): PublishingAnswer => ({
+  outcome: 'refused',
+  reasons: reasons.filter(Boolean),
+  keptIn: null,
+  stage,
+  ...more,
+})
+
+const placeOf = (w: Workspace | null | undefined): Place | null =>
+  w ? { key: w.key, name: w.name } : null
+
+/** An operation's refusal as reasons, each property's own and each page's included. */
+function reasonsOf(result: Refusal): {
+  reasons: string[]
+  errors?: PublishingErrors
+  blocked?: Array<{ name: string; reasons: string[] }>
+} {
+  const blocked = (result as { blocked?: Array<{ name?: string; key: string; reasons: string[] }> })
+    .blocked
+  const errors = ((result as { errors?: PublishingErrors }).errors ?? []).map((e) => ({
+    alias: e.alias,
+    culture: e.culture ?? null,
+    messages: e.messages,
+  }))
+  return {
+    reasons: [
+      result.reason,
+      ...errors.map(
+        (e) => `${e.alias}${e.culture ? ` (${e.culture})` : ''}: ${e.messages.join(' ')}`,
+      ),
+    ],
+    ...(errors.length > 0 ? { errors } : {}),
+    ...(blocked
+      ? { blocked: blocked.map((b) => ({ name: b.name ?? b.key, reasons: b.reasons })) }
+      : {}),
+  }
+}
+
+type PublishingErrors = Array<{ alias: string; culture: string | null; messages: string[] }>
+
+const verbsOf = (
+  action: PublishingAction,
+  saves: boolean,
+): Array<'update' | 'publish' | 'unpublish'> =>
+  action === 'unpublish'
+    ? ['unpublish']
+    : action === 'save-draft'
+      ? ['update']
+      : saves
+        ? ['update', 'publish']
+        : ['publish']
+
+const doesOf = (action: PublishingAction): 'change' | 'publish' | 'unpublish' =>
+  action === 'unpublish' ? 'unpublish' : action === 'save-draft' ? 'change' : 'publish'
+
+export function createPublishing(deps: PublishingDeps) {
+  const { db } = deps
+  const nodes = new NodeRepository(db)
+
+  /** The page and, with `below`, the pages under it, as the place they are in has them. */
+  const targetsOf = async (key: string, below: boolean, workspaceId?: number) => {
+    const node = await new NodeRepository(db, { workspace: workspaceId }).byKey(key)
+    const page =
+      node?.objectType === ObjectTypes.Document ||
+      node?.objectType === ObjectTypes.WorkspaceDocument
+    if (!node || !page || node.trashed) return undefined
+    const under = below ? await nodes.descendants(node, [ObjectTypes.Document], workspaceId) : []
+    const named = below ? await nodes.namedIn(under, workspaceId) : []
+    return [node, ...named].map((n) => ({
+      key: normaliseUuid(n.key),
+      name: n.text ?? n.key,
+      node: n,
+    }))
+  }
+
+  /** Each page's chain of keys, root first, for what the person may do there. */
+  const chainOf = async (key: string): Promise<string[]> => {
+    const node = await nodes.byKey(key)
+    if (!node) return []
+    const ids = node.path
+      .split(',')
+      .map(Number)
+      .filter((id) => id > 0)
+    const rows = ids.length > 0 ? await nodes.byIds(ids) : []
+    const byId = new Map(rows.map((r) => [r.id, normaliseUuid(r.key)]))
+    return ids.flatMap((id) => (byId.has(id) ? [byId.get(id) as string] : []))
+  }
+
+  /** The action done with `ops`, as `actor`: the values saved first, then what it does. */
+  async function work(
+    ops: DocumentOperations,
+    principal: Principal,
+    action: Exclude<PublishingAction, 'merge'>,
+    asked: PublishingAsked,
+    key: string,
+    exists: boolean,
+    workspaceId: number | undefined,
+    actorOptions: { withoutApproval?: boolean; reason?: string } = {},
+  ): Promise<
+    | { ok: true; key: string; saved: boolean; pages: PublishedPage[]; warnings: string[] }
+    | { ok: false; saved: boolean; refusal: Refusal }
+  > {
+    const actor = userActor(principal, {}, actorOptions)
+    const warnings: string[] = []
+    let saved = false
+    let done = false
+    let pageKey = key
+    const cultures = asked.cultures && asked.cultures.length > 0 ? asked.cultures : null
+    const note = (result: { warnings?: string[] }) => warnings.push(...(result.warnings ?? []))
+    if (asked.values) {
+      const input = inputOf(key, asked.values)
+      const once = action === 'publish' && !asked.below
+      if (!exists) {
+        const made = once
+          ? await ops.createAndPublish(actor, input, cultures)
+          : await ops.create(actor, input)
+        if (!made.ok) return { ok: false, saved, refusal: made }
+        note(made)
+        pageKey = normaliseUuid(made.key)
+        done = once
+      } else {
+        const docs = new DocumentRepository(db)
+        const current = await (workspaceId === undefined
+          ? docs
+          : docs.inWorkspace(workspaceId)
+        ).byKey(key)
+        const whole = { ...input, contentTypeKey: current?.contentTypeKey ?? input.contentTypeKey }
+        const result = once
+          ? await ops.saveAndPublish(actor, key, whole, cultures, { overwrite: true })
+          : await ops.save(actor, key, whole, { overwrite: true })
+        if (!result.ok) return { ok: false, saved, refusal: result }
+        note(result)
+        done = once
+      }
+      saved = true
+    }
+    const targets =
+      (await targetsOf(pageKey, asked.below && action !== 'save-draft', workspaceId)) ?? []
+    let changed = new Set<string>(done || action === 'save-draft' ? [pageKey] : [])
+    if (!done && action === 'publish' && !asked.below) {
+      const result = await ops.publish(actor, pageKey, { cultures })
+      if (!result.ok) return { ok: false, saved, refusal: result }
+      changed.add(pageKey)
+    } else if (!done && (action === 'publish' || action === 'unpublish')) {
+      const result =
+        asked.below || action === 'publish'
+          ? await ops.publishMany(
+              actor,
+              targets.map((t) => t.key),
+              cultures,
+              action,
+            )
+          : undefined
+      if (result) {
+        if (!result.ok) {
+          const blocked = (result as { blocked?: Array<{ key: string; reasons: string[] }> })
+            .blocked
+          const named = blocked?.map((b) => ({
+            ...b,
+            name: targets.find((t) => t.key === normaliseUuid(b.key))?.name ?? b.key,
+          }))
+          return { ok: false, saved, refusal: { ...result, ...(named ? { blocked: named } : {}) } }
+        }
+        changed = new Set(result.changed.map(normaliseUuid))
+      } else {
+        const one = await ops.unpublish(actor, pageKey, cultures)
+        if (!one.ok) return { ok: false, saved, refusal: one }
+        changed.add(pageKey)
+      }
+    } else if (action === 'schedule') {
+      const entries: ScheduleEntry[] = (cultures ?? [null]).map((culture) => ({
+        culture,
+        publishTime: asked.publishAt,
+        unpublishTime: asked.unpublishAt,
+      }))
+      for (const target of targets) {
+        const result = await ops.schedule(actor, target.key, entries)
+        if (!result.ok) return { ok: false, saved, refusal: result }
+        changed.add(target.key)
+      }
+    }
+    return {
+      ok: true,
+      key: pageKey,
+      saved: saved || changed.size > 0,
+      warnings,
+      pages: targets.map((t) => ({ key: t.key, name: t.name, changed: changed.has(t.key) })),
+    }
+  }
+
+  /** The workflow covering the work in Main, if one does. */
+  const coveredBy = async (writes: CoveredWrite[]) => coveredInMain(db, writes)
+
+  async function pageAction(
+    principal: Principal,
+    action: Exclude<PublishingAction, 'merge'>,
+    asked: PublishingAsked,
+    callerWorkspace: string | null,
+  ): Promise<PublishingAnswer> {
+    const dry = asked.dryRun ? { dryRun: true as const } : {}
+    // In the caller's workspace (or the one a draft is saved into), the work is held there.
+    const intoKey =
+      action === 'save-draft' && asked.into && 'key' in asked.into ? asked.into.key : null
+    const held = intoKey ?? (callerWorkspace && callerWorkspace !== 'main' ? callerWorkspace : null)
+    if (held) {
+      const refusal = deps.workspacesRefusal(principal)
+      if (refusal) return refusedAnswer([refusal], 'check', dry)
+      const found = await deps.usable(held, principal)
+      if (typeof found === 'string') return refusedAnswer([found], 'check', dry)
+      const already =
+        intoKey && asked.page ? await deps.alreadyChanges(found, asked.page) : undefined
+      if (already) return refusedAnswer([already], 'check', { ...dry, kind: 'conflict' })
+      return inWorkspace(principal, action, asked, found, false)
+    }
+    const key = asked.page ?? normaliseUuid(String(asked.values?.id ?? crypto.randomUUID()))
+    const exists = asked.page !== null
+    const targets = exists ? await targetsOf(key, asked.below && action !== 'save-draft') : []
+    if (exists && !targets)
+      return refusedAnswer(['There is no such page.'], 'check', { ...dry, kind: 'notFound' })
+    const pages = targets ?? []
+    const name =
+      pages[0]?.name ??
+      (inputOf(key, asked.values ?? {}).variants.find((v) => v.name)?.name || 'New page')
+    // No workspace is opened for someone who may not do it at all.
+    for (const page of pages) {
+      const verbs = verbsOf(action, page.key === key && asked.values !== null)
+      if (!mayChangeAt(principal, 'document', await chainOf(page.key), verbs))
+        return refusedAnswer(['You may not do that to this page.'], 'check', {
+          ...dry,
+          kind: 'forbidden',
+        })
+    }
+    const writes: CoveredWrite[] = exists
+      ? pages.map((p) => ({
+          key: p.key,
+          // The command line's `--merge` refuses a page any workflow covers, its take-down too.
+          does: asked.ifCovered === 'refuse' ? ('publish' as const) : doesOf(action),
+        }))
+      : [
+          {
+            parentKey: ref(asked.values?.parent),
+            contentTypeKey: ref(asked.values?.documentType) ?? '',
+            name,
+            does: 'make',
+          },
+        ]
+    if (exists && asked.values && action !== 'unpublish' && action !== 'save-draft')
+      writes.unshift({ key, does: 'change' })
+    const covered = await coveredBy(writes)
+    const mergeOnly = deps.mergeOnly()
+    const named = (p: { key: string; name: string }) => ({ key: p.key, name: p.name })
+    const listed: PublishedPage[] = pages.map((p) => ({ ...named(p), changed: false }))
+    // Saved into a new workspace by name: held there, nothing merged.
+    if (action === 'save-draft' && asked.into && 'name' in asked.into) {
+      const into = asked.into.name
+      return throughWorkspace(
+        principal,
+        action,
+        asked,
+        into,
+        key,
+        exists,
+        listed,
+        dry,
+        async (w) => ({
+          outcome: 'done',
+          route: 'workspace',
+          name,
+          pages: listed,
+          workspace: placeOf(w),
+          changeId: null,
+          takes: [],
+          warnings: [],
+        }),
+      )
+    }
+    if (covered) {
+      const said = { workflow: covered.workflow, page: covered.page }
+      if (asked.ifCovered === 'refuse')
+        return refusedAnswer([`${covered.workflow} covers "${covered.page}".`], 'check', {
+          ...dry,
+          covered: said,
+        })
+      if (asked.withoutApproval !== undefined) {
+        const skip = await withoutApprovalInMain(
+          db,
+          principal,
+          writes,
+          deps.withoutApprovalOn(),
+          asked.withoutApproval,
+        )
+        if ('refused' in skip && skip.refused) return refusedAnswer([skip.refused], 'check', dry)
+        if (!mergeOnly) {
+          if (asked.dryRun)
+            return {
+              outcome: 'done',
+              route: 'main',
+              name,
+              pages: listed,
+              workspace: null,
+              changeId: null,
+              takes: [],
+              warnings: [],
+              ...dry,
+            }
+          return inMain(principal, action, asked, key, exists, name, {
+            withoutApproval: true,
+            reason: asked.withoutApproval,
+          })
+        }
+        return throughWorkspace(
+          principal,
+          action,
+          asked,
+          name,
+          key,
+          exists,
+          listed,
+          dry,
+          async (w) => {
+            const done = await deps.mergeWithoutApproval(principal, w, {
+              reason: asked.withoutApproval as string,
+              accept: asked.below ? ['publishes-shared-draft'] : [],
+              rehearse: false,
+            })
+            return {
+              outcome: 'done',
+              route: 'merge',
+              name,
+              pages: listed,
+              workspace: placeOf(w),
+              changeId: done.changeId,
+              takes: [],
+              warnings: done.warnings,
+            }
+          },
+        )
+      }
+      return throughWorkspace(
+        principal,
+        action,
+        asked,
+        name,
+        key,
+        exists,
+        listed,
+        dry,
+        async (w) => {
+          const workflows = await deps.workflowsOf(w)
+          const first = workflows[0] ?? covered.workflow
+          if (asked.send)
+            await deps.send(principal, w, { note: asked.note, at: null, check: false, accept: [] })
+          return {
+            outcome: asked.send ? 'sent' : 'needs-approval',
+            name,
+            workflow: { name: first },
+            workflows: workflows.length > 0 ? workflows : [covered.workflow],
+            workspace: placeOf(w),
+            pages: listed,
+          }
+        },
+        { workflow: covered.workflow },
+      )
+    }
+    if (!mergeOnly) {
+      if (asked.dryRun)
+        return {
+          outcome: 'done',
+          route: 'main',
+          name,
+          pages: listed,
+          workspace: null,
+          changeId: null,
+          takes: [],
+          warnings: [],
+          ...dry,
+        }
+      return inMain(principal, action, asked, key, exists, name)
+    }
+    const takes = await draftsTaken(pages, action, asked)
+    if (asked.dryRun && takes.refusal) return refusedAnswer([takes.refusal], 'merge', dry)
+    return throughWorkspace(
+      principal,
+      action,
+      asked,
+      name,
+      key,
+      exists,
+      listed,
+      dry,
+      async (w) => {
+        const merged = await deps.merge(w, principal, {
+          accept: asked.below ? ['publishes-shared-draft'] : [],
+        })
+        if (merged.status >= 200 && merged.status < 300)
+          return {
+            outcome: 'done',
+            route: 'merge',
+            name,
+            pages: listed,
+            workspace: placeOf(w),
+            changeId: typeof merged.body.changeId === 'string' ? merged.body.changeId : null,
+            takes: takes.pages,
+            warnings: Array.isArray(merged.body.warnings) ? (merged.body.warnings as string[]) : [],
+          }
+        throw Object.assign(new Error(mergeWords(merged.body)), {
+          status: merged.status,
+          items: itemsOf(merged.body),
+          merge: true,
+        })
+      },
+      undefined,
+      takes.pages,
+    )
+  }
+
+  /** Main's drafts of the pages below that publishing them takes too; the page's own refuses. */
+  async function draftsTaken(
+    pages: ReadonlyArray<{ key: string; name: string }>,
+    action: PublishingAction,
+    asked: PublishingAsked,
+  ): Promise<{ pages: Place[]; refusal?: string }> {
+    if (action !== 'publish' && action !== 'schedule') return { pages: [] }
+    const docs = new DocumentRepository(db)
+    const out: Place[] = []
+    for (const [n, page] of pages.entries()) {
+      const doc = await docs.byKey(page.key)
+      if (!doc?.edited) continue
+      if (n === 0 && !asked.values)
+        return {
+          pages: out,
+          refusal: `Publishing "${page.name}" also publishes changes made to it in Main that were not published.`,
+        }
+      if (n > 0) out.push({ key: page.key, name: page.name })
+    }
+    return { pages: out }
+  }
+
+  const itemsOf = (body: Record<string, unknown>): string[] =>
+    [body.refusals, body.blockers, body.items].flatMap((l) =>
+      Array.isArray(l) ? l.filter((s): s is string => typeof s === 'string') : [],
+    )
+  const mergeWords = (body: Record<string, unknown>): string => {
+    const items = itemsOf(body)
+    if (items.length > 0) return items.join(' ')
+    return String(body.message ?? body.title ?? 'It could not be merged.')
+  }
+
+  /** The work done in Main itself, where it may be changed directly. */
+  async function inMain(
+    principal: Principal,
+    action: Exclude<PublishingAction, 'merge'>,
+    asked: PublishingAsked,
+    key: string,
+    exists: boolean,
+    name: string,
+    actorOptions: { withoutApproval?: boolean; reason?: string } = {},
+  ): Promise<PublishingAnswer> {
+    const ops = deps.documents()
+    if (!ops) return refusedAnswer(['Publishing is not available here.'], 'check')
+    const done = await work(ops, principal, action, asked, key, exists, undefined, actorOptions)
+    if (!done.ok) {
+      const { reasons, errors, blocked } = reasonsOf(done.refusal)
+      return refusedAnswer(reasons, 'work', {
+        kind: done.refusal.kind,
+        ...(errors ? { errors } : {}),
+        ...(blocked ? { blocked } : {}),
+      })
+    }
+    return {
+      outcome: 'done',
+      route: 'main',
+      name,
+      pages: done.pages,
+      workspace: null,
+      changeId: null,
+      takes: [],
+      warnings: done.warnings,
+    }
+  }
+
+  /** The work done in a workspace the caller already works in, held there. */
+  async function inWorkspace(
+    principal: Principal,
+    action: Exclude<PublishingAction, 'merge'>,
+    asked: PublishingAsked,
+    workspace: Workspace,
+    _opened: boolean,
+  ): Promise<PublishingAnswer> {
+    const dry = asked.dryRun ? { dryRun: true as const } : {}
+    const key = asked.page ?? normaliseUuid(String(asked.values?.id ?? crypto.randomUUID()))
+    const exists = asked.page !== null
+    const pages = exists
+      ? await targetsOf(key, asked.below && action !== 'save-draft', workspace.id)
+      : []
+    if (exists && !pages)
+      return refusedAnswer(['There is no such page.'], 'check', { ...dry, kind: 'notFound' })
+    const name =
+      pages?.[0]?.name ??
+      (inputOf(key, asked.values ?? {}).variants.find((v) => v.name)?.name || 'New page')
+    if (asked.dryRun)
+      return {
+        outcome: 'done',
+        route: 'workspace',
+        name,
+        pages: (pages ?? []).map((p) => ({ key: p.key, name: p.name, changed: false })),
+        workspace: placeOf(workspace),
+        changeId: null,
+        takes: [],
+        warnings: [],
+        ...dry,
+      }
+    const ops = deps.documents(workspace)
+    if (!ops) return refusedAnswer(['Publishing is not available here.'], 'check')
+    const done = await work(ops, principal, action, asked, key, exists, workspace.id)
+    if (!done.ok) {
+      const { reasons, errors, blocked } = reasonsOf(done.refusal)
+      return refusedAnswer(reasons, 'work', {
+        kind: done.refusal.kind,
+        keptIn: done.saved ? placeOf(workspace) : null,
+        ...(errors ? { errors } : {}),
+        ...(blocked ? { blocked } : {}),
+      })
+    }
+    return {
+      outcome: 'done',
+      route: 'workspace',
+      name,
+      pages: done.pages,
+      workspace: placeOf(workspace),
+      changeId: null,
+      takes: [],
+      warnings: done.warnings,
+    }
+  }
+
+  /**
+   * A workspace named `name` opened, the work done there and `then` asked of it. One that
+   * holds nothing, refused or failed, is discarded; one that holds the work is kept and named.
+   */
+  async function throughWorkspace(
+    principal: Principal,
+    action: Exclude<PublishingAction, 'merge'>,
+    asked: PublishingAsked,
+    name: string,
+    key: string,
+    exists: boolean,
+    listed: PublishedPage[],
+    dry: { dryRun?: true },
+    then: (workspace: Workspace) => Promise<PublishingAnswer>,
+    covered?: { workflow: string },
+    takes: Place[] = [],
+  ): Promise<PublishingAnswer> {
+    const refusal = deps.workspacesRefusal(principal)
+    if (refusal) return refusedAnswer([refusal], 'check', dry)
+    if (asked.dryRun) {
+      if (covered)
+        return {
+          outcome: asked.send ? 'sent' : 'needs-approval',
+          name,
+          workflow: { name: covered.workflow },
+          workflows: [covered.workflow],
+          workspace: null,
+          pages: listed,
+          ...dry,
+        }
+      return {
+        outcome: 'done',
+        route: action === 'save-draft' && asked.into ? 'workspace' : 'merge',
+        name,
+        pages: listed,
+        workspace: null,
+        changeId: null,
+        takes,
+        warnings: [],
+        ...dry,
+      }
+    }
+    const workspace = await deps.open(name, principal)
+    let holds = false
+    try {
+      const ops = deps.documents(workspace)
+      if (!ops) throw new Error('Publishing is not available here.')
+      const done = await work(ops, principal, action, asked, key, exists, workspace.id)
+      holds = done.saved
+      if (!done.ok) {
+        const { reasons, errors, blocked } = reasonsOf(done.refusal)
+        return refusedAnswer(reasons, 'work', {
+          kind: done.refusal.kind,
+          keptIn: holds ? placeOf(workspace) : null,
+          ...(errors ? { errors } : {}),
+          ...(blocked ? { blocked } : {}),
+        })
+      }
+      listed.splice(0, listed.length, ...done.pages)
+      const answer = await then(workspace)
+      if (answer.outcome === 'done') answer.warnings = [...done.warnings, ...answer.warnings]
+      return answer
+    } catch (error) {
+      const thrown = error as Thrown & { merge?: boolean }
+      if (!holds) throw error
+      // Not theirs to merge: nothing stays written, as with the merge route's own refusal.
+      if (thrown.merge && (thrown.status === 400 || thrown.status === 403)) {
+        holds = false
+        return refusedAnswer([thrown.message], 'merge', { kind: 'forbidden' })
+      }
+      if (typeof thrown.status !== 'number') throw error
+      return refusedAnswer(
+        thrown.items && thrown.items.length > 0 && !thrown.merge
+          ? [thrown.message, ...thrown.items]
+          : [thrown.message],
+        'merge',
+        { keptIn: placeOf(workspace) },
+      )
+    } finally {
+      if (!holds) await deps.discard(workspace, principal).catch(() => {})
+    }
+  }
+
+  /** A whole workspace merged now. */
+  async function mergeAction(
+    principal: Principal,
+    asked: PublishingAsked,
+  ): Promise<PublishingAnswer> {
+    const dry = asked.dryRun ? { dryRun: true as const } : {}
+    const refusal = deps.workspacesRefusal(principal)
+    if (refusal) return refusedAnswer([refusal], 'check', dry)
+    const found = await deps.usable(asked.workspace as string, principal)
+    if (typeof found === 'string') return refusedAnswer([found], 'check', dry)
+    const kept = placeOf(found)
+    const failed = (error: unknown): PublishingAnswer => {
+      const thrown = error as Thrown
+      if (typeof thrown.status !== 'number') throw error
+      return refusedAnswer([thrown.message, ...(thrown.items ?? [])], 'merge', {
+        ...dry,
+        keptIn: kept,
+      })
+    }
+    if (await deps.covered(found)) {
+      const workflows = await deps.workflowsOf(found)
+      if (asked.withoutApproval !== undefined) {
+        try {
+          const done = await deps.mergeWithoutApproval(principal, found, {
+            reason: asked.withoutApproval,
+            accept: asked.accept,
+            rehearse: asked.dryRun,
+          })
+          return {
+            outcome: 'done',
+            route: 'merge',
+            name: found.name,
+            pages: [],
+            workspace: kept,
+            changeId: done.changeId,
+            takes: [],
+            warnings: done.warnings,
+            ...dry,
+          }
+        } catch (error) {
+          return failed(error)
+        }
+      }
+      try {
+        if (asked.send || asked.dryRun)
+          await deps.send(principal, found, {
+            note: asked.note,
+            at: null,
+            check: asked.dryRun,
+            accept: asked.accept,
+          })
+      } catch (error) {
+        return failed(error)
+      }
+      return {
+        outcome: asked.send ? 'sent' : 'needs-approval',
+        name: found.name,
+        workflow: { name: workflows[0] ?? '' },
+        workflows,
+        workspace: kept,
+        pages: [],
+        ...dry,
+      }
+    }
+    const merged = await deps.merge(found, principal, {
+      accept: asked.accept,
+      rehearse: asked.dryRun,
+    })
+    if (merged.status >= 200 && merged.status < 300)
+      return {
+        outcome: 'done',
+        route: 'merge',
+        name: found.name,
+        pages: [],
+        workspace: kept,
+        changeId: typeof merged.body.changeId === 'string' ? merged.body.changeId : null,
+        takes: [],
+        warnings: Array.isArray(merged.body.warnings) ? (merged.body.warnings as string[]) : [],
+        ...dry,
+      }
+    return refusedAnswer([mergeWords(merged.body)], 'merge', { ...dry, keptIn: kept })
+  }
+
+  return {
+    /** Answers one action, or a 400 where the request cannot be read. */
+    async handle(
+      principal: Principal,
+      action: string,
+      body: Record<string, unknown>,
+      callerWorkspace: string | null,
+    ): Promise<Response> {
+      if (!(PUBLISHING_ACTIONS as readonly string[]).includes(action))
+        return Response.json({ message: 'There is no such action.' }, { status: 404 })
+      const asked = publishingAsked(action as PublishingAction, body)
+      if (typeof asked === 'string') return Response.json({ message: asked }, { status: 400 })
+      const answer =
+        action === 'merge'
+          ? await mergeAction(principal, asked)
+          : await pageAction(
+              principal,
+              action as Exclude<PublishingAction, 'merge'>,
+              asked,
+              callerWorkspace,
+            )
+      return Response.json(answer)
+    },
+  }
+}

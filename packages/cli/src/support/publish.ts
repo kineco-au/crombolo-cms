@@ -28,6 +28,7 @@ import {
   workspaceForPages,
 } from './in-workspace.ts'
 import { libraryHint } from './library.ts'
+import { type PublishingRequest, pageKeyInMain } from './merge-at-once.ts'
 import { profileFlags } from './remote.ts'
 import { type Io, siteConfig } from './site.ts'
 
@@ -109,6 +110,32 @@ export function refuseHostedPublish(flags: { profile?: string }) {
     })
 }
 
+/** A page's schedule, as it was set. */
+export function sayScheduled(
+  io: Io,
+  name: string,
+  publishTime: Date | null,
+  unpublishTime: Date | null,
+): void {
+  io.say(
+    `  scheduled ${name}${publishTime ? `  publish ${publishTime.toISOString()}` : ''}${unpublishTime ? `  unpublish ${unpublishTime.toISOString()}` : ''}`,
+  )
+}
+
+/** The pages a publish or take-down changed, and how many it went through. */
+export function sayPublished(
+  io: Io,
+  publishing: boolean,
+  pages: ReadonlyArray<{ name: string; changed: boolean }>,
+  cultures: readonly string[],
+): void {
+  for (const page of pages)
+    if (page.changed) io.say(`  ${publishing ? 'published' : 'unpublished'} ${page.name}`)
+  io.say(
+    `\n${pages.length} page(s) ${publishing ? 'published' : 'unpublished'}${cultures.length > 0 ? ` in ${cultures.join(', ')}` : ''}.`,
+  )
+}
+
 export async function publishPages(
   io: Io,
   publishing: boolean,
@@ -123,7 +150,7 @@ export async function publishPages(
     reason?: string
     workspace?: string
   },
-) {
+): Promise<Published> {
   const cultures = flags.culture
   const { publishTime, unpublishTime } = scheduleTimes(publishing, flags)
   // The rules a backoffice publish follows, as the person at this command line
@@ -176,9 +203,7 @@ export async function publishPages(
         const result = await operations.schedule(actor, node.key, entries)
         if (!result.ok) throw refused(result)
         items.push({ key: node.key, name: node.text ?? node.key, changed: true })
-        io.say(
-          `  scheduled ${node.text ?? node.key}${publishTime ? `  publish ${publishTime.toISOString()}` : ''}${unpublishTime ? `  unpublish ${unpublishTime.toISOString()}` : ''}`,
-        )
+        sayScheduled(io, node.text ?? node.key, publishTime, unpublishTime)
       }
       if (workspace) io.say(heldIn(workspace))
       return { pages: items, scheduled: true, cultures, workspace: workspace?.name ?? null }
@@ -194,14 +219,9 @@ export async function publishPages(
     )
     if (!result.ok) throw refused(result)
     const changed = new Set(result.changed)
-    for (const node of targets) {
+    for (const node of targets)
       items.push({ key: node.key, name: node.text ?? node.key, changed: changed.has(node.key) })
-      if (changed.has(node.key))
-        io.say(`  ${publishing ? 'published' : 'unpublished'} ${node.text ?? node.key}`)
-    }
-    io.say(
-      `\n${targets.length} page(s) ${publishing ? 'published' : 'unpublished'}${cultures.length > 0 ? ` in ${cultures.join(', ')}` : ''}.`,
-    )
+    sayPublished(io, publishing, items, cultures)
     if (workspace) io.say(heldIn(workspace))
     return { pages: items, scheduled: false, cultures, workspace: workspace?.name ?? null }
   } finally {
@@ -301,4 +321,46 @@ export async function unschedulePages(
   } finally {
     await db.close()
   }
+}
+
+/**
+ * Story 785: `content publish` and `content unpublish` with `--merge`, as the site's one request
+ * asks them, said as they are said done in a workspace.
+ */
+export async function publishRequest(
+  publishing: boolean,
+  ref: string,
+  flags: { descendants: boolean; culture: string[]; at?: string; until?: string },
+): Promise<PublishingRequest<Published>> {
+  const { publishTime, unpublishTime } = scheduleTimes(publishing, flags)
+  const scheduled = publishTime !== null || unpublishTime !== null
+  const cultures = flags.culture
+  return {
+    action: scheduled ? 'schedule' : publishing ? 'publish' : 'unpublish',
+    body: {
+      page: await pageKeyInMain(ref),
+      cultures: cultures.length > 0 ? cultures : null,
+      below: flags.descendants,
+      ...(publishTime ? { publishAt: publishTime.toISOString() } : {}),
+      ...(unpublishTime ? { unpublishAt: unpublishTime.toISOString() } : {}),
+    },
+    done: (io, answer) => {
+      const pages = answer.pages.map((p) => ({
+        key: p.key,
+        name: p.name,
+        changed: scheduled || p.changed,
+      }))
+      if (scheduled) for (const p of pages) sayScheduled(io, p.name, publishTime, unpublishTime)
+      else sayPublished(io, publishing, pages, cultures)
+      return { pages, scheduled, cultures, workspace: answer.workspace?.name ?? null }
+    },
+  }
+}
+
+/** What `content publish` and `content unpublish` answer. */
+export interface Published {
+  pages: Array<{ key: string; name: string; changed: boolean }>
+  scheduled: boolean
+  cultures: string[]
+  workspace: string | null
 }

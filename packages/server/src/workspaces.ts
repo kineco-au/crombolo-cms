@@ -21,7 +21,12 @@ import {
   WORKSPACE_OPERATIONS,
   WORKSPACE_REFUSALS,
 } from '@crombolo/api-management/domain'
-import { type CoveredWrite, fieldWords, type MergePlan } from '@crombolo/content'
+import {
+  type CoveredWrite,
+  type DocumentOperations,
+  fieldWords,
+  type MergePlan,
+} from '@crombolo/content'
 import {
   ADMIN_GROUP_ALIAS,
   DocumentPermissions as D,
@@ -77,6 +82,7 @@ import { lockedWrite } from './locked-writes.ts'
 import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
+import { createPublishing } from './publishing.ts'
 import { packChange } from './remote-changes.ts'
 import { any, type Gate, type Params, read, routeTable, write, writes } from './route-table.ts'
 import { kindCounts, kindsOf, listedRecord } from './scratch-listed.ts'
@@ -1271,6 +1277,8 @@ export function createWorkspacesApi(
     mayStage?: (principal: Principal, workspace: Workspace) => Promise<string | undefined>
     /** Story 703: whether Main takes changes only by a merge. */
     mergeOnly?: () => boolean
+    /** Story 785: the page operations of Main, or of a workspace, for the publishing request. */
+    documents?: (workspace?: Workspace) => DocumentOperations | undefined
   },
 ) {
   const workspaces = new WorkspaceRepository(db)
@@ -2602,6 +2610,91 @@ export function createWorkspacesApi(
       ? lockedRefusal(options.editedAt?.())
       : undefined
 
+  /** Story 785: the publishing request, with what it needs of these routes, for one caller. */
+  const publishingFor = (client: Client) =>
+    createPublishing({
+      db,
+      documents: (workspace) => options.documents?.(workspace),
+      mergeOnly: () => options.mergeOnly?.() === true,
+      withoutApprovalOn: () => options.withoutApproval?.() === true,
+      workspacesRefusal: (principal) =>
+        !options.enabled()
+          ? 'Workspaces are not turned on for this site.'
+          : !hasSection(principal, 'site')
+            ? 'Workspaces are for people who look after content.'
+            : undefined,
+      usable: async (key, principal) => {
+        const found = UUID.test(key) ? await workspaces.byKey(normaliseUuid(key)) : undefined
+        if (!found || !(mayUse(found, principal) || principal.isAdmin))
+          return 'There is no such workspace.'
+        if (found.state === 'merged') return 'This workspace was merged already.'
+        if (found.sent) return SENT_READ_ONLY
+        if (found.stagedReadOnly && !found.stagedChanges) return STAGED_READ_ONLY
+        return found
+      },
+      open: async (name, principal) => {
+        const opened = await workspaces.open({ name, ownerKey: principal.id })
+        await options.schema?.()?.snapshot(opened.id)
+        await audit(principal, 'Open', opened, `Opened "${opened.name}"`, client)
+        return opened
+      },
+      discard: async (found, principal) => {
+        const files = await filesNamedBy(db, found.id)
+        await workspaces.discard(found.id, principal.id)
+        options.onClosed?.(found.key)
+        options.onDiscardedFiles?.(files)
+        await audit(principal, 'Discard', found, `Discarded "${found.name}"`, client)
+      },
+      merge: async (found, principal, asked) => {
+        const fresh = (await workspaces.byKey(found.key)) ?? found
+        const merging = await mergeable(fresh)
+        const answered =
+          merging instanceof Response
+            ? merging
+            : (lockedMerge([fresh]) ??
+              (await mergeNow(
+                merging,
+                [fresh],
+                principal,
+                {
+                  accept: asked.accept,
+                  ...(asked.rehearse ? { rehearse: true } : {}),
+                },
+                client,
+              )))
+        return {
+          status: answered.status,
+          body: ((await answered.json().catch(() => ({}))) ?? {}) as Record<string, unknown>,
+        }
+      },
+      alreadyChanges: async (found, page) =>
+        (await workspaces.changes(found.id)).some((c) => sameKey(c.key, page))
+          ? alreadyChanges(found.name)
+          : undefined,
+      covered: (found) => coveredByWorkflow(found),
+      send: async (principal, found, asked) => {
+        const at = { at: asked.at, accept: asked.accept }
+        const sent = asked.check
+          ? await requests.check(principal, found, at)
+          : await requests.send(principal, found, {
+              ...at,
+              ...(asked.note ? { note: asked.note } : {}),
+            })
+        return {
+          workflows:
+            'workflows' in sent
+              ? sent.workflows.map((w) => ('workflow' in w ? w.workflow.name : w.name))
+              : [],
+        }
+      },
+      mergeWithoutApproval: async (principal, found, asked) => {
+        const done = await requests.mergeWithoutApproval(principal, found, asked)
+        return { changeId: done.request?.changeKey ?? null, warnings: done.warnings ?? [] }
+      },
+      workflowsOf: async (found) =>
+        (await requests.coverage(found)).workflows.map((w) => w.workflow.name),
+    })
+
   const routes = routeTable<Call>([
     // What the back office asks at sign-in (story 380). Answered for everyone, so a site
     // without workspaces says no rather than refusing.
@@ -3819,6 +3912,27 @@ export function createWorkspacesApi(
     /** Story 664: workspaces sent for approval, for the approval routes to decide. */
     requests,
     looksRound,
+
+    /**
+     * Story 785: one publishing action in one request (`publishing.ts`), at
+     * `<plugin>/api/publishing/{action}` and the remote protocol's `publishing/{action}`.
+     */
+    async publishing(
+      request: Request,
+      principal: Principal,
+      action: string,
+      client: Client,
+    ): Promise<Response> {
+      if (request.method !== 'POST') return new Response(null, { status: 405 })
+      const body = ((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>
+      if (action !== 'merge' && options.locked?.()) return lockedRefusal(options.editedAt?.())
+      return publishingFor(client).handle(
+        principal,
+        action,
+        body,
+        workspaceHeaderOf(request) ?? null,
+      )
+    },
 
     async handle(
       request: Request,

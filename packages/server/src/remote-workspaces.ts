@@ -29,6 +29,13 @@ export interface WorkspaceRouteOptions {
         ): Promise<Response>
         /** Story 664: workspaces sent for approval, decided through the approval routes. */
         requests?: WorkspaceRequests
+        /** Story 785: one publishing action in one request. */
+        publishing?(
+          request: Request,
+          principal: Principal,
+          action: string,
+          client: { ipAddress: string | null; forwardedFor: string | null },
+        ): Promise<Response>
       }
     | undefined
   enabled: () => boolean
@@ -43,6 +50,13 @@ const MERGE_PATH = /^workspaces\/([0-9a-f-]{36})\/merge$/i
 
 export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
   const routes = routeTable<RemoteContext>([
+    // Story 785: the command line's `--merge` and `--dry-run`, in one request. Classified inside.
+    any('publishing/:action', 'allowed', async ({ request, principal }, { action }) => {
+      const publishing = options.workspaces()?.publishing
+      if (!publishing || !action) return undefined
+      if (!options.atLeast('content')) return options.notAtLevel('content', 'publishing')
+      return publishing(request, principal, action, { ipAddress: null, forwardedFor: null })
+    }),
     // classified inside workspaces.ts: merging a staged change is how a locked site takes one
     any('workspaces/*rest', 'allowed', async ({ request, principal }, { rest }) => {
       const workspaceRoutes = options.workspaces()
