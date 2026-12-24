@@ -28,14 +28,14 @@ const changed = () => {
 }
 
 /** What went wrong, in words, with each thing in the way. */
-const inWords = (error) => {
+export const inWords = (error) => {
   const { says, items } = refusalOf(error)
   return new Error(
     [...new Set([says, ...items, ...(error.body?.refusals ?? [])])].filter(Boolean).join(' '),
   )
 }
 
-const timeInputs = (picked, change) => html`<div class="when">
+export const timeInputs = (picked, change) => html`<div class="when">
   <input type="date" aria-label=${WORDS.date} .value=${picked.date} @input=${(event) => change({ date: event.currentTarget.value })} />
   <input type="time" aria-label=${WORDS.time} .value=${picked.time} @input=${(event) => change({ time: event.currentTarget.value })} />
   <span>${zoneWords()}</span>
@@ -45,7 +45,7 @@ const timeInputs = (picked, change) => html`<div class="when">
  * A dialog that asks for a time: `body(picked, change)` draws it, and `action(picked)` says its
  * button's words and whether it takes a time. Answers what was picked, or undefined.
  */
-function askTime(title, picked, body, action) {
+export function askTime(title, picked, body, action) {
   return new Promise((resolve) => {
     let answer
     const content = document.createElement('div')
@@ -78,10 +78,11 @@ function askTime(title, picked, body, action) {
 /**
  * "Publish <workspace>?": what it does, and whether it goes live now or at a time. Answers
  * `{ at, accept }`, `accept` being the addresses that go; undefined where they did not go on.
+ * `holds` is said before what it does, for a release (story 790).
  */
-export async function askPublish(name, plan, files = [], routes = []) {
+export async function askPublish(name, plan, files = [], routes = [], holds = '') {
   const lost = lostRoutes(routes)
-  const line = publishLine(plan, files)
+  const line = [holds, publishLine(plan, files)].filter(Boolean).join(' · ')
   const chosen = await askTime(
     `Publish ${name}?`,
     { when: 'now', date: '', time: '' },

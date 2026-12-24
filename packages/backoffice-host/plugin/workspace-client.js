@@ -93,6 +93,13 @@ export const contrast = (a, b) => {
 export const inkOn = (background) =>
   contrast(background, LIGHT_INK) >= contrast(background, DARK_INK) ? LIGHT_INK : DARK_INK
 
+/** Story 790: "In release January launch". */
+export const inRelease = (release) => `In release ${release.name}`
+
+/** Why one is not published by itself. */
+const heldWords = (workspace) =>
+  workspace?.release ? inRelease(workspace.release) : 'You may not publish this workspace.'
+
 /**
  * The grid of workspaces on Main's page: each one's status, as an icon and words, and
  * whether it may be merged from there. A conflicted one is settled in the workspace
@@ -124,7 +131,7 @@ export function mergeRows(workspaces) {
         w.conflicts > 0 && !w.approvedAt && !w.goLive
           ? { enabled: false, why: 'Settle its conflicts in the workspace first.' }
           : !w.mayPublish
-            ? { enabled: false, why: 'You may not publish this workspace.' }
+            ? { enabled: false, why: heldWords(w) }
             : w.goLive && w.goLive.state !== 'not-published'
               ? { enabled: false, why: goLiveTag(w.goLive).says }
               : {
@@ -264,7 +271,7 @@ export function controlsFor({ current, workspaces, changes = 0 }) {
     merge: !current
       ? { enabled: false, why: inShared }
       : !mayPublishHere(current, workspaces)
-        ? { enabled: false, why: 'You may not publish this workspace.' }
+        ? { enabled: false, why: heldWords(view ?? current) }
         : changes === 0
           ? { enabled: false, why: 'It holds no changes to publish.' }
           : { enabled: true },
@@ -764,21 +771,26 @@ export function workspaceFacts(
   ]
 }
 
-async function call(path, init = {}) {
-  const response = await fetch(`${base()}/crombolo/api/workspaces${path}`, {
-    credentials: 'include',
-    headers: { accept: 'application/json', 'content-type': 'application/json' },
-    ...init,
-    ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-  })
-  const body = response.status === 204 ? {} : await response.json().catch(() => ({}))
-  if (!response.ok)
-    throw Object.assign(new Error(body.message ?? `The server answered ${response.status}.`), {
-      body,
-      status: response.status,
+/** Calls the plugin's routes under a name, its refusal thrown with its body. */
+export const callerOf =
+  (name) =>
+  async (path, init = {}) => {
+    const response = await fetch(`${base()}/crombolo/api/${name}${path}`, {
+      credentials: 'include',
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      ...init,
+      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
     })
-  return body
-}
+    const body = response.status === 204 ? {} : await response.json().catch(() => ({}))
+    if (!response.ok)
+      throw Object.assign(new Error(body.message ?? `The server answered ${response.status}.`), {
+        body,
+        status: response.status,
+      })
+    return body
+  }
+
+const call = callerOf('workspaces')
 
 export const workspacesApi = {
   mine: () => call('/mine'),

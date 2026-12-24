@@ -60,6 +60,7 @@ const SECTIONS: Record<AppAlias, string> = {
   library: 'Library',
   approvals: 'Approvals',
   insights: 'Insights',
+  releases: 'Releases',
   data: 'Data',
 }
 

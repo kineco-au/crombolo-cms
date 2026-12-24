@@ -26,6 +26,8 @@ interface JournalFile {
   target: string
   before: string | null
   after: string | null
+  /** What the workspaces published before the last to write it left in it. */
+  between?: Array<string | null>
 }
 
 interface Journal {
@@ -64,29 +66,49 @@ function put(target: string, text: string | null): void {
 const leftAt = (now: string | null, from: string | null, to: string | null): boolean =>
   now === from || (now !== null && to?.startsWith(now) === true)
 
-/** Notes the files a publish is about to write; answers how to say it is over. */
+/**
+ * The files a publish is about to write, noted with `add` before each is touched and forgotten
+ * once it is `over`. Several workspaces published together share one: a file more than one of
+ * them writes goes back to what it said before the first.
+ */
 export function openJournal(
   siteDir: string,
   made: { workspaces: readonly number[]; change?: string },
-  entries: ReadonlyArray<readonly [target: string, text: string | null]>,
-): () => void {
+): {
+  add(entries: ReadonlyArray<readonly [target: string, text: string | null]>): void
+  over(): void
+} {
   const folder = folderOf(siteDir)
-  mkdirSync(folder, { recursive: true })
   const file = join(folder, `${crypto.randomUUID()}.json`)
-  const journal: Journal = {
-    workspaces: [...made.workspaces],
-    ...(made.change ? { change: made.change } : {}),
-    files: entries.map(([target, after]) => ({ target, before: textAt(target), after })),
+  const files = new Map<string, JournalFile>()
+  return {
+    add(entries) {
+      mkdirSync(folder, { recursive: true })
+      for (const [target, after] of entries) {
+        const held = files.get(target)
+        files.set(target, {
+          target,
+          before: held ? held.before : textAt(target),
+          after,
+          ...(held ? { between: [...(held.between ?? []), held.after] } : {}),
+        })
+      }
+      const journal: Journal = {
+        workspaces: [...made.workspaces],
+        ...(made.change ? { change: made.change } : {}),
+        files: [...files.values()],
+      }
+      const handle = openSync(`${file}.part`, 'w')
+      try {
+        writeSync(handle, JSON.stringify(journal))
+        fsyncSync(handle)
+      } finally {
+        closeSync(handle)
+      }
+      renameSync(`${file}.part`, file)
+    },
+    over: () => rmSync(file, { force: true }),
   }
-  const handle = openSync(`${file}.part`, 'w')
-  try {
-    writeSync(handle, JSON.stringify(journal))
-    fsyncSync(handle)
-  } finally {
-    closeSync(handle)
-  }
-  renameSync(`${file}.part`, file)
-  return () => rmSync(file, { force: true })
 }
 
 const journalsIn = (siteDir: string): string[] => {
@@ -142,9 +164,11 @@ export async function recoverPublishes(db: Db, site: JournalSite, by: string): P
     for (const file of journalsIn(site.siteDir)) {
       const journal = JSON.parse(readFileSync(file, 'utf8')) as Journal
       const made = await wasMade(db, journal)
-      for (const { target, before, after } of journal.files) {
+      for (const { target, before, after, between = [] } of journal.files) {
         const now = textAt(target)
-        const ours = made ? leftAt(now, before, after) : leftAt(now, after, after)
+        const ours =
+          (made ? leftAt(now, before, after) : leftAt(now, after, after)) ||
+          between.some((text) => leftAt(now, text, text))
         if (ours) put(target, made ? after : before)
       }
       if (made) {

@@ -1526,6 +1526,23 @@
       "forSection": "Crombolo.Section.Data"
     },
     {
+      "type": "section",
+      "alias": "Crombolo.Section.Releases",
+      "name": "Crombolo Releases Section",
+      "weight": 100,
+      "meta": {
+        "label": "Releases",
+        "pathname": "releases"
+      }
+    },
+    {
+      "type": "sectionLayout",
+      "alias": "Crombolo.SectionLayout.Releases",
+      "name": "Crombolo Releases Layout",
+      "element": "/crombolo-plugin/releases-section.js",
+      "forSection": "Crombolo.Section.Releases"
+    },
+    {
       "type": "workspaceInfoApp",
       "alias": "Crombolo.WorkspaceInfoApp.Member.SignIns",
       "name": "Crombolo Member Sign-ins",

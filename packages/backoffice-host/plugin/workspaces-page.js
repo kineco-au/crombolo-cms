@@ -12,6 +12,10 @@ import { changedActionRows } from './actions-model.js'
 import { actionButtons } from './dialog-actions.js'
 import { filterPillStyles } from './filter-pills.js'
 import { middlewareSection } from './middleware-changes.js'
+import { addToRelease, takeOut } from './release-parts.js'
+import { releasesApi } from './releases-client.js'
+import { RELEASE_WORDS } from './releases-model.js'
+import { releasesHref } from './releases-state.js'
 import { routesSection, routesSectionStyles } from './route-changes.js'
 import { lostRoutes } from './routes-model.js'
 import { changeApproved } from './workspace-approved.js'
@@ -783,6 +787,18 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     }
   }
 
+  /** Story 790: put in a release, or taken out of the one it is in. */
+  async #release(workspace) {
+    this._status = ''
+    try {
+      if (!workspace.release) return await addToRelease(this, workspace)
+      const release = await releasesApi.view(workspace.release.key)
+      await takeOut(this, release, workspace)
+    } catch (error) {
+      this._status = error.message
+    }
+  }
+
   /** Story 787: opened to change, once the person says so. */
   async #change(workspace) {
     this._status = ''
@@ -986,6 +1002,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         }
         ${view.goLive ? goLiveTagged(view.goLive) : view.approvedAt ? html`<uui-tag look="secondary" color="positive">${APPROVED_LABEL}</uui-tag>` : nothing}
       </div>
+      ${view.release ? html`<div class="in-release">In release <a href=${releasesHref({ key: view.release.key })}>${view.release.name}</a></div>` : nothing}
       ${view.goLive ? html`<crombolo-workspace-go-live .workspace=${view}></crombolo-workspace-go-live>` : view.approvedAt ? html`<crombolo-approved-workspace .workspace=${view}></crombolo-approved-workspace>` : nothing}
       ${
         view.conflicts === 0 && changes.length > 0
@@ -1060,13 +1077,19 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                   disabled: !view.member || changes.length === 0,
                   onClick: () => showWorkspace(view.key, 'send'),
                 }
-              : {
+              : !view.release && {
                   kind: 'secondary',
                   label: 'Publish',
                   title: merge.why ?? 'Publish',
                   disabled: !merge.enabled,
                   onClick: () => showWorkspace(view.key, 'publish'),
                 },
+        // Story 790: put in a release, or taken out of the one it is in.
+        view.mayRelease && {
+          kind: 'secondary',
+          label: view.release ? RELEASE_WORDS.takeOut : RELEASE_WORDS.addTo,
+          onClick: () => this.#release(view),
+        },
         // Story 787: approved and waiting, it is merged from here or opened to change.
         view.approvedAt &&
           view.member && {
@@ -1757,6 +1780,10 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       flex: 1;
       min-width: 0;
       overflow-wrap: anywhere;
+    }
+    .in-release a {
+      color: var(--uui-color-interactive-emphasis);
+      font-weight: 700;
     }
     .merged-list a {
       color: var(--uui-color-interactive);

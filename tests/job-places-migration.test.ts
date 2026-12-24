@@ -20,6 +20,7 @@ import {
   scratchRecordsMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
+  workspaceReleasesMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoJobPlaces } from './support/db.ts'
 
@@ -49,7 +50,7 @@ describe(`migration 154, before and after (${dialectUnderTest})`, () => {
     dbs.push(db)
     await undoJobPlaces(db)
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         workspaceActionsMigration.to,
         jobPlacesMigration.to,
@@ -63,6 +64,7 @@ describe(`migration 154, before and after (${dialectUnderTest})`, () => {
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
         scheduledClashesMigration.to,
+        workspaceReleasesMigration.to,
       ],
     )
     const now = new Date().toISOString()

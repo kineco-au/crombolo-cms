@@ -226,6 +226,9 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       // The site's own tables, read only (story 549).
       'section:Crombolo.Section.Data',
       'sectionLayout:Crombolo.SectionLayout.Data',
+      // Workspaces that go live together (story 790).
+      'section:Crombolo.Section.Releases',
+      'sectionLayout:Crombolo.SectionLayout.Releases',
       // The History tab, in place of Umbraco's box on the Info view (story 592).
       'workspaceInfoApp:Crombolo.WorkspaceInfoApp.Member.SignIns',
       'backofficeEntryPoint:Crombolo.EntryPoint.HistoryViews',
@@ -283,6 +286,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'Crombolo.Section.Approvals',
       'Crombolo.Section.Insights',
       'Crombolo.Section.Data',
+      'Crombolo.Section.Releases',
     ])
     expect(moduleless.map((e) => e.type)).toEqual([
       'theme',
@@ -303,6 +307,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'headerApp',
       'propertyEditorSchema',
       'propertyEditorSchema',
+      'section',
       'section',
       'section',
       'section',

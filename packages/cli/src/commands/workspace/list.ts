@@ -36,7 +36,7 @@ export default class WorkspaceList extends BaseCommand {
         type: 'array',
         items: { type: 'object' },
         description:
-          'each workspace: `sent` while it is read only for approval, `approvedAt` since when it is approved and not published, `goLive` when it is scheduled (at, by, state and reason); one linked to its copy on another site has `linked`, as `workspace status` says it',
+          'each workspace: `sent` while it is read only for approval, `approvedAt` since when it is approved and not published, `goLive` when it is scheduled (at, by, state and reason), `release` when it is in one; one linked to its copy on another site has `linked`, as `workspace status` says it',
       },
       {
         name: 'mine',
@@ -71,6 +71,7 @@ export default class WorkspaceList extends BaseCommand {
           approvedAt?: string | null
           linked?: unknown
           goLive?: ShownGoLive
+          release?: { key: string; name: string }
         }>
       }>('GET', `workspaces${flags.all ? '?all=true' : ''}`)
       const items = flags.scheduled
@@ -102,7 +103,7 @@ export default class WorkspaceList extends BaseCommand {
               ? '  waiting for approval'
               : ''
         this.say(
-          `  ${w.name.padEnd(32)} ${w.state.padEnd(7)} ${(w.updatedAt ?? '').slice(0, 16)}${sent}${w.conflicts ? `  ${w.conflicts} in conflict` : ''}${link ? `  linked to ${standingWords(link)}` : ''}`,
+          `  ${w.name.padEnd(32)} ${w.state.padEnd(7)} ${(w.updatedAt ?? '').slice(0, 16)}${sent}${w.release ? `  in release ${w.release.name}` : ''}${w.conflicts ? `  ${w.conflicts} in conflict` : ''}${link ? `  linked to ${standingWords(link)}` : ''}`,
         )
       }
       return {

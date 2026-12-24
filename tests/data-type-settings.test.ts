@@ -351,6 +351,7 @@ describe('the upgrade of a site from before', () => {
       'AddPublishedNames',
       'AddWorkspaceGoLive',
       'AddScheduledClashes',
+      'AddWorkspaceReleases',
     ])
     expect(result.blockMinimums).toHaveLength(1)
     expect(result.blockMinimums[0]).toContain('asks for at least 2')

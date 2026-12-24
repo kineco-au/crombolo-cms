@@ -77,6 +77,11 @@ export const AREAS = [
     line: 'What visitors search the site for.',
   },
   {
+    section: 'Crombolo.Section.Releases',
+    label: 'Releases',
+    line: 'Workspaces that go live together.',
+  },
+  {
     section: 'Umb.Section.Members',
     label: 'Members',
     line: 'People who sign in to the site itself.',

@@ -128,6 +128,8 @@ export interface Workspace {
   goLive?: WorkspaceGoLive
   /** Story 788: published at a time: the one it was scheduled for, and who set it. */
   wentLive?: { at: Date; by: string }
+  /** Story 790: the release it is in, open or published. */
+  release?: { id: number; key: string; name: string }
   /** Who can see it (story 384): its members, or everyone who may edit, reading only. */
   visibility: 'members' | 'editors'
   /** No longer chosen: anyone opening an item it changed lately is told so. Kept as stored. */
@@ -1103,6 +1105,7 @@ export class WorkspaceRepository {
       colour?: string | null
       now_live?: string | null
       go_live_state?: string | null
+      release_id?: number | null
     }>,
   ): Promise<Workspace[]> {
     if (rows.length === 0) return []
@@ -1149,6 +1152,21 @@ export class WorkspaceRepository {
           row.state === 'approved' ? (DbDate.fromDb(row.approved_at) ?? new Date(0)) : null,
         ]),
     )
+    const inReleases = rows.flatMap((row) => (row.release_id ? [Number(row.release_id)] : []))
+    const releases = new Map(
+      inReleases.length === 0
+        ? []
+        : (
+            await this.#db.q
+              .selectFrom('workspace_release')
+              .select(['id', 'key', 'name'])
+              .where('id', 'in', [...new Set(inReleases)])
+              .execute()
+          ).map((row) => [
+            Number(row.id),
+            { id: Number(row.id), key: normaliseUuid(String(row.key)), name: String(row.name) },
+          ]),
+    )
     return rows.map((row) => ({
       id: Number(row.id),
       key: normaliseUuid(String(row.key)),
@@ -1167,6 +1185,9 @@ export class WorkspaceRepository {
       updatedAt: DbDate.fromDb(row.updated_at) ?? new Date(0),
       ...readOnlyOf(stagedOf(row.staged_changes), sent.get(Number(row.id)), goLiveOf(row)),
       ...(row.state === 'merged' && wentLiveOf(row) ? { wentLive: wentLiveOf(row) } : {}),
+      ...(row.release_id && releases.has(Number(row.release_id))
+        ? { release: releases.get(Number(row.release_id)) as NonNullable<Workspace['release']> }
+        : {}),
       visibility: row.visibility === 'editors' ? 'editors' : 'members',
       tellOthers: row.tell_others === undefined ? true : fromDbBool(row.tell_others),
       description: row.description ?? null,

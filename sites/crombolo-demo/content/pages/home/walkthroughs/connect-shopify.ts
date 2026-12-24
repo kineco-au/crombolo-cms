@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Connect Shopify', 'es-ES': 'Conectar Shopify' },
-  order: 27,
+  order: 29,
   values: {
     umbracoUrlName: 'connect-shopify',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/connect-shopify.md`,

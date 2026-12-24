@@ -201,6 +201,9 @@ export function stateTag(item) {
   return ENTRY_STATES[item.state]
 }
 
+/** Stories 788, 790: the workspace or release an item says can't be, or was not, published. */
+export const goLiveOf = (item) => item.release ?? item.workspace
+
 /** An item as a row of the list: what it is of, what it says, and who it is from. */
 export function rowOf(item) {
   if (item.kind === 'entry')
@@ -215,7 +218,7 @@ export function rowOf(item) {
     return { title: item.workspace.name, says: handoverSays(item), who: item.by?.name ?? '' }
   if (item.kind === 'ready') return { title: item.workspace.name, says: READY_SAYS, who: '' }
   if (GO_LIVE_KINDS.includes(item.kind))
-    return { title: item.workspace.name, says: toldWords(item), who: '' }
+    return { title: goLiveOf(item).name, says: toldWords(item), who: '' }
   return { title: item.subject.name, says: notApprovedSays(item), who: item.by.name }
 }
 

@@ -17,6 +17,8 @@ interface Problem {
   items?: string[]
   /** Each conflict with one scheduled before it (story 789). */
   conflicts?: unknown[]
+  /** The times that would go with a release (story 790). */
+  times?: unknown[]
 }
 
 export interface WorkspaceRouteOptions {
@@ -29,6 +31,10 @@ export interface WorkspaceRouteOptions {
           rest: string,
           client: { ipAddress: string | null; forwardedFor: string | null },
         ): Promise<Response>
+        /** Story 790: the workspaces that go live together. */
+        releaseRoutes?: {
+          handle(request: Request, principal: Principal, rest: string): Promise<Response>
+        }
         /** Story 664: workspaces sent for approval, decided through the approval routes. */
         requests?: WorkspaceRequests
         /** Story 785: one publishing action in one request. */
@@ -53,6 +59,26 @@ const PUBLISH_PATH = /^workspaces\/([0-9a-f-]{36})\/publish$/i
 const CODES: Record<number, string> = { 403: 'forbidden', 409: 'conflict', 410: 'gone' }
 
 export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
+  /** An answer of the back office's own routes, its refusal as the protocol gives one. */
+  const said = async (answered: Response, title: string): Promise<Response> => {
+    if (answered.ok || answered.status === 204) return answered
+    const body = (await answered.json().catch(() => ({}))) as {
+      message?: string
+      blockers?: string[]
+      refusals?: string[]
+      conflicts?: unknown[]
+      times?: unknown[]
+    }
+    const items = body.blockers ?? body.refusals
+    return options.problem(answered.status, {
+      code: CODES[answered.status] ?? 'refused',
+      title: body.message ?? title,
+      ...(items ? { items } : {}),
+      ...(body.conflicts ? { conflicts: body.conflicts } : {}),
+      ...(body.times ? { times: body.times } : {}),
+    })
+  }
+
   const routes = routeTable<RemoteContext>([
     // Story 785: the command line's `--to-main` and `--dry-run`, in one request. Classified inside.
     any('publishing/:action', 'allowed', async ({ request, principal }, { action }) => {
@@ -82,27 +108,26 @@ export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
         ipAddress: null,
         forwardedFor: null,
       })
-      if (answered.ok || answered.status === 204) return answered
-      const body = (await answered.json().catch(() => ({}))) as {
-        message?: string
-        blockers?: string[]
-        refusals?: string[]
-        conflicts?: unknown[]
-      }
-      const items = body.blockers ?? body.refusals
-      return options.problem(answered.status, {
-        code: CODES[answered.status] ?? 'refused',
-        title: body.message ?? (key ? 'The workspace cannot be published' : 'It was refused'),
-        ...(items ? { items } : {}),
-        ...(body.conflicts ? { conflicts: body.conflicts } : {}),
-      })
+      return said(answered, key ? 'The workspace cannot be published' : 'It was refused')
+    }),
+    // Story 790: classified inside release-routes.ts, by the same rule.
+    any('releases/*rest', 'allowed', async ({ request, principal }, { rest }) => {
+      const releases = options.workspaces()?.releaseRoutes
+      if (!releases) return undefined
+      if (!options.atLeast('content')) return options.notAtLevel('content', 'releases')
+      if (!options.enabled())
+        return options.problem(404, {
+          code: 'not-enabled',
+          title: 'Workspaces are not turned on for this site',
+        })
+      return said(await releases.handle(request, principal, `/${rest ?? ''}`), 'It was refused')
     }),
   ])
 
   return {
     capabilities(): string[] {
       return options.enabled() && options.atLeast('content') && options.workspaces()
-        ? ['workspace-publish', 'workspace-schedules', 'workspaces']
+        ? ['releases', 'workspace-publish', 'workspace-schedules', 'workspaces']
         : []
     },
 

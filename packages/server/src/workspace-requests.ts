@@ -14,6 +14,7 @@ import {
   type CoveredBy,
   type CoveredWrite,
   coveredWords,
+  inReleaseWords,
   type MergePlan,
   type SkipInMain,
   type WorkspaceMergeOutcome,
@@ -30,6 +31,7 @@ import {
 import {
   ApprovalNoticeRepository,
   ApprovalRepository,
+  type ChangeApproval,
   ChangeRepository,
   type Db,
   goingAhead,
@@ -47,6 +49,7 @@ import {
   WorkspaceGoLiveRepository,
   type WorkspaceMark,
   WorkspaceMarkRepository,
+  WorkspaceReleaseRepository,
   WorkspaceRepository,
   type WorkspaceRequest,
   WorkspaceRequestRepository,
@@ -947,6 +950,16 @@ export interface ScheduledApproval {
       closing(tx: Db): Promise<void>
     },
   ): ReturnType<WorkspaceRequestsOptions['merge']>
+  /** Story 790: published with others, as this person: its part of that one publish. */
+  together(setter: Principal): Promise<ApprovedTogether>
+}
+
+/** Story 790: what a publish of several asks and records of each one that was approved. */
+export interface ApprovedTogether {
+  approvals: ChangeApproval[]
+  /** Takes the request's row, so it is asked before any workspace's row is taken. */
+  still(tx: Db): Promise<string | undefined>
+  closing(tx: Db, change: { id: string; key: string }): Promise<void>
 }
 
 /** A refusal with what stands in the way, as a merge lists it. */
@@ -980,6 +993,7 @@ const SAID = {
   mayNotOpen: 'Only someone working in it can open it to change.',
   senderGone: 'Whoever sent it can no longer sign in, so it cannot be published as them.',
   scheduled: 'This workspace is scheduled: unschedule it first.',
+  inRelease: 'Scheduled, so it can’t be changed.',
   mayNotTakeOff: 'You may not take its time off.',
   changedSince: 'It was changed after it was approved: open it to change, and send it again.',
 } as const
@@ -1033,6 +1047,9 @@ interface Sendable {
 }
 
 /** Story 705: a part's states that ask nothing more of anyone. */
+/** The parts no one approved, which let past nothing the workflow holds. */
+const PASSED_BY: ReadonlySet<string> = new Set(['skipped', 'not-approved'])
+
 const PART_DONE: ReadonlySet<string> = new Set(['approved', 'skipped', 'not-approved'])
 
 /** "Legal" and "Brand", for a list of names. Pure. */
@@ -1287,10 +1304,11 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         decide: decides,
         publishWithoutApproval:
           waiting &&
+          !found?.release &&
           principal.isAdmin &&
           (await withoutApprovalRefused(db, principal, options.withoutApproval?.() === true)) ===
             undefined,
-        publish: approved && options.mayMerge?.(principal, found) === true,
+        publish: approved && !found?.release && options.mayMerge?.(principal, found) === true,
         reopen: approved && !principal.ci && worksIn(found, principal),
       },
       marks: marks.map((m) => {
@@ -1499,6 +1517,10 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       return then(tx)
     })
 
+  /** Story 790: the open release a workspace is in, read now. */
+  const releaseOf = async (workspaceId: number, tx: Db = db) =>
+    (await new WorkspaceReleaseRepository(tx).openFor([workspaceId])).get(workspaceId)
+
   const waitingOf = async (workspace: Workspace): Promise<WorkspaceRequest> => {
     const request = await records().openFor(workspace.id)
     if (request?.state !== 'waiting')
@@ -1528,10 +1550,14 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     workspace: Workspace,
     outcome: string | null,
   ): Promise<void> => {
+    // Story 790: its time is its release's, which goes on without it only once it is taken out.
+    if (workspace.release && workspace.goLive) throw new ApprovalRefused(SAID.inRelease, 409)
     const about = await aboutOf(principal, request, workspace)
     if (workspace.goLive && options.mayTakeOff && !(await options.mayTakeOff(principal, workspace)))
       throw new ApprovalRefused(SAID.mayNotTakeOff, 403)
     const done = await underApproved(request, async (tx) => {
+      const now = (await new WorkspaceGoLiveRepository(tx).locked(workspace.id)).goLive
+      if (now && !workspace.goLive) throw new ApprovalRefused(SAID.inRelease, 409)
       await records(tx).finish(request.id, 'withdrawn', outcome)
       await takeOff(tx, workspace, principal)
       await new ApprovalNoticeRepository(tx).noLongerReady(workspace.key)
@@ -1548,6 +1574,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     const person = (key: string) => ({ key, name: people.get(normaliseUuid(key)) ?? key })
     return parts.map((part) => {
       const skipped = part.history.find((h) => h.kind === 'skipped' && h.userKey)
+      const passed = part.history.find((h) => h.kind === 'not-approved' && h.userKey)
       return {
         workflow: part.workflow.name,
         approvedBy: [
@@ -1557,6 +1584,9 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         ].map(person),
         ...(part.state === 'skipped' && skipped?.userKey
           ? { skippedBy: person(skipped.userKey) }
+          : {}),
+        ...(part.state === 'not-approved' && passed?.userKey
+          ? { notApproved: { by: person(passed.userKey), reason: passed.comment ?? '' } }
           : {}),
       }
     })
@@ -1608,7 +1638,9 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       .map((a) =>
         a.skippedBy
           ? `"${a.workflow}" (skipped by ${a.skippedBy.name})`
-          : `"${a.workflow}" (${a.approvedBy.map((b) => b.name).join(', ')})`,
+          : a.notApproved
+            ? `"${a.workflow}" (not approved, by ${a.notApproved.by.name})`
+            : `"${a.workflow}" (${a.approvedBy.map((b) => b.name).join(', ')})`,
       )
       .join(', ')
 
@@ -1621,11 +1653,12 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       principal: Principal,
       request: WorkspaceRequest,
       workspace: Workspace,
-      approvals: Awaited<ReturnType<typeof approvalsOf>>,
+      /** None where the publish records them itself, with others'. */
+      approvals: Awaited<ReturnType<typeof approvalsOf>> | undefined,
       about: WorkspaceApprovalAbout,
     ) =>
     async (tx: Db, change: { id: string; key: string }): Promise<void> => {
-      await new ChangeRepository(tx).setApprovals(change.id, approvals)
+      if (approvals) await new ChangeRepository(tx).setApprovals(change.id, approvals)
       await records(tx).finish(request.id, 'merged', null, change.key)
       await new ApprovalNoticeRepository(tx).noLongerReady(workspace.key)
       await announce(
@@ -1692,15 +1725,24 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     about?: WorkspaceApprovalAbout,
   ): Promise<void> {
     const request = (await records().byId(asked.id)) ?? asked
+    // Story 790: one in a release waits for the rest of it, whatever time it was sent with.
+    const release = await releaseOf(workspace.id)
     const passed =
-      request.publishAt && request.publishAt.getTime() <= Date.now() ? request.publishAt : null
-    const timed = request.heldBy || passed ? null : request.publishAt
-    if (!request.heldBy && !passed && !timed)
+      !release && request.publishAt && request.publishAt.getTime() <= Date.now()
+        ? request.publishAt
+        : null
+    const timed = request.heldBy || passed || release ? null : request.publishAt
+    if (!request.heldBy && !passed && !timed && !release)
       return mergeApproved(principal, request, workspace, about)
     const { publishAt, ...said } = about ?? (await aboutOf(principal, request, workspace))
     const done = await underLock(
       request.id,
       async (tx) => {
+        if (timed) {
+          await new WorkspaceGoLiveRepository(tx).locked(workspace.id)
+          if (await releaseOf(workspace.id, tx)) return 'released' as const
+        }
+        if (release && request.publishAt) await records(tx).dropTime(request.id)
         await records(tx).approve(request, passed, timed !== null)
         if (timed) {
           await new WorkspaceGoLiveRepository(tx).set(workspace.id, {
@@ -1723,6 +1765,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       true,
     )
     if (!done) return
+    if (done === 'released') return approvedWhole(principal, asked, workspace, about)
     if (timed) {
       options.nudge?.()
       await audit(
@@ -1739,7 +1782,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       : undefined
     await announce(
       APPROVAL_READY,
-      { ...said, ...(publishAt && !passed ? { publishAt } : {}) },
+      { ...said, ...(publishAt && !passed && !release ? { publishAt } : {}) },
       { by: principal, ...(holder ? { heldBy: holder } : {}) },
     )
     const through = throughWords(await approvalsOf(request, principal))
@@ -1747,7 +1790,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       principal,
       'Approved',
       workspace,
-      `"${workspace.name}" is approved through ${through} and waits to be published${holder ? `, held by ${holder.name}` : ''}${passed ? `; its time, ${describeTime(passed)}, had passed` : ''}`,
+      `"${workspace.name}" is approved through ${through} and waits to be published${release ? ` with the release "${release.name}"` : ''}${holder ? `, held by ${holder.name}` : ''}${passed ? `; its time, ${describeTime(passed)}, had passed` : ''}`,
     )
     await options.tellReady?.({
       workspace: { key: workspace.key, name: workspace.name },
@@ -1762,7 +1805,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     const parts = await engine().ofWorkspace(principal, request.id)
     return {
       approvedBy: parts.map((p): StoredWorkflow => ({ workflow: p.workflow, version: '' })),
-      skipped: parts.filter((p) => p.state === 'skipped').map((p) => p.workflow.alias),
+      skipped: parts.filter((p) => PASSED_BY.has(p.state)).map((p) => p.workflow.alias),
     }
   }
 
@@ -1802,6 +1845,9 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     })
     // Story 705: merged by another meanwhile (an administrator's, of one that never merged).
     if (!merged.ok && (await workspaces.byId(workspace.id))?.state === 'merged') return
+    // Story 790: put in a release as this was approved, it waits with it.
+    if (!merged.ok && (await releaseOf(workspace.id)))
+      return approvedWhole(principal, request, workspace, about)
     if (!merged.ok && merged.refusals.length > 0) {
       await sendBackWhole(
         request,
@@ -1838,7 +1884,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     parts: readonly RequestView[],
     deciding: readonly RequestView[],
   ): Promise<void> {
-    if (mainWriter()?.goesAhead !== false || request.heldBy) return
+    if (mainWriter()?.goesAhead !== false || request.heldBy || workspace.release) return
     const last = parts.every((p) => {
       if (p.state === 'approved' || p.state === 'skipped') return true
       const left = p.stages.filter((s) => s.state === 'waiting' || s.state === 'pending')
@@ -1880,6 +1926,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       if (refused) throw new ApprovalRefused(refused, refused === SAID.staged ? 409 : 403)
     }
     const at = asked.at ?? null
+    if (at && workspace.release) throw new ApprovalRefused(inReleaseWords(workspace.release), 409)
     if (at && (Number.isNaN(at.getTime()) || at.getTime() <= Date.now()))
       throw new ApprovalRefused(SAID.past, 400)
     const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
@@ -2078,6 +2125,8 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       if (workspace.state !== 'open')
         throw new ApprovalRefused('This workspace was published already.', 409)
       if (workspace.stagedAsCame) throw new ApprovalRefused(SAID.staged, 409)
+      const release = await releaseOf(workspace.id)
+      if (release) throw new ApprovalRefused(inReleaseWords(release), 409)
       if (workspace.approvedAt) throw new ApprovalRefused(SAID.approved, 409)
       const waiting = await records().waitingFor(workspace.id)
       const coverage = await workspaceCoverage(db, workspace, await options.preview(workspace))
@@ -2477,6 +2526,27 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         )
           return 'left'
       }
+      if (await releaseOf(workspace.id)) {
+        // Story 790: in a release it is not published alone: it goes on, and waits with the rest.
+        if (!waiting) return 'left'
+        if (asked.rehearse) return 'carried-on'
+        const passed = await underLock(waiting.id, async (tx) => {
+          const repo = new ApprovalRepository(tx)
+          for (const part of await repo.ofWorkspaceRequest(waiting.id))
+            if (part.state === 'waiting') {
+              await repo.setState(part.id, 'not-approved')
+              await repo.record(part.id, {
+                kind: 'not-approved',
+                userKey: principal.id,
+                comment: asked.reason,
+              })
+            }
+          return true
+        })
+        if (!passed) return 'left'
+        await approvedWhole(principal, waiting, workspace)
+        return 'carried-on'
+      }
       await this.mergeWithoutApproval(principal, workspace, {
         reason: asked.reason,
         rehearse: asked.rehearse === true,
@@ -2532,6 +2602,8 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       if (request?.state !== 'approved') throw new ApprovalRefused(SAID.notApproved, 409)
       if (options.mayMerge?.(principal, workspace) !== true)
         throw new ApprovalRefused(SAID.mayNotMerge, 403)
+      const release = await releaseOf(workspace.id)
+      if (release) throw new ApprovalRefused(inReleaseWords(release), 409)
       const { approvedBy, skipped } = await approvedWith(request, principal)
       const own = (await options.refusals?.(workspace, principal, skipped, approvedBy)) ?? []
       if (own.length > 0) throw new RequestRefused(SAID.sendRefused, 403, own)
@@ -2573,7 +2645,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       if (request?.state !== 'approved') return undefined
       const parts = await new ApprovalRepository(db).ofWorkspaceRequest(request.id)
       const approvedBy = parts.map((p): StoredWorkflow => ({ workflow: p.workflow, version: '' }))
-      const skipped = parts.filter((p) => p.state === 'skipped').map((p) => p.workflow.alias)
+      const skipped = parts.filter((p) => PASSED_BY.has(p.state)).map((p) => p.workflow.alias)
       return {
         requestId: request.id,
         approvedBy,
@@ -2600,16 +2672,24 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           if (merged.ok) await mergeAudited(setter, workspace, setter, approvals)
           return merged
         },
+        async together(setter) {
+          const about = await aboutOf(setter, request, workspace)
+          return {
+            approvals: await approvalsOf(request, setter),
+            still: (tx) => noLongerApproved(tx, request),
+            closing: recordingIt(setter, request, workspace, undefined, about),
+          }
+        },
       }
     },
 
     /**
-     * Story 788: requests with a time whose last approval was given on a server on 0.110.0
-     * beside this one, which left them waiting: finished as that approval would have been here.
+     * Story 788: requests with a time, or (story 790) in a release, whose last approval was given on
+     * a server on 0.110.0 beside this one, which left them waiting: finished as that approval would have been here.
      */
     async finishLeft(before: Date): Promise<void> {
       for (const request of await records().waiting()) {
-        if (!request.publishAt) continue
+        if (!request.publishAt && !(await releaseOf(request.workspaceId))) continue
         const repo = new ApprovalRepository(db)
         const parts = await repo.ofWorkspaceRequest(request.id)
         if (parts.length === 0 || !parts.every((p) => PART_DONE.has(p.state))) continue
@@ -2670,6 +2750,46 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         workspace,
         `Opened "${workspace.name}" to change, which takes its approvals away`,
       )
+    },
+
+    /**
+     * Story 790: the same on the transaction that settles it with another in its release. Its
+     * request's row is locked already; false where it was not approved.
+     */
+    async settledWith(tx: Db, principal: Principal, workspace: Workspace): Promise<boolean> {
+      const request = await records(tx).openFor(workspace.id)
+      if (request?.state !== 'approved') return false
+      const about = await aboutOf(principal, request, workspace)
+      await records(tx).finish(request.id, 'withdrawn', `Opened to change by ${principal.name}.`)
+      await new ApprovalNoticeRepository(tx).noLongerReady(workspace.key)
+      await announce('Crombolo.ApprovalWithdrawn', about, { by: principal }, tx)
+      return true
+    },
+
+    /** Story 790: the stages a waiting workspace is at, and whether its last request came back. */
+    async standsAt(workspace: Workspace): Promise<{ waitsFor: string[]; sentBack: boolean }> {
+      const request = await records().openFor(workspace.id)
+      if (!request) {
+        const last = (await records().forWorkspace(workspace.id, 1))[0]
+        return { waitsFor: [], sentBack: last?.state === 'sent-back' }
+      }
+      if (request.state !== 'waiting') return { waitsFor: [], sentBack: false }
+      const reader = await senderOf(request.sentBy)
+      const parts = reader ? await engine().ofWorkspace(reader, request.id) : []
+      return {
+        waitsFor: [
+          ...new Set(
+            parts.flatMap((p) =>
+              p.stages.flatMap((s) =>
+                s.state === 'waiting'
+                  ? [p.workflow.stages.find((one) => one.alias === s.alias)?.name ?? s.alias]
+                  : [],
+              ),
+            ),
+          ),
+        ],
+        sentBack: false,
+      }
     },
 
     /**

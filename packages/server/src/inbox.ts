@@ -98,7 +98,7 @@ export interface InboxHandover {
 export interface InboxNotApproved {
   kind: 'not-approved'
   key: string
-  subject: { kind: 'workspace' | 'page' | 'item'; key: string; name: string }
+  subject: { kind: 'workspace' | 'page' | 'item' | 'release'; key: string; name: string }
   workflows: string[]
   reason: string
   by: { key: string; name: string }
@@ -121,7 +121,9 @@ export interface InboxReady {
 export interface InboxGoLive {
   kind: 'cannot-publish' | 'not-published'
   key: string
-  workspace: { key: string; name: string }
+  workspace?: { key: string; name: string }
+  /** Story 790: the release it is about, in place of a workspace. */
+  release?: { key: string; name: string }
   /** The time it was to go live at. */
   goLiveAt: string
   reason: string
@@ -286,7 +288,10 @@ export function createInbox({
             {
               kind: n.kind,
               key: String(n.id),
-              workspace: { key: n.subject.key, name: n.subject.name },
+              [n.subject.kind === 'release' ? 'release' : 'workspace']: {
+                key: n.subject.key,
+                name: n.subject.name,
+              },
               goLiveAt: (n.goLiveAt ?? n.at).toISOString(),
               reason: n.reason,
               state: n.readAt ? 'read' : 'unread',

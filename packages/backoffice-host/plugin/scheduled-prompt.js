@@ -6,6 +6,7 @@
 import { html, nothing, render } from '@umbraco-cms/backoffice/external/lit'
 import { actionElement } from './dialog-actions.js'
 import { pageDialog } from './dialog-styles.js'
+import { releasesApi } from './releases-client.js'
 import {
   askingFetch,
   changeModel,
@@ -50,14 +51,17 @@ const pagesLive = async (key) => {
   return pages > 0 ? `${pages} page${pages === 1 ? '' : 's'}` : ''
 }
 
-const nameOf = (key) =>
-  workspacesApi.view(key).then(
+const nameOf = (key, release) =>
+  (release ? releasesApi : workspacesApi).view(key).then(
     (view) => view.name,
     () => '',
   )
 
-const askWorkspace = async ({ key, at }, changes) => {
-  const [name, pages] = await Promise.all([key ? nameOf(key) : '', at ? '' : pagesLive(key)])
+const askWorkspace = async ({ key, at, release }, changes) => {
+  const [name, pages] = await Promise.all([
+    key ? nameOf(key, release) : '',
+    at || release ? '' : pagesLive(key),
+  ])
   const row = at ? [WORDS.goesLive, longMoment(at)] : [WORDS.goLive, pages]
   return asked(
     `${at ? 'Schedule' : 'Publish'} ${name || 'workspaces'}?`,
@@ -70,8 +74,8 @@ const askWorkspace = async ({ key, at }, changes) => {
   )
 }
 
-const askSettle = async ({ key, at }, conflicts) => {
-  const model = settleModel(conflicts, { name: await nameOf(key), at })
+const askSettle = async ({ key, at, release }, conflicts) => {
+  const model = settleModel(conflicts, { name: await nameOf(key, release), at })
   return asked(
     model.title,
     model.conflicts.map(

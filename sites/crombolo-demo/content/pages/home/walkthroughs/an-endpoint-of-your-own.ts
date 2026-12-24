@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'An endpoint of your own', 'es-ES': 'Un endpoint propio' },
-  order: 30,
+  order: 32,
   values: {
     umbracoUrlName: 'an-endpoint-of-your-own',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/an-endpoint-of-your-own.md`,

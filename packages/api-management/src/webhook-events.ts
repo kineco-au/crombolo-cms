@@ -70,6 +70,14 @@ export const WEBHOOK_EVENTS: readonly WebhookEventInfo[] = [
   event('WorkspaceUnscheduled', 'Workspace Unscheduled', 'Content'),
   event('WorkspaceCannotPublish', 'Scheduled Workspace Can’t Be Published', 'Content'),
   event('WorkspaceNotPublished', 'Scheduled Workspace Not Published', 'Content'),
+  // Story 790: workspaces that go live together.
+  event('ReleaseMade', 'Release Made', 'Content'),
+  event('ReleaseChanged', 'Release Changed', 'Content'),
+  event('ReleaseScheduled', 'Release Scheduled', 'Content'),
+  event('ReleaseUnscheduled', 'Release Unscheduled', 'Content'),
+  event('ReleaseCannotPublish', 'Scheduled Release Can’t Be Published', 'Content'),
+  event('ReleasePublished', 'Release Published', 'Content'),
+  event('ReleaseNotPublished', 'Scheduled Release Not Published', 'Content'),
   event('CommerceProductChanged', 'Shop Product Changed', 'Commerce'),
   // Story 636: after a step servers on the last release could not follow, for a CDN to drop its copies.
   event('SiteUpgraded', 'Site Upgraded', 'Site'),

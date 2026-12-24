@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Run on Postgres', 'es-ES': 'Pasar a Postgres' },
-  order: 21,
+  order: 23,
   values: {
     umbracoUrlName: 'run-on-postgres',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/run-on-postgres.md`,

@@ -130,7 +130,7 @@ export function settleModel(conflicts, own, now, timeZone) {
 const OWN_API = /\/(crombolo\/api|management\/api)\//
 const PUBLISHES =
   /\/(publish|publish-with-descendants|unpublish|update-and-publish|create-and-publish|approve)(\/|$)|\/api\/publishing\//
-const WORKSPACE_PUBLISH = /\/api\/workspaces\/(?:([^/]+)\/)?publish$/
+const WORKSPACE_PUBLISH = /\/api\/(workspaces|releases)\/(?:([^/]+)\/)?publish$/
 
 /** Whether a request may write to Main; an upload goes nowhere until what uses it is saved. */
 export const mayWrite = (method, path) =>
@@ -143,7 +143,11 @@ export const mayWrite = (method, path) =>
 export function askedBy(path) {
   const workspace = WORKSPACE_PUBLISH.exec(path)
   return workspace
-    ? { workspace: workspace[1] ?? null }
+    ? {
+        workspace: workspace[2] ?? null,
+        // Story 790: a release is asked about as one workspace is.
+        ...(workspace[1] === 'releases' ? { release: true } : {}),
+      }
     : { workspace: undefined, publishing: PUBLISHES.test(path) }
 }
 
@@ -211,7 +215,11 @@ export function askingFetch({ send, askChange, askWorkspace, askSettle, settled 
         asked.workspace === undefined
           ? undefined
           : JSON.parse(copy ? await copy.clone().text() : (sending[1]?.body ?? '{}'))
-      const about = { key: asked.workspace, at: sent?.at }
+      const about = {
+        key: asked.workspace,
+        at: sent?.at,
+        ...(asked.release ? { release: true } : {}),
+      }
       if (conflicts) {
         const answers = await oneAtATime(() => askSettle(about, conflicts))
         if (!answers) return response

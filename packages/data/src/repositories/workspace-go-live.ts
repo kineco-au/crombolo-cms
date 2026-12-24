@@ -225,22 +225,26 @@ const NONE = {
 /**
  * Story 788: a workspace scheduled, or approved and waiting, has a request that `stands_in`,
  * waiting on no workflow: a server on 0.110.0 running beside this one reads any waiting request
- * as a workspace to leave alone, and knows neither state. Nothing of this release lists it.
+ * as a workspace to leave alone, and knows neither state. Nothing of this release lists it. Story
+ * 790: one in a release has one too, unless a request of its own waits.
  */
 export async function standIn(db: Db, workspaceId: number): Promise<void> {
   const open = await db.q
     .selectFrom('workspace')
-    .select(['state', 'go_live_state', 'go_live_by', 'owner_key'])
+    .select(['state', 'go_live_state', 'go_live_by', 'owner_key', 'release_id'])
     .where('id', '=', workspaceId)
     .executeTakeFirst()
-  const approved = await db.q
+  const requests = await db.q
     .selectFrom('workspace_request')
-    .select('sent_by')
+    .select(['sent_by', 'state'])
     .where('workspace_id', '=', workspaceId)
-    .where('state', '=', 'approved')
-    .executeTakeFirst()
+    .where('state', 'in', ['approved', 'waiting'])
+    .where('stands_in', 'is', null)
+    .execute()
+  const approved = requests.find((r) => r.state === 'approved')
+  const released = open?.release_id !== null && !requests.some((r) => r.state === 'waiting')
   const scheduled = open?.go_live_state === 'scheduled' || open?.go_live_state === 'failed'
-  const wanted = open?.state === 'open' && (scheduled || approved !== undefined)
+  const wanted = open?.state === 'open' && (scheduled || approved !== undefined || released)
   const standing = await db.q
     .selectFrom('workspace_request')
     .select(['id', 'state'])
@@ -298,10 +302,12 @@ export class WorkspaceGoLiveRepository {
       accepted: readonly string[]
       tried: boolean
       main?: MainThen
+      /** Story 790: when its release was given the time, by which it is ordered among others. */
+      setAt?: Date
     },
   ): Promise<string> {
     const token = crypto.randomUUID()
-    const now = DbDate.toDb(new Date())
+    const now = DbDate.toDb(time.setAt ?? new Date())
     await this.#db.q
       .updateTable('workspace')
       .set({
@@ -553,6 +559,24 @@ export class WorkspaceGoLiveRepository {
       })
       .where('id', '=', id)
       .where('go_live_claim', '=', claim)
+      .execute()
+  }
+
+  /** Story 790: those of a release published at its time, on the transaction that published it. */
+  async publishedTogether(ids: readonly number[]): Promise<void> {
+    if (ids.length === 0) return
+    await this.#db.q
+      .updateTable('workspace')
+      .set({
+        go_live_state: 'published',
+        go_live_reason: null,
+        go_live_told: null,
+        go_live_main: null,
+        go_live_answers: null,
+        go_live_about: null,
+      })
+      .where('id', 'in', [...ids])
+      .where('go_live_at', 'is not', null)
       .execute()
   }
 

@@ -1,5 +1,5 @@
 /**
- * Story 788: whoever scheduled a workspace, told that something stands in its way, or that it was
+ * Story 788: whoever scheduled a workspace, or (story 790) a release, told that something stands in its way, or that it was
  * not published at its time: in the Inbox, and by e-mail where the site sends it.
  * docs/workspaces.md, "Scheduled".
  */
@@ -16,7 +16,11 @@ export const goLiveWords = (told: Pick<GoLiveTold, 'kind' | 'at' | 'reason'>, na
 export async function tellGoLive(db: Db, options: TellOptions, told: GoLiveTold): Promise<void> {
   const fresh = await new ApprovalNoticeRepository(db).tell([told.to.key], {
     kind: told.kind,
-    subject: { kind: 'workspace', ...told.workspace },
+    subject: {
+      kind: told.workspace.release ? 'release' : 'workspace',
+      key: told.workspace.key,
+      name: told.workspace.name,
+    },
     workflows: [],
     reason: told.reason,
     by: told.to,
@@ -34,7 +38,7 @@ export async function tellGoLive(db: Db, options: TellOptions, told: GoLiveTold)
   if (!person?.email) return
   const words = goLiveWords(told, told.workspace.name)
   const link = options.backOfficeUrl
-    ? `\n\n${options.backOfficeUrl}/section/content/workspaces?workspace=${told.workspace.key}`
+    ? `\n\n${options.backOfficeUrl}/section/${told.workspace.release ? `releases?release=${told.workspace.key}` : `content/workspaces?workspace=${told.workspace.key}`}`
     : ''
   await options.email.send({
     to: [{ email: String(person.email) }],

@@ -34,6 +34,7 @@ import {
 import { inboxChanged } from './inbox-count.js'
 import {
   GO_LIVE_KINDS,
+  goLiveOf,
   handoverSays,
   itemId,
   itemNamed,
@@ -42,6 +43,7 @@ import {
   stateTag,
   translationAbout,
 } from './inbox-model.js'
+import { showRelease } from './releases-state.js'
 import { toldWords } from './workspace-go-live-model.js'
 import { showWorkspace } from './workspaces-state.js'
 import './workspace-review.js'
@@ -219,7 +221,7 @@ export class CromboloInboxItemElement extends UmbLitElement {
     if (full.kind === 'ready')
       return this.#head('ready', full.workspace.name, READY_SAYS, stateTag(full))
     if (GO_LIVE_KINDS.includes(full.kind))
-      return this.#head(full.kind, full.workspace.name, toldWords(full), stateTag(full))
+      return this.#head(full.kind, goLiveOf(full).name, toldWords(full), stateTag(full))
     if (full.kind === 'not-approved')
       return html`${this.#head('not-approved', full.subject.name, `${full.by.name}, ${when(full.at)}`, stateTag(full))}
         <p>${full.workflows.join(', ')}</p>
@@ -265,7 +267,7 @@ export class CromboloInboxItemElement extends UmbLitElement {
       <uui-button
         look="primary"
         label="Open"
-        @click=${() => showWorkspace(told.workspace.key)}></uui-button>
+        @click=${() => (told.release ? showRelease(told.release.key) : showWorkspace(told.workspace.key))}></uui-button>
       ${
         told.state === 'read'
           ? nothing

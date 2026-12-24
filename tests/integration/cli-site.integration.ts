@@ -560,6 +560,15 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     await merged.stop()
   }, 300_000)
 
+  test('Release workspaces together: both live at once, with the title picked (story 790)', async () => {
+    const site = await bakery('release')
+    await follow('release-workspaces-together', site, [])
+    const published = await serve(site)
+    expect(await page(published, '/')).toContain('<h1>Our spring menu is here</h1>')
+    expect(await page(published, '/opening-hours')).toContain('Opening hours')
+    await published.stop()
+  }, 300_000)
+
   /** Story 688: the approvals walkthroughs, each from a copy of the site the one before left. */
   const MAYA = { username: 'maya@example.com', password: 'Maya-walkthrough-1!' }
   const ADMIN_LOGIN = 'admin@crombolo.local'
@@ -1348,6 +1357,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       'send-for-approval',
       'review-and-approve',
       'when-the-usual-way-wont-do',
+      'release-workspaces-together',
       'webhooks',
       'ship-the-site',
       'a-site-in-several-languages',

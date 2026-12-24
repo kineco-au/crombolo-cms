@@ -297,14 +297,14 @@ export const scheduledFields = [
   },
 ] as const
 
-const shownValue = (value: unknown): string =>
+export const shownValue = (value: unknown): string =>
   value === undefined || value === null || value === ''
     ? '(empty)'
     : typeof value === 'string'
       ? value
       : JSON.stringify(value)
 
-const itemShown = (item: { name: string; what?: string }) =>
+export const itemShown = (item: { name: string; what?: string }) =>
   item.what ? `${item.name}: ${item.what}` : item.name
 
 /** Says each scheduled workspace it is in the way of, and each conflict with one, a line for each. */
@@ -367,21 +367,28 @@ export async function publishWorkspaces(
   flags: { 'dry-run'?: boolean; yes?: boolean; 'accept-lossy'?: string[]; settle?: string[] },
   /** Story 788: scheduled for then, rather than published now. */
   at?: Date,
+  /** Story 790: the release they are in, published in place of them. */
+  release?: string,
 ): Promise<Published> {
   const rehearse = flags['dry-run'] || !flags.yes
   const goesLiveAt = at?.toISOString() ?? null
   const body = {
     accept: flags['accept-lossy'] ?? [],
     rehearse,
-    workspaces: keys,
+    ...(release ? {} : { workspaces: keys }),
     ...(goesLiveAt ? { at: goesLiveAt } : {}),
   }
   // One published on its approvals answers with its request, not with the pages.
-  const planned = keys.length === 1 ? await plannedGoes(site, keys[0] as string) : NOTHING_GOES
+  const planned =
+    keys.length === 1 && !release ? await plannedGoes(site, keys[0] as string) : NOTHING_GOES
   const send = (answers?: Record<string, string>) =>
     site.call(
       'POST',
-      keys.length === 1 ? `workspaces/${keys[0]}/publish` : 'workspaces/publish',
+      release
+        ? `releases/${release}/publish`
+        : keys.length === 1
+          ? `workspaces/${keys[0]}/publish`
+          : 'workspaces/publish',
       answers ? { ...body, answers } : body,
     )
   const settles = settlesOf(flags.settle)
@@ -409,7 +416,7 @@ export async function publishWorkspaces(
     published?: PublishedAnswer[]
     scheduled?: InTheWayShown[]
     conflicts?: ScheduledConflictShown[]
-    reopened?: boolean
+    reopened?: boolean | string[]
   }
   if (response.status === 400)
     throw new CliError('usage', answer.message ?? answer.title ?? 'The site refused it.')
@@ -418,7 +425,9 @@ export async function publishWorkspaces(
     const scheduledConflicts = Array.isArray(answer.conflicts) ? answer.conflicts : []
     const blockers = answer.items ??
       answer.blockers ?? [answer.message ?? answer.title ?? `refused (${response.status})`]
-    if (scheduledConflicts.length > 0) io.say(`  ${answer.message ?? answer.title}`)
+    const said = answer.message ?? answer.title
+    if (scheduledConflicts.length > 0 || (release && said && !blockers.includes(said)))
+      io.say(`  ${answer.message ?? answer.title}`)
     if (inTheWay.length + scheduledConflicts.length === 0)
       for (const b of blockers) io.say(`  ${b}`)
     sayScheduled(io, inTheWay, scheduledConflicts)

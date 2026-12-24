@@ -128,6 +128,8 @@ down notices (story 365).
     afterwards (story 787, see below).
   - `workspace-schedules` means a workspace can be given a time to go live at (story 788, see
     below).
+  - `releases` means workspaces can be put together in a release and published as one (story 790, see
+    below).
   - `restart` means the site can be restarted (see below).
   - `live-site` means another site may ask whether this one answers its account
     (see below).
@@ -1532,6 +1534,18 @@ level is `content`:
   view ([workspaces](workspaces.md#over-http)), with `conflicted` and
   `conflicts`, what it was last found in conflict over (story 407). An administrator reads
   one they are not in with `includePrivate=true`, as in the back office (story 401).
+
+## Releases (`releases`, optional)
+
+A host puts workspaces together and publishes them as one (story 790), at level `content`:
+`<api>/environments/{id}/releases` and what is below it are the back office's own routes, for the person
+([workspaces](workspaces.md#releases-story-790) lists them), and answer the same.
+
+- **A refusal** is `forbidden` (403), `conflict` (409) or `refused`, each thing in the way in `items`. A conflict between
+  its workspaces is under `conflicts`, and a workspace's own time that would go under `times`.
+- **A release that is not ready** is 409 `conflict`, saying what it waits for; nothing is written.
+- **Someone who may not open a workspace in it** is given its `owner`, `changes` and `state`, with no `key` or `name`.
+- `Crombolo-Accept: scheduled`, or `accept`, goes ahead with a release in the way of a scheduled workspace.
 
 ## Names from before 0.111
 

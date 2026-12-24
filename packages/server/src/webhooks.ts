@@ -296,6 +296,10 @@ export interface WebhookFacts extends RaisedWebhookEvent {
     owner: string
     state: 'open' | 'published'
   }
+  /** Story 790: the release a release event is about, its workspaces by their keys alone. */
+  release?: { key: string; name: string; state: 'open' | 'published'; workspaces: string[] }
+  /** What changed of it. */
+  did?: 'renamed' | 'added' | 'removed' | 'settled' | 'deleted'
   /** Who did it, for a workspace event: a person, or a tool acting for one. */
   by?: 'person' | 'tool'
   tool?: { id: string; name: string }
@@ -399,6 +403,21 @@ const workspaceOf = (facts: WebhookFacts) => {
   }
 }
 
+/** A release event as a payload names it (story 790). Pure. */
+const releaseOf = (facts: WebhookFacts, r: NonNullable<WebhookFacts['release']>) => ({
+  Release: { Key: r.key, Name: r.name, State: r.state, Workspaces: r.workspaces },
+  By: facts.by ?? 'person',
+  ...(facts.tool ? { Tool: { Id: facts.tool.id, Name: facts.tool.name } } : {}),
+  ...(facts.did ? { Did: facts.did } : {}),
+  ...(facts.change ? { Change: { Key: facts.change.key, Name: facts.change.name } } : {}),
+  ...(facts.goLive
+    ? {
+        GoLiveAt: facts.goLive.at,
+        ...(facts.goLive.reason ? { Reason: facts.goLive.reason } : {}),
+      }
+    : {}),
+})
+
 /** Story 441: a page's approval step, facts only; raised before story 692, perhaps still queued. */
 interface ApprovalWebhookFacts {
   request: string
@@ -481,6 +500,7 @@ export function webhookPayload(
   payload: WebhookDefinition['payload'],
 ): Record<string, unknown> {
   if (facts.workspace) return { Id: facts.key, ...workspaceOf(facts) }
+  if (facts.release) return { Id: facts.key, ...releaseOf(facts, facts.release) }
   if (facts.commerce)
     return {
       Id: facts.key,
