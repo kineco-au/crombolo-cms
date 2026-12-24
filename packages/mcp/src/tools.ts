@@ -103,6 +103,7 @@ export const DESTRUCTIVE_VERBS: ReadonlySet<string> = new Set([
 
 export const UNDOABLE_VERBS: ReadonlySet<string> = new Set([
   'add',
+  'bring-back',
   'new',
   'update',
   'set',

@@ -13,7 +13,7 @@ import { ask } from './ask.js'
 import { actionButtons } from './dialog-actions.js'
 import { filterPillStyles } from './filter-pills.js'
 import { middlewareSection } from './middleware-changes.js'
-import { askLost, routesSection, routesSectionStyles } from './route-changes.js'
+import { lostContent, routesSection, routesSectionStyles } from './route-changes.js'
 import { lostRoutes } from './routes-model.js'
 import { changeApproved, publishApproved } from './workspace-approved.js'
 import { switchWorkspace } from './workspace-choosing.js'
@@ -40,7 +40,9 @@ import {
   sharedFrom,
   workspaceTarget,
 } from './workspace-switch.js'
+import './callout.js'
 import './workspace-request.js'
+import { alsoWords, LIVE_WORDS, publishRows, shortNames } from './workspace-bar-model.js'
 import { recordToggles, recordWords, shownRecords } from './workspace-records-model.js'
 import {
   APPROVED_LABEL,
@@ -109,6 +111,16 @@ const plainValue = (value) => {
   return value.length > 600 ? `${value.slice(0, 600)}…` : value
 }
 
+/** Story 793: a summary's row: its first names, or for what is no page, how many of each kind. */
+const sectionSays = ({ kind, rows }) =>
+  kind === 'files'
+    ? alsoWords({
+        images: rows.filter((r) => r.image).length,
+        files: rows.filter((r) => r.of === 'media' && !r.image).length,
+        paths: rows.flatMap((r) => r.path ?? []),
+      })
+    : shortNames(rows.map((r) => r.name))
+
 const PENDING_SAYS = {
   move: 'Moved to another place in the tree.',
   sort: 'Put in another order among the pages beside it.',
@@ -124,6 +136,25 @@ const fileSays = (file) =>
     : file.base === null || file.base === undefined
       ? 'New.'
       : 'Changed.'
+
+/**
+ * Story 793: what publishing the workspace does, said before it is done, with each address that
+ * goes. The addresses accepted once the person said yes; undefined where they did not.
+ */
+async function askPublish(host, name, plan, files, routes = []) {
+  const lost = lostRoutes(routes)
+  const yes = await ask(host, {
+    headline: `Publish ${name}?`,
+    content: html`${publishRows(plan, files).map(
+      ({ label, says }) => html`<div
+        style="display: flex; justify-content: space-between; gap: 24px; padding: 6px 0"
+      ><span>${label}</span><span style="text-align: end">${says}</span></div>`,
+    )}${lostContent(lost)}`,
+    confirmLabel: PUBLISH_LABEL,
+    color: 'positive',
+  })
+  return yes ? lost.map((route) => route.accept) : undefined
+}
 
 const PENDING_WORDS = {
   move: 'Moved',
@@ -150,8 +181,10 @@ const mergePageWords = (page) => {
       : what.length > 0
         ? `${what.join(', ').replace(/^./, (c) => c.toUpperCase())} changed`
         : 'Unchanged',
-    page.publish ? 'published' : '',
-    page.unpublish ? 'unpublished' : '',
+    page.publish ? 'goes live' : '',
+    page.unpublish ? 'comes down' : '',
+    page.stays ? 'stays down' : '',
+    page.scheduled ? 'scheduled' : '',
   ]
     .filter(Boolean)
     .join(', ')
@@ -464,10 +497,8 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   }
 
   async #mergeNow(view) {
-    const lost = await askLost(this, this._merge.diff.routes, {
-      headline: `Merge ${view.name}?`,
-      confirmLabel: 'Merge',
-    })
+    const { plan, diff } = this._merge
+    const lost = await askPublish(this, view.name, plan, diff.files, diff.routes)
     if (!lost) return
     this._merge = { ...this._merge, says: 'Merging…' }
     this.#mergingKey = view.key
@@ -549,6 +580,35 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     }
   }
 
+  #mergedRow(section, row, urls, edit) {
+    const at = (path) => new URL(path, document.baseURI).pathname
+    if (row.path)
+      return html`<li>
+        <span class="what">${row.path}</span>
+        <a href=${at(fileLink(row.path))}>Open</a>
+      </li>`
+    const open =
+      row.of === 'media'
+        ? at(`section/media/workspace/media/edit/${row.key}`)
+        : row.of === 'element'
+          ? at(`section/library/workspace/element/edit/${row.key}`)
+          : edit(row.key)
+    return html`<li>
+      <span class="what">${row.name}${row.made ? html` <span class="hint">new</span>` : nothing}</span>
+      ${
+        section.kind === 'deleted'
+          ? html`<a href=${at('section/content/recycle-bin')}>Recycle bin</a>`
+          : html`<a href=${open}>Open</a>
+              ${
+                section.kind === 'published' && urls.get(row.key)
+                  ? html`<a href=${urls.get(row.key)} target="_blank" rel="noopener">View on site</a>`
+                  : nothing
+              }
+              ${section.kind === 'approval' ? html`<a href=${at('section/inbox')}>Inbox</a>` : nothing}`
+      }
+    </li>`
+  }
+
   #merged(id) {
     if (this._summary?.id !== id) {
       this.#loadSummary(id)
@@ -568,7 +628,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         <div class="head">
           <span class="dot" style=${change.workspaceKey ? `background:${colourOf(change.workspaceKey)}` : ''}></span>
           <h2>${name}</h2>
-          <span class="merged-badge"><uui-icon name="icon-check"></uui-icon> Merged into Main</span>
+          <span class="merged-badge"><uui-icon name="icon-check"></uui-icon> Published</span>
         </div>
         <p class="hint">Merged ${when(change.finishedAt ?? change.startedAt)}</p>
         <div class="chips">
@@ -578,38 +638,14 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         ${
           sections.length === 0
             ? html`<p>It held no changes, so nothing in Main changed.</p>`
-            : sections.map(
-                (section) => html`<div class="field wide">
-                  <h3>${section.title}</h3>
+            : html`<div class="merged-rows">${sections.map(
+                (section) => html`<details>
+                  <summary><strong>${section.title}</strong><span>${sectionSays(section)}</span></summary>
                   <ul class="merged-list">
-                    ${section.rows.map((row) =>
-                      section.kind === 'files'
-                        ? html`<li>
-                            <span class="what">${row.path}</span>
-                            <a href=${new URL(fileLink(row.path), document.baseURI).pathname}>Open</a>
-                          </li>`
-                        : html`<li>
-                            <span class="what">${row.name}${row.made ? html` <span class="hint">new</span>` : nothing}</span>
-                            ${
-                              section.kind === 'deleted'
-                                ? html`<a href=${new URL('section/content/recycle-bin', document.baseURI).pathname}>Recycle bin</a>`
-                                : html`<a href=${edit(row.key)}>Open</a>
-                                    ${
-                                      section.kind === 'published' && urls.get(row.key)
-                                        ? html`<a href=${urls.get(row.key)} target="_blank" rel="noopener">View on site</a>`
-                                        : nothing
-                                    }
-                                    ${
-                                      section.kind === 'approval'
-                                        ? html`<a href=${new URL('section/inbox', document.baseURI).pathname}>Inbox</a>`
-                                        : nothing
-                                    }`
-                            }
-                          </li>`,
-                    )}
+                    ${section.rows.map((row) => this.#mergedRow(section, row, urls, edit))}
                   </ul>
-                </div>`,
-              )
+                </details>`,
+              )}</div>`
         }
       </div></section>
       ${actionButtons(
@@ -732,17 +768,15 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   /** Merges a workspace with no conflicts from Main's grid; what must be settled first opens its merge. */
   async #mergeFromGrid(row) {
     // Story 769: an address that goes, or a protection turned off, is said in the merge itself.
-    const { routes = [], middleware = [] } = await workspacesApi.diff(row.key).catch(() => ({}))
+    const [{ routes = [], middleware = [], files = [] }, plan] = await Promise.all([
+      workspacesApi.diff(row.key).catch(() => ({})),
+      workspacesApi.plan(row.key).catch(() => undefined),
+    ])
     // Story 771: so is what changes of the middleware, which may run on every page.
     if (middleware.length > 0 || routes.some((route) => route.accept || route.off.length > 0))
       return showWorkspace(row.key, 'merge')
-    const yes = await ask(this, {
-      headline: `Merge ${row.name} into Main?`,
-      content: 'Its changes go into Main, and the workspace is closed.',
-      confirmLabel: 'Merge',
-      color: 'positive',
-    })
-    if (!yes) return
+    if (!plan || plan.refusals?.length > 0) return showWorkspace(row.key, 'merge')
+    if (!(await askPublish(this, row.name, plan, files))) return
     this._status = `Merging ${row.name}…`
     try {
       const done = await workspacesApi.merge(row.key, [])
@@ -1071,8 +1105,16 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     const blocked = [...(plan.pending ?? [])].filter((p) => p.conflict)
     // Story 462: a staged change waits until this site runs the extension version it names.
     const upgrade = plan.waiting ?? []
+    // Story 793: what stops this person, such as a page they may not publish.
+    const refusals = plan.refusals ?? []
+    const arriving = (plan.pages ?? []).filter((p) => p.arrives).map((p) => p.name)
     const ready =
-      toSettle === 0 && blocked.length === 0 && waiting === 0 && upgrade.length === 0 && !done
+      refusals.length === 0 &&
+      toSettle === 0 &&
+      blocked.length === 0 &&
+      waiting === 0 &&
+      upgrade.length === 0 &&
+      !done
     const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
     const left = [
       toSettle > 0 ? `Settle ${count(toSettle, 'conflict')}` : '',
@@ -1100,6 +1142,12 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         ${toSettle > 0 ? html`<span class="chip warn">${count(toSettle, 'conflict')}${readOnly ? '' : ' to settle'}</span>` : nothing}
         ${findings.length > 0 && !readOnly ? html`<span class="chip">${count(findings.length, 'thing')} to accept</span>` : nothing}
       </div>
+      ${refusals.map((says) => html`<crombolo-callout kind="warning">${says}</crombolo-callout>`)}
+      ${
+        arriving.length > 0
+          ? html`<crombolo-callout kind="warning">${LIVE_WORDS.arrives(arriving)}</crombolo-callout>`
+          : nothing
+      }
       ${routesSection(diff.routes)}
       ${middlewareSection(diff.middleware)}
       ${
@@ -1375,6 +1423,19 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     .tabs {
       --uui-tab-group-gap: 18px;
       border-bottom: 1px solid var(--uui-color-border);
+    }
+    .merged-rows details {
+      border-bottom: 1px solid var(--uui-color-divider, var(--uui-color-border));
+    }
+    .merged-rows summary {
+      display: flex;
+      justify-content: space-between;
+      gap: var(--uui-size-space-5);
+      padding: var(--uui-size-space-3) 0;
+      cursor: pointer;
+    }
+    .merged-rows summary span {
+      color: var(--uui-color-text-alt);
     }
     .tab-count {
       margin-left: var(--uui-size-space-2, 6px);

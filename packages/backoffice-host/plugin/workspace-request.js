@@ -14,6 +14,8 @@ import { useDialogStyles } from './dialog-styles.js'
 import { askLost } from './route-changes.js'
 import { changeApproved, publishApproved } from './workspace-approved.js'
 import { switchWorkspace } from './workspace-choosing.js'
+import './callout.js'
+import { LIVE_WORDS } from './workspace-bar-model.js'
 import { colourOf, tabWorkspace, workspacesApi } from './workspace-client.js'
 import { readMarks } from './workspace-marks.js'
 import {
@@ -485,6 +487,15 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
           ${shown.publishes ? html`<span>${shown.publishes}</span>` : nothing}
           ${back && shown.sentBack.note ? html`<p class="note">${shown.sentBack.note}</p>` : nothing}
         </div>
+        ${
+          // Story 793: open at the upgrade, the pages that go live with it now.
+          request.nowLive?.length > 0
+            ? html`<crombolo-callout
+                kind="warning"
+                headline=${LIVE_WORDS.nowLive(request.nowLive.length, this.workspace.name)}
+              >${request.nowLive.join(' · ')}</crombolo-callout>`
+            : nothing
+        }
         ${request.standing ? this.#standing(request.standing, back) : this.#rows(shown)}
         ${this._said ? html`<p class="said" role="alert">${this._said}</p>` : nothing}
       </section>

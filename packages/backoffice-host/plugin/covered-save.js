@@ -13,7 +13,7 @@ import {
 import { UMB_ELEMENT_PUBLISHING_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/element'
 import { createExtensionApi } from '@umbraco-cms/backoffice/extension-api'
 import { UmbConditionBase, umbExtensionsRegistry } from '@umbraco-cms/backoffice/extension-registry'
-import { css, html } from '@umbraco-cms/backoffice/external/lit'
+import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
 import {
   UMB_WORKSPACE_CONTEXT,
@@ -503,7 +503,7 @@ export class CromboloCoveredSaveItemAction extends UmbWorkspaceActionMenuItemBas
 
 /**
  * The bar's button: Umbraco's own, holding only its own menu, or, `meta.mode` `menu`, one button
- * whose click opens that menu.
+ * whose click opens that menu; story 793: `meta.symbol` draws it as three dots.
  */
 export class CromboloCoveredActionElement extends UmbWorkspaceActionElement {
   static properties = { _open: { state: true } }
@@ -524,6 +524,7 @@ export class CromboloCoveredActionElement extends UmbWorkspaceActionElement {
     if (this.manifest?.meta?.mode !== 'menu') return super.render()
     const meta = this.manifest.meta
     const label = meta.label
+    if (meta.symbol && this._items.length === 0) return nothing
     return html`
       <uui-button
         id="trigger"
@@ -534,12 +535,15 @@ export class CromboloCoveredActionElement extends UmbWorkspaceActionElement {
         label=${label}
         aria-haspopup="menu"
         aria-expanded=${this._open ? 'true' : 'false'}
-        >${label}<uui-symbol-expand id="expand"></uui-symbol-expand
-      ></uui-button>
+        >${
+          meta.symbol
+            ? html`<uui-symbol-more></uui-symbol-more>`
+            : html`${label}<uui-symbol-expand id="expand"></uui-symbol-expand>`
+        }</uui-button>
       <uui-popover-container
         id="menu"
         margin="6"
-        placement="top-end"
+        placement=${meta.symbol ? 'top-start' : 'top-end'}
         @toggle=${this.#toggled}
         @click=${this.#closing}
       >

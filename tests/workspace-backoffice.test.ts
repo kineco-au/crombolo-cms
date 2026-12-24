@@ -831,6 +831,9 @@ describe('who sees a workspace (story 451)', () => {
         { key: 'c', action: 'update' },
         { key: 'd', action: 'recycle' },
         { key: 'a', action: 'update' },
+        { key: 'e', action: 'update', wasLive: true },
+        { key: 'f', action: 'create', kind: 'media', name: 'Banner', image: true },
+        { key: 'g', action: 'update', kind: 'element', name: 'Hours', live: true },
       ],
       files: [{ path: 'components/content-types/offer.tsx', kind: 'changed' }],
     }
@@ -839,6 +842,7 @@ describe('who sees a workspace (story 451)', () => {
       ['b', { name: 'Offer', published: false, trashed: false }],
       ['c', { name: 'About', published: true, trashed: false }],
       ['d', { name: 'Old promo', published: false, trashed: true }],
+      ['e', { name: 'Contact', published: false, trashed: false }],
     ])
     const sections = mergeSections(change, items, ['C'])
     expect(
@@ -847,13 +851,14 @@ describe('who sees a workspace (story 451)', () => {
         x.rows.map((r) => r.name ?? r.path),
       ]),
     ).toEqual([
-      ['published', ['Home']],
-      ['draft', ['Offer']],
+      ['published', ['Home', 'Hours']],
+      ['down', ['Contact']],
+      ['still', ['Offer']],
       ['approval', ['About']],
       ['deleted', ['Old promo']],
-      ['files', ['components/content-types/offer.tsx']],
+      ['files', ['Banner', 'components/content-types/offer.tsx']],
     ])
-    expect(sections[1]?.rows[0]?.made).toBe(true)
+    expect(sections[2]?.rows[0]?.made).toBe(true)
     expect(mergeSections({}, new Map())).toEqual([])
   })
 

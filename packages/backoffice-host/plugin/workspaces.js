@@ -203,6 +203,11 @@ export const onInit = async (host, extensionRegistry) => {
   // Story 716: a covered page's bottom bar says its change is saved to a workspace.
   const { registerCoveredSave } = await import('./covered-save.js')
   registerCoveredSave(extensionRegistry)
+  // Story 793: a page's bar in a workspace, whose pages go live with it.
+  const { registerWorkspaceBar } = await import('./workspace-bar.js')
+  registerWorkspaceBar(extensionRegistry, IN_WORKSPACE_CONDITION)
+  const { installNowLive } = await import('./workspace-now-live.js')
+  installNowLive()
   // Story 703: where Main takes changes only by a merge, Publish goes there in one step.
   if (mine.mainMergeOnly) {
     const { registerPublishToMain } = await import('./publish-to-main.js')

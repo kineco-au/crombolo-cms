@@ -532,8 +532,8 @@ export function whoSees(view, groups = [], people = []) {
 }
 
 /**
- * What a merge did, as its summary shows it: the pages it touched grouped by where they
- * stand now (published, saved as drafts, sent for approval, deleted), then the files it
+ * What a merge did, as its summary shows it: the pages it touched grouped by how it left them
+ * (live, taken down, still down, sent for approval, deleted), then the media and files it
  * changed. `items` are the pages as the back office knows them now, by key: their name,
  * whether they are published, whether they are in the recycle bin; `forApproval` the
  * keys the merge sent for approval, known only in the tab that merged. Pure.
@@ -541,28 +541,38 @@ export function whoSees(view, groups = [], people = []) {
 export function mergeSections(change, items, forApproval = []) {
   const waiting = new Set(forApproval.map((k) => String(k).toLowerCase()))
   const sections = [
-    { kind: 'published', title: 'Published', rows: [] },
-    { kind: 'draft', title: 'Saved, not published', rows: [] },
+    { kind: 'published', title: 'Live', rows: [] },
+    { kind: 'down', title: 'Taken down', rows: [] },
+    { kind: 'still', title: 'Still down', rows: [] },
     { kind: 'approval', title: 'Sent for approval', rows: [] },
     { kind: 'deleted', title: 'Deleted', rows: [] },
   ]
   const into = (kind, row) => sections.find((x) => x.kind === kind).rows.push(row)
+  const media = []
   const seen = new Set()
   for (const page of change.pageChanges ?? []) {
     const key = String(page.key).toLowerCase()
     if (seen.has(key)) continue
     seen.add(key)
     const item = items.get(key)
-    const row = { key, name: item?.name ?? 'A page', made: page.action === 'create' }
-    if (page.action === 'recycle' || item?.trashed) into('deleted', row)
+    const row = {
+      key,
+      name: item?.name ?? page.name ?? 'A page',
+      made: page.action === 'create',
+      ...(page.kind && page.kind !== 'document' ? { of: page.kind } : {}),
+    }
+    if (page.action === 'recycle' || item?.trashed || page.trashed) into('deleted', row)
+    else if (page.kind === 'media') media.push({ ...row, image: page.image === true })
     else if (waiting.has(key)) into('approval', row)
-    else if (item?.published) into('published', row)
-    else into('draft', row)
+    else if (item?.published ?? page.live) into('published', row)
+    else into(page.wasLive ? 'down' : 'still', row)
   }
   const files = (change.files ?? []).map((f) => ({ path: f.path, kind: f.kind }))
   return [
     ...sections.filter((x) => x.rows.length > 0),
-    ...(files.length > 0 ? [{ kind: 'files', title: 'Files', rows: files }] : []),
+    ...(media.length + files.length > 0
+      ? [{ kind: 'files', title: 'Also', rows: [...media, ...files] }]
+      : []),
   ]
 }
 
@@ -819,11 +829,11 @@ export const workspacesApi = {
    * Story 785: one publishing action from Main, its answer; a body it cannot read, refused.
    * Throws as `fetch` does where no answer came, a gateway's for a server it can't reach included.
    */
-  publishing: async (action, body) => {
+  publishing: async (action, body, headers = {}) => {
     const response = await fetch(`${base()}/crombolo/api/publishing/${action}`, {
       method: 'POST',
       credentials: 'include',
-      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      headers: { accept: 'application/json', 'content-type': 'application/json', ...headers },
       body: JSON.stringify(body),
     })
     const said = await response.json().catch(() => undefined)
@@ -836,6 +846,18 @@ export const workspacesApi = {
       stage: 'check',
     }
   },
+  /** Story 793: a page taken down set to go live with the tab's workspace, in these languages. */
+  bringBack: (page, cultures) =>
+    workspacesApi.publishing(
+      'bring-back',
+      { page: String(page), ...(cultures ? { cultures } : {}) },
+      workspaceHeaders(),
+    ),
+  /** Story 793: how a page stands in a workspace: live or not there and in Main, by language. */
+  live: (key, page) => call(`/${key}/live/${page}`),
+  /** Story 793: the pages that go live with it since the upgrade, until someone has seen them. */
+  nowLive: (key) => call(`/${key}/now-live`),
+  saidNowLive: (key) => call(`/${key}/now-live`, { method: 'POST' }),
   /**
    * Story 716: a page's bottom bar in Main, `{ covered, saveInMain, publish, offered, into }`, by
    * `{ page }` for a page Main holds or `{ parent, type, name }` for one being made.
