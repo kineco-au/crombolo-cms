@@ -3796,7 +3796,7 @@ crombolo content new library:/Menus/Footer --type menu --set alias=footer
 Take a page live; --descendants for the branch below it. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content publish <page> [--descendants] [--culture <culture>] [--at <at>] [--until <until>] [--skip-approval] [--without-approval] [--reason <reason>] [--for-approval] [--workspace <workspace>] [--profile <profile>] [--env <env>] [--merge]
+crombolo content publish <page> [--descendants] [--culture <culture>] [--at <at>] [--until <until>] [--skip-approval] [--without-approval] [--reason <reason>] [--for-approval] [--workspace <workspace>] [--profile <profile>] [--env <env>] [--merge] [--dry-run]
 ```
 
 | Argument | Type | What it is |
@@ -3814,6 +3814,7 @@ crombolo content publish <page> [--descendants] [--culture <culture>] [--at <at>
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--merge` | boolean | When Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored. |
+| `--dry-run` | boolean | Say what it would do, changing nothing. |
 
 For example:
 
@@ -3958,7 +3959,7 @@ crombolo content sort / Home Blog --dry-run
 Take a page down; --descendants for the branch below it. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content unpublish <page> [--descendants] [--culture <culture>] [--at <at>] [--until <until>] [--skip-approval] [--without-approval] [--reason <reason>] [--for-approval] [--workspace <workspace>] [--profile <profile>] [--env <env>] [--merge]
+crombolo content unpublish <page> [--descendants] [--culture <culture>] [--at <at>] [--until <until>] [--skip-approval] [--without-approval] [--reason <reason>] [--for-approval] [--workspace <workspace>] [--profile <profile>] [--env <env>] [--merge] [--dry-run]
 ```
 
 | Argument | Type | What it is |
@@ -3976,6 +3977,7 @@ crombolo content unpublish <page> [--descendants] [--culture <culture>] [--at <a
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--merge` | boolean | When Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored. |
+| `--dry-run` | boolean | Say what it would do, changing nothing. |
 
 For example:
 

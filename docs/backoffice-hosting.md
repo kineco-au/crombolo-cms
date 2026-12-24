@@ -182,6 +182,17 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
   - **The two sides** (story 545): `sides` says which side an address is on, the sides a
     section opens on, its address on each, where an old address forwards, and the page shown
     in place of a live-side section while the live site does not answer (`live-site.js`).
+- **Publishing from a site's code** (story 785): `@crombolo/crombolo/publishing` is
+  `publishing-contract.js`, which a site's code bundles as a copy, so what it sends and hears
+  is a contract between releases. Each call is one `POST <backoffice>/crombolo/api/publishing/
+  {action}` with the tab's `Crombolo-Workspace`. Before it, the call asks for what is typed in
+  the page with `crombolo:editor-values`, cancelable, `{ page, resolve }`; after it,
+  `crombolo:published`, `{ action, page, answer }`. The plugin's half, `publishing.js` (its
+  own entry point), keeps each document editor open in the tab through a workspace context
+  (`publishing-editor-context.js`), answers the first with the editor's data in the
+  Management API's model (`publishing-editor-model.js`) where it holds anything unsaved, and
+  on the second reloads that editor, or opens a page it made at its own address. The fork is
+  unchanged.
 - **Switching in place** (story 553): choosing a workspace, in the switch, on the Workspaces
   page or by back-office code's `chooseWorkspace` (`@crombolo/crombolo/workspace`,
   [`extensions.md`](extensions.md), "The person's workspace"), reloads nothing. One place

@@ -99,6 +99,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'backofficeEntryPoint:Crombolo.EntryPoint.ViewAs',
       'backofficeEntryPoint:Crombolo.EntryPoint.MediaAccess',
       'backofficeEntryPoint:Crombolo.EntryPoint.Workspaces',
+      'backofficeEntryPoint:Crombolo.EntryPoint.Publishing',
       'backofficeEntryPoint:Crombolo.EntryPoint.ContentLocked',
       'backofficeEntryPoint:Crombolo.EntryPoint.Notices',
       'backofficeEntryPoint:Crombolo.EntryPoint.InboxCount',

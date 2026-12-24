@@ -3107,6 +3107,9 @@ export async function createServer(
     // Story 695: an import's rights stand in for the sender of its locked workspace.
     mayStage: (principal, workspace) => importRights(principal, workspace),
     mergeOnly: () => config.mainMergeOnly === true,
+    // Story 785: the publishing request's page operations, in Main or a workspace.
+    documents: (workspace) =>
+      workspace ? core.operations.documentsIn(workspace) : core.operations.documents,
     nodeState: core.schema.nodeState,
     schema: () => workspaceSchema,
     // From the workspace's own site: its published pages, with its views (stories 377, 379).
@@ -3442,6 +3445,8 @@ export async function createServer(
     workspacesPath,
     changesPath,
     `${paths.pluginPath}/api/middleware/switch`,
+    // Story 785: each write the publishing request makes records its own, as the buttons' do.
+    `${paths.pluginPath}/api/publishing/`,
   ]
   const bundleInstallPaths = new Set(
     ['install', 'uninstall', 'disable', 'enable', 'grant', 'settings'].flatMap((action) => [
@@ -6902,6 +6907,15 @@ export async function createServer(
     }
     return undefined
   }
+  // Story 785: one publishing action in one request, for the back office and a site's own code.
+  const apiPublishing: PluginApiHandler = async ({ request, pathname }) => {
+    const action = pathname.slice(`${paths.pluginPath}/api/publishing/`.length)
+    if (!pathname.startsWith(`${paths.pluginPath}/api/publishing/`) || action.includes('/'))
+      return undefined
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    return workspacesApi.publishing(request, principal, action, clientAddress(request))
+  }
   const apiChanges: PluginApiHandler = async ({ request, pathname }) => {
     // Story 381: the site's changes, their files' versions, and reverting one.
     if (pathname === changesPath || pathname.startsWith(`${changesPath}/`)) {
@@ -8113,6 +8127,8 @@ export async function createServer(
     read('workspaces/processes', apiWorkspaceProcesses),
     // classified inside workspaces
     any('workspaces/*rest', 'allowed', apiWorkspaces),
+    // classified inside workspaces: a page's action is refused on a locked site, a merge as merges are
+    any('publishing/:action', 'allowed', apiPublishing),
     // classified inside changes-api
     any('changes/*rest', 'allowed', apiChanges),
     // classified inside remote-undo

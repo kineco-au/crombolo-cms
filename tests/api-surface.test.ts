@@ -6,7 +6,13 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { currentSurface, SNAPSHOT, type Surface, UMBRELLA } from '../scripts/api-surface.ts'
+import {
+  currentSurface,
+  readSurface,
+  SNAPSHOT,
+  type Surface,
+  UMBRELLA,
+} from '../scripts/api-surface.ts'
 import { ROOT } from '../scripts/packages.ts'
 import { GREETINGS_ID, greetings } from './fixtures/consumers/bundle.ts'
 import config from './fixtures/consumers/crombolo.config.ts'
@@ -30,6 +36,14 @@ describe('the supported surface', () => {
     expect(surface).toEqual(snapshot())
   })
 
+  test('marks what may change in a minor release (story 785)', () => {
+    const { names, mayChange } = readSurface(join(UMBRELLA, 'src', 'publishing.ts')).surface
+    expect(mayChange).toEqual(names.map((n) => n.replace(/^type /, '')))
+    expect(mayChange).toContain('mergeWorkspace')
+    expect(mayChange).toHaveLength(13)
+    expect(readSurface(join(UMBRELLA, 'src', 'workspace.ts')).surface.mayChange).toBeUndefined()
+  })
+
   test('is exposed through the agreed entry points and no others', () => {
     const manifest = JSON.parse(readFileSync(join(UMBRELLA, 'package.json'), 'utf8')) as {
       exports: Record<string, string>
@@ -43,6 +57,7 @@ describe('the supported surface', () => {
         './transfer',
         './host',
         './branding',
+        './publishing',
         './workspace',
         './navigation',
         './headers',

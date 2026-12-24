@@ -1561,12 +1561,46 @@ needs no prompt: the change goes to Main as a merge, by that person.
   workspace is discarded and the page keeps what was typed.
 - **From the command line:** `crombolo content publish <page> --merge`, `content unpublish <page>
   --merge` (story 778) and `content update … --merge`: a workspace named after the page, the change made
-  there, merged at once as whoever is signed in (`support/merge-at-once.ts`), as `site import
-  --merge` merges an import. Refused, writing nothing, where a workflow covers the page (or a
+  there, merged at once as whoever is signed in, as `site import
+  --merge` merges an import. Since story 785 the command asks the publishing request below, which
+  holds the sequence; `--dry-run` on all three asks its dry run. Refused, writing nothing, where a workflow covers the page (or a
   page below it, with `--descendants`), where the person may not make or merge the change (the
   workspace is discarded). On a site whose Main is not merge-only `--merge` is
   ignored, as for `site import --merge`, and the change is made in Main. A conflict leaves the
   change in its workspace, naming it. `-o json` answers `merged: { workspace, changeId }`.
+
+### One request for each publishing action (story 785)
+
+`POST <backoffice>/crombolo/api/publishing/{action}`, and `publishing/{action}` on the remote
+protocol, with `save-draft`, `publish`, `schedule`, `unpublish` or `merge` (`publishing.ts`, beside
+the workspace routes). The command line's `--merge` and `@crombolo/crombolo/publishing` use it.
+
+- **The route is the site's.** In the caller's workspace (`Crombolo-Workspace`, or `into` on a
+  draft) the work is done there. In Main a workflow covers, it waits in a workspace named after the
+  page, sent for approval with `note` unless `send` is false; `withoutApproval` is an
+  administrator's reason, checked as story 672's is, and refused for anyone else, without a reason,
+  or where the site has it off. In Main that takes changes only by a merge, a workspace named after
+  the page is opened, the work done there and merged at once, accepting Main's drafts only of the
+  pages below (`publishes-shared-draft`). Otherwise it is done in Main.
+- **The body:** `page` (none for a new one, whose `values.id` is its key), `values` (the
+  Management API's model of a page, languages and uploads included), `cultures`, `below`,
+  `publishAt` and `unpublishAt` for `schedule`, `into`, `workspace` for `merge`, `send`, `note`,
+  `withoutApproval`, `dryRun`, and `ifCovered: 'refuse'`, which the command line sends so a page
+  a workflow covers is refused rather than sent.
+- **The answer is `200`** for every outcome: `done` (`route`, `pages`, `workspace`, `changeId`,
+  `takes`, `warnings`), `sent` and `needs-approval` (`workflow`, `workspace`), or `refused`
+  (`reasons`, `stage`, `kind`, `blocked`, `keptIn`). A refusal before anything was saved discards
+  the workspace it opened; one at the merge keeps it and names it in `keptIn`. A workspace left
+  holding nothing is always discarded, a request cut off halfway included.
+- **A dry run** checks each rule and says what would be done and taken, opening, writing and
+  auditing nothing.
+- **Audited as the buttons are:** the workspace opened, each write in it, the merge and
+  `Crombolo.WorkspaceMerged`; the request itself writes no entry of its own.
+- **Nothing gets round a rule:** `tests/publishing.test.ts` holds each, a person without the
+  permission, a page a workflow covers and one below it, a conflict, a draft in Main, content
+  locked, and an administrator's and an editor's rights. *Publish to Main* and *Save as new
+  workspace* in the back office still run their own sequence (`publish-to-main-model.js`): their
+  browser tests watch the requests they make, so moving them is left for a decision.
 
 An extension's routes and screens (story 459) are sent the tab's workspace too, and what
 they write through `api` lands there, in the person's rights; one naming none lands in

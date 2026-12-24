@@ -62,6 +62,8 @@ export const MERGE_ONLY_FAILING_PAGE = 'Winter opening hours'
 /** A published page with a draft below it, for the rest of the button's menu (story 778). */
 export const MERGE_ONLY_MENU_PAGE = 'Autumn opening hours'
 export const MERGE_ONLY_MENU_CHILD = 'Autumn closures'
+/** Story 785: a page there a site's own panel publishes; publishing.browser.ts. */
+export const MERGE_ONLY_SCREEN_PAGE = 'Spring opening hours'
 
 /** The closed site's published home page, which `serve.ts` makes. */
 export const CLOSED_SITE_HOME = 'Closed home'

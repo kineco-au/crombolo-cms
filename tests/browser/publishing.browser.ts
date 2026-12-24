@@ -1,0 +1,209 @@
+/**
+ * Story 785: a site's own back-office code publishes through `@crombolo/crombolo/publishing`, as
+ * the back office's own buttons do: its panel calls each of the five, on this site, where Main
+ * is changed directly, and on one whose Main takes changes only by a merge. A page open in the
+ * editor beside it is saved first, with what is typed.
+ */
+import type { Page } from '@playwright/test'
+import {
+  BROWSER_ADMIN,
+  expect,
+  MERGE_ONLY_SCREEN_PAGE,
+  MERGE_ONLY_URL,
+  settle,
+  signIn,
+  test,
+} from './fixtures.ts'
+
+const API = '/crombolo/management/api/v1'
+const WORKSPACES = '/crombolo/crombolo/api/workspaces'
+
+async function signInTo(page: Page, site: string) {
+  await expect
+    .poll(
+      () =>
+        page.request.get(`${site}/crombolo`).then(
+          (answer) => answer.ok(),
+          () => false,
+        ),
+      { timeout: 60_000 },
+    )
+    .toBe(true)
+  await page.goto(`${site}/crombolo`)
+  await page.locator('input[name="username"]').fill(BROWSER_ADMIN.login)
+  await page.locator('input[name="password"]').fill(BROWSER_ADMIN.password)
+  await page.getByRole('button', { name: /^(Login|Sign in)$/ }).click()
+  await expect(page.locator('umb-backoffice-header')).toBeVisible({ timeout: 30_000 })
+  await settle(page)
+}
+
+async function homeType(page: Page, site: string): Promise<string> {
+  const types = (await (
+    await page.request.get(`${site}${API}/document-type/allowed-at-root?skip=0&take=10`)
+  ).json()) as { items: Array<{ id: string; name: string }> }
+  return (types.items.find((t) => t.name === 'Home Page') as { id: string }).id
+}
+
+/** A published page in Main, made through the Management API. */
+async function madePage(page: Page, name: string): Promise<string> {
+  const made = await page.request.post(`${API}/document`, {
+    data: {
+      documentType: { id: await homeType(page, '') },
+      template: null,
+      parent: null,
+      values: [{ alias: 'title', culture: null, segment: null, value: name }],
+      variants: [{ culture: null, segment: null, name }],
+    },
+  })
+  expect(made.status(), await made.text()).toBe(201)
+  const key = made.headers()['umb-generated-resource'] as string
+  const published = await page.request.put(`${API}/document/${key}/publish`, {
+    data: { publishSchedules: [{ culture: null }] },
+  })
+  expect(published.ok(), await published.text()).toBe(true)
+  return key
+}
+
+async function keyOf(page: Page, site: string, name: string) {
+  const root = (await (
+    await page.request.get(`${site}${API}/tree/document/root?skip=0&take=50`)
+  ).json()) as { items: Array<{ id: string; variants: Array<{ name: string }> }> }
+  return root.items.find((i) => i.variants[0]?.name === name)?.id as string
+}
+
+type Read = {
+  values: Array<{ alias: string; value: unknown }>
+  variants: Array<{ state: string; scheduledPublishDate: string | null }>
+}
+const read = async (page: Page, site: string, key: string) =>
+  (await (await page.request.get(`${site}${API}/document/${key}`)).json()) as Read
+const titleOf = (doc: Read) => doc.values.find((v) => v.alias === 'title')?.value
+const stateOf = (doc: Read) => doc.variants[0]?.state
+
+/** The site's panel, opened from its toggle. */
+async function openPanel(page: Page) {
+  const panel = page.locator('crombolo-side-panel-host #panel')
+  if (!(await panel.getByRole('button', { name: 'Publish', exact: true }).isVisible()))
+    await page.locator('crombolo-side-panel-toggle uui-button[label="Publishing"]').click()
+  await expect(panel.getByRole('button', { name: 'Publish', exact: true })).toBeVisible({
+    timeout: 30_000,
+  })
+  const said = panel.locator('[data-mark="answer"]')
+  return {
+    fill: (label: string, value: string) => panel.getByLabel(label, { exact: true }).fill(value),
+    /** Clicks one of its buttons, and answers what the call answered. */
+    run: async (label: string) => {
+      await panel.getByRole('button', { name: label, exact: true }).click()
+      await expect(said).not.toBeEmpty({ timeout: 30_000 })
+      const text = (await said.textContent()) ?? ''
+      expect(text.startsWith('Threw'), text).toBe(false)
+      return JSON.parse(text) as Record<string, unknown>
+    },
+  }
+}
+
+const later = () => {
+  const at = new Date(Date.now() + 3 * 86_400_000)
+  at.setMilliseconds(0)
+  return at.toISOString()
+}
+
+test('where Main is changed directly, each call does its work in Main', async ({ page }) => {
+  await signIn(page)
+  const word = Math.random().toString(36).slice(2, 7)
+  const key = await madePage(page, `Hours ${word}`)
+
+  // Open in the editor beside it, what is typed is saved first, and the editor shows it saved.
+  await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
+  await settle(page)
+  const title = page.getByRole('textbox', { name: 'Field for Title' })
+  await expect(title).toBeVisible({ timeout: 30_000 })
+  await title.fill(`Typed ${word}`)
+  const panel = await openPanel(page)
+  await panel.fill('Page key', key)
+  expect(await panel.run('Publish')).toMatchObject({ outcome: 'done', route: 'main' })
+  expect(titleOf(await read(page, '', key))).toBe(`Typed ${word}`)
+  expect(stateOf(await read(page, '', key))).toBe('Published')
+
+  await panel.fill('Title', `Draft ${word}`)
+  expect(await panel.run('Save draft')).toMatchObject({ outcome: 'done', route: 'main' })
+  expect(stateOf(await read(page, '', key))).toBe('PublishedPendingChanges')
+
+  const at = later()
+  await panel.fill('At', at)
+  expect(await panel.run('Schedule')).toMatchObject({ outcome: 'done' })
+  expect((await read(page, '', key)).variants[0]?.scheduledPublishDate).toBe(at)
+
+  expect(await panel.run('Unpublish')).toMatchObject({ outcome: 'done', route: 'main' })
+  expect(stateOf(await read(page, '', key))).toBe('Draft')
+
+  // A workspace merged by its key.
+  const opened = await page.request.post(WORKSPACES, { data: { name: `Screen ${word}` } })
+  const { key: workspace } = (await opened.json()) as { key: string }
+  const inside = { 'crombolo-workspace': workspace }
+  const current = await page.request.get(`${API}/document/${key}`, { headers: inside })
+  const doc = (await current.json()) as Read
+  const put = await page.request.put(`${API}/document/${key}`, {
+    headers: { ...inside, 'if-match': current.headers().etag ?? '*' },
+    data: {
+      ...doc,
+      values: doc.values.map((v) => (v.alias === 'title' ? { ...v, value: `Merged ${word}` } : v)),
+    },
+  })
+  expect(put.status(), await put.text()).toBe(200)
+  await panel.fill('Workspace key', workspace)
+  expect(await panel.run('Merge workspace')).toMatchObject({ outcome: 'done', route: 'merge' })
+  expect(titleOf(await read(page, '', key))).toBe(`Merged ${word}`)
+})
+
+test('where Main takes changes only by a merge, each call goes there by one', async ({ page }) => {
+  await signInTo(page, MERGE_ONLY_URL)
+  const key = await keyOf(page, MERGE_ONLY_URL, MERGE_ONLY_SCREEN_PAGE)
+  const openWorkspaces = async () =>
+    (
+      (await (await page.request.get(`${MERGE_ONLY_URL}${WORKSPACES}?all=true`)).json()) as {
+        items: Array<{ state: string; main?: boolean }>
+      }
+    ).items.filter((w) => !w.main && w.state === 'open').length
+
+  await page.goto(`${MERGE_ONLY_URL}/crombolo/section/content/workspace/document/edit/${key}`)
+  await settle(page)
+  const title = page.getByRole('textbox', { name: 'Field for Title' })
+  await expect(title).toBeVisible({ timeout: 30_000 })
+  await title.fill('Open at nine')
+  const panel = await openPanel(page)
+  await panel.fill('Page key', key)
+
+  // A dry run says what it would do and writes nothing.
+  expect(await panel.run('Try publish')).toMatchObject({
+    outcome: 'done',
+    route: 'merge',
+    dryRun: true,
+  })
+  expect(titleOf(await read(page, MERGE_ONLY_URL, key))).toBe(MERGE_ONLY_SCREEN_PAGE)
+  expect(await openWorkspaces()).toBe(0)
+
+  expect(await panel.run('Publish')).toMatchObject({ outcome: 'done', route: 'merge' })
+  expect(titleOf(await read(page, MERGE_ONLY_URL, key))).toBe('Open at nine')
+  expect(stateOf(await read(page, MERGE_ONLY_URL, key))).toBe('Published')
+
+  await panel.fill('Title', 'Open at ten')
+  expect(await panel.run('Save draft')).toMatchObject({ outcome: 'done', route: 'merge' })
+  expect(stateOf(await read(page, MERGE_ONLY_URL, key))).toBe('PublishedPendingChanges')
+
+  const at = later()
+  await panel.fill('At', at)
+  expect(await panel.run('Schedule')).toMatchObject({ outcome: 'done', route: 'merge' })
+  expect((await read(page, MERGE_ONLY_URL, key)).variants[0]?.scheduledPublishDate).toBe(at)
+
+  expect(await panel.run('Unpublish')).toMatchObject({ outcome: 'done', route: 'merge' })
+  expect(stateOf(await read(page, MERGE_ONLY_URL, key))).toBe('Draft')
+
+  const opened = await page.request.post(`${MERGE_ONLY_URL}${WORKSPACES}`, {
+    data: { name: 'Screen merge' },
+  })
+  const { key: workspace } = (await opened.json()) as { key: string }
+  await panel.fill('Workspace key', workspace)
+  expect(await panel.run('Merge workspace')).toMatchObject({ outcome: 'done', route: 'merge' })
+  expect(await openWorkspaces()).toBe(0)
+})

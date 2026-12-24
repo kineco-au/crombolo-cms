@@ -1196,6 +1196,52 @@ customElements.define('observations-review', Review)
   ([`extensions.md`](extensions.md), "The person's workspace"). A switch opens the section
   again in the new workspace; with `followsWorkspace: true` it is left open, keeping its
   screens' state, and they follow the event themselves.
+- **Publishing** (story 785): a screen or panel saves a draft, publishes, schedules, takes down
+  and merges a workspace with `@crombolo/crombolo/publishing`, each one request that takes the
+  route the back office's own buttons take: in Main where it can be changed directly, by a merge
+  through a workspace named after the page where Main takes changes only by one, or in the tab's
+  workspace. What a workflow covers is sent for approval (`send: false` keeps it unsent, `note`
+  goes with it), and `dryRun` answers what it would do, writing nothing. A page open in the
+  tab's editor is saved first with what is typed in it, every language and any upload, and the
+  editor opens it again as saved; one not open there is published as last saved. Each call
+  answers `done`, `sent`, `needs-approval` or `refused`, a refusal naming `keptIn`, the
+  workspace that holds the work, and throws only where it could not ask: signed out, or no
+  answer. The calls may change in a minor release until story 618:
+
+  ```ts
+  import { publish } from '@crombolo/crombolo/publishing'
+
+  class Hours extends HTMLElement {
+    connectedCallback() {
+      const button = document.createElement('button')
+      button.textContent = 'Publish the hours'
+      const said = document.createElement('p')
+      button.addEventListener('click', async () => {
+        const answer = await publish(this.dataset.page ?? '', { below: true })
+        said.textContent =
+          answer.outcome === 'done'
+            ? `${answer.name} is live.`
+            : answer.outcome === 'refused'
+              ? answer.reasons.join(' ')
+              : `${answer.workflow.name} has to approve it.`
+      })
+      this.append(button, said)
+    }
+  }
+  customElements.define('site-hours', Hours)
+  export default Hours
+  ```
+
+  | Call | Options |
+  |---|---|
+  | `saveDraft(page, …)` | `values`, the Management API's model of a page; `into`, `{ key }` or `{ name }` of a new workspace |
+  | `publish(page, …)` | `cultures`, `below` |
+  | `schedule(page, …)` | `cultures`, `publishAt`, `unpublishAt` |
+  | `unpublish(page, …)` | `cultures` |
+  | `mergeWorkspace(workspace, …)` | the workspace's key |
+
+  Each also takes `send`, `note`, `withoutApproval` (an administrator's reason, where the site
+  allows it) and `dryRun`.
 - **Panels of the site's own** (story 437): `backoffice.panels`, each an alias, a label,
   an icon and a module, is a side panel beside every section, opened from its toggle in the
   header and kept open as one moves about (story 182). Each is a grant of its own,
