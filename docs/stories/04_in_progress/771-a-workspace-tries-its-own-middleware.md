@@ -42,34 +42,66 @@ The merge view's Middleware list is on the board "Routes and middleware in Compo
 
 ## Acceptance criteria
 
-- [ ] A workspace takes a copy of `components/middleware/` when it is opened. A module it has not
+- [x] A workspace takes a copy of `components/middleware/` when it is opened. A module it has not
       changed follows Main's; one it changed keeps its own and is marked "Changed in Main".
-- [ ] With the workspace chosen, the Middleware row lists the workspace's, in the order they would
+- [x] With the workspace chosen, the Middleware row lists the workspace's, in the order they would
       run, and one is made, opened, saved, renamed, deleted and moved up and down there.
       `crombolo components new middleware/<name> --stage <stage> --workspace <name>` writes one into it.
-- [ ] A request to a workspace's site, and to its preview, runs the workspace's middleware: one it
+- [x] A request to a workspace's site, and to its preview, runs the workspace's middleware: one it
       added runs there and not on the live site, one it changed runs as changed, one it removed does
       not run there, and a changed `order` is the order there.
-- [ ] One that throws on a workspace's site answers the error page there, and the live site is
+- [x] One that throws on a workspace's site answers the error page there, and the live site is
       untouched.
-- [ ] One turned off on the live site is not run on a workspace's site either, and the workspace's list
+- [x] One turned off on the live site is not run on a workspace's site either, and the workspace's list
       says it is off. Turned on in the workspace, from the list or with
       `crombolo components middleware enable <name> --workspace <name>`, it runs on that workspace's
       site and preview and nowhere else, is audited on the workspace, and `disable` with `--workspace`
       follows the live site's switch again.
-- [ ] The merge view and `--dry-run` say of one that is off on the live site that it stays off after the
+- [x] The merge view and `--dry-run` say of one that is off on the live site that it stays off after the
       merge, and it does.
-- [ ] A workspace whose middleware fails its checks runs its last good set; with none, its site answers
+- [x] A workspace whose middleware fails its checks runs its last good set; with none, its site answers
       the error page naming the file, and no page is served without them.
-- [ ] Its process stopping during a request answers the error page there, and the live site is untouched.
-- [ ] The merge view and `crombolo workspace merge --dry-run` list middleware first, with routes, in
+- [x] Its process stopping during a request answers the error page there, and the live site is untouched.
+- [x] The merge view and `crombolo workspace merge --dry-run` list middleware first, with routes, in
       words: one added, with its stage and "Runs on every page" where it has no matcher or one that
       matches every page; one taken away; one whose matcher or stage changed; the order changed.
-- [ ] A merge is refused, with nothing written and the file named, where Main's middleware would not
+- [x] A merge is refused, with nothing written and the file named, where Main's middleware would not
       load after it.
-- [ ] Merging a workspace that changed one needs the Code permission, and is sent for approval where
+- [x] Merging a workspace that changed one needs the Code permission, and is sent for approval where
       a workflow covers *Types and code*. After the merge the live site runs it with no restart.
-- [ ] Undo change, copy to another workspace, changed in Main, Update from Main, the diff and the
+- [x] Undo change, copy to another workspace, changed in Main, Update from Main, the diff and the
       conflict view treat a middleware module as any other file of the workspace.
-- [ ] `docs/workspaces.md`, `docs/rendering.md` and the release notes.
-- [ ] Tests on SQLite and Postgres.
+- [x] `docs/workspaces.md`, `docs/rendering.md` and the release notes.
+- [x] Tests on SQLite and Postgres.
+
+## Implementation
+
+- **Copy, follow and merge:** `isMiddlewarePath` in `action-modules.ts`; `workspace-schema.ts` treats a middleware
+  module as it does a route's.
+- **What runs:** `componentMiddlewareFor` in `server.ts` asks `workspace-middleware.ts` for the workspace's set, once a
+  request, before the chain's time starts. `workspace-sites.ts` reads a workspace's routes and middleware together,
+  once for each revision and process.
+- **Running one:** `workspace-middleware-calls.ts`, over the streams of `769`. The node answers `next()`, and the
+  process holds the call until the whole answer is sent. `middlewareClock` in `middleware.ts` leaves out the process's
+  start and the node's own work.
+- **The switch:** `workspace-middleware-switch.ts` keeps what a workspace turned on, and what it calls one off live, in
+  `key_value`; no migration. A rename is followed, and a merge writes the new name of one that is off before the
+  files change, so it is never on for a moment.
+- **Row, moves and saves:** `middleware-api.ts` reads and writes through the site's files or the workspace's.
+- **Merge:** `middleware-changes.ts` says what changes; `middleware-changes.js` and `sayMiddleware` show it.
+- **Remote:** `component-middleware-workspaces` is offered by a site that has this, so the command line refuses an
+  older one, which would turn it on for every visitor.
+
+Defaults taken:
+
+- The merge view lists Middleware after Routes, as on the board, and both before the rest.
+- One renamed is "Changed", with what it was called. One whose code alone changed is listed as a file only.
+- "Runs on every page" is not said of `/:path*`, which leaves out the home page: its matcher is shown.
+- One the workspace runs for itself is listed at a merge with "Stays off", though nothing of it changed.
+- The error page names the file to whoever the workspace lets in, whatever `errors.showDetails` says.
+- A merge from the list of workspaces opens the merge view where middleware changes.
+- The switch is refused in a workspace waiting for approval or holding a staged change.
+- `workspace push` and `workspace diff --against <env>` list the modules as files, as they do routes.
+
+Tests: `tests/workspace-middleware.test.ts`, `workspace-middleware-changes.test.ts`, `workspace-middleware-cli.test.ts`,
+`tests/browser/workspace-middleware.browser.ts`, and cases in `middleware-backoffice` and `workflow-kinds`.
