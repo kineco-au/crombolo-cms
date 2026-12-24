@@ -135,6 +135,28 @@
 }
 
 /*
+ * The sunrise sign-in (story 808): the sky's bands, darkest first, and what stands on them.
+ * It is dark in every theme but High contrast, which uses none of these. Text and controls
+ * clear AA on each band: `tests/theme.test.ts`.
+ */
+:root {
+  --crombolo-sunrise-sky: #28120a;
+  --crombolo-sunrise-band-one: #36190c;
+  --crombolo-sunrise-band-two: #46210f;
+  --crombolo-sunrise-band-three: #5c2c14;
+  --crombolo-sunrise-band-four: #7d3d1c;
+  --crombolo-sunrise-ink: #fff3e2;
+  --crombolo-sunrise-field: #3a2216;
+  --crombolo-sunrise-line: #c39a80;
+  --crombolo-sunrise-notice: #4b2a17;
+  --crombolo-sunrise-button: #f7b765;
+  --crombolo-sunrise-button-hover: #ffca85;
+  --crombolo-sunrise-button-text: #2f150a;
+  --crombolo-sunrise-refusal: #ffb4a8;
+  --crombolo-sunrise-refusal-line: #ff9d8f;
+}
+
+/*
  * The live side (story 545): where a site names its live site, the header and the row
  * under it are a deep teal there, dark where this side's are light, so which side is open
  * is told from the whole frame. The fork marks `<html>` with `data-crombolo-side="live"`.

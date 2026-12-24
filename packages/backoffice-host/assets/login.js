@@ -11,6 +11,14 @@
  */
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import '@umbraco-cms/backoffice/external/uui'
+import { isHighContrast, markContrast, pastry, sunriseStyles } from '../crombolo/sign-in/sunrise.js'
+
+const NOT_RECOGNISED = 'Those credentials were not recognised.'
+const NOT_THE_SAME = 'The passwords do not match.'
+const WRONG_CODE = 'That code is not right. Try the next one.'
+
+/** The refusals that are about what was typed, whose last field is marked. */
+const MISTYPED = [NOT_RECOGNISED, NOT_THE_SAME, WRONG_CODE]
 
 /**
  * Where to go once signed in, if that is somewhere on this site.
@@ -36,7 +44,8 @@ function localTarget(value, fallback) {
 class CromboloLoginElement extends LitElement {
   static properties = {
     returnUrl: { type: String, attribute: 'return-url' },
-    logoImage: { type: String, attribute: 'logo-image-alternative' },
+    logoImage: { type: String, attribute: 'logo-image' },
+    logoImageAlternative: { type: String, attribute: 'logo-image-alternative' },
     usernameIsEmail: { type: Boolean, attribute: 'username-is-email' },
     allowPasswordReset: { type: Boolean, attribute: 'allow-password-reset' },
     disableLocalLogin: { type: Boolean, attribute: 'disable-local-login' },
@@ -51,6 +60,7 @@ class CromboloLoginElement extends LitElement {
     super()
     this.returnUrl = ''
     this.logoImage = ''
+    this.logoImageAlternative = ''
     this.usernameIsEmail = true
     this.allowPasswordReset = false
     this.disableLocalLogin = false
@@ -74,6 +84,7 @@ class CromboloLoginElement extends LitElement {
 
   connectedCallback() {
     super.connectedCallback()
+    markContrast(this)
     if (this._link) this.#checkLink()
   }
 
@@ -112,7 +123,7 @@ class CromboloLoginElement extends LitElement {
     const form = event.target
     const password = form.elements.password.value
     if (password !== form.elements.confirm.value) {
-      this._error = 'The passwords do not match.'
+      this._error = NOT_THE_SAME
       return
     }
     const { kind, user, code } = this._link
@@ -194,7 +205,7 @@ class CromboloLoginElement extends LitElement {
       } else if (response.status === 403) {
         this._error = 'This account is locked or not approved.'
       } else if (response.status === 401) {
-        this._error = 'Those credentials were not recognised.'
+        this._error = NOT_RECOGNISED
       } else {
         this._error = 'Sign-in failed. Please try again.'
       }
@@ -228,7 +239,7 @@ class CromboloLoginElement extends LitElement {
         this._view = 'login'
         this._error = 'This account is locked or not approved.'
       } else {
-        this._error = 'That code is not right. Try the next one.'
+        this._error = WRONG_CODE
       }
     } catch {
       this._error = 'Could not reach the server.'
@@ -239,14 +250,15 @@ class CromboloLoginElement extends LitElement {
 
   #twoFactorForm() {
     return html`
-      <h1 class="uui-h3">Enter your code</h1>
+      <h1>Enter your code</h1>
       <p>Enter the six-digit code from your authenticator app, or one of your recovery codes.</p>
+      ${this.#noticed()}
       <form @submit=${this.#verifyTwoFactor}>
         <uui-form-layout-item>
           <uui-label for="code" slot="label" required>Code</uui-label>
-          <uui-input id="code" label="Code" name="code" autocomplete="one-time-code" required ?disabled=${this._busy}></uui-input>
+          <uui-input id="code" label="Code" name="code" class=${this.#mistyped ? 'mistyped' : ''} autocomplete="one-time-code" required ?disabled=${this._busy}></uui-input>
         </uui-form-layout-item>
-        ${this.#messages()}
+        ${this.#refused()}
         <uui-button type="submit" look="primary" color="positive" .state=${this._busy ? 'waiting' : undefined} label="Verify"></uui-button>
         <uui-button look="link" label="Back to sign in" @click=${() => {
           this._error = ''
@@ -256,14 +268,22 @@ class CromboloLoginElement extends LitElement {
     `
   }
 
-  #messages() {
-    return html`${this._notice ? html`<p id="notice" role="status">${this._notice}</p>` : nothing}
-    ${this._error ? html`<p id="error" role="alert">${this._error}</p>` : nothing}`
+  #noticed() {
+    return this._notice ? html`<p id="notice" role="status">${this._notice}</p>` : nothing
+  }
+
+  #refused() {
+    return this._error ? html`<p id="error" role="alert">${this._error}</p>` : nothing
+  }
+
+  get #mistyped() {
+    return MISTYPED.includes(this._error)
   }
 
   #newPasswordForm() {
     return html`
-      <h1 class="uui-h3">${this._link?.kind === 'invite' ? 'Choose your password' : 'Choose a new password'}</h1>
+      <h1>${this._link?.kind === 'invite' ? 'Choose your password' : 'Choose a new password'}</h1>
+      ${this.#noticed()}
       <form @submit=${this.#setPassword}>
         <uui-form-layout-item>
           <uui-label for="password" slot="label" required>Password</uui-label>
@@ -271,9 +291,9 @@ class CromboloLoginElement extends LitElement {
         </uui-form-layout-item>
         <uui-form-layout-item>
           <uui-label for="confirm" slot="label" required>Confirm password</uui-label>
-          <uui-input id="confirm" label="Confirm password" name="confirm" type="password" autocomplete="new-password" required></uui-input>
+          <uui-input id="confirm" label="Confirm password" name="confirm" type="password" class=${this.#mistyped ? 'mistyped' : ''} autocomplete="new-password" required></uui-input>
         </uui-form-layout-item>
-        ${this.#messages()}
+        ${this.#refused()}
         <uui-button type="submit" look="primary" color="positive" .state=${this._busy ? 'waiting' : undefined} label="Set password"></uui-button>
       </form>
     `
@@ -281,14 +301,15 @@ class CromboloLoginElement extends LitElement {
 
   #resetRequestForm() {
     return html`
-      <h1 class="uui-h3">Forgotten password</h1>
+      <h1>Forgotten password</h1>
+      ${this.#noticed()}
       <form @submit=${this.#requestReset}>
         <uui-form-layout-item>
           <uui-label for="email" slot="label" required>Email</uui-label>
           <uui-input id="email" label="Email" name="email" type="email" autocomplete="email" required></uui-input>
         </uui-form-layout-item>
-        ${this.#messages()}
-        <uui-button type="submit" look="primary" .state=${this._busy ? 'waiting' : undefined} label="Send reset link"></uui-button>
+        ${this.#refused()}
+        <uui-button type="submit" look="primary" color="positive" .state=${this._busy ? 'waiting' : undefined} label="Send reset link"></uui-button>
         <uui-button look="link" label="Back to sign in" @click=${() => {
           this._view = 'login'
         }}></uui-button>
@@ -307,12 +328,17 @@ class CromboloLoginElement extends LitElement {
             : this._view === 'two-factor'
               ? this.#twoFactorForm()
               : this.#loginForm()
+    const plain = isHighContrast()
+    const logo = plain ? this.logoImageAlternative : this.logoImage
     return html`
       <div id="layout">
-        <uui-box id="card">
-          ${this.logoImage ? html`<img id="logo" src=${this.logoImage} alt="crombolo" />` : nothing}
-          ${body}
-        </uui-box>
+        <main id="step">
+          <div id="form">
+            ${logo ? html`<img id="logo" src=${logo} alt="crombolo" />` : nothing}
+            ${body}
+          </div>
+        </main>
+        ${plain ? nothing : html`<div id="sun">${pastry()}</div>`}
       </div>
     `
   }
@@ -334,12 +360,16 @@ class CromboloLoginElement extends LitElement {
     // With local sign-in off, the providers are the only way in.
     if (this.disableLocalLogin)
       return html`
-          <h1 class="uui-h3">Sign in</h1>
-          ${this.#messages()}
+          <h1>Sign in</h1>
+          ${this.#noticed()}
+          ${this.#refused()}
           ${this.#providers()}
       `
+    // The fields speak for themselves, and the heading is drawn only when there is news to give.
+    const plain = !this._notice && !(this._link && this._error)
     return html`
-          <h1 class="uui-h3">Sign in</h1>
+          <h1 class=${plain ? 'unseen' : ''}>Sign in</h1>
+          ${this.#noticed()}
           <form @submit=${this.#submit}>
             <uui-form-layout-item>
               <uui-label for="username" slot="label" required>
@@ -362,12 +392,13 @@ class CromboloLoginElement extends LitElement {
                 label="Password"
                 name="password"
                 type="password"
+                class=${this.#mistyped ? 'mistyped' : ''}
                 autocomplete="current-password"
                 required
                 ?disabled=${this._busy}></uui-input>
             </uui-form-layout-item>
 
-            ${this.#messages()}
+            ${this.#refused()}
 
             <uui-button
               type="submit"
@@ -388,56 +419,200 @@ class CromboloLoginElement extends LitElement {
     `
   }
 
-  static styles = css`
-    :host {
-      display: block;
-      min-height: 100vh;
-      background: var(--uui-color-surface-alt, #f4f4f4);
-      color: var(--uui-color-text);
-    }
-    #layout {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      padding: 16px;
-      box-sizing: border-box;
-    }
-    #card {
-      width: 100%;
-      max-width: 400px;
-    }
-    #logo {
-      display: block;
-      height: 48px;
-      margin-bottom: var(--uui-size-space-4, 12px);
-    }
-    h1 {
-      margin: 0 0 var(--uui-size-space-5, 18px);
-    }
-    form {
-      display: flex;
-      flex-direction: column;
-      gap: var(--uui-size-space-4, 12px);
-    }
-    uui-input {
-      width: 100%;
-    }
-    #error {
-      margin: 0;
-      color: var(--uui-color-danger-standalone, #d42054);
-    }
-    #providers {
-      display: flex;
-      flex-direction: column;
-      gap: var(--uui-size-space-3, 9px);
-      margin-top: var(--uui-size-space-5, 18px);
-    }
-    #notice {
-      margin: 0;
-      color: var(--uui-color-positive, #0b8152);
-    }
-  `
+  static styles = [
+    sunriseStyles,
+    css`
+      :host {
+        --crombolo-sunrise-radius: min(55px + 45vw, 161px + 24.7vw);
+        --slice: 37.8vh;
+        --logo: 46px;
+        display: block;
+        height: 100vh;
+        height: 100dvh;
+        overflow: hidden auto;
+        background: var(--uui-color-background);
+      }
+      :host(:not([high-contrast])) {
+        background: var(--crombolo-sunrise-sky);
+      }
+      #layout {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        min-height: 100%;
+        overflow: hidden;
+      }
+      #step {
+        position: relative;
+        z-index: 1;
+        flex: 1 0 auto;
+        display: grid;
+        place-items: center;
+        box-sizing: border-box;
+        padding: 16px 24px;
+      }
+      /* The sun takes what the step leaves, up to its slice, so it sets as a step grows. */
+      #sun {
+        position: relative;
+        flex: 10000 0 0;
+        max-height: var(--slice);
+        container-type: size;
+      }
+      #sun .pastry {
+        top: 0;
+        background: var(--crombolo-sunrise-band-four);
+        box-shadow:
+          0 0 0 calc(0.2 * var(--crombolo-sunrise-radius)) var(--crombolo-sunrise-band-four),
+          0 0 0 calc(0.48 * var(--crombolo-sunrise-radius)) var(--crombolo-sunrise-band-three),
+          0 0 0 calc(0.86 * var(--crombolo-sunrise-radius)) var(--crombolo-sunrise-band-two),
+          0 0 0 calc(1.3 * var(--crombolo-sunrise-radius)) var(--crombolo-sunrise-band-one);
+      }
+      @container (max-height: 39px) {
+        .pastry div {
+          display: none;
+        }
+      }
+      #form,
+      form,
+      #providers {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      #form {
+        width: 100%;
+        max-width: 380px;
+      }
+      #logo {
+        align-self: center;
+        height: var(--logo);
+        margin-bottom: 6px;
+      }
+      .unseen {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      uui-form-layout-item {
+        margin: 0;
+      }
+      uui-label {
+        font-size: 15px;
+      }
+      uui-input {
+        width: 100%;
+        vertical-align: bottom;
+      }
+      uui-input.mistyped {
+        --uui-input-border-width: 2px;
+        --uui-input-border-color: var(--uui-color-invalid);
+      }
+      uui-button[look='link'] {
+        --uui-button-height: 24px;
+        --uui-button-font-size: 15px;
+        --uui-button-font-weight: 700;
+        --uui-button-padding-top-factor: 0;
+        --uui-button-padding-bottom-factor: 0;
+        align-self: center;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      #notice {
+        padding: 12px 16px;
+        border-radius: 12px;
+        background: var(--crombolo-sunrise-notice);
+      }
+      :host([high-contrast]) #notice {
+        border: 2px solid;
+        border-radius: 4px;
+        background: none;
+      }
+      @media (max-width: 899px) {
+        :host {
+          --slice: 16vh;
+          --logo: 36px;
+        }
+        #form {
+          max-width: 360px;
+        }
+      }
+      @media (max-width: 480px) {
+        :host {
+          --slice: 21.9vh;
+          --logo: 32px;
+        }
+      }
+      @media (max-height: 480px) {
+        :host {
+          --slice: 62px;
+          --logo: 26px;
+        }
+        #step {
+          padding-bottom: 8px;
+        }
+        #form,
+        form {
+          gap: 10px;
+        }
+      }
+      /* A phone with its keyboard open has no room for the pastry. */
+      @media (max-height: 480px) and (max-width: 439px) {
+        :host {
+          --slice: 0px;
+        }
+      }
+      /* A short window: the fields and the button on one line. */
+      @media (max-height: 480px) and (min-width: 440px) {
+        :host {
+          --crombolo-sunrise-radius: 36vw;
+          --logo: 28px;
+        }
+        #form {
+          max-width: 860px;
+          gap: 14px;
+        }
+        #logo {
+          align-self: flex-start;
+          margin-bottom: 0;
+        }
+        form,
+        #providers {
+          flex-flow: row wrap;
+          align-items: flex-end;
+          gap: 14px 8px;
+        }
+        form uui-form-layout-item {
+          flex: 1 1 0;
+          min-width: 0;
+        }
+        form uui-button[look='primary'] {
+          flex: none;
+        }
+        form #error {
+          order: -1;
+          flex: 1 0 100%;
+        }
+        /* As wide as the line, so that it takes one of its own. */
+        form uui-button[look='link'] {
+          flex: 1 0 100%;
+          --uui-button-content-align: flex-start;
+          --uui-button-padding-left-factor: 0;
+        }
+      }
+      @media (max-height: 480px) and (min-width: 700px) {
+        :host {
+          --logo: 38px;
+        }
+        form,
+        #providers {
+          column-gap: 14px;
+        }
+      }
+    `,
+  ]
 }
 
 customElements.define('crombolo-login', CromboloLoginElement)

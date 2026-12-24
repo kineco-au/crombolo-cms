@@ -18,9 +18,9 @@ export const GRAPHICS_PREFIX = `${MANAGEMENT_API_PATH}/security/back-office/grap
  *
  * `login-background` fills the illustration panel of the client's own sign-in
  * screen (`umb-auth-view`), which a session timing out puts in front of an
- * editor. Our login page has no background of its own — it draws a card rather
- * than Umbraco's split screen — so this is the only request for it, and leaving
- * it unanswered left that panel an empty rounded rectangle.
+ * editor. Our login page draws its own sky (`sign-in/sunrise.js`), so this is the
+ * only request for it, and leaving it unanswered left that panel an empty rounded
+ * rectangle. `login-pastry` is the sun in that sky.
  */
 const GRAPHICS: Record<string, string> = {
   logo: 'branding/logo-header.svg',
@@ -35,6 +35,7 @@ const GRAPHICS: Record<string, string> = {
   'login-logo-dark': 'branding/logo-header-dark.svg',
   'login-logo-alternative-dark': 'branding/logo-surface-dark.svg',
   'login-background': 'branding/backdrop.svg',
+  'login-pastry': 'branding/cromboloni.svg',
 }
 
 /**

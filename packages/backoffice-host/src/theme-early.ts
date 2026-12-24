@@ -13,6 +13,8 @@ export const THEME_STORAGE_KEY = 'umb-theme-alias'
 
 export const THEME_DARK = 'Crombolo.Theme.Dark'
 export const THEME_SYSTEM = 'Crombolo.Theme.System'
+/** Umbraco's own, which crombolo leaves as it is. */
+export const THEME_HIGH_CONTRAST = 'umb-high-contrast-theme'
 
 /** Umbraco's own dark, which crombolo's replaces: a browser that chose it gets the new one. */
 const RENAMED: Record<string, string> = { 'umb-dark-theme': THEME_DARK }
@@ -24,7 +26,7 @@ export function themeStylesheets(paths: BackOfficePaths): Record<string, string>
   return {
     [THEME_DARK]: `${paths.pluginPath}/branding/theme-dark.css`,
     [THEME_SYSTEM]: `${paths.pluginPath}/branding/theme-system.css`,
-    'umb-high-contrast-theme': `${paths.assetsPath}/css/high-contrast.css`,
+    [THEME_HIGH_CONTRAST]: `${paths.assetsPath}/css/high-contrast.css`,
   }
 }
 
