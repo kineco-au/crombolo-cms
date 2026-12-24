@@ -167,6 +167,10 @@ export type WorkspaceMergeOutcome =
         unpublished: boolean
         /** Story 793: changed and still not live. */
         down?: boolean
+        /** Story 793: goes live, or comes down, at a time of its own. */
+        scheduled?: boolean
+        /** Story 793: the languages of each, for a page that varies by language. */
+        languages?: { published?: string[]; unpublished?: string[]; down?: string[] }
       }>
       done: Array<{ key: string | null; name: string; kind: string }>
       rehearsed: boolean
@@ -1240,6 +1244,16 @@ async function apply(
         published,
         unpublished,
         ...(pagePlan.stays ? { down: true } : {}),
+        ...(pagePlan.later || out.timed.has(page.key) ? { scheduled: true } : {}),
+        ...(page.cultures.length > 0
+          ? {
+              languages: {
+                ...(published ? { published: pagePlan.publish?.cultures ?? [] } : {}),
+                ...(unpublished ? { unpublished: pagePlan.unpublish?.cultures ?? [] } : {}),
+                ...(pagePlan.stays ? { down: pagePlan.stays.cultures ?? [] } : {}),
+              },
+            }
+          : {}),
       })
       out.pages.push({
         key: page.key,

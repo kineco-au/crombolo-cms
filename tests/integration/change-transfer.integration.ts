@@ -288,7 +288,7 @@ class Site {
       { page: key },
       workspace,
     )
-    expect(back.status, await back.clone().text()).toBe(200)
+    expect(await back.json()).toMatchObject({ outcome: 'done' })
   }
 
   /** Whatever `work` does in a workspace, merged here and taken as a change. */

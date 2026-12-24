@@ -11,5 +11,5 @@ export async function bringBack(by: Caller, page: string, workspace: string) {
     body: JSON.stringify({ page }),
   })
   expect(back.status, await back.clone().text()).toBe(200)
-  return back
+  expect(await back.json()).toMatchObject({ outcome: 'done' })
 }

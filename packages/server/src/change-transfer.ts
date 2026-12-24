@@ -50,6 +50,7 @@ import {
   SIBLINGS_PREFIX,
   SiteFileRepository,
   type StagedChange,
+  type TransferChange,
   TransferRunRepository,
   type Workspace,
   WorkspaceFileRepository,
@@ -345,6 +346,16 @@ const liveIn = (state: ChangePageState | null): Set<string> => {
   return new Set((state.live ?? Object.keys(state.names ?? {})).map((c) => c.toLowerCase()))
 }
 
+/** Story 793: a page's state before a change, live as it was then and not as it is now. */
+function servedBefore(state: ChangePageState, change: TransferChange): void {
+  const live = change.servedBefore?.filter((s) => s.eventId !== null)
+  state.published = live ? live.length > 0 : change.beforePublishedEventId !== null
+  const cultures = live?.flatMap((s) => s.culture ?? []) ?? []
+  if (cultures.length > 0 && cultures.length < Object.keys(state.names ?? {}).length)
+    state.live = cultures
+  else delete state.live
+}
+
 /** A site file's schedule as a change carries one: each language's times together. Pure. */
 function scheduleOf(entries: NonNullable<BundleNode['schedule']>): PageSchedule {
   const byCulture = new Map<string | null, PageSchedule[number]>()
@@ -442,7 +453,6 @@ function liveOn(page: ChangeBundlePage, now: DocumentAggregate) {
   }
 }
 
-/** One thing a change could not do on this site, in the words it is shown in. */
 /**
  * Story 606: a change's pages with each after its parent, as a page is published only beneath
  * a published one. Deletes keep their places, and pages at one depth their order.
@@ -467,6 +477,7 @@ export function parentsFirst(pages: readonly ChangeBundlePage[]): ChangeBundlePa
 /** A group's definition, whatever its folder's casing on a disk that ignores case (story 657). */
 const isGroupFile = (path: string) => path.toLowerCase().startsWith('schema/user-groups/')
 
+/** One thing a change could not do on this site, in the words it is shown in. */
 export interface ChangeConflict {
   change: string
   item: string
@@ -820,6 +831,21 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     return out
   }
 
+  /** Story 793: whether a page had been published by one of its versions. */
+  async function publishedBy(key: string, version: number): Promise<boolean> {
+    const found = await db.q
+      .selectFrom('content_version as v')
+      .innerJoin('node as n', 'n.id', 'v.node_id')
+      .select('v.id')
+      .where('n.unique_id', '=', normaliseUuid(key))
+      .where('v.workspace_id', 'is', null)
+      .where('v.id', '<=', version)
+      .where('v.kind', '=', 'publish')
+      .limit(1)
+      .executeTakeFirst()
+    return found !== undefined
+  }
+
   /** The changes that made the pages and media a state refers to. */
   async function madeBy(states: ReadonlyArray<ChangePageState | null>, self: string) {
     const keys = new Set<string>()
@@ -1131,8 +1157,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // Story 782: read from the event the change left, as `before` is published as it is now.
       if (publishes && page.after?.published && !page.draft) {
         page.publishes = publishes
-        if (page.before && row.beforePublishedEventId === null && sameContent(page))
-          page.before.published = false
+        if (page.before) servedBefore(page.before, row)
       }
       if (page.kind === 'document' && (action === 'create' || page.beforeParentKey !== undefined)) {
         const among = siblings.get(page.parentKey ? normaliseUuid(page.parentKey) : 'root')
@@ -1366,6 +1391,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
               cultures: live[0]?.culture ? live.flatMap((s) => s.culture ?? []) : null,
             }
         }
+        if (page.publishes && page.before && !(await publishedBy(key, Number(then?.id))))
+          page.before.published = false
         if (page.after && kind === 'document' && (!before || recorded.has(key))) {
           const rule = rules.get(normaliseUuid(key)) ?? null
           if (before || rule) page.after.access = rule
@@ -2570,7 +2597,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         else await here.unpublish(page.key, live.off ?? null)
       })
     if (live.arrives.length > 0) await here.arrivesDown(page.key, live.arrives)
-    if (!now.published && (!after.published || page.draft)) job.down(page)
+    if (!now.published && (await here.workspaceLiveness(page.key))?.live === false) job.down(page)
   }
 
   /**

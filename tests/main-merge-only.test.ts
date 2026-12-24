@@ -746,7 +746,8 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
         },
       ],
     })
-    const docs = new DocumentRepository(s.admin.server.db)
+    const { db, schema } = s.admin.server
+    const docs = new DocumentRepository(db, { nodeState: schema.nodeState })
     expect(await docs.scheduleEntries(hours)).toEqual([])
     const merged = await s.call(s.admin, 'POST', `${WORKSPACES}/${space}/merge`, { accept: [] })
     expect(merged.status, await merged.clone().text()).toBe(200)
@@ -834,7 +835,8 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
       return { status: answer.status, body: await answer.text() }
     }
     // A draft below, held in Main from before a merge made everything live.
-    const docs = new DocumentRepository(s.admin.server.db)
+    const { db, schema } = s.admin.server
+    const docs = new DocumentRepository(db, { nodeState: schema.nodeState })
     const held = (await docs.byKey(below)) as NonNullable<Awaited<ReturnType<typeof docs.byKey>>>
     await docs.update({
       key: below,

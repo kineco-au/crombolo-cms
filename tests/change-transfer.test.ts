@@ -2908,7 +2908,7 @@ describe(`a change finds what the ones staged before it brought (${dialectUnderT
             { page },
             { 'crombolo-workspace': w },
           )
-          expect(back.status, await back.clone().text()).toBe(200)
+          expect(await back.json()).toMatchObject({ outcome: 'done' })
         }
         await source.merge(w)
       })
@@ -3675,7 +3675,7 @@ export const varied = pageType({
       { page: PAGE, ...(cultures ? { cultures } : {}) },
       inside(workspace),
     )
-    expect(response.status, await response.clone().text()).toBe(200)
+    expect(await response.json()).toMatchObject({ outcome: 'done' })
   }
   const unpublish = (s: Copy, workspace?: string) =>
     act(s, 'PUT', `document/${PAGE}/unpublish`, { cultures: null }, workspace)
@@ -3747,6 +3747,10 @@ export const varied = pageType({
   const LIVE = [{ key: PAGE, name: 'News', published: true, unpublished: false }]
 
   const pages: Record<string, (s: Copy) => Promise<Bytes[]>> = {
+    'never published': async (s) => {
+      await make(s)
+      return [await newest(s)]
+    },
     'taken down': async (s) => [
       await merged(s, 'Made', (w) => make(s, w)),
       await merged(s, 'Take down', (w) => unpublish(s, w)),
@@ -3781,7 +3785,7 @@ export const varied = pageType({
   for (const [page, begin] of Object.entries(pages))
     for (const [way, golive] of Object.entries(ways)) {
       // Two edits straight in Main, one after the other, are one change.
-      if (page === 'live with a newer draft' && way === 'straight in Main') continue
+      if (page !== 'taken down' && way === 'straight in Main') continue
       test(`a page ${page}, published ${way}, is published where the change is taken`, async () => {
         const source = await site()
         const earlier = await begin(source)
@@ -3789,11 +3793,13 @@ export const varied = pageType({
         await source.close()
 
         const target = await holding(earlier)
-        expect((await states(target)).all).toBe(page === 'taken down' ? 'Draft' : 'Published')
+        expect((await states(target)).all).toBe(
+          page === 'live with a newer draft' ? 'Published' : 'Draft',
+        )
         const taken = await stagedAndMerged(target, change)
-        // The draft it publishes is this site's too, so whoever merges it is asked. A newer
-        // draft of a live page stayed where it was made (story 793), so there is none.
-        const asks = page === 'taken down'
+        // The draft it publishes is this site's too, so whoever merges it is asked. One taken
+        // down has none, and one of a live page stayed where it was made (story 793).
+        const asks = page === 'never published'
         expect(taken).toMatchObject({ staged: 200, status: asks ? 409 : 200 })
         const answer = asks ? await taken.merge([FINDING]) : taken
         expect(answer.body).toMatchObject({ ok: true, merged: LIVE })
@@ -3891,8 +3897,9 @@ export const varied = pageType({
 
   test('a change taken from 0.109.0, which does not say it publishes, is told to have done nothing', async () => {
     const source = await site()
-    const earlier = (await pages['taken down']?.(source)) as Bytes[]
-    const change = (await ways['by a merged workspace']?.(source)) as Bytes
+    const made = await merged(source, 'Made', (w) => make(source, w))
+    await save(source, 'Two')
+    const change = (await ways['straight in Main']?.(source)) as Bytes
     await source.close()
     const bundle = JSON.parse(
       new TextDecoder().decode(
@@ -3900,9 +3907,14 @@ export const varied = pageType({
       ),
     ) as ChangeBundle
     expect(bundle.pages).toMatchObject([{ publishes: { cultures: null } }])
-    for (const page of bundle.pages) delete page.publishes
+    // As 0.109.0 made one of a page live with a newer draft, only published by it.
+    for (const page of bundle.pages) {
+      delete page.publishes
+      page.before = structuredClone(page.after)
+    }
     const old = packChange(bundle, new Map())
-    const target = await holding(earlier)
+    const target = await holding([made])
+    await save(target, 'Two')
     const sent = {
       bytes: old,
       sha: new Bun.CryptoHasher('sha256').update(old).digest('hex'),

@@ -775,13 +775,13 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
       { page: memo },
       key,
     )
-    expect(back.status).toBe(403)
+    expect(await back.json()).toMatchObject({ outcome: 'refused', kind: 'forbidden' })
     await inWorkspace(s, s.admin, key).bringBack(memo)
     const refused = await refusalOf(await sendAs(s, w.who, key))
     expect(refused).toEqual({
       status: 403,
       message: 'You may not make every change it holds.',
-      blockers: ['You may not make these changes to the page "Memo".'],
+      blockers: ['You can’t publish Memo'],
       // Story 668: who it would go to, beside what to settle; Memo is no workflow's.
       workflows: [
         {

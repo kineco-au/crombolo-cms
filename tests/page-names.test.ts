@@ -647,8 +647,8 @@ describe(`names in languages (${dialectUnderTest})`, () => {
         `There is already a page called "Nyt" there in ${DA}, so this one is called "Nyt (1)".`,
       ])
       expect(await s.languages(key)).toEqual({
-        [EN]: ['News', 'Draft'],
-        [DA]: ['Nyt (1)', 'Draft'],
+        [EN]: ['News', 'Published'],
+        [DA]: ['Nyt (1)', 'Published'],
       })
     } finally {
       await s.close()
