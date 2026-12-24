@@ -739,15 +739,12 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
       values: s.values('Mon–Fri 8:00–20:00'),
       variants: [{ culture: null, segment: null, name: 'Hours' }],
     })
-    await work(s, space, `${hours}/publish`, {
-      publishSchedules: [
-        {
-          culture: null,
-          schedule: { publishTime: soon.toISOString(), unpublishTime: later.toISOString() },
-        },
-      ],
-    })
     const { db, schema } = s.admin.server
+    // As one held from before story 788, or brought from another site.
+    const { id } = (await new WorkspaceRepository(db).byKey(space)) as { id: number }
+    await new DocumentRepository(db, { workspace: id }).setSchedule(hours, [
+      { culture: null, publishTime: soon, unpublishTime: later },
+    ])
     const docs = new DocumentRepository(db, { nodeState: schema.nodeState })
     expect(await docs.scheduleEntries(hours)).toEqual([])
     const merged = await s.call(s.admin, 'POST', `${WORKSPACES}/${space}/publish`, { accept: [] })

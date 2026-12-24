@@ -94,41 +94,65 @@ artboard 43.
 
 ## Acceptance criteria
 
-- [ ] A workspace with a time takes no change while it waits, and at its time is published whole: nothing
+- [x] A workspace with a time takes no change while it waits, and at its time is published whole: nothing
       of it is live a minute before, and all of it after.
-- [ ] One a workflow covers is scheduled only once approved; before that the time goes with the request.
-- [ ] A request with a time, approved before it, schedules the whole workspace, as its sender; its media,
+- [x] One a workflow covers is scheduled only once approved; before that the time goes with the request.
+- [x] A request with a time, approved before it, schedules the whole workspace, as its sender; its media,
       types and code are not live before then.
-- [ ] Something in its way is said on the workspace within five minutes, its scheduler is told once for
+- [x] Something in its way is said on the workspace within five minutes, its scheduler is told once for
       each new reason, and it clears by itself. Tested for a change in Main, a right taken away, a
       scheduler who can no longer sign in, and a workflow that has come to cover it.
-- [ ] The whole publish is tried out an hour before, or at once where it is scheduled within the hour, and
+- [x] The whole publish is tried out an hour before, or at once where it is scheduled within the hour, and
       writes nothing.
-- [ ] At its time, one that cannot be published writes nothing, says why, stays read-only with its
+- [x] At its time, one that cannot be published writes nothing, says why, stays read-only with its
       approvals, tells its scheduler, and is not tried again.
-- [ ] A new time, and taking it off, by whoever may publish it; an administrator may take off any. The one
+- [x] A new time, and taking it off, by whoever may publish it; an administrator may take off any. The one
       who sets the new time is who it is published as. Anyone else is refused in the back office, the API
       and the command line.
-- [ ] A server down at its time publishes it when it is up within the hour, saying how late, and after the
+- [x] A server down at its time publishes it when it is up within the hour, saying how late, and after the
       hour does not.
-- [ ] With several servers, one publishes it, once. A server stopped halfway leaves it published or not,
+- [x] With several servers, one publishes it, once. A server stopped halfway leaves it published or not,
       never part of it, and a test stops one.
-- [ ] Two at the same time are published apart, and one failing leaves the other live.
-- [ ] The change, the audit log and `Crombolo.WorkspacePublished` are as one published by hand, by whoever
+- [x] Two at the same time are published apart, and one failing leaves the other live.
+- [x] The change, the audit log and `Crombolo.WorkspacePublished` are as one published by hand, by whoever
       scheduled it, saying it was scheduled.
-- [ ] Events for scheduled, taken off, can't be published, and not published at its time. Scheduled carries
+- [x] Events for scheduled, taken off, can't be published, and not published at its time. Scheduled carries
       the time and the workspace's key, and is raised again when the time changes. Each in
       `docs/webhooks.md`.
-- [ ] *Schedule publish* is not offered on a page in a workspace, and is refused there by the API, the
+- [x] *Schedule publish* is not offered on a page in a workspace, and is refused there by the API, the
       command line and a site's own code, saying what to use.
-- [ ] `publishWorkspace` in `@crombolo/crombolo/publishing` and the request under it take a time. A site
+- [x] `publishWorkspace` in `@crombolo/crombolo/publishing` and the request under it take a time. A site
       on an earlier release is refused one, not published at once.
-- [ ] **The command line:** `crombolo workspace publish --at <time>`, with `--dry-run`;
+- [x] **The command line:** `crombolo workspace publish --at <time>`, with `--dry-run`;
       `crombolo workspace unschedule`; `workspace list --scheduled`; the time and any reason in
       `workspace status`. With `--profile` and `-o json`. `cli:spec` updated.
 - [ ] The back office is as drawn, with its words.
 - [ ] Tests on SQLite and Postgres, a browser test of scheduling, changing the time and taking it off,
       `docs/workspaces.md`, `docs/workflows.md`, `docs/webhooks.md`, release notes.
+
+## Implementation
+
+- Migration 166, `AddWorkspaceGoLive` (`packages/data/src/schema/workspace-go-live.ts`, 0.111.0), only adds:
+  `workspace.go_live_*`, `workspace_request.approved_holds` and `stands_in`, `approval_notice.go_live_at`,
+  and a part on each request waiting with a time.
+- `packages/data/src/repositories/workspace-go-live.ts`: the time, its claim, `workspaceHolds` (what the
+  workspace changes, as a fingerprint) and `standIn` (what an older server reads as one to leave alone).
+- `packages/server/src/workspace-go-live.ts`: set, take off, check, try out, claim and publish. `server.ts` runs it
+  each minute on `all` and `api` nodes.
+- `packages/server/src/publish-journal.ts`: the files of a publish are noted before the first is written, and
+  finished or put back by the next server. It covers a publish by hand too.
+- `workspace-requests.ts`: a time on a request schedules at the last approval; a request a server on an earlier release
+  approved is finished here. `publishing.ts` and `workspaces.ts`: the routes, and a page's own time refused.
+- `go-live-told.ts` and `inbox.ts`: the scheduler told, in the Inbox and by e-mail.
+- Back office: `workspace-go-live-model.js` (words), `workspace-go-live.js` (the dialogs and the element). *Publish* on an
+  approved workspace opens the same dialog. The branch `story-785`'s screen was not used.
+- Command line: `workspace publish --at`, `workspace unschedule`, `workspace list --scheduled`, `workspace status`,
+  `inbox --kind cannot-publish|not-published`.
+- Described in `docs/workspaces.md`, "Scheduled" and "Stopped halfway".
+- Tests: `tests/workspace-go-live.test.ts` (with a server killed before and after its commit),
+  `workspace-go-live-model.test.ts`, `workspace-go-live-cli.test.ts`, a case each in `remote-approvals-cli.test.ts` and
+  `publishing-contract.test.ts`, and `browser/workspace-go-live.browser.ts`.
+- **Still to be shown:** the browser test and the Postgres run, which CI runs. The last two criteria wait on them.
 
 ## Notes
 
