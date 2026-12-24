@@ -126,6 +126,8 @@ down notices (story 365).
     the workspace it is linked to (story 730).
   - `workspace-holds` means a workspace can be held once approved, and published or opened
     afterwards (story 787, see below).
+  - `workspace-schedules` means a workspace can be given a time to go live at (story 788, see
+    below).
   - `restart` means the site can be restarted (see below).
   - `live-site` means another site may ask whether this one answers its account
     (see below).
@@ -731,6 +733,13 @@ note, publishAt, outcome, changeKey, finishedAt, heldBy, approvedAt, passedAt, w
 `comment` and `at`) and `can`.
 404 `no-such-workspace` names none waiting by that key or name; 403 `forbidden` a stage that
 isn't the reader's.
+
+A site offering `workspace-schedules` (story 788) takes `at`, an ISO time to come, on
+`workspaces/{key}/publish`, with `rehearse: true` to only ask: the workspace is published whole then, as the
+caller, and the answer is `200` with `goLive`, or 409 with `blockers`, 403 or 400 with nothing scheduled. `POST
+…/workspaces/{key}/unschedule` takes the time off. A workspace carries `goLive`, `{ at, by, state, reason,
+mayUnschedule }`. A client asked for a time sends nothing to a site without the capability, which
+would publish at once or schedule only its pages; `at` on `workspaces/{key}/send` needs it too.
 
 A site offering `workspace-holds` (story 787) takes `hold: true` on an approval and on
 `workspaces/{key}/send`, which holds the workspace once approved: its last approval leaves it

@@ -96,13 +96,12 @@ export interface WorkspaceMergeOptions {
   appliedChanges?: ReadonlyArray<{ key: string; name: string | null; linked?: true }>
   /** Story 462: findings the server makes of a workspace, by its id, accepted as the merge's own. */
   findings?: ReadonlyMap<number, readonly MergeFinding[]>
-  /**
-   * Story 664: approved to go live later: each page's publish and take-down is scheduled for
-   * this time through the page's schedules, rather than done at the merge.
-   */
-  publishAt?: Date
   /** Story 787: asked on the merge's transaction: why it may not go ahead, or undefined. */
   still?(tx: Db): Promise<string | undefined>
+  /** Story 788: the last thing on the merge's transaction, once the change it made is known. */
+  closing?(tx: Db, change: { id: string; key: string }): Promise<void>
+  /** Story 788: made at the time it was scheduled for, which its event says. */
+  scheduledFor?: Date
 }
 
 /** How a merge plans and writes a workspace's files, which the server knows. */
@@ -142,7 +141,24 @@ export interface WorkspaceFileMerging {
  */
 export class MergeUndo {
   #restores: Array<() => void> = []
+  #ended: Array<() => void> = []
   #undone = false
+
+  constructor(
+    /** The workspaces merged together, by id. */
+    readonly workspaces: readonly number[] = [],
+    /** Story 788: a rehearsal, which writes no file at all. */
+    readonly rehearsing = false,
+  ) {}
+
+  /** Story 788: runs `fn` once the merge is undone, or all of it is done. */
+  whenOver(fn: () => void): void {
+    this.#ended.push(fn)
+  }
+
+  over(): void {
+    for (const fn of this.#ended.splice(0)) fn()
+  }
 
   /** Runs `write`, which returns what puts it back; refused once the merge is undone. */
   keep(write: () => () => void): void {
@@ -154,6 +170,7 @@ export class MergeUndo {
     this.#undone = true
     for (const restore of this.#restores.reverse()) restore()
     this.#restores = []
+    this.over()
   }
 }
 
@@ -596,13 +613,22 @@ export async function runWorkspaceMerge(
   const events: DocumentEvent[] = []
   let outcome: WorkspaceMergeOutcome | undefined
   const written: Array<{ after(): Promise<void> }> = []
-  const undo = new MergeUndo()
+  const undo = new MergeUndo(
+    list.map((w) => w.id),
+    options.rehearse === true,
+  )
   // Files sync Main's schema, which takes the schema lock: taken first, as every
   // schema write takes it before the content tree's.
   const files = options.files
   // Media is written too (story 390), under its own tree's lock.
   const locked = <T>(fn: () => Promise<T>) => {
-    const media = () => options.db.locks.withLock(Locks.MediaTree, fn)
+    // Undone while the locks are still held, so nobody reads a file that is about to go back.
+    const undoing = () =>
+      fn().catch((error: unknown) => {
+        undo.undo()
+        throw error
+      })
+    const media = () => options.db.locks.withLock(Locks.MediaTree, undoing)
     return files ? options.db.locks.withLock(Locks.Schema, media) : media()
   }
   try {
@@ -807,10 +833,8 @@ export async function runWorkspaceMerge(
             settled: new ReadAhead(),
             transaction: new PagesInHand(),
           })
-          const timed: Parameters<typeof apply>[5]['timed'] = new Map()
           await apply(writer, tx, plan, record, options, {
             later,
-            timed,
             async written() {
               await flush()
               await writer.finishPages()
@@ -885,11 +909,6 @@ export async function runWorkspaceMerge(
                 await repo.scheduleSetBy(page.key, change.key)
             }
           }
-          // Story 664: what an approval for a later time publishes and takes down, scheduled.
-          for (const page of timed.values()) {
-            const repo = shared.ofKind('document')
-            if (await schedule(repo, { ...page, kind: 'document' })) scheduled.push(page.key)
-          }
           // Story 414: its schedules set in Main, and held by its change.
           for (const page of schedules[n] ?? [])
             if (await schedule(shared, { ...page, kind: 'document' })) scheduled.push(page.key)
@@ -920,7 +939,9 @@ export async function runWorkspaceMerge(
               { key: made.key, name: made.name },
               options.userKey ?? null,
               mergedPages(said[n] ?? []),
+              options.scheduledFor,
             )
+          if (!options.rehearse) await options.closing?.(tx, { id: changeId, key: made.key })
         }
         outcome = {
           ok: true,
@@ -937,12 +958,13 @@ export async function runWorkspaceMerge(
       }),
     )
   } catch (error) {
-    // The database is as it was: so are the files.
+    // The database is as it was: so are the files, a lock that was refused included.
     undo.undo()
     if (!(error instanceof Rehearsed) && !(error instanceof Undone)) throw error
     return outcome as WorkspaceMergeOutcome
   }
   for (const w of written) await w.after()
+  undo.over()
   if (outcome?.ok) for (const event of events) options.events.afterCommit?.(event, options.actor)
   return outcome as WorkspaceMergeOutcome
 }
@@ -1063,8 +1085,6 @@ async function apply(
     together: ReadonlySet<string>
     /** Story 793: the publishing request's own workspace, held to what a publish in Main is. */
     asPublished: boolean
-    /** Story 664: what is published or taken down later, by page, as its schedule. */
-    timed: Map<string, { key: string; name: string; entries: ScheduleEntryAt[] }>
     pages: PageChange[]
     removed: ChangeItemInput[]
     /** Records an event with those of the other pages written. */
@@ -1189,23 +1209,7 @@ async function apply(
       if (why) refuseAt(pagePlan.name, why)
       let published = false
       let unpublished = false
-      // Story 664: approved for a later time, a page's publish and take-down wait for it.
-      const at = page.kind === 'document' ? options.publishAt?.toISOString() : undefined
-      const timed = (cultures: string[] | null, action: 'publish' | 'unpublish') => {
-        const held = out.timed.get(page.key) ?? { key: page.key, name: pagePlan.name, entries: [] }
-        for (const culture of cultures ?? [null]) {
-          let entry = held.entries.find((e) => e.culture === culture)
-          if (!entry) {
-            entry = { culture, publishTime: null, unpublishTime: null }
-            held.entries.push(entry)
-          }
-          if (action === 'publish') entry.publishTime = at as string
-          else entry.unpublishTime = at as string
-        }
-        out.timed.set(page.key, held)
-      }
-      if (pagePlan.publish && at) timed(pagePlan.publish.cultures, 'publish')
-      else if (pagePlan.publish && !invalid) {
+      if (pagePlan.publish && !invalid) {
         const cultures = pagePlan.publish.cultures
         const why = await refusal(page.key, 'publish')
         if (why) out.refuse(`"${pagePlan.name}": ${why}`)
@@ -1225,8 +1229,7 @@ async function apply(
           published = true
         }
       }
-      if (pagePlan.unpublish && at) timed(pagePlan.unpublish.cultures, 'unpublish')
-      else if (pagePlan.unpublish) {
+      if (pagePlan.unpublish) {
         const cultures = pagePlan.unpublish.cultures
         const why = await refusal(page.key, 'unpublish')
         if (why) out.refuse(`"${pagePlan.name}": ${why}`)
@@ -1244,7 +1247,7 @@ async function apply(
         published,
         unpublished,
         ...(pagePlan.stays ? { down: true } : {}),
-        ...(pagePlan.later || out.timed.has(page.key) ? { scheduled: true } : {}),
+        ...(pagePlan.later ? { scheduled: true } : {}),
         ...(page.cultures.length > 0
           ? {
               languages: {

@@ -13,11 +13,29 @@ export const WORKSPACE_PUBLISHED = 'Crombolo.WorkspacePublished'
 export const WORKSPACE_DISCARDED = 'Crombolo.WorkspaceDiscarded'
 export const WORKSPACE_CONFLICTED = 'Crombolo.WorkspaceConflicted'
 
+/** Story 788: given a time to go live at, or another one. */
+export const WORKSPACE_SCHEDULED = 'Crombolo.WorkspaceScheduled'
+export const WORKSPACE_UNSCHEDULED = 'Crombolo.WorkspaceUnscheduled'
+/** Story 788: something is in the way of a scheduled one, before its time. */
+export const WORKSPACE_CANNOT_PUBLISH = 'Crombolo.WorkspaceCannotPublish'
+/** Story 788: its time came and it was not published. */
+export const WORKSPACE_NOT_PUBLISHED = 'Crombolo.WorkspaceNotPublished'
+
+export type GoLiveEvent =
+  | typeof WORKSPACE_SCHEDULED
+  | typeof WORKSPACE_UNSCHEDULED
+  | typeof WORKSPACE_CANNOT_PUBLISH
+  | typeof WORKSPACE_NOT_PUBLISHED
+
 export const WORKSPACE_EVENT_ALIASES = [
   WORKSPACE_OPENED,
   WORKSPACE_PUBLISHED,
   WORKSPACE_DISCARDED,
   WORKSPACE_CONFLICTED,
+  WORKSPACE_SCHEDULED,
+  WORKSPACE_UNSCHEDULED,
+  WORKSPACE_CANNOT_PUBLISH,
+  WORKSPACE_NOT_PUBLISHED,
 ] as const
 
 /** An item newly in conflict: a page, media or Library item by key, or a file by path. */
@@ -56,6 +74,10 @@ const KINDS: Record<string, string> = {
   [WORKSPACE_PUBLISHED]: 'workspace-merged',
   [WORKSPACE_DISCARDED]: 'workspace-discarded',
   [WORKSPACE_CONFLICTED]: 'workspace-conflicted',
+  [WORKSPACE_SCHEDULED]: 'workspace-scheduled',
+  [WORKSPACE_UNSCHEDULED]: 'workspace-unscheduled',
+  [WORKSPACE_CANNOT_PUBLISH]: 'workspace-cannot-publish',
+  [WORKSPACE_NOT_PUBLISHED]: 'workspace-not-published',
 }
 
 /** A person, or a tool acting for one (a sign-in exchanged with an actor, story 364). */
@@ -76,6 +98,8 @@ export async function recordWorkspaceEvent(
     change?: { key: string; name: string | null }
     items?: ConflictedItem[]
     pages?: readonly MergedPage[]
+    /** Story 788: when it goes live, or went live, and why it did not or can't. */
+    goLive?: { at: string; reason?: string }
   } = {},
 ): Promise<void> {
   const userKey = more.by ? normaliseUuid(more.by) : null
@@ -92,6 +116,7 @@ export async function recordWorkspaceEvent(
         ...madeBy(),
         ...(more.change ? { change: more.change } : {}),
         ...(more.items ? { items: more.items } : {}),
+        ...(more.goLive ? { goLive: more.goLive } : {}),
         ...(more.pages
           ? {
               pages: more.pages.slice(0, MERGED_PAGES_MOST),

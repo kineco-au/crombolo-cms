@@ -540,8 +540,8 @@ describe('no new way round anything (story 785)', () => {
   }, 60_000)
 })
 
-describe('a time is not part of a merge (story 785)', () => {
-  test('a time sent with merge is refused, saying why, and nothing is merged', async () => {
+describe('taking down is not part of publishing a workspace (stories 785, 788)', () => {
+  test('a time to unpublish at is refused, saying why, and nothing is published', async () => {
     const s = await site({ workspaceOnly: true })
     const key = await s.page('Hours')
     const spring = await s.workspace('Spring', s.editor)
@@ -551,20 +551,18 @@ describe('a time is not part of a merge (story 785)', () => {
       { page: key, values: s.values('Spring hours', 'Hours') },
       { 'crombolo-workspace': spring.key },
     )
-    for (const at of ['publishAt', 'unpublishAt']) {
-      const refused = await s.editor.call(`${PUBLISHING}/workspace`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          workspace: spring.key,
-          [at]: new Date(Date.now() + 3_600_000).toISOString(),
-        }),
-      })
-      expect(refused.status).toBe(400)
-      expect(((await refused.json()) as { message: string }).message).toBe(
-        'A workspace is published now: leave out the time.',
-      )
-    }
+    const refused = await s.editor.call(`${PUBLISHING}/workspace`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        workspace: spring.key,
+        unpublishAt: new Date(Date.now() + 3_600_000).toISOString(),
+      }),
+    })
+    expect(refused.status).toBe(400)
+    expect(((await refused.json()) as { message: string }).message).toBe(
+      'A workspace is not taken down at a time: leave out unpublishAt.',
+    )
     expect((await s.openWorkspaces()).map((w) => w.name)).toEqual(['Spring'])
     expect(await s.body(key)).toBe('Hours text')
   }, 60_000)

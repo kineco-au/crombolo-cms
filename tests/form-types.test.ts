@@ -16,7 +16,7 @@ import {
   ensureBuiltInDataTypes,
   formTypesMigration,
   migrate,
-  publishedNamesMigration,
+  workspaceGoLiveMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
 import {
@@ -768,7 +768,7 @@ test('migration 158 ships in 0.109.0, adds its columns, and is undone and applie
     await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?)', [
       formTypesMigration.from,
       workspaceHoldsMigration.to,
-      publishedNamesMigration.to,
+      workspaceGoLiveMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })
     const held = await db.query('SELECT form_type FROM content_type WHERE form_type IS NOT NULL')

@@ -9,10 +9,20 @@ import { inboxChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 
+export type ApprovalNoticeKind = 'ready' | 'cannot-publish' | 'not-published'
+
+const KINDS: ReadonlySet<unknown> = new Set(['ready', 'cannot-publish', 'not-published'])
+
 export interface ApprovalNotice {
   id: number
-  /** Null for a publish without approval; `ready` for a workspace approved and waiting. */
-  kind: 'ready' | null
+  /**
+   * Null for a publish without approval; `ready` for a workspace approved and waiting; story
+   * 788: `cannot-publish` for a scheduled one with something in its way, `not-published` for
+   * one its time passed.
+   */
+  kind: ApprovalNoticeKind | null
+  /** Story 788: the time a scheduled workspace was to go live at. */
+  goLiveAt: Date | null
   /**
    * What went ahead: a workspace merged, a page written in Main, or (story 684) an item of a
    * kind a workflow covers, a media or Library item or a file, written there.
@@ -28,7 +38,8 @@ export interface ApprovalNotice {
 }
 
 export interface ApprovalNoticeInput {
-  kind?: 'ready'
+  kind?: ApprovalNoticeKind
+  goLiveAt?: Date
   subject: ApprovalNotice['subject']
   workflows: readonly string[]
   reason: string
@@ -56,6 +67,9 @@ export class ApprovalNoticeRepository {
         .where('by_key', '=', normaliseUuid(input.by.key))
         .where('reason', '=', input.reason)
         .where('kind', input.kind ? '=' : 'is', input.kind ?? null)
+        .$if(input.goLiveAt !== undefined, (q) =>
+          q.where('go_live_at', '=', DbDate.toDb(input.goLiveAt as Date)),
+        )
         .where('read_at', 'is', null)
         .executeTakeFirst()
       if (already) continue
@@ -64,6 +78,7 @@ export class ApprovalNoticeRepository {
         .values({
           to_key: person,
           kind: input.kind ?? null,
+          go_live_at: input.goLiveAt ? DbDate.toDb(input.goLiveAt) : null,
           subject_kind: input.subject.kind,
           subject_key: normaliseUuid(input.subject.key),
           subject_name: input.subject.name.slice(0, 255),
@@ -93,7 +108,8 @@ export class ApprovalNoticeRepository {
       .execute()
     return rows.map((row) => ({
       id: Number(row.id),
-      kind: row.kind === 'ready' ? 'ready' : null,
+      kind: KINDS.has(row.kind) ? (row.kind as ApprovalNoticeKind) : null,
+      goLiveAt: DbDate.fromDb(row.go_live_at) ?? null,
       subject: {
         kind:
           row.subject_kind === 'page' || row.subject_kind === 'item'
@@ -113,10 +129,19 @@ export class ApprovalNoticeRepository {
 
   /** Story 787: a workspace no longer approved and waiting is ready for nobody. */
   async noLongerReady(workspaceKey: string): Promise<void> {
+    await this.#settled(workspaceKey, ['ready'])
+  }
+
+  /** Story 788: what stood in the way of a scheduled workspace no longer does, or its time is off. */
+  async goLiveSettled(workspaceKey: string): Promise<void> {
+    await this.#settled(workspaceKey, ['cannot-publish', 'not-published'])
+  }
+
+  async #settled(workspaceKey: string, kinds: readonly ApprovalNoticeKind[]): Promise<void> {
     const changed = await this.#db.q
       .updateTable('approval_notice')
       .set({ read_at: DbDate.toDb(new Date()) })
-      .where('kind', '=', 'ready')
+      .where('kind', 'in', [...kinds])
       .where('subject_key', '=', normaliseUuid(workspaceKey))
       .where('read_at', 'is', null)
       .executeTakeFirst()

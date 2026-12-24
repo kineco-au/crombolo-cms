@@ -139,7 +139,7 @@ export class CromboloWorkspaceBarItemAction extends UmbWorkspaceActionMenuItemBa
         ? UMB_ELEMENT_PUBLISHING_WORKSPACE_CONTEXT
         : UMB_DOCUMENT_PUBLISHING_WORKSPACE_CONTEXT,
     )
-    await (does === 'schedule' ? publishing?.schedule() : publishing?.unpublish())
+    await publishing?.unpublish()
   }
 }
 

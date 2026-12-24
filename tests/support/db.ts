@@ -413,6 +413,31 @@ export const WORKSPACE_HOLDS_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddWorkspaceHolds'",
 ]
 
+/** The statements that undo 166 on SQLite and Postgres (story 788). */
+export const WORKSPACE_GO_LIVE_REWIND: readonly string[] = [
+  "DELETE FROM approval_request WHERE workflow_key = 'crombolo:timed'",
+  'DELETE FROM workspace_request WHERE stands_in IS NOT NULL',
+  'ALTER TABLE approval_notice DROP COLUMN go_live_at',
+  'ALTER TABLE workspace_request DROP COLUMN stands_in',
+  'ALTER TABLE workspace_request DROP COLUMN approved_holds',
+  ...[
+    'claimed_at',
+    'claim',
+    'checked_at',
+    'trial',
+    'told',
+    'reason',
+    'accepted',
+    'holds',
+    'token',
+    'set_at',
+    'by',
+    'state',
+    'at',
+  ].map((column) => `ALTER TABLE workspace DROP COLUMN go_live_${column}`),
+  "DELETE FROM migration_history WHERE name = 'AddWorkspaceGoLive'",
+]
+
 /** The statement that undoes 165 (story 794): the names it added stay; run again, it adds none. */
 export const PUBLISHED_NAMES_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddPublishedNames'",
@@ -424,8 +449,14 @@ export const WORKSPACE_NOW_LIVE_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddWorkspaceNowLive'",
 ]
 
+/** Undoes 166 (story 788): when each workspace goes live. */
+export async function undoWorkspaceGoLive(db: Db): Promise<void> {
+  for (const statement of WORKSPACE_GO_LIVE_REWIND) await db.exec(statement)
+}
+
 /** Undoes 164 (story 793): the pages an open workspace says now go live. */
 export async function undoWorkspaceNowLive(db: Db): Promise<void> {
+  await undoWorkspaceGoLive(db)
   for (const statement of PUBLISHED_NAMES_REWIND) await db.exec(statement)
   for (const statement of WORKSPACE_NOW_LIVE_REWIND) await db.exec(statement)
 }

@@ -307,10 +307,13 @@ export async function saveAndPublish(page: Page, culture: string): Promise<void>
 export const saveInWorkspace = (page: Page) =>
   page.getByTestId('workspace-action:Crombolo.WorkspaceAction.Document.SaveInWorkspace')
 
-/** Story 793: yes to what publishing a workspace says it does. */
+/** Stories 793, 788: what publishing a workspace asks, and the time it takes. */
+export const publishDialog = (page: Page) => page.locator('dialog.crombolo-go-live-dialog')
+
+/** Yes to what publishing a workspace says it does, now. */
 export async function confirmPublish(page: Page, name: string | RegExp = /Publish .+\?/) {
-  const asked = page.locator('umb-confirm-modal')
-  await expect(asked).toContainText(name)
+  const asked = publishDialog(page)
+  await expect(asked.getByRole('heading', { name })).toBeVisible()
   await asked.getByRole('button', { name: 'Publish', exact: true }).click()
 }
 

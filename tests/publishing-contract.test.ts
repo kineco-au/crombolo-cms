@@ -79,6 +79,8 @@ describe('the calls (story 785)', () => {
     await unpublish(PAGE, { send: false, dryRun: true })
     await saveDraft(PAGE, { into: { name: 'Spring' } })
     await publishWorkspace('a1b2', { withoutApproval: 'Recall' })
+    // Story 788: whole at a time, which a site that publishes only now refuses.
+    await publishWorkspace('a1b2', { at: new Date('2030-01-01T09:00:00Z') })
     expect(sent.map((s) => [s.url, s.body])).toEqual([
       [
         '/umbraco/crombolo/api/publishing/publish',
@@ -93,6 +95,10 @@ describe('the calls (story 785)', () => {
       [
         '/umbraco/crombolo/api/publishing/workspace',
         { workspace: 'a1b2', withoutApproval: 'Recall' },
+      ],
+      [
+        '/umbraco/crombolo/api/publishing/workspace',
+        { workspace: 'a1b2', publishAt: '2030-01-01T09:00:00.000Z' },
       ],
     ])
     expect(sent.every((s) => !('crombolo-workspace' in s.headers))).toBe(true)

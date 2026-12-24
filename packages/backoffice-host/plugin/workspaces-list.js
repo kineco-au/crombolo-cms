@@ -23,6 +23,7 @@ import {
   workspaceRows,
   workspacesApi,
 } from './workspace-client.js'
+import { goLiveTagged } from './workspace-go-live.js'
 import { here, newWorkspace } from './workspace-switch.js'
 import {
   chosenChange,
@@ -212,6 +213,7 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
           }
         </span>
         ${row.about ? html`<span class="note about">${row.about}</span>` : nothing}
+        ${row.goLive ? goLiveTagged(row.goLive) : nothing}
         ${row.tag ? html`<uui-tag look="secondary" color=${row.tag.color}>${row.tag.says}</uui-tag>` : nothing}
         ${row.note ? html`<span class="note">${row.note}</span>` : nothing}
       </button>

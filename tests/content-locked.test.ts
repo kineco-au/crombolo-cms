@@ -24,6 +24,7 @@ import {
 } from '../packages/backoffice-host/plugin/content-locked.js'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { timeHeldInWorkspace } from './support/page-times.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -835,9 +836,8 @@ describe(`a schedule set in a workspace goes with its change (${dialectUnderTest
     const s = await site()
     await threePages(s)
     const named = await s.opened('Spring')
-    const within = { 'crombolo-workspace': named.key }
     const at = inAnHour()
-    expect((await schedule(s, BETA, { unpublishTime: at.toISOString() }, within)).status).toBe(200)
+    await timeHeldInWorkspace(s.h.server.db, named.key, BETA, at, null, 'unpublish')
     expect(await entriesOf(s, BETA)).toEqual([])
     // Main sets its own meanwhile.
     const other = new Date(at.getTime() + 3_600_000)

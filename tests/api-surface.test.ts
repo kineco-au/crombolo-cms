@@ -40,7 +40,7 @@ describe('the supported surface', () => {
     const { names, mayChange } = readSurface(join(UMBRELLA, 'src', 'publishing.ts')).surface
     expect(mayChange).toEqual(names.map((n) => n.replace(/^type /, '')))
     expect(mayChange).toContain('publishWorkspace')
-    expect(mayChange).toHaveLength(14)
+    expect(mayChange).toHaveLength(15)
     expect(readSurface(join(UMBRELLA, 'src', 'workspace.ts')).surface.mayChange).toBeUndefined()
   })
 

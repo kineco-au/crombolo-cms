@@ -9895,7 +9895,9 @@
                   "translation",
                   "handover",
                   "not-approved",
-                  "ready"
+                  "ready",
+                  "cannot-publish",
+                  "not-published"
                 ]
               },
               {
@@ -9935,9 +9937,11 @@
             "translation",
             "handover",
             "not-approved",
-            "ready"
+            "ready",
+            "cannot-publish",
+            "not-published"
           ],
-          "description": "only approvals, form entries, comments, translations, workspaces handed to you, what was published without approval, or your workspaces approved and ready"
+          "description": "only approvals, form entries, comments, translations, workspaces handed to you, what was published without approval, your workspaces approved and ready, or those you scheduled that can’t be, or were not, published"
         },
         {
           "name": "--show",
@@ -27178,7 +27182,7 @@
         {
           "name": "items",
           "type": "array",
-          "description": "each workspace: `sent` while it is read only for approval, `approvedAt` since when it is approved and not published; one linked to its copy on another site has `linked`, as `workspace status` says it",
+          "description": "each workspace: `sent` while it is read only for approval, `approvedAt` since when it is approved and not published, `goLive` when it is scheduled (at, by, state and reason); one linked to its copy on another site has `linked`, as `workspace status` says it",
           "items": {
             "type": "object"
           }
@@ -27220,6 +27224,11 @@
           "name": "--all",
           "type": "boolean",
           "description": "every one, for an administrator"
+        },
+        {
+          "name": "--scheduled",
+          "type": "boolean",
+          "description": "only those with a time, soonest first"
         },
         {
           "name": "--page",
@@ -27410,6 +27419,12 @@
           "nullable": true
         },
         {
+          "name": "goesLiveAt",
+          "type": "string",
+          "nullable": true,
+          "description": "with --at: when it goes live, or would (story 788)"
+        },
+        {
           "name": "goesLive",
           "type": "array",
           "description": "the pages it makes live (story 793)",
@@ -27576,6 +27591,11 @@
           "name": "--yes",
           "type": "boolean",
           "description": "publish, rather than only saying what would"
+        },
+        {
+          "name": "--at",
+          "type": "string",
+          "description": "schedule it for this time instead, as an ISO date and time"
         },
         {
           "name": "--accept-lossy",
@@ -28268,7 +28288,7 @@
         {
           "name": "--at",
           "type": "string",
-          "description": "when what it publishes goes live, as an ISO date and time"
+          "description": "when it goes live once approved, as an ISO date and time"
         },
         {
           "name": "--hold",
@@ -28461,6 +28481,12 @@
           }
         },
         {
+          "name": "goLive",
+          "type": "object",
+          "nullable": true,
+          "description": "when it is scheduled (story 788): at, by, state (scheduled, cannot-publish or not-published) and reason"
+        },
+        {
           "name": "conflicts",
           "type": "integer"
         },
@@ -28619,6 +28645,90 @@
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "refused", "conflict"]
+    },
+    {
+      "name": "workspace unschedule",
+      "description": "take a scheduled workspace's time off, so it does not go live",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "wasAt",
+          "type": "string",
+          "nullable": true,
+          "description": "the time it had"
+        },
+        {
+          "name": "unscheduled",
+          "type": "boolean"
+        },
+        {
+          "name": "approved",
+          "type": "boolean",
+          "description": "it is approved, and waits"
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key, or main for what the site holds"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, changing nothing"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "take it off, rather than only saying what would happen"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "confirmation_required"
+      ]
     },
     {
       "name": "workspace unshare",

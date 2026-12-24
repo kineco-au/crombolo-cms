@@ -3,6 +3,8 @@
  * bar's state and main button, who is asked, and where the request stands. Pure.
  */
 
+import { GO_LIVE_TAGS, GO_LIVE_WORDS } from './workspace-go-live-model.js'
+
 export const SEND_LABEL = 'Send for approval'
 export const WAITING_LABEL = 'Waiting for approval'
 export const SENT_BACK_LABEL = 'Sent back'
@@ -19,15 +21,21 @@ export const HOLD_LABEL = 'Hold once approved'
 
 /** Why the tab's workspace cannot be changed, from its marks. */
 export const readOnlyLine = (marks) =>
-  marks?.approved === true ? APPROVED_READ_ONLY_LINE : READ_ONLY_LINE
+  marks?.scheduled === true
+    ? GO_LIVE_WORDS.readOnly
+    : marks?.approved === true
+      ? APPROVED_READ_ONLY_LINE
+      : READ_ONLY_LINE
 /** The site's own words for someone else's request, said beside a Withdraw they may not use. */
 export const NOT_THEIRS = 'Only the person who sent it can withdraw it.'
 
 /**
- * Where a workspace stands: `waiting` while sent, `approved` once approved and not merged,
+ * Where a workspace stands: with a time, as `GO_LIVE_TAGS` names it; `waiting` while sent, `approved` once approved and not merged,
  * `sent-back` when its last request came back, else `open`. `answer` is `GET workspaces/{key}/request`'s, where it was read.
  */
 export function requestState(view, answer) {
+  // Story 788: a time says more than the approval it stands on.
+  if (view?.goLive) return view.goLive.state
   if (answer?.request) return answer.request.state === 'approved' ? 'approved' : 'waiting'
   if (view?.approvedAt) return 'approved'
   if (view?.sent) return 'waiting'
@@ -40,13 +48,15 @@ export const shownRequest = (answer) =>
 
 /** What the bar says of it: its name, and while sent or sent back, that too. */
 export const barLabel = (name, state) =>
-  state === 'waiting'
-    ? `${name} · ${WAITING_LABEL}`
-    : state === 'approved'
-      ? `${name} · ${APPROVED_LABEL}`
-      : state === 'sent-back'
-        ? `${name} · ${SENT_BACK_LABEL}`
-        : name
+  GO_LIVE_TAGS[state]
+    ? `${name} · ${GO_LIVE_TAGS[state].says}`
+    : state === 'waiting'
+      ? `${name} · ${WAITING_LABEL}`
+      : state === 'approved'
+        ? `${name} · ${APPROVED_LABEL}`
+        : state === 'sent-back'
+          ? `${name} · ${SENT_BACK_LABEL}`
+          : name
 
 /**
  * Story 787: what the reader may do with an approved workspace, as its bar's buttons.

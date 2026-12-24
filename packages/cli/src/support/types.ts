@@ -17,6 +17,7 @@ import {
   bootstrapDatabase,
   type CromboloConfig,
   reconcileSiteFiles,
+  recoverPublishes,
   siteFileSourceFor,
   syncSchemaDirectory,
   webhookFileLeftSays,
@@ -75,6 +76,7 @@ export async function applySchema(
 ): Promise<SyncReport> {
   const { db } = await bootstrapDatabase(config)
   try {
+    await recoverPublishes(db, config, config.nodeId)
     const report = await syncSchemaDirectory(
       db,
       config,

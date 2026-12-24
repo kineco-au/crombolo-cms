@@ -9,6 +9,9 @@ import { problemOf } from '../remote/client.ts'
 import type { Io } from './site.ts'
 import type { WorkSite } from './work-site.ts'
 
+/** A minute as a person reads it, in UTC. Pure. */
+export const minute = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`
+
 export { siteFlags, whereField, workspaceArg } from './site-flags.ts'
 
 /** Opens the site, says where it acts, runs `work`, and closes the site whatever happens. */
@@ -260,6 +263,8 @@ export interface Published extends Goes {
   changeId: string | null
   /** Why nothing was published, where something stood in the way. */
   outcome?: 'conflicts_found' | 'lossy_unaccepted'
+  /** Story 788: when it goes live, with a time. */
+  goesLiveAt?: string | null
   /** Whether nothing changed: a dry run, or a refusal. */
   changedNothing: boolean
   /** Story 739: the names Main gained since, each with the one its page has instead. */
@@ -274,9 +279,17 @@ export async function publishWorkspaces(
   site: WorkSite,
   keys: string[],
   flags: { 'dry-run'?: boolean; yes?: boolean; 'accept-lossy'?: string[] },
+  /** Story 788: scheduled for then, rather than published now. */
+  at?: Date,
 ): Promise<Published> {
   const rehearse = flags['dry-run'] || !flags.yes
-  const body = { accept: flags['accept-lossy'] ?? [], rehearse, workspaces: keys }
+  const goesLiveAt = at?.toISOString() ?? null
+  const body = {
+    accept: flags['accept-lossy'] ?? [],
+    rehearse,
+    workspaces: keys,
+    ...(goesLiveAt ? { at: goesLiveAt } : {}),
+  }
   // One published on its approvals answers with its request, not with the pages.
   const planned = keys.length === 1 ? await plannedGoes(site, keys[0] as string) : NOTHING_GOES
   const response = await site.call(
@@ -305,6 +318,7 @@ export async function publishWorkspaces(
       blockers,
       changeId: null,
       outcome: blockers.some((b) => /accept/i.test(b)) ? 'lossy_unaccepted' : 'conflicts_found',
+      goesLiveAt: null,
       changedNothing: true,
       ...NOTHING_GOES,
     }
@@ -317,14 +331,31 @@ export async function publishWorkspaces(
     io.say(
       answer.nothingToDo
         ? '  it would change nothing in Main'
-        : `  it would be published${flags.yes ? '' : ': --yes publishes it'}`,
+        : goesLiveAt
+          ? `  it would go live ${minute(goesLiveAt)}${flags.yes ? '' : ': --yes schedules it'}`
+          : `  it would be published${flags.yes ? '' : ': --yes publishes it'}`,
     )
     for (const warning of warnings) io.say(`  ${warning}`)
     return {
       published: false,
       blockers: [],
       changeId: null,
+      goesLiveAt,
       changedNothing: true,
+      warnings,
+      ...goes,
+      ...nothing,
+    }
+  }
+  if (goesLiveAt) {
+    io.say(`  goes live ${minute(goesLiveAt)}`)
+    for (const warning of warnings) io.say(`  ${warning}`)
+    return {
+      published: false,
+      blockers: [],
+      changeId: null,
+      goesLiveAt,
+      changedNothing: false,
       warnings,
       ...goes,
       ...nothing,
@@ -336,6 +367,7 @@ export async function publishWorkspaces(
     published: true,
     blockers: [],
     changeId: answer.changeId ?? null,
+    goesLiveAt: null,
     changedNothing: false,
     warnings,
     ...goes,

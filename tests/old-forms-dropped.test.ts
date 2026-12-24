@@ -21,8 +21,8 @@ import {
   readLedger,
   readState,
   STATE_ENTRY_WORK,
-  STATE_PUBLISHED_NAMES,
   STATE_SITE_FILES,
+  STATE_WORKSPACE_GO_LIVE,
   UpgradeRefusedError,
 } from '@crombolo/data'
 import { bootstrapDatabase, installDatabase, loadConfig } from '@crombolo/server'
@@ -248,9 +248,10 @@ describe(`migration 162 (${dialectUnderTest}, story 765)`, () => {
       'AddWorkspaceHolds',
       'AddWorkspaceNowLive',
       'AddPublishedNames',
+      'AddWorkspaceGoLive',
     ])
-    expect(await readState(db)).toBe(STATE_PUBLISHED_NAMES)
-    expect((await readLedger(db)).at(-4)).toMatchObject({ name: 'DropOldForms', kind: 'contract' })
+    expect(await readState(db)).toBe(STATE_WORKSPACE_GO_LIVE)
+    expect((await readLedger(db)).at(-5)).toMatchObject({ name: 'DropOldForms', kind: 'contract' })
     await gone(db)
     expect(await oldFormsHeld(db)).toEqual({ library: [], runs: [] })
   })

@@ -15,7 +15,7 @@ Abre la página de inicio y cambia su título a *Spring at the bakery*. Abre la 
 
 ### Envíalo
 
-Elige **Send for approval**. Añade una nota para quienes aprueban. En **Publish**, deja **When approved**. **At a time** funciona cuando **Requests can say when to publish** está activado en los **Settings** del flujo de trabajo. Elige **Send**.
+Elige **Send for approval**. Añade una nota para quienes aprueban. En **Go live**, selecciona **When approved**. Para elegir una fecha y una hora, activa primero **Requests can say when to publish** en los **Settings** del flujo de trabajo y después selecciona **At a scheduled time**. Elige **Send**.
 
 > Verás *Spring update · Waiting for approval*. Sus páginas son de solo lectura hasta que se apruebe o se devuelva.
 

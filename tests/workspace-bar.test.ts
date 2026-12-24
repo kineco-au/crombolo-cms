@@ -8,7 +8,7 @@ const {
   LIVE_CONDITION,
   LIVE_WORDS,
   PUBLISHES_ONE,
-  publishRows,
+  publishLine,
   shortNames,
   standingOf,
   workspaceBarManifests,
@@ -46,14 +46,14 @@ describe("a page's bar in a workspace (story 793)", () => {
   test('one made in the workspace has no menu, nor a tag; nor has a page in Main', () => {
     for (const answer of [at(true, false, { made: true }), undefined]) {
       const stands = standingOf(answer)
-      expect(stands).toMatchObject({ tag: false, schedule: false })
+      expect(stands).toMatchObject({ tag: false })
       expect(barShows(stands, 'menu')).toBe(false)
     }
   })
 
   test('someone who may not is offered neither', () => {
     const stands = standingOf(at(false, false, { may: { unpublish: true, bringBack: false } }))
-    expect(stands).toMatchObject({ menu: undefined, tag: true, schedule: false })
+    expect(stands).toMatchObject({ menu: undefined, tag: true })
     expect(barShows(stands, 'menu')).toBe(false)
   })
 
@@ -96,9 +96,7 @@ describe("a page's bar in a workspace (story 793)", () => {
       Math.min(...actions.filter((a) => a.meta?.label === 'More').map((a) => a.weight as number)),
     )
     const items = manifests.filter((m) => m.type === 'workspaceActionMenuItem')
-    expect(new Set(items.map((i) => i.meta?.label))).toEqual(
-      new Set(['Unpublish', 'Bring back', 'Schedule publish']),
-    )
+    expect(new Set(items.map((i) => i.meta?.label))).toEqual(new Set(['Unpublish', 'Bring back']))
     expect(items.every((i) => i.conditions?.[0]?.alias === LIVE_CONDITION)).toBe(true)
     expect(PUBLISHES_ONE).toContain('Umb.WorkspaceAction.Document.SaveAndPublish')
     expect(PUBLISHES_ONE).toContain('Umb.EntityBulkAction.Element.Publish')
@@ -118,7 +116,7 @@ describe('what publishing a workspace says (story 793)', () => {
     ...more,
   })
 
-  test('a row for each way that has any', () => {
+  test('a line, with each way that has any', () => {
     const plan = {
       pages: [
         page('Home', { publish: all }),
@@ -134,14 +132,13 @@ describe('what publishing a workspace says (story 793)', () => {
       pending: [{ kind: 'move' }, { kind: 'trash' }],
     }
     const files = [{ path: 'components/content-types/offer.type.ts' }]
-    expect(publishRows(plan, files)).toEqual([
-      { label: 'Go live', says: '3 pages, 1 Library item' },
-      { label: 'Comes down', says: 'About us, Prices (da-DK)' },
-      { label: 'Stays down', says: 'Old menu' },
-      { label: 'Scheduled', says: 'Launch' },
-      { label: 'Also', says: '2 images, 1 content type, 1 moved, 1 deleted' },
-    ])
-    expect(publishRows({ pages: [], pending: [] })).toEqual([])
+    expect(publishLine(plan, files)).toBe(
+      '3 pages, 1 Library item go live · About us, Prices (da-DK) come down · Old menu stays down · Launch waits for its own time · 2 images, 1 content type, 1 moved, 1 deleted',
+    )
+    expect(publishLine({ pages: [page('Home', { publish: all })], pending: [] })).toBe(
+      '1 page goes live',
+    )
+    expect(publishLine({ pages: [], pending: [] })).toBe('')
     expect(alsoWords({ files: 1 })).toBe('1 file')
   })
 

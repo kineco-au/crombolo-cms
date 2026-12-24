@@ -6,6 +6,31 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A workspace is scheduled, and published at its time (788).** *Publish* asks *Go live*: *Now*, or *At a scheduled
+  time*. All of the workspace goes live together then, its pages, media, types and code, as whoever set the time and on
+  the rights they have at that moment. Until then it is read only. It is checked while it waits: when something comes in its way it says
+  so within five minutes and tells whoever scheduled it, in the Inbox and by e-mail. If it still can't be published at its
+  time nothing of it is live, and it waits to be published by hand or given a new time. A site that was down publishes it
+  up to an hour late. *Change time* and *Unschedule* are for whoever may publish it; an administrator may always unschedule.
+  New: `crombolo workspace publish --at`, `workspace unschedule`, `workspace list --scheduled`, `goLive` in `workspace
+  status`, `publishWorkspace(key, { at })`, the Inbox items *Can’t be published* and *Not published*, the events
+  `Crombolo.WorkspaceScheduled`, `WorkspaceUnscheduled`, `WorkspaceCannotPublish` and `WorkspaceNotPublished`, and
+  `workspace-schedules` on the remote protocol. `docs/workspaces.md`, "Scheduled".
+- **A time on a request for approval is the whole workspace's (788).** Approved before it, the workspace waits and goes live
+  whole at that time; before, everything but its pages went live at the approval. `crombolo workspace send --at` to a site on an earlier release is
+  refused.
+- **A page in a workspace is no longer scheduled on its own (788),** in the back office, the API, the command line or a
+  site's own code: schedule the workspace. Times already set in an open workspace are kept, and set in Main when it is published.
+- **A server stopped while it publishes a workspace leaves all of it live or none of it (788),** its files included. What it
+  was writing is noted in `.crombolo/publishing` in the site's folder, and finished or put back by the next server to start there.
+- **Migration 166** (`AddWorkspaceGoLive`) only adds: the time and its state on `workspace`, `approved_holds` and `stands_in` on
+  `workspace_request`, and `go_live_at` on `approval_notice`. Each request waiting with a time is marked so that a server on the
+  release before cannot publish it at once.
+- **To do when upgrading (788):** keep at least one `all` or `api` node running at the times you schedule, as they publish
+  workspaces and `web` and `worker` nodes do not; `CROMBOLO_JOBS=off` does not stop it. The site's folder must be writable
+  there, as for any publish. Do not schedule a workspace until every server is upgraded: a server on the release before does not show
+  the time, and an administrator who publishes without approval there still publishes at once. A request already waiting with a time will go live whole
+  at that time, not at its approval.
 - **A toast says where a change was saved (792).** Where a change made in Main goes into a workspace, *Saved in
   <workspace>* shows in place of *Document saved*: *Save as new workspace*, *Save into workspace*, a change a workflow
   covers, and a publish kept because it could not go live. After a site's own button leaves its change in a workspace,

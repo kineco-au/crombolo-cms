@@ -11,7 +11,7 @@ import {
   cromboloPlan,
   DocumentRepository,
   migrate,
-  publishedNamesMigration,
+  workspaceGoLiveMigration,
   workspaceNowLiveMigration,
   workspacesNowLive,
 } from '@crombolo/data'
@@ -26,6 +26,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { timeHeldInWorkspace } from './support/page-times.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -445,12 +446,7 @@ describe(`what a merge makes of each page (${dialectUnderTest}, story 793)`, () 
     const at = { workspace: ws }
     const offers = await s.page('Offers', at)
     const publishTime = new Date(Date.now() + 3_600_000).toISOString()
-    await s.send(
-      'PUT',
-      `${V1}/document/${offers}/publish`,
-      { publishSchedules: [{ culture: null, schedule: { publishTime } }] },
-      at,
-    )
+    await timeHeldInWorkspace(s.h.server.db, ws, offers, publishTime)
     expect((await s.plan(ws)).pages).toEqual([
       expect.objectContaining({ name: 'Offers', publish: null, scheduled: { cultures: null } }),
     ])
@@ -629,7 +625,7 @@ describe(`migration 164 (${dialectUnderTest}, story 793)`, () => {
     await undoWorkspaceNowLive(s.db)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceNowLiveMigration.from,
-      publishedNamesMigration.to,
+      workspaceGoLiveMigration.to,
     ])
     // Counted before the upgrade, and the same after it.
     const names = ['Home', 'Offers']

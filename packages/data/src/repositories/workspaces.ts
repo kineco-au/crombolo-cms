@@ -11,6 +11,7 @@ import { Locks } from '../locks.ts'
 import { deleteKeyValue } from '../migrations.ts'
 import { inChunks } from '../read-ahead.ts'
 import { nowLiveOf } from '../schema/workspace-now-live.ts'
+import { ApprovalNoticeRepository } from './approval-notices.ts'
 import { ChangeSourceRepository } from './change-sources.ts'
 import type { ChangeApproval } from './changes.ts'
 import { type ContentKind, deleteNodeRows } from './documents.ts'
@@ -19,6 +20,7 @@ import { dropWorkspaceComments } from './page-comments.ts'
 import { reopenTranslationJob, settleTranslationJob } from './translation-jobs.ts'
 import {
   type ConflictedItem,
+  type GoLiveEvent,
   type MergedPage,
   recordWorkspaceEvent,
   WORKSPACE_CONFLICTED,
@@ -28,6 +30,7 @@ import {
   type WorkspaceFacts,
 } from './workspace-events.ts'
 import { WorkspaceFileRepository } from './workspace-files.ts'
+import { goLiveOf, standIn, type WorkspaceGoLive, wentLiveOf } from './workspace-go-live.ts'
 import { OPEN_REQUEST_STATES } from './workspace-requests.ts'
 
 /** A change staged in a workspace (story 383), with the schedules its merge sets (story 395). */
@@ -114,10 +117,17 @@ export interface Workspace {
    * came, so its merge applies it under its own key. False once it is opened to work in.
    */
   stagedAsCame: boolean
-  /** Story 664: sent for approval and not ended, so read only until it is decided. */
+  /**
+   * Story 664: sent for approval and not ended, so read only until it is decided. Story 788: set
+   * for a scheduled one too, which `goLive` says.
+   */
   sent?: boolean
   /** Story 787: approved since when, waiting to be merged; `sent` is true too. */
   approvedAt?: Date
+  /** Story 788: the time it is published at, while it waits or once it was not published. */
+  goLive?: WorkspaceGoLive
+  /** Story 788: published at a time: the one it was scheduled for, and who set it. */
+  wentLive?: { at: Date; by: string }
   /** Who can see it (story 384): its members, or everyone who may edit, reading only. */
   visibility: 'members' | 'editors'
   /** No longer chosen: anyone opening an item it changed lately is told so. Kept as stored. */
@@ -943,9 +953,17 @@ export class WorkspaceRepository {
     const now = DbDate.toDb(new Date())
     await this.#db.q
       .updateTable('workspace')
-      .set({ state: 'merged', merged_at: now, merged_by: normaliseUuid(by), updated_at: now })
+      .set({
+        state: 'merged',
+        merged_at: now,
+        merged_by: normaliseUuid(by),
+        updated_at: now,
+        // Story 788: published at its time says so itself, after this.
+        go_live_state: null,
+      })
       .where('id', '=', id)
       .execute()
+    await standIn(this.#db, id)
   }
 
   /**
@@ -957,14 +975,31 @@ export class WorkspaceRepository {
     change: { key: string; name: string | null },
     by: string | null,
     pages?: readonly MergedPage[],
+    scheduledFor?: Date,
   ): Promise<void> {
     const merged = await this.byId(id)
+    if (merged) await new ApprovalNoticeRepository(this.#db).goLiveSettled(merged.key)
     if (merged)
       await recordWorkspaceEvent(this.#db, WORKSPACE_PUBLISHED, factsOf(merged), {
         by,
         change,
         ...(pages ? { pages } : {}),
+        ...(scheduledFor ? { goLive: { at: scheduledFor.toISOString() } } : {}),
       })
+  }
+
+  /**
+   * Story 788: raises what became of a workspace's time: set, taken off, in doubt or missed, on
+   * the transaction that did it.
+   */
+  async announceGoLive(
+    id: number,
+    alias: GoLiveEvent,
+    goLive: { at: string; reason?: string },
+    by: string | null,
+  ): Promise<void> {
+    const found = await this.byId(id)
+    if (found) await recordWorkspaceEvent(this.#db, alias, factsOf(found), { by, goLive })
   }
 
   /**
@@ -1067,6 +1102,7 @@ export class WorkspaceRepository {
       description?: string | null
       colour?: string | null
       now_live?: string | null
+      go_live_state?: string | null
     }>,
   ): Promise<Workspace[]> {
     if (rows.length === 0) return []
@@ -1105,10 +1141,13 @@ export class WorkspaceRepository {
           )
           .where('state', 'in', [...OPEN_REQUEST_STATES])
           .execute()
-      ).map((row) => [
-        Number(row.workspace_id),
-        row.state === 'approved' ? (DbDate.fromDb(row.approved_at) ?? new Date(0)) : null,
-      ]),
+      )
+        // Story 788: one that stands in for an older server beside this one is no request.
+        .filter((row) => !row.stands_in)
+        .map((row) => [
+          Number(row.workspace_id),
+          row.state === 'approved' ? (DbDate.fromDb(row.approved_at) ?? new Date(0)) : null,
+        ]),
     )
     return rows.map((row) => ({
       id: Number(row.id),
@@ -1126,7 +1165,8 @@ export class WorkspaceRepository {
       mergedBy: row.merged_by ? normaliseUuid(String(row.merged_by)) : null,
       createdAt: DbDate.fromDb(row.created_at) ?? new Date(0),
       updatedAt: DbDate.fromDb(row.updated_at) ?? new Date(0),
-      ...readOnlyOf(stagedOf(row.staged_changes), sent.get(Number(row.id))),
+      ...readOnlyOf(stagedOf(row.staged_changes), sent.get(Number(row.id)), goLiveOf(row)),
+      ...(row.state === 'merged' && wentLiveOf(row) ? { wentLive: wentLiveOf(row) } : {}),
       visibility: row.visibility === 'editors' ? 'editors' : 'members',
       tellOthers: row.tell_others === undefined ? true : fromDbBool(row.tell_others),
       description: row.description ?? null,
@@ -1216,15 +1256,17 @@ const readOnlyOf = (
   staged: Pick<Workspace, 'stagedChanges' | 'stagedReadOnly'>,
   /** When it was approved, null while it waits; undefined where it is not sent. */
   sent: Date | null | undefined,
+  goLive: WorkspaceGoLive | undefined,
 ): Pick<
   Workspace,
-  'stagedChanges' | 'stagedReadOnly' | 'stagedAsCame' | 'sent' | 'approvedAt'
+  'stagedChanges' | 'stagedReadOnly' | 'stagedAsCame' | 'sent' | 'approvedAt' | 'goLive'
 > => ({
   ...staged,
-  stagedReadOnly: staged.stagedReadOnly || sent !== undefined,
+  stagedReadOnly: staged.stagedReadOnly || sent !== undefined || goLive !== undefined,
   stagedAsCame: !!staged.stagedChanges && staged.stagedReadOnly,
-  ...(sent !== undefined ? { sent: true } : {}),
+  ...(sent !== undefined || goLive ? { sent: true } : {}),
   ...(sent ? { approvedAt: sent } : {}),
+  ...(goLive ? { goLive } : {}),
 })
 
 function stagedOf(

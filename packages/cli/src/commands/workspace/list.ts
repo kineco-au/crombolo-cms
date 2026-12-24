@@ -2,17 +2,23 @@ import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { type LinkedStanding, linkReader, standingWords } from '../../support/linked-workspaces.ts'
 import { onSite, siteFlags, whereField } from '../../support/workspace-commands.ts'
+import { goLiveWords, type ShownGoLive } from '../../support/workspace-requests.ts'
 
 export default class WorkspaceList extends BaseCommand {
   static override summary = 'the workspaces you may use there, newest first'
   static override examples = [
     '<%= config.bin %> workspace list',
     '<%= config.bin %> workspace list --all',
+    '<%= config.bin %> workspace list --scheduled',
     '<%= config.bin %> workspace list --page /Home/Visit',
   ]
   static override flags = {
     ...siteFlags,
     all: Flags.boolean({ summary: 'every one, for an administrator', exclusive: ['page'] }),
+    scheduled: Flags.boolean({
+      summary: 'only those with a time, soonest first',
+      exclusive: ['page'],
+    }),
     page: Flags.string({
       summary:
         'only those that change this page, by its key or path (/Home/Visit): yours, and who else is changing it',
@@ -30,7 +36,7 @@ export default class WorkspaceList extends BaseCommand {
         type: 'array',
         items: { type: 'object' },
         description:
-          'each workspace: `sent` while it is read only for approval, `approvedAt` since when it is approved and not published; one linked to its copy on another site has `linked`, as `workspace status` says it',
+          'each workspace: `sent` while it is read only for approval, `approvedAt` since when it is approved and not published, `goLive` when it is scheduled (at, by, state and reason); one linked to its copy on another site has `linked`, as `workspace status` says it',
       },
       {
         name: 'mine',
@@ -54,7 +60,7 @@ export default class WorkspaceList extends BaseCommand {
     const { flags } = await this.parse(WorkspaceList)
     if (flags.page !== undefined) return this.#changing(flags, flags.page)
     return onSite(this, flags, undefined, async (site) => {
-      const { items } = await site.json<{
+      const { items: all } = await site.json<{
         items: Array<{
           key: string
           name: string
@@ -64,8 +70,14 @@ export default class WorkspaceList extends BaseCommand {
           sent?: boolean
           approvedAt?: string | null
           linked?: unknown
+          goLive?: ShownGoLive
         }>
       }>('GET', `workspaces${flags.all ? '?all=true' : ''}`)
+      const items = flags.scheduled
+        ? all
+            .filter((w) => w.goLive)
+            .sort((a, b) => (a.goLive?.at ?? '').localeCompare(b.goLive?.at ?? ''))
+        : all
       // Story 730: each linked one's copy on another site, asked there where a profile reaches it.
       const reader = linkReader(site)
       const links = new Map<string, LinkedStanding>()
@@ -77,15 +89,18 @@ export default class WorkspaceList extends BaseCommand {
       } finally {
         await reader.close()
       }
-      if (items.length === 0) this.say('  No workspaces.')
+      if (items.length === 0)
+        this.say(flags.scheduled ? '  No workspace is scheduled.' : '  No workspaces.')
       for (const w of items) {
         const link = links.get(w.key)
         // Story 787: approved and waiting to be merged, since when; or waiting for approval.
-        const sent = w.approvedAt
-          ? `  approved since ${w.approvedAt.slice(0, 16).replace('T', ' ')}`
-          : w.sent
-            ? '  waiting for approval'
-            : ''
+        const sent = w.goLive
+          ? `  ${goLiveWords(w.goLive)}`
+          : w.approvedAt
+            ? `  approved since ${w.approvedAt.slice(0, 16).replace('T', ' ')}`
+            : w.sent
+              ? '  waiting for approval'
+              : ''
         this.say(
           `  ${w.name.padEnd(32)} ${w.state.padEnd(7)} ${(w.updatedAt ?? '').slice(0, 16)}${sent}${w.conflicts ? `  ${w.conflicts} in conflict` : ''}${link ? `  linked to ${standingWords(link)}` : ''}`,
         )

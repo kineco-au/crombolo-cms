@@ -1286,7 +1286,10 @@ remote protocol, several workspaces together, a request's last approval and a he
   the preview, a rehearsal and the publish ([permissions](permissions.md#each-change-directly-and-at-a-publish)).
 - **Publishing one page there is refused,** through the Management API, the remote protocol, an API
   client, the command line, a site's own code and `publish()`: `LIVE_WITH_WORKSPACE`. So is taking
-  down a page made there: `MADE_IN_WORKSPACE`. A page's own schedule can still be set there.
+  down a page made there: `MADE_IN_WORKSPACE`. So is a time on
+  one page or Library item (story `788`), *A workspace goes live whole, so its pages are not scheduled
+  on their own. Schedule the workspace instead.*: `SCHEDULE_THE_WORKSPACE`. One already set, in a
+  workspace open at the upgrade or carried from another site, is set in Main at the publish.
 - **Bringing one back:** `publishing/bring-back` with `Crombolo-Workspace`, `{ page, cultures? }`;
   `bringBack(page)`; or `crombolo content bring-back <page> --workspace <name>`, `--culture` for one
   language. It needs Publish, or a covering workflow, and undoes a take-down made there too. A page
@@ -1297,6 +1300,63 @@ remote protocol, several workspaces together, a request's last approval and a he
 - **How it is kept:** `base_published` is null on a page or language made in the workspace, and on one
   that arrived down it is false. `DocumentRepository.workspaceLiveness` answers how one stands.
 - **Main itself is unchanged:** where it can be changed directly, *Save* there keeps a draft.
+
+### Scheduled (story 788)
+
+A workspace is given a time and published whole then: pages, media, types and code, in one
+transaction. `packages/server/src/workspace-go-live.ts` holds the rules,
+`packages/data/src/repositories/workspace-go-live.ts` the rows.
+
+- **Who and what.** Whoever may publish it, by the checks publishing it now would make, tried out
+  whole first: anything in its way is said and nothing is scheduled. One a workflow covers is
+  scheduled once approved; a time sent with its request schedules it, as its sender, at the last
+  approval. A time in the past is refused, and so is a CI sign-in, which is nobody at the time.
+- **While it waits it is read only** by every route, *Scheduled, so it can’t be changed.*
+  (`Workspace.goLive` makes `stagedReadOnly` true). Published by hand meanwhile, all of it goes
+  live then and the time goes.
+- **A new time** is set the same way and makes it that person's. **Taken off**, it is open as it was, or
+  approved and waiting where it was approved; whoever may publish it takes it off, and an administrator
+  always. *Change it* on an approved one takes the time off too.
+- **Checked as it waits.** The timer runs each minute and looks at each one at most every three and a half: what
+  Main changed in its way, whether whoever set the time can sign in and still may, a workflow come to cover
+  it, its files, and that it holds what it held when it was scheduled, or approved. A reason shows on the
+  workspace, is told to its scheduler once, and clears by itself.
+- **Tried out whole** in the hour before, or as it is scheduled within the hour: the publish itself, rolled
+  back, writing nothing. One that failed is tried again at each look; one that passed is not.
+- **At its time** one server claims it (`go_live_claim`), checks and tries it again, and publishes it as
+  whoever set the time, on the rights they have then. The claim is read again under the row's lock inside the
+  publish, and the time is ended in that same transaction, so it is published once. A claim five minutes
+  old, whose server died, is another's to take. Two for the same time are published in the order they were
+  scheduled, each apart.
+- **Not published** (`failed`): nothing is written, the reason is kept and told, it stays read only
+  with its approvals, and it is never tried again. It is published by hand, given a new time or taken off.
+- **Late** by an hour or less it is published, saying how late in the audit log; later it is not, *the site
+  was down*. A site too busy to write tries again at the next minute.
+- **Where the timer runs:** on every `all` and `api` node, `CROMBOLO_JOBS=off` included, as publishing writes
+  the site's files. At least one must be running at the time; a `web` or `worker` node publishes nothing.
+- **Recorded** as a publish by hand is, by its scheduler: the change, `Crombolo.WorkspacePublished`, and
+  the audit log, which says *scheduled for …*. Setting, changing and taking off a time, and one not
+  published, are in the audit log too.
+- **Kept** in `workspace.go_live_*` (migration 166). `go_live_holds` is a fingerprint of what the workspace
+  changes (`workspaceHolds`), and `workspace_request.approved_holds` the same as it was approved: whatever changed
+  it since, by any release, it is not published.
+- **Beside a server on an earlier release** during an upgrade: a scheduled or approved workspace has a
+  request row that `stands_in`, waiting, which that server reads as a workspace not to touch; a request with a
+  time has a part, `crombolo:timed`, that no approval there can finish, so its last approval there publishes
+  nothing and a server on this release schedules it.
+- **Routes:** `POST /{key}/publish` with `at` (and `rehearse`), `POST /{key}/unschedule`, and `goLive` on a workspace,
+  `{ at, by, state, reason, mayUnschedule }`, its `state` `scheduled`, `cannot-publish` or
+  `not-published`. `publishWorkspace(key, { at })` in `@crombolo/crombolo/publishing` answers
+  `outcome: 'scheduled'`.
+
+### Stopped halfway (story 788)
+
+The rows of a publish are one transaction, and its files are not. So before the first file is written each
+file's text before and after is noted in `.crombolo/publishing` in the site's folder
+(`publish-journal.ts`), and the note goes once the publish has ended. A server stopped between leaves the note.
+The next server to start on that folder, publish or run the timer reads it under the schema lock: a
+workspace the database says is published has its files finished, and any other has them put back. A file
+someone has changed since is left alone. The same holds for a publish by hand and several together.
 
 ### Open at the upgrade (story 793)
 
@@ -1346,8 +1406,8 @@ straight away; what each workflow does with it is in
 - **Each step raises an approval webhook** (story 676): sent, each stage reached, approved,
   sent back, withdrawn, a workflow skipped, published without approval, and published at the last
   approval, each naming the workspace, its workflows and its pages ([webhooks](webhooks.md)).
-- **A time on it** (`at`) schedules each publish and take-down for then, as a page's
-  schedule (story 029); everything else is live at the publish.
+- **A time on it** (`at`) schedules the whole workspace at its last approval, as its sender (story
+  `788`, [above](#scheduled-story-788)). Approved after that time, the time goes and it waits to be published.
 - **Routes:** `POST /{key}/send` `{ note?, at?, hold?, accept?, check? }`, `POST /{key}/withdraw`,
   `POST /{key}/reopen`,
   `GET /{key}/request`; `crombolo workspace send|withdraw`, and `crombolo approvals
@@ -1377,7 +1437,8 @@ workspace's page at Workspaces.
   the time changes; a refusal is listed in the view, its reason and each thing to settle, and
   *Send* stays off until it is settled. Story 671: a workflow its sender may skip has *Skip
   this approval*, unticked; ticked, the row says *Skipped*, the check is asked again with
-  `skip`, and with every workflow skipped *Send* is *Publish*, which publishes it at once.
+  `skip`, and with every workflow skipped *Send* is *Publish*, which publishes it at once, or
+  schedules it where a time was given.
 - **Its request is a view too** (`?workspace=<key>&view=request`): while it waits, who sent
   it and when, "Publishes <day> <time>" where a time was set, and each workflow with
   *Waiting* (and the stage it is at), *Approved* (who and when) or *Skipped*; *Withdraw* for
@@ -1668,8 +1729,8 @@ the workspace routes). The command line's `--to-main` and `@crombolo/crombolo/pu
   Without them a schedule sets the times and
   `below` publishes each page, as the command line always has.
 - **A time sent with `publish`** (`publishAt` or `unpublishAt`) is refused with a `400`, *A publish
-  takes no time: it goes into Main now.*, and nothing is published. A publish that waits is the
-  proposal [`scheduled-releases.md`](proposals/scheduled-releases.md).
+  takes no time: it goes into Main now.*, and nothing is published. `workspace` takes `publishAt`
+  (story `788`) and answers `scheduled` with `at`; a site before 0.111.0 refuses it, publishing nothing.
 - **The answer is `200`** for every outcome: `done` (`route`, `pages`, `workspace`, `changeId`,
   `takes`, `warnings`), `sent` and `needs-approval` (`workflow`, `workspace`), or `refused`
   (`reasons`, `stage`, `kind`, `blocked`, `keptIn`). A refusal before anything was saved discards
@@ -1837,8 +1898,7 @@ published is checked together by `changes check --since <change>` (story `406`,
   one. A profile that still names an environment is refused, saying to add it again.
 - **`crombolo content` works in a named workspace** with `--workspace <name>` (story `627`):
   `show`, `new`, `update`, `unpublish`, `bring-back`, `unschedule`, `move`, `copy`, `sort`,
-  `delete` and `block`; `publish` sets a time there with `--at` and `--until`, and is otherwise
-  refused (story `793`). A workspace named that no open one has is opened, owned by whoever is
+  `delete` and `block`; `publish` is refused there (story `793`), a time included (story `788`). A workspace named that no open one has is opened, owned by whoever is
   signed in or else the site's administrator (story 669). A page the workspace made is found by its path there, with its types as the workspace
   has them; a page renamed or moved there keeps its Main path until the publish. Whoever is signed
   in has to be in the workspace, and nobody signed in may use any. Only an open one is found, and
@@ -1847,6 +1907,10 @@ published is checked together by `changes check --since <change>` (story `406`,
 - **Locally, where the site requires a workspace,** each of those commands works in the person's
   own (`Changes by …`) when none is named, publishing, moving, sorting and deleting included (story
   `627`). It is named when it is pushed or published.
+- **A time** (story `788`): `crombolo workspace publish <name> --at <time>`, tried first with `--dry-run`, given
+  again for another time; `workspace unschedule <name> --yes`; `workspace list --scheduled`; and `workspace
+  status`, which says the time, whose it is and why it can't be published (`goLive` in the JSON). A site on an earlier release
+  is refused a time before anything is sent (`workspace-schedules`).
 - **`push` never publishes:** it stages the workspace's change on the other site, where it is
   looked at and published, and links the two (story `730`): from then on `push` and `pull` of that
   workspace need no `--to` or `--from`. `push --to` another site sends it a copy that is not
@@ -1951,13 +2015,18 @@ published is checked together by `changes check --since <change>` (story `406`,
   section with a layout of its own (`workspaces-section.js`), open to whoever holds Content.
 - **A page's bar in a workspace** (story `793`, `workspace-bar.js`): *Save and preview*, then *Save*,
   the main button. A menu before them holds *Unpublish* on a page that will be live, *Bring back* on
-  one that will not, and *Schedule publish*; a page made there has none. *Save and publish* and
+  one that will not; a page made there has none. *Save and publish* and
   *Publish with descendants*, on the bar, in the tree and on a selection, are Main's alone. The top of
   the screen says *Not live*, and "Comes down when <workspace> is published" or "Goes live when
   <workspace> is published" (`workspace-live-line.js`).
-- **Publishing says what it does first** (story `793`): *Go live*, *Comes down*, *Stays down*,
-  *Scheduled* and *Also*, then *Publish* or *Cancel*; afterwards *Live*, *Taken down*, *Still down* and
-  *Also* (`publishRows` and `mergeSections`).
+- **Publishing says what it does first** (stories `793`, `788`): "7 pages go live · About us comes down"
+  (`publishLine`), with *Go live*: *Now*, or *At a scheduled time* with a date, a time and its zone, then
+  *Publish*, or *Schedule*, or *Cancel* (`askPublish`, `workspace-go-live.js`); afterwards *Live*, *Taken down*,
+  *Still down* and *Also* (`mergeSections`).
+- **Scheduled** (story `788`, artboard 43): the workspace says *Scheduled*, *Can’t be published* or *Not
+  published*, when it goes live, why it can't, and who scheduled it, with *Change time* and *Unschedule*,
+  and *Publish* once its time went by unpublished (`crombolo-workspace-go-live`). The list has its time, its number of
+  changes and the same tag, and its history when it was published and for when it was scheduled.
 - **Publishing is a view there, not a dialog** (`?workspace=<key>&view=publish`): what the publish
   changes, a box for each page, move, delete and file, opened to see each field before, in
   Main, and after, from the workspace, or said in words where a value is more than a

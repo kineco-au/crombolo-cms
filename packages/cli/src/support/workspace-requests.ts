@@ -5,6 +5,7 @@
 import { CliError } from '../errors.ts'
 import { problemOf } from '../remote/client.ts'
 import type { WorkSite } from './work-site.ts'
+import { minute } from './workspace-commands.ts'
 
 /** A workspace's request as the site's routes answer it. */
 export interface ShownWorkspaceRequest {
@@ -68,9 +69,6 @@ const STATES: Record<ShownWorkspaceRequest['state'], string> = {
   withdrawn: 'withdrawn',
 }
 
-/** A minute as a person reads it, in UTC. Pure. */
-const minute = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`
-
 /** Story 787: who holds a request, and what stands in the way of publishing it. Pure. */
 const heldLines = (request: ShownWorkspaceRequest): string[] => [
   ...(request.state === 'approved' && request.approvedAt
@@ -98,6 +96,45 @@ export function needsHolds(site: WorkSite): void {
       { hint: `${site.site} has to be upgraded first.` },
     )
 }
+
+/** Refused where a time was its pages' alone, and the rest was live at once (story 788). */
+export function needsSchedules(site: WorkSite): void {
+  if (!site.offers('workspace-schedules'))
+    throw new CliError('refused', 'This site needs a newer crombolo to schedule a workspace.', {
+      hint: `${site.site} has to be upgraded first.`,
+    })
+}
+
+/** `--at` as a time still to come. */
+export function timeAsked(value: string): Date {
+  const at = new Date(value)
+  if (Number.isNaN(at.getTime()))
+    throw new CliError('usage', 'Give --at as an ISO date and time, such as 2027-03-01T09:00:00Z.')
+  if (at.getTime() <= Date.now()) throw new CliError('usage', 'Pick a time in the future.')
+  return at
+}
+
+/** Story 788: a workspace's time, as the site answers it. */
+export interface ShownGoLive {
+  at: string
+  by: { key: string; name: string }
+  state: 'scheduled' | 'cannot-publish' | 'not-published'
+  reason: string | null
+}
+
+export const goLiveField = {
+  name: 'goLive',
+  type: 'object',
+  nullable: true,
+  description:
+    'when it is scheduled (story 788): at, by, state (scheduled, cannot-publish or not-published) and reason',
+} as const
+
+/** A workspace's time in words. Pure. */
+export const goLiveWords = (time: ShownGoLive): string =>
+  time.state === 'not-published'
+    ? `not published ${minute(time.at)}: ${time.reason}`
+    : `goes live ${minute(time.at)}, scheduled by ${time.by.name}${time.reason ? `; can’t be published: ${time.reason}` : ''}`
 
 /** One workflow's part as a line: its name, where it stands, and the stage waiting. Pure. */
 export function workflowLine(part: ShownWorkspaceRequest['workflows'][number]): string {

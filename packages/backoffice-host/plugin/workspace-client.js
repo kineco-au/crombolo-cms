@@ -7,6 +7,7 @@
 import { unreachable } from './connection-guard-model.js'
 import { currentSide } from './sides.js'
 import { CHOSEN_KEY, readStored, writeStored } from './workspace-contract.js'
+import { goLiveAbout, goLiveTag } from './workspace-go-live-model.js'
 
 export const WORKSPACE_HEADER = 'Crombolo-Workspace'
 
@@ -102,7 +103,7 @@ export function mergeRows(workspaces) {
     .filter((w) => w.state === 'open')
     .map((w) => {
       const status =
-        w.conflicts > 0 && !w.approvedAt
+        w.conflicts > 0 && !w.approvedAt && !w.goLive
           ? {
               icon: 'icon-alert',
               tone: 'danger',
@@ -110,29 +111,34 @@ export function mergeRows(workspaces) {
             }
           : w.staged
             ? { icon: 'icon-download-alt', tone: 'warning', label: 'Staged from another site' }
-            : w.sent
-              ? w.approvedAt
-                ? { icon: 'icon-check', tone: 'positive', label: 'Approved' }
-                : { icon: 'icon-time', tone: 'default', label: 'Waiting for approval' }
-              : !w.member
-                ? { icon: 'icon-eye', tone: 'default', label: 'Yours to look at' }
-                : { icon: 'icon-check', tone: 'positive', label: 'Ready to publish' }
+            : w.goLive
+              ? { icon: 'icon-time', tone: 'default', label: goLiveTag(w.goLive).says }
+              : w.sent
+                ? w.approvedAt
+                  ? { icon: 'icon-check', tone: 'positive', label: 'Approved' }
+                  : { icon: 'icon-time', tone: 'default', label: 'Waiting for approval' }
+                : !w.member
+                  ? { icon: 'icon-eye', tone: 'default', label: 'Yours to look at' }
+                  : { icon: 'icon-check', tone: 'positive', label: 'Ready to publish' }
       const merge =
-        w.conflicts > 0 && !w.approvedAt
+        w.conflicts > 0 && !w.approvedAt && !w.goLive
           ? { enabled: false, why: 'Settle its conflicts in the workspace first.' }
           : !w.mayPublish
             ? { enabled: false, why: 'You may not publish this workspace.' }
-            : {
-                enabled: true,
-                why: `Publish ${w.name}`,
-              }
+            : w.goLive && w.goLive.state !== 'not-published'
+              ? { enabled: false, why: goLiveTag(w.goLive).says }
+              : {
+                  enabled: true,
+                  why: `Publish ${w.name}`,
+                }
       return {
         key: w.key,
         name: w.name,
         colour: colourOf(w.key),
         status,
         merge,
-        ...(w.approvedAt ? { approved: true } : {}),
+        // Read only as it is, so it is published from here with nothing to settle.
+        ...(w.approvedAt || w.goLive ? { ready: true } : {}),
       }
     })
 }
@@ -230,9 +236,10 @@ export function menuFor({ current, workspaces, changes, state = 'open' }) {
     items.push({ action: 'changes', section: 'actions', label: `Changes (${changes})` })
     // Story 668: sent for approval where a workflow covers it, and its request once sent.
     const view = workspaces.find((w) => w.key === current.key)
-    if (state !== 'open')
+    // Story 788: one with a time and no request has none to show.
+    if (state !== 'open' && !(view?.goLive && !view.approvedAt))
       items.push({ action: 'request', section: 'actions', label: 'View request' })
-    const decided = state === 'waiting' || state === 'approved'
+    const decided = state !== 'open' && state !== 'sent-back'
     const send = !decided && view?.covered && view.member && changes > 0
     if (send) items.push({ action: 'send', section: 'actions', label: 'Send for approval' })
     else if (!decided && mayPublishHere(current, workspaces) && changes > 0)
@@ -651,20 +658,23 @@ export function workspaceRows({ current, workspaces }) {
           : w.conflicts > 0
             ? `${w.conflicts} conflict${w.conflicts === 1 ? '' : 's'}`
             : '',
-        // Story 787: one sent says so, whose it is and how much it changes.
-        ...(w.sent
-          ? {
-              tag: w.approvedAt
-                ? { says: 'Approved', color: 'positive' }
-                : { says: 'Waiting for approval', color: 'default' },
-              about: [
-                w.owner,
-                w.changes === undefined ? '' : `${w.changes} change${w.changes === 1 ? '' : 's'}`,
-              ]
-                .filter(Boolean)
-                .join(' · '),
-            }
-          : {}),
+        // Story 787: one sent says so, whose it is and how much it changes; story 788: one with a
+        // time says it.
+        ...(w.goLive
+          ? { goLive: w.goLive, about: goLiveAbout(w.goLive, w.changes) }
+          : w.sent
+            ? {
+                tag: w.approvedAt
+                  ? { says: 'Approved', color: 'positive' }
+                  : { says: 'Waiting for approval', color: 'default' },
+                about: [
+                  w.owner,
+                  w.changes === undefined ? '' : `${w.changes} change${w.changes === 1 ? '' : 's'}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
+              }
+            : {}),
       })),
   ]
 }
@@ -823,6 +833,11 @@ export const workspacesApi = {
           body: { page: conflict.key, answers: { [conflict.field]: side }, linked: true },
         }),
   merge: (key, accept) => call(`/${key}/publish`, { method: 'POST', body: { accept } }),
+  /** Story 788: given a time to go live at, an ISO one, or another; and the time taken off. */
+  schedule: (key, at, accept = []) =>
+    call(`/${key}/publish`, { method: 'POST', body: { at, accept } }),
+  unschedule: (key) => call(`/${key}/unschedule`, { method: 'POST' }),
+  view: (key) => call(`/${key}`),
   /** Story 703: whether Save and publish of a page in Main goes there in one step, `{ direct, page }`. */
   publishToMain: (page) => call(`/publish-to-main/${page}`),
   /**

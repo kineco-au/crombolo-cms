@@ -3,7 +3,7 @@
  * file that may still call it, and asked about; the live site answers as merged at once. A route
  * deleted in Main is asked about the same way.
  */
-import { expect, settle, signIn, test, treeRow } from './fixtures.ts'
+import { confirmPublish, expect, publishDialog, settle, signIn, test, treeRow } from './fixtures.ts'
 
 const FILES = '/crombolo/management/api/v1/partial-view'
 const SCRIPTS = '/crombolo/management/api/v1/script'
@@ -56,12 +56,11 @@ test('a merge lists an address taken away, names its caller and asks', async ({ 
 
     await page.getByRole('button', { name: 'Publish' }).last().click()
     const dialog = page.locator('umb-confirm-modal')
-    await expect(dialog).toContainText(`Publish ${name}?`)
-    await expect(dialog).toContainText(`Nothing will answer /${word}/old/:id.`)
-    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(publishDialog(page)).toContainText(`Nothing will answer /${word}/old/:id.`)
+    await publishDialog(page).getByRole('button', { name: 'Cancel' }).click()
     expect((await page.request.post(`/${word}/new`)).status()).toBe(404)
     await page.getByRole('button', { name: 'Publish' }).last().click()
-    await dialog.getByRole('button', { name: 'Publish', exact: true }).click()
+    await confirmPublish(page, `Publish ${name}?`)
     await expect
       .poll(async () => (await page.request.post(`/${word}/new`)).status(), { timeout: 20_000 })
       .toBe(200)

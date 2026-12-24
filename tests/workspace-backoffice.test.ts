@@ -716,6 +716,7 @@ describe(`workspaces in the back office, on the server (${dialectUnderTest})`, (
         readOnly: boolean
         sent: boolean
         approved: boolean
+        scheduled: boolean
         review: unknown
       }
     expect(await marks()).toEqual({
@@ -726,6 +727,7 @@ describe(`workspaces in the back office, on the server (${dialectUnderTest})`, (
       readOnly: false,
       sent: false,
       approved: false,
+      scheduled: false,
       // Story 667: never sent, so nothing reviewed.
       review: null,
     })

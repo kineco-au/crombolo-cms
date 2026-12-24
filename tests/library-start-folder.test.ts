@@ -19,10 +19,10 @@ import {
   jobPlacesMigration,
   linkedWorkspacesMigration,
   migrate,
-  publishedNamesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   UserGroupRepository,
+  workspaceGoLiveMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
 import { createElementEventSink, createElementPort } from '@crombolo/server'
@@ -345,7 +345,7 @@ describe('groups with the Library and no folder', () => {
           entryWorkMigration.to,
           formsTablesDroppedMigration.to,
           workspaceHoldsMigration.to,
-          publishedNamesMigration.to,
+          workspaceGoLiveMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

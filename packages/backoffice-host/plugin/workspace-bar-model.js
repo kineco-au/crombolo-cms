@@ -2,7 +2,8 @@
  * Story 793: what a page's or Library item's bottom bar holds in a workspace (`workspace-bar.js`),
  * what its screen says of it, and what publishing the workspace says it does. Its pages go live
  * with it, so nothing there publishes one alone: *Save* is the main button, and a menu holds
- * *Unpublish* or *Bring back*, one the workspace made having neither.
+ * *Unpublish* or *Bring back*, one the workspace made having neither. Nor has it a time of its
+ * own (story 788): the workspace is scheduled.
  */
 import { COVERED_SAVE_WORDS } from './covered-save-model.js'
 
@@ -37,7 +38,7 @@ export const PUBLISHES_ONE = ['Document', 'Element'].flatMap((name) => [
  * @param {string | null} [culture]
  */
 export function standingOf(answer, culture = null) {
-  const none = { menu: undefined, schedule: false, tag: false, line: undefined }
+  const none = { menu: undefined, tag: false, line: undefined }
   if (!answer || answer.made) return none
   const own = (answer.cultures ?? []).find(
     (c) => c.culture.toLowerCase() === String(culture ?? '').toLowerCase(),
@@ -50,7 +51,6 @@ export function standingOf(answer, culture = null) {
   const allowed = live ? may.unpublish : may.bringBack
   return {
     menu: allowed ? menu : undefined,
-    schedule: may.bringBack === true,
     tag: !was,
     line:
       live === was
@@ -61,8 +61,7 @@ export function standingOf(answer, culture = null) {
 
 /** Whether the bar shows what `match` names, for how the page stands. Pure. */
 export function barShows(standing, match) {
-  if (match === 'menu') return standing.menu !== undefined || standing.schedule
-  if (match === 'schedule') return standing.schedule
+  if (match === 'menu') return standing.menu !== undefined
   return standing.menu === match
 }
 
@@ -104,47 +103,44 @@ const namedIn = (page, which) => {
 }
 
 /**
- * What publishing a workspace does, a row for each that has any: `Go live` counted, `Comes down`,
- * `Stays down` and what waits for its own time by name, and `Also`. Pure.
+ * What publishing a workspace does, in a line: "7 pages go live · About us comes down · 2 images,
+ * 1 content type". Pure.
  *
  * @param {{ pages?: object[], pending?: object[] }} plan
  * @param {Array<{ path: string }>} [files]
  */
-export function publishRows(plan, files = []) {
+export function publishLine(plan, files = []) {
   const pages = plan?.pages ?? []
   const pending = plan?.pending ?? []
   const going = (which) => pages.filter((p) => p[which])
-  const names = (which) =>
-    going(which)
-      .map((p) => namedIn(p, which))
-      .join(', ')
+  const said = (which, one, many) => {
+    const names = going(which).map((p) => namedIn(p, which))
+    return names.length > 0 ? `${shortNames(names)} ${names.length === 1 ? one : many}` : ''
+  }
   const live = going('publish')
   const items = live.filter((p) => p.kind === 'element').length
   const media = pages.filter((p) => p.kind === 'media')
+  const goes = [
+    live.length > items ? count(live.length - items, 'page') : '',
+    items > 0 ? count(items, 'Library item') : '',
+  ]
+    .filter(Boolean)
+    .join(', ')
   return [
-    [
-      'Go live',
-      [
-        live.length > items ? count(live.length - items, 'page') : '',
-        items > 0 ? count(items, 'Library item') : '',
-      ]
-        .filter(Boolean)
-        .join(', '),
-    ],
-    ['Comes down', names('unpublish')],
-    ['Stays down', names('stays')],
-    ['Scheduled', names('scheduled')],
-    [
-      'Also',
-      alsoWords({
-        images: media.filter((p) => p.image).length,
-        files: media.filter((p) => !p.image).length,
-        moved: pending.filter((p) => p.kind === 'move' || p.kind === 'sort').length,
-        deleted: pending.filter((p) => p.kind === 'trash' || p.kind === 'delete').length,
-        paths: files.map((f) => f.path),
-      }),
-    ],
-  ].flatMap(([label, says]) => (says ? [{ label, says }] : []))
+    goes ? `${goes} ${live.length === 1 ? 'goes' : 'go'} live` : '',
+    said('unpublish', 'comes down', 'come down'),
+    said('stays', 'stays down', 'stay down'),
+    said('scheduled', 'waits for its own time', 'wait for their own times'),
+    alsoWords({
+      images: media.filter((p) => p.image).length,
+      files: media.filter((p) => !p.image).length,
+      moved: pending.filter((p) => p.kind === 'move' || p.kind === 'sort').length,
+      deleted: pending.filter((p) => p.kind === 'trash' || p.kind === 'delete').length,
+      paths: files.map((f) => f.path),
+    }),
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** The first two names of several, and how many more. Pure. */
@@ -206,7 +202,6 @@ export function workspaceBarManifests(apis) {
       },
       item('unpublish', LIVE_WORDS.unpublish, 30),
       item('bring-back', LIVE_WORDS.bringBack, 20),
-      item('schedule', COVERED_SAVE_WORDS.schedule, 10),
       {
         type: 'workspaceAction',
         kind: 'default',

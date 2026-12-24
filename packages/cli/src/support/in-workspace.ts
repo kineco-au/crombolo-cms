@@ -3,7 +3,11 @@
  * workspace it names, for whoever is at this command line.
  */
 
-import { ITEM_LIVE_WITH_WORKSPACE, LIVE_WITH_WORKSPACE } from '@crombolo/content'
+import {
+  ITEM_LIVE_WITH_WORKSPACE,
+  LIVE_WITH_WORKSPACE,
+  SCHEDULE_THE_WORKSPACE,
+} from '@crombolo/content'
 import type { Db } from '@crombolo/data'
 import { isWorkspaceMember, type Workspace, WorkspaceRepository } from '@crombolo/data'
 import { type CromboloConfig, openWorkspaceFor, STAGED_WHOLE, sentReadOnly } from '@crombolo/server'
@@ -138,5 +142,14 @@ export function refusePublishThere(
   if (flags.workspace.trim().toLowerCase() === MAIN) return
   throw new CliError('refused', library ? ITEM_LIVE_WITH_WORKSPACE : LIVE_WITH_WORKSPACE, {
     hint: '`crombolo content update` saves it, and `crombolo content bring-back` brings it back.',
+  })
+}
+
+/** Story 788: a page's own time asked in a workspace, refused before one is opened for it. */
+export function refuseTimesThere(flags: { workspace?: string; at?: string; until?: string }): void {
+  if (flags.at === undefined && flags.until === undefined) return
+  if (flags.workspace === undefined || flags.workspace.trim().toLowerCase() === MAIN) return
+  throw new CliError('refused', SCHEDULE_THE_WORKSPACE, {
+    hint: '`crombolo workspace publish <name> --at <time>` schedules it.',
   })
 }

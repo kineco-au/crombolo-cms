@@ -16,17 +16,19 @@ import {
   siteFlags,
   whereField,
 } from '../../support/workspace-commands.ts'
+import { needsSchedules, timeAsked } from '../../support/workspace-requests.ts'
 
 export default class WorkspacePublish extends BaseCommand {
   static override summary =
     'publish workspaces, all or none: a dry run says what it would do and runs the checks'
   static override description =
-    'One that is approved and held is published on its approvals, by anyone who may publish it, on its own.'
+    'One that is approved and held is published on its approvals, by anyone who may publish it, on its own. --at schedules it: nothing of it is live before then, all of it goes live then as you, and it takes no change while it waits. Given again, it is the new time.'
   static override examples = [
     '<%= config.bin %> workspace publish "Spring sale" --dry-run',
     '<%= config.bin %> workspace publish "Spring sale" --yes --accept-lossy property-retired',
     '<%= config.bin %> workspace publish "Spring sale" --yes --accept-lossy route-removed',
     '<%= config.bin %> workspace publish "Spring sale,Footer" --yes',
+    '<%= config.bin %> workspace publish "Spring sale" --at 2027-03-01T09:00:00Z --yes',
     '<%= config.bin %> workspace publish "Recall notice" --without-approval --reason "Product recall" --yes',
   ]
   static override args = {
@@ -39,6 +41,11 @@ export default class WorkspacePublish extends BaseCommand {
     ...siteFlags,
     'dry-run': Flags.boolean({ summary: 'say what it would do, changing nothing' }),
     yes: Flags.boolean({ summary: 'publish, rather than only saying what would' }),
+    at: Flags.string({
+      summary: 'schedule it for this time instead, as an ISO date and time',
+      helpValue: '<time>',
+      exclusive: ['without-approval'],
+    }),
     'accept-lossy': Flags.string({
       summary: 'a change that loses data, removes or renames, by its id or kind; repeatable',
       multiple: true,
@@ -65,6 +72,12 @@ export default class WorkspacePublish extends BaseCommand {
       { name: 'published', type: 'boolean' },
       { name: 'blockers', type: 'array', items: { type: 'string' } },
       { name: 'changeId', type: 'string', nullable: true },
+      {
+        name: 'goesLiveAt',
+        type: 'string',
+        nullable: true,
+        description: 'with --at: when it goes live, or would (story 788)',
+      },
       ...goesFields,
       // Story 769: the addresses it adds, takes away or changes, or would.
       { name: 'routes', type: 'array', items: { type: 'object' } },
@@ -95,6 +108,7 @@ export default class WorkspacePublish extends BaseCommand {
       .map((n) => n.trim())
       .filter(Boolean)
     const first = names.length === 1 ? names[0] : undefined
+    const at = flags.at === undefined ? undefined : timeAsked(flags.at)
     if (flags['without-approval']) {
       if (!first) this.fail('usage', 'Publish one workspace at a time without approval.')
       return onSite(this, flags, first, async (site, chosen) => {
@@ -124,6 +138,8 @@ export default class WorkspacePublish extends BaseCommand {
         : whole
           ? [whole.key]
           : await Promise.all(names.map(async (n) => (await workspaceNamed(site, n)).key))
+      if (at) needsSchedules(site)
+      if (at && keys.length > 1) this.fail('usage', 'Schedule one workspace at a time.')
       if (!chosen && !whole) this.say(`  publishing ${names.join(', ')} as one`)
       const changes = await this.#changes(site, keys)
       const { outcome, changedNothing, ...published } = await publishWorkspaces(
@@ -131,6 +147,7 @@ export default class WorkspacePublish extends BaseCommand {
         site,
         keys,
         flags,
+        at,
       )
       if (outcome) this.outcome = outcome
       if (changedNothing) this.changedNothing = true

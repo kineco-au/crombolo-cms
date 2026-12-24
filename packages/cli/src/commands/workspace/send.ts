@@ -1,11 +1,12 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { CliError } from '../../errors.ts'
 import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
 import {
   needsHolds,
+  needsSchedules,
   requestCall,
   type ShownWorkspaceRequest,
+  timeAsked,
   workspaceRequestFields,
   workspaceRequestLines,
 } from '../../support/workspace-requests.ts'
@@ -15,7 +16,7 @@ export default class WorkspaceSend extends BaseCommand {
   static override summary =
     'send a workspace for approval: the last approval publishes it, unless it is held'
   static override description =
-    'Every workflow covering anything in it approves it, side by side. It is checked first as one being published is, and refused naming what to settle. Once sent it is read only until it is decided, sent back or withdrawn. --at publishes what it publishes at that time instead of when it is published. --hold leaves it approved at its last approval, to be published with `workspace publish`. A workspace no workflow covers is published instead. --without-approval skips a workflow that lets you, which is recorded; with every one skipped it is published at once. --dry-run makes the same checks and sends nothing.'
+    'Every workflow covering anything in it approves it, side by side. It is checked first as one being published is, and refused naming what to settle. Once sent it is read only until it is decided, sent back or withdrawn. --at schedules it for that time once approved: all of it goes live then, and nothing before. --hold leaves it approved at its last approval, to be published with `workspace publish`. A workspace no workflow covers is published instead. --without-approval skips a workflow that lets you, which is recorded; with every one skipped it is published at once. --dry-run makes the same checks and sends nothing.'
   static override examples = [
     '<%= config.bin %> workspace send "Spring sale" --note "Ready for launch"',
     '<%= config.bin %> workspace send "Spring sale" --at 2027-03-01T09:00:00Z',
@@ -28,7 +29,7 @@ export default class WorkspaceSend extends BaseCommand {
     ...siteFlags,
     note: Flags.string({ summary: 'what you say to the approvers', helpValue: '<text>' }),
     at: Flags.string({
-      summary: 'when what it publishes goes live, as an ISO date and time',
+      summary: 'when it goes live once approved, as an ISO date and time',
       helpValue: '<time>',
     }),
     hold: Flags.boolean({ summary: 'hold it once approved, rather than publish it' }),
@@ -55,12 +56,7 @@ export default class WorkspaceSend extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(WorkspaceSend)
-    const at = flags.at ? new Date(flags.at) : undefined
-    if (at && Number.isNaN(at.getTime()))
-      throw new CliError(
-        'usage',
-        'Give --at as an ISO date and time, such as 2027-03-01T09:00:00Z.',
-      )
+    const at = flags.at === undefined ? undefined : timeAsked(flags.at)
     const asked = {
       ...(flags.note ? { note: flags.note } : {}),
       ...(at ? { at: at.toISOString() } : {}),
@@ -70,6 +66,7 @@ export default class WorkspaceSend extends BaseCommand {
     }
     return onSite(this, flags, args.workspace, async (site, chosen) => {
       if (flags.hold) needsHolds(site)
+      if (at) needsSchedules(site)
       if (flags['dry-run']) {
         const checked = await requestCall<{
           workflows: Array<{ alias: string; name: string; maySkip: boolean }>

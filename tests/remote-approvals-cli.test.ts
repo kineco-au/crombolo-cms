@@ -31,6 +31,9 @@ const GITHUB = 'https://token.actions.githubusercontent.com'
 let h: Harness
 let colleague: Harness
 let listening: ReturnType<typeof Bun.serve>
+/** Story 788: what a site on 0.110.0 answers, which knows no times, and what it is asked. */
+let older = false
+let asked: string[] = []
 let dir: string
 let origin: string
 let adminId: string
@@ -148,7 +151,18 @@ beforeAll(async () => {
       },
     },
   })
-  listening = Bun.serve({ port: 0, fetch: (request) => h.server.fetch(request) })
+  listening = Bun.serve({
+    port: 0,
+    fetch: async (request) => {
+      asked.push(`${request.method} ${new URL(request.url).pathname}`)
+      const answer = await h.server.fetch(request)
+      if (!older || !answer.headers.get('content-type')?.includes('json')) return answer
+      return new Response((await answer.text()).replace(/"workspace-schedules",?/, ''), {
+        status: answer.status,
+        headers: { 'content-type': 'application/json' },
+      })
+    },
+  })
   origin = `http://localhost:${listening.port}`
   dir = mkdtempSync(join(process.cwd(), 'output', 'remote-cli-'))
   writeFileSync(join(dir, 'profiles'), `[prod]\nurl = "${origin}"\n`)
@@ -585,4 +599,73 @@ describe('remote job', () => {
     expect(run.code).toBe(ERROR_KINDS.not_found.exitCode)
     expect(run.err).toContain('There is no such job')
   }, 30_000)
+})
+
+describe('a workspace scheduled on another site (story 788)', () => {
+  const AT = '2090-01-02T09:00:00.000Z'
+  let key: string
+  let home: string
+  const goLive = async () =>
+    (
+      JSON.parse((await ok('workspace', 'status', 'Spring', '-o', 'json')).out) as {
+        goLive: { at: string; by: { name: string } } | null
+      }
+    ).goLive
+
+  beforeAll(async () => {
+    const types = await h.json<{ items: Array<{ id: string }> }>(
+      `${V1}/document-type/allowed-at-root?skip=0&take=1`,
+    )
+    const made = await h.post(`${V1}/document`, {
+      documentType: { id: types.items[0]?.id },
+      template: null,
+      parent: null,
+      values: [],
+      variants: [{ culture: null, segment: null, name: 'Offers' }],
+    })
+    expect(made.status, await made.clone().text()).toBe(201)
+    home = made.headers.get('umb-generated-resource') as string
+    const opened = await h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Spring' })
+    key = ((await opened.json()) as { key: string }).key
+    const saved = await h.call(`${V1}/document/${home}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'crombolo-workspace': key },
+      body: JSON.stringify({
+        template: null,
+        values: [],
+        variants: [{ culture: null, segment: null, name: 'Spring offers' }],
+      }),
+    })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+  })
+
+  test('a site that knows no times is refused one, and asked to publish nothing', async () => {
+    older = true
+    asked = []
+    try {
+      for (const args of [
+        ['workspace', 'publish', 'Spring', '--at', AT, '--yes'],
+        ['workspace', 'send', 'Spring', '--at', AT],
+        ['workspace', 'unschedule', 'Spring', '--yes'],
+      ]) {
+        const run = await cli(args)
+        expect(run.code, run.out + run.err).toBe(ERROR_KINDS.refused.exitCode)
+        expect(run.err).toContain('needs a newer crombolo to schedule a workspace')
+      }
+      expect(asked.filter((one) => /\/(publish|send|unschedule)$/.test(one))).toEqual([])
+    } finally {
+      older = false
+    }
+  }, 60_000)
+
+  test('by --profile: scheduled, listed, read back and taken off', async () => {
+    await ok('workspace', 'publish', 'Spring', '--at', AT, '--yes')
+    expect(await goLive()).toMatchObject({ at: AT })
+    const listed = JSON.parse((await ok('workspace', 'list', '--scheduled', '-o', 'json')).out) as {
+      items: Array<{ name: string }>
+    }
+    expect(listed.items.map((w) => w.name)).toEqual(['Spring'])
+    await ok('workspace', 'unschedule', 'Spring', '--yes')
+    expect(await goLive()).toBeNull()
+  }, 60_000)
 })

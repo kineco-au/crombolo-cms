@@ -425,6 +425,7 @@ import {
   routeOf,
   SpanKind,
   stopTelemetry,
+  tracedJob,
 } from './telemetry.ts'
 import { handleTransferAction, pendingTransfers } from './transfer-dashboard.ts'
 import { createTrustedSignersAdmin } from './trusted-signers-admin.ts'
@@ -487,6 +488,7 @@ import { createEnvironmentValuesApi } from './environment-values-api.ts'
 import { createExternalSignIn } from './external-sign-in.ts'
 import { formEntriesSourceFor, passToSource } from './form-entries-remote.ts'
 import { createFormEntryRoutes as createEntryRoutes } from './form-entries-routes.ts'
+import { tellGoLive } from './go-live-told.ts'
 import { collectHoldingPages, type HoldingCopy, holdingResponse } from './holding-page.ts'
 import { IdentityProviderOverrides } from './identity-provider-overrides.ts'
 import { exchangingProviders } from './identity-providers.ts'
@@ -564,6 +566,7 @@ import {
   signOrderVisit,
 } from './order-pass.ts'
 import { CORE_JOB_OWNER, type JobRunner } from './owner-jobs.ts'
+import { recoverPublishes } from './publish-journal.ts'
 import { callerAddress, RateLimiter } from './rate-limit.ts'
 import { syncConfiguredRedirects } from './redirects.ts'
 import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
@@ -684,6 +687,7 @@ import {
 import { childAfters } from './workspace-afters.ts'
 import { createWorkspaceChecks, type WorkspaceRendered } from './workspace-checks.ts'
 import { withConflictWatch } from './workspace-conflicts.ts'
+import type { GoLiveRun } from './workspace-go-live.ts'
 import { createWorkspaceHandover, type WorkspaceHandover } from './workspace-handover.ts'
 import {
   createWorkspaceMiddleware,
@@ -808,6 +812,8 @@ export interface ServerHandle {
   memory: SiteMemory | undefined
   /** Scheduled publishing and version cleanup; each run can be called directly. */
   jobs: BackgroundJobs
+  /** Publishes the scheduled workspaces that are due, and checks the rest (story 788). */
+  runScheduledWorkspaces(now?: Date): Promise<GoLiveRun>
   /**
    * Reads the site's `package.json` and `node_modules` again, after a host has
    * changed them (story 181), and says what changed. Back-office halves only:
@@ -3106,6 +3112,8 @@ export async function createServer(
     tell: (told) => tellApprovers(db, { email, backOfficeUrl: backOfficeUrl(config) }, told),
     // Story 787: whoever sent and held a workspace told it is approved.
     tellReady: (ready) => tellReady(db, { email, backOfficeUrl: backOfficeUrl(config) }, ready),
+    tellGoLive: (told) => tellGoLive(db, { email, backOfficeUrl: backOfficeUrl(config) }, told),
+    recoverPublishes: () => recoverPublishes(db, config, schema.nodeId),
     nudgeEvents: () => wake('events'),
     // Story 695: an import's rights stand in for the sender of its locked workspace.
     mayStage: (principal, workspace) => importRights(principal, workspace),
@@ -3169,6 +3177,22 @@ export async function createServer(
     links: () => workspaceLinks,
     shared: () => sharedRoutes,
   })
+  // Story 788: on every node with a back office, a worker having neither its files nor its
+  // workspaces; each scheduled one is claimed, so one node publishes it.
+  let goingLive: Promise<unknown> = Promise.resolve()
+  const publishScheduled = tracedJob('scheduled-workspaces', async () => {
+    if (!workspacesOn(config) || schema.compatibilityMode) return
+    if (poller.behind || poller.holding || poller.paused) return
+    await workspacesApi.goLive.run()
+  })
+  const goLiveTimer =
+    (config.role === 'all' || config.role === 'api') && !serverOptions.besideSite
+      ? setInterval(() => {
+          goingLive = publishScheduled().catch((error: unknown) =>
+            logger('go-live').error('The scheduled workspaces could not be looked at', { error }),
+          )
+        }, 60_000)
+      : undefined
   // Story 727: what a rule for where to intercept is told of a workspace, read only when one asks.
   core.interception.readFacts(async (place) => {
     if (place.workspace === undefined) return {}
@@ -8176,6 +8200,7 @@ export async function createServer(
     write('POST', 'inbox/handovers/:id/read', 'allowed', apiHandoverRead),
     write('POST', 'inbox/not-approved/:id/read', 'allowed', apiNotApprovedRead),
     write('POST', 'inbox/ready/:id/read', 'allowed', apiNotApprovedRead),
+    write('POST', 'inbox/go-live/:id/read', 'allowed', apiNotApprovedRead),
     // classified inside page-comments-routes
     any('comments/*rest', 'allowed', apiComments),
     // classified inside translation-routes
@@ -9673,6 +9698,7 @@ export async function createServer(
     health,
     events,
     jobs,
+    runScheduledWorkspaces: (now) => workspacesApi.goLive.run(now),
     reloadBundles: async () =>
       servesBackOffice
         ? bundleReloader.reload()
@@ -9718,6 +9744,8 @@ export async function createServer(
     },
     async close() {
       stopHeldWarnings()
+      clearInterval(goLiveTimer)
+      await goingLive
       diagnostics.stop()
       // A run already going finishes first, or goes back in the queue: closing
       // the database under a job left its locks behind for whatever used it next.
