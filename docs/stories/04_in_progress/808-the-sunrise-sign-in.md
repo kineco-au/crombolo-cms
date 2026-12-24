@@ -21,8 +21,8 @@ Approved by the maintainer, 2026-12-24, with its words: <https://claude.ai/artif
 
 - **The page:** a dark sky in bands, with a cromboloni rising from the bottom edge like
   the sun. The logo, the fields and the button stand on the sky, with no card.
-- **The dialog:** a dark card over the page the person was on, blurred and dimmed, with the pastry
-  coming up from behind the card.
+- **The dialog:** a dark card over the page the person was on, blurred and dimmed, with the
+  logo at the card's top left. No pastry.
 - **On a phone** the same, with the pastry lower and smaller.
 
 The rest, approved 2026-12-24 with its words:
@@ -50,13 +50,14 @@ Taken by the maintainer, 2026-12-24:
    colours, with no picture.
 4. **The pastry has no glaze,** on any screen. It was drawn with caramel, then cream, and both were
    dropped. The buttons stay caramel.
+5. **The dialog has no pastry,** only the logo at its top left.
 
 The pages for approving a command-line sign-in, an agent or a push are story `810`.
 
 ## Proposed
 
 - **The picture is one SVG of ours,** in `plugin/branding/` beside the others, with the pastry in its
-  own file so that the page and the dialog draw the same one. Nothing is fetched from another site.
+  own file so that the page and the approval pages (`810`) draw the same one. Nothing is fetched from another site.
 - **It is served as the marks are,** through `graphics.ts`. `backdrop.svg` stays for the other places
   that use it, or goes if none are left.
 - **Its colours are tokens** in `theme.css`, and `docs/brand.md` lists them.
@@ -68,7 +69,7 @@ The pages for approving a command-line sign-in, an agent or a push are story `81
 ## Acceptance criteria
 
 - [ ] The sign-in page is as drawn, on a wide window and on a phone, in each of its states.
-- [ ] The dialog has the new card and pastry, with today's words and its one *Sign in* button, waiting
+- [ ] The dialog has the new card and logo, with today's words and its one *Sign in* button, waiting
       and not completed included. Signing in from it leaves the page underneath as it was.
 - [ ] A person with two-factor, and one who signs in with an identity provider, sign in as before.
 - [ ] At a phone's width, in a short window and at 200% zoom, every field and button can be reached and
