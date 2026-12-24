@@ -331,6 +331,10 @@ describe(`a change from another site (${dialectUnderTest}, story 793)`, () => {
     }
     const second = items.find((i) => (i.name ?? '').includes('Next'))?.id
     const updated = await source.change(second)
+    const away = await source.opened('Away')
+    await source.unpublish(news, away)
+    await source.merge(away)
+    const takenDown = await source.change()
 
     const target = await site()
     const first = await target.put(`${CHANGES}?stage=true`, made)
@@ -340,10 +344,7 @@ describe(`a change from another site (${dialectUnderTest}, story 793)`, () => {
     await target.merge(then.workspace)
     expect(await target.live(news)).toEqual({ all: 'News two' })
 
-    const away = await source.opened('Away')
-    await source.unpublish(news, away)
-    await source.merge(away)
-    const down = await target.put(`${CHANGES}?stage=true`, await source.change())
+    const down = await target.put(`${CHANGES}?stage=true`, takenDown)
     await target.merge(down.workspace)
     expect(await target.live(news)).toBeUndefined()
   }, 90_000)

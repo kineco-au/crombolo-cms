@@ -443,6 +443,11 @@ describe('a workspace on a running site, end to end', () => {
         workspace,
       )
       expect(saved.status, await saved.clone().text()).toBe(200)
+      if (workspace) return
+      const published = await call('PUT', `${API}/document/${home}/publish`, {
+        publishSchedules: [{ culture: null }],
+      })
+      expect(published.status, await published.clone().text()).toBe(200)
     }
     const copy = await open('Copy edits')
     // The footnote an earlier test made required, the same on both sides.
