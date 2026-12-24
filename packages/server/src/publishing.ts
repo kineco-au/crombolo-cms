@@ -13,6 +13,7 @@ import {
   type ActorOrigin,
   type DocumentInput,
   type DocumentOperations,
+  type ElementOperations,
   LIVE_WITH_WORKSPACE,
   MADE_IN_WORKSPACE,
   type Refusal,
@@ -232,6 +233,8 @@ export interface PublishingDeps {
   /** Where the request came from, for the audit log: the back office's or the command line's. */
   origin?: Omit<ActorOrigin, 'via'>
   documents(workspace?: Workspace): DocumentOperations | undefined
+  /** A workspace's Library operations: an item there is brought back as a page is. */
+  elements(workspace: Workspace): ElementOperations | undefined
   mergeOnly(): boolean
   withoutApprovalOn(): boolean
   /** Why this person may not work in workspaces here, if not. */
@@ -798,6 +801,43 @@ export function createPublishing(deps: PublishingDeps) {
     return undefined
   }
 
+  /** Story 793: a Library item taken down, live again when the workspace is published. */
+  async function itemBroughtBack(
+    principal: Principal,
+    asked: PublishingAsked,
+    workspace: Workspace,
+    item: { key: string; name: string },
+  ): Promise<PublishingAnswer> {
+    const dry = asked.dryRun ? { dryRun: true as const } : {}
+    if (!mayChangeAt(principal, 'element', await chainOf(item.key), ['publish']))
+      return refusedAnswer(['You may not do that to this item.'], 'check', {
+        ...dry,
+        kind: 'forbidden',
+      })
+    if (!asked.dryRun) {
+      const ops = deps.elements(workspace)
+      if (!ops) return refusedAnswer(['Publishing is not available here.'], 'check')
+      const cultures = asked.cultures && asked.cultures.length > 0 ? asked.cultures : null
+      const back = await ops.bringBack(
+        userActor(principal, deps.origin ?? {}, {}),
+        item.key,
+        cultures,
+      )
+      if (!back.ok) return refusedAnswer([back.reason], 'work', { kind: back.kind })
+    }
+    return {
+      outcome: 'done',
+      route: 'workspace',
+      name: item.name,
+      pages: [{ ...item, changed: !asked.dryRun }],
+      workspace: placeOf(workspace),
+      changeId: null,
+      takes: [],
+      warnings: [],
+      ...dry,
+    }
+  }
+
   /** The work done in a workspace the caller already works in, held there. */
   async function inWorkspace(
     principal: Principal,
@@ -809,6 +849,16 @@ export function createPublishing(deps: PublishingDeps) {
     const dry = asked.dryRun ? { dryRun: true as const } : {}
     const key = asked.page ?? normaliseUuid(String(asked.values?.id ?? crypto.randomUUID()))
     const exists = asked.page !== null
+    if (action === 'bring-back') {
+      const node = await new NodeRepository(db, { workspace: workspace.id }).byKey(key)
+      if (
+        node &&
+        !node.trashed &&
+        (node.objectType === ObjectTypes.Element ||
+          node.objectType === ObjectTypes.WorkspaceElement)
+      )
+        return itemBroughtBack(principal, asked, workspace, { key, name: node.text ?? key })
+    }
     const pages = exists
       ? await targetsOf(key, asked.below && action !== 'save-draft', workspace.id)
       : []

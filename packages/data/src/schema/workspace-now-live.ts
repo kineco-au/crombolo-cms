@@ -5,7 +5,7 @@
  */
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import type { Db } from '../database.ts'
-import type { Migration } from '../migrations.ts'
+import { hasColumn, type Migration } from '../migrations.ts'
 import { schemaOps } from '../schema-ops.ts'
 import { STATE_WORKSPACE_HOLDS } from './workspace-holds.ts'
 
@@ -145,6 +145,12 @@ async function savedOnly(
 export async function workspacesNowLive(
   db: Db,
 ): Promise<Array<{ workspace: string; pages: string[] }>> {
+  // SQLite reads a quoted name it has no column for as text, so the column is looked for.
+  if (!(await hasColumn(db, 'workspace', 'now_live')))
+    return (await savedOnly(db).catch(() => [])).map((held) => ({
+      workspace: held.name,
+      pages: held.pages.map((p) => p.name),
+    }))
   const kept = await db.q
     .selectFrom('workspace')
     .select(['name', 'now_live'])
@@ -152,12 +158,6 @@ export async function workspacesNowLive(
     .where('now_live', 'is not', null)
     .orderBy('name')
     .execute()
-    .catch(() => undefined)
-  if (!kept)
-    return (await savedOnly(db).catch(() => [])).map((held) => ({
-      workspace: held.name,
-      pages: held.pages.map((p) => p.name),
-    }))
   const out: Array<{ workspace: string; pages: string[] }> = []
   for (const row of kept) {
     const { pages, said } = nowLiveOf(row.now_live)

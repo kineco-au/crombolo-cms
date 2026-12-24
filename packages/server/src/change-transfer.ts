@@ -1774,7 +1774,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         liveNotes.push({
           change: change.key,
           item: 'not live',
-          says: `${job.notLive.size} arrive not live: ${[...job.notLive.values()].join(', ')}`,
+          says: `${job.notLive.size === 1 ? '1 arrives' : `${job.notLive.size} arrive`} not live: ${[...job.notLive.values()].join(', ')}`,
         })
       liveNotes.push(...job.left)
       // Story 456: a page the change leaves holding blocks a save would refuse is a conflict.

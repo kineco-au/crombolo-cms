@@ -24,6 +24,7 @@ import {
 import {
   type CoveredWrite,
   type DocumentOperations,
+  type ElementOperations,
   fieldWords,
   type MergePlan,
   type WorkspaceMergeOutcome,
@@ -73,6 +74,7 @@ import type { ReadyToMerge } from './approved-ready.ts'
 import { vouchedWorkspaceOf } from './bundle-api.ts'
 import { areaOfFile } from './change-areas.ts'
 import type { ChangeTransfer, StageOutcome } from './change-transfer.ts'
+import { imagesAmong } from './changes-api.ts'
 import { DefinitionsRefused, isWorkflowKey } from './definition-tree.ts'
 import { workflowsCovering } from './kinds-in-main.ts'
 import {
@@ -125,6 +127,7 @@ import {
   skipInMain,
   type WorkspaceRequests,
   withoutApprovalInMain,
+  workflowApproves,
   workspaceCoverage,
 } from './workspace-requests.ts'
 import { FileMergeRefused, type WorkspaceSchema } from './workspace-schema.ts'
@@ -582,6 +585,8 @@ export const sentWords = (workspace: SentWorkspace & { name: string }, quoted = 
 
 /** Story 664: what is still done to a workspace waiting for approval: looking, sharing, its request. */
 const OPEN_WHILE_SENT = new Set([
+  // Story 793: that its people have seen what goes live with it now.
+  'now-live',
   // Story 730: what another site took of it, or that it is linked no longer, changes nothing in it.
   'link',
   // Story 734: a tester's temporary records are not what is approved.
@@ -1355,6 +1360,8 @@ export function createWorkspacesApi(
     mergeOnly?: () => boolean
     /** Story 785: the page operations of Main, or of a workspace, for the publishing request. */
     documents?: (workspace?: Workspace) => DocumentOperations | undefined
+    /** Story 793: a workspace's Library operations, for bringing an item back. */
+    elements?: (workspace: Workspace) => ElementOperations | undefined
   },
 ) {
   const workspaces = new WorkspaceRepository(db)
@@ -2760,6 +2767,7 @@ export function createWorkspacesApi(
         forwardedFor: client.forwardedFor,
       },
       documents: (workspace) => options.documents?.(workspace),
+      elements: (workspace) => options.elements?.(workspace),
       mergeOnly: () => options.mergeOnly?.() === true,
       withoutApprovalOn: () => options.withoutApproval?.() === true,
       workspacesRefusal: (principal) =>
@@ -3880,8 +3888,15 @@ export function createWorkspacesApi(
           ]
           // Story 462: a staged change waiting for this site to run the extension version it names.
           const waiting = found.stagedChanges ? ((await merging.waiting?.(found)) ?? []) : []
+          const images = await imagesAmong(
+            db,
+            view.pages.filter((p) => p.kind === 'media').map((p) => p.key),
+          )
           return answer({
             ...view,
+            pages: view.pages.map((p) =>
+              images.has(normaliseUuid(p.key)) ? { ...p, image: true } : p,
+            ),
             ...(notes.length > 0 ? { notes } : {}),
             ...(waiting.length > 0 ? { waiting } : {}),
             ...(last
@@ -3934,7 +3949,7 @@ export function createWorkspacesApi(
     // Story 793: how a page or Library item stands in it: live, down, or made there.
     read(
       ':key/live/*page',
-      inOne(async (_call, { found, answer }, _sub, page) => {
+      inOne(async ({ principal }, { found, answer, usable }, _sub, page) => {
         if (!page || !UUID.test(page)) return undefined
         const docs = new DocumentRepository(db, { nodeState: options.nodeState }).inWorkspace(
           found.id,
@@ -3945,9 +3960,20 @@ export function createWorkspacesApi(
           kind === 'document' || kind === 'element'
             ? await docs.ofKind(kind).workspaceLiveness(page)
             : undefined
-        return stands
-          ? answer({ ...stands, workspace: found.name })
-          : refused('The workspace has no such page.', 404)
+        if (!stands || !node || !kind) return refused('The workspace has no such page.', 404)
+        // A covering workflow's approval stands in for the right, as it does where it is done.
+        const chain = (await chainsOf(db, [Number(node.id)])).get(Number(node.id)) ?? []
+        const may = async (act: 'publish' | 'unpublish') =>
+          usable &&
+          found.state === 'open' &&
+          !found.stagedReadOnly &&
+          (mayChangeAt(principal, kind, chain, [act]) ||
+            (kind === 'document' && (await workflowApproves(db, found, principal, page, act))))
+        return answer({
+          ...stands,
+          workspace: found.name,
+          may: { unpublish: await may('unpublish'), bringBack: await may('publish') },
+        })
       }),
     ),
     // Story 793: open at the upgrade, which of its pages now go live with it, said once.
