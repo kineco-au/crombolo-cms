@@ -4367,7 +4367,7 @@ crombolo inbox [--profile <profile>] [--env <env>] [--kind <kind>] [--show <show
 | --- | --- | --- |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
-| `--kind` | string | Only approvals, form entries, comments, translations, workspaces handed to you, what was published without approval, or your workspaces approved and ready. One of `approval`, `entry`, `comment`, `translation`, `handover`, `not-approved`, `ready`. |
+| `--kind` | string | Only approvals, form entries, comments, translations, workspaces handed to you, what was published without approval, your workspaces approved and ready, or those you scheduled that can’t be, or were not, published. One of `approval`, `entry`, `comment`, `translation`, `handover`, `not-approved`, `ready`, `cannot-publish`, `not-published`. |
 | `--show` | string | What waits for you, everything you may read, or what is done. One of `you`, `everything`, `done`. Default `you`. |
 | `--form` | string | Only the entries of this form, by its alias or key. |
 | `--skip` | integer | Items to pass over. Default `0`. |
@@ -8849,7 +8849,7 @@ crombolo workspace errors "Spring sale" --since 2026-11-21T09:00
 The workspaces you may use there, newest first. Changes nothing.
 
 ```
-crombolo workspace list [--profile <profile>] [--env <env>] [--include-private] [--all] [--page <page>]
+crombolo workspace list [--profile <profile>] [--env <env>] [--include-private] [--all] [--scheduled] [--page <page>]
 ```
 
 | Argument | Type | What it is |
@@ -8858,6 +8858,7 @@ crombolo workspace list [--profile <profile>] [--env <env>] [--include-private] 
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--all` | boolean | Every one, for an administrator. |
+| `--scheduled` | boolean | Only those with a time, soonest first. |
 | `--page` | string | Only those that change this page, by its key or path (/Home/Visit): yours, and who else is changing it. |
 
 For example:
@@ -8865,6 +8866,7 @@ For example:
 ```
 crombolo workspace list
 crombolo workspace list --all
+crombolo workspace list --scheduled
 crombolo workspace list --page /Home/Visit
 ```
 
@@ -8955,7 +8957,7 @@ crombolo workspace pages "Spring sale" --failing
 Publish workspaces, all or none: a dry run says what it would do and runs the checks. Each run acts again.
 
 ```
-crombolo workspace publish <workspaces> [--profile <profile>] [--env <env>] [--include-private] [--dry-run] [--yes] [--accept-lossy <accept-lossy>] [--without-approval] [--reason <reason>]
+crombolo workspace publish <workspaces> [--profile <profile>] [--env <env>] [--include-private] [--dry-run] [--yes] [--at <at>] [--accept-lossy <accept-lossy>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -8966,6 +8968,7 @@ crombolo workspace publish <workspaces> [--profile <profile>] [--env <env>] [--i
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--dry-run` | boolean | Say what it would do, changing nothing. |
 | `--yes` | boolean | Publish, rather than only saying what would. |
+| `--at` | string | Schedule it for this time instead, as an ISO date and time. |
 | `--accept-lossy` | string[] | A change that loses data, removes or renames, by its id or kind; repeatable. |
 | `--without-approval` | boolean | An administrator publishes it without the approval it waits for; needs --reason. |
 | `--reason` | string | Why it is published without approval; recorded, and told to its approvers. |
@@ -8977,6 +8980,7 @@ crombolo workspace publish "Spring sale" --dry-run
 crombolo workspace publish "Spring sale" --yes --accept-lossy property-retired
 crombolo workspace publish "Spring sale" --yes --accept-lossy route-removed
 crombolo workspace publish "Spring sale,Footer" --yes
+crombolo workspace publish "Spring sale" --at 2027-03-01T09:00:00Z --yes
 crombolo workspace publish "Recall notice" --without-approval --reason "Product recall" --yes
 ```
 
@@ -8986,6 +8990,7 @@ crombolo workspace publish "Recall notice" --without-approval --reason "Product 
 - `published` (boolean)
 - `blockers` (array of string)
 - `changeId` (string)
+- `goesLiveAt` (string)
 - `goesLive` (array of object)
   - `key` (string)
   - `name` (string)
@@ -9287,7 +9292,7 @@ crombolo workspace send <workspace> [--profile <profile>] [--env <env>] [--inclu
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--note` | string | What you say to the approvers. |
-| `--at` | string | When what it publishes goes live, as an ISO date and time. |
+| `--at` | string | When it goes live once approved, as an ISO date and time. |
 | `--hold` | boolean | Hold it once approved, rather than publish it. |
 | `--dry-run` | boolean | Make the checks sending makes, sending nothing. |
 | `--without-approval` | string[] | A workflow to skip, by its name or alias, where it lets you; repeatable. |
@@ -9390,6 +9395,7 @@ crombolo workspace status "Spring sale"
   - `key` (string)
   - `name` (string)
   - `cultures` (array of string)
+- `goLive` (object)
 - `conflicts` (integer)
 - `findings` (integer)
 - `notes` (array of string)
@@ -9458,6 +9464,41 @@ crombolo workspace undo "Spring sale" stylesheets/site.css --json
 - `name` (string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`.
+
+### `crombolo workspace unschedule`
+
+Take a scheduled workspace's time off, so it does not go live. Each run acts again.
+
+```
+crombolo workspace unschedule <workspace> [--profile <profile>] [--env <env>] [--include-private] [--dry-run] [--yes]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--dry-run` | boolean | Say what it would do, changing nothing. |
+| `--yes` | boolean | Take it off, rather than only saying what would happen. |
+
+For example:
+
+```
+crombolo workspace unschedule "Spring sale" --yes
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `workspace` (object)
+  - `key` (string)
+  - `name` (string)
+- `wasAt` (string)
+- `unscheduled` (boolean)
+- `approved` (boolean)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `confirmation_required`.
 
 ### `crombolo workspace unshare`
 
