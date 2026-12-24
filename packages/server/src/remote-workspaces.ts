@@ -34,7 +34,7 @@ export interface WorkspaceRouteOptions {
           request: Request,
           principal: Principal,
           action: string,
-          client: { ipAddress: string | null; forwardedFor: string | null },
+          client: { ipAddress: string | null; forwardedFor: string | null; source?: 'cli' },
         ): Promise<Response>
       }
     | undefined
@@ -55,7 +55,11 @@ export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
       const publishing = options.workspaces()?.publishing
       if (!publishing || !action) return undefined
       if (!options.atLeast('content')) return options.notAtLevel('content', 'publishing')
-      return publishing(request, principal, action, { ipAddress: null, forwardedFor: null })
+      return publishing(request, principal, action, {
+        ipAddress: null,
+        forwardedFor: null,
+        source: 'cli',
+      })
     }),
     // classified inside workspaces.ts: merging a staged change is how a locked site takes one
     any('workspaces/*rest', 'allowed', async ({ request, principal }, { rest }) => {
