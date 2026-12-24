@@ -39,7 +39,15 @@ Taken by the maintainer, 2026-12-24:
 7. **`mainMergeOnly` is `mainWorkspaceOnly`** (`CROMBOLO_MAIN_WORKSPACE_ONLY`), **and a site still setting
    the old name does not start,** saying the new one. Ignored, it would leave Main open to direct changes
    with nobody told. Honouring the old name with a warning, and leaving the setting, were offered and not
-   chosen.
+   chosen. People who host Crombolo asked for a site with both, set alike, to start, so that the new name
+   can be set before the upgrade. Offered and not chosen: any old setting stops it.
+8. **A change still passes between two sites on either side of this release, both ways.** Asked for by
+   people who host Crombolo, whose two copies of a site are upgraded hours to weeks apart. A site says which
+   names it answers, and the change's own format is read by both. Refusing until both are upgraded, as
+   first written, was offered and not chosen. "After v1 we'll need to maintain a reliable contract and
+   notify for breaking changes with an upgrade route so there should always be a way through."
+9. **A webhook registered for an old event name is moved to the new one by the migration.** What receives it
+   still has to accept the new name. Only naming it was offered and not chosen.
 
 Taken as defaults, not asked:
 
@@ -118,10 +126,16 @@ finds. The walkthroughs and the demo site are listed line by line, in both langu
 - [ ] A group's permission and a credential's scope to merge are, after the upgrade, the same right under
       the new name, with a test that nobody gains or loses one. A site file, a group or a profile that
       names the old one is read as the new, or refused naming it.
-- [ ] A webhook registered for an old event name is named by `crombolo upgrade check` and at start-up.
-- [ ] Two sites on either side of this release: a command, a push or a staged change between them is refused
-      with a sentence saying which one to upgrade, and writes nothing. Tested both ways, as far as the
-      older one's answer allows.
+- [ ] A webhook registered for `Crombolo.WorkspaceMerged` before the upgrade receives
+      `Crombolo.WorkspacePublished` after it, with nobody registering it again, and `crombolo upgrade check`
+      names it. The same for `Crombolo.MergedWithoutApproval`.
+- [ ] With one site on the release before and one on this one, a change is staged and published from each to
+      the other and arrives whole, by push, by staging and between linked workspaces.
+- [ ] A site's discovery says that it answers the new names, so that a client can tell before it writes.
+- [ ] A command a person types at a site on the other side of this release is refused with a sentence saying
+      which one to upgrade, and writes nothing, as far as the older one's answer allows.
+- [ ] The kind of a change that was a workspace's is answered under one name everywhere, listed in "The
+      names" if it changes.
 - [ ] The audit log's entries from before are as written, and its filter finds both.
 - [ ] `docs/` says publish, the reference included; `clispec.json` and `surface.json` updated.
 - [ ] The walkthroughs and the demo site say publish, in both languages, as approved, and
@@ -138,6 +152,8 @@ finds. The walkthroughs and the demo site are listed line by line, in both langu
 - People who host Crombolo call the routes, read the fields and take the events, so they are told as soon
   as the list of names is settled, and need it before the release.
 - The `beside` jobs (story `601`) run a release beside the ones before it on one database: a renamed
-  permission has to work for both while they overlap.
+  permission has to work for both while they overlap, under both names until the older one stops.
+- "The old names are not kept" (decision 5) is about what a site answers and accepts from a program. What
+  one site sends another (decision 8) is read in both forms.
 - Stories `788` to `791` are written with the new word where a person reads it. Their commands and events
   take these names when they are planned.
