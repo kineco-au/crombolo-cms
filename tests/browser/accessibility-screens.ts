@@ -713,7 +713,6 @@ export const SCREENS: Screen[] = [
     covers: ['Crombolo.WorkspaceView.DocumentType.FormSettings'],
     open: async (page) => {
       await page.goto(NEW_FORM_TYPE)
-      await page.locator('umb-content-type-workspace-editor-header').waitFor()
       await page.locator('umb-workspace-editor').getByRole('tab', { name: 'Settings' }).click()
       return 'crombolo-form-type-settings'
     },
