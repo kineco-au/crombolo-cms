@@ -100,7 +100,7 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
 
 ## Acceptance criteria
 
-- [ ] A release is made, named, renamed and deleted, and workspaces added and taken out, by those decision
+- [x] A release is made, named, renamed and deleted, and workspaces added and taken out, by those decision
       2 names and refused to anyone else, in the back office, the API and the command line. A workspace in
       one release is refused by another, saying which to those who may see it.
 - [x] A release is made with its workspaces in one step, all or none: one that can't be added makes no
@@ -118,7 +118,7 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
 - [x] Two workspaces changing the same field are named as a release is made with them or one is added, and
       settled there by picking a value. The other workspace then holds that value, needs approval again
       if it was approved, and the picked one is untouched.
-- [ ] Left unsettled, or come up later, it holds the release: not ready, refused a publish and a schedule,
+- [x] Left unsettled, or come up later, it holds the release: not ready, refused a publish and a schedule,
       and settled on its page. Cancelling changes nothing.
 - [x] `crombolo release new` and `add` name each conflict and take the answers (`--take <workspace>`);
       without them the release is made and says it waits for them. `--dry-run` names them and writes
@@ -133,7 +133,7 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
 - [x] **The command line:** `crombolo release new`, `list`, `show`, `rename`, `add`, `remove`, `settle`
       (with `--take`), `publish` (with `--at` and `--dry-run`), `unschedule` and `delete`, with `--profile` and `-o json`. `cli:spec`
       updated.
-- [ ] The back office is as drawn, with its words.
+- [x] The back office is as drawn, with its words.
 - [ ] Tests on SQLite and Postgres, a browser test of a release made, waited for and published,
       `docs/workspaces.md`, `docs/workflows.md`, `docs/permissions.md`, a walkthrough as approved, release
       notes.
