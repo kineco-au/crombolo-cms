@@ -2,7 +2,7 @@
  * Story 785: a site's own back-office code publishes through `@crombolo/crombolo/publishing`, as
  * the back office's own buttons do: its panel calls each of the five, on this site, where Main
  * is changed directly, and on one whose Main takes changes only by a merge. A page open in the
- * editor beside it is saved first, with what is typed.
+ * editor beside it is saved first, with what is typed, a new one not yet saved included.
  */
 import type { Page } from '@playwright/test'
 import {
@@ -173,6 +173,8 @@ test('where Main takes changes only by a merge, each call goes there by one', as
   await title.fill('Open at nine')
   const panel = await openPanel(page)
   await panel.fill('Page key', key)
+  // Another file's test may have left one open.
+  const left = await openWorkspaces()
 
   // A dry run says what it would do and writes nothing.
   expect(await panel.run('Try publish')).toMatchObject({
@@ -181,7 +183,7 @@ test('where Main takes changes only by a merge, each call goes there by one', as
     dryRun: true,
   })
   expect(titleOf(await read(page, MERGE_ONLY_URL, key))).toBe(MERGE_ONLY_SCREEN_PAGE)
-  expect(await openWorkspaces()).toBe(0)
+  expect(await openWorkspaces()).toBe(left)
 
   expect(await panel.run('Publish')).toMatchObject({ outcome: 'done', route: 'merge' })
   expect(titleOf(await read(page, MERGE_ONLY_URL, key))).toBe('Open at nine')
@@ -205,5 +207,57 @@ test('where Main takes changes only by a merge, each call goes there by one', as
   const { key: workspace } = (await opened.json()) as { key: string }
   await panel.fill('Workspace key', workspace)
   expect(await panel.run('Merge workspace')).toMatchObject({ outcome: 'done', route: 'merge' })
-  expect(await openWorkspaces()).toBe(0)
+  expect(await openWorkspaces()).toBe(left)
+})
+
+test('a new page, not yet saved, open in the editor, is made and published by the one request', async ({
+  page,
+}) => {
+  await signInTo(page, MERGE_ONLY_URL)
+  const word = Math.random().toString(36).slice(2, 7)
+  const name = `Visit us ${word}`
+  await page.goto(
+    `${MERGE_ONLY_URL}/crombolo/section/content/workspace/document/create/parent/document-root/null/${await homeType(page, MERGE_ONLY_URL)}`,
+  )
+  await settle(page)
+  const title = page.getByRole('textbox', { name: 'Field for Title' })
+  await expect(title).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('textbox', { name: 'Enter a name...' }).fill(name)
+  await title.fill(`Typed ${word}`)
+  // The key the editor gave the page it is making, from the back office's own half.
+  const made = await page.evaluate(async () => {
+    const base = (document.querySelector('base')?.getAttribute('href') ?? '/').replace(/\/$/, '')
+    const loaded = new URL(`${base}/crombolo/publishing.js`, location.href).href
+    const half = (await import(loaded)) as { openEditors: Set<{ getUnique(): string }> }
+    return [...half.openEditors].map((editor) => editor.getUnique())[0] as string
+  })
+  expect(made).toMatch(/^[0-9a-f-]{36}$/)
+  const sent: Array<Record<string, unknown>> = []
+  page.on('request', (request) => {
+    if (/\/crombolo\/api\/publishing\/publish$/.test(request.url()))
+      sent.push(request.postDataJSON() as Record<string, unknown>)
+  })
+  const panel = await openPanel(page)
+  await panel.fill('Page key', made)
+  const answer = await panel.run('Publish')
+  expect(answer).toMatchObject({ outcome: 'done', route: 'merge', name })
+  // Sent as made: no page key of its own, its values carrying it.
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).not.toHaveProperty('page')
+  expect((sent[0]?.values as { id?: string } | undefined)?.id).toBe(made)
+  const key = (answer.pages as Array<{ key: string }>)[0]?.key as string
+  expect(key.toLowerCase()).toBe(made.toLowerCase())
+  const doc = await read(page, MERGE_ONLY_URL, key)
+  expect(titleOf(doc)).toBe(`Typed ${word}`)
+  expect(stateOf(doc)).toBe('Published')
+  // The editor opens the page it made, as saved.
+  await expect(page).toHaveURL(new RegExp(`/workspace/document/edit/${key}`, 'i'), {
+    timeout: 30_000,
+  })
+  const workspaces = (
+    (await (await page.request.get(`${MERGE_ONLY_URL}${WORKSPACES}?all=true`)).json()) as {
+      items: Array<{ name: string; state: string }>
+    }
+  ).items.filter((w) => w.name === name)
+  expect(workspaces.map((w) => w.state)).toEqual(['merged'])
 })
