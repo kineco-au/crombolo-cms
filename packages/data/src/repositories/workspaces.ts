@@ -18,6 +18,7 @@ import { dropWorkspaceComments } from './page-comments.ts'
 import { reopenTranslationJob, settleTranslationJob } from './translation-jobs.ts'
 import {
   type ConflictedItem,
+  type MergedPage,
   recordWorkspaceEvent,
   WORKSPACE_CONFLICTED,
   WORKSPACE_DISCARDED,
@@ -920,15 +921,23 @@ export class WorkspaceRepository {
       .execute()
   }
 
-  /** Story 400: a merge closed it, making `change`: raises `WorkspaceMerged`, in the merge's transaction. */
+  /**
+   * Story 400: a merge closed it, making `change`: raises `WorkspaceMerged`, in the merge's
+   * transaction, with what it did to each page (story 783).
+   */
   async announceMerged(
     id: number,
     change: { key: string; name: string | null },
     by: string | null,
+    pages?: readonly MergedPage[],
   ): Promise<void> {
     const merged = await this.byId(id)
     if (merged)
-      await recordWorkspaceEvent(this.#db, WORKSPACE_MERGED, factsOf(merged), { by, change })
+      await recordWorkspaceEvent(this.#db, WORKSPACE_MERGED, factsOf(merged), {
+        by,
+        change,
+        ...(pages ? { pages } : {}),
+      })
   }
 
   /**

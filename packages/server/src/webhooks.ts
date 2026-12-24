@@ -8,6 +8,7 @@ import { eventNameProblem, type RaisedWebhookEvent } from '@crombolo/api-managem
 import type { InterceptPlace } from '@crombolo/common'
 import {
   type Db,
+  type MergedPage,
   NodeRepository,
   ReadAhead,
   type WebhookDelivery,
@@ -299,6 +300,9 @@ export interface WebhookFacts extends RaisedWebhookEvent {
   tool?: { id: string; name: string }
   /** The items a workspace event names: those newly in conflict with Main. */
   items?: Array<{ kind: string; key?: string; path?: string; name: string }>
+  /** Story 783: what a workspace's merge did to each page, and how many more there were. */
+  pages?: MergedPage[]
+  pagesMore?: number
 }
 
 /** The change as a payload names it (story 395). Pure. */
@@ -358,6 +362,19 @@ const workspaceOf = (facts: WebhookFacts) => {
     ...(facts.change
       ? {
           Change: { Key: facts.change.key, Name: facts.change.name },
+        }
+      : {}),
+    ...(facts.pages
+      ? {
+          Pages: facts.pages.map((p) => ({
+            Key: p.key,
+            Name: p.name,
+            Did: p.did,
+            ...(p.cultures ? { Cultures: p.cultures } : {}),
+            ...(p.publishAt ? { PublishAt: p.publishAt } : {}),
+            ...(p.unpublishAt ? { UnpublishAt: p.unpublishAt } : {}),
+          })),
+          ...(facts.pagesMore ? { PagesMore: facts.pagesMore } : {}),
         }
       : {}),
     ...(facts.items

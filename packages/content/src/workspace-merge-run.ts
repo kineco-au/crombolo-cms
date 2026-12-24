@@ -41,6 +41,7 @@ import {
 } from '@crombolo/data'
 import type { Actor } from './actor.ts'
 import type { DocumentEvent, EventSink } from './events.ts'
+import { mergedPages, type PageOutcome, scheduledOutcomes } from './merged-pages.ts'
 import {
   fieldWords,
   type LinkedMergeConflict,
@@ -691,6 +692,9 @@ export async function runWorkspaceMerge(
         const pages: PageChange[] = []
         const items: ChangeItemInput[] = []
         const applying = new Set((options.appliedChanges ?? []).map((c) => c.key))
+        // Story 783: what each workspace did to its pages, kept apart for its own event.
+        const said: PageOutcome[][] = []
+        let saying: PageOutcome[] = []
         /**
          * A page's schedule set in Main and held by the merge's change. Story 423: one a
          * workflow covers is not set: its times go with the approval its publish waits for.
@@ -723,6 +727,7 @@ export async function runWorkspaceMerge(
             })),
           ])
           await record({ type: 'scheduled', key: page.key })
+          if (page.kind === 'document') saying.push(...scheduledOutcomes(page, page.entries))
           const path = `schedules/${page.key}`
           const held = items.findIndex((i) => i.path === path)
           if (held >= 0) items.splice(held, 1)
@@ -748,6 +753,8 @@ export async function runWorkspaceMerge(
           return true
         }
         for (const [n, workspace] of list.entries()) {
+          saying = []
+          said.push(saying)
           // Its files first, so its pages are written against the types they need.
           let afterPages: (() => Promise<void>) | undefined
           if (files) {
@@ -775,6 +782,7 @@ export async function runWorkspaceMerge(
             },
             merged,
             done,
+            said: saying,
             named,
             together: broughtTogether(workspace),
             pages,
@@ -870,11 +878,12 @@ export async function runWorkspaceMerge(
           // Story 414: each schedule it set names it, for when it fires.
           for (const key of scheduled) await shared.scheduleSetBy(key, made.key)
           // Story 400: each workspace the merge closed, announced with the change it made.
-          for (const workspace of list)
+          for (const [n, workspace] of list.entries())
             await workspaces.announceMerged(
               workspace.id,
               { key: made.key, name: made.name },
               options.userKey ?? null,
+              mergedPages(said[n] ?? []),
             )
         }
         outcome = {
@@ -1011,6 +1020,8 @@ async function apply(
   record: (event: DocumentEvent) => Promise<void>,
   options: WorkspaceMergeOptions,
   out: Pick<Done, 'merged' | 'done'> & {
+    /** Story 783: what it did to each page, for its workspace's event. */
+    said: PageOutcome[]
     /** Story 739: the names it could not have, and the pages staged with others of their name. */
     named: NameTaken[]
     together: ReadonlySet<string>
@@ -1116,6 +1127,11 @@ async function apply(
       const before = page.made ? undefined : await start.ofKind(page.kind).eventMarkers(page.key)
       const names = given.names.get(normaliseUuid(page.key))
       const called = names?.[0]?.name ?? pagePlan.name
+      const say = (did: PageOutcome['did'], cultures: string[] | null) => {
+        if (page.kind !== 'document') return
+        for (const culture of cultures ?? [null])
+          out.said.push({ key: page.key, name: called, did, culture })
+      }
       if (page.made || names || pagePlan.take.some((f) => f.field !== '@access')) {
         const save: SaveDocumentInput = { ...saveOf(pagePlan, options.userId), keepNames: true }
         if (names) save.variants = names.map((name) => ({ ...name, segment: null }))
@@ -1126,6 +1142,7 @@ async function apply(
             out.refuse(`"${pagePlan.name}": ${error.alias}: ${error.messages.join(' ')}`)
         await shared.update(save, { answer: false })
         await out.later({ type: page.made ? 'created' : 'saved', key: page.key })
+        say('changed', null)
       }
       const why = placement.get(page.key)
       if (why) refuseAt(pagePlan.name, why)
@@ -1154,6 +1171,7 @@ async function apply(
         else {
           await shared.publish(page.key, cultures, { answer: false })
           await out.later({ type: 'published', key: page.key, cultures })
+          say('published', cultures)
           published = true
         }
       }
@@ -1165,6 +1183,7 @@ async function apply(
         else {
           await shared.unpublish(page.key, cultures)
           await out.later({ type: 'unpublished', key: page.key, cultures })
+          say('unpublished', cultures)
           unpublished = true
           takenDown.push(page.key)
         }
@@ -1359,6 +1378,13 @@ async function apply(
       await record({ type: 'deleted', key, name: pending.name })
     }
     out.done.push({ key, name: pending.name, kind: pending.kind })
+    if ((pending.objectKind ?? 'document') === 'document' && pending.kind !== 'orphaned')
+      out.said.push({
+        key,
+        name: pending.name,
+        did: pending.kind === 'move' ? 'moved' : 'deleted',
+        culture: null,
+      })
     // Story 383: what it moved or deleted is in its change too, once per page.
     const gone = pending.kind === 'trash' || pending.kind === 'delete'
     const after = gone ? undefined : await shared.eventMarkers(key)
@@ -1394,6 +1420,7 @@ async function apply(
       list.splice(0, list.length, ...kept)
     }
     keep(out.pages, (p) => p.key)
+    keep(out.said, (o) => o.key)
     keep(out.removed, (i) => i.path.slice(i.path.lastIndexOf('/') + 1))
   }
   for (const { parentKey, before } of orders.values()) {
