@@ -51,7 +51,7 @@ if (answer.outcome === 'refused') notify(answer.reasons.join(' '))
 | `publish(page, …)` | `cultures`, `below` |
 | `schedule(page, …)` | `cultures`, `publishAt`, `unpublishAt` |
 | `unpublish(page, …)` | `cultures` |
-| `mergeWorkspace(workspace, …)` | `publishAt` |
+| `mergeWorkspace(workspace, …)` | none of its own |
 
 Each also takes `send`, `note` and `withoutApproval` for what a workflow covers, and `dryRun`.
 Each answers the same shape:
@@ -83,30 +83,25 @@ Taken by the maintainer, 2026-12-24:
    `withoutApproval: '<reason>'`, under the rules of story `672`: administrators alone, the reason
    recorded, the approvers told, and off where the site turns it off. Left out, their change is sent for
    approval as anyone's is.
-5. **A workspace is merged at once, and its pages can go live together at a time.** `publishAt` on
-   `mergeWorkspace`, `--at` on `crombolo workspace merge`, and a time on the back office's own merge, all in
-   this story. It is what an approval with a time does today, without needing one. Nothing is merged
-   later.
+5. **A time on a merge is not part of this story.** First decided as "merged at once, its pages live
+   together at a time", and built that way on a commit that is not merged (`7a5545fc1`, branch
+   `story-785`). The maintainer dropped it later the same day: only pages could wait, with media, types
+   and code live at the merge. The proposal
+   [`scheduled-releases.md`](../../proposals/scheduled-releases.md) has the merge itself wait.
 
 Taken as defaults, not asked:
 
 - **One request on the server for each action,** which opens, writes, merges and undoes what it opened.
 - **For a site's own code** and the packages it imports, and not installed extensions.
 - **Marked "may change in a minor"** until story `618` decides what 1.0 promises.
-- **Only pages wait for `publishAt`.** Media, Library items, types and code are live from the merge, as with
-  an approval that has a time, and the merge screen says so where the workspace holds any.
-- **The time is a schedule on each page,** seen, changed and cancelled there as any other.
-- **A time in the past is refused.**
 - **A page open with a mistake in it,** a required field empty among them, is refused with the reason, and
   stays open as it was typed.
 - **`dryRun` reads what is typed too,** and saves nothing.
 
 ## Design
 
-The time on the merge screen, approved 2026-12-24 with its wording:
-<https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 40: *Go live*, *Now* or *At a scheduled time*.
-*Merge* from the Workspaces list stays immediate. Story `786` takes out the
-question an extension could ask of a merge (story `696`), so *Go live* is all this screen asks.
+None of its own now. Artboard 40, *Go live* on the merge screen, was approved for decision 5 as first
+taken, and its words go to the proposal's first story.
 
 ## Acceptance criteria
 
@@ -129,11 +124,6 @@ question an extension could ask of a merge (story `696`), so *Go live* is all th
 - [x] `withoutApproval` publishes at once for an administrator, recorded and told to the approvers as story
       `672` does, and is refused, saying why, for anyone else, with no reason given, and where the site has
       it off.
-- [ ] Merging a workspace with `publishAt` merges it now and schedules each page it publishes or takes down
-      for that time, together; refused for a time in the past. From a call, the back office's merge and
-      `crombolo workspace merge --at`.
-- [ ] The back office's merge screen offers the time as drawn, and says when the workspace holds something
-      that will not wait for it.
 - [x] **No new way round anything.** A test for each: a person without the permission, a page a workflow
       covers, a page below that one covers, a conflict, a draft in Main the publish would take, content
       locked, and each of an administrator's and an editor's
@@ -145,9 +135,9 @@ question an extension could ask of a merge (story `696`), so *Go live* is all th
 - [ ] `merge-at-once.ts` and `publish-to-main-model.js` no longer hold the sequence.
 - [ ] A site's screen calls each of them in a browser test, on a site whose Main takes changes only by a
       merge and on one where it does not.
-- [ ] **The command line:** every action has its command already (`content publish`, `unpublish`,
-      `update`, `workspace merge`), and `workspace merge` gains `--at`. `--dry-run` answers the same facts
-      as `dryRun`, with `--merge` too. `cli:spec` updated.
+- [x] **The command line:** every action has its command already (`content publish`, `unpublish`,
+      `update`, `workspace merge`). `--dry-run` answers the same facts as `dryRun`, with
+      `--merge` too. `cli:spec` updated.
 - [x] Tests on SQLite and Postgres.
 - [x] `docs/rendering.md` ("Staff screens"), `docs/workspaces.md`, `docs/api.md` and the release notes,
       with an example screen.
@@ -162,8 +152,6 @@ question an extension could ask of a merge (story `696`), so *Go live* is all th
   context, new pages, uploads and languages included. It is the riskiest part, and to be tried first.
 - `accept: ['publishes-shared-draft']` is sent for descendants alone. The same rule has to hold for every
   caller.
-- `publishAt` in `workspace-merge-run.ts` already schedules a merge's publishes and take-downs; only an
-  approval passes it today. `workspace send --at` is the command's model.
 - `--merge` on the content commands is refused, writing nothing, on a page a workflow covers. That stays,
   so the shared request has to take that rule from its caller as well as sending for approval.
 - `packages/crombolo/src/workspace.ts` is bundled into the site's code as a copy, so that module is a
@@ -196,7 +184,7 @@ in a commit of its own, its last, while how it is to work is reconsidered.
   each open document editor (`publishing-editor-context.js`) and the editor's data mapped to the
   Management API's model (`publishing-editor-model.js`). `unpublish` saves nothing typed. A `@mayChange`
   mark on an export list puts its names under `mayChange` in `docs/api/surface.json`
-  (`scripts/api-surface.ts`). `mergeWorkspace` takes no `publishAt` until the time on a merge is settled.
+  (`scripts/api-surface.ts`). `mergeWorkspace` takes no time (decision 5).
 - **The buttons stay as they are.** *Publish to Main* and *Save as new workspace* still run
   `publish-to-main-model.js`'s sequence. `tests/browser/publish-to-main.browser.ts` fakes and records the
   browser's own `POST /workspaces/<key>/merge` (a `409` with a blocker; the `accept` bodies sent, with and
@@ -205,12 +193,7 @@ in a commit of its own, its last, while how it is to work is reconsidered.
   one request with the same visible assertions; to keep the buttons as they are; or to have the
   interceptor turn Umbraco's own `update-and-publish`, publish and schedule calls into the request, the
   pages below needing a task to poll.
-- **The time on a merge** (its own commit): `publishAt` on the merge route and the request's `merge`,
-  `workspace merge --at`, and *Go live* on the merge screen (`merge-time-model.js`), shown where the
-  workspace publishes or takes down a page and saying what is live as soon as it merges. Tested by
-  `tests/publishing.test.ts` ("a merge with a time"), `tests/publishing-cli.test.ts`,
-  `tests/merge-time-model.test.ts` and `tests/browser/merge-time.browser.ts`; its criteria are left
-  unticked while it is reconsidered.
+- **The time on a merge** was built on `7a5545fc1` and is not merged (decision 5).
 - **Tests:** `tests/publishing.test.ts` (each route, outcomes, dry run, refusals, a request cut off, a
   workflow, without approval, and each of *No new way round anything*), `tests/publishing-cli.test.ts`,
   `tests/publishing-contract.test.ts` (the calls and the editor's model, an upload and every language
