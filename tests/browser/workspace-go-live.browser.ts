@@ -64,11 +64,11 @@ test('a workspace is given a time, another one, and none', async ({ page, diagno
   await dialog.getByLabel('At a scheduled time').check()
   const schedule = dialog.getByRole('button', { name: 'Schedule', exact: true })
   await expect(schedule).toBeDisabled()
-  await dialog.getByLabel('Date').fill('2020-01-06')
-  await dialog.getByLabel('Time').fill('08:00')
+  await dialog.getByLabel('Date', { exact: true }).fill('2020-01-06')
+  await dialog.getByLabel('Time', { exact: true }).fill('08:00')
   await schedule.click()
   await expect(dialog.getByRole('alert')).toHaveText('Pick a time in the future.')
-  await dialog.getByLabel('Date').fill('2090-01-02')
+  await dialog.getByLabel('Date', { exact: true }).fill('2090-01-02')
   await schedule.click()
   await expect(dialog).toHaveCount(0)
 
@@ -80,9 +80,9 @@ test('a workspace is given a time, another one, and none', async ({ page, diagno
   )
 
   await place.getByRole('button', { name: 'Change time' }).click()
-  await expect(dialog.getByLabel('Date')).toHaveValue('2090-01-02')
-  await expect(dialog.getByLabel('Time')).toHaveValue('08:00')
-  await dialog.getByLabel('Time').fill('09:30')
+  await expect(dialog.getByLabel('Date', { exact: true })).toHaveValue('2090-01-02')
+  await expect(dialog.getByLabel('Time', { exact: true })).toHaveValue('08:00')
+  await dialog.getByLabel('Time', { exact: true }).fill('09:30')
   await dialog.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(place).toContainText('Goes live Monday 2 January 2090, 09:30', { timeout: 30_000 })
 

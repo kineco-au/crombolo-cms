@@ -313,7 +313,7 @@ export const publishDialog = (page: Page) => page.locator('dialog.crombolo-go-li
 /** Yes to what publishing a workspace says it does, now. */
 export async function confirmPublish(page: Page, name: string | RegExp = /Publish .+\?/) {
   const asked = publishDialog(page)
-  await expect(asked.locator('uui-dialog-layout')).toHaveAttribute('headline', name)
+  await expect(asked.getByRole('heading', { name })).toBeVisible()
   await asked.getByRole('button', { name: 'Publish', exact: true }).click()
 }
 
