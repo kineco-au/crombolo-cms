@@ -33,11 +33,19 @@ Following story `793`'s rule for what leaves a site, not asked again:
 
 ## Acceptance criteria
 
-- [ ] A live page with an unpublished edit is exported with its live values and name, and the export says
+- [x] A live page with an unpublished edit is exported with its live values and name, and the export says
       whose edits it left out, in `-o json` too. The same for a Library item.
-- [ ] Applied to another site and published, the files give that site what was live here, and no edit that
+- [x] Applied to another site and published, the files give that site what was live here, and no edit that
       was not.
-- [ ] A page live in one language alone is live in that one alone after an export and an apply.
-- [ ] A language in `published` that the site or the page's name does not have is refused, with its line.
-- [ ] A page never published is exported as it was before.
-- [ ] Tests on SQLite and Postgres, `docs/bundles.md`, `clispec.json`, `surface.json`, release notes.
+- [x] A page live in one language alone is live in that one alone after an export and an apply.
+- [x] A language in `published` that the site or the page's name does not have is refused, with its line.
+- [x] A page never published is exported as it was before.
+- [x] Tests on SQLite and Postgres, `docs/bundles.md`, `clispec.json`, `surface.json`, release notes.
+
+## Implementation
+
+- `exportSeed` (`packages/server/src/seed/export.ts`) reads a page or Library item with `byKeyLive`, story
+  `793`'s reader, and falls back to the last saved where none of it is live. `leftOut` names the files.
+- `compileSeed` (`compile.ts`) gives each language its own `published`; a listed language with no name on the
+  page is `language-missing`, at the line of the list.
+- Tests: "an export of what is live" in `tests/seed.test.ts`, each failing on the code before.

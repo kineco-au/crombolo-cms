@@ -15,7 +15,7 @@ export async function exportContentFiles(
   io: Io,
   refs: readonly string[],
   all: boolean,
-): Promise<{ written: string[] }> {
+): Promise<{ written: string[]; leftOut: string[] }> {
   if (refs.length === 0 && !all)
     throw new CliError('usage', 'Name the pages to write with --root, or pass --all.')
   const config = await siteConfig()
@@ -56,6 +56,7 @@ export async function exportContentFiles(
       files: all ? new MediaFileStore(await mediaStoreFor(config)) : undefined,
     })
     for (const file of result.written) io.say(`  wrote    ${file}`)
+    for (const file of result.leftOut) io.say(`  left out the edits not yet published of ${file}`)
     return result
   } finally {
     await db.close()

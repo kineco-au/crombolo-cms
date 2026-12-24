@@ -221,11 +221,13 @@ interface Item<W> {
 }
 
 export interface PageItem<W = unknown> extends Item<W> {
-  published?: boolean
+  /** Whether it is live, or the languages it is live in. */
+  published?: boolean | readonly LanguageCode[]
 }
 
 export interface ElementItem<W = unknown> extends Item<W> {
-  published?: boolean
+  /** Whether it is live, or the languages it is live in. */
+  published?: boolean | readonly LanguageCode[]
 }
 
 export interface MediaItem<W = unknown> extends Item<W> {

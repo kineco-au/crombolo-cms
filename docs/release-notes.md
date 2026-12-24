@@ -20,6 +20,11 @@ point at `docs/stories/`.
   every page: one not live where it came from stays down and is named, a page's schedule keeps its times, and a live page
   with a newer draft arrives as it was live, the draft left where it was. A site file made with `--drafts` now carries
   what is live too.
+- **An export to content files writes what is live (795).** `crombolo content export` wrote a live page's unpublished
+  edits as if they were live, and a page live in one language as live in all, so applying the files published them. A
+  live page or Library item is now written as it is live, and the export names each file edits were left out of
+  (`leftOut` in its JSON). A content file's `published` also takes the languages it is live in: `published: ['en-US']`.
+  Files exported before are read as they were: check them for edits you did not mean to publish.
 - **Migration 164** (`AddWorkspaceNowLive`) only adds: `now_live` on `workspace`.
 - **An approved workspace can wait to be merged (787).** Whoever sends a workspace, or any approver at any stage,
   can hold it: *Hold once approved* in *Send for approval* and in the Inbox, `--hold` on `crombolo workspace send`

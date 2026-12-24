@@ -542,6 +542,117 @@ export default page(contactPage, {
   })
 })
 
+describe(`an export of what is live (${dialectUnderTest})`, () => {
+  const homeKey = seedKey('content/home')
+  const helloKey = seedKey('content/bonjour')
+  const cardKey = seedKey('library/hero-card')
+
+  /** A site's pages and Library as files, and what the export said it left out. */
+  const exported = async (source: Awaited<ReturnType<typeof site>>) => {
+    const pages = await new NodeRepository(source.h.server.db).children(
+      -1,
+      ObjectTypes.Document,
+      0,
+      100,
+    )
+    const elsewhere = mkdtempSync(join(process.cwd(), 'output', 'seed-export-live-'))
+    dirs.push(elsewhere)
+    const { written, leftOut } = await exportSeed(source.h.server.db, elsewhere, {
+      pages: pages.items,
+      library: true,
+      typescript: typescriptIn(elsewhere),
+    })
+    const files = Object.fromEntries(
+      written.map((path) => [
+        path.replace(/^content\/(pages\/)?/, (_, page) => (page ? 'content/' : '')),
+        readFileSync(join(elsewhere, path), 'utf8'),
+      ]),
+    )
+    return { files, leftOut }
+  }
+
+  /** Saves new values and a name over an item, publishing nothing. */
+  const edit = async (
+    docs: DocumentRepository,
+    key: string,
+    name: (culture: string | null) => string,
+    alias: string,
+  ) => {
+    const now = await docs.byKey(key)
+    if (!now) throw new Error(`no ${key}`)
+    await docs.update({
+      key,
+      contentTypeKey: now.contentTypeKey,
+      parentKey: null,
+      variants: now.variants.map((v) => ({
+        culture: v.culture,
+        segment: null,
+        name: name(v.culture),
+      })),
+      values: now.values.map((v) => ({
+        alias: v.alias,
+        culture: v.culture,
+        segment: v.segment,
+        value: v.alias === alias ? 'Not published' : v.value,
+      })),
+      userId: -1,
+    })
+  }
+
+  test('leaves out edits not yet published, and names the file they were left out of', async () => {
+    const source = await site()
+    await source.apply(await source.compile(), { publish: true })
+    const library = new DocumentRepository(source.h.server.db, {
+      nodeState: source.h.server.schema.nodeState,
+      kind: 'element',
+    })
+    await edit(source.docs, homeKey, () => 'Not yet', 'title')
+    await edit(library, cardKey, () => 'Hero card', 'heading')
+
+    const { files, leftOut } = await exported(source)
+    expect(leftOut.sort()).toEqual(['content/library/hero-card.ts', 'content/pages/not-yet.ts'])
+    const home = files['content/not-yet.ts'] as string
+    expect(home).toContain("name: 'Home'")
+    expect(home).toContain("title: 'Welcome'")
+    expect(home).not.toContain('published:')
+    expect(Object.values(files).join('')).not.toContain('Not published')
+    // One never published is as last saved, and says so.
+    expect(files['content/not-yet/contact.ts']).toContain('published: false')
+  })
+
+  test('a page live in one language is live in that one alone after an apply', async () => {
+    const source = await site()
+    await source.apply(await source.compile(), { publish: true })
+    await source.docs.unpublish(helloKey, ['fr-FR'])
+
+    const { files } = await exported(source)
+    const hello = files['content/hello.ts'] ?? files['content/bonjour.ts'] ?? ''
+    expect(hello).toContain("published: ['en-US']")
+    expect(hello).toContain("'fr-FR': 'Bonjour'")
+
+    const target = await site({ 'content/hello.ts': hello })
+    const build = await target.compile()
+    expect(build.findings).toEqual([])
+    await target.apply(build, { publish: true })
+    const states = (await target.docs.byKey(helloKey))?.variants.map((v) => [v.culture, v.state])
+    expect(states).toContainEqual(['en-US', 'Published'])
+    expect(states).toContainEqual(['fr-FR', 'Draft'])
+  })
+
+  test('a language the page has no name in is refused where it is listed', async () => {
+    const { compile } = await site({
+      'content/hello.ts': item(
+        'content/hello.ts',
+        'localised',
+        "{ name: { 'en-US': 'Hello' }, published: ['fr-FR'], values: {} }",
+      ),
+    })
+    const [finding] = (await compile()).findings
+    expect(finding).toMatchObject({ code: 'language-missing', line: 4 })
+    expect(finding?.message).toContain('fr-FR')
+  })
+})
+
 const AREA_KEY = '4d1f6a2e-9c3b-4e58-a7d0-2b6e8f1c3a95'
 const GRID_SCHEMA: Record<string, string> = {
   'components/content-types/cardSettings.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'

@@ -7,7 +7,7 @@ import { many } from '../../support/flags.ts'
 export default class ContentExport extends BaseCommand {
   static override summary = "write this site's content as content files, to edit and apply again"
   static override description =
-    'The pages named by --root and those below them into content/pages, or with --all every page, Library element and media item with its file. Values are written as a person would write them: rich text as { html }, pickers and links as paths, blocks as tables. A page keeps its key in its file, so applying the files again names the same pages.'
+    'The pages named by --root and those below them into content/pages, or with --all every page, Library element and media item with its file. Values are written as a person would write them: rich text as { html }, pickers and links as paths, blocks as tables. A page keeps its key in its file, so applying the files again names the same pages. A page that is live is written as it is live, and edits not yet published are left out and named.'
   static override examples = [
     '<%= config.bin %> content export --root /blog',
     '<%= config.bin %> content export --all',
@@ -21,13 +21,15 @@ export default class ContentExport extends BaseCommand {
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
-    outputFields: [{ name: 'written', type: 'array', items: { type: 'string' } }],
+    outputFields: [
+      { name: 'written', type: 'array', items: { type: 'string' } },
+      { name: 'leftOut', type: 'array', items: { type: 'string' } },
+    ],
     errors: ['usage', 'not_found', 'auth'],
   } as const
 
   async run() {
     const { flags } = await this.parse(ContentExport)
-    const { written } = await exportContentFiles(this, flags.root, flags.all)
-    return { written }
+    return exportContentFiles(this, flags.root, flags.all)
   }
 }
