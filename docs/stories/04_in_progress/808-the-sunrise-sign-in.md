@@ -51,6 +51,8 @@ Taken by the maintainer, 2026-12-24:
 4. **The pastry has no glaze,** on any screen. It was drawn with caramel, then cream, and both were
    dropped. The buttons stay caramel.
 5. **The dialog has no pastry,** only the logo at its top left.
+6. **The pastry looks like a cromboloni:** laminated dough coiled to its centre, with flaky edges and a
+   loose end, small enough that the middle of the swirl shows on a full screen.
 
 The pages for approving a command-line sign-in, an agent or a push are story `810`.
 
