@@ -1,14 +1,16 @@
 /**
  * Story 676: a workspace's request raises the approval webhooks a page's request did, once per
  * request rather than once per page: sent, a stage reached, approved, sent back, withdrawn, a
- * workflow skipped, merged without approval, and merged at the last approval. Each names the
- * workspace, its workflows and its pages. Facts only: never a note, a comment or a reason.
+ * workflow skipped, merged without approval, merged at the last approval, and approved but held
+ * or past its time, so ready to merge (story 787). Each names the workspace, its workflows and its pages. Facts only: never a note, a comment or a reason.
  */
 import { normaliseUuid } from '@crombolo/core'
 import { ContentEventRepository, type Db } from '@crombolo/data'
 
 export const APPROVAL_SKIPPED = 'Crombolo.ApprovalSkipped'
 export const MERGED_WITHOUT_APPROVAL = 'Crombolo.MergedWithoutApproval'
+/** Story 787: approved by every workflow, and waiting for someone to merge it. */
+export const APPROVAL_READY = 'Crombolo.ApprovalReady'
 
 /** The events a workspace's request raises. */
 export type WorkspaceApprovalEvent =
@@ -20,6 +22,7 @@ export type WorkspaceApprovalEvent =
   | 'Crombolo.ApprovalFinished'
   | typeof APPROVAL_SKIPPED
   | typeof MERGED_WITHOUT_APPROVAL
+  | typeof APPROVAL_READY
 
 /** What an approval webhook says of a workspace's request. */
 export interface WorkspaceApprovalFacts {
@@ -36,14 +39,16 @@ export interface WorkspaceApprovalFacts {
   at: string
   /** When what it publishes goes live, where its sender chose a time. */
   publishAt?: string
-  /** ApprovalFinished: merged at the last approval, or with every workflow skipped. */
+  /** ApprovalReady: who held it; absent where its time had passed. */
+  heldBy?: { key: string; name: string }
+  /** ApprovalFinished: merged at the last approval or by hand after it, or with every workflow skipped. */
   outcome?: 'merged'
 }
 
 /** The workspace's request as every event about it names it, before the step. */
 export type WorkspaceApprovalAbout = Omit<
   WorkspaceApprovalFacts,
-  'workflow' | 'stage' | 'by' | 'at' | 'outcome'
+  'workflow' | 'stage' | 'by' | 'at' | 'heldBy' | 'outcome'
 > & {
   /** The types of its pages, which narrow it as a page's type narrows a page's events. */
   contentTypeKeys: string[]
@@ -54,7 +59,7 @@ export async function recordWorkspaceApproval(
   db: Db,
   alias: WorkspaceApprovalEvent,
   about: WorkspaceApprovalAbout,
-  step: Pick<WorkspaceApprovalFacts, 'workflow' | 'stage' | 'by' | 'outcome'> = {},
+  step: Pick<WorkspaceApprovalFacts, 'workflow' | 'stage' | 'by' | 'heldBy' | 'outcome'> = {},
 ): Promise<void> {
   const { contentTypeKeys, ...said } = about
   const workspaceApproval: WorkspaceApprovalFacts = {
@@ -63,6 +68,7 @@ export async function recordWorkspaceApproval(
     ...(step.stage ? { stage: step.stage } : {}),
     ...(step.by ? { by: { key: normaliseUuid(step.by.key), name: step.by.name } } : {}),
     at: new Date().toISOString(),
+    ...(step.heldBy ? { heldBy: step.heldBy } : {}),
     ...(step.outcome ? { outcome: step.outcome } : {}),
   }
   await new ContentEventRepository(db).record({

@@ -171,6 +171,7 @@ export interface Approvals {
   /**
    * Story 664: one workflow's part approved or sent back, by its workflow's rules.
    * Story 705: `merge` when this decision approved the last part, so the merge is the caller's.
+   * Story 787: `hold` holds the workspace's request once approved, with the approval.
    */
   decideWorkspacePart(
     principal: Principal,
@@ -178,6 +179,7 @@ export interface Approvals {
     verb: 'approve' | 'send-back',
     stage: string | undefined,
     comment: string | undefined,
+    hold?: boolean,
   ): Promise<{ part: RequestView; merge: boolean }>
   /**
    * Story 664: the parts still waiting end with the workspace's request, saying why; story
@@ -818,6 +820,7 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
     requestKey: string,
     stage?: string,
     comment?: string,
+    hold = false,
   ): Promise<{ view: RequestView; merge: boolean }> => {
     refuseUnattended(principal)
     const request = await waitingRequest(requestKey)
@@ -857,6 +860,8 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
         userKey: principal.id,
         comment: comment?.trim() || null,
       })
+      if (hold && fresh.workspaceRequestId !== null)
+        await new WorkspaceRequestRepository(tx).hold(fresh.workspaceRequestId, principal.id)
       const complete = await settle(repo, fresh, principal)
       const merge = complete && (await lastPart(repo, fresh))
       await auditStep(
@@ -1067,10 +1072,10 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
       return Promise.all(parts.map((r) => view(principal, r)))
     },
 
-    async decideWorkspacePart(principal, requestKey, verb, stage, comment) {
+    async decideWorkspacePart(principal, requestKey, verb, stage, comment, hold) {
       const { view: part, merge } =
         verb === 'approve'
-          ? await approveRequest(principal, requestKey, stage, comment)
+          ? await approveRequest(principal, requestKey, stage, comment, hold)
           : await sendBackRequest(principal, requestKey, stage, comment)
       return { part, merge }
     },

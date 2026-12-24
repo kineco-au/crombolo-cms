@@ -7,13 +7,14 @@
 import { UmbControllerBase } from '@umbraco-cms/backoffice/class-api'
 import { UMB_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/workspace'
 import { marksNow, watchMarks } from './workspace-marks.js'
-import { READ_ONLY_LINE } from './workspace-request-model.js'
+import { readOnlyLine } from './workspace-request-model.js'
 
 const READ_ONLY_RULE = 'CROMBOLO_WORKSPACE_SENT'
 
 export class CromboloWorkspaceSent extends UmbControllerBase {
   #workspace
   #stop
+  #said
 
   constructor(host) {
     super(host)
@@ -31,9 +32,12 @@ export class CromboloWorkspaceSent extends UmbControllerBase {
     if (!guard) return
     const { workspace, marks } = marksNow()
     // Story 675: an approver looking round one sent back changes nothing in it either.
-    if (workspace && (marks?.sent === true || workspace.reviewing === true))
-      guard.addRule({ unique: READ_ONLY_RULE, permitted: true, message: READ_ONLY_LINE })
-    else guard.removeRule(READ_ONLY_RULE)
+    const held = workspace && (marks?.sent === true || workspace.reviewing === true)
+    const message = held ? readOnlyLine(marks) : undefined
+    // A rule already there is not said again, so approved while it was open it is put anew.
+    if (!held || message !== this.#said) guard.removeRule(READ_ONLY_RULE)
+    if (held) guard.addRule({ unique: READ_ONLY_RULE, permitted: true, message })
+    this.#said = message
   }
 
   destroy() {

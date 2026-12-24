@@ -3,6 +3,7 @@ import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
 import {
+  needsHolds,
   requestCall,
   type ShownWorkspaceRequest,
   workspaceRequestFields,
@@ -11,12 +12,14 @@ import {
 
 /** Sends a workspace for approval as one request (story 664). */
 export default class WorkspaceSend extends BaseCommand {
-  static override summary = 'send a workspace for approval: the last approval merges it'
+  static override summary =
+    'send a workspace for approval: the last approval merges it, unless it is held'
   static override description =
-    'Every workflow covering anything in it approves it, side by side. It is checked as a merge would be first, and refused naming what to settle. Once sent it is read only until it is decided, sent back or withdrawn. --at publishes what it publishes at that time instead of at the merge. A workspace no workflow covers is merged instead. --without-approval skips a workflow that lets you, which is recorded; with every one skipped it is merged at once. --dry-run makes the same checks and sends nothing.'
+    'Every workflow covering anything in it approves it, side by side. It is checked as a merge would be first, and refused naming what to settle. Once sent it is read only until it is decided, sent back or withdrawn. --at publishes what it publishes at that time instead of at the merge. --hold leaves it approved at its last approval, to be merged with `workspace merge`. A workspace no workflow covers is merged instead. --without-approval skips a workflow that lets you, which is recorded; with every one skipped it is merged at once. --dry-run makes the same checks and sends nothing.'
   static override examples = [
     '<%= config.bin %> workspace send "Spring sale" --note "Ready for launch"',
     '<%= config.bin %> workspace send "Spring sale" --at 2027-03-01T09:00:00Z',
+    '<%= config.bin %> workspace send "Spring sale" --hold',
     '<%= config.bin %> workspace send "Spring sale" --dry-run',
     '<%= config.bin %> workspace send "Spring sale" --without-approval "Editorial review"',
   ]
@@ -28,6 +31,7 @@ export default class WorkspaceSend extends BaseCommand {
       summary: 'when what it publishes goes live, as an ISO date and time',
       helpValue: '<time>',
     }),
+    hold: Flags.boolean({ summary: 'hold it once approved, rather than merge it' }),
     'dry-run': Flags.boolean({ summary: 'make the checks sending makes, sending nothing' }),
     'without-approval': Flags.string({
       summary: 'a workflow to skip, by its name or alias, where it lets you; repeatable',
@@ -61,9 +65,11 @@ export default class WorkspaceSend extends BaseCommand {
       ...(flags.note ? { note: flags.note } : {}),
       ...(at ? { at: at.toISOString() } : {}),
       accept: flags['accept-lossy'] ?? [],
+      ...(flags.hold ? { hold: true } : {}),
       ...(flags['without-approval'] ? { skip: flags['without-approval'] } : {}),
     }
     return onSite(this, flags, args.workspace, async (site, chosen) => {
+      if (flags.hold) needsHolds(site)
       if (flags['dry-run']) {
         const checked = await requestCall<{
           workflows: Array<{ alias: string; name: string; maySkip: boolean }>

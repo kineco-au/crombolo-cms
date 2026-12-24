@@ -51,7 +51,12 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
     )
 
     // 162 drops the tables, and refuses the run: the plan here ends before it.
-    const before162 = new MigrationPlan(cromboloPlan.migrations.slice(0, -1))
+    const before162 = new MigrationPlan(
+      cromboloPlan.migrations.slice(
+        0,
+        cromboloPlan.migrations.findIndex(({ name }) => name === 'DropOldForms'),
+      ),
+    )
     expect((await migrate(db, before162)).applied).toEqual([
       'RenameFormWorkflowsToHandlers',
       'DropPageTemplates',

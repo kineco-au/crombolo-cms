@@ -13,13 +13,13 @@ import {
   ContentTypeRepository,
   cromboloPlan,
   DocumentRepository,
-  formsTablesDroppedMigration,
   LinkedWorkspaceRepository,
   linkedWorkspacesMigration,
   migrate,
   UserGroupRepository,
   WorkspaceFileRepository,
   WorkspaceRepository,
+  workspaceHoldsMigration,
 } from '@crombolo/data'
 import { encodePng, REMOTE_API_PATH } from '@crombolo/server'
 import { beside, dropBesides } from './support/beside.ts'
@@ -437,7 +437,7 @@ describe(`migration 157, linked workspaces (${dialectUnderTest})`, () => {
       await undoLinkedWorkspaces(db)
       await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
         linkedWorkspacesMigration.from,
-        formsTablesDroppedMigration.to,
+        workspaceHoldsMigration.to,
       ])
       await expect(new LinkedWorkspaceRepository(db).ended()).rejects.toThrow()
       await migrate(db, cromboloPlan, { by: 'test' })

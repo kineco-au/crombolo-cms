@@ -34,6 +34,7 @@ import {
   reviewedRows,
 } from './workspace-marked.js'
 import { readOnlyBanner, readOnlyBannerStyles } from './workspace-request.js'
+import { readOnlyLine } from './workspace-request-model.js'
 import { backToRequest } from './workspace-review-bar.js'
 import { UNDO_LABEL, undoChange } from './workspace-undo.js'
 import { beginUpdate, cardStyles, viewToggle } from './workspace-update.js'
@@ -93,6 +94,7 @@ export class CromboloWorkspaceChanges extends LitElement {
     this._reviewed = Boolean(marks.review)
     this._readOnly = marks.readOnly === true
     this._sent = marks.sent === true
+    this._line = readOnlyLine(marks)
     this._loaded = true
     const shown = this.#shown()
     const at = shown.find((r) => same(r.item, keep ?? this._at?.item)) ?? shown[0]
@@ -287,7 +289,7 @@ export class CromboloWorkspaceChanges extends LitElement {
   }
 
   render() {
-    return html`${this._sent && !this.workspace.reviewing ? readOnlyBanner(this.workspace, () => this.closest('dialog')?.close()) : nothing}
+    return html`${this._sent && !this.workspace.reviewing ? readOnlyBanner(this.workspace, () => this.closest('dialog')?.close(), this._line) : nothing}
       <div class="panel">
       <nav aria-label="Changes">${this.#filters()}${this.#list()}</nav>
       <main>${this.#chosen()}</main>

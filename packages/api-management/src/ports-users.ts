@@ -133,7 +133,11 @@ export const NEW_OWNER_HEADER = 'Crombolo-New-Owner'
 /** One person's open workspaces a change would strand, and who could take them all over. */
 export interface StrandedOwner {
   owner: { key: string; name: string }
-  workspaces: Array<{ key: string; name: string; state: 'open' | 'waiting' | 'sent-back' }>
+  workspaces: Array<{
+    key: string
+    name: string
+    state: 'open' | 'waiting' | 'approved' | 'sent-back'
+  }>
   candidates: Array<{ key: string; name: string; email: string }>
 }
 

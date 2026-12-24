@@ -4,7 +4,8 @@
  * under its banner, *View request* shows where it stands, Withdraw reopens it, and a request
  * sent back says who sent it back and why; story 697, each workflow as its stages, with its
  * items by stage. Story 671: *Skip this approval*, ticked for every
- * workflow, makes Send a Merge.
+ * workflow, makes Send a Merge. Story 787: held once approved, it is published or opened to
+ * change from its bar.
  */
 import type { Page } from '@playwright/test'
 import {
@@ -130,7 +131,7 @@ test('sent from the bar, it waits read only under its banner, is withdrawn, and 
     await expect(asked).toContainText('1 page')
     await view.getByLabel('Note').fill('Ready for Monday.')
     await expect(view.getByLabel('When approved')).toBeChecked()
-    await view.getByLabel('At a time').check()
+    await view.getByLabel('At a scheduled time').check()
     await expect(view.getByLabel('Time', { exact: true })).toBeVisible()
     await view.getByLabel('When approved').check()
     await view.getByRole('button', { name: 'Send', exact: true }).click()
@@ -248,12 +249,105 @@ test('every workflow skipped on the send view, Send is Merge and it merges at on
     await expect(merge).toBeEnabled({ timeout: 30_000 })
     await merge.click()
     await expect(switchButton(page)).not.toContainText('Waiting for approval', { timeout: 30_000 })
-    const title = (
-      (await (await page.request.get(`${API}/document/${key}`)).json()) as {
-        values: Array<{ alias: string; value: unknown }>
+    await expect
+      .poll(
+        async () =>
+          (
+            (await (await page.request.get(`${API}/document/${key}`)).json()) as {
+              values: Array<{ alias: string; value: unknown }>
+            }
+          ).values.find((v) => v.alias === 'title')?.value,
+        { timeout: 30_000 },
+      )
+      .toBe('Closed on Monday')
+  } finally {
+    await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
+      data: { accept: ['workflow-requests-withdrawn'] },
+    })
+  }
+})
+
+test('held once approved, it waits with Publish and Change it (story 787)', async ({
+  page,
+  diagnostics,
+}) => {
+  diagnostics.allowed.push(
+    'Tree context is not set',
+    'repository is missing',
+    'provideAt is not a function',
+  )
+  const NAME = `Prices ${Math.random().toString(36).slice(2, 7)}`
+  const WORKSPACE = `Held ${Math.random().toString(36).slice(2, 7)}`
+  await signIn(page)
+  const key = await homePage(page, NAME)
+  const alias = await coverPage(page, key)
+  try {
+    const opened = await page.request.post(WORKSPACES, { data: { name: WORKSPACE } })
+    const workspace = ((await opened.json()) as { key: string }).key
+    await retitle(page, key, 'New prices', workspace)
+    await page.goto(`/crombolo/section/content/workspaces?workspace=${workspace}&view=send`)
+    const view = page.locator('crombolo-workspace-request')
+    await expect(view.getByRole('group', { name: 'Go live' })).toBeVisible({ timeout: 30_000 })
+    await view.getByLabel('Hold once approved').check()
+    const send = view.getByRole('button', { name: 'Send', exact: true })
+    await expect(send).toBeEnabled({ timeout: 30_000 })
+    await send.click()
+    await expect(view.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible({
+      timeout: 30_000,
+    })
+    const approve = async () => {
+      const answer = await page.request.post(
+        `${REMOTE}/approvals/workspaces/${workspace}/approve`,
+        { data: {} },
+      )
+      expect(answer.status(), await answer.text()).toBe(200)
+      expect(((await answer.json()) as { state: string }).state).toBe('approved')
+    }
+    await approve()
+
+    await page.reload()
+    await settle(page)
+    await expect(view.getByRole('heading', { name: 'Approved' })).toBeVisible({ timeout: 30_000 })
+    await expect(view).toContainText('Approved by Editorial review, today')
+    await expect(view).toContainText('Held by')
+    await expect(page.locator('crombolo-workspaces-list')).toContainText('1 change')
+
+    // Change it asks, then opens it again, to be sent from the start.
+    await view.getByRole('button', { name: 'Change it' }).click()
+    const asks = page.locator('umb-confirm-modal')
+    await expect(asks).toContainText(`Change ${WORKSPACE}?`)
+    await expect(asks).toContainText('It will need approval again.')
+    await asks.getByRole('button', { name: 'Change it' }).click()
+    const footer = page.locator('crombolo-workspaces-page')
+    await expect(footer.getByRole('button', { name: 'Send for approval' })).toBeVisible({
+      timeout: 30_000,
+    })
+
+    const findings = (
+      (await (await page.request.get(`${WORKSPACES}/${workspace}/merge`)).json()) as {
+        findings?: Array<{ id: string }>
       }
-    ).values.find((v) => v.alias === 'title')?.value
-    expect(title).toBe('Closed on Monday')
+    ).findings
+    const again = await page.request.post(`${WORKSPACES}/${workspace}/send`, {
+      data: { accept: (findings ?? []).map((f) => f.id), hold: true },
+    })
+    expect(again.status(), await again.text()).toBe(201)
+    await approve()
+    await page.reload()
+    await settle(page)
+    await expect(footer).toContainText('Approved by Editorial review', { timeout: 30_000 })
+    await footer.getByRole('button', { name: 'Publish', exact: true }).click()
+    await expect
+      .poll(
+        async () =>
+          (
+            (await (await page.request.get(`${API}/document/${key}`)).json()) as {
+              values: Array<{ alias: string; value: unknown }>
+            }
+          ).values.find((v) => v.alias === 'title')?.value,
+        { timeout: 30_000 },
+      )
+      .toBe('New prices')
   } finally {
     await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
       data: { accept: ['workflow-requests-withdrawn'] },

@@ -51,8 +51,12 @@ describe(`the runs of forms' handlers (${dialectUnderTest}, story 752)`, () => {
     expect(await holding(db, SECRET)).toEqual(['form_entry_value', 'form_handler_run'])
 
     // 162 refuses the two still to finish: the plan here ends before it.
-    const before162 = new MigrationPlan(cromboloPlan.migrations.slice(0, -1))
-    expect(cromboloPlan.migrations.at(-1)?.name).toBe('DropOldForms')
+    const before162 = new MigrationPlan(
+      cromboloPlan.migrations.slice(
+        0,
+        cromboloPlan.migrations.findIndex(({ name }) => name === 'DropOldForms'),
+      ),
+    )
     expect((await migrate(db, before162)).applied).toEqual(['EmptyFormHandlerRuns', 'AddEntryWork'])
     expect(await holding(db, SECRET)).toEqual(['form_entry_value'])
     expect((await db.query('SELECT id FROM form_handler_run')).map(({ id }) => id).sort()).toEqual(

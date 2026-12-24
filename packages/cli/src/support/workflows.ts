@@ -133,13 +133,18 @@ export interface InProgressRow {
   key: string
   name: string
   sentBy: string
-  state: 'waiting' | 'sent-back' | 'scheduled'
+  state: 'waiting' | 'sent-back' | 'approved' | 'scheduled'
   stages: Array<{ alias: string; name: string; approvals: number; needed: number }>
   sentAt: string
   publishAt: string | null
 }
 
-const STATE_WORDS = { waiting: 'Waiting', 'sent-back': 'Sent back', scheduled: 'Scheduled' }
+const STATE_WORDS = {
+  waiting: 'Waiting',
+  'sent-back': 'Sent back',
+  approved: 'Approved',
+  scheduled: 'Scheduled',
+}
 
 /** Story 693: a line for each workspace in progress: who sent it, its stage, its state, when. */
 export function inProgressLine(row: InProgressRow): string {

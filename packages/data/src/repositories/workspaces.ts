@@ -27,6 +27,7 @@ import {
   type WorkspaceFacts,
 } from './workspace-events.ts'
 import { WorkspaceFileRepository } from './workspace-files.ts'
+import { OPEN_REQUEST_STATES } from './workspace-requests.ts'
 
 /** A change staged in a workspace (story 383), with the schedules its merge sets (story 395). */
 /** How lately a workspace changed a page for someone else opening it to be told. */
@@ -112,8 +113,10 @@ export interface Workspace {
    * came, so its merge applies it under its own key. False once it is opened to work in.
    */
   stagedAsCame: boolean
-  /** Story 664: sent for approval and waiting, so read only until it is decided. */
+  /** Story 664: sent for approval and not ended, so read only until it is decided. */
   sent?: boolean
+  /** Story 787: approved since when, waiting to be merged; `sent` is true too. */
+  approvedAt?: Date
   /** Who can see it (story 384): its members, or everyone who may edit, reading only. */
   visibility: 'members' | 'editors'
   /** No longer chosen: anyone opening an item it changed lately is told so. Kept as stored. */
@@ -1064,19 +1067,23 @@ export class WorkspaceRepository {
       .orderBy('group_key')
       .execute()
     // Story 664: one waiting for approval is read only, as a staged change is.
-    const sent = new Set(
+    const sent = new Map(
       (
         await this.#db.q
           .selectFrom('workspace_request')
-          .select('workspace_id')
+          // Every column: read before the upgrade too, when `approved_at` is not there yet.
+          .selectAll()
           .where(
             'workspace_id',
             'in',
             rows.map((row) => Number(row.id)),
           )
-          .where('state', '=', 'waiting')
+          .where('state', 'in', [...OPEN_REQUEST_STATES])
           .execute()
-      ).map((row) => Number(row.workspace_id)),
+      ).map((row) => [
+        Number(row.workspace_id),
+        row.state === 'approved' ? (DbDate.fromDb(row.approved_at) ?? new Date(0)) : null,
+      ]),
     )
     return rows.map((row) => ({
       id: Number(row.id),
@@ -1094,7 +1101,7 @@ export class WorkspaceRepository {
       mergedBy: row.merged_by ? normaliseUuid(String(row.merged_by)) : null,
       createdAt: DbDate.fromDb(row.created_at) ?? new Date(0),
       updatedAt: DbDate.fromDb(row.updated_at) ?? new Date(0),
-      ...readOnlyOf(stagedOf(row.staged_changes), sent.has(Number(row.id))),
+      ...readOnlyOf(stagedOf(row.staged_changes), sent.get(Number(row.id))),
       visibility: row.visibility === 'editors' ? 'editors' : 'members',
       tellOthers: row.tell_others === undefined ? true : fromDbBool(row.tell_others),
       description: row.description ?? null,
@@ -1181,12 +1188,17 @@ export function appliedWith(
 /** A staged change's own read-only flag, held up too while the workspace waits for approval. */
 const readOnlyOf = (
   staged: Pick<Workspace, 'stagedChanges' | 'stagedReadOnly'>,
-  sent: boolean,
-): Pick<Workspace, 'stagedChanges' | 'stagedReadOnly' | 'stagedAsCame' | 'sent'> => ({
+  /** When it was approved, null while it waits; undefined where it is not sent. */
+  sent: Date | null | undefined,
+): Pick<
+  Workspace,
+  'stagedChanges' | 'stagedReadOnly' | 'stagedAsCame' | 'sent' | 'approvedAt'
+> => ({
   ...staged,
-  stagedReadOnly: staged.stagedReadOnly || sent,
+  stagedReadOnly: staged.stagedReadOnly || sent !== undefined,
   stagedAsCame: !!staged.stagedChanges && staged.stagedReadOnly,
-  ...(sent ? { sent } : {}),
+  ...(sent !== undefined ? { sent: true } : {}),
+  ...(sent ? { approvedAt: sent } : {}),
 })
 
 function stagedOf(

@@ -4098,7 +4098,7 @@ crombolo content update "/Home/Visit us" --set title="Find us" --publish --merge
 Approve a workspace's request at a stage you can approve. Each run acts again.
 
 ```
-crombolo approvals approve <workspace> [--profile <profile>] [--env <env>] [--workflow <workflow>] [--stage <stage>] [--note <note>]
+crombolo approvals approve <workspace> [--profile <profile>] [--env <env>] [--workflow <workflow>] [--stage <stage>] [--note <note>] [--hold]
 ```
 
 | Argument | Type | What it is |
@@ -4109,11 +4109,13 @@ crombolo approvals approve <workspace> [--profile <profile>] [--env <env>] [--wo
 | `--workflow` | string | The workflow you decide it in, where you may decide several. |
 | `--stage` | string | The stage, where you can decide several. |
 | `--note` | string | What you say with it. |
+| `--hold` | boolean | Hold it once approved, rather than merge it. |
 
 For example:
 
 ```
 crombolo approvals approve "Spring sale"
+crombolo approvals approve "Spring sale" --hold
 crombolo approvals approve "Spring sale" --workflow "Legal review" --note "Looks right"
 ```
 
@@ -4164,6 +4166,9 @@ crombolo approvals list --history --profile riverside --env production
   - `sentAt` (string)
   - `publishAt` (string)
   - `outcome` (string)
+  - `heldBy` (object)
+  - `approvedAt` (string)
+  - `passedAt` (string)
   - `workflows` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
@@ -4204,6 +4209,9 @@ crombolo approvals mark "Spring campaign" "Our story" --reject --note "The openi
 - `sentAt` (string)
 - `publishAt` (string)
 - `outcome` (string)
+- `heldBy` (object)
+- `approvedAt` (string)
+- `passedAt` (string)
 - `workflows` (array of object)
 - `note` (string)
 - `groups` (array of object)
@@ -4276,6 +4284,9 @@ crombolo approvals show "Spring campaign" -o json
 - `sentAt` (string)
 - `publishAt` (string)
 - `outcome` (string)
+- `heldBy` (object)
+- `approvedAt` (string)
+- `passedAt` (string)
 - `workflows` (array of object)
 - `note` (string)
 - `groups` (array of object)
@@ -4326,7 +4337,7 @@ crombolo inbox [--profile <profile>] [--env <env>] [--kind <kind>] [--show <show
 | --- | --- | --- |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
-| `--kind` | string | Only approvals, form entries, comments, translations, workspaces handed to you, or what was published without approval. One of `approval`, `entry`, `comment`, `translation`, `handover`, `not-approved`. |
+| `--kind` | string | Only approvals, form entries, comments, translations, workspaces handed to you, what was published without approval, or your workspaces approved and ready. One of `approval`, `entry`, `comment`, `translation`, `handover`, `not-approved`, `ready`. |
 | `--show` | string | What waits for you, everything you may read, or what is done. One of `you`, `everything`, `done`. Default `you`. |
 | `--form` | string | Only the entries of this form, by its alias or key. |
 | `--skip` | integer | Items to pass over. Default `0`. |
@@ -9121,6 +9132,45 @@ crombolo workspace render "Spring sale" /offers
 
 **Outcomes:** `problems_found`.
 
+### `crombolo workspace reopen`
+
+Open an approved workspace to change it: it will need approval again. Each run acts again.
+
+```
+crombolo workspace reopen <workspace> [--profile <profile>] [--env <env>] [--include-private] [--yes]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--yes` | boolean | Open it, rather than only saying what would happen. |
+
+For example:
+
+```
+crombolo workspace reopen "Spring sale" --yes
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `key` (string)
+- `workspace` (object)
+- `state` (string)
+- `sentBy` (object)
+- `sentAt` (string)
+- `publishAt` (string)
+- `outcome` (string)
+- `heldBy` (object)
+- `approvedAt` (string)
+- `passedAt` (string)
+- `workflows` (array of object)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`, `confirmation_required`.
+
 ### `crombolo workspace resolve`
 
 Settle one conflict: a page’s part by --mine or --theirs, a file by those or its merged text. Safe to run again: a second run changes nothing more.
@@ -9159,10 +9209,10 @@ crombolo workspace resolve "Spring sale" linked:components/banner.tsx --theirs
 
 ### `crombolo workspace send`
 
-Send a workspace for approval: the last approval merges it. Each run acts again.
+Send a workspace for approval: the last approval merges it, unless it is held. Each run acts again.
 
 ```
-crombolo workspace send <workspace> [--profile <profile>] [--env <env>] [--include-private] [--note <note>] [--at <at>] [--dry-run] [--without-approval <without-approval>] [--accept-lossy <accept-lossy>]
+crombolo workspace send <workspace> [--profile <profile>] [--env <env>] [--include-private] [--note <note>] [--at <at>] [--hold] [--dry-run] [--without-approval <without-approval>] [--accept-lossy <accept-lossy>]
 ```
 
 | Argument | Type | What it is |
@@ -9173,6 +9223,7 @@ crombolo workspace send <workspace> [--profile <profile>] [--env <env>] [--inclu
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--note` | string | What you say to the approvers. |
 | `--at` | string | When what it publishes goes live, as an ISO date and time. |
+| `--hold` | boolean | Hold it once approved, rather than merge it. |
 | `--dry-run` | boolean | Make the checks sending makes, sending nothing. |
 | `--without-approval` | string[] | A workflow to skip, by its name or alias, where it lets you; repeatable. |
 | `--accept-lossy` | string[] | A change that loses data, removes or renames, by its id or kind; repeatable. |
@@ -9182,6 +9233,7 @@ For example:
 ```
 crombolo workspace send "Spring sale" --note "Ready for launch"
 crombolo workspace send "Spring sale" --at 2027-03-01T09:00:00Z
+crombolo workspace send "Spring sale" --hold
 crombolo workspace send "Spring sale" --dry-run
 crombolo workspace send "Spring sale" --without-approval "Editorial review"
 ```
@@ -9196,6 +9248,9 @@ crombolo workspace send "Spring sale" --without-approval "Editorial review"
 - `sentAt` (string)
 - `publishAt` (string)
 - `outcome` (string)
+- `heldBy` (object)
+- `approvedAt` (string)
+- `passedAt` (string)
 - `workflows` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
@@ -9417,6 +9472,9 @@ crombolo workspace withdraw "Spring sale"
 - `sentAt` (string)
 - `publishAt` (string)
 - `outcome` (string)
+- `heldBy` (object)
+- `approvedAt` (string)
+- `passedAt` (string)
 - `workflows` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.

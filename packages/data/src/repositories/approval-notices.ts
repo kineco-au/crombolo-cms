@@ -1,6 +1,7 @@
 /**
  * An administrator's publish without approval, told to each approver it passed over (story
- * 672): one row per person, in their Inbox until they read it. The rules are the server's
+ * 672), and a workspace approved and ready to merge, told to its sender and whoever held it
+ * (story 787): one row per person, in their Inbox until they read it. The rules are the server's
  * (`without-approval.ts`).
  */
 import { normaliseUuid } from '@crombolo/core'
@@ -10,6 +11,8 @@ import { DbDate } from '../dialect.ts'
 
 export interface ApprovalNotice {
   id: number
+  /** Null for a publish without approval; `ready` for a workspace approved and waiting. */
+  kind: 'ready' | null
   /**
    * What went ahead: a workspace merged, a page written in Main, or (story 684) an item of a
    * kind a workflow covers, a media or Library item or a file, written there.
@@ -25,6 +28,7 @@ export interface ApprovalNotice {
 }
 
 export interface ApprovalNoticeInput {
+  kind?: 'ready'
   subject: ApprovalNotice['subject']
   workflows: readonly string[]
   reason: string
@@ -51,6 +55,7 @@ export class ApprovalNoticeRepository {
         .where('subject_key', '=', normaliseUuid(input.subject.key))
         .where('by_key', '=', normaliseUuid(input.by.key))
         .where('reason', '=', input.reason)
+        .where('kind', input.kind ? '=' : 'is', input.kind ?? null)
         .where('read_at', 'is', null)
         .executeTakeFirst()
       if (already) continue
@@ -58,6 +63,7 @@ export class ApprovalNoticeRepository {
         .insertInto('approval_notice')
         .values({
           to_key: person,
+          kind: input.kind ?? null,
           subject_kind: input.subject.kind,
           subject_key: normaliseUuid(input.subject.key),
           subject_name: input.subject.name.slice(0, 255),
@@ -87,6 +93,7 @@ export class ApprovalNoticeRepository {
       .execute()
     return rows.map((row) => ({
       id: Number(row.id),
+      kind: row.kind === 'ready' ? 'ready' : null,
       subject: {
         kind:
           row.subject_kind === 'page' || row.subject_kind === 'item'
@@ -102,6 +109,18 @@ export class ApprovalNoticeRepository {
       at: DbDate.fromDb(row.noticed_at) ?? new Date(0),
       readAt: DbDate.fromDb(row.read_at) ?? null,
     }))
+  }
+
+  /** Story 787: a workspace no longer approved and waiting is ready for nobody. */
+  async noLongerReady(workspaceKey: string): Promise<void> {
+    const changed = await this.#db.q
+      .updateTable('approval_notice')
+      .set({ read_at: DbDate.toDb(new Date()) })
+      .where('kind', '=', 'ready')
+      .where('subject_key', '=', normaliseUuid(workspaceKey))
+      .where('read_at', 'is', null)
+      .executeTakeFirst()
+    if (Number(changed.numUpdatedRows ?? 0) > 0) await inboxChanged(this.#db)
   }
 
   /** Marks one read by whom it was told to; false when it is not theirs. */

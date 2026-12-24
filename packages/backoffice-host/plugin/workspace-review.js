@@ -32,6 +32,7 @@ export class CromboloWorkspaceReview extends LitElement {
     _full: { state: true },
     _said: { state: true },
     _busy: { state: true },
+    _hold: { state: true },
     _open: { state: true },
     _diffs: { state: true },
     _talk: { state: true },
@@ -44,6 +45,7 @@ export class CromboloWorkspaceReview extends LitElement {
     super()
     this._said = ''
     this._busy = false
+    this._hold = false
     this._open = new Set()
     this._diffs = new Map()
     this._talk = {}
@@ -56,6 +58,7 @@ export class CromboloWorkspaceReview extends LitElement {
     this._said = ''
     this._open = new Set()
     this._diffs = new Map()
+    this._hold = false
     this.#note = ''
     this.#load()
   }
@@ -103,7 +106,10 @@ export class CromboloWorkspaceReview extends LitElement {
   async #decide(verb, said) {
     this._busy = true
     this._said = ''
-    const answer = await decideWorkspace(this.#key, verb, { note: this.#note })
+    const answer = await decideWorkspace(this.#key, verb, {
+      note: this.#note,
+      ...(verb === 'approve' && this._hold ? { hold: true } : {}),
+    })
     this._busy = false
     if (!answer.ok) {
       this._said = answer.message ?? 'That did not work.'
@@ -279,6 +285,23 @@ export class CromboloWorkspaceReview extends LitElement {
         @input=${(event) => {
           this.#note = event.target.value
         }}></uui-textarea>
+      ${shown.held ? html`<p class="hold">${shown.held}</p>` : nothing}
+      ${
+        shown.mayHold
+          ? html`<label class="hold">
+              <input
+                type="checkbox"
+                name="hold"
+                .checked=${this._hold}
+                ?disabled=${this._busy}
+                @change=${(event) => {
+                  this._hold = event.currentTarget.checked
+                }}
+              />
+              ${W.hold}
+            </label>`
+          : nothing
+      }
       ${
         shown.mayApprove
           ? html`<uui-button
@@ -482,6 +505,16 @@ export class CromboloWorkspaceReview extends LitElement {
       uui-textarea {
         flex: 1 0 100%;
         --uui-textarea-min-height: 40px;
+      }
+      .hold {
+        display: flex;
+        flex: 1 0 100%;
+        align-items: center;
+        gap: var(--uui-size-space-3);
+        margin: 0;
+      }
+      label.hold {
+        min-height: 44px;
       }
       .blocked {
         color: var(--uui-color-danger-standalone);

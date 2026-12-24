@@ -19,6 +19,8 @@ import {
 export default class WorkspaceMerge extends BaseCommand {
   static override summary =
     'merge workspaces into Main, all or none: a dry run says what it would do and runs the checks'
+  static override description =
+    'One that is approved and held is merged on its approvals, by anyone who may merge it, on its own.'
   static override examples = [
     '<%= config.bin %> workspace merge "Spring sale" --dry-run',
     '<%= config.bin %> workspace merge "Spring sale" --yes --accept-lossy property-retired',

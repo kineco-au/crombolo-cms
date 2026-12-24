@@ -211,6 +211,8 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
                 >`
           }
         </span>
+        ${row.about ? html`<span class="note about">${row.about}</span>` : nothing}
+        ${row.tag ? html`<uui-tag look="secondary" color=${row.tag.color}>${row.tag.says}</uui-tag>` : nothing}
         ${row.note ? html`<span class="note">${row.note}</span>` : nothing}
       </button>
       <button
@@ -510,6 +512,19 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
       gap: var(--uui-size-space-1);
       padding: 0 var(--uui-size-space-1) 0 0;
       cursor: default;
+    }
+    /* One sent has a second line: whose it is and how much it changes, and its tag. */
+    .pick:has(> .about) {
+      flex-wrap: wrap;
+      row-gap: 2px;
+    }
+    .pick:has(> .about) .name {
+      flex-basis: calc(100% - 24px);
+    }
+    .about {
+      flex: 1;
+      min-width: 0;
+      margin-left: 20px;
     }
     .pick {
       flex: 1;

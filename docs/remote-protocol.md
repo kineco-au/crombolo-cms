@@ -124,6 +124,8 @@ down notices (story 365).
     lands it open to work in (story 729). A client that needs the name kept says so before
     sending anything to a site without it; `workspace-links` that a workspace's change updates
     the workspace it is linked to (story 730).
+  - `workspace-holds` means a workspace can be held once approved, and merged or opened
+    afterwards (story 787, see below).
   - `restart` means the site can be restarted (see below).
   - `live-site` means another site may ask whether this one answers its account
     (see below).
@@ -716,19 +718,29 @@ An approver decides one by the workspace's key or name, without being in it:
 
 | | |
 | --- | --- |
-| `POST <api>/environments/{id}/approvals/workspaces/{workspace}/approve` `{ workflow?, stage?, note? }` | approves the workspace for one workflow covering it, at a stage the reader may approve; the last approval merges it |
+| `POST <api>/environments/{id}/approvals/workspaces/{workspace}/approve` `{ workflow?, stage?, note?, hold? }` | approves the workspace for one workflow covering it, at a stage the reader may approve; the last approval merges it, or, held, leaves it `approved` |
 | `POST <api>/environments/{id}/approvals/workspaces/{workspace}/send-back` `{ workflow?, stage?, note? }` | sends it back, to the stage the workflow names or, whole, to whoever sent it |
 | `POST <api>/environments/{id}/approvals/workspaces/{workspace}/withdraw` | takes it back, by its sender, as `workspaces/{key}/withdraw` does (story 676) |
 
 `workflow` (alias, name or key) chooses where the reader may decide several (400 without it).
 A workspace's request comes back as `{ key, workspace { key, name }, state, sentBy, sentAt,
-note, publishAt, outcome, changeKey, finishedAt, workflows, can }`: `state` is `waiting`,
-`merged`, `sent-back` or `withdrawn`; each of `workflows` is one workflow's part, with
+note, publishAt, outcome, changeKey, finishedAt, heldBy, approvedAt, passedAt, workflows, can }`:
+`state` is `waiting`, `approved` (story 787), `merged`, `sent-back` or `withdrawn`; each of `workflows` is one workflow's part, with
 `workflow`, `state`, `stages` (each with its `name`, `groups`, `state`, `approvals` and
 `needed`), `waitingOn`, `history` (each step with `kind`, `stage`, `by { key, name }`,
 `comment` and `at`) and `can`.
 404 `no-such-workspace` names none waiting by that key or name; 403 `forbidden` a stage that
 isn't the reader's.
+
+A site offering `workspace-holds` (story 787) takes `hold: true` on an approval and on
+`workspaces/{key}/send`, which holds the workspace once approved: its last approval leaves it
+`approved`, with `approvedAt`, instead of merging it. A client asked to hold one sends nothing to a
+site without the capability, which would merge it. `heldBy` is `{ key, name }` or null; `passedAt`
+the time it was to go live at, where that passed. The list of waiting requests has the approved
+ones after those waiting (not with `mine`). `POST …/workspaces/{key}/merge` merges it, 409 with
+`blockers` where something is in the way and 403 where the person may not; `POST
+…/workspaces/{key}/reopen` opens it to change, its approvals taken away. A workspace's `approvedAt`
+says since when.
 
 A site offering `workspace-marks` (story 666) also answers:
 
@@ -1475,7 +1487,7 @@ level is `content`:
   at level `content`; `crombolo workspace update` sends them. A clash left unanswered is
   `conflict` (409), its title saying so and each clash in `items`.
 - **Sent for approval** (story 664): `POST <api>/environments/{id}/workspaces/{key}/send`
-  `{ note?, at?, accept?, check? }` sends it as one request, 201 with the request (as
+  `{ note?, at?, hold?, accept?, check? }` sends it as one request, 201 with the request (as
   [page approvals](#a-workspace-sent-for-approval-workspace-approvals-story-664) answer it);
   with `check: true` (story 665) nothing is sent: every check sending makes is made, refused
   the same way, and 200 answers `{ workflows: [{ alias, name }] }`, the workflows it would go to;

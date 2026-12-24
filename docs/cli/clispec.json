@@ -1236,6 +1236,11 @@
           "name": "--note",
           "type": "string",
           "description": "what you say with it"
+        },
+        {
+          "name": "--hold",
+          "type": "boolean",
+          "description": "hold it once approved, rather than merge it"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
@@ -1290,6 +1295,24 @@
                 "name": "outcome",
                 "type": "string",
                 "nullable": true
+              },
+              {
+                "name": "heldBy",
+                "type": "object",
+                "nullable": true,
+                "description": "who holds it once approved, so its last approval does not merge it"
+              },
+              {
+                "name": "approvedAt",
+                "type": "string",
+                "nullable": true,
+                "description": "since when it is approved, for one that waits, or waited, to be merged"
+              },
+              {
+                "name": "passedAt",
+                "type": "string",
+                "nullable": true,
+                "description": "the time it was to go live at, where that passed before it was merged"
               },
               {
                 "name": "workflows",
@@ -1377,6 +1400,24 @@
           "name": "outcome",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "heldBy",
+          "type": "object",
+          "nullable": true,
+          "description": "who holds it once approved, so its last approval does not merge it"
+        },
+        {
+          "name": "approvedAt",
+          "type": "string",
+          "nullable": true,
+          "description": "since when it is approved, for one that waits, or waited, to be merged"
+        },
+        {
+          "name": "passedAt",
+          "type": "string",
+          "nullable": true,
+          "description": "the time it was to go live at, where that passed before it was merged"
         },
         {
           "name": "workflows",
@@ -1563,6 +1604,24 @@
           "name": "outcome",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "heldBy",
+          "type": "object",
+          "nullable": true,
+          "description": "who holds it once approved, so its last approval does not merge it"
+        },
+        {
+          "name": "approvedAt",
+          "type": "string",
+          "nullable": true,
+          "description": "since when it is approved, for one that waits, or waited, to be merged"
+        },
+        {
+          "name": "passedAt",
+          "type": "string",
+          "nullable": true,
+          "description": "the time it was to go live at, where that passed before it was merged"
         },
         {
           "name": "workflows",
@@ -9779,7 +9838,8 @@
                   "comment",
                   "translation",
                   "handover",
-                  "not-approved"
+                  "not-approved",
+                  "ready"
                 ]
               },
               {
@@ -9812,8 +9872,16 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["approval", "entry", "comment", "translation", "handover", "not-approved"],
-          "description": "only approvals, form entries, comments, translations, workspaces handed to you, or what was published without approval"
+          "enum": [
+            "approval",
+            "entry",
+            "comment",
+            "translation",
+            "handover",
+            "not-approved",
+            "ready"
+          ],
+          "description": "only approvals, form entries, comments, translations, workspaces handed to you, what was published without approval, or your workspaces approved and ready"
         },
         {
           "name": "--show",
@@ -26872,7 +26940,7 @@
         {
           "name": "items",
           "type": "array",
-          "description": "each workspace; one linked to its copy on another site has `linked`, as `workspace status` says it",
+          "description": "each workspace: `sent` while it is read only for approval, `approvedAt` since when it is approved and not merged; one linked to its copy on another site has `linked`, as `workspace status` says it",
           "items": {
             "type": "object"
           }
@@ -27591,6 +27659,112 @@
       "outcomes": ["problems_found"]
     },
     {
+      "name": "workspace reopen",
+      "description": "open an approved workspace to change it: it will need approval again",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "sentBy",
+          "type": "object"
+        },
+        {
+          "name": "sentAt",
+          "type": "string"
+        },
+        {
+          "name": "publishAt",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "outcome",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "heldBy",
+          "type": "object",
+          "nullable": true,
+          "description": "who holds it once approved, so its last approval does not merge it"
+        },
+        {
+          "name": "approvedAt",
+          "type": "string",
+          "nullable": true,
+          "description": "since when it is approved, for one that waits, or waited, to be merged"
+        },
+        {
+          "name": "passedAt",
+          "type": "string",
+          "nullable": true,
+          "description": "the time it was to go live at, where that passed before it was merged"
+        },
+        {
+          "name": "workflows",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key, or main for what the site holds"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "open it, rather than only saying what would happen"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable",
+        "confirmation_required"
+      ]
+    },
+    {
       "name": "workspace resolve",
       "description": "settle one conflict: a page’s part by --mine or --theirs, a file by those or its merged text",
       "effects": "idempotent",
@@ -27662,7 +27836,7 @@
     },
     {
       "name": "workspace send",
-      "description": "send a workspace for approval: the last approval merges it",
+      "description": "send a workspace for approval: the last approval merges it, unless it is held",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -27699,6 +27873,24 @@
           "name": "outcome",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "heldBy",
+          "type": "object",
+          "nullable": true,
+          "description": "who holds it once approved, so its last approval does not merge it"
+        },
+        {
+          "name": "approvedAt",
+          "type": "string",
+          "nullable": true,
+          "description": "since when it is approved, for one that waits, or waited, to be merged"
+        },
+        {
+          "name": "passedAt",
+          "type": "string",
+          "nullable": true,
+          "description": "the time it was to go live at, where that passed before it was merged"
         },
         {
           "name": "workflows",
@@ -27739,6 +27931,11 @@
           "name": "--at",
           "type": "string",
           "description": "when what it publishes goes live, as an ISO date and time"
+        },
+        {
+          "name": "--hold",
+          "type": "boolean",
+          "description": "hold it once approved, rather than merge it"
         },
         {
           "name": "--dry-run",
@@ -27852,7 +28049,7 @@
           "name": "approvals",
           "type": "object",
           "nullable": true,
-          "description": "while it waits or once sent back (story 697): state, and each workflow with its stages in order (state, approvedBy, after, sentBack) and its items with a mark at each stage; uncovered"
+          "description": "while it waits, is approved and not merged, or once sent back (story 697): state, heldBy, approvedAt, passedAt, changedInMain, and each workflow with its stages in order (state, approvedBy, after, sentBack) and its items with a mark at each stage; uncovered"
         },
         {
           "name": "linked",
@@ -28140,6 +28337,24 @@
           "name": "outcome",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "heldBy",
+          "type": "object",
+          "nullable": true,
+          "description": "who holds it once approved, so its last approval does not merge it"
+        },
+        {
+          "name": "approvedAt",
+          "type": "string",
+          "nullable": true,
+          "description": "since when it is approved, for one that waits, or waited, to be merged"
+        },
+        {
+          "name": "passedAt",
+          "type": "string",
+          "nullable": true,
+          "description": "the time it was to go live at, where that passed before it was merged"
         },
         {
           "name": "workflows",
