@@ -27,7 +27,9 @@ class Exited extends Error {}
 const say = (message: object) => writeSync(CHANNEL, `${JSON.stringify(message)}\n`)
 
 let count = 0
-let command: { ended: boolean } | undefined
+/** Holds the process open while the command's own code is waiting, as Bun holds one for its entry point. */
+let waiting: Timer | undefined
+let command: { ended: boolean; settled: boolean } | undefined
 
 /** The next command, waited for with the process at rest; undefined once the tests are over. */
 function next(): { args: string[]; cwd: string; env: Record<string, string> } | undefined {
@@ -62,6 +64,8 @@ function open(): Set<number> {
   return found
 }
 
+const setsInterval = globalThis.setInterval
+const holdOpen = () => setsInterval(() => {}, 60_000)
 const timers = new Set<Timer>()
 for (const name of ['setTimeout', 'setInterval', 'setImmediate'] as const) {
   const real = globalThis[name] as (...args: unknown[]) => Timer
@@ -83,6 +87,7 @@ globalThis.fetch = Object.assign(
 function ended(code: number): void {
   if (!command || command.ended) return
   command.ended = true
+  clearInterval(waiting)
   for (const listener of process.listeners('exit'))
     if (!atRest.listeners[0]?.get('exit')?.includes(listener)) listener.call(process, code)
   say({ code, out: fstatSync(1).size, err: fstatSync(2).size })
@@ -170,20 +175,28 @@ process.on('beforeExit', () => {
     ended(Number(process.exitCode ?? 0))
     putBack()
     if (leftOpen()) Bun.gc(true)
-    if (leftOpen() || process.memoryUsage.rss() > MOST_MEMORY) process.reallyExit(0)
+    if (!command.settled || leftOpen() || process.memoryUsage.rss() > MOST_MEMORY)
+      process.reallyExit(0)
     say({ ready: true })
   }
   const asked = next()
   if (!asked) process.reallyExit(0)
-  command = { ended: false }
+  const running = { ended: false, settled: false }
+  command = running
   process.chdir(asked.cwd)
   for (const name of Object.keys(process.env)) if (!(name in asked.env)) delete process.env[name]
   Object.assign(process.env, asked.env)
   process.argv = [process.execPath, BIN, ...asked.args]
+  waiting = holdOpen()
   // A name of its own each time: Bun keeps a module that ended by throwing, as an exit here does.
-  import(`${BIN}?${++count}`).catch((error) => {
-    if (!(error instanceof Exited)) throw error
-  })
+  import(`${BIN}?${++count}`)
+    .catch((error) => {
+      if (!(error instanceof Exited)) throw error
+    })
+    .finally(() => {
+      running.settled = true
+      clearInterval(waiting)
+    })
 })
 // One module may set another's as it loads, so each is noted once all have.
 for (const keeper of keepers) keeper.take()

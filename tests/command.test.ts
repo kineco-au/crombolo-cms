@@ -75,6 +75,16 @@ describe('a command does the same as one started for it alone', () => {
     expect(command(['types', 'check'], at(wrong))).toEqual(alone)
   })
 
+  test('one waiting on what does not hold a process open', () => {
+    const waits = site(
+      'waits',
+      "await new Promise((done) => AbortSignal.timeout(300).addEventListener('abort', done))\nconsole.error('WAITED')\nexport default {}\n",
+    )
+    const alone = command(['types', 'list'], at(waits, { own: true }))
+    expect(alone.err).toContain('WAITED')
+    expect(command(['types', 'list'], at(waits))).toEqual(alone)
+  })
+
   test('a change, which the other sees', () => {
     for (const [own, alias] of [
       [true, 'alone'],
