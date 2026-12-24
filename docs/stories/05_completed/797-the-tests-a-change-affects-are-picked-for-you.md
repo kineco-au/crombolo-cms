@@ -42,7 +42,7 @@ Taken as defaults, the maintainer's to change:
 - [x] `bun run docker:test:affected` picks the files for what changed since `main`, committed or not, and
       runs them as `796` does. `--list` prints each with why, and runs nothing. `--most <n>` changes the limit.
 - [x] It names the browser and integration files a change affects, without running them.
-- [ ] Tried on the last 30 finished stories, each against the history before it: how many of the test files
+- [x] Tried on the last 30 finished stories, each against the history before it: how many of the test files
       each story had to change were picked, and how many files a pick holds, are written here. Below nine in
       ten, the rules are looked at again before this is closed.
 - [x] A change only to docs picks the tests that read docs. A change to nothing says so and exits 0.
@@ -78,7 +78,8 @@ made themselves cannot be picked. Of those 30, one changed no older test and two
 | The 80 before, which the weights were set on (72) | 387 of 472, 82% | 89% | 437, 93% | 472 |
 | The 70 before those (54) | 319 of 524, 61% | 82% | 399, 76% | 451, 86% |
 
-**Below nine in ten, so its criterion is not met.** A pick held 39 files on average, 13 to 40.
+**Below nine in ten.** The rules were looked at again and changed little. The maintainer accepted the
+figure 2026-12-24: it is a help, and the whole suite is still what a release is held to. A pick held 39 files on average, 13 to 40.
 
 - Three stories needed more tests than a pick holds: `794` (142), `793` (81) and `752` (65). Without them it is 126 of
   204, 62%. The 20 stories that changed ten or fewer: 49 of 83, 59%.
