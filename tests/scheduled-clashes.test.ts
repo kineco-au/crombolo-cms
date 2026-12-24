@@ -3,7 +3,16 @@
  * settled as one is scheduled, and warned of before anything is written.
  */
 import { describe, expect, test } from 'bun:test'
-import { Locks, UserGroupRepository } from '@crombolo/data'
+import { createMediaOperations, systemActor } from '@crombolo/content'
+import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
+import {
+  asMainWriter,
+  ContentTypeRepository,
+  InTheWayError,
+  Locks,
+  UserGroupRepository,
+} from '@crombolo/data'
+import { createMediaEventSink } from '../packages/server/src/content-events.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, ORIGIN, V1 } from './support/harness.ts'
 import { API, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
@@ -252,6 +261,35 @@ describe(`two scheduled workspaces (${dialectUnderTest}, story 789)`, () => {
     expect((await run(s, after(at))).published).toEqual([one, two])
     expect((await run(s, after(at, 1))).published).toEqual([])
     expect(await values(s, page)).toMatchObject({ body: 'two' })
+  })
+
+  test('settling one that is approved takes its approvals away', async () => {
+    const s = await site()
+    const policy = await s.page('policy', 'Policy')
+    const sent = async (name: string, text: string, at: Date) => {
+      const key = await s.workspace(name, [[policy, text]])
+      await s.send(key, { at: at.toISOString() })
+      await s.approve(s.people.legal, key)
+      return key
+    }
+    await sent('First', 'Policy one', inHours(3))
+    const then = inHours(5)
+    const second = await sent('Second', 'Policy two', then)
+    expect(await goLive(s, second)).toMatchObject({
+      state: 'cannot-publish',
+      reason: 'First changes Policy before it',
+    })
+    const conflicts = await conflictsOf(await schedule(s, second, then, { rehearse: true }))
+    expect(conflicts.map((c) => c.field).length).toBeGreaterThan(0)
+    const answers = Object.fromEntries(conflicts.map((c) => [c.id, 'mine']))
+    const settled = await (await s.ok(await schedule(s, second, then, { answers }))).json()
+    expect(settled).toMatchObject({ reopened: true })
+    const view = await s.viewOf(second)
+    expect([view.goLive, view.approvedAt]).toEqual([undefined, null])
+    // Approved again, it is scheduled as it was settled.
+    await s.send(second, { at: then.toISOString() })
+    await s.approve(s.people.legal, second)
+    expect(await goLive(s, second)).toMatchObject({ state: 'scheduled', reason: null })
   })
 
   test('someone who may not open the other learns who and when, not its name or value', async () => {
@@ -605,5 +643,90 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
     expect(statements.length).toBeGreaterThan(0)
     for (const sql of statements)
       expect(sql).toMatch(/^select "id", "go_live_token", "go_live_state" from "workspace" where/)
+  })
+
+  test('a page at the address of one it makes is in its way; under another name it is not', async () => {
+    const s = await site()
+    const types = new ContentTypeRepository(s.db)
+    const made = (name: string) => ({
+      documentType: { id: '' },
+      template: null,
+      parent: null,
+      values: [],
+      variants: [{ culture: null, segment: null, name }],
+    })
+    const create = async (name: string, inside?: string) => {
+      const body = made(name)
+      body.documentType.id = (await types.byAlias('note'))?.key as string
+      const answer = await s.ok(
+        await s.call(s.people.editor, 'POST', `${V1}/document`, body, inside),
+        201,
+      )
+      return answer.headers.get('umb-generated-resource') as string
+    }
+    const key = await workspace(s, 'Sale', [])
+    await create('News', key)
+    await s.ok(await schedule(s, key, inHours(30)))
+    const two = await workspace(s, 'Two', [])
+    await create('News', two)
+    const [news, other] = [await create('News'), await create('Events')]
+    const [warned] = await inTheWay(await publish(s, news))
+    expect(warned?.items).toEqual([expect.objectContaining({ name: 'News', what: 'Address' })])
+    await s.ok(await publish(s, other))
+    // Another scheduled one making the same is not settled by a value: one is renamed.
+    const refused = await schedule(s, two, inHours(40))
+    expect(refused.status).toBe(409)
+    expect(await refused.text()).toContain('is at the address of a page')
+  })
+
+  test('a large media branch handed to a job is asked of before it is', async () => {
+    const s = await site()
+    const folder = async (name: string, inside?: string) =>
+      (
+        await s.ok(
+          await s.call(
+            s.admin,
+            'POST',
+            `${V1}/media`,
+            {
+              mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Folder },
+              parent: null,
+              values: [],
+              variants: [{ culture: null, segment: null, name }],
+            },
+            inside,
+          ),
+          201,
+        )
+      ).headers.get('umb-generated-resource') as string
+    const logos = await folder('Logos')
+    const key = await workspace(s, 'Sale', [])
+    await s.ok(
+      await s.call(
+        s.people.editor,
+        'PUT',
+        `${V1}/media/${logos}`,
+        { values: [], variants: [{ culture: null, segment: null, name: 'Sale' }] },
+        key,
+      ),
+    )
+    await s.ok(await schedule(s, key, inHours(30)))
+    const queued: string[] = []
+    const media = createMediaOperations({
+      db: s.db,
+      repository: { nodeState: s.admin.server.schema.nodeState },
+      events: createMediaEventSink({}),
+      files: { remove: async () => {} },
+      largeBranch: 0,
+      background: () => ({ enqueue: async (name) => `${queued.push(name)}` }),
+    })
+    const trash = (goesAhead: boolean) =>
+      asMainWriter({ asked: 'operator', goesAhead, since: new Date() }, () =>
+        media.trash(systemActor('someone'), logos),
+      )
+    await expect(trash(false)).rejects.toBeInstanceOf(InTheWayError)
+    expect(queued).toEqual([])
+    expect(await trash(true)).toMatchObject({ ok: true })
+    expect(queued).toEqual(['media.trash'])
   })
 })
