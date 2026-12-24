@@ -114,7 +114,7 @@ export const mediaReview = workflow({
 | `comments` | When a decision needs a comment: `optional`, `on-send-back`, `always` |
 | `unpublish` | Whether a workspace taking a covered page down needs this workflow's approval too |
 | `onChange` | What a workspace's request in flight does when the workflow changes (story 674): `keep` the version it started under, `restart` from the first stage of the new one, or be `withdrawn`. A workflow deleted, from the designer or by a deploy, withdraws its requests whatever this says: it covers nothing any more, so approving one would only publish a page its author may publish already |
-| `scheduling` | Whether a workspace's request may say when what it publishes and takes down goes live. Off unless set; the file carries it only when it is on, so workflows from before it keep their version |
+| `scheduling` | Whether a workspace's request may say when the workspace goes live. Off unless set; the file carries it only when it is on, so workflows from before it keep their version |
 | `enabled` | Whether it is on (story 687). `false` turns it off on its own: it covers nothing, refuses nothing and has no part in a new request. On unless the file says `false`; turning it off or on is not a change to its version |
 
 A workflow's version is a hash of its file without the canvas positions, so
@@ -236,11 +236,11 @@ an approver. Read only: nothing is decided from here.
   *Sent*, filtered by *All*, *Waiting*, *Sent back* and *Scheduled*, each with its count.
 - **A workspace under two workflows is listed on each,** with its stage in that one. One sent
   back is listed only on the workflow that sent it back; the others' parts were withdrawn with
-  it. One scheduled was published on its last approval and is listed until its time passes.
+  it. One scheduled is approved and waits for its time (story 788); one published on its last approval by
+  an earlier release, its pages waiting, is listed until their time passes.
 - ***Open*** switches the tab to the workspace, read only, as an approver's look round does
   (story 667): an administrator looks round any workspace whose latest request waits or was
-  sent back (`inAWorkflow`, `packages/server/src/workspace-approvers.ts`). A scheduled one was
-  published already, so its row has no *Open*.
+  sent back (`inAWorkflow`, `packages/server/src/workspace-approvers.ts`). A scheduled one's row has no *Open*.
 - **The *Workflows* card's list** has an *In progress* column for administrators (artboard 23):
   the count, linking to the tab (`?workflow=<alias>&tab=in-progress`).
 - **Routes:** `<backoffice>/crombolo/api/approvals/workflows` carries `inProgress`, the count,
@@ -649,9 +649,9 @@ being sent on its own at its publish.
   finding that has come up since sends it back, naming it, and nothing is written. Its
   publishes and take-downs happen in that publish, approved. Held, or approved after its time, it
   waits instead ([below](#held-once-approved-story-787)).
-- **A time on the request** (`--at`) publishes it at the last approval and schedules each
-  publish and take-down for that time, as a page's schedule; a workflow without `scheduling`
-  refuses a time. Everything else is live at the publish.
+- **A time on the request** (`--at`) schedules the whole workspace for then at the last approval, as its
+  sender (story 788, [workspaces](workspaces.md#scheduled-story-788)): nothing of it is live before. A workflow without `scheduling`
+  refuses a time.
 - **Parts are decided only through the workspace** (`approvals/workspaces/{workspace}/…`),
   and raise a workspace's webhooks (story 676).
 - **Audit.** Sending, each decision (as `Workspace` entries), sending back, withdrawing and
@@ -680,9 +680,8 @@ waiting to be published by hand, and still read only.
   published, withdrawn or sent back.
 - **A time that passed.** One with `publishAt`, not held, whose last approval comes after that
   time, waits in the same way: `publish_at` is cleared and kept as `passed_at`. Approved before
-  its time and not held, it publishes and is scheduled as before. Held with a time to come, the
-  publish by hand schedules what it publishes for then; once that time has passed too, it goes live
-  at the publish.
+  its time and not held, it is scheduled for it (story 788). Held with a time to come, the hold wins: it
+  waits, and published by hand all of it goes live at once.
 - **Approved and waiting** (`approved_at`, since when; no limit): nothing is in Main. Every change
   to it is refused, *Approved, so it can't be changed.* It can no longer be decided, sent, deleted
   or published without approval, nor published together with others: *"X" is approved: publish it on its
@@ -701,6 +700,9 @@ waiting to be published by hand, and still read only.
 - **Opened to change** (`POST workspaces/{key}/reopen`), by anyone working in it: the request ends
   `withdrawn`, *Opened to change by <name>.*, its approvals with it, and it is sent from the
   start. Its sender's withdraw does the same.
+- **Given a time** (story 788), by whoever may publish it: it is published then on its approvals, as
+  whoever set the time. What was approved is what is published: changed since, it is not. *Change it* takes the
+  time off with the approvals.
 - **Told once.** Its sender and whoever held it each have an Inbox item, "<name> is approved and
   ready to publish" (`approval_notice.kind` `ready`), and an e-mail where the site sends them; one
   person who is both is told once. Published, opened or withdrawn, the item is read for them.
@@ -733,7 +735,7 @@ A publisher's skip, per workflow, chosen each time and never assumed.
   its history one `skipped` entry by the sender, and nobody is asked; every other covering
   workflow runs. The publish's rehearsal and the publish itself take Publish and Unpublish of the
   sender for what only skipped workflows cover (`approvedActs(coverage, skipped)`).
-- **Every one skipped** publishes at once, by the sender's own permissions, Publish included:
+- **Every one skipped** publishes at once, or at the time sent with it, by the sender's own permissions, Publish included:
   the request ends `published`, its parts all `skipped`.
 - **In Main.** A covered save or publish (making, saving, publishing, scheduling, taking
   down) goes ahead when the write asks to skip (`Crombolo-Without-Approval: true` on the
@@ -854,6 +856,9 @@ typed reason, always recorded, and the approvers passed over are told.
 - **Approved and ready** (story 787) — an *Approved* item for a held workspace's sender and
   whoever held it: *Open* and *Mark as read*. An approver holds one with *Hold once approved*,
   above *Approve*; held already, it says *Held once approved, by <name>*.
+- **Scheduled, and in trouble** (story 788) — a *Can’t be published* or *Not published* item for
+  whoever scheduled a workspace, once for each reason: *Open* and *Mark as read*. It goes as the reason does.
+  `POST <backoffice>/crombolo/api/inbox/go-live/{id}/read`; `crombolo inbox --kind cannot-publish` or `not-published`.
 - **A workspace handed over** (story 682) — a *Workspaces* item, for whoever was made its
   owner when someone's rights were taken away: its name, whom it was from and who handed it
   over, *Open workspace* and *Mark as read*. Unread, it waits on them and is counted.
