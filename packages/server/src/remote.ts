@@ -1429,6 +1429,7 @@ export function createRemote(options: RemoteOptions): Remote {
           notSent: result.staged?.notSent ?? null,
           merged: result.staged?.merged ?? null,
           notStaged: result.staged?.notStaged ?? [],
+          notes: result.staged?.notes ?? [],
           covered: result.covered ?? [],
         })
       }

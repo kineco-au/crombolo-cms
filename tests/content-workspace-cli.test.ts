@@ -31,6 +31,7 @@ import {
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
+  workspaceNowLiveMigration,
 } from '@crombolo/data'
 import { type CromboloConfig, STAGED_WHOLE } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
@@ -378,6 +379,7 @@ describe('content commands in a named workspace', () => {
           entryWorkMigration.to,
           formsTablesDroppedMigration.to,
           workspaceHoldsMigration.to,
+          workspaceNowLiveMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

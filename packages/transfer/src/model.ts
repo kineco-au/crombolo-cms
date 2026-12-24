@@ -220,6 +220,16 @@ export interface BundleNode {
   mediaAccess?: BundleMediaAccess
   schedule?: BundleSchedule[]
   redirects?: BundleRedirect[]
+  /**
+   * Story 793: in a bundle of drafts, what a page that is live with a newer draft serves.
+   * Absent when the two are the same.
+   */
+  live?: BundleLive
+}
+
+export interface BundleLive {
+  variants: BundleVariant[]
+  values: BundleValue[]
 }
 
 /** Something the bundle refers to but does not carry: it must already exist at the destination. */
@@ -297,6 +307,12 @@ export interface BundleManifest {
   /** `sha256-…` over the node files, so a half-copied bundle is refused rather than imported. */
   integrity: string
   snapshot: BundleSnapshot
+  /**
+   * Story 793: a bundle of drafts whose nodes say, by `live`, what is live where it differs.
+   * Absent on one of drafts from before 0.111.0, which cannot say which of its pages are newer
+   * than what is live.
+   */
+  saysLive?: true
   provenance: BundleProvenance
   selector: BundleSelector
   counts: Partial<Record<BundleKind, number>>

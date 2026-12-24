@@ -415,6 +415,20 @@ export interface WorkspacePageMerge {
     theirs: boolean
     here: boolean
   }>
+  /** The nodes above it, nearest first, and whether Main has it in the bin. */
+  above?: number[]
+  trashed?: boolean
+  /** Story 793: the times the workspace set for it, which its merge sets in Main. */
+  schedule?: ScheduleEntryAt[]
+}
+
+/** Story 793: whether a page is live with its workspace, and was when it began, in each language. */
+export interface WorkspaceLiveness {
+  /** Made there, and live with it: never taken down there. */
+  made: boolean
+  live: boolean
+  was: boolean
+  cultures: Array<{ culture: string; live: boolean; was: boolean; made: boolean }>
 }
 
 /** Something a workspace cannot hold yet (story 375), said in the editor's words. */
@@ -1627,10 +1641,11 @@ export class DocumentRepository {
     node: NodeRow,
     cultures: readonly string[] | null,
     answer = true,
+    beneathUnpublished = false,
   ): Promise<DocumentAggregate | undefined> {
     if (node.trashed && !(await this.#leavesBin(node)))
       throw new PublishBlockedError('The document is in the recycle bin.')
-    if (!(await this.#ancestorsPublishedInWorkspace(node)))
+    if (!beneathUnpublished && !(await this.#ancestorsPublishedInWorkspace(node)))
       throw new PublishBlockedError('An ancestor is not published.')
     await this.#touch(node)
     const variant = await this.#variesByCulture(node.id)
@@ -1704,6 +1719,96 @@ export class DocumentRepository {
           published_event_id: eventId,
           published_name: row?.name ?? null,
         }))
+  }
+
+  /**
+   * Story 793: a page taken down, in the workspace or in Main, live again with the workspace,
+   * whole or in these languages. One taken down only there is as it was before.
+   */
+  async bringBack(
+    key: string,
+    cultures: readonly string[] | null,
+    options: { beneathUnpublished?: boolean } = {},
+  ): Promise<DocumentAggregate | undefined> {
+    return this.#withTree(async () =>
+      this.#db.transaction(async (tx) => {
+        const repo = this.#child(tx)
+        await this.#assertMayWrite(tx)
+        const node = await repo.nodes.byKey(key)
+        const workspace = this.#workspace
+        if (workspace === undefined || !node || !repo.sees(node)) return undefined
+        const mine = await repo.#touch(node)
+        const stands = await repo.workspaceLiveness(key)
+        if (!stands) return undefined
+        const wanted = cultures?.map((c) => c.toLowerCase())
+        const down = stands.cultures.filter(
+          (c) => !c.live && (!wanted?.length || wanted.includes(c.culture.toLowerCase())),
+        )
+        if (stands.cultures.length === 0 ? stands.live : down.length === 0) return repo.#load(node)
+        const t = tx.dialect.boolValue(true) as boolean
+        const edited = (await repo.#workspaceHead(node.id)) !== undefined
+        const undone = down.filter((c) => c.was).map((c) => c.culture)
+        if (stands.was && !mine.published) {
+          await repo.#setWorkspaceDocument(node.id, {
+            published: true,
+            publishedEventId:
+              (await this.inWorkspace(undefined).#publishedEventId(node.id)) ?? null,
+            edited,
+          })
+        }
+        if (undone.length > 0) {
+          await tx.q
+            .updateTable('workspace_document_culture')
+            .set((eb) => ({
+              published: t,
+              edited: tx.dialect.boolValue(edited) as boolean,
+              published_event_id: eb.ref('base_published_event_id'),
+            }))
+            .where('workspace_id', '=', workspace)
+            .where('node_id', '=', node.id)
+            .where('language_id', 'in', await repo.#languageIds(undone))
+            .execute()
+          repo.#written(node.id, 'page-languages')
+        }
+        const others = down.filter((c) => !c.was).map((c) => c.culture)
+        if (stands.cultures.length === 0 ? !stands.was : others.length > 0)
+          return repo.#publishInWorkspace(
+            node,
+            stands.cultures.length === 0 ? null : others,
+            true,
+            options.beneathUnpublished,
+          )
+        return repo.#load(node)
+      }),
+    )
+  }
+
+  /**
+   * Story 793: a page made in the workspace that was not live where it came from, whole or in
+   * these languages: it stays down at the merge until it is brought back.
+   */
+  async arrivesDown(key: string, cultures: readonly string[] | null = null): Promise<void> {
+    const workspace = this.#workspace
+    const node = await this.#nodes.byKey(key)
+    if (workspace === undefined || !node || !this.sees(node)) return
+    const no = this.#db.dialect.boolValue(false) as boolean
+    if (cultures === null)
+      await this.#db.q
+        .updateTable('workspace_document')
+        .set({ base_published: no })
+        .where('workspace_id', '=', workspace)
+        .where('node_id', '=', node.id)
+        .execute()
+    const languageIds = cultures === null ? null : await this.#languageIds(cultures)
+    if (languageIds?.length === 0) return
+    await this.#db.q
+      .updateTable('workspace_document_culture')
+      .set({ base_published: no })
+      .where('workspace_id', '=', workspace)
+      .where('node_id', '=', node.id)
+      .$if(languageIds !== null, (q) => q.where('language_id', 'in', languageIds as number[]))
+      .execute()
+    this.#written(node.id, 'page-languages')
   }
 
   /** Unpublishes a page in the workspace only, or the languages named. */
@@ -2056,6 +2161,12 @@ export class DocumentRepository {
         sharedEdited: fresh ? false : fromDbBool(document?.edited),
       },
       cultures,
+      above: node.path
+        .split(',')
+        .map(Number)
+        .filter((id) => id > 0 && id !== node.id)
+        .reverse(),
+      trashed: node.trashed,
     }
   }
 
@@ -2913,12 +3024,11 @@ export class DocumentRepository {
   }
 
   /**
-   * The site as a workspace has it published (story 379): Main's published
-   * pages, with each page the workspace changed as it has it. One it published is
-   * its own published version; one it changed but did not publish is as Main
-   * had it published when the workspace first changed it; one it took down, or
-   * that was not published when it began, is not there; and one it made and
-   * published is added. Its moves and deletes wait for the merge.
+   * The site as a workspace has it (stories 379, 793): Main's published pages,
+   * with each page the workspace changed as it left it, and each it made, since
+   * they go live with it. One it took down, or that was not published when it
+   * began and is not brought back, is not there. Its moves and deletes wait for
+   * the merge.
    */
   async #workspacePublished(asOfSchemaStateId?: number): Promise<PublishedNodeRow[]> {
     const workspace = this.#workspace as number
@@ -2935,7 +3045,9 @@ export class DocumentRepository {
       const wd = node ? await this.#workspaceDocument(node.id) : undefined
       if (!node || !wd || node.trashed) continue
       if (node.workspaceId === workspace) own.add(normaliseUuid(node.key))
-      const row = wd.published ? await this.#workspacePublishedRow(node, wd) : undefined
+      const row = (await this.#liveHere(node.id, wd))
+        ? await this.#workspacePublishedRow(node, wd)
+        : undefined
       if (row) byId.set(node.id, row)
       else byId.delete(node.id)
     }
@@ -2947,13 +3059,14 @@ export class DocumentRepository {
     )
   }
 
-  /** One page as the workspace has it published: its own version, or Main's as it began. */
+  /** One page as it goes live with the workspace: its own version, or Main's as it began. */
   async #workspacePublishedRow(
     node: NodeRow,
     wd: WorkspaceDocumentRow,
   ): Promise<PublishedNodeRow | undefined> {
     const workspace = this.#workspace as number
-    const eventId = wd.publishedEventId
+    const head = await this.#workspaceHead(node.id)
+    const eventId = head ? Number(head.id) : wd.publishedEventId
     if (eventId === null) return undefined
     const event = (
       await this.#db.q
@@ -2979,11 +3092,11 @@ export class DocumentRepository {
     const cultures = await this.#db.q
       .selectFrom('workspace_document_culture as wdc')
       .innerJoin('language as l', 'l.id', 'wdc.language_id')
-      .select(['l.iso_code', 'wdc.name', 'wdc.published'])
+      .select(['l.iso_code', 'wdc.name', 'wdc.published', 'wdc.base_published'])
       .where('wdc.workspace_id', '=', workspace)
       .where('wdc.node_id', '=', node.id)
       .execute()
-    const live = cultures.filter((c) => fromDbBool(c.published))
+    const live = cultures.filter((c) => fromDbBool(c.published) || c.base_published === null)
     return {
       id: node.id,
       key: node.key,
@@ -3759,7 +3872,12 @@ export class DocumentRepository {
      * `expectedHead` is the event an approval was given for: a publish of
      * anything later is refused, while an upgrade's value rewrite is not.
      */
-    options: { expectedRevision?: string; expectedHead?: number } & WriteAnswer = {},
+    options: {
+      expectedRevision?: string
+      expectedHead?: number
+      /** Story 793: published though one above it is not: reached once that one is live. */
+      beneathUnpublished?: boolean
+    } & WriteAnswer = {},
   ): Promise<DocumentAggregate | undefined> {
     return this.#withTree(async () =>
       this.#db.transaction(async (tx) => {
@@ -3780,7 +3898,7 @@ export class DocumentRepository {
         if (node.trashed) throw new PublishBlockedError('The document is in the recycle bin.')
         // An unpublished ancestor makes a published descendant unreachable, so
         // Umbraco refuses the publish rather than creating a dead route.
-        if (!(await repo.#ancestorsPublished(node)))
+        if (!options.beneathUnpublished && !(await repo.#ancestorsPublished(node)))
           throw new PublishBlockedError('An ancestor is not published.')
 
         const variant = await repo.#variesByCulture(node.id)
@@ -4768,7 +4886,8 @@ export class DocumentRepository {
         for (const table of ['workspace_document', 'workspace_document_culture'] as const)
           await tx.q
             .updateTable(table)
-            .set({ published: f })
+            // Story 793: taken out of the bin again, it is down as one in Main is.
+            .set({ published: f, base_published: f })
             .where('workspace_id', '=', this.#workspace as number)
             .where('node_id', 'in', branch())
             .execute()
@@ -5216,7 +5335,63 @@ export class DocumentRepository {
   /** Whether a page is published in this scope: the workspace's own state, else Main's. */
   async #publishedHere(nodeId: number): Promise<boolean> {
     const mine = await this.#workspaceDocument(nodeId)
-    return mine ? mine.published : fromDbBool((await this.#documentRow(nodeId))?.published)
+    return mine
+      ? this.#liveHere(nodeId, mine)
+      : fromDbBool((await this.#documentRow(nodeId))?.published)
+  }
+
+  /** Story 793: a page is live with its workspace where it is not down, one made there included. */
+  async #liveHere(nodeId: number, mine: WorkspaceDocumentRow): Promise<boolean> {
+    if (mine.published || !mine.created) return mine.published
+    return ((await this.#workspaceRow(nodeId))?.base_published ?? null) === null
+  }
+
+  /** Story 793: how a page stands in the workspace, for what its editor offers and says. */
+  async workspaceLiveness(key: string): Promise<WorkspaceLiveness | undefined> {
+    const workspace = this.#workspace
+    const node = await this.#nodes.byKey(key)
+    if (workspace === undefined || !node || !this.sees(node)) return undefined
+    const mine = await this.#workspaceDocument(node.id)
+    if (!mine) {
+      const live = fromDbBool((await this.#documentRow(node.id))?.published)
+      const cultures = await this.#pageCulturesLive(node.id)
+      return { made: false, live, was: live, cultures }
+    }
+    const base = (await this.#workspaceRow(node.id))?.base_published ?? null
+    const rows = await this.#db.q
+      .selectFrom('workspace_document_culture as wdc')
+      .innerJoin('language as l', 'l.id', 'wdc.language_id')
+      .select(['l.iso_code', 'wdc.published', 'wdc.base_published'])
+      .where('wdc.workspace_id', '=', workspace)
+      .where('wdc.node_id', '=', node.id)
+      .orderBy('l.id')
+      .execute()
+    const live = await this.#liveHere(node.id, mine)
+    return {
+      made: mine.created && base === null,
+      live,
+      was: base !== null && fromDbBool(base),
+      cultures: rows.map((c) => ({
+        culture: String(c.iso_code),
+        live: fromDbBool(c.published) || (live && c.base_published === null),
+        was: c.base_published !== null && fromDbBool(c.base_published),
+        made: c.base_published === null,
+      })),
+    }
+  }
+
+  async #pageCulturesLive(nodeId: number): Promise<WorkspaceLiveness['cultures']> {
+    const rows = await this.#db.q
+      .selectFrom('document_culture_variation as dcv')
+      .innerJoin('language as l', 'l.id', 'dcv.language_id')
+      .select(['l.iso_code', 'dcv.published'])
+      .where('dcv.node_id', '=', nodeId)
+      .orderBy('l.id')
+      .execute()
+    return rows.map((c) => {
+      const live = fromDbBool(c.published)
+      return { culture: String(c.iso_code), live, was: live, made: false }
+    })
   }
 
   /** A document as it stood at one of its versions: that version's name and values. */
@@ -7269,6 +7444,40 @@ export class DocumentRepository {
       await this.#publishedCultureEvents(node.id),
     )
     return { ...draft, values }
+  }
+
+  /**
+   * Story 793: a page as it is live, under the names it is live by, with a language that is not
+   * live as last saved. Undefined for one that is not live.
+   */
+  async byKeyLive(key: string): Promise<DocumentAggregate | undefined> {
+    const published = await this.byKeyPublished(key)
+    const node = published ? await this.#nodes.byKey(key) : undefined
+    const draft = node ? await this.#load(node) : undefined
+    if (!published || !node || !draft) return undefined
+    const cultures = new Map(
+      (await this.#publishedCultureEvents(node.id)).map((c) => [c.isoCode.toLowerCase(), c.name]),
+    )
+    const event = await this.#publishedEventId(node.id)
+    const row =
+      event === undefined
+        ? undefined
+        : await this.#db.q
+            .selectFrom('content_version')
+            .select('text')
+            .where('id', '=', event)
+            .executeTakeFirst()
+    return {
+      ...published,
+      variants: draft.variants.map((v) => ({
+        ...v,
+        name: (v.culture ? cultures.get(v.culture.toLowerCase()) : row?.text) || v.name,
+      })),
+      values: [
+        ...published.values,
+        ...draft.values.filter((v) => v.culture && !cultures.has(v.culture.toLowerCase())),
+      ],
+    }
   }
 
   /**

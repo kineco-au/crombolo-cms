@@ -56,7 +56,12 @@ export function mediaOwnershipProblems(set: ContentSet): BundleProblem[] {
       continue
     }
     if (!readable) continue
-    const named = blobKeysNamed(node.values.map((v) => ({ editor: v.editor, value: v.value })))
+    const named = blobKeysNamed(
+      [...node.values, ...(node.live?.values ?? [])].map((v) => ({
+        editor: v.editor,
+        value: v.value,
+      })),
+    )
     if (!named.includes(blob.key))
       problems.push({
         file: MEDIA_MANIFEST,

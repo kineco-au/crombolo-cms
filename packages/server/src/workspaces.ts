@@ -115,6 +115,7 @@ import {
   workspaceHeaderOf,
 } from './workspace-header.ts'
 import { fileName, markedIn, workspaceMarks } from './workspace-marks.ts'
+import { nowLivePages } from './workspace-now-live.ts'
 import {
   type ApprovedActs,
   approvedActs,
@@ -178,6 +179,8 @@ const WORKSPACE_READS = new Set([
   // Story 667: what its trees and pages mark, and its request, for an approver looking round.
   'marks',
   'request',
+  // Story 793: that it has said which pages now go live changes nothing in it.
+  'now-live',
   // Story 734: the person's own temporary records, whoever else it is shared with.
   'records',
   // Story 730: which workspace on which other site it is linked to.
@@ -592,6 +595,8 @@ const OPEN_WHILE_SENT = new Set([
   'withdraw',
   'without-approval',
   'request',
+  // Story 793: that it has said which pages now go live changes nothing in it.
+  'now-live',
   // Story 787: one approved and waiting is merged by hand, or opened to change.
   'reopen',
   'render',
@@ -929,6 +934,13 @@ const asKind = (kind: string | undefined): ChangeKind | undefined =>
     ? kind
     : undefined
 
+/** Story 793: who may not publish a workspace's pages is told which: "You can't publish News or Events". */
+export const cannotPublish = (names: readonly string[]) => {
+  const each = [...new Set(names)]
+  const last = each.at(-1) ?? ''
+  return `You can’t publish ${each.length > 1 ? `${each.slice(0, -1).join(', ')} or ${last}` : last}`
+}
+
 /**
  * What a merge would do that the person could not do directly (stories 380, 650): each
  * change asks what the same change made directly asks, of its own kind: its area, its
@@ -977,6 +989,8 @@ export async function mergeRefusals(
   const may = (kind: ChangeKind, nodeId: number, acts: readonly ChangeAct[]) =>
     mayChangeAt(principal, kind, chainOf(nodeId), acts)
 
+  // Story 793: publishing a workspace publishes each page that goes live with it.
+  const unpublishable: string[] = []
   for (const { page, name, take, publish, unpublish } of plan.pages) {
     const kind = asKind(page.kind)
     if (!kind) continue
@@ -986,7 +1000,8 @@ export async function mergeRefusals(
     if (page.made) acts.push('create')
     else if (fields.length > 0) acts.push('update')
     if (access && (!page.made || access.mine != null)) acts.push('access')
-    if (publish && !approves(page.key, 'publish')) acts.push('publish')
+    if (publish && !approves(page.key, 'publish') && !may(kind, page.nodeId, ['publish']))
+      unpublishable.push(name)
     if (unpublish && !approves(page.key, 'unpublish')) acts.push('unpublish')
     if (!may(kind, page.nodeId, acts))
       out.push(`You may not make these changes to the ${KIND_WORDS[kind]} "${name}".`)
@@ -1000,6 +1015,7 @@ export async function mergeRefusals(
     if (!hasCultureAccess(principal, [...cultures]))
       out.push(`"${name}" changes a language you do not work in.`)
   }
+  if (unpublishable.length > 0) out.unshift(cannotPublish(unpublishable))
 
   const ACT = { move: 'move', sort: 'sort', trash: 'delete', delete: 'delete' } as const
   for (const { pending } of plan.pending) {
@@ -1206,6 +1222,11 @@ const planView = (plan: MergePlan) => ({
     changes: p.take.map((f) => fieldWords(f.field)),
     publish: p.publish,
     unpublish: p.unpublish,
+    kind: p.page.kind,
+    // Story 793: what stays down, and what goes live at a time of its own.
+    stays: p.stays,
+    scheduled: p.later,
+    ...(p.stays && p.page.made ? { arrives: true as const } : {}),
   })),
   pending: plan.pending.map((p) => ({
     key: p.pending.key,
@@ -1603,7 +1624,10 @@ export function createWorkspacesApi(
       return found
     },
     merge: async (one, sender, run) => {
-      const fresh = (await workspaces.byId(one.id)) ?? one
+      const fresh = {
+        ...((await workspaces.byId(one.id)) ?? one),
+        ...(one.asPublished ? { asPublished: true } : {}),
+      }
       const done = await checkedMerge(fresh, sender, { ...run, rehearse: false })
       if (done.refusals.length > 0 || done.blockers.length > 0 || !done.changeId)
         return { ok: false, refusals: done.refusals, blockers: done.blockers }
@@ -2767,7 +2791,10 @@ export function createWorkspacesApi(
         await audit(principal, 'Discard', found, `Discarded "${found.name}"`, asRequest(client))
       },
       merge: async (found, principal, asked) => {
-        const fresh = (await workspaces.byKey(found.key)) ?? found
+        const fresh = {
+          ...((await workspaces.byKey(found.key)) ?? found),
+          ...(found.asPublished ? { asPublished: true } : {}),
+        }
         const merging = await mergeable(fresh)
         const answered =
           merging instanceof Response
@@ -3902,6 +3929,44 @@ export function createWorkspacesApi(
         if (request.method === 'POST')
           return lockedMerge([found]) ?? mergeNow(merging, [found], principal, await body(), client)
         return undefined
+      }),
+    ),
+    // Story 793: how a page or Library item stands in it: live, down, or made there.
+    read(
+      ':key/live/*page',
+      inOne(async (_call, { found, answer }, _sub, page) => {
+        if (!page || !UUID.test(page)) return undefined
+        const docs = new DocumentRepository(db, { nodeState: options.nodeState }).inWorkspace(
+          found.id,
+        )
+        const node = await new NodeRepository(db, { workspace: found.id }).byKey(page)
+        const kind = node?.objectType ? KIND_OF[node.objectType] : undefined
+        const stands =
+          kind === 'document' || kind === 'element'
+            ? await docs.ofKind(kind).workspaceLiveness(page)
+            : undefined
+        return stands
+          ? answer({ ...stands, workspace: found.name })
+          : refused('The workspace has no such page.', 404)
+      }),
+    ),
+    // Story 793: open at the upgrade, which of its pages now go live with it, said once.
+    any(
+      ':key/now-live',
+      'allowed',
+      inOne(async ({ request }, { found, answer, usable }) => {
+        if (request.method === 'POST') {
+          if (!usable) return refused('Only its members change a workspace.', 403)
+          await workspaces.saidNowLive(found.id)
+          return new Response(null, { status: 204 })
+        }
+        if (request.method !== 'GET') return undefined
+        const merging = options.merge?.()
+        const pages =
+          merging && found.state === 'open' && found.nowLive && !found.nowLive.said
+            ? nowLivePages(found, await merging.preview(found))
+            : []
+        return answer({ pages })
       }),
     ),
     any(

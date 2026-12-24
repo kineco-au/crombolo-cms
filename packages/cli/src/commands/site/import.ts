@@ -201,6 +201,7 @@ export default class SiteImport extends BaseCommand {
         request: imported.staged?.request ?? null,
         notSent: imported.staged?.notSent,
         notStaged: imported.staged?.notStaged,
+        notes: imported.staged?.notes,
         merged: imported.staged?.merged,
       })
       return { ...result, ...stagedResult(imported.staged) }

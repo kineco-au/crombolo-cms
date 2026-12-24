@@ -249,6 +249,7 @@ async function transferAction(
         request: result.staged?.request ?? null,
         notSent: result.staged?.notSent ?? null,
         notStaged: result.staged?.notStaged ?? [],
+        notes: result.staged?.notes ?? [],
         ...(result.staged ? {} : { message: 'Nothing to import: this site has it already.' }),
       })
     if (result.runId) ctx.onApplied()

@@ -27,7 +27,14 @@ import {
 import { type Actor, actorUserKey } from './actor.ts'
 import type { ElementEvent, ElementEventSink } from './events.ts'
 import { guardedByKind, type KindGate, type KindWriteTable } from './kind-gate.ts'
-import type { DocumentInput, Refusal, Result, ScheduleEntry } from './operations.ts'
+import {
+  type DocumentInput,
+  ITEM_LIVE_WITH_WORKSPACE,
+  ITEM_MADE_IN_WORKSPACE,
+  type Refusal,
+  type Result,
+  type ScheduleEntry,
+} from './operations.ts'
 import {
   deniedSharedWrite,
   type ElementWriteKind,
@@ -80,6 +87,10 @@ export interface ElementStore {
     schedules?: readonly ScheduleEntry[],
   ): Promise<{ ok: true; scheduledOnly: boolean } | StoreFailure>
   unpublish(key: string, cultures: string[] | null): Promise<{ ok: true } | StoreFailure>
+  /** Story 793: one taken down, live again with its workspace. */
+  bringBack(key: string, cultures: string[] | null): Promise<{ ok: true } | StoreFailure>
+  /** Story 793: whether it was made in the workspace, and goes live with it. */
+  madeHere(key: string): Promise<boolean>
   copy(
     key: string,
     targetKey: string | null,
@@ -120,6 +131,8 @@ export interface ElementOperationsOptions {
   onChange?(): void | Promise<void>
   /** Story 684: in Main, the gate a workflow covering the Library holds every write to. */
   coveredKind?: KindGate
+  /** Story 793: a workspace's, whose items go live with it and are not published in it. */
+  inWorkspace?: boolean
 }
 
 /**
@@ -151,6 +164,7 @@ const ELEMENT_WRITES: KindWriteTable = {
   }),
   publish: (key: string) => ({ key, does: 'change' }),
   unpublish: (key: string) => ({ key, does: 'change' }),
+  bringBack: (key: string) => ({ key, does: 'change' }),
   copy: (key: string) => ({ key, does: 'make' }),
   move: (key: string) => ({ key, does: 'move' }),
   trash: (key: string) => ({ key, does: 'delete' }),
@@ -308,6 +322,11 @@ export function createElementOperations(options: ElementOperationsOptions) {
   const found = (done: boolean, reason: string): { ok: true } | StoreFailure =>
     done ? { ok: true } : { ok: false, reason, status: 404 }
 
+  /** Story 793: a publish in a workspace, which publishes nothing. */
+  const liveWithIt: StoreFailure | undefined = options.inWorkspace
+    ? { ok: false, status: 409, reason: ITEM_LIVE_WITH_WORKSPACE }
+    : undefined
+
   const operations = {
     create: (actor: Actor, input: ElementInput) =>
       commit(
@@ -333,7 +352,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
       commit(
         actor,
         'createAndPublish',
-        (store) => store.createAndPublish(input, cultures, authorOf(actor)),
+        async (store) => liveWithIt ?? store.createAndPublish(input, cultures, authorOf(actor)),
         (done) => ({ type: 'createdAndPublished', key: done.key }),
         [input.parentKey ?? null],
       ),
@@ -343,6 +362,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         actor,
         'saveAndPublish',
         async (store) =>
+          liveWithIt ??
           (await sharedRefusal(store, actor, key, input)) ??
           store.updateAndPublish(key, input, cultures, authorOf(actor)),
         () => ({ type: 'savedAndPublished', key }),
@@ -359,7 +379,10 @@ export function createElementOperations(options: ElementOperationsOptions) {
       commit(
         actor,
         'publish',
-        (store) => store.publish(key, cultures, schedules),
+        async (store) =>
+          (schedules.some((s) => s.publishTime !== null || s.unpublishTime !== null)
+            ? undefined
+            : liveWithIt) ?? store.publish(key, cultures, schedules),
         () => ({ type: 'published', key }),
         [key],
       ),
@@ -368,8 +391,21 @@ export function createElementOperations(options: ElementOperationsOptions) {
       commit(
         actor,
         'unpublish',
-        (store) => store.unpublish(key, cultures),
+        async (store) =>
+          options.inWorkspace && (await store.madeHere(key))
+            ? { ok: false, status: 409, reason: ITEM_MADE_IN_WORKSPACE }
+            : store.unpublish(key, cultures),
         () => ({ type: 'unpublished', key }),
+        [key],
+      ),
+
+    /** Story 793: one taken down is live again when the workspace is published. */
+    bringBack: (actor: Actor, key: string, cultures: string[] | null) =>
+      commit(
+        actor,
+        'publish',
+        (store) => store.bringBack(key, cultures),
+        () => ({ type: 'broughtBack', key }),
         [key],
       ),
 

@@ -169,6 +169,7 @@ import { workspaceHoldsMigration } from './workspace-holds.ts'
 import { workspaceLinksMigration } from './workspace-links.ts'
 import { workspaceMarksMigration } from './workspace-marks.ts'
 import { workspaceMergeMigration } from './workspace-merge.ts'
+import { workspaceNowLiveMigration } from './workspace-now-live.ts'
 import { workspacePlacesMigration } from './workspace-places.ts'
 import { workspacePrivacyMigration } from './workspace-privacy.ts'
 import { workspaceProcessesMigration } from './workspace-processes.ts'
@@ -341,4 +342,5 @@ export const cromboloPlan = new MigrationPlan([
   entryWorkMigration,
   formsTablesDroppedMigration,
   workspaceHoldsMigration,
+  workspaceNowLiveMigration,
 ])

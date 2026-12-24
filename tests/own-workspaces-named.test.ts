@@ -33,6 +33,7 @@ import {
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
+  workspaceNowLiveMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoOwnWorkspacesNamed } from './support/db.ts'
 
@@ -139,6 +140,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         entryWorkMigration.to,
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
+        workspaceNowLiveMigration.to,
       ],
     )
     await db.q

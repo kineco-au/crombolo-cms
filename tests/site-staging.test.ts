@@ -693,6 +693,8 @@ describe('a site bundle, read as a change', () => {
       names: { 'en-US': 'Home', 'da-DK': 'Hjem' },
       values: [{ alias: 'title', culture: 'en-US', segment: null, value: 'Hi' }],
       published: true,
+      // Story 793: in the languages it is live in, where that is some of them.
+      live: ['en-US'],
     })
   })
 })

@@ -1291,6 +1291,7 @@ export interface CoreTables {
     merged_at: Timestamp | null
     merged_by: string | null
     name: string
+    now_live: string | null
     owner_key: string
     personal: Default<Bool>
     schema_built: Default<Bool>

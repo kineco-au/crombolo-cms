@@ -31,6 +31,7 @@ import {
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
+  workspaceNowLiveMigration,
 } from '@crombolo/data'
 import {
   moveWebhookFiles,
@@ -61,6 +62,7 @@ async function before151(db: Db): Promise<void> {
       entryWorkMigration.to,
       formsTablesDroppedMigration.to,
       workspaceHoldsMigration.to,
+      workspaceNowLiveMigration.to,
     ],
   )
 }

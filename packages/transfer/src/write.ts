@@ -133,6 +133,14 @@ export function writeNode(node: BundleNode, sealed = false): string {
             .map((r) => ({ path: r.path, root: r.root, culture: r.culture })),
         }
       : {}),
+    ...(node.live
+      ? {
+          live: {
+            variants: node.live.variants.map(variant),
+            values: [...node.live.values].sort(byHandle).map((v) => value(v, !sealed)),
+          },
+        }
+      : {}),
   })
 }
 
@@ -146,17 +154,23 @@ export interface SealedValues {
     value: unknown
   }>
   memberUserNames?: string[]
+  /** Story 793: those of what is live, where the node says it. */
+  live?: SealedValues['values']
 }
+
+const payloads = (values: readonly BundleValue[]): SealedValues['values'] =>
+  [...values].sort(byHandle).map((v) => ({
+    property: v.property,
+    culture: v.culture,
+    segment: v.segment,
+    ...(v.environment ? { environment: v.environment } : {}),
+    value: v.value,
+  }))
 
 export function sealedValues(node: BundleNode): SealedValues {
   return {
-    values: [...node.values].sort(byHandle).map((v) => ({
-      property: v.property,
-      culture: v.culture,
-      segment: v.segment,
-      ...(v.environment ? { environment: v.environment } : {}),
-      value: v.value,
-    })),
+    values: payloads(node.values),
+    ...(node.live ? { live: payloads(node.live.values) } : {}),
     ...(node.access?.memberUserNames
       ? { memberUserNames: [...node.access.memberUserNames].sort() }
       : {}),
@@ -177,6 +191,7 @@ export function writeManifest(manifest: BundleManifest): string {
     createdBy: manifest.createdBy,
     integrity: manifest.integrity,
     snapshot: manifest.snapshot,
+    ...(manifest.saysLive ? { saysLive: true } : {}),
     provenance: {
       siteName: manifest.provenance.siteName,
       schemaVersion: manifest.provenance.schemaVersion,
@@ -389,7 +404,7 @@ export interface WriteOptions {
 
 /** Without values, media files or usernames: what `omitted` writes. Pure. */
 function withoutContent(node: BundleNode): BundleNode {
-  const { access, ...rest } = node
+  const { access, live: _live, ...rest } = node
   return {
     ...rest,
     values: [],

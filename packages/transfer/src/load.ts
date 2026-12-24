@@ -196,18 +196,15 @@ export function parseNode(
   if (parent === undefined) problems.push({ file, message: 'parent must be a key or null' })
   if (!key || !kind || !KINDS.includes(kind) || !typeAlias || parent === undefined) return undefined
 
-  const variants = Array.isArray(raw.variants)
-    ? raw.variants.flatMap((v) => {
-        const parsed = parseVariant(v, file, problems)
-        return parsed ? [parsed] : []
-      })
-    : []
-  const values = Array.isArray(raw.values)
-    ? raw.values.flatMap((v) => {
-        const parsed = parseValue(v, file, problems)
-        return parsed ? [parsed] : []
-      })
-    : []
+  const parsed = <T>(from: unknown, parse: (v: unknown) => T | undefined): T[] =>
+    Array.isArray(from) ? from.flatMap((v) => parse(v) ?? []) : []
+  const variantsIn = (from: unknown) => parsed(from, (v) => parseVariant(v, file, problems))
+  const valuesIn = (from: unknown) => parsed(from, (v) => parseValue(v, file, problems))
+  const variants = variantsIn(raw.variants)
+  const values = valuesIn(raw.values)
+  const live = isRecord(raw.live)
+    ? { variants: variantsIn(raw.live.variants), values: valuesIn(raw.live.values) }
+    : undefined
   if (variants.length === 0) problems.push({ file, message: 'no variants: a node needs a name' })
   if (folder && values.length > 0)
     problems.push({ file, message: `a ${folder.name} holds no values` })
@@ -250,6 +247,7 @@ export function parseNode(
     ...(mediaAccess ? { mediaAccess } : {}),
     ...(schedule.length > 0 ? { schedule } : {}),
     ...(redirects.length > 0 ? { redirects } : {}),
+    ...(live && live.variants.length > 0 ? { live } : {}),
   }
 }
 
@@ -375,6 +373,7 @@ function parseManifest(text: string, problems: BundleProblem[]): BundleManifest 
     createdBy: str(raw.createdBy) ?? '',
     integrity: str(raw.integrity) ?? '',
     snapshot: raw.snapshot === 'drafts' ? 'drafts' : 'published',
+    ...(raw.saysLive === true ? { saysLive: true as const } : {}),
     provenance: {
       siteName: str(provenance.siteName) ?? '',
       schemaVersion: str(provenance.schemaVersion) ?? '',
@@ -989,10 +988,16 @@ export function openBundle(
       segment: string | null
       environment?: string
     }) => `${v.property}|${v.culture ?? ''}|${v.segment ?? ''}|${v.environment ?? ''}`
-    const payload = new Map(opened.values.map((v) => [at(v), v.value]))
+    const filled = (values: BundleNode['values'], from: SealedValues['values']) => {
+      const payload = new Map(from.map((v) => [at(v), v.value]))
+      return values.map((v) => ({ ...v, value: payload.get(at(v)) }))
+    }
     return {
       ...node,
-      values: node.values.map((v) => ({ ...v, value: payload.get(at(v)) })),
+      values: filled(node.values, opened.values),
+      ...(node.live
+        ? { live: { ...node.live, values: filled(node.live.values, opened.live ?? []) } }
+        : {}),
       ...(node.access && opened.memberUserNames
         ? { access: { ...node.access, memberUserNames: opened.memberUserNames } }
         : {}),

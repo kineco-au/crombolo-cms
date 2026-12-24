@@ -244,9 +244,10 @@ export function pageTaking(
   const beganWith = pageFields(began ?? null)
   let parentKey = reading.standing
   for (const [field, take] of takes) {
-    if (field === PUBLISHED)
+    if (field === PUBLISHED) {
       after.published = (take.value ? take.value.value : (began?.published ?? false)) === true
-    else if (field === PLACE) {
+      if (after.published !== before.published) delete after.live
+    } else if (field === PLACE) {
       if (take.value) parentKey = (take.value.value as string | null) ?? null
     } else {
       setField(after, field, take.value ? take.value.value : beganWith.get(field))

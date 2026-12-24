@@ -1,5 +1,5 @@
 /**
- * Story 785: publishing as back-office code sees it, `@crombolo/crombolo/publishing`: the five
+ * Story 785: publishing as back-office code sees it, `@crombolo/crombolo/publishing`: the six
  * calls, each one request to `<plugin>/api/publishing/{action}`, and the two events the back
  * office answers them with. A site's code bundles this as a copy, so what is sent and said here
  * is a contract between releases (docs/backoffice-hosting.md, "Publishing"). It imports nothing
@@ -114,7 +114,10 @@ export const saveDraft = (page, options = {}) =>
     options.values,
   )
 
-/** Publishes the page, `below` with the pages below it, in `cultures` or all of them. */
+/**
+ * Publishes the page in Main, `below` with the pages below it, in `cultures` or all of them.
+ * Refused in a workspace, whose pages go live with it.
+ */
 export const publish = (page, options = {}) =>
   onPage('publish', page, {
     ...(options.cultures ? { cultures: options.cultures } : {}),
@@ -137,6 +140,14 @@ export const unpublish = (page, options = {}) =>
     page: String(page),
     ...(options.cultures ? { cultures: options.cultures } : {}),
     ...common(options),
+  })
+
+/** Brings a page taken down back, in `cultures` or all of them: it goes live with the tab's workspace. */
+export const bringBack = (page, options = {}) =>
+  ask('bring-back', String(page), {
+    page: String(page),
+    ...(options.cultures ? { cultures: options.cultures } : {}),
+    ...(options.dryRun ? { dryRun: true } : {}),
   })
 
 /** Merges a workspace into Main now, by its key. */

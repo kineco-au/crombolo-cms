@@ -23,6 +23,7 @@ import {
   scratchRecordsMigration,
   UserGroupRepository,
   workspaceHoldsMigration,
+  workspaceNowLiveMigration,
 } from '@crombolo/data'
 import { createElementEventSink, createElementPort } from '@crombolo/server'
 import { migratedDb, undoGroupLibraryStart } from './support/db.ts'
@@ -344,6 +345,7 @@ describe('groups with the Library and no folder', () => {
           entryWorkMigration.to,
           formsTablesDroppedMigration.to,
           workspaceHoldsMigration.to,
+          workspaceNowLiveMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

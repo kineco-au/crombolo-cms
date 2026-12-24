@@ -387,6 +387,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
   const elementsIn = (workspace: Workspace): ElementOperations =>
     createElementOperations({
       db,
+      inWorkspace: true,
       store: (tx) =>
         createElementPort(tx, {
           nodeState: options.nodeState,
@@ -407,6 +408,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         protectedPage,
         approvedHere: (principal, key, act) => workflowApproves(db, workspace, principal, key, act),
         ...(checkOnly ? { checkOnly } : {}),
+        ...(workspace.asPublished ? { publishesHere: true } : {}),
       },
       { id: workspace.id, name: workspace.name },
     )

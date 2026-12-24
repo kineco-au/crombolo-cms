@@ -10,7 +10,7 @@
  */
 
 import type { Principal } from '@crombolo/api-management/domain'
-import { previewWorkspaceMerge, REMOVED_PAGE_PREFIX } from '@crombolo/content'
+import { planWorkspaceMerge, previewWorkspaceMerge, REMOVED_PAGE_PREFIX } from '@crombolo/content'
 import type { DocumentAggregate } from '@crombolo/core'
 import { isFileObjectKey, normaliseUuid, ObjectTypes, validationPath } from '@crombolo/core'
 import {
@@ -165,6 +165,8 @@ export interface SitePage {
 export interface SiteSnapshot {
   files: Record<string, string>
   pages: Record<string, SitePage>
+  /** Story 793: its pages say which of their languages are live; absent before 0.111.0. */
+  saysLive?: true
 }
 
 /** Story 710: a bundle's content as opened with its passphrase: its set, and its media files' bytes. */
@@ -181,6 +183,7 @@ export type SiteStageOutcome =
       workspace: Workspace | undefined
       skipped: string[]
       conflicts: ChangeConflict[]
+      notes?: ChangeConflict[]
       pages: Array<{ key: string; name: string; action: string }>
       files: Array<{ path: string; class: string }>
       /** Story 645: the action modules among its files, with their actions: endpoints anyone can post to. */
@@ -301,12 +304,14 @@ export function stagedDictionary(bundle: string, base: string | null, prune: boo
 
 /** A bundle's node as the state a change carries. Pure. */
 export function siteStateOf(node: BundleNode): ChangePageState {
-  const invariant = node.variants.find((v) => v.culture === null) ?? node.variants[0]
+  // Story 793: a page live with a newer draft arrives as it is live.
+  const { variants, values } = node.live ?? node
+  const invariant = variants.find((v) => v.culture === null) ?? variants[0]
   const names: Record<string, string> = {}
-  for (const v of node.variants) if (v.culture) names[v.culture] = v.name
+  for (const v of variants) if (v.culture) names[v.culture] = v.name
   return {
     name: invariant?.name ?? '',
-    values: node.values.map((v) => ({
+    values: values.map((v) => ({
       alias: v.property,
       culture: v.culture,
       segment: v.segment,
@@ -314,10 +319,30 @@ export function siteStateOf(node: BundleNode): ChangePageState {
       value: v.value,
     })),
     ...(Object.keys(names).length > 0 ? { names } : {}),
-    published: node.variants.some((v) => v.published),
+    ...livenessOf(variants),
     ...(node.access ? { access: pageAccess(node.access) } : {}),
     ...(node.schedule && node.schedule.length > 0 ? { schedule: scheduleOf(node.schedule) } : {}),
   }
+}
+
+/** Whether a page is live, and in which of its languages where that is some of them. Pure. */
+function livenessOf(
+  variants: ReadonlyArray<{ culture: string | null; published: boolean }>,
+): Pick<ChangePageState, 'published' | 'live'> {
+  const languages = variants.filter((v) => v.culture !== null)
+  const live = languages.flatMap((v) => (v.published ? [v.culture as string] : []))
+  return {
+    published: variants.some((v) => v.published),
+    ...(live.length > 0 && live.length < new Set(languages.map((v) => v.culture)).size
+      ? { live: [...new Set(live)] }
+      : {}),
+  }
+}
+
+/** The languages a state has live; none for a page in no language, or down. Pure. */
+const liveIn = (state: ChangePageState | null): Set<string> => {
+  if (!state?.published) return new Set()
+  return new Set((state.live ?? Object.keys(state.names ?? {})).map((c) => c.toLowerCase()))
 }
 
 /** A site file's schedule as a change carries one: each language's times together. Pure. */
@@ -336,6 +361,7 @@ function scheduleOf(entries: NonNullable<BundleNode['schedule']>): PageSchedule 
 const samePage = (a: SitePage, b: SitePage) =>
   a.parentKey === b.parentKey &&
   a.state.published === b.state.published &&
+  [...liveIn(a.state)].sort().join() === [...liveIn(b.state)].sort().join() &&
   JSON.stringify([...fieldsOf(a.state)].sort()) === JSON.stringify([...fieldsOf(b.state)].sort()) &&
   JSON.stringify(timesOf(a.state)) === JSON.stringify(timesOf(b.state))
 
@@ -352,6 +378,69 @@ const timesOf = (state: ChangePageState) =>
 
 /** Story 458: the kind of a change bundle sent back to where a staged change was made. */
 export const SENT_BACK = 'send-back'
+
+/** Media and blueprints are neither live nor down. */
+const isPublished = (kind: PageKind): boolean => kind === 'document' || kind === 'element'
+
+const isPublishedNode = (node: BundleNode) => node.kind === 'document' || node.kind === 'element'
+
+const NEWER_DRAFT_LEFT = 'has a newer draft where it came from, which is left there.'
+const NEWER_DRAFT_KEPT =
+  "was not live as it is here where it came from, so this site's is left as it is."
+const NOT_LIVE_KEPT = "is not live where it came from, so this site's is left as it is."
+
+/**
+ * Story 793: what a change does to whether a page here is live, each language by itself. A
+ * page or language it carries that was not live there never changes one that is live here.
+ */
+function liveOn(page: ChangeBundlePage, now: DocumentAggregate) {
+  const after = page.after as ChangePageState
+  const none = {
+    kept: false,
+    keeps: (_field: string) => false,
+    back: undefined as string[] | null | undefined,
+    off: undefined as string[] | null | undefined,
+    arrives: [] as string[],
+  }
+  if (!isPublished(page.kind)) return none
+  const goes = after.published && !page.draft
+  const was = page.before?.published === true
+  const here = stateOf(now)
+  if (!goes) {
+    // Taken down by the change, it comes down with what the change leaves.
+    if (here.published && was && !page.draft) return { ...none, off: null }
+    return here.published ? { ...none, kept: true, keeps: (f: string) => f !== ACCESS_FIELD } : none
+  }
+  const languages = Object.keys(after.names ?? {})
+  if (languages.length === 0) return { ...none, back: !here.published && !was ? null : undefined }
+  const [liveThere, wasThere, liveHere] = [liveIn(after), liveIn(page.before), liveIn(here)]
+  const known = new Set(now.variants.flatMap((v) => v.culture?.toLowerCase() ?? []))
+  const back: string[] = []
+  const off: string[] = []
+  const arrives: string[] = []
+  const keep = new Set<string>()
+  for (const culture of languages) {
+    const c = culture.toLowerCase()
+    if (!known.has(c)) {
+      if (!liveThere.has(c)) arrives.push(culture)
+    } else if (liveThere.has(c)) {
+      if (!liveHere.has(c) && !wasThere.has(c)) back.push(culture)
+    } else if (liveHere.has(c)) {
+      if (wasThere.has(c)) off.push(culture)
+      else keep.add(c)
+    }
+  }
+  return {
+    kept: keep.size > 0,
+    keeps: (field: string) => {
+      const culture = field.startsWith('@name:') ? field.slice(6) : field.split('|')[1]
+      return !!culture && keep.has(culture.toLowerCase())
+    },
+    back: back.length > 0 ? back : undefined,
+    off: off.length > 0 ? off : undefined,
+    arrives,
+  }
+}
 
 /** One thing a change could not do on this site, in the words it is shown in. */
 /**
@@ -519,6 +608,12 @@ export function stateOf(doc: DocumentAggregate): ChangePageState {
       value: v.value,
     })),
     ...(Object.keys(names).length > 0 ? { names } : {}),
+    ...livenessOf(
+      doc.variants.map((v) => ({
+        culture: v.culture,
+        published: v.state === 'Published' || v.state === 'PublishedPendingChanges',
+      })),
+    ),
     published: doc.published,
   }
 }
@@ -528,8 +623,14 @@ export function stateOf(doc: DocumentAggregate): ChangePageState {
  * name where the page is now: whether it was published, and where it was moved from.
  */
 function placeOn(page: ChangeBundlePage, place: { before: PagePlace; after: PagePlace }) {
-  if (page.before) page.before.published = place.before.published
-  if (page.after) page.after.published = place.after.published
+  for (const [state, published] of [
+    [page.before, place.before.published],
+    [page.after, place.after.published],
+  ] as const)
+    if (state && state.published !== published) {
+      state.published = published
+      delete state.live
+    }
   if (place.before.parentKey !== place.after.parentKey || place.before.trashed) {
     page.parentKey = place.after.parentKey
     page.beforeParentKey = place.before.parentKey
@@ -554,6 +655,19 @@ export function fieldsOf(state: ChangePageState | null): Map<string, unknown> {
 /** A page's content as a publish takes it: who may see it is live as it is set. */
 const contentOf = (state: ChangePageState | null) =>
   JSON.stringify([...fieldsOf(state)].filter(([f]) => f !== ACCESS_FIELD).sort())
+/** Whether a change left a page live as it found it, in each language it had. */
+const sameLiveness = (page: ChangeBundlePage) => {
+  if (!isPublished(page.kind)) return true
+  const [before, after] = [liveIn(page.before), liveIn(page.after)]
+  return (
+    !page.draft &&
+    page.before?.published === true &&
+    page.after?.published === true &&
+    !page.before.live &&
+    !page.after.live &&
+    [...before].every((c) => after.has(c))
+  )
+}
 /** Whether a change left a page's content as it found it. */
 const sameContent = (page: ChangeBundlePage) => contentOf(page.before) === contentOf(page.after)
 
@@ -985,12 +1099,20 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const action =
         row.action === 'create' ? 'create' : row.action === 'recycle' ? 'delete' : 'update'
       const schedule = schedules.get(normaliseUuid(row.nodeKey))
+      const publishes = row.eventId === null ? undefined : published.get(row.eventId)
+      // Story 793: published over a draft, it goes from what was live, which another site has.
+      const served =
+        publishes?.cultures === null &&
+        row.beforePublishedEventId !== null &&
+        row.beforePublishedEventId !== row.beforeEventId
+          ? await stateAt(row.kind, row.beforePublishedEventId, reads)
+          : null
       const page = pageOf(
         row.nodeKey,
         row.kind,
         action,
         shape,
-        before,
+        served ?? before,
         after,
         await lastChangeOfNode(row.nodeKey, row.beforeEventId, change.key, reads.pages),
       )
@@ -1007,7 +1129,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const place = places.get(normaliseUuid(row.nodeKey))
       if (place) placeOn(page, place)
       // Story 782: read from the event the change left, as `before` is published as it is now.
-      const publishes = row.eventId === null ? undefined : published.get(row.eventId)
       if (publishes && page.after?.published && !page.draft) {
         page.publishes = publishes
         if (page.before && row.beforePublishedEventId === null && sameContent(page))
@@ -1050,7 +1171,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   }
 
   /** An open workspace, as the change its merge will be: it keeps the workspace's key. */
-  async function exportWorkspace(workspace: Workspace) {
+  async function exportWorkspace(workspace: Workspace, linked = false) {
     const files: ChangeBundleFile[] = (await new WorkspaceFileRepository(db).changes(workspace.id))
       .filter((c) => !isWorkflowKey(c.path))
       .map((c) => ({
@@ -1066,6 +1187,24 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       await Promise.all(PAGE_KINDS.map((kind) => repo(kind, workspace.id).workspaceMergePages()))
     ).flat()
     const pendings = await new WorkspaceRepository(db).pending(workspace.id)
+    const goesLive = new Map(
+      planWorkspaceMerge(made, pendings, new Map()).pages.flatMap((p) =>
+        p.publish ? [[p.page.key, p.publish] as const] : [],
+      ),
+    )
+    const scheduled = await new WorkspaceRepository(db).scheduled(workspace.id)
+    const timesOfPage = async (key: string, kind: PageKind): Promise<PageSchedule | undefined> => {
+      const held = scheduled.find((s) => normaliseUuid(s.key) === normaliseUuid(key))
+      if (!held) return undefined
+      const entries = await repo(kind, workspace.id).scheduleEntries(key)
+      return entries.length > 0
+        ? entries
+        : (held.base as PageSchedule).map(({ culture }) => ({
+            culture,
+            publishTime: null,
+            unpublishTime: null,
+          }))
+    }
     // Story 606: a branch made here and waiting for the bin goes nowhere else.
     const binned: string[] = []
     const reads = expecting(
@@ -1088,7 +1227,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         if (path && binned.some((top) => `${path},`.startsWith(`${top},`))) continue
       }
       const after = await repo(page.kind, workspace.id, reads).byKey(page.key)
-      const before = page.made ? null : await stateAt(page.kind, page.baseEvent, reads)
+      // Story 793: over a draft Main holds, it goes from what is live, which another site has.
+      const served =
+        !linked && !page.made && page.published.sharedEdited && page.cultures.length === 0
+          ? await repo(page.kind, undefined, reads).byKeyLive(page.key)
+          : undefined
+      const before = page.made
+        ? null
+        : (served ?? (await stateAt(page.kind, page.baseEvent, reads)))
       const shape = after ?? before
       if (!shape) continue
       const out = pageOf(
@@ -1106,9 +1252,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         out.after.access = (rule.mine ?? null) as PageAccess | null
         if (out.before) out.before.access = (rule.base ?? null) as PageAccess | null
       }
-      const live = page.cultures.filter((c) => c.here).map((c) => c.iso)
-      if (out.after?.published && (live.length > 0 || page.published.here))
-        out.publishes = { cultures: live.length > 0 ? live : null }
+      // Story 793: live or not as its merge would leave it, and when its own schedule says.
+      const publish = goesLive.get(page.key)
+      if (out.after?.published && publish) out.publishes = publish
+      const times = await timesOfPage(page.key, page.kind)
+      if (out.after && times) out.after.schedule = times
       pages.push(out)
     }
     // Story 730: where it moved a page Main holds, to a place either site knows by its key.
@@ -1136,6 +1284,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       page.beforeParentKey = doc.parentKey
       page.parentKey = parent ? normaliseUuid(parent.key) : null
+    }
+    for (const { key } of scheduled) {
+      if (going.has(key) || pages.some((p) => normaliseUuid(p.key) === normaliseUuid(key))) continue
+      const doc = await repo('document', undefined, reads).byKey(key)
+      const times = doc && (await timesOfPage(key, 'document'))
+      if (!doc || !times) continue
+      const page = pageOf(key, 'document', 'update', doc, doc, doc, null)
+      page.after = { ...(page.after as ChangePageState), schedule: times }
+      pages.push(page)
     }
     for (const pending of pendings) {
       if (pending.kind !== 'delete' && pending.kind !== 'trash') continue
@@ -1185,8 +1342,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     for (const key of touched) {
       for (const kind of PAGE_KINDS) {
         const r = repo(kind, undefined, reads)
-        const now = await r.byKey(key)
-        if (!now) continue
+        const head = await r.byKey(key)
+        if (!head) continue
+        const stands = await r.eventMarkers(key)
+        // Story 793: with a newer draft, what is live is what goes.
+        const newer =
+          head.published && stands?.published !== undefined && stands.published !== stands.head
+            ? await r.byKeyLive(key)
+            : undefined
+        const now = newer ?? head
         const versions = await r.versions(key)
         const then = versions
           .filter((v) => new Date(v.versionDate) <= at)
@@ -1194,7 +1358,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         const before = then ? await stateAt(kind, Number(then.id), reads) : null
         const page = pageOf(key, kind, before ? 'update' : 'create', now, before, now, null)
         // Story 782: published since, and nothing saved after it.
-        const stands = then ? await r.eventMarkers(key) : undefined
+        if (newer) page.newerDraft = true
         if (then && stands?.published !== undefined && stands.published === stands.head) {
           const live = stands.served.filter((s) => (s.eventId ?? 0) > Number(then.id))
           if (live.length > 0)
@@ -1422,6 +1586,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     /** Story 439: each change's bases, for the fields it brought that this site changed since. */
     const basesOf = new Map<string, Record<string, Record<string, unknown>>>()
     const madeHere = new Set<string>()
+    const liveNotes: ChangeConflict[] = []
     const filedOf = new Map<string, Filed[]>()
     for (const { change, media } of todo) {
       const bases: Record<string, Record<string, unknown>> = {}
@@ -1578,6 +1743,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         await job.staged(page, failed)
       }
       for (const order of change.orders ?? []) await stageOrder(workspace, order, conflict)
+      if (job.notLive.size > 0)
+        liveNotes.push({
+          change: change.key,
+          item: 'not live',
+          says: `${job.notLive.size} arrive not live: ${[...job.notLive.values()].join(', ')}`,
+        })
+      liveNotes.push(...job.left)
       // Story 456: a page the change leaves holding blocks a save would refuse is a conflict.
       const left = { ...expecting(change.pages.map((p) => p.key)), settled: job.settled }
       for (const page of ordered) {
@@ -1663,6 +1835,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       linked && into ? into.stagedAsCame : !todo.some((b) => b.change.kind === SENT_BACK),
     )
     const notes = [
+      ...liveNotes,
       ...(await groupsLacking(todo)),
       ...todo.flatMap(({ change }) =>
         (change.openPages ?? []).map((page) => ({
@@ -1920,8 +2093,25 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       return false
     }
     let binned: Promise<Set<number>> | undefined
+    /** Story 793: the pages staged that stay down, by key, and those left as they are here. */
+    const notLive = new Map<string, string>()
+    const left: ChangeConflict[] = []
     const job = {
       settled,
+      notLive,
+      left,
+      down(page: ChangeBundlePage) {
+        notLive.set(normaliseUuid(page.key), page.after?.name ?? page.key)
+      },
+      /** What was live there is not all of what it carries, so what is live here stays. */
+      leave(page: ChangeBundlePage, says: string) {
+        const name = `"${page.after?.name ?? page.key}"`
+        left.push({
+          change: change.key,
+          item: name,
+          says: `"${change.name ?? change.key}": ${name} ${says}`,
+        })
+      },
       /**
        * The pages from `at` that can be staged in one transaction (story 615): of one kind,
        * made or edited where they are, and nothing else asked of them.
@@ -1940,7 +2130,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             page.beforeParentKey !== undefined ||
             page.before?.access !== undefined ||
             page.after?.access !== undefined ||
-            (page.before?.published && !page.after?.published) ||
+            (page.action === 'update' && !sameLiveness(page)) ||
             (await filing.lacks(page)) ||
             (await inBin(page))
           )
@@ -1953,7 +2143,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       mark(): () => void {
         const then = [...orders].map(([parent, keys]) => [parent, [...keys]] as [string, string[]])
         const without = [...childless]
+        const down = [...notLive]
+        const said = left.length
         return () => {
+          notLive.clear()
+          for (const [key, name] of down) notLive.set(key, name)
+          left.length = said
           orders.clear()
           for (const [parent, keys] of then) orders.set(parent, keys)
           childless.clear()
@@ -2211,9 +2406,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           variants: variantsOf(after),
           keepNames: true,
         })
-        if (after.published && !page.draft)
-          await doing('publish', () => made.publish(page.key, null, { answer: false }))
+        // Story 793: it goes live with the workspace, unless it was not live where it came from.
+        const down = !isPublished(page.kind)
+          ? undefined
+          : !after.published || page.draft
+            ? null
+            : after.live &&
+              Object.keys(after.names ?? {}).filter((c) => !liveIn(after).has(c.toLowerCase()))
+        if (down !== undefined) await doing('publish', () => made.arrivesDown(page.key, down))
+        if (down === null) job.down(page)
       })
+      if (page.newerDraft) job.leave(page, NEWER_DRAFT_LEFT)
       job.made(page)
       if (waits) filing?.file(page, null)
       await doing('place', () => placeAmong(here, page, job, together?.sorted))
@@ -2254,7 +2457,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const beforeFields = fieldsOf(page.before)
     const afterFields = fieldsOf(after)
     const taken = new Map<string, unknown>()
+    const live = liveOn(page, now)
+    if (page.newerDraft) job.leave(page, NEWER_DRAFT_LEFT)
+    else if (live.kept) job.leave(page, page.draft ? NEWER_DRAFT_KEPT : NOT_LIVE_KEPT)
     for (const field of new Set([...beforeFields.keys(), ...afterFields.keys()])) {
+      if (live.keeps(field)) continue
       const b = beforeFields.get(field)
       const a = afterFields.get(field)
       if (same(a, b)) continue
@@ -2307,18 +2514,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       )
     }
     const placed = !binned && page.beforeParentKey !== undefined && now.parentKey !== page.parentKey
-    // Story 606: made here and binned by a change staged before, it was left a draft.
-    const draftHere = own?.workspaceId === workspace.id && !now.published
-    const publish =
-      (taken.size > 0 || binned || draftHere) && after.published === true && !page.draft
-    const published = (to: DocumentRepository, cultures: string[] | null = null) =>
-      doing('publish', () => to.publish(page.key, cultures, { answer: false }))
-    if (publish && !placed)
-      await onPage(async (to) => {
-        await save(to)
-        await published(to)
-      })
-    else await save(here)
+    await save(here)
     if (placed) {
       // Story 606: taken out of the bin there, a page made here still stands where it was made.
       const outOfBin = page.restored === true && own?.workspaceId === workspace.id
@@ -2333,30 +2529,48 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         conflict(label, `${label} was moved here since.`)
       }
     }
-    if (publish) {
-      if (placed) await published(here)
-    } else if (page.before && after.published && (page.publishes || !page.before.published)) {
-      // Story 593: published by the change and nothing else, as an approval publishes: what
-      // is here is published, when it is what the change published.
+    if (!isPublished(page.kind)) return
+    const madeHere = own?.workspaceId === workspace.id
+    // Story 593: published by the change and nothing else, as an approval publishes: what
+    // is here is published, when it is what the change published.
+    const goes = after.published && !page.draft
+    const alike = contentOf(stateOf(now)) === contentOf(after)
+    let back = live.back ?? (binned && goes ? null : undefined)
+    if (page.before && goes && taken.size === 0) {
       const cultures = page.publishes?.cultures ?? null
-      const waits =
-        !now.published ||
-        (cultures
-          ? now.variants.some(
-              (v) => v.culture && cultures.includes(v.culture) && v.state !== 'Published',
-            )
-          : now.edited)
-      if (waits && contentOf(stateOf(now)) === contentOf(after)) {
-        await published(here, cultures)
+      const waits = now.published
+        ? (page.publishes !== undefined || !page.before.published) &&
+          (cultures
+            ? now.variants.some(
+                (v) => v.culture && cultures.includes(v.culture) && v.state !== 'Published',
+              )
+            : now.edited)
+        : live.back !== undefined
+      if (waits && alike) {
+        if (now.published)
+          await doing('publish', () =>
+            here.publish(page.key, cultures, { answer: false, beneathUnpublished: true }),
+          )
         accept(`publishes-shared-draft:${page.key}`)
       } else if (waits && (!page.before.published || sameContent(page))) {
+        back = undefined
         moved(label)
         conflict(label, `${label} was changed here since, so it is not published.`)
       }
     }
+    // Story 793: made live there, it is brought back here; it stays down here otherwise.
+    if (back !== undefined)
+      await doing('publish', () =>
+        here.bringBack(page.key, back ?? null, { beneathUnpublished: true }),
+      )
     // Story 411: unpublished by the change, and published here, it is unpublished here too.
-    if (page.before?.published && !after.published && now.published)
-      await doing('unpublish', () => here.unpublish(page.key, null))
+    if (live.off !== undefined)
+      await doing('unpublish', async () => {
+        if (madeHere) await here.arrivesDown(page.key, live.off)
+        else await here.unpublish(page.key, live.off ?? null)
+      })
+    if (live.arrives.length > 0) await here.arrivesDown(page.key, live.arrives)
+    if (!now.published && (!after.published || page.draft)) job.down(page)
   }
 
   /**
@@ -3143,11 +3357,25 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     if (set.sealed)
       return refused(400, 'sealed', 'Its content is sealed: export it with its content open')
 
+    // Story 793: one of drafts from before 0.111.0 cannot say which are newer than what is live.
+    const unknown = set.manifest.snapshot === 'drafts' && !set.manifest.saysLive
+    if (
+      unknown &&
+      input.prune &&
+      set.nodes.some((n) => isPublishedNode(n) && n.variants.some((v) => v.published))
+    )
+      return refused(
+        409,
+        'drafts-not-live',
+        'It carries drafts, not what was live',
+        'Export the site again, and stage that.',
+      )
+
     // What the bundle carries, as this site would hold it.
     const leftOut: string[] = []
     const memberTypes = new Set<string>()
     const workflows = new Set<string>()
-    const after: SiteSnapshot = { files: {}, pages: {} }
+    const after: SiteSnapshot = { files: {}, pages: {}, saysLive: true }
     for (const [path, onDisk] of loaded.files) {
       const key = siteFileKey(path)
       // Story 657: held to what any change may carry, or the whole site is refused.
@@ -3253,8 +3481,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         const page = at ? await pageAt(key, at) : await pageNow(key)
         if (page) base.pages[key] = page
       }
-    } else if (stored) base = JSON.parse(stored) as SiteSnapshot
-    else
+    } else if (stored) {
+      base = JSON.parse(stored) as SiteSnapshot
+      // Story 793: one kept before 0.111.0 cannot say which languages were live.
+      if (!base.saysLive)
+        for (const [key, { state }] of Object.entries(base.pages)) {
+          const live = after.pages[key]?.state.live
+          if (state.published && live) state.live = live
+        }
+    } else
       return refused(
         409,
         'base-required',
@@ -3284,8 +3519,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       )
     }
 
-    // Story 695: an import publishes only with `publish`, and never takes a page down; a field
-    // its answers keep is this site's.
+    // Story 695: a field an import's answers keep is this site's. Story 793: it takes a page
+    // down only as a replace, and brings one back only as a replace or with `publish`.
     const free =
       input.asImport && !input.prune ? await namesInFile(after, base) : new Map<string, Named[]>()
     if (input.asImport)
@@ -3304,16 +3539,37 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           }
         }
         const names = free.get(key)
-        const was = here?.state.published ?? false
         after.pages[key] = {
           ...page,
           state: {
             ...page.state,
             ...(names ? called(names) : {}),
-            published: was || (input.asImport.publish && page.state.published),
           },
         }
       }
+    const drafts = new Set(
+      unknown ? set.nodes.flatMap((n) => (isPublishedNode(n) ? [normaliseUuid(n.key)] : [])) : [],
+    )
+    const newer = new Set(set.nodes.flatMap((n) => (n.live ? [normaliseUuid(n.key)] : [])))
+
+    /** The page here as `liveOn` is to compare it, where an import is no replace. */
+    const asImported = (before: ChangePageState, now: ChangePageState): ChangePageState => {
+      if (input.prune) return before
+      const live = new Set([
+        ...(now.published && !input.asImport?.publish ? liveIn(now) : []),
+        ...liveIn(before),
+      ])
+      const takes = liveIn(now)
+      const { live: _live, ...rest } = before
+      const names = Object.keys(before.names ?? {})
+      if (names.length === 0)
+        return {
+          ...rest,
+          published: now.published && (before.published || !input.asImport?.publish),
+        }
+      const was = names.filter((c) => live.has(c.toLowerCase()) && takes.has(c.toLowerCase()))
+      return { ...rest, published: was.length > 0, ...(was.length > 0 ? { live: was } : {}) }
+    }
 
     // The change: what differs between the base and the bundle.
     const files: ChangeBundleFile[] = []
@@ -3356,6 +3612,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             },
           }
       }
+      if (before && now && input.asImport)
+        before = { ...before, state: asImported(before.state, now.state) }
       if (before && now && samePage(before, now)) continue
       if (!now && !input.prune) continue
       const shape = (now ?? before) as SitePage
@@ -3372,6 +3630,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         before: before?.state ?? null,
         after: now?.state ?? null,
         lastChange: null,
+        ...(now?.state.published && drafts.has(key) ? { draft: true as const } : {}),
+        ...(now?.state.published && newer.has(key) ? { newerDraft: true as const } : {}),
       })
     }
     // Story 709: a page it makes or moves goes where it stands among its siblings in the file.

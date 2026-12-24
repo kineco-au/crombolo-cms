@@ -104,7 +104,7 @@ export default class ChangesStage extends BaseCommand {
         message?: string
         detail?: string
       }
-      if (!answered.ok && answered.status !== 409)
+      if (!answered.ok && (answered.status !== 409 || !body.conflicts))
         this.fail(
           answered.status === 404 ? 'not_found' : 'refused',
           [body.title ?? body.message ?? `It answered ${answered.status}.`, body.detail]

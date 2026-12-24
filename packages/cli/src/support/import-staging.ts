@@ -68,6 +68,7 @@ export const stagedFields = [
     nullable: true,
     fields: [{ name: 'changeId', type: 'string' }],
   },
+  { name: 'notes', type: 'array', items: { type: 'string' } },
 ] as const
 
 /** A page, media or Library item or file a workflow covers, as the check names it. */
@@ -83,6 +84,7 @@ export interface StagedAnswer {
   request: { key: string; workflows: string[] } | null
   notSent?: { message: string; items: string[] } | null
   notStaged?: string[]
+  notes?: string[]
   /** Story 700: merged into Main at once. */
   merged?: { changeId: string } | null
 }
@@ -116,6 +118,7 @@ const listed = (names: readonly string[]) =>
 /** After it: where it went, in the board's words. */
 export function sayStaged(io: Io, staged: StagedAnswer): void {
   for (const path of staged.notStaged ?? []) io.warning(`  not staged  ${path}`)
+  for (const note of staged.notes ?? []) io.warning(`  ${note}`)
   if (!staged.workspace) {
     io.say('  Nothing to import: this site has it already.')
     return
@@ -145,6 +148,7 @@ export const stagedResult = (staged: StagedAnswer | null | undefined) => ({
   request: staged?.request ?? null,
   notSent: staged?.notSent ?? null,
   merged: staged?.merged ?? null,
+  notes: staged?.notes ?? [],
 })
 
 /**

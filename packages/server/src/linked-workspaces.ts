@@ -228,7 +228,7 @@ export function createLinkedWorkspaces(options: {
     workspace: Workspace,
     ...also: LinkedState[]
   ): Promise<End & { media: Map<string, Uint8Array> }> {
-    const { change, media } = await transfer().exportWorkspace(workspace)
+    const { change, media } = await transfer().exportWorkspace(workspace, true)
     // Story 616: what waits in no folder until the merge makes it stands in that folder.
     for (const filed of (workspace.stagedChanges ?? []).flatMap((c) => c.filed ?? [])) {
       const page = change.pages.find((p) => normaliseUuid(p.key) === filed.key)

@@ -293,12 +293,19 @@ describe('each action does the whole job, wherever Main takes it (story 785)', (
     const s = await site({ mergeOnly: true })
     const key = await s.page('Hours')
     const spring = await s.workspace('Spring', s.editor)
-    const done = await s.ask(
-      s.editor,
-      'publish',
-      { page: key, values: s.values('Spring hours', 'Hours') },
-      { 'crombolo-workspace': spring.key },
-    )
+    const inside = { 'crombolo-workspace': spring.key }
+    const values = s.values('Spring hours', 'Hours')
+    // Story 793: a page is never published in a workspace, which is.
+    for (const dryRun of [true, false])
+      expect(await s.ask(s.editor, 'publish', { page: key, values, dryRun }, inside)).toMatchObject(
+        {
+          outcome: 'refused',
+          reasons: [
+            "A workspace's pages go live when it is published. Save the page, or bring it back if it is taken down.",
+          ],
+        },
+      )
+    const done = await s.ask(s.editor, 'save-draft', { page: key, values }, inside)
     expect(done).toMatchObject({ outcome: 'done', route: 'workspace', workspace: spring })
     expect(await s.body(key)).toBe('Hours text')
     expect((await s.openWorkspaces()).map((w) => w.name)).toEqual(['Spring'])

@@ -203,12 +203,10 @@ async function site(
     )
     expect(created.status, await created.clone().text()).toBe(201)
     const key = created.headers.get('umb-generated-resource') as string
-    const published = await send(
-      'PUT',
-      `${V1}/document/${key}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      options.workspace ? { 'crombolo-workspace': options.workspace } : {},
-    )
+    if (options.workspace) return key
+    const published = await send('PUT', `${V1}/document/${key}/publish`, {
+      publishSchedules: [{ culture: null }],
+    })
     expect(published.status).toBe(200)
     return key
   }
@@ -239,12 +237,10 @@ async function site(
       headers,
     )
     expect(saved.status, await saved.clone().text()).toBe(200)
-    const published = await send(
-      'PUT',
-      `${V1}/document/${key}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      headers,
-    )
+    if (workspace) return
+    const published = await send('PUT', `${V1}/document/${key}/publish`, {
+      publishSchedules: [{ culture: null }],
+    })
     expect(published.status).toBe(200)
   }
   const opened = async (name: string) => {
@@ -1350,13 +1346,6 @@ describe('story 434: workspaces that make the same page, and a type staged elsew
     )
     expect(proof.status, await proof.clone().text()).toBe(201)
     const pageKey = proof.headers.get('umb-generated-resource') as string
-    const published = await source.send(
-      'PUT',
-      `${V1}/document/${pageKey}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      { 'crombolo-workspace': pages.key },
-    )
-    expect(published.status, await published.clone().text()).toBe(200)
     await source.merge(pages.key)
     const listed = (await source.changes()).slice().reverse()
     const typeChange = listed.find((c) => c.name === 'Proof type')
@@ -2912,6 +2901,15 @@ describe(`a change finds what the ones staged before it brought (${dialectUnderT
         const w = (await source.opened('Again')).key
         await source.edit(SECTION, { title: 'S2' }, w)
         await source.edit(CHILD, { title: 'C2' }, w)
+        for (const page of [SECTION, CHILD]) {
+          const back = await source.send(
+            'POST',
+            `${BACKOFFICE}/crombolo/api/publishing/bring-back`,
+            { page },
+            { 'crombolo-workspace': w },
+          )
+          expect(back.status, await back.clone().text()).toBe(200)
+        }
         await source.merge(w)
       })
       const there = await stateOf(source)
@@ -3449,13 +3447,11 @@ describe(`a type and the pages nested under it arrive in one go (${dialectUnderT
       ),
       201,
     )
+    if (w) return
     await ok(
-      await s.send(
-        'PUT',
-        `${V1}/document/${key}/publish`,
-        { publishSchedules: [{ culture: null }] },
-        inside(w),
-      ),
+      await s.send('PUT', `${V1}/document/${key}/publish`, {
+        publishSchedules: [{ culture: null }],
+      }),
     )
   }
   /** Story 709's steps, each in the workspace `step` gives, or in Main where it gives none. */
@@ -3670,8 +3666,17 @@ export const varied = pageType({
     const response = await s.send(method, `${V1}/${path}`, body, inside(workspace))
     expect(response.status, await response.clone().text()).toBeLessThan(300)
   }
-  const publish = (s: Copy, workspace?: string, culture: string | null = null) =>
-    act(s, 'PUT', `document/${PAGE}/publish`, { publishSchedules: [{ culture }] }, workspace)
+  const publish = (s: Copy) =>
+    act(s, 'PUT', `document/${PAGE}/publish`, { publishSchedules: [{ culture: null }] })
+  const bringBack = async (s: Copy, workspace: string, cultures?: string[]) => {
+    const response = await s.send(
+      'POST',
+      `${BACKOFFICE}/crombolo/api/publishing/bring-back`,
+      { page: PAGE, ...(cultures ? { cultures } : {}) },
+      inside(workspace),
+    )
+    expect(response.status, await response.clone().text()).toBe(200)
+  }
   const unpublish = (s: Copy, workspace?: string) =>
     act(s, 'PUT', `document/${PAGE}/unpublish`, { cultures: null }, workspace)
   const save = async (s: Copy, title: string, workspace?: string) => {
@@ -3679,7 +3684,7 @@ export const varied = pageType({
     const values = page.values.map((v) => (v.alias === 'title' ? { ...v, value: title } : v))
     await act(s, 'PUT', `document/${PAGE}`, { ...page, values }, workspace)
   }
-  const make = async (s: Copy, workspace: string, cultures: Array<string | null> = [null]) => {
+  const make = async (s: Copy, workspace?: string, cultures: Array<string | null> = [null]) => {
     const alias = cultures[0] === null ? 'contentPage' : 'varied'
     const type = await new ContentTypeRepository(s.h.server.db).byAlias(alias)
     await act(
@@ -3742,20 +3747,24 @@ export const varied = pageType({
   const LIVE = [{ key: PAGE, name: 'News', published: true, unpublished: false }]
 
   const pages: Record<string, (s: Copy) => Promise<Bytes[]>> = {
-    'never published': async (s) => [await merged(s, 'Drafted', (w) => make(s, w))],
-    'live with a newer draft': async (s) => [
-      await merged(s, 'Made', async (w) => {
-        await make(s, w)
-        await publish(s, w)
-      }),
-      await merged(s, 'Drafted', (w) => save(s, 'Two', w)),
+    'taken down': async (s) => [
+      await merged(s, 'Made', (w) => make(s, w)),
+      await merged(s, 'Take down', (w) => unpublish(s, w)),
     ],
+    'live with a newer draft': async (s) => {
+      const made = await merged(s, 'Made', (w) => make(s, w))
+      await save(s, 'Two')
+      return [made, await newest(s)]
+    },
   }
+  /** Made live in a workspace: brought back, or changed where it is live already. */
+  const makeLive = async (s: Copy, workspace: string) =>
+    (await states(s)).all === 'Draft' ? bringBack(s, workspace) : save(s, 'Three', workspace)
   const ways: Record<string, (s: Copy) => Promise<Bytes>> = {
-    'by a merged workspace': (s) => merged(s, 'Go live', (w) => publish(s, w)),
+    'by a merged workspace': (s) => merged(s, 'Go live', (w) => makeLive(s, w)),
     'by a workspace not merged yet': async (s) => {
       const { key } = await s.opened('Go live')
-      await publish(s, key)
+      await makeLive(s, key)
       return s.take(`workspaces/${key}/change`)
     },
     'straight in Main': async (s) => {
@@ -3770,7 +3779,9 @@ export const varied = pageType({
   }
 
   for (const [page, begin] of Object.entries(pages))
-    for (const [way, golive] of Object.entries(ways))
+    for (const [way, golive] of Object.entries(ways)) {
+      // Two edits straight in Main, one after the other, are one change.
+      if (page === 'live with a newer draft' && way === 'straight in Main') continue
       test(`a page ${page}, published ${way}, is published where the change is taken`, async () => {
         const source = await site()
         const earlier = await begin(source)
@@ -3778,11 +3789,13 @@ export const varied = pageType({
         await source.close()
 
         const target = await holding(earlier)
-        expect((await states(target)).all).not.toBe('Published')
+        expect((await states(target)).all).toBe(page === 'taken down' ? 'Draft' : 'Published')
         const taken = await stagedAndMerged(target, change)
-        // The draft it publishes is this site's too, so whoever merges it is asked.
-        expect(taken).toMatchObject({ staged: 200, status: 409 })
-        const answer = await taken.merge([FINDING])
+        // The draft it publishes is this site's too, so whoever merges it is asked. A newer
+        // draft of a live page stayed where it was made (story 793), so there is none.
+        const asks = page === 'taken down'
+        expect(taken).toMatchObject({ staged: 200, status: asks ? 409 : 200 })
+        const answer = asks ? await taken.merge([FINDING]) : taken
         expect(answer.body).toMatchObject({ ok: true, merged: LIVE })
         expect(answer.body.nothingToDo).toBeUndefined()
         expect(await states(target)).toEqual({ all: 'Published' })
@@ -3794,10 +3807,11 @@ export const varied = pageType({
         expect(await applied.json()).not.toHaveProperty('nothingToDo')
         expect(await states(atOnce)).toEqual({ all: 'Published' })
       }, 60_000)
+    }
 
   test('published there already, nothing is merged, and the answer says so', async () => {
     const source = await site()
-    const earlier = await pages['never published']?.(source)
+    const earlier = await pages['taken down']?.(source)
     const change = (await ways['by a merged workspace']?.(source)) as Bytes
     await source.close()
     const target = await holding(earlier as Bytes[])
@@ -3822,14 +3836,14 @@ export const varied = pageType({
       const before = await states(target)
       const refused = await target.put(change)
       expect(refused.status).toBe(409)
-      expect(await refused.text()).toContain('was changed here since, so it is not published.')
+      expect(await refused.text()).toContain('was changed here since')
       expect(await states(target)).toEqual(before)
       expect(await target.fieldValue(PAGE, 'title')).toBe('Ours')
     }, 60_000)
 
   test('without the change that made the page, it is refused, naming that change', async () => {
     const source = await site()
-    await pages['never published']?.(source)
+    await pages['taken down']?.(source)
     const change = (await ways['by a merged workspace']?.(source)) as Bytes
     await source.close()
     const target = await site()
@@ -3841,8 +3855,9 @@ export const varied = pageType({
   test('one language published is the one language published there', async () => {
     const source = await site({ files: VARIED })
     await danish(source)
-    const drafted = await merged(source, 'Drafted', (w) => make(source, w, ['en-US', 'da-DK']))
-    const change = await merged(source, 'Go live', (w) => publish(source, w, 'da-DK'))
+    await make(source, undefined, ['en-US', 'da-DK'])
+    const drafted = await newest(source)
+    const change = await merged(source, 'Go live', (w) => bringBack(source, w, ['da-DK']))
     const there = await states(source)
     expect(there).toEqual({ 'en-US': 'Draft', 'da-DK': 'Published' })
     await source.close()
@@ -3855,10 +3870,7 @@ export const varied = pageType({
 
   test('a page only unpublished is unpublished where the change is taken', async () => {
     const source = await site()
-    const earlier = await merged(source, 'Made', async (w) => {
-      await make(source, w)
-      await publish(source, w)
-    })
+    const earlier = await merged(source, 'Made', (w) => make(source, w))
     const change = await merged(source, 'Take down', (w) => unpublish(source, w))
     await source.close()
     const target = await holding([earlier])
@@ -3879,7 +3891,7 @@ export const varied = pageType({
 
   test('a change taken from 0.109.0, which does not say it publishes, is told to have done nothing', async () => {
     const source = await site()
-    const earlier = (await pages['live with a newer draft']?.(source)) as Bytes[]
+    const earlier = (await pages['taken down']?.(source)) as Bytes[]
     const change = (await ways['by a merged workspace']?.(source)) as Bytes
     await source.close()
     const bundle = JSON.parse(

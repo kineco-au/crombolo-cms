@@ -68,6 +68,8 @@ export interface StagedImport {
   merged?: { changeId: string }
   /** What the import carries that no change does, by its path in the bundle. */
   notStaged: string[]
+  /** Story 793: what arrives not live, and what is left as it is here. */
+  notes?: string[]
 }
 
 /**
@@ -229,6 +231,7 @@ export function createImportStaging(options: ImportStagingOptions) {
         staged.status,
       )
     const notStaged = [...staged.leftOut]
+    const said = staged.notes?.length ? { notes: staged.notes.map((n) => n.says) } : {}
     if (staged.conflicts.length > 0 && !staged.workspace)
       throw new ImportStagingRefused(
         'It cannot be staged here.',
@@ -264,6 +267,7 @@ export function createImportStaging(options: ImportStagingOptions) {
         request: null,
         notSent: { message: 'It holds conflicts to settle first.', items: [] },
         notStaged,
+        ...said,
       }
     }
     // Story 700: merged while still locked, on the import's rights; opened only if it waits.
@@ -275,7 +279,7 @@ export function createImportStaging(options: ImportStagingOptions) {
     if (!merging) await editable()
     const outcome = await sendOrLeave(principal, workspace, importNote(input.name), merging)
     if (merging && !outcome.merged) await editable()
-    return { workspace: where, ...outcome, notStaged }
+    return { workspace: where, ...outcome, notStaged, ...said }
   }
 
   /** Story 695: an import of this bundle staged already and still open, if one is. */

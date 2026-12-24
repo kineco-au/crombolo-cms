@@ -23,6 +23,8 @@ type DocumentWrite =
   /** A page and the pages below it: `published` names each one that went live. */
   | { type: 'branchPublished'; key: string; published: readonly string[] }
   | { type: 'unpublished'; key: string; cultures: readonly string[] | null }
+  /** Story 793: in a workspace: live again when it is published. */
+  | { type: 'broughtBack'; key: string; cultures: readonly string[] | null }
   | { type: 'trashed'; key: string }
   /**
    * `name` is read before it went, since it cannot be read after. `was`: the page as it
@@ -113,6 +115,8 @@ export function auditFor(event: DocumentEvent): {
       return doc('PublishWithDescendants', event.key)
     case 'unpublished':
       return doc('Unpublish', event.key)
+    case 'broughtBack':
+      return doc('BringBack', event.key)
     case 'trashed':
       return doc('Trash', event.key)
     case 'deleted':
@@ -182,6 +186,7 @@ export function webhookFor(
         : undefined
     // A schedule publishes nothing yet: the job raises it when it fires.
     case 'scheduled':
+    case 'broughtBack':
     case 'domainsAssigned':
     case 'publicAccessChanged':
       return undefined
@@ -229,6 +234,7 @@ export function notificationFor(event: DocumentEvent):
       return of(['Umb.Document.PublicAccess'], event.key)
     case 'scheduled':
     case 'unpublished':
+    case 'broughtBack':
     case 'deleted':
     case 'binEmptied':
     case 'domainsAssigned':
@@ -330,6 +336,8 @@ export type ElementEvent =
   /** Published now, or only scheduled to be. */
   | { type: 'published'; key: string }
   | { type: 'unpublished'; key: string }
+  /** Story 793: in a workspace: live again when it is published. */
+  | { type: 'broughtBack'; key: string }
   | { type: 'trashed'; key: string }
   | { type: 'moved'; key: string }
   | { type: 'copied'; key: string; copyKey: string }
@@ -380,6 +388,8 @@ export function elementAuditFor(event: ElementEvent): {
       return element('Publish')
     case 'unpublished':
       return element('Unpublish')
+    case 'broughtBack':
+      return element('BringBack')
     case 'trashed':
       return element('Trash')
     case 'moved':

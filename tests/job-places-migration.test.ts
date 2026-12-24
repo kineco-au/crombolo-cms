@@ -19,6 +19,7 @@ import {
   scratchRecordsMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
+  workspaceNowLiveMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoJobPlaces } from './support/db.ts'
 
@@ -59,6 +60,7 @@ describe(`migration 154, before and after (${dialectUnderTest})`, () => {
       entryWorkMigration.to,
       formsTablesDroppedMigration.to,
       workspaceHoldsMigration.to,
+      workspaceNowLiveMigration.to,
     ])
     const now = new Date().toISOString()
     const stamp = db.dialect.name === 'postgres' ? now : now.replace('T', ' ').slice(0, 19)

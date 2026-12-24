@@ -108,15 +108,15 @@ async function site() {
     await publish(key, options.workspace)
     return key
   }
-  const publish = async (key: string, workspace?: string) =>
-    ok(
-      await send(
-        'PUT',
-        `${V1}/document/${key}/publish`,
-        { publishSchedules: [{ culture: null }] },
-        workspace,
-      ),
-    )
+  /** Published in Main; in a workspace a page goes live with it. */
+  const publish = async (key: string, workspace?: string) => {
+    if (!workspace)
+      await ok(
+        await send('PUT', `${V1}/document/${key}/publish`, {
+          publishSchedules: [{ culture: null }],
+        }),
+      )
+  }
   const read = async (key: string, workspace?: string) => {
     const response = await send('GET', `${V1}/document/${key}`, undefined, workspace)
     if (response.status === 404) return undefined
@@ -423,44 +423,40 @@ describe(`two merges at the same moment (${dialectUnderTest})`, () => {
 })
 
 describe(`publish state across two workspaces (${dialectUnderTest})`, () => {
-  test('the first takes a page down; the second’s publish of it is accepted by name first', async () => {
+  test('the first takes a page down; the second’s change to it stays down (story 793)', async () => {
     const s = await site()
     const about = await s.page('About', { title: 'About us' })
     const sale = await s.opened('Spring sale')
     const rebrand = await s.opened('Rebrand')
     await s.ok(await s.send('PUT', `${V1}/document/${about}/unpublish`, {}, sale))
     await s.put(about, { title: 'About the new us' }, rebrand)
-    await s.publish(about, rebrand)
     await s.ok(await s.merge(sale))
     expect((await s.read(about))?.state).toBe('Draft')
-
-    // Main's draft is what it last published, so only the unpublish is named.
-    const plan = await s.preview(rebrand)
-    expect(plan.findings.map((f) => f.id)).toEqual([`unpublished-since:${about}`])
-    await s.refused(await s.merge(rebrand))
-    await s.ok(
-      await s.merge(
-        rebrand,
-        plan.findings.map((f) => f.id),
-      ),
-    )
+    expect((await s.preview(rebrand)).findings).toEqual([])
+    await s.ok(await s.merge(rebrand))
     expect(await s.read(about)).toMatchObject({
-      state: 'Published',
+      state: 'Draft',
       values: { title: 'About the new us' },
     })
   })
 
-  test('taken down after a change it never published, its publish names that change too', async () => {
+  test('brought back over a change Main never published, it names that change', async () => {
     const s = await site()
     const about = await s.page('About', { title: 'About us' })
     await s.put(about, { summary: 'Not yet live' })
-    const rebrand = await s.opened('Rebrand')
     await s.ok(await s.send('PUT', `${V1}/document/${about}/unpublish`, {}))
+    const rebrand = await s.opened('Rebrand')
     await s.put(about, { title: 'About the new us' }, rebrand)
-    await s.publish(about, rebrand)
-    // Begun after the unpublish, so only the change Main never published is named.
-    expect((await s.preview(rebrand)).findings.map((f) => f.id)).toEqual([
-      `publishes-shared-draft:${about}`,
-    ])
+    expect((await s.preview(rebrand)).findings).toEqual([])
+    const back = `${BACKOFFICE}/crombolo/api/publishing/bring-back`
+    await s.ok(await s.send('POST', back, { page: about }, rebrand))
+    const findings = (await s.preview(rebrand)).findings.map((f) => f.id)
+    expect(findings).toEqual([`publishes-shared-draft:${about}`])
+    await s.refused(await s.merge(rebrand))
+    await s.ok(await s.merge(rebrand, findings))
+    expect(await s.read(about)).toMatchObject({
+      state: 'Published',
+      values: { title: 'About the new us', summary: 'Not yet live' },
+    })
   })
 })

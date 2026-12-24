@@ -144,8 +144,8 @@ describe(`merging a workspace (${dialectUnderTest})`, () => {
     await sale.docs.update(input(home, 'Home', { title: 'Sale on', summary: 'Hello' }))
     await shared.update(input(home, 'Home', { title: 'Welcome', summary: 'Hi there' }))
 
-    const outcome = await merge(h, sale)
-    expect(outcome).toMatchObject({ ok: true, merged: [{ key: home, published: false }] })
+    const outcome = await merge(h, sale, { accepted: [`publishes-shared-draft:${home}`] })
+    expect(outcome).toMatchObject({ ok: true, merged: [{ key: home, published: true }] })
     expect(await valuesOf(shared, home)).toEqual({ title: 'Sale on', summary: 'Hi there' })
     expect(await workspaces.byKey(sale.key)).toMatchObject({ state: 'merged', mergedBy: MERGER })
     expect(await workspaces.changes(sale.id)).toEqual([])
@@ -190,25 +190,25 @@ describe(`merging a workspace (${dialectUnderTest})`, () => {
     await sale.docs.update(input(home, 'Home', { title: 'Sale on' }))
     await shared.update(input(home, 'Home', { title: 'Hello world' }))
     await sale.docs.rebaseWorkspacePage(home, { 'title||': 'mine' })
-    expect((await merge(h, sale)).ok).toBe(true)
+    const accepted = [`publishes-shared-draft:${home}`]
+    expect((await merge(h, sale, { accepted })).ok).toBe(true)
     expect(await valuesOf(shared, home)).toEqual({ title: 'Sale on' })
   })
 
-  test('pages it made become Main pages, parents first, published as it left them', async () => {
+  test('pages it made become Main pages, parents first, all live', async () => {
     const { h, shared, input, valuesOf, workspace } = await site()
     const sale = await workspace()
     const parent = await sale.docs.create(input(crypto.randomUUID(), 'Sale', { title: 'Sale' }))
     const child = await sale.docs.create(
       input(crypto.randomUUID(), 'Shoes', { title: 'Shoes' }, parent.key),
     )
-    await sale.docs.publish(parent.key, null)
     expect(await shared.byKey(parent.key)).toBeUndefined()
 
     expect((await merge(h, sale)).ok).toBe(true)
     expect(await valuesOf(shared, parent.key)).toEqual({ title: 'Sale' })
     expect(await valuesOf(shared, child.key)).toEqual({ title: 'Shoes' })
     expect((await shared.byKeyPublished(parent.key))?.variants[0]?.name).toBe('Sale')
-    expect(await shared.byKeyPublished(child.key)).toBeUndefined()
+    expect((await shared.byKeyPublished(child.key))?.variants[0]?.name).toBe('Shoes')
   })
 
   test('publishing what Main left unpublished is accepted by name first', async () => {
