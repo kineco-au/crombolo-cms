@@ -33,6 +33,10 @@ Taken by the maintainer, 2026-12-24:
 4. **Releases have a top-level tab, *Releases*, last in the row, always shown** where workspaces are on
    (taken with story `791`). Shown only once used, and tabs on the Workspaces page, were offered and not
    chosen.
+5. **A conflict between its workspaces is settled as they are put together,** both values side by side, as
+   the release is made or a workspace added. The value picked is written into the other workspace, which
+   **needs approval again** if it was approved. The release keeping the choice, with both still approved,
+   was offered and not chosen.
 
 Settled by other stories:
 
@@ -52,8 +56,12 @@ Taken as defaults, not asked:
 - **A workspace is read-only while its release is scheduled,** as one scheduled alone is.
 - **A time on a request** (story `787`) is not offered in a release, and one already there goes as it is
   added, after asking. One already scheduled alone is unscheduled the same way.
-- **Two of its workspaces that change the same field** are settled in one of them before the release is
-  published. An approved one settled so needs approval again.
+- **A conflict can be left for later.** The release is made, and is not ready until it is settled. One that
+  comes up later, as a workspace goes on being changed, is settled on the release's page the same way.
+- **Nothing is written until *Create* or *Add*.** Cancelled, no workspace has changed.
+- **Picking a value needs the right to change the other workspace.** Without it that value can't be picked.
+- **Taken out later,** a workspace keeps the value it was given.
+- **One waiting for approval** that is settled so is treated as one changed while it waits, as today.
 - **Published, it is kept** with its change. Deleted, its workspaces are left as they are. One whose last
   workspace is taken out, discarded or deleted stays, empty.
 - **Undoing it** is undoing its change (story `353`), all of it.
@@ -84,7 +92,11 @@ Drawn 2026-12-24 and waiting for approval: <https://claude.ai/artifact/9x9PyZHA1
 - *Publish* offers *Now* or *At a scheduled time*, as a workspace's does. *Schedule*, beside it, goes
   straight to the time.
 - Taken out while scheduled: "<n> workspaces stay scheduled for <date>."
-- Two that clash: "<workspace> and <workspace> both change <item>: <field>".
+- As two that clash are ticked, "<n> conflict", the item and field, and each value with whose it is. Picking
+  one says "<other workspace> will need approval again", where it was approved. *Add workspace* and *Add to
+  release* do the same.
+- One left, or that comes up later: "<workspace> and <workspace> both change <item>: <field>" on the
+  release, with *Settle*.
 
 ## Acceptance criteria
 
@@ -103,8 +115,14 @@ Drawn 2026-12-24 and waiting for approval: <https://claude.ai/artifact/9x9PyZHA1
       published or none, and it says why.
 - [ ] Taken out of a scheduled release, a workspace is as it was before, the rest stay scheduled, and are
       tried out again within five minutes.
-- [ ] Two of its workspaces changing the same field are named as it is published or scheduled, and settled
-      in one of them.
+- [ ] Two workspaces changing the same field are named as a release is made with them or one is added, and
+      settled there by picking a value. The other workspace then holds that value, needs approval again
+      if it was approved, and the picked one is untouched.
+- [ ] Left unsettled, or come up later, it holds the release: not ready, refused a publish and a schedule,
+      and settled on its page. Cancelling changes nothing.
+- [ ] `crombolo release new` and `add` name each conflict and take the answers (`--take <workspace>`);
+      without them the release is made and says it waits for them. `--dry-run` names them and writes
+      nothing.
 - [ ] Two releases at one time are published apart, and one failing leaves the other published.
 - [ ] `Crombolo.WorkspacePublished` is raised for each workspace as today. Events for a release made,
       changed, scheduled (with its time and its workspaces' keys, again when the time changes),
