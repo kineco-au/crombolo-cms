@@ -18,12 +18,6 @@ Open the home page and change its title to *Spring at the bakery*. Open the arro
 
 > You'll see the change saved in *Spring update*, and the tab in it.
 
-### Publish it there
-
-Choose **Save and publish**, so the change goes live once it is approved.
-
-> You'll see the page published in *Spring update*. The site stays as it was.
-
 ### Send it
 
 Choose **Send for approval**. Add a note for the approvers. Under **Publish**, leave **When approved**. **At a time** works once **Requests can say when to publish** is on in the workflow's **Settings**. Choose **Send**.

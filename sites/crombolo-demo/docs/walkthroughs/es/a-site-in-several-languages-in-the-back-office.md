@@ -98,15 +98,9 @@ Abre de nuevo el trabajo, elige **Upload translation** y selecciona el archivo.
 
 ### Repásala y fusiónala
 
-Elige **In review** para abrir el espacio de trabajo del trabajo y después **Merge into Main**. Mira qué cambia la traducción y elige **Merge into Main** otra vez.
+Elige **In review** para abrir el espacio de trabajo del trabajo y después **Merge into Main**. Mira qué cambia la traducción y elige **Merge into Main** otra vez y después **Publish**.
 
-> Verás el nombre y el título en alemán de la página de inicio fusionados en Main.
-
-### Publica el alemán
-
-Abre **Home**, cámbiala al alemán y elige **Save and publish…** y después **Save and publish** con el alemán elegido.
-
-> Verás publicada la página en alemán.
+> Verás el nombre y el título en alemán de la página de inicio publicados.
 
 ## Deja que los visitantes cambien de idioma
 

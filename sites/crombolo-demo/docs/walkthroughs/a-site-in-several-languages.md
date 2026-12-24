@@ -135,16 +135,15 @@ bunx crombolo workspace diff "Translation: Home, German (Germany)"
 
 > You'll see the home page's `title` and its German name, `@name:de-DE`.
 
-### Merge and publish it
+### Merge it
 
-Bring the translation into the site, and publish the German.
+Bring the translation into the site.
 
 ```sh
 bunx crombolo translation merge /Home --to de-DE --yes
-bunx crombolo content publish /Home --culture de-DE
 ```
 
-> You'll see `merged`, then `1 page(s) published in de-DE.`
+> You'll see `merged`.
 
 ### Check it is up to date
 

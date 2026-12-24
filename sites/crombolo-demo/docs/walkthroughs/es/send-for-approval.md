@@ -13,10 +13,10 @@ Abre un espacio de trabajo y cambia en él el título de la página de inicio.
 
 ```sh
 bunx crombolo workspace open "Spring update"
-bunx crombolo content update /Home --workspace "Spring update" --set title="Spring at the bakery" --publish
+bunx crombolo content update /Home --workspace "Spring update" --set title="Spring at the bakery"
 ```
 
-> Verás `opened "Spring update"`, y después `saved /Home` y `published`. El sitio sigue como estaba hasta que se apruebe el cambio.
+> Verás `opened "Spring update"`, y después `saved /Home`. El sitio sigue como estaba hasta que se apruebe el cambio.
 
 ### Envíalo
 

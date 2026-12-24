@@ -26,9 +26,9 @@ Choose **Workspaces** in the menu under **Site**, then **Main** in its list.
 
 ### Change the home page
 
-Choose **Content** in the same menu, open **Home**, change its title to *Fresh every morning*, and choose **Save and publish**.
+Choose **Content** in the same menu, open **Home**, change its title to *Fresh every morning*, and choose **Save**.
 
-> You'll see the page saved and published in *Visit us*. The site at <http://localhost:8080/> stays as it was.
+> You'll see the page saved in *Visit us*. The site at <http://localhost:8080/> stays as it was.
 
 ### Look at it
 
@@ -72,9 +72,9 @@ Open the menu with the workspace's name and choose **Changes (1)**.
 
 ### Merge it
 
-Choose **Merge into Main** at the end of the menu, then **Merge into Main** again.
+Choose **Merge into Main** at the end of the menu, then **Merge into Main** again, and **Publish**.
 
-> You'll see *Merged into Main*. The site reads *Fresh every morning*, and the tab is back in Main.
+> You'll see *Published*. The site reads *Fresh every morning*, and the tab is back in Main.
 
 ## Let one go
 
