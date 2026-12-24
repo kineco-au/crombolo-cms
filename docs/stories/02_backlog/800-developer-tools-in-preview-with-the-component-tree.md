@@ -38,6 +38,9 @@ Open, with what is recommended, to be put to the maintainer when this is planned
   one that drew nothing says so.
 - **The picker:** moving over the page outlines the component under the pointer, and a click selects
   it in the tree. The page's links and buttons do nothing while it is on.
+- **Select on hover** (asked for by the maintainer, 2026-12-24): a switch beside the picker. On, the
+  component under the pointer is selected in the tree as the pointer moves, with its details, and no
+  click is needed. The page's links and buttons go on working. It is remembered in that browser.
 - **The selected one:** its file, as a link to its editor, its props, what it drew and its time. In a
   workspace, a file the workspace changed is marked.
 - **The page carries one small script,** served as a file, which finds the markers, draws the outline
@@ -58,6 +61,9 @@ It is approved by the maintainer before it is built.
       and its window closes with the preview.
 - [ ] Pointing at an entry outlines its place and scrolls to it. The picker selects the component
       under a click, and the page's own links and buttons do nothing while it is on.
+- [ ] With *Select on hover* on, moving over the page selects the component under the pointer in the
+      tree and shows its details, the page's links and buttons still work, and the choice is kept in
+      that browser. Turning the picker on turns it off, and the other way round.
 - [ ] The selected component shows its file, props, what it drew and its time, and its file opens in
       the back office's editor.
 - [ ] The script is served as a file under `script-src 'self'`, answers no origin but the back
