@@ -101,6 +101,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `581` | Media that varies by language | should | XL | ready | 277 |
 | `582` | Click a part of the preview to edit it | should | L | ready | 466 |
+| `808` | The sunrise sign-in | should | M | ready | — |
 
 ### Epic D — Members and identity
 
