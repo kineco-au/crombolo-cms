@@ -297,7 +297,6 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
-| `787` | An approved workspace can wait to be merged | should | M | in progress | 664 |
 | `788` | A workspace is scheduled, and merged at its time | should | L | backlog | 785, 787 |
 | `789` | What is scheduled is held, and checked when it is scheduled | should | L | backlog | 788 |
 | `790` | A release puts workspaces together | should | L | backlog | 787, 788, 789 |

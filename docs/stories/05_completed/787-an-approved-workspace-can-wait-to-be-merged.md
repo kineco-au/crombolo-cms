@@ -87,8 +87,8 @@ artboard 41.
 - [x] An administrator's merge without approval (story `672`) is as it is.
 - [x] A request waiting at the upgrade is decided as it was sent.
 - [x] An event says a workspace is approved and waiting, with its row in `docs/webhooks.md`.
-- [ ] **The command line:** `crombolo workspace send --hold`, `crombolo approvals approve --hold`, the state in `workspace list` and
-      `workspace show`, and `workspace merge` merging it. `cli:spec` updated.
+- [x] **The command line:** `crombolo workspace send --hold`, `crombolo approvals approve --hold`, the state in `workspace list` and
+      `workspace status` (there is no `workspace show`), and `workspace merge` merging it. `cli:spec` updated.
 - [x] The back office is as drawn, with its words.
 - [x] Tests on SQLite and Postgres, `docs/workflows.md`, `docs/workspaces.md`, release notes.
 
