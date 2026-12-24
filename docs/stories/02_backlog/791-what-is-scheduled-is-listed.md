@@ -48,7 +48,7 @@ Taken as defaults, not asked:
 
 ## Design
 
-Drawn 2026-12-24 and waiting for approval: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 46. *Coming
+Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboard 46. *Coming
 up* has *Needs attention*, each day, then *Not scheduled*; *Published* is beside it. With nothing in it:
 "Nothing is scheduled."
 

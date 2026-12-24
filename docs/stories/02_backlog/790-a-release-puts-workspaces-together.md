@@ -79,7 +79,7 @@ Taken as defaults, not asked:
 
 ## Design
 
-Drawn 2026-12-24 and waiting for approval: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboards 45 and 47.
+Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claude.ai/artifact/9x9PyZHA1QM4N7p1TKDVQ8>, artboards 45 and 47.
 
 - *New release* is a view in the *Releases* tab, not a dialog: a name, and the workspaces the person may
   publish, to tick. One in another release says "In release <name>" and can't be ticked. None need be.
