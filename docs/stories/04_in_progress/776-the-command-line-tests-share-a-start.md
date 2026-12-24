@@ -59,7 +59,7 @@ Proposed; the suggestion of each was taken as a default on 2026-12-24, and is th
 - [x] No operation is added, so there is no command.
 
 The first is unticked because the machine was not idle. The measurement itself is below, and is well past a quarter.
-The one on the full suites is unticked: they are the lead's to run, and the shard weights need CI's timings.
+The one on the full suites is unticked: SQLite's passes (below); Postgres's and the shard weights need CI.
 
 ## Implementation
 
@@ -79,7 +79,8 @@ command alone. Load is the host's one-minute average.
 - A start costs about 540 ms and 1 s of processor time. With everything kept loaded a command takes 11 to 30 ms. Loading
   all of crombolo again for each took 210 to 290 ms, so only the CLI, oclif and the site's files are loaded again.
 - The same tests ran and passed each time: 809 in the 80 files; 657, and 4 skipped, in the 58.
-- The whole suite was not timed.
+- The whole suite on SQLite, six processes, with no other build running (load 3 to 6): 844 s starting each, 606 s sharing, so
+  28% less. The same 8,963 tests passed each way, and 29 were skipped. One run of each.
 
 **Built.** `tests/support/command.ts` (`command`, `commandBeside`), `command-child.ts` (the process) and `command-state.ts` (what
 the packages under the CLI keep in a module). `docs/testing.md`, "The command line, by name", says how it works, which tests start
