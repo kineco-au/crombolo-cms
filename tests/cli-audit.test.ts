@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { AuditLog, connect, type Db } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
@@ -26,9 +27,9 @@ const env = (dir = site) => ({
 })
 
 function cli(args: string[], dir = site) {
-  const proc = Bun.spawnSync(['bun', BIN, ...args], { cwd: dir, env: env(dir), stdin: 'ignore' })
-  const out = proc.stdout.toString()
-  return { code: proc.exitCode, out, err: proc.stderr.toString() }
+  const proc = command(args, { cwd: dir, env: env(dir) })
+  const out = proc.out
+  return { code: proc.code, out, err: proc.err }
 }
 
 async function withDb<T>(work: (db: Db) => Promise<T>): Promise<T> {

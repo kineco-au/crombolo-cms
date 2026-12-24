@@ -9,11 +9,10 @@ import { AuthService, AuthStore, REMOTE_CLIENT_ID } from '@crombolo/auth'
 import { connect, type Db } from '@crombolo/data'
 import { type CromboloConfig, fileKeychain, loadConfig, type ServerOptions } from '@crombolo/server'
 import { type SiteSignIn, signInName } from '../../packages/cli/src/support/local-sign-in.ts'
-import { ROOT } from '../../scripts/packages.ts'
+import { command } from './command.ts'
 import { ADMIN, bootServer, type Harness, signIn } from './harness.ts'
 import { SCHEMA_TS } from './schema-files.ts'
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const SECRET_KEY = 'a-test-secret-key-that-is-long-enough-to-use'
 
 export interface LocalSite {
@@ -66,12 +65,7 @@ export function localSite(name: string, given?: string): LocalSite {
 
 /** The CLI in the site's folder. */
 export function cli(site: LocalSite, args: string[], extra: Record<string, string> = {}) {
-  const proc = Bun.spawnSync(['bun', BIN, ...args], {
-    cwd: site.dir,
-    env: site.env(extra),
-    stdin: 'ignore',
-  })
-  return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
+  return command(args, { cwd: site.dir, env: site.env(extra) })
 }
 
 /** The site's server in this process, its administrator signed in; `extra` adds to its config. */

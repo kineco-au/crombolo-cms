@@ -10,11 +10,10 @@ import { join } from 'node:path'
 import { fileKeychain, saveSignIn } from '@crombolo/server/remote-credentials'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { laterVersion, schemaDiff } from '../packages/cli/src/support/hosted-schema.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { commandBeside } from './support/command.ts'
 import { ADMIN, BACKOFFICE, bootServer, type Harness, signIn } from './support/harness.ts'
 import { SCHEMA_TS, schemaTs, writeFiles } from './support/schema-files.ts'
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const SECRET = 'a-test-secret-key-that-is-long-enough-to-use'
 const ARTICLE = 'components/media-types/article.type.ts'
 
@@ -55,13 +54,10 @@ describe('a hosted site and the files, together (story 374)', () => {
 
   /** Spawned, not spawnSync: the hosted site answering it runs in this process. */
   const cli = async (...args: string[]) => {
-    const proc = Bun.spawn(['bun', BIN, ...args], {
+    const { out, err, code } = await commandBeside(args, {
       cwd: local,
-      stdin: 'ignore',
-      stdout: 'pipe',
-      stderr: 'pipe',
       env: {
-        ...(process.env as Record<string, string>),
+        ...process.env,
         CROMBOLO_DB: 'sqlite',
         CROMBOLO_SQLITE_FILE: join(local, 'site.sqlite'),
         CROMBOLO_MEDIA_DIR: join(local, 'media'),
@@ -77,11 +73,6 @@ describe('a hosted site and the files, together (story 374)', () => {
         CROMBOLO_CREDENTIALS_FILE: join(local, 'credentials'),
       },
     })
-    const [out, err, code] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ])
     return { code, out: out + err }
   }
   const ok = async (...args: string[]) => {

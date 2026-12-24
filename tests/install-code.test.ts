@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { hasPermission, RemotePermissions } from '@crombolo/core'
 import { buildBundleFromDirectory } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
 const dirs: string[] = []
@@ -76,19 +76,15 @@ describe('a site bundle with no code of its own', () => {
 
 describe('bundle deploy', () => {
   const deploy = (cwd: string) => {
-    const proc = Bun.spawnSync(
-      ['bun', join(ROOT, 'packages/cli/bin/crombolo.ts'), 'site', 'deploy', '--profile', 'nowhere'],
-      {
-        cwd,
-        stdin: 'ignore',
-        env: {
-          ...process.env,
-          CROMBOLO_LOG_TO_CONSOLE: 'false',
-          CROMBOLO_PROFILES_FILE: join(cwd, 'profiles'),
-        },
+    const proc = command(['site', 'deploy', '--profile', 'nowhere'], {
+      cwd,
+      env: {
+        ...process.env,
+        CROMBOLO_LOG_TO_CONSOLE: 'false',
+        CROMBOLO_PROFILES_FILE: join(cwd, 'profiles'),
       },
-    )
-    return { code: proc.exitCode, out: proc.stdout.toString() + proc.stderr.toString() }
+    })
+    return { code: proc.code, out: proc.out + proc.err }
   }
   const git = (cwd: string, ...args: string[]) =>
     Bun.spawnSync(['git', ...args], {

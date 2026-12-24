@@ -158,6 +158,7 @@ requests, only server-side and build-time front ends can call it.
 | `315` | A typed SDK for extensions | could | L | ready | 308 |
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | backlog | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
+| `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 
 ### Epic J — Forms
 
@@ -205,7 +206,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
-| `773` | Routes and middleware are followed end to end, documented and walked through | should | M | backlog | 767, 768, 769, 770, 771, 772 |
+| `773` | Routes and middleware are followed end to end, documented and walked through | should | M | in progress | 767, 768, 769, 770, 771, 772 |
 
 ### Epic P — The command line
 

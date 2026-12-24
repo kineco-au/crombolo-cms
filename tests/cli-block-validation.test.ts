@@ -16,10 +16,9 @@ import {
   DocumentRepository,
 } from '@crombolo/data'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const CARD = 'c4a9d1f0-0456-4000-8000-0000000000c1'
 let site: string
 const keys: Record<string, string> = {}
@@ -36,8 +35,7 @@ const env = () => ({
 })
 
 function cli(args: string[]) {
-  const proc = Bun.spawnSync(['bun', BIN, ...args], { cwd: site, env: env(), stdin: 'ignore' })
-  return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
+  return command(args, { cwd: site, env: env() })
 }
 
 async function withDb<T>(work: (db: Db) => Promise<T>): Promise<T> {

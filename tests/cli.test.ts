@@ -26,12 +26,12 @@ import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { drained } from '../packages/cli/src/main.ts'
 import { buildManifest } from '../packages/cli/src/manifest.ts'
 import { ROOT, sharedVersion } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 // Each test starts the command line afresh, which a busy machine can hold up past 5 s.
 setDefaultTimeout(30_000)
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 let dir: string
 
 beforeEach(() => {
@@ -40,9 +40,9 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
 function run(args: string[], stdin?: string, env: Record<string, string> = {}) {
-  const proc = Bun.spawnSync(['bun', BIN, ...args], {
+  const proc = command(args, {
     cwd: dir,
-    stdin: stdin === undefined ? 'ignore' : new TextEncoder().encode(stdin),
+    stdin,
     env: {
       ...process.env,
       NO_COLOR: '1',
@@ -51,10 +51,10 @@ function run(args: string[], stdin?: string, env: Record<string, string> = {}) {
       ...env,
     },
   })
-  const err = proc.stderr.toString()
+  const err = proc.err
   return {
-    code: proc.exitCode,
-    out: proc.stdout.toString(),
+    code: proc.code,
+    out: proc.out,
     err,
     /** The JSON envelope: the last line of stderr. */
     envelope: () =>

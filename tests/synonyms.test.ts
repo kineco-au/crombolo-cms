@@ -33,7 +33,7 @@ import {
   writeSynonyms,
 } from '../packages/server/src/settings-files.ts'
 import { synonymWords } from '../packages/server/src/synonyms.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { commandBeside } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, signedInServer, signInAsGroup } from './support/harness.ts'
 import { type LocalSite, localSite } from './support/local-site.ts'
@@ -42,7 +42,6 @@ import { typesenseStandIn } from './support/typesense.ts'
 
 setDefaultTimeout(60_000)
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const API = `${BACKOFFICE}/crombolo/api/synonyms`
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 const cleanup: Array<() => unknown> = []
@@ -308,19 +307,7 @@ describe(`what the search service is sent (${dialectUnderTest})`, () => {
 
 /** The command line run without blocking this process, which answers it. */
 async function run(dir: string, env: Record<string, string>, args: string[]) {
-  const proc = Bun.spawn(['bun', BIN, ...args], {
-    cwd: dir,
-    stdin: 'ignore',
-    stdout: 'pipe',
-    stderr: 'pipe',
-    env,
-  })
-  const [out, err, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ])
-  return { out, err, code }
+  return commandBeside(args, { cwd: dir, env })
 }
 
 describe('crombolo synonyms and index', () => {

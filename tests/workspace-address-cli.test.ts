@@ -7,10 +7,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { SUPERVISOR_FILE } from '../packages/cli/src/support/supervise.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { commandBeside } from './support/command.ts'
 import { type LocalSite, localSite, serveSite } from './support/local-site.ts'
-
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 
 describe('crombolo workspace address, on this folder’s site', () => {
   let here: LocalSite
@@ -18,7 +16,7 @@ describe('crombolo workspace address, on this folder’s site', () => {
   let free: number
   // Not waited for in step, since this process may be the running site it asks.
   const run = async (extra: Record<string, string>, ...args: string[]) => {
-    const proc = Bun.spawn(['bun', BIN, ...args], {
+    return commandBeside(args, {
       cwd: here.dir,
       env: here.env({
         CROMBOLO_WORKSPACES: 'true',
@@ -26,16 +24,7 @@ describe('crombolo workspace address, on this folder’s site', () => {
         PORT: String(free),
         ...extra,
       }),
-      stdin: 'ignore',
-      stdout: 'pipe',
-      stderr: 'pipe',
     })
-    const [out, err, code] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ])
-    return { out, err, code }
   }
   const addressed = async (extra: Record<string, string> = {}, ...more: string[]) => {
     const done = await run(extra, 'workspace', 'address', 'Spring', ...more, '-o', 'json')

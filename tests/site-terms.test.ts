@@ -20,10 +20,8 @@ import { loadSchemaDirectory, locateProblems, validateSchemaSet } from '@crombol
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { describeLocated, problemsOf } from '../packages/cli/src/support/describe.ts'
 import { nextMinor } from '../packages/cli/src/support/types.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 
 const PAGE_TS = `import { pageType, richtext, textstring } from '@crombolo/crombolo/schema'
 
@@ -174,8 +172,8 @@ describe('the commands, in the site’s own terms', () => {
     CROMBOLO_LOG_TO_CONSOLE: 'false',
   })
   const cli = (...args: string[]) => {
-    const proc = Bun.spawnSync(['bun', BIN, ...args], { cwd: site, env: env(), stdin: 'ignore' })
-    return { code: proc.exitCode, out: proc.stdout.toString() + proc.stderr.toString() }
+    const proc = command(args, { cwd: site, env: env() })
+    return { code: proc.code, out: proc.out + proc.err }
   }
   const ok = (...args: string[]) => {
     const run = cli(...args)
@@ -301,12 +299,9 @@ describe('crombolo init', () => {
   afterAll(() => rmSync(root, { recursive: true, force: true }))
   const init = (dir: string, ...args: string[]) => {
     mkdirSync(join(root, dir))
-    const proc = Bun.spawnSync(['bun', BIN, 'init', ...args], {
-      cwd: join(root, dir),
-      stdin: 'ignore',
-    })
-    expect(proc.exitCode, proc.stderr.toString()).toBe(0)
-    return proc.stdout.toString()
+    const proc = command(['init', ...args], { cwd: join(root, dir) })
+    expect(proc.code, proc.err).toBe(0)
+    return proc.out
   }
 
   test('a plain init says it gave the site a welcome page, and what to run', () => {

@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { AuditLog, FormEntryRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { commandBeside } from './support/command.ts'
 import { ADMIN, BACKOFFICE, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import {
   cli,
@@ -20,8 +20,6 @@ import {
   withSiteDb,
 } from './support/local-site.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 
 const APPLICATION = `import {
   checkboxList, email, formType, numeric, textstring, trueFalse, upload,
@@ -253,26 +251,14 @@ describe('crombolo entries add --profile (story 743)', () => {
       ).json()) as { token: string }
       // Spawned, not run synchronously: the server answering it is in this process.
       const run = async (profile: string, ...args: string[]) => {
-        const proc = Bun.spawn(
-          ['bun', BIN, 'entries', 'add', ...args, '--profile', profile, '-o', 'json'],
-          {
-            cwd: root,
-            stdin: 'ignore',
-            stdout: 'pipe',
-            stderr: 'pipe',
-            env: {
-              ...(process.env as Record<string, string>),
-              CROMBOLO_PROFILES_FILE: profiles,
-              CROMBOLO_TOKEN: token,
-            },
+        return commandBeside(['entries', 'add', ...args, '--profile', profile, '-o', 'json'], {
+          cwd: root,
+          env: {
+            ...process.env,
+            CROMBOLO_PROFILES_FILE: profiles,
+            CROMBOLO_TOKEN: token,
           },
-        )
-        const [out, err, code] = await Promise.all([
-          new Response(proc.stdout).text(),
-          new Response(proc.stderr).text(),
-          proc.exited,
-        ])
-        return { code, out, err }
+        })
       }
       const ada = ['jobApplication', 'name=Ada', 'email=ada@example.test']
       const made = await run('prod', ...ada, '--file', 'cv=cv.txt')

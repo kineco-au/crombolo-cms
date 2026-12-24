@@ -10,16 +10,14 @@ import { join } from 'node:path'
 import { AuditLog, connect, type Db, WorkspaceRepository } from '@crombolo/data'
 import { extractTarball } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 let site: string
 
 const cli = (args: string[], more: Record<string, string> = {}) => {
-  const proc = Bun.spawnSync(['bun', BIN, ...args], {
+  return command(args, {
     cwd: site,
-    stdin: 'ignore',
     env: {
       ...process.env,
       CROMBOLO_DB: 'sqlite',
@@ -34,7 +32,6 @@ const cli = (args: string[], more: Record<string, string> = {}) => {
       ...more,
     },
   })
-  return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
 }
 const ok = (...args: string[]) => {
   const run = cli(args)

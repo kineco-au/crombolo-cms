@@ -47,7 +47,7 @@ import {
   siteMemberPorts,
 } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { commandBeside } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -65,7 +65,6 @@ const PLUGIN = `${BACKOFFICE}/crombolo/api`
 /** Story 542: where the holding site keeps its members for another, on its remote protocol. */
 const HELD = '/crombolo/remote/v1/environments/live/members-held'
 const CONTENT_HELD = '/crombolo/remote/v1/environments/production/members-held'
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const MEMBER = SYSTEM_MEMBER_TYPE.alias
 /** The holding site's own address, which its reset links name. */
 const HOLDING_URL = 'https://members.example'
@@ -628,18 +627,7 @@ describe(`crombolo members … in a site folder whose members another site holds
     })
     // Asynchronously, so this process keeps serving the holding site while the command runs.
     const run = async (...args: string[]): Promise<Run> => {
-      const proc = Bun.spawn(['bun', BIN, ...args], {
-        cwd: here.dir,
-        env,
-        stdin: 'ignore',
-        stdout: 'pipe',
-        stderr: 'pipe',
-      })
-      const [out, err] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-      ])
-      return { code: await proc.exited, out, err }
+      return commandBeside(args, { cwd: here.dir, env })
     }
     const ok = async (...args: string[]) => {
       const done = await run(...args)

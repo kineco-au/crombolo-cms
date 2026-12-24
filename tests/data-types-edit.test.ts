@@ -9,10 +9,8 @@ import { join } from 'node:path'
 import { type SchemaDataType, updateDataType } from '@crombolo/schema'
 import { seedKey } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 
 const text = (): SchemaDataType => ({
   alias: 'shortText',
@@ -118,8 +116,8 @@ describe('the commands, on a site with a page', () => {
     CROMBOLO_LOG_TO_CONSOLE: 'false',
   })
   const cli = (...args: string[]) => {
-    const proc = Bun.spawnSync(['bun', BIN, ...args], { cwd: site, env: env(), stdin: 'ignore' })
-    return { code: proc.exitCode, out: proc.stdout.toString() + proc.stderr.toString() }
+    const proc = command(args, { cwd: site, env: env() })
+    return { code: proc.code, out: proc.out + proc.err }
   }
   const file = (name: string) => readFileSync(join(site, 'components', 'data-types', name), 'utf8')
 

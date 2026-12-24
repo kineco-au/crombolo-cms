@@ -19,10 +19,9 @@ import {
   typeKeyFor,
 } from '@crombolo/schema'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const PAGE_TYPE = 'components/content-types/contentPage.type.ts'
 
 const prop = (alias: string, type = 'textstring') => ({
@@ -143,8 +142,8 @@ describe('the commands, on a site with a page, a block and a view', () => {
     CROMBOLO_LOG_TO_CONSOLE: 'false',
   })
   const cli = (...args: string[]) => {
-    const proc = Bun.spawnSync(['bun', BIN, ...args], { cwd: site, env: env(), stdin: 'ignore' })
-    return { code: proc.exitCode, out: proc.stdout.toString() + proc.stderr.toString() }
+    const proc = command(args, { cwd: site, env: env() })
+    return { code: proc.code, out: proc.out + proc.err }
   }
   const read = (path: string) => readFileSync(join(site, path), 'utf8')
   /** The current values of a property, by its alias, from the site's database. */

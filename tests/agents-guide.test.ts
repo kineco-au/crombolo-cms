@@ -23,7 +23,7 @@ import {
 } from '../packages/cli/src/support/agents.ts'
 import { refreshGuides } from '../packages/cli/src/support/agents-refresh.ts'
 import { guidesAfterPull } from '../packages/cli/src/support/site-copy.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { ORIGIN, signedInServer } from './support/harness.ts'
 
 let guide = '# Acme\n\nPush to staging first.\n'
@@ -203,11 +203,9 @@ describe('agents refresh', () => {
 })
 
 describe('agents link and unlink', () => {
-  const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
   const run = (cwd: string, ...args: string[]) => {
-    const proc = Bun.spawnSync(['bun', BIN, 'agents', ...args], {
+    const proc = command(['agents', ...args], {
       cwd,
-      stdin: 'ignore',
       env: {
         ...process.env,
         NO_COLOR: '1',
@@ -215,7 +213,7 @@ describe('agents link and unlink', () => {
         CROMBOLO_PROFILES_FILE: join(cwd, 'profiles'),
       },
     })
-    return { code: proc.exitCode, out: proc.stdout.toString() + proc.stderr.toString() }
+    return { code: proc.code, out: proc.out + proc.err }
   }
   const writeProfiles = () =>
     writeFileSync(
@@ -325,9 +323,8 @@ describe("the remote's own guide", () => {
 })
 
 describe('init', () => {
-  const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
   const init = (cwd: string, ...args: string[]) =>
-    Bun.spawnSync(['bun', BIN, 'init', '--empty', ...args], {
+    command(['init', '--empty', ...args], {
       cwd,
       env: { ...process.env, NO_COLOR: '1', CROMBOLO_PROFILES_FILE: join(cwd, 'profiles') },
     })
@@ -337,17 +334,17 @@ describe('init', () => {
     const mine = mkdtempSync(join(tmpdir(), 'crombolo-init-'))
     const none = mkdtempSync(join(tmpdir(), 'crombolo-init-'))
     try {
-      expect(init(fresh).exitCode).toBe(0)
+      expect(init(fresh).code).toBe(0)
       expect(readFileSync(join(fresh, 'AGENTS.md'), 'utf8')).toContain('<!-- crombolo -->')
 
       writeFileSync(join(mine, 'AGENTS.md'), '# Mine\n\nUse tabs.\n')
-      expect(init(mine).exitCode).toBe(0)
+      expect(init(mine).code).toBe(0)
       const kept = readFileSync(join(mine, 'AGENTS.md'), 'utf8')
       expect(kept.startsWith('# Mine\n\nUse tabs.\n')).toBe(true)
       expect(kept).toContain('<!-- crombolo -->')
 
       mkdirSync(join(none, '.git'))
-      expect(init(none, '--no-agents').exitCode).toBe(0)
+      expect(init(none, '--no-agents').code).toBe(0)
       expect(existsSync(join(none, 'AGENTS.md'))).toBe(false)
     } finally {
       for (const d of [fresh, mine, none]) rmSync(d, { recursive: true, force: true })

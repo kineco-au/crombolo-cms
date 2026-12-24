@@ -751,6 +751,38 @@ fallback, CLEF written and read back rendered as Serilog renders, the files of a
 range read and bad lines skipped, level counts, templates, filtering, levels,
 ordering, paging, the 100 MB cap (a sparse file) and saved searches.
 
+**The command line, by name** — the unit tests that run a command use `tests/support/command.ts`
+(story `776`): `command(args, { cwd, env })` waits for it, `commandBeside` lets a server in the
+test's own process answer it, and both return its exit code, output and errors. No file starts
+one its own way to get those.
+
+A test file's commands share one process, `command-child.ts`: a start takes about half a second,
+and most commands a fiftieth of one. Each command there runs the CLI's own entry point with the CLI's modules,
+oclif and the site's files loaded again. The packages under the CLI stay loaded, and what they
+keep in a module is put back: `command-state.ts` lists those files and `tests/command.test.ts`
+fails when one is missing from it. The environment, folder, exit code, listeners, timers and
+globals are put back too, and a command that leaves a file or connection open is the last in its
+process. One that has not ended in 90 seconds (`limit`), or that ends its process, fails its own
+test by name, and the next has a new process.
+
+These start the real one, in a process of its own:
+
+- a command of each kind, one with `--profile` among them: `command.test.ts`, which holds the
+  shared process to the same answers;
+- `crombolo start`, its hand-off, signals and shutdown: `cli-first-start`, `cli-handoff`,
+  `cli-seed`, `shutting-down`, `site-copy-changes`, and `cli-output`, which has the console log
+  on;
+- a command that is watched or answered while it runs: `cli-audit` (`audit stream --follow`),
+  `cli-local-sign-in` (`login`), and `mcp` in `mcp-stdio`, `mcp-cli` and `form-entries-cli`;
+- by the helper's own choice, one given `stdin`, `start` and `mcp`, and one in a folder with a
+  `.env` or a `bunfig.toml`, which Bun reads as a process starts;
+- everything in `tests/integration/`.
+
+A new test starts the real one, with `own: true`, when it is about how a process starts or ends:
+what it reads from its input or terminal, colour, signals, output still being written at exit.
+To see whether a failure comes from sharing, run the file with `CROMBOLO_TEST_OWN_START=1`,
+which starts every command alone.
+
 **The command line's docs** — `tests/cli-spec.test.ts`: `docs/cli/clispec.json`
 and `docs/cli/commands.md` are what the commands say now, and a deliberate
 change runs `bun run cli:spec` and commits the result. `cli:spec` leaves a file already

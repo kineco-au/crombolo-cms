@@ -20,13 +20,12 @@ import {
   RedirectRepository,
 } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 // Each test runs the CLI several times, which the default 5s leaves no room for under load.
 setDefaultTimeout(30_000)
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 let site: string
 
 const env = () => ({
@@ -41,11 +40,11 @@ const env = () => ({
 })
 
 function cli(args: string[]) {
-  const proc = Bun.spawnSync(['bun', BIN, ...args], { cwd: site, env: env(), stdin: 'ignore' })
-  const out = proc.stdout.toString()
-  const err = proc.stderr.toString()
+  const proc = command(args, { cwd: site, env: env() })
+  const out = proc.out
+  const err = proc.err
   return {
-    code: proc.exitCode,
+    code: proc.code,
     out,
     err,
     json: <T>() => JSON.parse(out) as T,

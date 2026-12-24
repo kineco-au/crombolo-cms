@@ -9,10 +9,9 @@ import { join } from 'node:path'
 import { RemotePermissions } from '@crombolo/core'
 import { connect, UserGroupRepository } from '@crombolo/data'
 import { actionScaffold } from '../packages/server/src/action-modules.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 let root: string
 const siteA = () => join(root, 'a')
 const siteB = () => join(root, 'b')
@@ -33,9 +32,9 @@ const env = () => ({
 })
 
 const ok = (site: string, ...args: string[]) => {
-  const proc = Bun.spawnSync(['bun', BIN, ...args], { cwd: site, env: env(), stdin: 'ignore' })
-  const run = { out: proc.stdout.toString(), err: proc.stderr.toString() }
-  expect(proc.exitCode, `${args.join(' ')}\n${run.out}${run.err}`).toBe(0)
+  const proc = command(args, { cwd: site, env: env() })
+  const run = { out: proc.out, err: proc.err }
+  expect(proc.code, `${args.join(' ')}\n${run.out}${run.err}`).toBe(0)
   return run
 }
 const json = <T>(site: string, ...args: string[]) =>

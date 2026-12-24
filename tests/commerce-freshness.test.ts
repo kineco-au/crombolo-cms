@@ -17,8 +17,8 @@ import {
   commerceItemsOf,
   type ServerBundle,
 } from '@crombolo/server'
-import { ROOT } from '../scripts/packages.ts'
 import { siteDeclaring } from './support/bundles.ts'
+import { command } from './support/command.ts'
 import { type TreeSite, treeSite, writeTreeSchema } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
@@ -472,7 +472,7 @@ export default defineConfig({ commerce: sampleCommerce() })
 `,
     })
     const run = (args: string[], url?: string) =>
-      Bun.spawnSync(['bun', join(ROOT, 'packages/cli/bin/crombolo.ts'), ...args], {
+      command(args, {
         cwd: site,
         env: {
           ...process.env,
@@ -483,13 +483,13 @@ export default defineConfig({ commerce: sampleCommerce() })
         },
       })
     const done = run(['commerce', 'connect', '-o', 'json'], 'https://shop.example.com/')
-    expect(done.exitCode, done.stderr.toString()).toBe(0)
-    expect(JSON.parse(done.stdout.toString())).toEqual({
+    expect(done.code, done.err).toBe(0)
+    expect(JSON.parse(done.out)).toEqual({
       address: 'https://shop.example.com/crombolo/commerce/webhooks',
       topics: [...SAMPLE_TOPICS],
     })
     const other = run(['commerce', 'connect', '--url', 'https://staging.example.com', '-o', 'json'])
-    expect(JSON.parse(other.stdout.toString()).address).toBe(
+    expect(JSON.parse(other.out).address).toBe(
       'https://staging.example.com/crombolo/commerce/webhooks',
     )
   })

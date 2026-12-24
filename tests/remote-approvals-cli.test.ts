@@ -11,7 +11,7 @@ import { DEVICE_CODE_GRANT, REMOTE_CLIENT_ID } from '@crombolo/auth'
 import { RemoteJobRepository, RemoteTrustRepository, type TrustRule } from '@crombolo/data'
 import { fileKeychain, saveSignIn } from '@crombolo/server/remote-credentials'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { commandBeside } from './support/command.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -24,7 +24,6 @@ import {
 // Each test runs the CLI in a process of its own, which on a CI runner can take seconds.
 setDefaultTimeout(60_000)
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const SECRET = 'a-test-secret-key-that-is-long-enough-to-use'
 const SECURITY = `${V1}/security/back-office`
 const GITHUB = 'https://token.actions.githubusercontent.com'
@@ -79,13 +78,10 @@ async function cli(
   args: string[],
   options: { credentials?: string; env?: Record<string, string> } = {},
 ): Promise<Run> {
-  const proc = Bun.spawn(['bun', BIN, ...args, '--profile', 'prod'], {
+  return commandBeside([...args, '--profile', 'prod'], {
     cwd: dir,
-    stdin: 'ignore',
-    stdout: 'pipe',
-    stderr: 'pipe',
     env: {
-      ...(process.env as Record<string, string>),
+      ...process.env,
       NO_COLOR: '1',
       CROMBOLO_LOG_TO_CONSOLE: 'false',
       CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
@@ -101,12 +97,6 @@ async function cli(
       ...options.env,
     },
   })
-  const [out, err, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ])
-  return { code, out, err }
 }
 
 async function ok(...args: string[]): Promise<Run> {

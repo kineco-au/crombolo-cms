@@ -41,7 +41,7 @@ import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { addressOf, loaderScript } from '../packages/server/src/analytics.ts'
 import { loadConfig } from '../packages/server/src/config.ts'
 import { configureLogging } from '../packages/server/src/logging.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { commandBeside } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { cli, localSite, serveSite } from './support/local-site.ts'
@@ -49,7 +49,6 @@ import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(60_000)
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const API = `${BACKOFFICE}/crombolo/api/analytics`
 const SECRET = 'a-secret-key-long-enough-to-seal-with-0123456789'
 const KEY = 'plausible-key-never-shown-4f9a'
@@ -1037,19 +1036,10 @@ describe('crombolo analytics', () => {
     // Asynchronously: the stand-in answers from this process while a command waits on it.
     let key = ''
     const run = async (...args: string[]) => {
-      const proc = Bun.spawn(['bun', BIN, 'analytics', ...args], {
+      return commandBeside(['analytics', ...args], {
         cwd: here.dir,
         env: here.env({ ...env, PLAUSIBLE_API_KEY: key }),
-        stdin: 'ignore',
-        stdout: 'pipe',
-        stderr: 'pipe',
       })
-      const [out, err, code] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-      ])
-      return { out, err, code }
     }
     const json = async (...args: string[]) => {
       const { code, out, err } = await run(...args, '-o', 'json')
@@ -1137,23 +1127,14 @@ describe('crombolo analytics', () => {
       return ((await made.json()) as { token: string }).token
     }
     const run = async (token: string, args: string[]) => {
-      const proc = Bun.spawn(['bun', BIN, 'analytics', ...args, '--profile', 'prod'], {
+      return commandBeside(['analytics', ...args, '--profile', 'prod'], {
         cwd: dir,
-        stdin: 'ignore',
-        stdout: 'pipe',
-        stderr: 'pipe',
         env: {
-          ...(process.env as Record<string, string>),
+          ...process.env,
           CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
           CROMBOLO_TOKEN: token,
         },
       })
-      const [out, err, code] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-      ])
-      return { out, err, code }
     }
     const admin = await tokenFor(h)
     const set = await run(admin, [

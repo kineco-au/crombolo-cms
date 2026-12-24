@@ -24,7 +24,7 @@ import {
 } from '@crombolo/server'
 import { sampleTranslated, sampleTranslation } from '@crombolo/translation-sample'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { commandBeside } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -409,29 +409,14 @@ describe(`a translation service from the command line, with --profile (${dialect
         s.send('POST', `${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'translation' }),
       )
       const run = async (...args: string[]) => {
-        const proc = Bun.spawn(
-          [
-            ...['bun', join(ROOT, 'packages/cli/bin/crombolo.ts'), 'translation', ...args],
-            ...['--profile', 'prod', '-o', 'json'],
-          ],
-          {
-            cwd: dir,
-            stdin: 'ignore',
-            stdout: 'pipe',
-            stderr: 'pipe',
-            env: {
-              ...(process.env as Record<string, string>),
-              CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
-              CROMBOLO_TOKEN: token,
-            },
+        return commandBeside(['translation', ...args, '--profile', 'prod', '-o', 'json'], {
+          cwd: dir,
+          env: {
+            ...process.env,
+            CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
+            CROMBOLO_TOKEN: token,
           },
-        )
-        const [out, err, code] = await Promise.all([
-          new Response(proc.stdout).text(),
-          new Response(proc.stderr).text(),
-          proc.exited,
-        ])
-        return { out, err, code }
+        })
       }
       const json = async (...args: string[]) => {
         const ran = await run(...args)

@@ -12,7 +12,7 @@ import { ContentTypeRepository, DbDate, UserGroupRepository, UserRepository } fr
 import type { JobDetail, JobList, Sent } from '@crombolo/server'
 import { sampleTranslation } from '@crombolo/translation-sample'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { commandBeside } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -370,29 +370,14 @@ describe(`sharing and the Inbox from the command line, with --profile (${dialect
         s.admin.send('POST', `${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'sharing' }),
       )
       const run = async (...args: string[]) => {
-        const proc = Bun.spawn(
-          [
-            ...['bun', join(ROOT, 'packages/cli/bin/crombolo.ts'), ...args],
-            ...['--profile', 'prod', '-o', 'json'],
-          ],
-          {
-            cwd: dir,
-            stdin: 'ignore',
-            stdout: 'pipe',
-            stderr: 'pipe',
-            env: {
-              ...(process.env as Record<string, string>),
-              CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
-              CROMBOLO_TOKEN: token,
-            },
+        return commandBeside([...args, '--profile', 'prod', '-o', 'json'], {
+          cwd: dir,
+          env: {
+            ...process.env,
+            CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
+            CROMBOLO_TOKEN: token,
           },
-        )
-        const [out, err, code] = await Promise.all([
-          new Response(proc.stdout).text(),
-          new Response(proc.stderr).text(),
-          proc.exited,
-        ])
-        return { out, err, code }
+        })
       }
       const json = async (...args: string[]) => {
         const ran = await run(...args)

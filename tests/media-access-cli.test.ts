@@ -13,13 +13,12 @@ import { SYSTEM_MEMBER_TYPE } from '@crombolo/data'
 import { bootstrapDatabase } from '@crombolo/server'
 import { summarise } from '../packages/backoffice-host/plugin/media-access-rules.js'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { commandBeside } from './support/command.ts'
 import { type TreeSite, treeSite, writeTreeSite } from './support/content-tree.ts'
 import { BACKOFFICE, type Harness, V1 } from './support/harness.ts'
 import { cli, type LocalSite, localSite, serveSite, withSiteDb } from './support/local-site.ts'
 import { type MadeMedia, mediaMaker, writeArticleSchema } from './support/media-commands.ts'
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const DIALOG = `${BACKOFFICE}/crombolo/api/media-access`
 
 const cleanup: Array<() => Promise<void> | void> = []
@@ -271,23 +270,14 @@ describe('on a hosted site, with --profile', () => {
     const members = await make.folder('Members')
     await make.group('Gold')
     const hosted = async (args: string[]): Promise<Run> => {
-      const proc = Bun.spawn(['bun', BIN, ...args, '--profile', 'prod'], {
+      return commandBeside([...args, '--profile', 'prod'], {
         cwd: dir,
-        stdin: 'ignore',
-        stdout: 'pipe',
-        stderr: 'pipe',
         env: {
-          ...(process.env as Record<string, string>),
+          ...process.env,
           CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
           CROMBOLO_TOKEN: token.token,
         },
       })
-      const [out, err, code] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-      ])
-      return { code, out, err }
     }
 
     const shown = json<View>(await hosted(['media', 'access', 'show', '/Members', '-o', 'json']))

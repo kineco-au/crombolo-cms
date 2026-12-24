@@ -37,7 +37,7 @@ import {
   saveSiteSearchesSettings,
   searchesKeptSince,
 } from '../packages/server/src/site-searches.ts'
-import { ROOT } from '../scripts/packages.ts'
+import { commandBeside } from './support/command.ts'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { cli, localSite, serveSite, withSiteDb } from './support/local-site.ts'
@@ -46,7 +46,6 @@ import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(60_000)
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const API = `${BACKOFFICE}/crombolo/api/site-searches`
 const TODAY = dayOf(new Date())
 const cleanup: Array<() => unknown> = []
@@ -580,23 +579,14 @@ describe('crombolo site-searches', () => {
       return ((await made.json()) as { token: string }).token
     }
     const run = async (token: string, ...args: string[]) => {
-      const proc = Bun.spawn(['bun', BIN, 'site-searches', ...args, '--profile', 'prod'], {
+      return commandBeside(['site-searches', ...args, '--profile', 'prod'], {
         cwd: dir,
-        stdin: 'ignore',
-        stdout: 'pipe',
-        stderr: 'pipe',
         env: {
-          ...(process.env as Record<string, string>),
+          ...process.env,
           CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
           CROMBOLO_TOKEN: token,
         },
       })
-      const [out, err, code] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-      ])
-      return { out, err, code }
     }
     const admin = await tokenFor(h)
     const found = await run(admin, 'list', '--nothing-found', '-o', 'json')

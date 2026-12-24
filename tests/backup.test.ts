@@ -19,10 +19,10 @@ import {
 } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const GIF = Buffer.from('R0lGODlhAQABAIAAAP///wAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==', 'base64')
 
 const dirs: string[] = []
@@ -91,8 +91,7 @@ async function site(dialect = dialectUnderTest): Promise<Site> {
     ...(dialect === 'postgres' ? { CROMBOLO_POSTGRES_URL: await siteDatabase() } : {}),
   }
   const run = (...args: string[]) => {
-    const proc = Bun.spawnSync(['bun', BIN, ...args], { cwd: dir, env, stdin: 'ignore' })
-    return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
+    return command(args, { cwd: dir, env })
   }
   const json = <T>(...args: string[]): T => {
     const result = run(...args, '-o', 'json')
@@ -206,12 +205,9 @@ describe('backups', () => {
     const dir = mkdtempSync(join(ROOT, 'output', 'backup-local-'))
     try {
       for (const args of [['backup'], ['backup', 'list'], ['restore', '--last', '--yes']]) {
-        const proc = Bun.spawnSync(['bun', BIN, ...args, '--profile', 'production'], {
-          cwd: dir,
-          stdin: 'ignore',
-        })
-        expect(proc.exitCode, args.join(' ')).toBe(ERROR_KINDS.usage.exitCode)
-        expect(proc.stderr.toString()).toContain('--profile')
+        const proc = command([...args, '--profile', 'production'], { cwd: dir })
+        expect(proc.code, args.join(' ')).toBe(ERROR_KINDS.usage.exitCode)
+        expect(proc.err).toContain('--profile')
       }
     } finally {
       rmSync(dir, { recursive: true, force: true })
