@@ -1,6 +1,6 @@
 # 810 — The approval pages match the sign-in
 
-**Epic:** C — The backoffice, end to end · **Priority:** could · **Size:** S · **Release:** —
+**Epic:** C — The backoffice, end to end · **Priority:** could · **Size:** S · **Release:** to be decided
 **Depends on:** 808
 
 ## Story
