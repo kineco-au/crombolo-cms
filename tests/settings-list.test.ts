@@ -265,6 +265,6 @@ describe('settingsMarkdown', () => {
     const doc = readFileSync(join(ROOT, 'docs', 'configuration.md'), 'utf8')
     const region = doc.match(/<!-- settings:start -->([\s\S]*?)<!-- settings:end -->/)
     expect(region, 'docs/configuration.md has lost its settings markers').not.toBeNull()
-    expect(region?.[1]?.trim(), 'run `bun run docs:config`').toBe(markdown)
+    expect(region?.[1]?.trim(), 'run `bun run generate`').toBe(markdown)
   })
 })

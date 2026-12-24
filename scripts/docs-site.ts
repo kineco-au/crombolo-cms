@@ -4,8 +4,8 @@
  * Spanish from the folder `es/` beside each), a page
  * for each template, and the command line and settings references.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, sep } from 'node:path'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { basename, join, sep } from 'node:path'
 import { definitionPlaces, loadSchemaDirectory, printContentFile } from '@crombolo/schema'
 import { SETTING_SECTIONS, SETTINGS, type Setting } from '@crombolo/server'
 import { Marked, type Token, type Tokens } from 'marked'
@@ -551,15 +551,10 @@ export function docsSections(
 }
 
 /**
- * A page's content file in TypeScript, under a comment: written to `file`, and printed
- * as it reads at `place`, its path in the site, which its imports are relative to.
+ * A page's content file in TypeScript, under a comment, as it reads at `place`, its path
+ * in the site, which its imports are relative to.
  */
-function writeContent(
-  file: string,
-  place: string,
-  header: string,
-  data: Record<string, unknown>,
-): void {
+function contentText(place: string, header: string, data: Record<string, unknown>): string {
   const at = place.lastIndexOf(`${sep}content${sep}`)
   const site = place.slice(0, at)
   const loaded = loadSchemaDirectory(join(site, 'schema'), {
@@ -571,8 +566,7 @@ function writeContent(
     (line, indent: string, key: string, value: string) =>
       line.length > 100 ? `${indent}${key}\n${indent}  ${value}` : line,
   )
-  mkdirSync(dirname(file), { recursive: true })
-  writeFileSync(file, `${header}\n${text}`)
+  return `${header}\n${text}`
 }
 
 /** Where the Crombolo demo's Documentation page and the pages below it live. */
@@ -770,12 +764,13 @@ export const GUIDE_STAGES: ReadonlyArray<{
   { heading: 'Look it up', es: 'Consultar', guides: ['configuration'] },
 ]
 
-/** The demo's Documentation page, and the command line and configuration pages below it, as content files. */
-export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[] {
-  const below = join(dir, 'documentation')
-  rmSync(below, { recursive: true, force: true })
-  rmSync(join(dir, 'walkthroughs'), { recursive: true, force: true })
-  mkdirSync(join(below, 'command-line'), { recursive: true })
+/** The folders of the demo that hold only generated pages. */
+export const DEMO_DOCS_FOLDERS = ['documentation', 'walkthroughs'].map((folder) =>
+  join(DEMO_PAGES_DIR, folder),
+)
+
+/** The demo's Documentation and Walkthroughs pages and all below them: each content file's text, by path. */
+export function demoDocs(manifest: Manifest): Map<string, string> {
   const pages = cliReferencePages(manifest)
   const index = (base: string) =>
     [
@@ -783,7 +778,7 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
       '<h2 id="exit-codes">Exit codes</h2>',
       exitCodesHtml(manifest).replaceAll('<h2 ', '<h3 ').replaceAll('</h2>', '</h3>'),
     ].join('\n')
-  const written: string[] = []
+  const written = new Map<string, string>()
   const cli = "the command line's own description of its commands"
   const config = "the server's settings list"
   const write = (
@@ -796,10 +791,9 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
     shared: Record<string, unknown> = {},
     type = 'contentPage',
   ) => {
-    const file = join(dir, path)
-    writeContent(
+    const file = join(DEMO_PAGES_DIR, path)
+    const text = contentText(
       file,
-      join(DEMO_PAGES_DIR, path),
       `${GENERATED_HEADER} from ${source}: edit that, not this file.`,
       {
         type,
@@ -814,7 +808,7 @@ export function writeDemoDocs(manifest: Manifest, dir = DEMO_PAGES_DIR): string[
         },
       },
     )
-    written.push(file)
+    written.set(file, text)
   }
   const section = (
     heading: string,
@@ -1124,10 +1118,4 @@ export function withDemoTemplates(text: string): string {
     /(alias: 'templates',\n\s*values: \{\n\s*title: [^\n]*\n\s*body: html`)[^`]*(`)/g,
     (_, start, end) => `${start}${body}${end}`,
   )
-}
-
-/** Writes the list of templates into the demo's page about them. */
-export function writeDemoTemplates(dir = DEMO_PAGES_DIR): void {
-  const file = join(dir, DEMO_TEMPLATES_PAGE)
-  writeFileSync(file, withDemoTemplates(readFileSync(file, 'utf8')))
 }

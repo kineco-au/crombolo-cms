@@ -10,9 +10,10 @@
  * The manifests are imported with every other module of the client stubbed, so
  * nothing that needs a browser runs.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Glob } from 'bun'
+import { generateStep } from './generated.ts'
 
 const ROOT = join(import.meta.dir, '..')
 const PACKAGES = join(ROOT, 'packages/backoffice-dist/dist/packages')
@@ -135,18 +136,5 @@ export async function editorsTable(): Promise<string> {
   ].join('\n')
 }
 
-if (import.meta.main) {
-  const text = await editorsTable()
-  if (process.argv.includes('--check')) {
-    if (readFileSync(EDITORS_TABLE, 'utf8') !== text) {
-      console.error(
-        'packages/schema/src/editors.gen.ts differs from the vendored manifests: run `bun run editors:table`',
-      )
-      process.exit(1)
-    }
-    console.log('the editor table matches the vendored manifests')
-  } else {
-    writeFileSync(EDITORS_TABLE, text)
-    console.log(`wrote ${EDITORS_TABLE}`)
-  }
-}
+if (import.meta.main)
+  await generateStep(async () => ({ files: new Map([[EDITORS_TABLE, await editorsTable()]]) }))

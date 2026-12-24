@@ -50,6 +50,7 @@
     "fix": "biome check --write .",
     "format": "biome format --write .",
     "format:check": "biome format .",
+    "generate": "bun run scripts/generate.ts",
     "generate:types": "openapi-typescript packages/contracts/OpenApi.json -o packages/contracts/generated/management-api.d.ts && openapi-typescript packages/contracts/DeliveryApi.json -o packages/contracts/generated/delivery-api.d.ts",
     "hooks:install": "git config core.hooksPath .githooks",
     "lint": "biome lint .",
