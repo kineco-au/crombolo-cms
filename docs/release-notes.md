@@ -24,7 +24,8 @@ code as it was deployed.
    middleware.
 4. Try the site there, and commit the result. Then deploy it and run `crombolo upgrade`.
 
-A site with no routes does step 3 alone. *Upgrade notes*, below, say more, and what else this release asks for.
+A site with no routes does step 3 alone, and one with a form called `add`, `all`, `delete`, `entry`, `forms`, `retry` or
+`state` step 2 as well. *Upgrade notes*, below, say more, and what else this release asks for.
 
 - **Save offers a workspace where Main can be changed directly (777).** On an item no workflow covers, a menu beside
   *Save*, and beside *Save and preview* on a page, holds *Save as new workspace* and *Save into workspace*: on pages, new
@@ -47,6 +48,13 @@ A site with no routes does step 3 alone. *Upgrade notes*, below, say more, and w
   - `crombolo forms entries …` is gone: use `crombolo entries list`, `show`, `export`, `approve`, `reject` and `delete`.
   - `crombolo jobs drop` takes the site's and its extensions' jobs alone.
   - `crombolo upgrade check -o json` has no `forms.library.forms`.
+- **Seven names no form can have (780).** `add`, `all`, `delete`, `entry`, `forms`, `retry` and `state` are addresses of the
+  remote protocol, so a command could list or export the wrong thing for a form called one. New ones are refused, and
+  `crombolo upgrade check --fix` renames one a site has, keeping its entries. `docs/forms.md`, "Names a form cannot have".
+- **The list of forms gives each form's key (781).** `crombolo forms list -o json`, `forms show -o json` and the back
+  office's list have `key`: what a form's entries are kept under and a page's picker stores.
+- **The remote conformance suite checks entries and jobs (780).** A remote that names `form-entry-reads` or
+  `background-job-drops` is asked for them. For people who host Crombolo.
 - **Tests that only read the source are removed, or run it (775).** Nothing changes on a site.
 - **The command line's tests share a start (776).** Nothing changes on a site.
 - **A site's routes are kept in `components/routes/` (767).** Each named export made with `route()` is a route, read with
@@ -109,6 +117,9 @@ A site with no routes does step 3 alone. *Upgrade notes*, below, say more, and w
   where the site's code is kept, then with `--fix`, write by hand what it leaves, and commit the result before deploying.
   A bundle, a site's export or a change made before that carries such a config is refused: upgrade the site it came from,
   and make it again.
+- **A site with a form called `add`, `all`, `delete`, `entry`, `forms`, `retry` or `state` does not start (780)** until it is
+  renamed. Run `crombolo upgrade check` where the site's code is kept, then with `--fix`, and commit the result before
+  deploying. Merge any open workspace that changes such a form first, on the release before.
 - **Ordinary code in `components/routes/` has to move (767).** Every export of a module there is now a route, so a site
   with any other export in that folder does not start, and `crombolo upgrade check` names each file. Move that code
   elsewhere under `components/`, to `components/shared/` say, and change what imports it.

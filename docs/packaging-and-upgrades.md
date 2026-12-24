@@ -805,6 +805,22 @@ is taken.
 Where it is: `packages/cli/src/support/upgrade-forms/`, `plan.ts` first; `oldFormsHeld` in
 `@crombolo/data`.
 
+### Forms with a name Crombolo uses itself
+
+From 0.110.0 no form is called `add`, `all`, `delete`, `entry`, `forms`, `retry` or `state`, whatever the case (story
+`780`, [`forms.md`](forms.md#names-a-form-cannot-have-story-780)). A site with one does not start: `createServer`
+throws `FormNamesError` (`form-names.ts` in `@crombolo/server`), and `crombolo upgrade` says the same.
+`crombolo upgrade check` names each, and `--fix`, run where the site's code is kept, renames it:
+
+- `components/forms/state.tsx` becomes `stateForm.tsx`, or the next free name, and what imports it follows.
+- Its old name is written in it as its `key`, where it has none. Its entries and the pages that show it are found by that,
+  so nothing in the database changes.
+- What it exports is renamed as well, unless something takes it by other means than its name, as `import()` does.
+
+One that cannot be read, or whose name another form has too, is left with what to write, and an open workspace that
+changes one stops it: merge that on the release before, or undo the change. A bundle, a site's export or a change that
+holds one is refused by name (`formNameRefusedIn`): upgrade the site it came from first.
+
 ### Routes in the config
 
 From story `211` a site listed its route handlers as `routes` in `crombolo.config.ts`. From 0.110.0 they are the

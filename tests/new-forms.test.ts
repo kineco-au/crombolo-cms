@@ -549,6 +549,7 @@ describe('a form’s editor', () => {
         path: 'forms/tableBookings.tsx',
         folder: '',
         name: 'Table bookings',
+        key: 'tableBookings',
         fieldCount: 3,
       },
     ])
@@ -971,6 +972,7 @@ describe('from the command line', () => {
         expect.objectContaining({ alias: 'signUp', type: 'trader', asks: ['name', 'email'] }),
         {
           alias: 'tableBookings',
+          key: 'tableBookings',
           name: 'Table bookings',
           type: 'tableBooking',
           asks: ['name', 'email', 'guests'],

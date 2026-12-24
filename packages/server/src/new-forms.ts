@@ -6,7 +6,7 @@
 import { existsSync } from 'node:fs'
 import { join, posix, relative, sep } from 'node:path'
 import { ACTIONS_DIR } from '@crombolo/common'
-import { ACCOUNT_FIELDS, type AskedField } from '@crombolo/core'
+import { ACCOUNT_FIELDS, type AskedField, formNameTaken, formNameTakenSays } from '@crombolo/core'
 import {
   askedFields,
   FORMS_DIR,
@@ -166,6 +166,8 @@ export function newSiteForm(place: FormsPlace, asked: NewFormAsked): NewFormResu
       'invalid',
       `"${alias || name}" cannot name a form: use letters and digits, as in contactUs.`,
     )
+  if (formNameTaken(alias))
+    return refused('invalid', `${formNameTakenSays(alias)} Choose another name.`)
   const folder = folderPath(asked.folder ?? '')
   if (folder === undefined) return refused('invalid', 'That is not a name for a folder.')
   const present = fileNamed(place.files, alias)

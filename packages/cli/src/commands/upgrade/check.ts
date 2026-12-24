@@ -13,6 +13,11 @@ import {
   planActionsMove,
 } from '../../support/upgrade-actions.ts'
 import { bundleFormsLines, planBundleForms } from '../../support/upgrade-bundle-forms.ts'
+import {
+  applyFormNames,
+  formNamesLines,
+  formNamesReport,
+} from '../../support/upgrade-form-names.ts'
 import { applyForms, type FormsPlan, formsReport } from '../../support/upgrade-forms/plan.ts'
 import { middlewareLines, middlewareProblems } from '../../support/upgrade-middleware.ts'
 import {
@@ -37,6 +42,7 @@ export default class UpgradeCheck extends BaseCommand {
     '--fix backs up, then applies the additive part and every conversion early, so the cut-over is short.',
     'A site keeping server actions in actions/ is named with each module and what imports it; --fix moves them into components/actions/, unless one is already there.',
     "A form in a `.form.ts` file is listed with the files it becomes, or with why it is left and what to write in its place; --fix writes the files, every one of a form's or none. A workspace that changed a form, a Library form of before 0.109 and a handler still waiting to run are named and stop it: --fix then changes nothing, the database included.",
+    'A form called add, all, delete, entry, forms, retry or state is listed with its new name; --fix renames its file, keeps its entries by giving it the old name as its `key`, and follows it in what imports it.',
     "A route in the config's `routes` is listed with the file in components/routes/ it becomes, or with why it is left and what to write; --fix writes the files, the site's own code that only routes use among them, and takes the routes out of the config: every file or none. What components/routes/ holds already that is no route is named too, as it stops the site starting.",
     'A group file or an extension naming an area or permission as it was before 0.105 is named with what each is now; --fix rewrites the group files.',
     "A bundle that still declares `forms`, as before 0.109, is named with what is in it and what to declare in its place. One the site's config imports blocks the upgrade, as the site would not start.",
@@ -129,6 +135,43 @@ export default class UpgradeCheck extends BaseCommand {
           { name: 'library', type: 'object' },
           { name: 'notes', type: 'array', items: { type: 'string' } },
           { name: 'converted', type: 'array', items: { type: 'string' } },
+        ],
+      },
+      {
+        name: 'formNames',
+        type: 'object',
+        nullable: true,
+        description:
+          'the forms with a name Crombolo uses itself: those renamed, those left, and each workspace that stops it (story 780)',
+        fields: [
+          {
+            name: 'renames',
+            type: 'array',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'form', type: 'string' },
+                { name: 'file', type: 'string' },
+                { name: 'becomes', type: 'string' },
+              ],
+            },
+          },
+          {
+            name: 'left',
+            type: 'array',
+            items: {
+              type: 'object',
+              fields: [
+                { name: 'form', type: 'string' },
+                { name: 'file', type: 'string' },
+                { name: 'reason', type: 'string' },
+                { name: 'write', type: 'string' },
+              ],
+            },
+          },
+          { name: 'stops', type: 'array', items: { type: 'string' } },
+          { name: 'imports', type: 'array', items: { type: 'string' } },
+          { name: 'renamed', type: 'array', items: { type: 'string' } },
         ],
       },
       {
@@ -328,12 +371,14 @@ export default class UpgradeCheck extends BaseCommand {
     for (const line of middlewareLines(middleware)) this.say(line)
     // What stops a form's conversion is settled on the release before, so the database is left as that has it.
     const found = await ops.formsPlan(config)
-    const stopped = flags.fix && found.stops.length > 0
+    const misnamed = await ops.formNamesPlan(config)
+    const stopped = flags.fix && found.stops.length + misnamed.stops.length > 0
     if (!flags.fix || stopped) {
       this.changedNothing = true
       printActions(this, actions)
       const forms = found
       printForms(this, forms, stopped ? false : undefined)
+      for (const line of formNamesLines(misnamed, stopped ? false : undefined)) this.say(line)
       const routes = await planRoutes(config)
       for (const line of routesLines(routes, stopped ? false : undefined)) this.say(line)
       const renamed = names()
@@ -350,6 +395,7 @@ export default class UpgradeCheck extends BaseCommand {
         actions.blocks.length > 0 ||
         forms.left.length > 0 ||
         forms.stops.length > 0 ||
+        misnamed.left.length + misnamed.stops.length > 0 ||
         routesBlock(routes) ||
         codeBlocks
       if (blocking) this.outcome = 'blocked'
@@ -361,6 +407,7 @@ export default class UpgradeCheck extends BaseCommand {
         backup: null,
         actions: actionsReport(actions),
         forms: formsReport(forms),
+        formNames: formNamesReport(misnamed),
         routes: routesReport(routes),
         renamed: renamedNamesReport(renamed),
         bundleForms,
@@ -392,6 +439,10 @@ export default class UpgradeCheck extends BaseCommand {
     const converted = applyForms(config, forms)
     printForms(this, forms, converted)
     if (converted) await raiseVersion(this, config)
+    // Read again: one converted above may have such a name.
+    const formNames = await ops.formNamesPlan(config)
+    const named = applyFormNames(config, formNames)
+    for (const line of formNamesLines(formNames, named)) this.say(line)
     const routes = await planRoutes(config)
     const routesMoved = applyRoutes(config, routes)
     for (const line of routesLines(routes, routesMoved)) this.say(line)
@@ -403,6 +454,7 @@ export default class UpgradeCheck extends BaseCommand {
       actions.blocks.length > 0 ||
       forms.left.length > 0 ||
       forms.stops.length > 0 ||
+      formNames.left.length + formNames.stops.length > 0 ||
       routesBlock(routes) ||
       codeBlocks
     const blocking = fix.findings.some((f) => f.kind === 'blocking') || waits
@@ -415,6 +467,7 @@ export default class UpgradeCheck extends BaseCommand {
       backup: fix.backup.path ?? null,
       actions: actionsReport(actions, moved),
       forms: formsReport(forms, converted),
+      formNames: formNamesReport(formNames, named),
       routes: routesReport(routes, routesMoved),
       renamed: renamedNamesReport(renamed, written),
       bundleForms,

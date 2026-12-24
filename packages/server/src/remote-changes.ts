@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
 import {
+  formNameRefusedIn,
   formsBeforeIn,
   normaliseUuid,
   RemotePermissions,
@@ -137,8 +138,9 @@ export async function unpackChange(file: string) {
     )
     if (formsBefore) throw new ChangeBundleError(`It cannot be taken: ${formsBefore}.`)
     for (const { path, after } of read.change.files) {
-      const routes = after === null ? undefined : routesBeforeIn(path, after)
-      if (routes) throw new ChangeBundleError(`It cannot be taken: ${routes}.`)
+      const refused =
+        after === null ? undefined : (routesBeforeIn(path, after) ?? formNameRefusedIn(path, after))
+      if (refused) throw new ChangeBundleError(`It cannot be taken: ${refused}.`)
     }
     // Story 481: every file is one a change may carry, or the whole change is refused.
     for (const { path } of read.change.files) {

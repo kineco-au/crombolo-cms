@@ -3,7 +3,7 @@
  * back office lists, and what an alias written for one is stored as. docs/forms.md, "A form an
  * editor picks".
  */
-import type { SiteForm } from '@crombolo/core'
+import { formNameTaken, type SiteForm } from '@crombolo/core'
 import { type Db, WorkspaceFileRepository } from '@crombolo/data'
 import { FORMS_DIR, loadSchemaDirectory, siteFormsIn } from '@crombolo/schema'
 import {
@@ -13,6 +13,7 @@ import {
   withDefinitionTree,
   withMainOnly,
 } from './definition-tree.ts'
+import { entryFormKey } from './entry-forms.ts'
 
 /** The site's forms as Main's files, or a workspace's copy of them, have them now. */
 export async function formsToPick(
@@ -36,15 +37,21 @@ export async function formsToPick(
   )
 }
 
-/** What a picker stores for a form named by its alias: its key, or its alias where it has none. */
+/**
+ * What a picker stores for a form named by its alias, or by the alias it had before 0.110.0, which
+ * is its key (story 780): its key, or its alias where it has none.
+ */
 export function pickOf(forms: readonly SiteForm[], named: string): string | undefined {
-  const form = forms.find(({ alias }) => alias.toLowerCase() === named.trim().toLowerCase())
-  return form && (form.key ?? form.alias)
+  const name = named.trim().toLowerCase()
+  const form =
+    forms.find(({ alias }) => alias.toLowerCase() === name) ??
+    (formNameTaken(name) ? forms.find(({ key }) => key?.toLowerCase() === name) : undefined)
+  return form && entryFormKey(form)
 }
 
 /** A form as the picker lists it, with what it asks. */
 export const listedPick = (form: SiteForm, word: (text: string) => string) => ({
-  key: form.key ?? form.alias,
+  key: entryFormKey(form),
   alias: form.alias,
   name: form.name,
   fields: form.fields.map((field) => ({

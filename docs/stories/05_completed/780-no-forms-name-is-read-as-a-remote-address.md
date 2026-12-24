@@ -39,7 +39,8 @@ Taken 2026-12-24.
 1. **The names are refused, and the addresses stay as they are.** Moving the routes under a prefix no
    alias can have would break every host and command line of 0.109.0.
 2. **A form already called one of them is refused too** (asked): the site does not start, and is told
-   which form and what to run, as one with a form that cannot be read is. A warning, and saying nothing,
+   which form and what to run. (A form that cannot be read stops only the pages that show it, so this is a check of
+   its own at start.) A warning, and saying nothing,
    were offered and not chosen.
 3. **Its old name becomes its key** (asked). Entries of a form with no key are kept under its alias, and
    a page's picker stores the same, so a plain rename would leave both behind. `crombolo upgrade check
@@ -58,30 +59,42 @@ By default, unless the build finds a reason against:
 
 ## Acceptance criteria
 
-- [ ] `crombolo forms new` and *New form* refuse `add`, `all`, `delete`, `entry`, `forms`, `retry` and
+- [x] `crombolo forms new` and *New form* refuse `add`, `all`, `delete`, `entry`, `forms`, `retry` and
       `state`, whatever the case, and say to choose another name.
-- [ ] One list of those words serves every refusal, and a test fails when a route under `form-entries/`
+- [x] One list of those words serves every refusal, and a test fails when a route under `form-entries/`
       gains a word that is not in it.
-- [ ] A site with a form already called one of them does not start; the message names the file and
+- [x] A site with a form already called one of them does not start; the message names the file and
       `crombolo upgrade check --fix`. `components check` and `upgrade check` report it, and saving one in
       the back office is refused.
-- [ ] `crombolo upgrade check --fix` renames the file and what it exports, writes the old alias as its
+- [x] `crombolo upgrade check --fix` renames the file and what it exports, writes the old alias as its
       `key` where it has none, and changes every import of it in the site's components. What it can't
       change is left whole, with what to write.
-- [ ] After it, a test shows that the form's entries from before are listed under it in the Inbox and by
+- [x] After it, a test shows that the form's entries from before are listed under it in the Inbox and by
       `crombolo entries list`, a new one joins them, a page that picked the form still draws it, and an app
       that asks for it by the old name still gets it.
-- [ ] A `key` that is neither a UUID nor one of those words is refused as it is today.
-- [ ] The conformance suite, for a remote that names `form-entry-reads`: lists every form's entries and
+- [x] A `key` that is neither a UUID nor one of those words is refused as it is today.
+- [x] The conformance suite, for a remote that names `form-entry-reads`: lists every form's entries and
       checks the shape, reads one in full where there is one, and expects 404 `not-found` for an unknown
       entry.
-- [ ] For a remote that names `background-job-drops`: dropping an unknown job answers 404, and one that
+- [x] For a remote that names `background-job-drops`: dropping an unknown job answers 404, and one that
       is not waiting is refused. It drops no job that waits.
-- [ ] A remote that names either and does not answer it fails, with a test of each; one that names
+- [x] A remote that names either and does not answer it fails, with a test of each; one that names
       neither passes, the check skipped.
-- [ ] `docs/remote-protocol.md`, `docs/forms.md` and the release notes say so, and the upgrade notes tell
+- [x] `docs/remote-protocol.md`, `docs/forms.md` and the release notes say so, and the upgrade notes tell
       an operator what to run first.
 
 ## Implementation
 
-_Not started._
+- `packages/core/src/form-names.ts` holds the list (`TAKEN_FORM_NAMES`) and what reads a file's path for one. The words
+  `remote-form-entries.ts` compares with are typed by it, so a new one there does not compile until it is listed.
+- Refused by `siteFormsAmong` (`components check`, bundles), `newSiteForm`, the components' file port
+  (`adapters/form-file-port.ts`, in Main and in a workspace), `loadBundle` and `unpackChange`, and at start by
+  `refuseFormNames` (`form-names.ts` in `@crombolo/server`). `crombolo upgrade` refuses before anything is changed.
+- `packages/cli/src/support/upgrade-form-names.ts` plans and writes the rename, after the forms of before are converted.
+  Taken as defaults: what a form exports keeps its name where something takes it other than by name (`import()`,
+  `import * as`); an open workspace that changes such a form stops `--fix`, as it does for the forms of before; two
+  forms of one of these names, in two folders, are left to be renamed by hand.
+- After a rename, `form-entries/state` still answers as the protocol's own address: a client asks by the new name.
+- The conformance checks are `form-entry-reads` and `background-job-drops`. The second tries to drop only a job that has
+  succeeded, which never waits again.
+- Tests: `tests/form-names.test.ts`, `tests/remote-conformance.test.ts`. On SQLite; Postgres is CI's.

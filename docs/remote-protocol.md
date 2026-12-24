@@ -852,7 +852,8 @@ Story 243. Form entries, read and deleted as the signed-in person, under the for
 permissions: reading entries, managing them, and seeing their sensitive values. CI is
 refused (403 `needs-person`). `{form}` is a form's alias or key, or the name its entries are listed
 under where one form alone has it: a form of either kind, a type whose entries no form sent, or one since
-deleted (story 744, [`forms.md`](forms.md#which-form-an-entry-is-of-story-744)). No list holds a sensitive
+deleted (story 744, [`forms.md`](forms.md#which-form-an-entry-is-of-story-744)). No form is called `add`, `all`, `delete`,
+`entry`, `forms`, `retry` or `state` (story 780), so each of those is always the address below and never a form. No list holds a sensitive
 answer: its value is `redacted`, whoever asks.
 
 | | |
@@ -1777,6 +1778,10 @@ The suite is read-only unless `--push` is given. It covers:
   access read back, when offered;
 - background jobs listed, and a retry of an unknown job and of one that has not
   failed refused, when offered and the token may;
+- a drop of an unknown job, and of one that is done, refused, when `background-job-drops` is
+  offered and the token may: it drops none that waits;
+- every form's entries listed, one read, and an unknown one not found, when
+  `form-entry-reads` is offered;
 - media listed and one shown with what uses it, an unknown item not found, and its
   name changed and changed back; an item's access read and a change it cannot read
   refused; and a page shown, when offered and the token may;

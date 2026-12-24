@@ -4,7 +4,9 @@
  * field holds, as the Inbox does, under the same form permissions. The command line
  * runs these routes on a hosted site and, in process, on a local one.
  */
+
 import type { Principal } from '@crombolo/api-management/domain'
+import type { TakenFormName } from '@crombolo/core'
 import { type Db, FormEntryRepository, libraryFormsOfEntries } from '@crombolo/data'
 import type { EntryAsked } from '@crombolo/render'
 import { recordAudit } from './adapters/audit.ts'
@@ -434,28 +436,30 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
   ): Promise<Response> => {
     if (principal.ci) return problem(403, NEEDS_PERSON)
     const access = entryAccess(principal)
-    if (named === 'delete') {
+    // Each a name no form may have, so that none is read as one.
+    const asks = (word: TakenFormName) => named === word
+    if (asks('delete')) {
       if (request.method !== 'POST') return new Response(null, { status: 405 })
       if (!access.manage) return forbidden('delete form entries')
       const level = options.levelRefusal()
       if (level) return level
       return remove(request, principal, access.sensitive)
     }
-    if (named === 'state' && options.decide) {
+    if (asks('state') && options.decide) {
       if (request.method !== 'POST') return new Response(null, { status: 405 })
       if (!access.manage) return forbidden('review form entries')
       const level = options.levelRefusal()
       if (level) return level
       return decideAll(request, principal, options.decide)
     }
-    if (named === 'retry' && options.retry) {
+    if (asks('retry') && options.retry) {
       if (request.method !== 'POST') return new Response(null, { status: 405 })
       if (!access.manage) return forbidden('review form entries')
       const level = options.levelRefusal()
       if (level) return level
       return tryAgain(request, principal, options.retry)
     }
-    if (named === 'add' && request.method === 'POST' && options.store) {
+    if (asks('add') && request.method === 'POST' && options.store) {
       if (!access.manage) return forbidden('add form entries')
       const level = options.levelRefusal()
       if (level) return level
@@ -463,7 +467,7 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
     }
     if (request.method !== 'GET') return new Response(null, { status: 405 })
     if (!access.read) return forbidden('read form entries')
-    if (named === undefined || named === 'forms') return listForms()
+    if (named === undefined || asks('forms')) return listForms()
     const known = await options.entryForms()
     const form = await formNamed(known, named)
     // What a deleted form asked is gone, so nothing says what its columns are.

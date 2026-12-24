@@ -4,10 +4,11 @@
  * waiting. Nothing here may carry a secret — the database is named by host and
  * database only, never by its URL.
  */
-import { CONVERT_FORMS, MOVE_ROUTES } from '@crombolo/core'
+import { CONVERT_FORMS, MOVE_ROUTES, TAKEN_FORM_NAMES } from '@crombolo/core'
 import { MigrationStepError, UpgradeRefusedError } from '@crombolo/data'
 import { ActionsBeforeError, actionsBeforeParts } from './actions-before.ts'
 import { DatabaseNotReadyError, UpgradePendingError } from './database.ts'
+import { FormNamesError } from './form-names.ts'
 import { FormsBeforeError, formsBeforeParts } from './forms-before.ts'
 import { RoutesBeforeError, routesBeforeParts } from './routes-before.ts'
 import { SchemaBootError } from './schema.ts'
@@ -34,6 +35,12 @@ export function describeBootFailure(error: unknown, database: string): BootFailu
       title: "The site's forms are as they were written before",
       detail: `A form is a component over a type and an action now. This site still has ${formsBeforeParts(error.found).join(', ')}.`,
       remedy: `Run \`${CONVERT_FORMS}\`, which converts them and says what it leaves, then start the site again.`,
+    }
+  if (error instanceof FormNamesError)
+    return {
+      title: 'A form has a name Crombolo uses itself',
+      detail: `A form cannot be called ${TAKEN_FORM_NAMES.join(', ')}. This site has ${error.found.join(', ')}.`,
+      remedy: `Run \`${CONVERT_FORMS}\`, which renames it and keeps its entries, then start the site again.`,
     }
   if (error instanceof RoutesBeforeError)
     return {

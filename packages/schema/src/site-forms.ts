@@ -7,7 +7,10 @@ import { join, posix } from 'node:path'
 import {
   ACCOUNT_FIELDS,
   type AskedField,
+  definesForm,
   type FormOverKind,
+  formNameTaken,
+  formNameTakenSays,
   type SiteForm,
   type SiteFormProblem,
   type SiteForms,
@@ -33,13 +36,11 @@ const ACTIONS = 'actions/'
 /** Where a generation of the views keeps the forms it rewrites as they were written. */
 export const FORM_SOURCES_DIR = '.forms'
 
-const DEFINES = /\bimport\s*\{[^}]*\bdefineForm\b[^}]*\}\s*from\s*['"][^'"]+['"]/
 const WRITTEN = /^export[ \t]+const[ \t]+([\w$]+)[ \t]*=[ \t]*defineForm[ \t]*(?=\()/gm
 const IMPORT = /^[ \t]*import\s+(?!type\b)([^'"]*?)\s*from\s*(['"])([^'"\n]+)\2[ \t]*;?/gm
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** Whether a component is a form made by `defineForm`. */
-export const definesForm = (source: string): boolean => DEFINES.test(source)
+export { definesForm }
 
 /** What a name in a file is: `name` of the module `from`, or `*` for all of it. */
 interface Imported {
@@ -284,13 +285,19 @@ function readForm(set: SchemaSet, file: string, source: string): SiteForm {
       'default.tsx draws every form without markup of its own: a form goes in a file of its own name.',
       Math.max(0, source.search(/\bdefineForm\s*\(/)),
     )
+  if (formNameTaken(alias))
+    throw new FormProblem(
+      `${formNameTakenSays(alias)} Name its file another way.`,
+      Math.max(0, source.search(/\bdefineForm\s*\(/)),
+    )
   const { component, opens } = callIn(source, alias)
   const { argument, more } = parseCallObject(source, opens)
   const says = entriesOf(argument, FORM_SAYS, 'A form')
   const name = textIn(says.get('name'), "A form's `name`")
   if (!name?.trim()) return fail('A form has a `name`.', says.get('name')?.value ?? argument)
   const key = textIn(says.get('key'), "A form's `key`")
-  if (key !== undefined && !UUID.test(key))
+  // One of those names is a form's from before 0.110.0, whose entries are kept under it.
+  if (key !== undefined && !UUID.test(key) && !formNameTaken(key))
     fail("A form's `key` is a UUID.", (says.get('key') as ObjectEntry).value)
   const imports = importsOf(source)
   const { type, kind } = typeOf(set, imports, says.get('type'), argument)
@@ -329,6 +336,22 @@ function readForm(set: SchemaSet, file: string, source: string): SiteForm {
     file,
     line: positionAt(source, argument.start).line,
   }
+}
+
+/** A form's file with a key where it has none; undefined where what it says cannot be read. */
+export function withFormKey(source: string, alias: string, key: string): string | undefined {
+  let argument: ObjectNode
+  try {
+    argument = parseCallObject(source, callIn(source, alias).opens).argument
+  } catch {
+    return undefined
+  }
+  if (argument.entries.some((entry) => entry.key === 'key')) return source
+  const at = source.indexOf('{', argument.start) + 1
+  const margin = /^[ \t]*\n([ \t]*)/.exec(source.slice(at))?.[1]
+  const says = `key: '${key}',`
+  const line = margin === undefined ? ` ${says}` : `\n${margin}${says}`
+  return source.slice(0, at) + line + source.slice(at)
 }
 
 const NAME = /^[A-Za-z0-9_-]+$/

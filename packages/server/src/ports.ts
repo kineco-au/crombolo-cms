@@ -73,6 +73,7 @@ import { createDictionaryPort } from './adapters/dictionary.ts'
 import { createDocumentPort } from './adapters/documents.ts'
 import { createElementPort } from './adapters/elements.ts'
 import { createComponentsPort, createFileSystemPort } from './adapters/file-system.ts'
+import { formFilePort } from './adapters/form-file-port.ts'
 import { createDiagnosticsPort } from './adapters/health.ts'
 import { createMediaPort } from './adapters/media.ts'
 import { createMemberGroupPort } from './adapters/member-groups.ts'
@@ -667,7 +668,9 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
           actionFilePort(
             compilingFilePort(
               triedMiddleware(
-                triedRoutes(createComponentsPort(options.config.componentsDir, readOnly)),
+                triedRoutes(
+                  formFilePort(createComponentsPort(options.config.componentsDir, readOnly)),
+                ),
               ),
             ),
             options.config.componentsDir,
@@ -694,7 +697,9 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       workspaceActionFilePort(
         workspaceActionFilePort(
           workspaceActionFilePort(
-            compilingFilePort(triedMiddleware(triedRoutes(port, workspace), workspace)),
+            compilingFilePort(
+              triedMiddleware(triedRoutes(formFilePort(port), workspace), workspace),
+            ),
           ),
           ROUTES_DIR,
         ),

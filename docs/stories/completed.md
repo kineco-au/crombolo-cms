@@ -326,6 +326,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `753` | Forms are tested end to end, documented and walked through | must | L | done | 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750, 751, 752, 764 |
 | `764` | Deleting an entry deletes every copy of its answers | must | S | done | 746, 752 |
 | `765` | The old forms' tables are dropped | should | S | done | 752 |
+| `780` | No form's name is read as a remote address, and the remote checks cover entries and jobs | should | M | done | 744, 751 |
+| `781` | The list of forms gives each form's key | should | S | done | 744 |
 
 ### Epic K — Moving content
 

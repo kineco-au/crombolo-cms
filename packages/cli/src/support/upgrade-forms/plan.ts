@@ -6,7 +6,12 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join, posix, relative, sep } from 'node:path'
-import { type AskedField, extensionFieldName, LIBRARY_FORM_BLOCK_KEY } from '@crombolo/core'
+import {
+  type AskedField,
+  extensionFieldName,
+  formNameTaken,
+  LIBRARY_FORM_BLOCK_KEY,
+} from '@crombolo/core'
 import { oldHandlerRunSays, oldLibraryFormSays } from '@crombolo/data'
 import {
   askedFields,
@@ -38,6 +43,7 @@ import {
   hasFormsBefore,
 } from '@crombolo/server'
 import { removeEmptyFolder, writeAllOrNone } from '../all-or-none.ts'
+import { RENAMED_FORM } from '../upgrade-form-names.ts'
 import { type ActionMade, actionOf, HANDLER_MODULE, type SiteFunction } from './action.ts'
 import {
   type ClassNamed,
@@ -500,8 +506,14 @@ class Planner {
       ...(this.#library ? { values: [...FORM_VALUES] } : {}),
       markup,
     })
+    // One whose name no form may have is renamed once it is written (story 780).
+    const named = formNameTaken(form.alias)
+      ? formFile.replace(/\.tsx$/, `${RENAMED_FORM}.tsx`)
+      : formFile
+    if (named !== formFile)
+      notes.push(`is renamed, as Crombolo uses the name "${form.alias}" itself`)
     const read = siteFormsAmong(
-      formFilesAmong(new Map([[formFile.slice(COMPONENTS.length), text]])),
+      formFilesAmong(new Map([[named.slice(COMPONENTS.length), text]])),
       set,
     )
     if (read.forms.length !== 1)

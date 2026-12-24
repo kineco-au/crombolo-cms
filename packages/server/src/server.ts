@@ -326,6 +326,7 @@ import {
   unansweredFiles,
 } from './file-items.ts'
 import { entryAccess } from './form-entries-api.ts'
+import { refuseFormNames } from './form-names.ts'
 import { formsToPick, listedPick } from './form-picks.ts'
 import { FORMS_BEFORE_PATH, pageHasChanged, refuseFormsBefore } from './forms-before.ts'
 import { mayGrant } from './grant-policy.ts'
@@ -885,6 +886,8 @@ export async function createServer(
   refuseActionsBefore(config)
   // Story 751: so are forms as they were before 0.109.0.
   refuseFormsBefore(config)
+  // Story 780: and a form whose name is one the CMS uses.
+  refuseFormNames(config)
   // Story 768: and routes the config still lists.
   refuseRoutesBefore(config)
   configureLogging({

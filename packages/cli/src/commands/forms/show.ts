@@ -1,4 +1,5 @@
 import { type AnswerCondition, INPUT_WORDS } from '@crombolo/core'
+import { entryFormKey } from '@crombolo/server'
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { formOf, formUsage } from '../../support/forms.ts'
@@ -63,6 +64,7 @@ export default class FormsShow extends BaseCommand {
       )
     return {
       ...form,
+      key: entryFormKey(form),
       type,
       action: form.action ?? null,
       values: form.values ?? [],

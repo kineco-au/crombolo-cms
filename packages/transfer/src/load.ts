@@ -10,6 +10,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import {
+  formNameRefusedIn,
   formsBeforeIn,
   isMemberTypeBefore,
   isSiteConfig,
@@ -670,6 +671,13 @@ export function loadBundle(dir: string): LoadedBundle {
     })
   const formsBefore = formsBeforeIn(Object.values(manifest.carries ?? {}).flat())
   if (formsBefore) problems.push({ file: MANIFEST_FILE, message: formsBefore })
+  // Story 780: nor does one start with a form of a name no form may have.
+  for (const path of (manifest.carries?.components ?? []).filter((one) =>
+    existsSync(join(dir, one)),
+  )) {
+    const named = formNameRefusedIn(path, readFileSync(join(dir, path), 'utf8'))
+    if (named) problems.push({ file: MANIFEST_FILE, message: named })
+  }
   // Story 768: a site's config that lists routes is one no site of this release starts with.
   for (const path of (manifest.carries?.code ?? []).filter(isSiteConfig)) {
     const routes = existsSync(join(dir, path))

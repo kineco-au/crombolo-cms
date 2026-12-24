@@ -108,6 +108,7 @@ export * from './email-ses.ts'
 export * from './email-settings.ts'
 export * from './email-text.ts'
 export * from './entries-csv.ts'
+export { entryFormKey } from './entry-forms.ts'
 export {
   type ActivityAnswer,
   type ActivityPart,
@@ -159,6 +160,7 @@ export { fileClashes } from './file-clashes.ts'
 export * from './file-intake.ts'
 export { removeUnnamedFileObjects, type UnansweredFile, unansweredFiles } from './file-items.ts'
 export { followMoves } from './file-moves.ts'
+export * from './form-names.ts'
 export * from './form-picks.ts'
 export * from './forms-before.ts'
 export * from './git.ts'

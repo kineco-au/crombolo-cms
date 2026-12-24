@@ -492,8 +492,9 @@ describe(`an app's form on the live site (story 748, ${dialectUnderTest})`, () =
         check: ACTION_STEP_FIELD,
       },
     })
+    // Its signed value is random, and may hold any of the short ones.
     for (const word of ['bookings.book', '40', 'maxEntries', 'minimum', 'sensitive', 'components/'])
-      expect(text).not.toContain(word)
+      expect(text.replace(/"[\w-]+\.[\w-]{20,}"/g, '""')).not.toContain(word)
     expect((await s.drawn(BOOKINGS_KEY)).alias).toBe('bookings')
     expect((await s.drawn(BOOKINGS_KEY.toUpperCase())).alias).toBe('bookings')
     expect((await s.ask(`${API}/forms/nope`)).status).toBe(404)

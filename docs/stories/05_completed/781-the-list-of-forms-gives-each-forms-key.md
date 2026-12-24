@@ -20,16 +20,18 @@ gives it only where the form has one of its own.
 
 ## Acceptance criteria
 
-- [ ] `crombolo forms list -o json` gives `key` for each form: the value its entries are kept under, so
+- [x] `crombolo forms list -o json` gives `key` for each form: the value its entries are kept under, so
       its alias where it has no key of its own. The command's spec names it.
-- [ ] `crombolo forms show <alias> -o json` always gives the same `key`.
-- [ ] The back office's list of forms (`GET <plugin>/api/forms`) gives `key` on each row, null for a form
+- [x] `crombolo forms show <alias> -o json` always gives the same `key`.
+- [x] The back office's list of forms (`GET <plugin>/api/forms`) gives `key` on each row, null for a form
       that cannot be read, as its name is.
-- [ ] A test shows the key listed is the one the form's entries are found by and its picker stores, for a
+- [x] A test shows the key listed is the one the form's entries are found by and its picker stores, for a
       form with a key and one without.
-- [ ] What the commands print as text is unchanged.
-- [ ] The command line reference and the release notes say so.
+- [x] What the commands print as text is unchanged.
+- [x] The command line reference and the release notes say so.
 
 ## Implementation
 
-_Not started._
+`key` is `entryFormKey` in `forms list`, `forms show` and `listSiteForms`; the pickers use the same function now. Tests:
+`tests/picked-forms-cli.test.ts` (listed, stored by a picker and found by, with a key and without),
+`tests/new-forms.test.ts`.

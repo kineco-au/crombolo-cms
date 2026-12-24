@@ -11,6 +11,7 @@ import {
   ExtensionActivityLog,
   ExternalLoginRepository,
   externalLoginProvider,
+  FormEntryRepository,
   JobRepository,
 } from '@crombolo/data'
 import { runConformance } from '@crombolo/remote-conformance'
@@ -137,6 +138,27 @@ describe(`the remote conformance suite (${dialectUnderTest})`, () => {
       queuedBy: null,
       runAt: new Date(Date.now() + 60 * 60_000),
     })
+    // One that is done, for background-job-drops to be refused, and an entry for form-entry-reads.
+    await new JobRepository(h.server.db).enqueue({
+      owner: 'site',
+      name: 'conformance.done',
+      payload: '{}',
+      maxAttempts: 1,
+      queuedBy: null,
+      runAt: new Date(Date.now() + 60 * 60_000),
+    })
+    await h.server.db.exec("UPDATE job SET state = 'succeeded' WHERE name = ?", [
+      'conformance.done',
+    ])
+    await new FormEntryRepository(h.server.db).create({
+      formKey: 'gone',
+      formAlias: 'gone',
+      culture: null,
+      pageKey: null,
+      ipHash: null,
+      userAgent: null,
+      values: [{ fieldAlias: 'email', values: ['ada@x.test'] }],
+    })
     // A row of what an extension did, for extension-activity to page, count and export.
     await new ExtensionActivityLog(h.server.db).record([
       {
@@ -172,7 +194,48 @@ describe(`the remote conformance suite (${dialectUnderTest})`, () => {
     expect(failed).toEqual([])
     expect(report.checks.filter((c) => c.skipped).map((c) => c.name)).toEqual([])
     expect(report.passed).toBe(true)
+    const waiting = await new JobRepository(h.server.db).list({ state: 'queued' })
+    expect(JSON.stringify(waiting)).toContain('conformance.wait')
   }, 60_000)
+
+  test('fails a remote that names entries or job drops and does not answer, and skips neither named (story 780)', async () => {
+    const h = await remote()
+    const bearer = await token(h)
+    const served = fetchFrom(h)
+    const run = async (answer: (url: URL) => Response | undefined, without: string[] = []) => {
+      const http = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(input instanceof Request ? input.url : String(input))
+        const own = answer(url)
+        if (own) return own
+        const response = await served(input, init)
+        if (url.pathname !== '/.well-known/crombolo-remote' || without.length === 0) return response
+        const says = (await response.json()) as { capabilities: string[] }
+        return Response.json({
+          ...says,
+          capabilities: says.capabilities.filter((one) => !without.includes(one)),
+        })
+      }) as typeof fetch
+      const report = await runConformance({
+        url: ORIGIN,
+        token: bearer,
+        timeoutMs: 60_000,
+        fetch: http,
+      })
+      return (name: string) => report.checks.find((check) => check.name.startsWith(name))
+    }
+    const none = () => Response.json({ code: 'not-found' }, { status: 404 })
+    const reads = await run((url) =>
+      /form-entries\/(?:all|entry)\//.test(url.pathname) ? none() : undefined,
+    )
+    expect(reads('form-entry-reads:')).toMatchObject({ ok: false })
+    expect(reads('background-job-drops:')).toMatchObject({ ok: true })
+    const drops = await run((url) => (url.pathname.endsWith('/drop') ? none() : undefined))
+    expect(drops('background-job-drops:')).toMatchObject({ ok: false })
+    expect(drops('form-entry-reads:')).toMatchObject({ ok: true })
+    const neither = await run(() => undefined, ['form-entry-reads', 'background-job-drops'])
+    expect(neither('form-entry-reads:')).toMatchObject({ ok: true, skipped: true })
+    expect(neither('background-job-drops:')).toMatchObject({ ok: true, skipped: true })
+  }, 120_000)
 
   test('checks the exchange for a person signed in through a provider', async () => {
     const { privateKey, publicKey } = await generateKeyPair('RS256')

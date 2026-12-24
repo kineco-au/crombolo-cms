@@ -9646,6 +9646,11 @@
                 "type": "string"
               },
               {
+                "name": "key",
+                "type": "string",
+                "description": "what its entries are kept under and a page that shows it stores: its own key, or its alias"
+              },
+              {
                 "name": "name",
                 "type": "string"
               },
@@ -22974,6 +22979,81 @@
             },
             {
               "name": "converted",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        {
+          "name": "formNames",
+          "type": "object",
+          "nullable": true,
+          "description": "the forms with a name Crombolo uses itself: those renamed, those left, and each workspace that stops it (story 780)",
+          "fields": [
+            {
+              "name": "renames",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "form",
+                    "type": "string"
+                  },
+                  {
+                    "name": "file",
+                    "type": "string"
+                  },
+                  {
+                    "name": "becomes",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "left",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "form",
+                    "type": "string"
+                  },
+                  {
+                    "name": "file",
+                    "type": "string"
+                  },
+                  {
+                    "name": "reason",
+                    "type": "string"
+                  },
+                  {
+                    "name": "write",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "stops",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "imports",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "renamed",
               "type": "array",
               "items": {
                 "type": "string"

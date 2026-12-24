@@ -319,9 +319,21 @@ What a form says:
 | `fields` | Over a type editors also use, the properties a visitor may fill |
 | `action` | What it is [sent to](#sending-a-form-to-its-action-story-742): one made by `formAction`, or another of the site's [actions](actions.md). Without one, its entries are kept |
 | `values` | The names of the values [a page may hand it](#a-form-an-editor-picks-story-749) |
-| `key` | A UUID, for a form that has always had one |
+| `key` | A UUID, for a form that has always had one, or the [name it had before](#names-a-form-cannot-have-story-780) |
 
 Its alias is its file's name. Two forms of one alias, or of one key, are refused.
+
+### Names a form cannot have (story 780)
+
+`add`, `all`, `delete`, `entry`, `forms`, `retry` and `state`, whatever their case: the
+[remote protocol](remote-protocol.md#form-entries-form-entries-optional) has them where it also takes a form's
+alias. A new form of one is refused, a file saved or renamed to one is too, and a site that has one does not start
+(`FormNamesError`). The list is `TAKEN_FORM_NAMES` in `@crombolo/core`, and a word added to the routes under
+`form-entries/` is added there.
+
+A site of before 0.110.0 may have one. `crombolo upgrade check` names it, and `--fix` renames its file, `state.tsx` to
+`stateForm.tsx`, with what it exports and what imports it, and writes `key: 'state'` in it. Its entries, and the
+pages that show it, are kept by that name, so it stays: taking the key out would lose both.
 
 ### New form (story 747)
 

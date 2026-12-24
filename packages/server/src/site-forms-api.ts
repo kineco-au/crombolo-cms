@@ -23,6 +23,7 @@ import {
   siteFormsAmong,
   typeKeyFor,
 } from '@crombolo/schema'
+import { entryFormKey } from './entry-forms.ts'
 import { extensionFieldsNamed } from './extension-offers.ts'
 import {
   type FormsPlace,
@@ -73,6 +74,8 @@ export function listSiteForms(files: ReadonlyMap<string, string>, set: SchemaSet
       folder: posix.dirname(path).slice(FORMS_DIR.length + 1),
       // Null for one that cannot be read, which its editor says why.
       name: said?.name ?? null,
+      // What its entries are kept under, and a picker stores.
+      key: said ? entryFormKey(said) : null,
       fieldCount: said?.fields.length ?? null,
     }
   })

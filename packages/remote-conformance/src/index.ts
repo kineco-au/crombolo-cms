@@ -423,6 +423,37 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
     assert(neither.status === 400, `a delete naming nothing answered ${neither.status}`)
   })
 
+  await check(
+    'form-entry-reads: lists every form’s entries, reads one, and refuses an unknown one',
+    async () => {
+      const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
+      if (!capabilities.includes('form-entry-reads')) return 'skip'
+      const env = `environments/${state.environment}/form-entries`
+      const listed = await api(`${env}/all/list?take=20`)
+      assert(listed.status === 200, `every form's entries answered ${listed.status}`)
+      const body = (await listed.json()) as { items?: Json[]; total?: unknown }
+      assert(Array.isArray(body.items), 'items is missing')
+      assert(typeof body.total === 'number', 'total is missing')
+      const isEntry = (entry: Json) =>
+        typeof entry.id === 'string' &&
+        typeof entry.formName === 'string' &&
+        Array.isArray(entry.values)
+      for (const entry of body.items ?? [])
+        assert(isEntry(entry), 'an entry has no id, formName or values')
+      const [first] = body.items ?? []
+      if (first) {
+        const read = await api(`${env}/entry/${encodeURIComponent(String(first.id))}`)
+        assert(read.status === 200, `an entry it lists answered ${read.status}`)
+        const entry = (await read.json()) as Json
+        assert(isEntry(entry) && entry.id === first.id, 'an entry read is not the one listed')
+      }
+      const unknown = await api(`${env}/entry/${crypto.randomUUID()}`)
+      assert(unknown.status === 404, `an unknown entry answered ${unknown.status}`)
+      assert(isProblem(unknown), 'not application/problem+json')
+      assert(((await unknown.json()) as Json).code === 'not-found', 'its code is not not-found')
+    },
+  )
+
   await check('site-search: answers pages, and refuses a bad query', async () => {
     const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
     if (!capabilities.includes('site-search')) return 'skip'
@@ -650,6 +681,29 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
         refused.status === 409,
         `retrying a job that has not failed answered ${refused.status}`,
       )
+      assert(isProblem(refused), 'not application/problem+json')
+    },
+  )
+
+  await check(
+    'background-job-drops: refuses an unknown job, and one that is not waiting',
+    async () => {
+      const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
+      if (!capabilities.includes('background-job-drops') || !state.may?.backgroundJobs)
+        return 'skip'
+      const env = `environments/${state.environment}/background-jobs`
+      const missing = await api(`${env}/${crypto.randomUUID()}/drop`, { method: 'POST' })
+      // A site that takes no changes refuses any drop first.
+      if (missing.status === 403 && ((await missing.json()) as Json).code === 'access-level') return
+      assert(missing.status === 404, `dropping an unknown job answered ${missing.status}`)
+      assert(isProblem(missing), 'not application/problem+json')
+      // One that is done, which never waits again: a failed one may be run again meanwhile.
+      const listed = await api(`${env}?state=succeeded&take=1`)
+      assert(listed.status === 200, `the jobs that are done answered ${listed.status}`)
+      const [done] = ((await listed.json()) as { items?: Json[] }).items ?? []
+      if (done?.state !== 'succeeded') return
+      const refused = await api(`${env}/${done.id}/drop`, { method: 'POST' })
+      assert(refused.status === 409, `dropping a job that is done answered ${refused.status}`)
       assert(isProblem(refused), 'not application/problem+json')
     },
   )

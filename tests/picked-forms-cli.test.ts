@@ -86,6 +86,31 @@ export const formsPage = pageType({
     expect(picked('/Contact')).toBe('callbacks')
   }, 120_000)
 
+  test('that is the key `forms list` and `forms show` say, and entries are found by (story 781)', async () => {
+    const { items } = ok<{ items: Array<{ alias: string; key: string }> }>('forms', 'list')
+    const keys = Object.fromEntries(items.map(({ alias, key }) => [alias, key]))
+    expect(keys).toEqual({ enquiries: KEY, callbacks: 'callbacks' })
+    for (const [alias, key] of Object.entries(keys)) {
+      expect(ok<{ key: string }>('forms', 'show', alias).key).toBe(key)
+      ok('content', 'update', '/Contact', '--set', `form=${alias}`)
+      expect(picked('/Contact')).toBe(key)
+      await withSiteDb(here, (db) =>
+        new FormEntryRepository(db).create({
+          formKey: key,
+          formAlias: alias,
+          culture: null,
+          pageKey: null,
+          ipHash: null,
+          userAgent: null,
+          values: [{ fieldAlias: 'name', values: ['Ada'] }],
+        }),
+      )
+      expect(ok<{ total: number }>('entries', 'list', alias).total).toBe(1)
+      await withSiteDb(here, (db) => db.exec('DELETE FROM form_entry'))
+    }
+    ok('content', 'update', '/Contact', '--set', 'form=callbacks')
+  }, 120_000)
+
   test('and in a workspace, a form of the workspace’s own', async () => {
     ok('workspace', 'open', 'Spring')
     await withSiteDb(here, async (db) => {

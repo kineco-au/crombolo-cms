@@ -1,3 +1,4 @@
+import { entryFormKey } from '@crombolo/server'
 import { BaseCommand } from '../../base.ts'
 import { formUsage, siteForms } from '../../support/forms.ts'
 import { siteConfig } from '../../support/site.ts'
@@ -22,6 +23,12 @@ export default class FormsList extends BaseCommand {
           type: 'object',
           fields: [
             { name: 'alias', type: 'string' },
+            {
+              name: 'key',
+              type: 'string',
+              description:
+                'what its entries are kept under and a page that shows it stores: its own key, or its alias',
+            },
             { name: 'name', type: 'string' },
             { name: 'type', type: 'string', description: 'the alias of its type' },
             { name: 'asks', type: 'array', items: { type: 'string' } },
@@ -61,6 +68,7 @@ export default class FormsList extends BaseCommand {
       const used = await formUsage(config, form)
       items.push({
         alias: form.alias,
+        key: entryFormKey(form),
         name: form.name,
         type: form.type.alias,
         asks: form.fields.map((field) => field.alias),

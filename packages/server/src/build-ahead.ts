@@ -6,6 +6,7 @@
  */
 import { loadActions, loadMiddleware, ViewSnapshots } from '@crombolo/render'
 import type { CromboloConfig } from './config.ts'
+import { FormNamesError, formsMisnamed } from './form-names.ts'
 import { RoutesBeforeError, routesBefore } from './routes-before.ts'
 import { createSiteBackOfficeBuild } from './site-backoffice-build.ts'
 import { checkRoutes, routesBeside } from './site-routes.ts'
@@ -16,6 +17,8 @@ export async function buildAhead(config: CromboloConfig): Promise<string[]> {
   const problems: string[] = []
   const listed = routesBefore(config) ?? []
   if (listed.length > 0) problems.push(new RoutesBeforeError(listed).message)
+  const misnamed = formsMisnamed(config)
+  if (misnamed.length > 0) problems.push(new FormNamesError(misnamed).message)
   const views = new ViewSnapshots({
     sourceDir: config.componentsDir,
     cacheDir: config.componentsCacheDir,

@@ -75,6 +75,8 @@ import {
   exportUsers,
   extractTarball,
   formsBeforeParts,
+  formsMisnamed,
+  formsMisnamedInWorkspaces,
   importMembers,
   importUsers,
   installBundleContent,
@@ -132,6 +134,11 @@ import {
   writeBundle,
   writeBundlePackage,
 } from '@crombolo/transfer'
+import {
+  type FormNamesPlan,
+  formNamesStopSays,
+  planFormNames,
+} from '../support/upgrade-form-names.ts'
 import {
   type FormsPlan,
   offersForForms,
@@ -785,13 +792,23 @@ async function formsInTheWay(config: CromboloConfig): Promise<string[]> {
   const db = await connect({
     file: existsSync(config.sqliteFile) ? config.sqliteFile : ':memory:',
   })
-  const held = await readFormsBefore(db, pagesFormsGoTo(config)).finally(() => db.close())
+  const [held, workspaces] = await Promise.all([
+    readFormsBefore(db, pagesFormsGoTo(config)),
+    formsMisnamedInWorkspaces(db),
+  ]).finally(() => db.close())
   const plan = planForms(config, held)
+  const misnamed = formsMisnamed(config)
   const files = formsBeforeParts(plan.found)
   return [
     ...plan.stops.map(({ message }) => message),
     ...(files.length > 0
       ? [`${files.join(', ')} would stop the site from starting: run \`${CONVERT_FORMS}\` first`]
+      : []),
+    ...workspaces.map(formNamesStopSays),
+    ...(misnamed.length > 0
+      ? [
+          `${misnamed.join(', ')} would stop the site from starting, as Crombolo uses that name itself: run \`${CONVERT_FORMS}\` first`,
+        ]
       : []),
     ...((routesBefore(config)?.length ?? 0) > 0
       ? [
@@ -807,6 +824,16 @@ export async function formsPlan(config: CromboloConfig): Promise<FormsPlan> {
   try {
     const held = await readFormsBefore(db, pagesFormsGoTo(config))
     return planForms(config, held, await offersForForms(config))
+  } finally {
+    await db.close()
+  }
+}
+
+/** What renaming the forms with a name no form may have would do (story 780). */
+export async function formNamesPlan(config: CromboloConfig): Promise<FormNamesPlan> {
+  const db = await connect({ file: config.sqliteFile })
+  try {
+    return planFormNames(config, await formsMisnamedInWorkspaces(db))
   } finally {
     await db.close()
   }
