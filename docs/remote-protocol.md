@@ -1546,6 +1546,9 @@ A host puts workspaces together and publishes them as one (story 790), at level 
 - **A release that is not ready** is 409 `conflict`, saying what it waits for; nothing is written.
 - **Someone who may not open a workspace in it** is given its `owner`, `changes` and `state`, with no `key` or `name`.
 - `Crombolo-Accept: scheduled`, or `accept`, goes ahead with a release in the way of a scheduled workspace.
+- **What is scheduled** (story 791): `GET coming-up` answers `{ items }`, releases and the workspaces scheduled on their own in one order,
+  `GET stuck` `{ total }`, and `GET published?skip=&take=` `{ total, items }`. Each item has a `kind`, `release` or `workspace`. A
+  workspace the person may not open has its `owner` and no `key` or `name`, and a `reason` of null.
 
 ## Names from before 0.111
 

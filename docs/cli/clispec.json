@@ -14828,7 +14828,7 @@
     },
     {
       "name": "release list",
-      "description": "the releases there are, and those published last",
+      "description": "what is coming up, releases and workspaces scheduled on their own, and what was published last",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
@@ -14839,7 +14839,7 @@
         {
           "name": "releases",
           "type": "array",
-          "description": "each not published yet, as `release show` gives it",
+          "description": "each not published yet, as `release show` gives it: first what can’t be, or was not, published, then soonest first, then those not scheduled",
           "items": {
             "type": "object"
           }
@@ -14847,6 +14847,22 @@
         {
           "name": "published",
           "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "scheduled",
+          "type": "array",
+          "description": "each workspace scheduled on its own, in the same order: owner, changes, state and goLive, with its key and name only where you may open it",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "publishedWorkspaces",
+          "type": "array",
+          "description": "each workspace published at its time on its own, newest first: owner, changes, publishedAt and publishedBy, with its key and name only where you may open it",
           "items": {
             "type": "object"
           }
@@ -28372,7 +28388,7 @@
         {
           "name": "others",
           "type": "array",
-          "description": "with --page: who else changed it in the last seven days, each `owner` and `at`, with `workspace` only where you may open it",
+          "description": "with --page: who else changed it in the last seven days, each `owner` and `at`, with `workspace` only where you may open it; with --scheduled: the scheduled ones you may not open, each `owner`, `changes`, `goLive`, and `release` when it is in one",
           "items": {
             "type": "object"
           }
@@ -28402,7 +28418,7 @@
         {
           "name": "--scheduled",
           "type": "boolean",
-          "description": "only those with a time, soonest first"
+          "description": "only those with a time: what can’t be, or was not, published, then soonest first"
         },
         {
           "name": "--page",

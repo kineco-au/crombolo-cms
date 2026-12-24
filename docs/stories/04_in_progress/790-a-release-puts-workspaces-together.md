@@ -130,7 +130,7 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
 - [x] The Management API and the remote protocol have each operation.
 - [x] The *Releases* tab is a section of its own, given by user group. At the upgrade each group that has
       *Workspaces* has it.
-- [ ] **The command line:** `crombolo release new`, `list`, `show`, `rename`, `add`, `remove`, `settle`
+- [x] **The command line:** `crombolo release new`, `list`, `show`, `rename`, `add`, `remove`, `settle`
       (with `--take`), `publish` (with `--at` and `--dry-run`), `unschedule` and `delete`, with `--profile` and `-o json`. `cli:spec`
       updated.
 - [ ] The back office is as drawn, with its words.
@@ -165,5 +165,5 @@ Choices made where the story left them open:
 - **Turning a workflow off** leaves a workspace waiting in a release approved, not published.
 - **A conflict in what can't be written so,** such as a page one deletes, is said and settled in the workspaces.
 
-Not shown yet, so not ticked: what is seen in the back office (its browser test is written and has not been run), `--profile` against a hosted site, and the
+Not shown yet, so not ticked: what is seen in the back office (its browser test is written and has not been run), and the
 tests on Postgres.

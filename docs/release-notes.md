@@ -58,6 +58,12 @@ point at `docs/stories/`.
   the *Releases* section for each user group that has *Site*.
 - **To do when upgrading (790):** take *Releases* from any user group that should not see the tab. Make no release until
   every server is upgraded: one on the release before does not show them.
+- **What is scheduled is listed (791).** *Releases* opens on *Coming up*: what was not published or can't be, then each
+  release and each workspace scheduled on its own, by day in your own time zone, then the releases not scheduled. Publish, schedule, change a
+  time or unschedule from there. The tab counts what needs attention, of those you may act on, and changes as things do.
+  *Published* lists releases and workspaces published by schedule, newest first. A workspace you may not open is listed by whose it is.
+  `crombolo release list` now has the workspaces scheduled on their own too (`scheduled` and `publishedWorkspaces` in its JSON), and
+  `crombolo workspace list --scheduled` those you may not open (`others`). `docs/workspaces.md`, "What is listed".
 - **A toast says where a change was saved (792).** Where a change made in Main goes into a workspace, *Saved in
   <workspace>* shows in place of *Document saved*: *Save as new workspace*, *Save into workspace*, a change a workflow
   covers, and a publish kept because it could not go live. After a site's own button leaves its change in a workspace,
