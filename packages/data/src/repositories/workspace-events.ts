@@ -28,6 +28,21 @@ export interface ConflictedItem {
   name: string
 }
 
+/** What a merge did to a page, languages treated the same together (story 783). */
+export interface MergedPage {
+  key: string
+  name: string
+  did: 'published' | 'unpublished' | 'scheduled' | 'changed' | 'moved' | 'deleted'
+  /** Absent for a page that does not vary by language. */
+  cultures?: string[]
+  /** The times a `scheduled` entry set, in UTC. */
+  publishAt?: string
+  unpublishAt?: string
+}
+
+/** The most pages a merge's event names; `pagesMore` counts the rest. */
+export const MERGED_PAGES_MOST = 1000
+
 /** The workspace as an event carries it. */
 export interface WorkspaceFacts {
   key: string
@@ -60,6 +75,7 @@ export async function recordWorkspaceEvent(
     by?: string | null
     change?: { key: string; name: string | null }
     items?: ConflictedItem[]
+    pages?: readonly MergedPage[]
   } = {},
 ): Promise<void> {
   const userKey = more.by ? normaliseUuid(more.by) : null
@@ -76,6 +92,14 @@ export async function recordWorkspaceEvent(
         ...madeBy(),
         ...(more.change ? { change: more.change } : {}),
         ...(more.items ? { items: more.items } : {}),
+        ...(more.pages
+          ? {
+              pages: more.pages.slice(0, MERGED_PAGES_MOST),
+              ...(more.pages.length > MERGED_PAGES_MOST
+                ? { pagesMore: more.pages.length - MERGED_PAGES_MOST }
+                : {}),
+            }
+          : {}),
       },
     },
     actor: { kind: 'user', name: '', userKey },

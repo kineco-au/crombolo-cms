@@ -11,6 +11,10 @@ point at `docs/stories/`.
   *Publish to Main* and *Schedule publish* no longer ask it. *Publish to Main* always has that name, and shows on a
   site that declared several questions too. `crombolo status` now also names each setting the site still has that is
   no longer read. No migration.
+- **A merge's event says what became of each page (783).** `Crombolo.WorkspaceMerged` carries `Pages`: each page the
+  merge published, unpublished, scheduled, changed without publishing, moved or deleted, with its languages and the
+  times it set, in UTC, up to 1,000, and `PagesMore` when there are more. Several workspaces merged together each name
+  their own. Nothing it carried before changes, and an event queued before the upgrade is sent as it was. No migration.
 
 ### Upgrade notes
 

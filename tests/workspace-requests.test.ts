@@ -290,6 +290,22 @@ async function site(files: Record<string, string> = {}, extraGroups: string[] = 
       state: doc.variants[0]?.state,
     }
   }
+  /** Story 783: the pages a workspace's `WorkspaceMerged` event names. */
+  const mergedPages = async (key: string) =>
+    (
+      await db.q
+        .selectFrom('content_event')
+        .select('facts')
+        .where('entity_type', '=', 'Workspace')
+        .where('kind', '=', 'workspace-merged')
+        .execute()
+    )
+      .map(
+        (e) =>
+          (JSON.parse(String(e.facts)) as { webhook: { key: string; pages?: unknown } }).webhook,
+      )
+      .filter((w) => w.key === key)
+      .map((w) => w.pages)
   const audit = async (key: string) =>
     (
       await db.q
@@ -317,6 +333,7 @@ async function site(files: Record<string, string> = {}, extraGroups: string[] = 
     request,
     inMain,
     audit,
+    mergedPages,
   }
 }
 
@@ -375,6 +392,13 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
     expect(await s.inMain(privacy)).toEqual({ body: 'Privacy new', state: 'Published' })
     expect(await s.inMain(banner)).toEqual({ body: 'Banner new', state: 'Published' })
     expect((await s.viewOf(key)).state).toBe('merged')
+    // Story 783: its event says each page was published.
+    expect(await s.mergedPages(key)).toEqual([
+      [
+        { key: privacy, name: 'Privacy', did: 'published' },
+        { key: banner, name: 'Banner', did: 'published' },
+      ],
+    ])
     // The change it made records each workflow and who approved it.
     const changes = new ChangeRepository(s.db)
     const change = (await changes.list(0, 10)).items.find((c) => c.key === merged.changeKey)
@@ -527,6 +551,10 @@ describe(`a workspace sent for approval (${dialectUnderTest}, story 664)`, () =>
     ).json()) as Shown
     expect(merged.state).toBe('merged')
     expect((await s.inMain(privacy)).state).not.toBe('Published')
+    // Story 783: its event says the page was scheduled, not published.
+    expect(await s.mergedPages(key)).toEqual([
+      [{ key: privacy, name: 'Privacy', did: 'scheduled', publishAt: at.toISOString() }],
+    ])
     await s.admin.server.jobs.runScheduledPublishing(new Date(at.getTime() + 1000))
     expect((await s.inMain(privacy)).state).toBe('Published')
   })
