@@ -9,10 +9,12 @@ import { join } from 'node:path'
 import { SETTINGS } from '@crombolo/server'
 import { buildManifest } from '../packages/cli/src/manifest.ts'
 import {
+  DEMO_DOCS_FOLDERS,
   DEMO_PAGES_DIR,
   DEMO_TEMPLATES_PAGE,
   DOCS_DIR,
   type DocsPage,
+  demoDocs,
   docsSections,
   GENERATED_HEADER,
   parseGuide,
@@ -20,8 +22,8 @@ import {
   templateInfos,
   walkthroughOf,
   withDemoTemplates,
-  writeDemoDocs,
 } from '../scripts/docs-site.ts'
+import { outOfDate } from '../scripts/generated.ts'
 import { ROOT } from '../scripts/packages.ts'
 import { listSites } from '../scripts/sites.ts'
 import type { WalkthroughStep } from '../sites/crombolo-demo/components/shared/walkthrough.tsx'
@@ -103,36 +105,15 @@ describe('a guide’s Spanish (story 753)', () => {
 describe('the generated pages', () => {
   test('the demo lists the templates there are today, in both languages', () => {
     const text = readFileSync(join(DEMO_PAGES_DIR, DEMO_TEMPLATES_PAGE), 'utf8')
-    expect(
-      withDemoTemplates(text) === text,
-      'the templates changed: run `bun run build:template`',
-    ).toBe(true)
+    expect(withDemoTemplates(text) === text, 'the templates changed: run `bun run generate`').toBe(
+      true,
+    )
     expect(text.match(/alias: 'templates',[^`]*`[^`]*demo\/crombolo/g)).toHaveLength(2)
   })
 
   test('the demo’s documentation is what the build writes today, file for file', async () => {
-    const fresh = mkdtempSync(join(ROOT, 'output', 'demo-docs-'))
-    try {
-      const written = writeDemoDocs(await buildManifest(), fresh)
-      const names = written.map((file) => file.slice(fresh.length + 1))
-      expect(
-        ['documentation', 'walkthroughs']
-          .flatMap((folder) =>
-            (readdirSync(join(DEMO_PAGES_DIR, folder), { recursive: true }) as string[])
-              .filter((file) => file.endsWith('.ts'))
-              .map((file) => `${folder}/${file}`),
-          )
-          .sort(),
-      ).toEqual(names.filter((name) => name.includes('/')).sort())
-      for (const name of names)
-        expect(
-          readFileSync(join(DEMO_PAGES_DIR, name), 'utf8') ===
-            readFileSync(join(fresh, name), 'utf8'),
-          `${name} changed: run \`bun run build:template\``,
-        ).toBe(true)
-    } finally {
-      rmSync(fresh, { recursive: true, force: true })
-    }
+    const stale = outOfDate({ files: demoDocs(await buildManifest()), folders: DEMO_DOCS_FOLDERS })
+    expect(stale, 'the pages changed: run `bun run generate`').toEqual([])
   })
 
   test('says it is generated, and what to edit instead', () => {

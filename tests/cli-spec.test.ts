@@ -1,6 +1,6 @@
 /**
  * Story 256: the command line's spec in `docs/cli/` is what the commands say
- * now. A deliberate change runs `bun run cli:spec` and commits the result.
+ * now. A deliberate change runs `bun run generate` and commits the result.
  */
 import { describe, expect, test } from 'bun:test'
 import {
@@ -13,7 +13,8 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { currentSpec, replaceFile, SPEC_JSON, SPEC_MARKDOWN } from '../scripts/cli-spec.ts'
+import { currentSpec, SPEC_JSON, SPEC_MARKDOWN } from '../scripts/cli-spec.ts'
+import { replaceFile } from '../scripts/generated.ts'
 
 /**
  * The file as the checkout holds it. Git on the host (a checkout, merge or stash) writes a
@@ -41,10 +42,12 @@ async function checkedOut(path: string): Promise<string> {
 }
 
 describe('the CLI spec in docs/cli', () => {
-  test('is what the commands say: run `bun run cli:spec` after changing one', async () => {
+  test('is what the commands say: run `bun run generate` after changing one', async () => {
     const { json, markdown } = await currentSpec()
-    expect(JSON.parse(await checkedOut(SPEC_JSON))).toEqual(JSON.parse(json))
-    expect(await checkedOut(SPEC_MARKDOWN)).toBe(markdown)
+    expect(JSON.parse(await checkedOut(SPEC_JSON)), 'run `bun run generate`').toEqual(
+      JSON.parse(json),
+    )
+    expect(await checkedOut(SPEC_MARKDOWN), 'run `bun run generate`').toBe(markdown)
   }, 60_000)
 
   test('names every command, and none of the version', async () => {
@@ -54,7 +57,7 @@ describe('the CLI spec in docs/cli', () => {
     for (const { name } of document.commands) expect(markdown).toContain(`### \`crombolo ${name}\``)
   }, 60_000)
 
-  test('`cli:spec` replaces each file whole, leaving nothing beside it, and an unchanged one alone', () => {
+  test('a generated file is replaced whole, leaving nothing beside it, and an unchanged one alone', () => {
     mkdirSync(join(process.cwd(), 'output'), { recursive: true })
     const dir = mkdtempSync(join(process.cwd(), 'output', 'cli-spec-'))
     try {

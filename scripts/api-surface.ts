@@ -10,8 +10,9 @@
  * because it would make another package's internals part of the promise. The
  * JSX runtimes are the exception: their names are the JSX compiler's contract.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { formatted, generateStep } from './generated.ts'
 import { ROOT } from './packages.ts'
 
 export const UMBRELLA = join(ROOT, 'packages/crombolo')
@@ -118,14 +119,54 @@ export function currentSurface(): { surface: Surface; problems: string[] } {
   return { surface, problems }
 }
 
-if (import.meta.main) {
-  const { surface, problems } = currentSurface()
-  if (problems.length > 0) {
-    console.error(problems.join('\n'))
-    process.exit(1)
+/** Each addition to and removal from the surface, and each mark given or taken away, a line each. */
+export function surfaceChanges(before: Surface, after: Surface): string[] {
+  const lines: string[] = []
+  for (const entry of [...new Set([...Object.keys(before), ...Object.keys(after)])].sort()) {
+    const old = before[entry]
+    const now = after[entry]
+    if (!old) lines.push(`+ ${entry}, a new entry point`)
+    if (!now) lines.push(`- ${entry}, the whole entry point`)
+    const without = (list: readonly string[] = [], other: readonly string[] = []) =>
+      list.filter((name) => !other.includes(name))
+    for (const name of without(now?.names, old?.names)) lines.push(`+ ${entry}: ${name}`)
+    for (const name of without(old?.names, now?.names)) lines.push(`- ${entry}: ${name}`)
+    const left = new Set(now?.names.map((name) => name.replace(/^type /, '')))
+    for (const [mark, said] of [
+      ['deprecated', '@deprecated'],
+      ['mayChange', '@mayChange'],
+    ] as const) {
+      for (const name of without(now?.[mark], old?.[mark]))
+        lines.push(`~ ${entry}: ${name} is now ${said}`)
+      for (const name of without(old?.[mark], now?.[mark]))
+        if (left.has(name)) lines.push(`~ ${entry}: ${name} is no longer ${said}`)
+    }
   }
-  writeFileSync(SNAPSHOT, `${JSON.stringify(surface, null, 2)}\n`)
-  // In the repository's own format, so `bun run check` passes on what this writes.
-  Bun.spawnSync(['bunx', 'biome', 'format', '--write', SNAPSHOT], { cwd: ROOT })
-  console.log(`  wrote    docs/api/surface.json (${Object.keys(surface).length} entry points)`)
+  return lines
 }
+
+/** What the API changed from, for the notes; a snapshot a merge left broken is only said to be. */
+function changesFromSnapshot(surface: Surface): string[] {
+  if (!existsSync(SNAPSHOT)) return surfaceChanges({}, surface)
+  let before: Surface
+  try {
+    before = JSON.parse(readFileSync(SNAPSHOT, 'utf8'))
+  } catch {
+    return ['the snapshot there could not be read: see what the API changed with `git diff`']
+  }
+  return surfaceChanges(before, surface)
+}
+
+if (import.meta.main)
+  await generateStep(() => {
+    const { surface, problems } = currentSurface()
+    if (problems.length > 0) throw new Error(problems.join('\n'))
+    const changes = changesFromSnapshot(surface)
+    return {
+      files: new Map([[SNAPSHOT, formatted(SNAPSHOT, JSON.stringify(surface, null, 2))]]),
+      notes:
+        changes.length > 0
+          ? ['What extensions and sites rely on changed (docs/api.md):', ...changes]
+          : [],
+    }
+  })

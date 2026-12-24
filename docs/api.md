@@ -69,7 +69,8 @@ on them. Each one's `package.json` description and README say it is internal.
 - **The snapshot.** `tests/api-surface.test.ts` reads each entry point's
   explicit export lists. It fails on any `export *`, on any subpath beyond the
   agreed ones, and on any name added or removed against `docs/api/surface.json`.
-  A deliberate change runs `bun run api:snapshot` and commits the new snapshot,
+  A deliberate change runs `bun run generate`, which lists each name added or
+  removed, and commits the new snapshot,
   so the change shows in review. Names are held, not signatures: TypeScript 7's
   native compiler has no stable JavaScript API to read them with.
 - **Deprecations.** Every name marked deprecated still resolves where it was,

@@ -801,9 +801,15 @@ what it reads from its input or terminal, colour, signals, output still being wr
 To see whether a failure comes from sharing, run the file with `CROMBOLO_TEST_OWN_START=1`,
 which starts every command alone.
 
+**The generated files** — `tests/generate.test.ts`: `bun run generate` on a copy of the checkout
+(`tests/support/checkout-copy.ts`), with a command's flag, the API and other sources changed. It
+names and puts right each file out of date, stops at a script that fails, and with `--check` writes
+nothing, even when it fails or is killed part way. What each file should hold is its own test's
+([`development.md`](development.md#generated-files)).
+
 **The command line's docs** — `tests/cli-spec.test.ts`: `docs/cli/clispec.json`
 and `docs/cli/commands.md` are what the commands say now, and a deliberate
-change runs `bun run cli:spec` and commits the result. `cli:spec` leaves a file already
+change runs `bun run generate` and commits the result. It leaves a file already
 holding its text alone (story `689`): renamed over on the host, a file is new, and the suite's
 container, reading through the bind mount, can find the name gone for a moment (`ENOENT`), so
 running it beside a full run made this test fail.
