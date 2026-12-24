@@ -16,46 +16,64 @@ The last approval merges a workspace (story `664`), as its sender, at that momen
 approved first and merged later, so work that needs approval cannot be timed, and several pieces of it
 cannot be merged together.
 
+## Decisions
+
+Taken by the maintainer, 2026-12-24:
+
+1. **The sender or any approver holds it.** The sender when sending; an approver, at any stage, when
+   approving. Only the sender, only the last approver, and a setting on the workflow were offered and not
+   chosen. A workspace in a release (story `790`) is always held.
+2. **A conflict leaves it approved.** Where Main has changed in its way, merging or scheduling it says
+   what is in the way and writes nothing. It stays approved and read-only until someone opens it to
+   settle that, which takes its approvals away. Sending it back at once, and keeping the approvals where
+   Main's value is taken, were offered and not chosen.
+3. **Its sender and whoever held it are told** when it is ready, in the back office and by e-mail where
+   the site sends them. Everyone who may merge it sees it as approved.
+4. **A time on a request stays,** where the workflow allows one and the workspace is in no release. Once
+   approved, the workspace is scheduled for that time and merged whole then (story `788`). **Approved
+   after its time, the time is removed:** the workspace is approved and waiting, and is not merged by
+   itself. Until story `788` is built a time works as it does today.
+
+Taken as defaults, not asked:
+
+- **A hold stays** once anyone has asked for it, until the workspace is merged by hand, withdrawn or sent
+  back.
+- **No limit on how long it waits.** The list says since when.
+- **Changing it needs approval again,** from the start, as one sent back and sent again does.
+- **Requests waiting at the upgrade** are decided as they were sent.
+
 ## Proposed
 
-- **Asked at the send.** *Send for approval* can hold the workspace once approved. Left alone, the last
-  approval merges it, as today.
+- **Asked at the send, or at an approval.** *Send for approval* can hold the workspace once approved,
+  and so can anyone approving it. Left alone, the last approval merges it, as today.
 - **Approved and waiting.** A held workspace stays read-only after its last approval and is not merged.
-  It says who approved it and when.
-- **Told it is ready.** Whoever sent it, and whoever else may merge it, is told once.
+  It says who approved it, who held it, and since when.
+- **Told it is ready:** its sender and whoever held it.
 - **Then merged, by whoever may merge it,** with nothing more asked of the approvers. Setting a time is
   story `788`.
-- **Changing it needs approval again.** Opening it to change it, or settling a conflict that has come up
-  since, takes its approvals away, and it is sent again.
+- **Changing it needs approval again.** Opening it to change it, or to settle a conflict that has come
+  up since, takes its approvals away, and it is sent again.
 - **Withdrawn or discarded** as one waiting for approval is.
-
-## Open decisions
-
-1. **A time on a request** (story `664`), which a workflow may allow today: the merge is made at the last
-   approval and each page scheduled. Recommended: it stays for a workspace in no release, and from story
-   `788` the whole merge waits for that time; approved after it, the workspace is merged at once. The
-   alternatives are to take it away, or to leave it as it is.
-2. **Who is told it is ready.** Recommended: its sender, in the Inbox and by e-mail where the site sends
-   them, and it is listed for everyone who may merge it.
-3. **A conflict found while it waits.** Recommended: it stays approved and says what is in the way; only
-   settling it takes the approvals away. The alternative is to send it back at once.
-4. **Whether an approver can ask for it to be held.** Recommended: no, the sender alone.
-5. **How long it may wait.** Recommended: no limit, and the list of workspaces says since when.
 
 ## Acceptance criteria
 
-- [ ] A workspace sent with the hold asked for is approved and waiting after its last approval: nothing is
-      in Main, and it takes no change.
+- [ ] A workspace held by its sender, or by an approver at any stage, is approved and waiting after its
+      last approval: nothing is in Main, and it takes no change.
 - [ ] Without it, the last approval merges it as today, and a test holds that.
 - [ ] It is merged by whoever may merge it, as its sender's merge is today, the change recording each
       workflow and who approved.
-- [ ] Changing it, or settling a conflict, takes its approvals away, and it has to be sent again.
-- [ ] Its sender is told once that it is ready.
+- [ ] Where Main has changed in its way, merging it writes nothing and says what is in the way, and it
+      stays approved. Opening it to change it or to settle that takes its approvals away, after asking,
+      and it has to be sent again.
+- [ ] Its sender and whoever held it are each told once that it is ready, by e-mail too where the site
+      sends them.
+- [ ] A request with a time, approved after that time, is approved and waiting with no time, and is not
+      merged.
 - [ ] Withdrawing and discarding it work as for one waiting for approval.
 - [ ] An administrator's merge without approval (story `672`) is as it is.
 - [ ] A request waiting at the upgrade is decided as it was sent.
 - [ ] An event says a workspace is approved and waiting, with its row in `docs/webhooks.md`.
-- [ ] **The command line:** `crombolo workspace send --hold`, the state in `workspace list` and
+- [ ] **The command line:** `crombolo workspace send --hold`, `crombolo approvals approve --hold`, the state in `workspace list` and
       `workspace show`, and `workspace merge` merging it. `cli:spec` updated.
 - [ ] The design, drawn on the board and approved first: the choice at the send, and how an approved
       workspace reads in the list, its own page and the Inbox.
