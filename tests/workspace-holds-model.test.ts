@@ -96,7 +96,7 @@ describe('story 787: an approved workspace, in its bar and on its screen', () =>
     expect(approvedButtons(undefined)).toEqual([])
     const actions = menuFor({
       current: { key: 'a', name: 'Sale' },
-      workspaces: [{ key: 'a', name: 'Sale', state: 'open', member: true, mayMerge: true }],
+      workspaces: [{ key: 'a', name: 'Sale', state: 'open', member: true, mayPublish: true }],
       changes: 2,
       state: 'approved',
     } as never).map((i: { action: string }) => i.action)
@@ -130,8 +130,8 @@ describe('story 787: an approved workspace, in its bar and on its screen', () =>
       ['Tomás Ruiz · 1 change', 'Waiting for approval'],
     ])
     const grid = mergeRows([
-      { ...workspaces[0], conflicts: 2, mayMerge: true },
-      { ...workspaces[1], mayMerge: false },
+      { ...workspaces[0], conflicts: 2, mayPublish: true },
+      { ...workspaces[1], mayPublish: false },
     ]) as Array<{ status: { label: string }; merge: { enabled: boolean }; approved?: boolean }>
     expect(grid.map((r) => [r.status.label, r.merge.enabled, r.approved === true])).toEqual([
       ['Approved', true, true],

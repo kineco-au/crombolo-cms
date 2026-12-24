@@ -26,6 +26,7 @@ import {
   migrate,
   ownWorkspacesNamedMigration,
   pageRequestsRemovedMigration,
+  publishedNamesMigration,
   remoteTrustGroupsMigration,
   rolledBackToMigration,
   scratchRecordPeopleMigration,
@@ -38,7 +39,6 @@ import {
   workspaceHandoversMigration,
   workspaceHoldsMigration,
   workspaceMarksMigration,
-  workspaceNowLiveMigration,
   workspaceRequestsMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoMainWorkspace } from './support/db.ts'
@@ -196,7 +196,7 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
         entryWorkMigration.to,
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
-        workspaceNowLiveMigration.to,
+        publishedNamesMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

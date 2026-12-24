@@ -429,7 +429,7 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
     const { key } = (await workspace.json()) as { key: string }
     await edit('Autumn', key)
     const before = (await s.announced()).length
-    const merged = await s.send('POST', `${PLUGIN}/workspaces/${key}/merge`, {})
+    const merged = await s.send('POST', `${PLUGIN}/workspaces/${key}/publish`, {})
     expect(merged.status, await merged.clone().text()).toBe(200)
     expect(await s.announced()).toHaveLength(before)
   }, 30_000)

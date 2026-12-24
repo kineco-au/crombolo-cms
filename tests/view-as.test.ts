@@ -335,7 +335,7 @@ describe(`viewing the back office as a group (${dialectUnderTest})`, () => {
       await bringBack(admin, key, space)
       const response = await admin.post(`${WORKSPACES}/${space}/send`, {
         accept: (
-          await admin.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${space}/merge`)
+          await admin.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${space}/publish`)
         ).findings.map((f) => f.id),
       })
       expect(response.status, await response.clone().text()).toBe(201)

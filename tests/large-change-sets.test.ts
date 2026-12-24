@@ -156,7 +156,7 @@ async function site() {
     )
   /** Merged, with whatever it asks to have accepted. */
   const merged = async (key: string) => {
-    const merge = (accept: string[]) => h.post(`${WORKSPACES}/${key}/merge`, { accept })
+    const merge = (accept: string[]) => h.post(`${WORKSPACES}/${key}/publish`, { accept })
     const asked = await merge([])
     if (asked.status === 200) return
     const said = await asked.text()

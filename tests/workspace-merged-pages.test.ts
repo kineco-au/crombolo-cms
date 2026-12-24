@@ -1,5 +1,5 @@
 /**
- * Story 783: `Crombolo.WorkspaceMerged` says what the merge did to each page: published,
+ * Story 783: `Crombolo.WorkspacePublished` says what the merge did to each page: published,
  * unpublished, scheduled, changed, moved or deleted, with its languages and times, as Main
  * holds it after; each workspace merged together names its own.
  */
@@ -155,12 +155,12 @@ async function site() {
       .key
   /** Merges it, accepting what it would ask about. */
   const merge = async (ws: string, extra: Record<string, unknown> = {}, status = 200) => {
-    const plan = (await (await send('GET', `${WORKSPACES}/${ws}/merge`)).json()) as {
+    const plan = (await (await send('GET', `${WORKSPACES}/${ws}/publish`)).json()) as {
       findings: Array<{ id: string }>
     }
     return send(
       'POST',
-      `${WORKSPACES}/${ws}/merge`,
+      `${WORKSPACES}/${ws}/publish`,
       { accept: plan.findings.map((f) => f.id), ...extra },
       undefined,
       status,
@@ -265,7 +265,7 @@ describe(`what a workspace's merge did to each page (${dialectUnderTest}, story 
     const rebrand = await s.opened('Rebrand')
     await s.save(about, sale)
     await s.send('PUT', `${V1}/document/${offer}/unpublish`, {}, rebrand)
-    await s.send('POST', `${WORKSPACES}/merge`, { workspaces: [sale, rebrand] })
+    await s.send('POST', `${WORKSPACES}/publish`, { workspaces: [sale, rebrand] })
 
     const events = await s.merged()
     expect(events).toHaveLength(2)
@@ -381,14 +381,14 @@ describe('what a merge says of its pages, worked out (story 783)', () => {
 
 describe('what a merge event is posted (story 783)', () => {
   const facts = {
-    alias: 'Crombolo.WorkspaceMerged',
+    alias: 'Crombolo.WorkspacePublished',
     key: 'w1',
-    workspace: { key: 'w1', name: 'Spring', owner: 'u1', state: 'merged' as const },
+    workspace: { key: 'w1', name: 'Spring', owner: 'u1', state: 'published' as const },
     change: { key: 'c1', name: 'Spring' },
   }
   const before = {
     Id: 'w1',
-    Workspace: { Key: 'w1', Name: 'Spring', Owner: 'u1', State: 'merged' },
+    Workspace: { Key: 'w1', Name: 'Spring', Owner: 'u1', State: 'published' },
     By: 'person',
     Change: { Key: 'c1', Name: 'Spring' },
   }

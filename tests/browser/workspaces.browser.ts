@@ -84,7 +84,7 @@ test('a workspace opened from the switch takes a change apart from Main, and mer
   await page.locator('crombolo-content-strip nav').click({ position: { x: 400, y: 5 } })
   await expect(page.locator('crombolo-workspace-switch ul[role="menu"]')).toHaveCount(0)
   // In Main there is nothing to merge, share or delete.
-  await expect(controlButton(page, 'Merge into Main')).toBeDisabled()
+  await expect(controlButton(page, 'Publish')).toBeDisabled()
   await expect(controlButton(page, 'Share this workspace')).toBeDisabled()
   await expect(controlButton(page, 'Delete this workspace')).toBeDisabled()
   // Each button is an icon, its words shown beside it: a greyed one says why.
@@ -179,10 +179,10 @@ test('a workspace opened from the switch takes a change apart from Main, and mer
 
   // The merge is a view of its own, in the address, reached from the icon in the bar.
   await settle(page)
-  await controlButton(page, 'Merge into Main').click()
-  await expect(page).toHaveURL(/content\/workspaces\?workspace=[0-9a-f-]+&view=merge/)
+  await controlButton(page, 'Publish').click()
+  await expect(page).toHaveURL(/content\/workspaces\?workspace=[0-9a-f-]+&view=publish/)
   const merging = page.locator('crombolo-workspaces-page .merge')
-  await expect(merging.locator('h2')).toHaveText('Merge Spring offers into Main')
+  await expect(merging.locator('h2')).toHaveText('Publish Spring offers')
   // What it changes is a box for each page, opened to see its fields before and after.
   const item = merging.locator('details.item').first()
   await expect(item.locator('summary')).toContainText(`${NAME} sale`)
@@ -194,11 +194,11 @@ test('a workspace opened from the switch takes a change apart from Main, and mer
   await page.goBack()
   await expect(merging).toHaveCount(0)
   await page.goForward()
-  await expect(merging.locator('h2')).toHaveText('Merge Spring offers into Main')
+  await expect(merging.locator('h2')).toHaveText('Publish Spring offers')
   // Cancel shows the workspace again; its Merge button comes back here.
   const place = page.locator('crombolo-workspaces-page')
   await place.getByRole('button', { name: 'Cancel' }).click()
-  await expect(page).not.toHaveURL(/view=merge/)
+  await expect(page).not.toHaveURL(/view=publish/)
   // With no conflicts it links to all its changes, read only, and Merge there merges.
   await place.getByRole('button', { name: 'View all changes' }).click()
   await expect(page).toHaveURL(/view=changes/)
@@ -207,10 +207,10 @@ test('a workspace opened from the switch takes a change apart from Main, and mer
     `${NAME} sale`,
   )
   await expect(place.getByRole('button', { name: /Keep/ })).toHaveCount(0)
-  await place.getByRole('button', { name: 'Merge into Main', exact: true }).click()
+  await place.getByRole('button', { name: 'Publish', exact: true }).click()
   await confirmPublish(page)
   // Merged, it stays on the workspace: what it merged, each page with a link to it.
-  await expect(page).toHaveURL(/view=merged&change=[0-9a-f-]+/, { timeout: 15_000 })
+  await expect(page).toHaveURL(/view=published&change=[0-9a-f-]+/, { timeout: 15_000 })
   const summary = page.locator('crombolo-workspaces-page .summary')
   await expect(summary.locator('.merged-badge')).toHaveText('Published')
   await summary.locator('summary', { hasText: 'Live' }).click()

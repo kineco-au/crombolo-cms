@@ -359,7 +359,7 @@ describe(`references in a workspace (${dialectUnderTest})`, () => {
 
     await s.save(key, { featured: [ref('gooseneck-kettle'), ref('ceramic-mug')] })
     expect((await s.publish(key)).status).toBe(200)
-    const refused = await s.send('POST', `${WORKSPACES}/${sale}/merge`, {})
+    const refused = await s.send('POST', `${WORKSPACES}/${sale}/publish`, {})
     expect(refused.status).toBe(409)
     const plan = (await refused.json()) as { conflicts: Array<{ key: string; field: string }> }
     expect(plan.conflicts.map((c) => c.field)).toEqual(['featured||'])
@@ -368,7 +368,7 @@ describe(`references in a workspace (${dialectUnderTest})`, () => {
       answers: { 'featured||': 'mine' },
     })
     expect(answered.status, await answered.clone().text()).toBe(200)
-    const merged = await s.send('POST', `${WORKSPACES}/${sale}/merge`, {})
+    const merged = await s.send('POST', `${WORKSPACES}/${sale}/publish`, {})
     expect(merged.status, await merged.clone().text()).toBe(200)
     expect((await s.read(key)).featured).toEqual([ref('tea-towel'), ref('ceramic-mug')])
   })

@@ -214,7 +214,7 @@ describe(`a workspace holds no workflow (${dialectUnderTest})`, () => {
     const held = await new WorkspaceFileRepository(h.server.db).files(sale.id, 'components/')
     expect([...held.keys()].filter(isWorkflowKey)).toEqual([])
 
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
     expect(readFileSync(join(root, 'components/workflows/signOff.ts'), 'utf8')).toBe(SIGN_OFF)
   })
 })

@@ -271,17 +271,17 @@ describe('workspaces from the command line', () => {
     ok(siteA(), 'workspace', 'resolve', mine.key, items[0]?.item as string, '--mine')
     expect(cli(siteA(), ['workspace', 'conflicts', mine.key]).code).toBe(0)
 
-    const dry = json<{ merged: boolean }>(siteA(), 'workspace', 'merge', mine.key, '--dry-run')
+    const dry = json<{ merged: boolean }>(siteA(), 'workspace', 'publish', mine.key, '--dry-run')
     expect(dry.merged).toBe(false)
     expect(await titleIn(siteA(), HOME())).toBe('Edited in Main')
-    const merged = json<{ merged: boolean }>(siteA(), 'workspace', 'merge', mine.key, '--yes')
+    const merged = json<{ merged: boolean }>(siteA(), 'workspace', 'publish', mine.key, '--yes')
     expect(merged.merged).toBe(true)
     expect(await titleIn(siteA(), HOME())).toBe('Spring sale')
   }, 120_000)
 
   test('changes lists the merge, and revert undoes it as a change of its own', async () => {
     const { items } = json<{ items: Array<{ id: string; kind: string }> }>(siteA(), 'changes')
-    const merge = items.find((c) => c.kind === 'merge') as { id: string }
+    const merge = items.find((c) => c.kind === 'published-workspace') as { id: string }
     expect(merge).toBeDefined()
     const reverted = json<{ reverted: boolean }>(siteA(), 'revert', merge.id, '--yes')
     expect(reverted.reverted).toBe(true)
@@ -362,7 +362,7 @@ describe('workspaces from the command line', () => {
     expect(again.out + again.err).toContain('Another open workspace is called "Mine"')
     expect(cli(siteB(), ['workspace', 'rename', theirs.key, 'Main']).code).not.toBe(0)
     ok(siteB(), 'workspace', 'discard', theirs.key, '--yes')
-    ok(siteB(), 'workspace', 'merge', pushed.workspace, '--yes')
+    ok(siteB(), 'workspace', 'publish', pushed.workspace, '--yes')
     expect(await titleIn(siteB(), HOME())).toBe('Summer')
 
     const pulled = json<{ applied: string[] }>(siteA(), 'workspace', 'pull', '--from', 'b', '--yes')
@@ -373,13 +373,13 @@ describe('workspaces from the command line', () => {
     ok(siteA(), 'workspace', 'open', 'Empty')
     const key = json<Listed>(siteA(), 'workspace', 'list').items.find((w) => w.name === 'Empty')
       ?.key as string
-    expect(ok(siteA(), 'workspace', 'merge', key, '--dry-run').out).toContain(
+    expect(ok(siteA(), 'workspace', 'publish', key, '--dry-run').out).toContain(
       'it would change nothing in Main',
     )
     const merged = json<{ merged: boolean; nothingToDo?: boolean }>(
       siteA(),
       'workspace',
-      'merge',
+      'publish',
       key,
       '--yes',
     )
@@ -391,7 +391,7 @@ describe('workspaces from the command line', () => {
     const merged = json<{ merged: boolean }>(
       siteA(),
       'workspace',
-      'merge',
+      'publish',
       'Translation: Home, French (France)',
       '--yes',
     )
@@ -439,7 +439,7 @@ describe('workspaces from the command line', () => {
       if (mine) ok(copy, 'workspace', 'discard', mine.key, '--yes')
     }
     ok(siteD, 'content', 'update', '/Home', '--set', 'title=On D', ...IN)
-    ok(siteD, 'workspace', 'merge', own(siteD).key, '--yes')
+    ok(siteD, 'workspace', 'publish', own(siteD).key, '--yes')
     ok(siteC, 'content', 'update', '/Home', '--set', 'title=On C', ...IN)
     const pushed = JSON.parse(
       cli(siteC, ['workspace', 'push', own(siteC).key, '--to', 'd', '--yes', '-o', 'json']).out,

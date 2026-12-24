@@ -94,7 +94,7 @@ test('an item marked rejected holds Approve back, and sending back carries the m
     const workspace = ((await made.json()) as { key: string }).key
     await retitle(page, key, 'Every day, 9 to 7', workspace)
     const findings = (
-      (await (await page.request.get(`${WORKSPACES}/${workspace}/merge`)).json()) as {
+      (await (await page.request.get(`${WORKSPACES}/${workspace}/publish`)).json()) as {
         findings?: Array<{ id: string }>
       }
     ).findings

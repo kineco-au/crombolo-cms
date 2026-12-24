@@ -244,7 +244,7 @@ describe(`a workspace's types over HTTP (${dialectUnderTest})`, () => {
     expect(await valuesOf(home, sale.key)).toMatchObject({ subtitle: 'Spring' })
     expect(await valuesOf(home)).not.toHaveProperty('subtitle')
 
-    const merged = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const merged = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
     expect(merged.status).toBe(200)
     expect(aliases(await readType(typeKey))).toEqual(['title', 'summary', 'subtitle'])
     expect(pageFile()).toContain('subtitle:')
@@ -281,7 +281,7 @@ describe(`a workspace's types over HTTP (${dialectUnderTest})`, () => {
     expect(news.status).toBe(201)
     const newsKey = news.headers.get('umb-generated-resource') as string
 
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
     expect(await readType(articleKey)).toBeDefined()
     expect(existsSync(join(root, 'components', 'content-types', 'article.type.ts'))).toBe(true)
     const read = await send('GET', `${V1}/document/${newsKey}`)
@@ -356,7 +356,7 @@ describe(`a workspace's types over HTTP (${dialectUnderTest})`, () => {
       }),
     ])
 
-    const refused = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const refused = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
     expect(refused.status).toBe(409)
     expect(((await refused.json()) as { blockers: string[] }).blockers).toEqual([
       `The definition ${PAGE_FILE} was changed in both the workspace and Main.`,
@@ -366,7 +366,7 @@ describe(`a workspace's types over HTTP (${dialectUnderTest})`, () => {
       side: 'mine',
     })
     expect(answered.status).toBe(200)
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
     expect(pageFile()).toContain("name: 'Sale page'")
   })
 
@@ -432,7 +432,7 @@ describe(`a merge that removes or loses (${dialectUnderTest})`, () => {
       200,
     )
 
-    const preview = (await (await send('GET', `${WORKSPACES}/${sale.key}/merge`)).json()) as {
+    const preview = (await (await send('GET', `${WORKSPACES}/${sale.key}/publish`)).json()) as {
       files: { items: Array<{ id: string; class: string; accept: boolean }> }
     }
     expect(preview.files.items).toEqual([
@@ -442,13 +442,13 @@ describe(`a merge that removes or loses (${dialectUnderTest})`, () => {
         accept: true,
       }),
     ])
-    const refused = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const refused = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
     expect(refused.status).toBe(409)
     expect(((await refused.json()) as { blockers: string[] }).blockers[0]).toContain(
       'Accept "property-retired:contentPage.summary"',
     )
     expect(
-      (await send('POST', `${WORKSPACES}/${sale.key}/merge`, { accept: ['property-retired'] }))
+      (await send('POST', `${WORKSPACES}/${sale.key}/publish`, { accept: ['property-retired'] }))
         .status,
     ).toBe(200)
     expect(aliases(await readType(typeKey))).toEqual(['title'])
@@ -485,7 +485,7 @@ describe(`a merge that removes or loses (${dialectUnderTest})`, () => {
     expect((await send('PUT', `${V1}/document-type/${typeKey}`, changed, sale.key)).status).toBe(
       200,
     )
-    const refused = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const refused = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
     expect(refused.status).toBe(409)
     const blockers = ((await refused.json()) as { blockers: string[] }).blockers
     expect(blockers.join(' ')).toContain('2 page(s) hold a value for it.')
@@ -517,12 +517,12 @@ describe(`a merge that removes or loses (${dialectUnderTest})`, () => {
     }
     expect((await send('PUT', `${V1}/document-type/${typeKey}`, without)).status).toBe(200)
 
-    const refused = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const refused = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
     expect(refused.status, 'the merge drops "Spring offers" without asking').toBe(409)
     expect((await blockers(refused)).join(' ')).toMatch(/summary/i)
 
     // Accepted, it goes ahead, and the value comes back with the property.
-    const merged = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {
+    const merged = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {
       accept: ['value-on-removed-property'],
     })
     expect(merged.status, await merged.clone().text()).toBe(200)
@@ -551,7 +551,7 @@ describe(`a merge that removes or loses (${dialectUnderTest})`, () => {
     }
     expect((await send('PUT', `${V1}/document-type/${typeKey}`, without)).status).toBe(200)
 
-    const refused = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {
+    const refused = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {
       accept: ['property-retired', 'value-on-removed-property'],
     })
     expect(refused.status, await refused.clone().text()).toBe(409)
@@ -579,7 +579,7 @@ describe(`a Main delete of a type a workspace changed (${dialectUnderTest})`, ()
     expect(await readType(typeKey)).toBeDefined()
 
     expect((await send('DELETE', `${V1}/document-type/${typeKey}?force=true`)).status).toBe(200)
-    const merge = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const merge = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
     expect(merge.status).toBe(409)
     expect(((await merge.json()) as { blockers: string[] }).blockers).toEqual([
       `The definition ${PAGE_FILE} was changed in both the workspace and Main.`,
@@ -612,7 +612,7 @@ describe(`a Main delete of a type a workspace changed (${dialectUnderTest})`, ()
     expect(
       (await send('DELETE', `${V1}/document-type/${typeKey}`, undefined, rebrand.key)).status,
     ).toBe(200)
-    const byMerge = await send('POST', `${WORKSPACES}/${rebrand.key}/merge`, {
+    const byMerge = await send('POST', `${WORKSPACES}/${rebrand.key}/publish`, {
       accept: ['type-retired'],
     })
     const said = (await blockers(byMerge.clone())).join(' ')
@@ -677,8 +677,8 @@ describe(`a merge Main's definitions refuse (${dialectUnderTest})`, () => {
     // Main removes the type the workspace's new type allows beneath it.
     expect((await send('DELETE', `${V1}/document-type/${typeKey}`)).status).toBe(200)
 
-    const rehearsed = await send('POST', `${WORKSPACES}/${sale.key}/merge`, { rehearse: true })
-    const merged = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const rehearsed = await send('POST', `${WORKSPACES}/${sale.key}/publish`, { rehearse: true })
+    const merged = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
     const outcome = {
       rehearsed: rehearsed.status,
       merged: merged.status,
@@ -726,7 +726,7 @@ describe(`a type deleted in a workspace (${dialectUnderTest})`, () => {
     const deleted = await send('DELETE', `${V1}/document-type/${typeKey}`, undefined, rebrand.key)
     expect(deleted.status).toBe(200)
 
-    const merged = await send('POST', `${WORKSPACES}/${rebrand.key}/merge`, {
+    const merged = await send('POST', `${WORKSPACES}/${rebrand.key}/publish`, {
       accept: ['type-retired'],
     })
     expect(merged.status, await merged.clone().text()).toBe(409)
@@ -741,7 +741,7 @@ describe(`a type deleted in a workspace (${dialectUnderTest})`, () => {
     expect(
       (await send('DELETE', `${V1}/document-type/${typeKey}`, undefined, rebrand.key)).status,
     ).toBe(200)
-    const gone = await send('POST', `${WORKSPACES}/${rebrand.key}/merge`, {
+    const gone = await send('POST', `${WORKSPACES}/${rebrand.key}/publish`, {
       accept: ['type-retired'],
     })
     expect(gone.status, await gone.clone().text()).toBe(200)
@@ -782,9 +782,9 @@ describe(`the same type made in two workspaces (${dialectUnderTest})`, () => {
       second,
     )
 
-    const one = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const one = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
     expect(one.status, await one.clone().text()).toBe(200)
-    const refused = await send('POST', `${WORKSPACES}/${rebrand.key}/merge`, {})
+    const refused = await send('POST', `${WORKSPACES}/${rebrand.key}/publish`, {})
     expect(refused.status, await refused.clone().text()).toBe(409)
     expect(await blockers(refused)).toEqual([
       'The definition components/content-types/article.type.ts is a type Main also made, under the same alias. Update the workspace from Main to join them, then merge.',
@@ -798,7 +798,7 @@ describe(`the same type made in two workspaces (${dialectUnderTest})`, () => {
       ticketUrl: 'https://tickets.example',
     })
 
-    const two = await send('POST', `${WORKSPACES}/${rebrand.key}/merge`, {})
+    const two = await send('POST', `${WORKSPACES}/${rebrand.key}/publish`, {})
     expect(two.status, await two.clone().text()).toBe(200)
     const read = (await (await send('GET', `${V1}/document/${offers}`)).json()) as {
       documentType: { id: string }
@@ -835,9 +835,9 @@ describe(`a type two workspaces each add a property to (${dialectUnderTest})`, (
       )
       expect(saved.status, await saved.clone().text()).toBe(200)
     }
-    const one = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const one = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
     expect(one.status, await one.clone().text()).toBe(200)
-    const two = await send('POST', `${WORKSPACES}/${rebrand.key}/merge`, {})
+    const two = await send('POST', `${WORKSPACES}/${rebrand.key}/publish`, {})
     expect(two.status, await two.clone().text()).toBe(200)
     expect((await readType(typeKey))?.properties.map((p) => p.alias)).toEqual(
       expect.arrayContaining(['venue', 'ticketUrl']),

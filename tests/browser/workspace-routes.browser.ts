@@ -44,7 +44,7 @@ test('a merge lists an address taken away, names its caller and asks', async ({ 
     })
     expect(saved.ok(), await saved.text()).toBe(true)
 
-    await page.goto(`/crombolo/section/content/workspaces?workspace=${key}&view=merge`)
+    await page.goto(`/crombolo/section/content/workspaces?workspace=${key}&view=publish`)
     await settle(page)
     const list = page.locator('.route-list')
     await expect(list.locator('li')).toHaveCount(2)
@@ -54,13 +54,13 @@ test('a merge lists an address taken away, names its caller and asks', async ({ 
     await expect(list.locator('li').nth(1)).toContainText('Added')
     await expect(list.locator('li').nth(1)).toContainText('Takes posts from other sites')
 
-    await page.getByRole('button', { name: 'Merge into Main' }).last().click()
+    await page.getByRole('button', { name: 'Publish' }).last().click()
     const dialog = page.locator('umb-confirm-modal')
     await expect(dialog).toContainText(`Publish ${name}?`)
     await expect(dialog).toContainText(`Nothing will answer /${word}/old/:id.`)
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     expect((await page.request.post(`/${word}/new`)).status()).toBe(404)
-    await page.getByRole('button', { name: 'Merge into Main' }).last().click()
+    await page.getByRole('button', { name: 'Publish' }).last().click()
     await dialog.getByRole('button', { name: 'Publish', exact: true }).click()
     await expect
       .poll(async () => (await page.request.post(`/${word}/new`)).status(), { timeout: 20_000 })

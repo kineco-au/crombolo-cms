@@ -204,7 +204,7 @@ describe(`a job sent to a translation service (${dialectUnderTest})`, () => {
     const workspace = came.workspace?.key as string
     expect(await s.text(key, 'title', 'fr-FR', workspace)).toBe('[fr-FR] Harbour')
     expect(await s.text(key, 'title', 'fr-FR')).toBeUndefined()
-    await s.ok(s.send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${workspace}/merge`, {}))
+    await s.ok(s.send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${workspace}/publish`, {}))
     expect(await s.text(key, 'summary', 'fr-FR')).toBe('[fr-FR] A summary')
     expect((await s.show(id)).state).toBe('done')
   }, 60_000)

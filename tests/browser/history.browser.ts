@@ -126,10 +126,10 @@ test('a merge is one entry, compared with the version before it, its comments be
     data: { page: key, text: 'Sundays too?' },
   })
   expect(said.status(), await said.text()).toBe(200)
-  const plan = (await (await page.request.get(`${WORKSPACES}/${workspace}/merge`)).json()) as {
+  const plan = (await (await page.request.get(`${WORKSPACES}/${workspace}/publish`)).json()) as {
     findings?: Array<{ id: string }>
   }
-  const merged = await page.request.post(`${WORKSPACES}/${workspace}/merge`, {
+  const merged = await page.request.post(`${WORKSPACES}/${workspace}/publish`, {
     data: { accept: (plan.findings ?? []).map((f) => f.id) },
   })
   expect(merged.status(), await merged.text()).toBe(200)

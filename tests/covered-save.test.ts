@@ -272,7 +272,7 @@ describe(`which buttons a page in Main shows (${dialectUnderTest}, story 716)`, 
     const waiting = await s.workspace(s.people.editor, 'Waiting')
     await s.ok(await s.save(s.people.editor, notice, 'Waiting', { 'crombolo-workspace': waiting }))
     const plan = await s.people.editor.json<{ findings: Array<{ id: string }> }>(
-      `${WORKSPACES}/${waiting}/merge`,
+      `${WORKSPACES}/${waiting}/publish`,
     )
     await s.ok(
       await s.call(s.people.editor, 'POST', `${WORKSPACES}/${waiting}/send`, {
@@ -385,8 +385,8 @@ describe(`an administrator's plain Save keeps the draft in Main (${dialectUnderT
     expect(published.status).toBe(409)
   })
 
-  test('where Main takes changes only by a merge there is no plain Save', async () => {
-    const s = await site({ mainMergeOnly: true })
+  test('where Main takes changes only from a workspace there is no plain Save', async () => {
+    const s = await site({ mainWorkspaceOnly: true })
     const made = await s.call(
       s.admin,
       'POST',
@@ -450,7 +450,7 @@ describe(`a page saved into a workspace from Main (${dialectUnderTest}, story 71
     const waiting = await s.workspace(s.people.editor, 'Waiting')
     await s.ok(await s.save(s.people.editor, notice, 'Waiting', { 'crombolo-workspace': waiting }))
     const plan = await s.people.editor.json<{ findings: Array<{ id: string }> }>(
-      `${WORKSPACES}/${waiting}/merge`,
+      `${WORKSPACES}/${waiting}/publish`,
     )
     await s.ok(
       await s.call(s.people.editor, 'POST', `${WORKSPACES}/${waiting}/send`, {

@@ -71,7 +71,7 @@ const EVENTS = [
   'Crombolo.ApprovalWithdrawn',
   'Crombolo.ApprovalFinished',
   'Crombolo.ApprovalSkipped',
-  'Crombolo.MergedWithoutApproval',
+  'Crombolo.PublishedWithoutApproval',
 ]
 
 interface Said {
@@ -215,7 +215,7 @@ async function site(options: { locked?: boolean } = {}) {
   }
   const findings = async (key: string) =>
     (
-      await people.editor.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${key}/merge`)
+      await people.editor.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${key}/publish`)
     ).findings.map((f) => f.id)
   const send = async (key: string, body: Record<string, unknown> = {}) =>
     ok(
@@ -276,7 +276,7 @@ async function site(options: { locked?: boolean } = {}) {
 type Site = Awaited<ReturnType<typeof site>>
 
 describe(`approval webhooks fire per workspace request (${dialectUnderTest}, story 676)`, () => {
-  test('sent, each stage reached, approved and merged: each names the workspace, its workflows and its pages', async () => {
+  test('sent, each stage reached, approved and published: each names the workspace, its workflows and its pages', async () => {
     const heard = receiver()
     const s = await site()
     await s.hook(heard.url)
@@ -330,7 +330,7 @@ describe(`approval webhooks fire per workspace request (${dialectUnderTest}, sto
       ['Legal', 'legal'],
       ['Brand', 'brand'],
     ])
-    expect(said.at(-1)?.body.Approval.Outcome).toBe('merged')
+    expect(said.at(-1)?.body.Approval.Outcome).toBe('published')
     expect(JSON.stringify(said)).not.toContain('between us')
     expect(JSON.stringify(said)).not.toContain('privately')
     // No page's event is raised for a workspace's request.
@@ -391,7 +391,7 @@ describe(`approval webhooks fire per workspace request (${dialectUnderTest}, sto
       'Crombolo.ApprovalSkipped',
       'Crombolo.ApprovalSent',
       'Crombolo.ApprovalStageReached',
-      'Crombolo.MergedWithoutApproval',
+      'Crombolo.PublishedWithoutApproval',
     ])
     const [skipped, , , merged] = heard.received.map((r) => r.body.Approval)
     expect([skipped?.Workflow?.Name, skipped?.By?.Name]).toEqual(['Brand', 'editor@example.com'])
@@ -529,7 +529,7 @@ describe(`a locked site takes what a workflow let through where it was made (${d
       state: string
       changeKey: string
     }
-    expect(merged.state).toBe('merged')
+    expect(merged.state).toBe('published')
     const taken = await bundleOf(s, merged.changeKey)
     expect(
       taken.change.approvals?.map((a) => [a.workflow, a.approvedBy.length, !!a.skippedBy]).sort(),

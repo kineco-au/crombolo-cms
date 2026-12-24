@@ -229,7 +229,7 @@ async function site() {
   }
   const send = async (key: string, body: Record<string, unknown> = {}) => {
     const findings = (
-      await people.editor.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${key}/merge`)
+      await people.editor.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${key}/publish`)
     ).findings.map((f) => f.id)
     return ok(
       await call(people.editor, 'POST', `${WORKSPACES}/${key}/send`, { accept: findings, ...body }),

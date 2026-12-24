@@ -217,7 +217,7 @@ describe(`a workspace left behind by 0.94.0 (${dialectUnderTest})`, () => {
     await changeIn(db, workspace.id)
     const article = readFileSync(at(CONVERTED_ARTICLE), 'utf8')
 
-    const refused = await h.call(`${workspaces}/${key}/merge`)
+    const refused = await h.call(`${workspaces}/${key}/publish`)
     expect(refused.status).toBe(409)
     expect(((await refused.json()) as { message: string }).message).toContain(
       'crombolo upgrade definitions',
@@ -234,7 +234,7 @@ describe(`a workspace left behind by 0.94.0 (${dialectUnderTest})`, () => {
     expect(planned.conversions.map((c) => c.name)).toEqual(['Spring sale'])
     await applyWorkspaces(db, planned, [])
 
-    const merged = await h.post(`${workspaces}/${key}/merge`, {})
+    const merged = await h.post(`${workspaces}/${key}/publish`, {})
     expect(merged.status, await merged.clone().text()).toBe(200)
     expect(readFileSync(at(CONVERTED_TYPE), 'utf8')).toContain('summary')
     expect(readFileSync(at(CONVERTED_TEMPLATE), 'utf8')).toContain('<h2>')
@@ -297,7 +297,7 @@ describe(`a site whose list 0.92 took, converted on a copy (story 541, ${dialect
       body: JSON.stringify({ ...model, name: 'Content page renamed' }),
     })
     expect(saved.status, await saved.clone().text()).toBe(200)
-    const merged = await h.post(`${workspaces}/${key}/merge`, {})
+    const merged = await h.post(`${workspaces}/${key}/publish`, {})
     expect(merged.status, await merged.clone().text()).toBe(200)
     expect(readFileSync(at(CONVERTED_TYPE), 'utf8')).toContain('Content page renamed')
   }, 120_000)

@@ -262,7 +262,7 @@ describe(`a job shared as it is sent (${dialectUnderTest})`, () => {
     expect((await grace.send('GET', `${API}/jobs/${id}`)).status).toBe(200)
 
     const merging = await s.told()
-    await s.ok(s.admin.send('POST', `${WORKSPACES}/${came.workspace?.key}/merge`, {}))
+    await s.ok(s.admin.send('POST', `${WORKSPACES}/${came.workspace?.key}/publish`, {}))
     expect(await s.told()).toBeGreaterThan(merging)
     expect((await grace.inbox('kind=translation&show=you')).total).toBe(0)
     const done = await grace.inbox('kind=translation&show=done')

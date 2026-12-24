@@ -374,7 +374,7 @@ describe('who may merge a workspace (story 650)', () => {
 
   test('not an editor it is only shown to, whatever their groups hold, and not a merged one', () => {
     expect(mayMerge(workspace(), as('other'))).toBe(false)
-    const holding = as('other', { permissions: [WorkspacePermissions.Merge] })
+    const holding = as('other', { permissions: [WorkspacePermissions.Publish] })
     expect(mayMerge(workspace(), holding)).toBe(false)
     expect(mayMerge(workspace({ state: 'merged' }), as('owner'))).toBe(false)
   })
@@ -393,13 +393,13 @@ describe('who may merge a workspace (story 650)', () => {
 
 describe('the merge permission is deprecated (story 650)', () => {
   test('still read where a group names it, listed nowhere, and going in 1.0', () => {
-    expect(permissionVerb('workspaces:merge')).toEqual({
+    expect(permissionVerb('workspaces:publish')).toEqual({
       ok: true,
-      verb: WorkspacePermissions.Merge,
+      verb: WorkspacePermissions.Publish,
     })
-    expect(DEPRECATED_PERMISSIONS.get(WorkspacePermissions.Merge)).toBe('1.0')
-    expect(LISTED_PERMISSION_NAMES.some((p) => p.verb === WorkspacePermissions.Merge)).toBe(false)
-    expect(PERMISSION_NAMES.find((p) => p.verb === WorkspacePermissions.Merge)?.deprecated).toBe(
+    expect(DEPRECATED_PERMISSIONS.get(WorkspacePermissions.Publish)).toBe('1.0')
+    expect(LISTED_PERMISSION_NAMES.some((p) => p.verb === WorkspacePermissions.Publish)).toBe(false)
+    expect(PERMISSION_NAMES.find((p) => p.verb === WorkspacePermissions.Publish)?.deprecated).toBe(
       true,
     )
   })

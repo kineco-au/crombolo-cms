@@ -224,9 +224,9 @@ describe('the switch, in the browser', () => {
 
   test('the menu offers Merge only where its person may merge that workspace; a new workspace, sharing and every workspace are not in it', () => {
     const workspaces = [
-      { key: 'a', name: 'Sale', state: 'open', member: true, mine: true, mayMerge: true },
-      { key: 'b', name: 'Footer', state: 'open', member: true, mine: false, mayMerge: false },
-      { key: 'c', name: 'Theirs', state: 'open', member: false, mine: false, mayMerge: false },
+      { key: 'a', name: 'Sale', state: 'open', member: true, mine: true, mayPublish: true },
+      { key: 'b', name: 'Footer', state: 'open', member: true, mine: false, mayPublish: false },
+      { key: 'c', name: 'Theirs', state: 'open', member: false, mine: false, mayPublish: false },
     ]
     const actions = (o: Record<string, unknown>) =>
       (
@@ -267,9 +267,9 @@ describe('the switch, in the browser', () => {
 
   test('the buttons beside the menu: merging, sharing and deleting need a workspace, and say why not (story 428)', () => {
     const workspaces = [
-      { key: 'a', name: 'Sale', mine: true, mayMerge: true },
-      { key: 'b', name: 'Footer', mine: false, mayMerge: true },
-      { key: 'd', name: 'Shown', mine: false, mayMerge: false },
+      { key: 'a', name: 'Sale', mine: true, mayPublish: true },
+      { key: 'b', name: 'Footer', mine: false, mayPublish: true },
+      { key: 'd', name: 'Shown', mine: false, mayPublish: false },
     ]
     type Control = { enabled: boolean; why?: string }
     const at = (key?: string, more: Record<string, unknown> = { changes: 2 }) =>
@@ -314,7 +314,7 @@ describe('Copy to workspace, as its dialog offers it (story 678)', () => {
         { key: 'here', name: 'Spring', member: true, state: 'open', staged: false },
         { key: 'a', name: 'Summer', member: true, state: 'open', staged: false },
         { key: 'b', name: 'Shown to all', member: false, state: 'open', staged: false },
-        { key: 'c', name: 'Merged', member: true, state: 'merged', staged: false },
+        { key: 'c', name: 'Merged', member: true, state: 'published', staged: false },
         { key: 'd', name: 'Staged', member: true, state: 'open', staged: true },
       ],
       'here',
@@ -572,7 +572,7 @@ describe('the Workspaces page', () => {
       { key: 'a', name: 'Sale', state: 'open', member: true, conflicts: 2 },
       { key: 'b', name: 'Footer', state: 'open', member: true, conflicts: 0 },
       { key: 'c', name: 'Theirs', state: 'open', member: false, conflicts: 0 },
-      { key: 'd', name: 'Autumn', state: 'merged', member: true, conflicts: 0 },
+      { key: 'd', name: 'Autumn', state: 'published', member: true, conflicts: 0 },
     ]
     expect(workspaceRows({ current: { key: 'b' }, workspaces } as never)).toEqual([
       { key: 'main', name: 'Main', here: false, note: '' },
@@ -632,7 +632,7 @@ describe(`workspaces in the back office, on the server (${dialectUnderTest})`, (
     const { h } = await site()
     const mine = await h.json<Record<string, unknown>>(`${WORKSPACES}/mine`)
     expect(mine).toMatchObject({ enabled: true })
-    expect('mayMerge' in mine).toBe(false)
+    expect('mayPublish' in mine).toBe(false)
     const off = await site(false)
     expect(await off.h.json(`${WORKSPACES}/mine`)).toMatchObject({ enabled: false })
   })
@@ -793,7 +793,7 @@ describe("a workspace's colour and Main's grid", () => {
   })
 
   test('shows each open workspace with its status, and merges only those without conflicts', () => {
-    const at = { state: 'open', member: true, conflicts: 0, staged: false, mayMerge: true }
+    const at = { state: 'open', member: true, conflicts: 0, staged: false, mayPublish: true }
     type Row = {
       name: string
       colour: string
@@ -805,7 +805,7 @@ describe("a workspace's colour and Main's grid", () => {
       { ...at, key: 'b', name: 'Clashing', conflicts: 2 },
       { ...at, key: 'c', name: 'Imported', staged: true },
       { ...at, key: 'd', name: 'Theirs', member: false },
-      { ...at, key: 'e', name: 'Gone', state: 'merged' },
+      { ...at, key: 'e', name: 'Gone', state: 'published' },
     ])
     expect(rows.map((r: Row) => [r.name, r.status.icon, r.status.label, r.merge.enabled])).toEqual([
       ['Ready', 'icon-check', 'Ready to merge', true],
@@ -815,7 +815,7 @@ describe("a workspace's colour and Main's grid", () => {
     ])
     expect(rows[1]?.merge.why).toBe('Settle its conflicts in the workspace first.')
     expect(rows[0]?.colour).toBe(colourOf('a') as string)
-    expect(mergeRows([{ ...at, key: 'a', name: 'Ready', mayMerge: false }])[0].merge).toEqual({
+    expect(mergeRows([{ ...at, key: 'a', name: 'Ready', mayPublish: false }])[0].merge).toEqual({
       enabled: false,
       why: 'You may not merge this workspace.',
     })
@@ -953,7 +953,7 @@ describe('who sees a workspace (story 451)', () => {
       expect(placeOf('main', list)).toBeUndefined()
       expect(placeOf(undefined, list)).toBeUndefined()
       expect(placeOf('gone', list)).toBeUndefined()
-      const merged = workspaces.map((w) => (w === own ? { ...w, state: 'merged' } : w))
+      const merged = workspaces.map((w) => (w === own ? { ...w, state: 'published' } : w))
       expect(placeOf(own.key, { ...list, workspaces: merged })).toBeUndefined()
     })
   })
@@ -996,9 +996,9 @@ describe('who sees a workspace (story 451)', () => {
 import {
   barLabel,
   coversWords,
-  MERGE,
   mainButtonFor,
   notApprovedRows,
+  PUBLISH,
   partRow,
   READ_ONLY_LINE,
   reasonTyped,
@@ -1055,7 +1055,7 @@ describe('story 668: sending a workspace from its bar', () => {
     ).toBe('open')
     const back = { state: 'sent-back' }
     expect(shownRequest({ request: null, past: [back] })).toBe(back)
-    expect(shownRequest({ request: null, past: [{ state: 'merged' }] })).toBeUndefined()
+    expect(shownRequest({ request: null, past: [{ state: 'published' }] })).toBeUndefined()
     expect(barLabel('Spring campaign', 'waiting')).toBe('Spring campaign · Waiting for approval')
     expect(barLabel('Spring campaign', 'sent-back')).toBe('Spring campaign · Sent back')
     expect(barLabel('Spring campaign', 'open')).toBe('Spring campaign')
@@ -1093,7 +1093,7 @@ describe('story 668: sending a workspace from its bar', () => {
 
   test('the switch offers Send for approval in Merge’s place, and the request once sent', () => {
     const workspaces = [
-      { key: 'a', name: 'Sale', state: 'open', member: true, covered: true, mayMerge: false },
+      { key: 'a', name: 'Sale', state: 'open', member: true, covered: true, mayPublish: false },
     ]
     const actions = (state: string, changes = 2) =>
       (
@@ -1203,7 +1203,7 @@ describe('story 668: sending a workspace from its bar', () => {
       sentBack: undefined,
       marked: [],
       mayWithdraw: true,
-      mayMergeWithoutApproval: false,
+      mayPublishWithoutApproval: false,
     })
     // Skipped (story 671) is said with who skipped it.
     expect(
@@ -1262,12 +1262,12 @@ describe('story 668: sending a workspace from its bar', () => {
         }),
         part('approved', { workflow: { alias: 'media', name: 'Media review' } }),
       ],
-      { can: { withdraw: false, decide: false, mergeWithoutApproval: true } },
+      { can: { withdraw: false, decide: false, publishWithoutApproval: true } },
     )
-    expect(requestModel(waiting, now, 'UTC').mayMergeWithoutApproval).toBe(true)
+    expect(requestModel(waiting, now, 'UTC').mayPublishWithoutApproval).toBe(true)
     expect(
       requestModel({ ...waiting, can: { withdraw: false, decide: false } }, now, 'UTC')
-        .mayMergeWithoutApproval,
+        .mayPublishWithoutApproval,
     ).toBe(false)
     expect(notApprovedRows(waiting, now, 'UTC')).toEqual([
       { name: 'Legal review', state: 'Waiting', color: 'warning', detail: 'At Legal' },
@@ -1320,7 +1320,7 @@ describe('story 671: skipping a workflow on the send view', () => {
     expect(sendLabel(whoIsAsked(workflows, ['ed']))).toBe(SEND)
     expect(sendLabel([])).toBe(SEND)
     const one = [workflows[0] as (typeof workflows)[number]]
-    expect(sendLabel(whoIsAsked(one, ['ed']))).toBe(MERGE)
+    expect(sendLabel(whoIsAsked(one, ['ed']))).toBe(PUBLISH)
     expect(sendBody({ note: '', skip: ['ed'] }).skip).toEqual(['ed'])
   })
 

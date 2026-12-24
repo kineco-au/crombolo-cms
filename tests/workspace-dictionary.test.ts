@@ -76,7 +76,7 @@ describe(`the dictionary in a workspace (${dialectUnderTest})`, () => {
     )
     expect(names).toContain('Greeting')
 
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
     expect(await read(greeting.id)).toBe('Hello')
   })
 
@@ -96,14 +96,14 @@ describe(`the dictionary in a workspace (${dialectUnderTest})`, () => {
       )
     expect((await put(a, 'Uno', sale.key)).status).toBe(200)
     expect((await put(b, 'Dos')).status).toBe(200)
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
     expect(await read(a.id)).toBe('Uno')
     expect(await read(b.id)).toBe('Dos')
 
     const later = await opened('Autumn sale')
     expect((await put(a, 'Eins', later.key)).status).toBe(200)
     expect((await put(a, 'Un')).status).toBe(200)
-    const refused = await send('POST', `${WORKSPACES}/${later.key}/merge`, {})
+    const refused = await send('POST', `${WORKSPACES}/${later.key}/publish`, {})
     expect(refused.status).toBe(409)
     expect(await read(a.id)).toBe('Un')
     expect(((await refused.json()) as { blockers: string[] }).blockers.join(' ')).toContain(
@@ -114,7 +114,7 @@ describe(`the dictionary in a workspace (${dialectUnderTest})`, () => {
       side: 'mine',
     })
     expect(answered.status).toBe(200)
-    expect((await send('POST', `${WORKSPACES}/${later.key}/merge`, {})).status).toBe(200)
+    expect((await send('POST', `${WORKSPACES}/${later.key}/publish`, {})).status).toBe(200)
     expect(await read(a.id)).toBe('Eins')
   })
 
@@ -131,10 +131,10 @@ describe(`the dictionary in a workspace (${dialectUnderTest})`, () => {
     expect(await read(child.id, sale.key)).toBeUndefined()
     expect(await read(child.id)).toBe('Save')
     // Story 402: a delete is accepted by name or kind, as a page's is.
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(409)
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(409)
     expect(
       (
-        await send('POST', `${WORKSPACES}/${sale.key}/merge`, {
+        await send('POST', `${WORKSPACES}/${sale.key}/publish`, {
           accept: ['dictionary-item-removed'],
         })
       ).status,
@@ -192,7 +192,7 @@ describe(`languages in a workspace (${dialectUnderTest})`, () => {
     expect(await isos(sale.key)).toContain('da-DK')
     expect(await isos()).not.toContain('da-DK')
 
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
     expect(await isos()).toContain('da-DK')
   })
 

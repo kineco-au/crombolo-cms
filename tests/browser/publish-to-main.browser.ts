@@ -1,5 +1,5 @@
 /**
- * Story 703: where Main takes changes only by a merge, publishing a page no workflow covers goes
+ * Story 703: where Main takes changes only from a workspace, publishing a page no workflow covers goes
  * to Main in one step, by *Publish to Main*. Story 716: Save holds *Save as new workspace*
  * and *Save into workspace*, for an administrator too; a failed merge leaves the change in its workspace, switched
  * to, saying why. Story 778: its menu also schedules, publishes the pages below and unpublishes.
@@ -218,7 +218,7 @@ test('a failed merge leaves the change in its workspace, switched to, saying why
       contentType: 'application/json',
       body: JSON.stringify({
         outcome: 'refused',
-        stage: 'merge',
+        stage: 'publish',
         reasons: ['Main changed this page since'],
         keptIn: done.workspace,
       }),

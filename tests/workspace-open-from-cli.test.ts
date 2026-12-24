@@ -43,7 +43,7 @@ const json = <T>(site: string, ...args: string[]) =>
 /** A change to Home merged on a site from a workspace of its own name. */
 function merged(site: string, name: string, ...sets: string[]) {
   edit(site, name, ...sets)
-  ok(site, 'workspace', 'merge', name, '--yes')
+  ok(site, 'workspace', 'publish', name, '--yes')
 }
 const edit = (site: string, workspace: string, ...sets: string[]) =>
   ok(

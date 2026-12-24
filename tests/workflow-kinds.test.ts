@@ -379,7 +379,7 @@ async function site(workflows: Record<string, string>, config: Record<string, un
     )
   const findings = async (key: string) =>
     (
-      await admin.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${key}/merge`)
+      await admin.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${key}/publish`)
     ).findings.map((f) => f.id)
   const send = async (key: string) =>
     ok(await call('POST', `${WORKSPACES}/${key}/send`, { accept: await findings(key) }), 201)
@@ -456,13 +456,13 @@ describe(`a workspace changing a kind a workflow covers (${dialectUnderTest}, st
     await s.image('Harbour', key)
     expect(await s.covers(key)).toEqual({ 'Media review': ['media:Harbour'] })
     // Covered, it is not merged directly.
-    expect((await s.call('POST', `${WORKSPACES}/${key}/merge`, {})).status).toBe(409)
+    expect((await s.call('POST', `${WORKSPACES}/${key}/publish`, {})).status).toBe(409)
     await s.send(key)
     const full = await s.inFull('media', key)
     expect(full.groups.map((g) => [g.workflow.name, g.items.map((i) => i.name)])).toEqual([
       ['Media review', ['Harbour']],
     ])
-    expect((await s.approve('media', key)).state).toBe('merged')
+    expect((await s.approve('media', key)).state).toBe('published')
   })
 
   test('a kind beside pages: each workflow is asked for its own, the rest rides along', async () => {
@@ -488,7 +488,7 @@ describe(`a workspace changing a kind a workflow covers (${dialectUnderTest}, st
       ['Legal', ['Cookie policy']],
     ])
     expect((await s.approve('legal', key)).state).toBe('waiting')
-    expect((await s.approve('code', key)).state).toBe('merged')
+    expect((await s.approve('code', key)).state).toBe('published')
   })
 
   test('a workspace’s action covered by Types and code (story 722)', async () => {
@@ -507,7 +507,7 @@ describe(`a workspace changing a kind a workflow covers (${dialectUnderTest}, st
       'components/actions/cart.ts': CART_ACTION,
     })
     const key = await actionsChanged(s, 'Cart')
-    const direct = await s.call('POST', `${WORKSPACES}/${key}/merge`, {})
+    const direct = await s.call('POST', `${WORKSPACES}/${key}/publish`, {})
     expect(direct.status).toBe(409)
     expect(readFileSync(join(s.root, 'components/actions/cart.ts'), 'utf8')).toBe(CART_ACTION)
     await s.send(key)
@@ -521,7 +521,7 @@ describe(`a workspace changing a kind a workflow covers (${dialectUnderTest}, st
     )
     expect(compared.status, await compared.clone().text()).toBe(200)
     expect(JSON.stringify(await compared.json())).toContain('more')
-    expect((await s.approve('code', key)).state).toBe('merged')
+    expect((await s.approve('code', key)).state).toBe('published')
     expect(readFileSync(join(s.root, 'components/actions/cart.ts'), 'utf8')).toBe(CART_MORE)
     expect(readFileSync(join(s.root, 'components/actions/gift.ts'), 'utf8')).toBe(GIFT_ACTION)
   })
@@ -544,7 +544,7 @@ describe(`a workspace changing a kind a workflow covers (${dialectUnderTest}, st
     )
     const answers = async (path: string) =>
       (await s.admin.server.fetch(new Request(`${ORIGIN}${path}`))).status
-    expect((await s.call('POST', `${WORKSPACES}/${key}/merge`, {})).status).toBe(409)
+    expect((await s.call('POST', `${WORKSPACES}/${key}/publish`, {})).status).toBe(409)
     // Sent without accepting that /api/one goes, it is refused.
     expect((await s.call('POST', `${WORKSPACES}/${key}/send`, {})).status).toBe(409)
     await s.ok(
@@ -552,7 +552,7 @@ describe(`a workspace changing a kind a workflow covers (${dialectUnderTest}, st
       201,
     )
     expect(await answers('/api/two')).toBe(404)
-    expect((await s.approve('code', key)).state).toBe('merged')
+    expect((await s.approve('code', key)).state).toBe('published')
     expect([await answers('/api/one'), await answers('/api/two')]).toEqual([404, 200])
   })
 
@@ -576,10 +576,10 @@ export const busy = defineRequestMiddleware({ name: 'Busy', matcher: '/busy' }, 
       201,
     )
     const busy = async () => (await s.admin.server.fetch(new Request(`${ORIGIN}/busy`))).text()
-    expect((await s.call('POST', `${WORKSPACES}/${key}/merge`, {})).status).toBe(409)
+    expect((await s.call('POST', `${WORKSPACES}/${key}/publish`, {})).status).toBe(409)
     await s.ok(await s.call('POST', `${WORKSPACES}/${key}/send`, {}), 201)
     expect(await busy()).not.toBe('busy')
-    expect((await s.approve('code', key)).state).toBe('merged')
+    expect((await s.approve('code', key)).state).toBe('published')
     expect(await busy()).toBe('busy')
   })
 
@@ -591,7 +591,7 @@ export const busy = defineRequestMiddleware({ name: 'Busy', matcher: '/busy' }, 
     // Actions only: no workflow covers it, so it merges at once.
     const alone = await actionsChanged(s, 'Cart')
     expect(await s.covers(alone)).toEqual({})
-    await s.ok(await s.call('POST', `${WORKSPACES}/${alone}/merge`, {}))
+    await s.ok(await s.call('POST', `${WORKSPACES}/${alone}/publish`, {}))
     expect(readFileSync(join(s.root, 'components/actions/cart.ts'), 'utf8')).toBe(CART_MORE)
 
     // Beside a covered page: Legal's approval merges both.
@@ -611,7 +611,7 @@ export const busy = defineRequestMiddleware({ name: 'Busy', matcher: '/busy' }, 
       'types:cart.ts',
     ])
     await s.send(key)
-    expect((await s.approve('legal', key)).state).toBe('merged')
+    expect((await s.approve('legal', key)).state).toBe('published')
     expect(readFileSync(join(s.root, 'components/actions/cart.ts'), 'utf8')).toBe(later)
   })
 
@@ -626,7 +626,7 @@ export const busy = defineRequestMiddleware({ name: 'Busy', matcher: '/busy' }, 
         await s.call('POST', `${WORKSPACES}/${key}/without-approval`, { reason: 'Checkout down' }),
       )
     ).json()) as { request: { state: string } }
-    expect(done.request.state).toBe('merged')
+    expect(done.request.state).toBe('published')
     expect(readFileSync(join(s.root, 'components/actions/cart.ts'), 'utf8')).toBe(CART_MORE)
     expect(readFileSync(join(s.root, 'components/actions/gift.ts'), 'utf8')).toBe(GIFT_ACTION)
   })
@@ -645,6 +645,6 @@ export const busy = defineRequestMiddleware({ name: 'Busy', matcher: '/busy' }, 
     const sent = (await (await s.send(key)).json()) as Shown
     expect(sent.workflows.map((w) => w.workflow.name).sort()).toEqual(['Brand', 'Media review'])
     expect((await s.approve('media', key)).state).toBe('waiting')
-    expect((await s.approve('brand', key)).state).toBe('merged')
+    expect((await s.approve('brand', key)).state).toBe('published')
   })
 })

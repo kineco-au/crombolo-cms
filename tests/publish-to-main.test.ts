@@ -82,7 +82,7 @@ describe('the one step, one request (stories 703, 785)', () => {
   }
   const merged = {
     outcome: 'done',
-    route: 'merge',
+    route: 'to-main',
     name: 'Summer opening hours',
     workspace: { key: 'ws', name: 'Summer opening hours' },
     pages: [{ key: 'abc', name: 'Summer opening hours', changed: true }],
@@ -100,7 +100,7 @@ describe('the one step, one request (stories 703, 785)', () => {
     expect(
       afterAnswer({
         outcome: 'refused',
-        stage: 'merge',
+        stage: 'publish',
         reasons: ['Main changed this page since'],
         keptIn: { key: 'ws', name: 'Summer opening hours' },
       }),

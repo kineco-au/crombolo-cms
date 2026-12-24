@@ -1,5 +1,5 @@
 /**
- * Story 783: a merge from the command line names its pages in `Crombolo.WorkspaceMerged`, as
+ * Story 783: a merge from the command line names its pages in `Crombolo.WorkspacePublished`, as
  * one from the back office does: `--merge` on the content commands, each of *Publish to Main*'s
  * ways (now, at a time, with the pages below, taken down), and `workspace merge`.
  */
@@ -35,7 +35,7 @@ type Run = { code: number | null; out: string; err: string }
 describe('a merge from the command line names its pages (story 783)', () => {
   let here: LocalSite
   const base = { CROMBOLO_CLI_ACCESS: 'sign-in', CROMBOLO_WORKSPACES: 'true' }
-  const on = { ...base, CROMBOLO_MAIN_MERGE_ONLY: 'true' }
+  const on = { ...base, CROMBOLO_MAIN_WORKSPACE_ONLY: 'true' }
   const ok = (done: Run) => {
     expect(done.code, done.out + done.err).toBe(0)
     return done
@@ -79,29 +79,29 @@ describe('a merge from the command line names its pages (story 783)', () => {
   afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
 
   test("each of Publish to Main's ways, and a workspace merged by name", async () => {
-    run('content', 'update', '/Hours', '--set', 'body=Eight', '--publish', '--merge')
+    run('content', 'update', '/Hours', '--set', 'body=Eight', '--publish', '--to-main')
     expect(await raised()).toEqual([
       { workspace: 'Hours', pages: [{ name: 'Hours', did: 'published' }] },
     ])
 
-    run('content', 'publish', '/Hours', '--merge', '--descendants')
+    run('content', 'publish', '/Hours', '--to-main', '--descendants')
     const below = await raised()
     expect(below).toHaveLength(1)
     expect(below[0]?.pages).toContainEqual({ name: 'Holidays', did: 'published' })
 
     const at = new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_000).toISOString()
-    run('content', 'publish', '/Offer', '--merge', '--at', at)
+    run('content', 'publish', '/Offer', '--to-main', '--at', at)
     expect(await raised()).toEqual([
       { workspace: 'Offer', pages: [{ name: 'Offer', did: 'scheduled', publishAt: at }] },
     ])
 
-    run('content', 'unpublish', '/Offer', '--merge')
+    run('content', 'unpublish', '/Offer', '--to-main')
     expect(await raised()).toEqual([
       { workspace: 'Offer', pages: [{ name: 'Offer', did: 'unpublished' }] },
     ])
 
     run('content', 'update', '/Hours', '--set', 'body=Ten', '--workspace', 'Edits')
-    run('workspace', 'merge', 'Edits', '--yes')
+    run('workspace', 'publish', 'Edits', '--yes')
     expect(await raised()).toEqual([
       { workspace: 'Edits', pages: [{ name: 'Hours', did: 'published' }] },
     ])

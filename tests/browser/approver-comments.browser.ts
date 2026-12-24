@@ -100,7 +100,7 @@ test('an approver answers in the panel while it waits, and the merge is in Histo
     })
     expect(said.status(), await said.text()).toBe(200)
     const findings = (
-      (await (await page.request.get(`${WORKSPACES}/${workspace}/merge`)).json()) as {
+      (await (await page.request.get(`${WORKSPACES}/${workspace}/publish`)).json()) as {
         findings?: Array<{ id: string }>
       }
     ).findings

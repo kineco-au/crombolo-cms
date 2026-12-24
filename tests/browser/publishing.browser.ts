@@ -1,7 +1,7 @@
 /**
  * Story 785: a site's own back-office code publishes through `@crombolo/crombolo/publishing`, as
  * the back office's own buttons do: its panel calls each of the five, on this site, where Main
- * is changed directly, and on one whose Main takes changes only by a merge. A page open in the
+ * is changed directly, and on one whose Main takes changes only from a workspace. A page open in the
  * editor beside it is saved first, with what is typed, a new one not yet saved included.
  */
 import type { Page } from '@playwright/test'
@@ -152,11 +152,13 @@ test('where Main is changed directly, each call does its work in Main', async ({
   })
   expect(put.status(), await put.text()).toBe(200)
   await panel.fill('Workspace key', workspace)
-  expect(await panel.run('Merge workspace')).toMatchObject({ outcome: 'done', route: 'merge' })
+  expect(await panel.run('Merge workspace')).toMatchObject({ outcome: 'done', route: 'to-main' })
   expect(titleOf(await read(page, '', key))).toBe(`Merged ${word}`)
 })
 
-test('where Main takes changes only by a merge, each call goes there by one', async ({ page }) => {
+test('where Main takes changes only from a workspace, each call goes there by one', async ({
+  page,
+}) => {
   await signInTo(page, MERGE_ONLY_URL)
   const key = await keyOf(page, MERGE_ONLY_URL, MERGE_ONLY_SCREEN_PAGE)
   const openWorkspaces = async () =>
@@ -179,26 +181,26 @@ test('where Main takes changes only by a merge, each call goes there by one', as
   // A dry run says what it would do and writes nothing.
   expect(await panel.run('Try publish')).toMatchObject({
     outcome: 'done',
-    route: 'merge',
+    route: 'to-main',
     dryRun: true,
   })
   expect(titleOf(await read(page, MERGE_ONLY_URL, key))).toBe(MERGE_ONLY_SCREEN_PAGE)
   expect(await openWorkspaces()).toBe(left)
 
-  expect(await panel.run('Publish')).toMatchObject({ outcome: 'done', route: 'merge' })
+  expect(await panel.run('Publish')).toMatchObject({ outcome: 'done', route: 'to-main' })
   expect(titleOf(await read(page, MERGE_ONLY_URL, key))).toBe('Open at nine')
   expect(stateOf(await read(page, MERGE_ONLY_URL, key))).toBe('Published')
 
   await panel.fill('Title', 'Open at ten')
-  expect(await panel.run('Save draft')).toMatchObject({ outcome: 'done', route: 'merge' })
+  expect(await panel.run('Save draft')).toMatchObject({ outcome: 'done', route: 'to-main' })
   expect(stateOf(await read(page, MERGE_ONLY_URL, key))).toBe('PublishedPendingChanges')
 
   const at = later()
   await panel.fill('At', at)
-  expect(await panel.run('Schedule')).toMatchObject({ outcome: 'done', route: 'merge' })
+  expect(await panel.run('Schedule')).toMatchObject({ outcome: 'done', route: 'to-main' })
   expect((await read(page, MERGE_ONLY_URL, key)).variants[0]?.scheduledPublishDate).toBe(at)
 
-  expect(await panel.run('Unpublish')).toMatchObject({ outcome: 'done', route: 'merge' })
+  expect(await panel.run('Unpublish')).toMatchObject({ outcome: 'done', route: 'to-main' })
   expect(stateOf(await read(page, MERGE_ONLY_URL, key))).toBe('Draft')
 
   const opened = await page.request.post(`${MERGE_ONLY_URL}${WORKSPACES}`, {
@@ -206,7 +208,7 @@ test('where Main takes changes only by a merge, each call goes there by one', as
   })
   const { key: workspace } = (await opened.json()) as { key: string }
   await panel.fill('Workspace key', workspace)
-  expect(await panel.run('Merge workspace')).toMatchObject({ outcome: 'done', route: 'merge' })
+  expect(await panel.run('Merge workspace')).toMatchObject({ outcome: 'done', route: 'to-main' })
   expect(await openWorkspaces()).toBe(left)
 })
 
@@ -240,7 +242,7 @@ test('a new page, not yet saved, open in the editor, is made and published by th
   const panel = await openPanel(page)
   await panel.fill('Page key', made)
   const answer = await panel.run('Publish')
-  expect(answer).toMatchObject({ outcome: 'done', route: 'merge', name })
+  expect(answer).toMatchObject({ outcome: 'done', route: 'to-main', name })
   // Sent as made: no page key of its own, its values carrying it.
   expect(sent).toHaveLength(1)
   expect(sent[0]).not.toHaveProperty('page')
@@ -259,5 +261,5 @@ test('a new page, not yet saved, open in the editor, is made and published by th
       items: Array<{ name: string; state: string }>
     }
   ).items.filter((w) => w.name === name)
-  expect(workspaces.map((w) => w.state)).toEqual(['merged'])
+  expect(workspaces.map((w) => w.state)).toEqual(['published'])
 })

@@ -1086,7 +1086,7 @@ describe(`a check looks for a rule's groups where the members are (494, ${dialec
     await protectedFor(content, home, ['Platinum'], work)
     const view = () =>
       content.json<{ notes?: Array<{ key: string; group: string; says: string }> }>(
-        `${BACKOFFICE}/crombolo/api/workspaces/${work}/merge`,
+        `${BACKOFFICE}/crombolo/api/workspaces/${work}/publish`,
       )
     const lacking = await view()
     expect(lacking.notes?.map((n) => [n.key, n.group])).toEqual([[home, 'Platinum']])

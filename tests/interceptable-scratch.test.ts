@@ -644,7 +644,7 @@ describe(`a visit's store ends (story 726, ${dialectUnderTest})`, () => {
     const s = await site()
     const key = await s.opened('Spring sale')
     await changed(s, key)
-    const merged = await s.send('POST', `${WORKSPACES}/${key}/merge`, {})
+    const merged = await s.send('POST', `${WORKSPACES}/${key}/publish`, {})
     expect(merged.status, await merged.clone().text()).toBeLessThan(300)
     await Bun.sleep(50)
     expect(await s.rows()).toBe(0)

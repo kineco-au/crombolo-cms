@@ -327,7 +327,7 @@ async function site(options: { locked?: boolean } = {}) {
     }
     const says = (body.conflicts ?? []).map((c) => c.says)
     if (staged.status === 200 && body.workspace) {
-      const merged = await send('POST', `${WORKSPACES}/${body.workspace}/merge`, { accept: [] })
+      const merged = await send('POST', `${WORKSPACES}/${body.workspace}/publish`, { accept: [] })
       expect(merged.status, await merged.clone().text()).toBe(200)
     }
     return { status: staged.status, says, skipped: body.skipped ?? [] }
@@ -352,7 +352,7 @@ async function site(options: { locked?: boolean } = {}) {
       at,
     )
     expect(saved.status, await saved.clone().text()).toBe(200)
-    const merged = await send('POST', `${WORKSPACES}/${workspace}/merge`, { accept: [] })
+    const merged = await send('POST', `${WORKSPACES}/${workspace}/publish`, { accept: [] })
     expect(merged.status, await merged.clone().text()).toBe(200)
   }
   /** What the extension owns here, by kind and key. */

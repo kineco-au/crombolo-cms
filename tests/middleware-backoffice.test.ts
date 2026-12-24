@@ -387,8 +387,8 @@ describe('changing one in the back office', () => {
     expect(await s.ran()).toBe('Old shop')
   })
 
-  test('nor in a Main that takes changes only by a merge, though one is still turned off', async () => {
-    const s = await site({ mainMergeOnly: true })
+  test('nor in a Main that takes changes only from a workspace, though one is still turned off', async () => {
+    const s = await site({ mainWorkspaceOnly: true })
     const before = s.text('region.ts')
     for (const response of [
       await s.make('x.ts', marks('X')),

@@ -100,10 +100,7 @@ test('a linked workspace says where its other half is, and settles what both cha
   const card = detail.locator('.conflict-card', { hasText: `Register ${id}` })
   await expect(card).toContainText('Sign up here')
   await expect(card).toContainText('Join us')
-  await expect(detail.locator('uui-button', { hasText: 'Merge into Main' })).toHaveAttribute(
-    'disabled',
-    '',
-  )
+  await expect(detail.locator('uui-button', { hasText: 'Publish' })).toHaveAttribute('disabled', '')
   await card.getByRole('button', { name: "Keep staging.harbourstone.example's" }).click()
   await expect(detail.locator('.card.settled')).toContainText(
     "Settled: kept staging.harbourstone.example's.",

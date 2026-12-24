@@ -56,7 +56,7 @@ const live = async (s: RoutesSite, path: string) => {
 }
 const read = (s: RoutesSite, path: string) => readFileSync(join(s.root, path), 'utf8')
 const merge = async (s: RoutesSite, key: string, accept: string[] = []) => {
-  const response = await s.send('POST', `${WORKSPACES}/${key}/merge`, { accept })
+  const response = await s.send('POST', `${WORKSPACES}/${key}/publish`, { accept })
   return { status: response.status, says: await response.text() }
 }
 interface Diffed {
@@ -410,7 +410,7 @@ export const words = route('/api/words', { GET: () => ok({ by: word }) })
     const key = await s.workspace('Spring', { '/routes/new.ts': answering('/api/new', 'spring') })
     await s.need(s.send('PATCH', `${WORKSPACES}/${key}`, { visibility: 'editors' }))
     const editor = await signInAsGroup(s.h, 'editor')
-    const refused = await s.send('POST', `${WORKSPACES}/${key}/merge`, {}, undefined, editor)
+    const refused = await s.send('POST', `${WORKSPACES}/${key}/publish`, {}, undefined, editor)
     expect(refused.ok).toBe(false)
     expect(await live(s, '/api/new')).toBe('404')
     await editor.db.close().catch(() => {})

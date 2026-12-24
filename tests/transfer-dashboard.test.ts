@@ -470,7 +470,7 @@ describe(`a page a workflow covers, at an import from the dashboard (${dialectUn
     const findings = async () =>
       (
         await h.json<{ findings: Array<{ id: string }> }>(
-          `${BACKOFFICE}/crombolo/api/workspaces/${key}/merge`,
+          `${BACKOFFICE}/crombolo/api/workspaces/${key}/publish`,
         )
       ).findings.map((f) => f.id)
     const again = await h.post(`${BACKOFFICE}/crombolo/api/workspaces/${key}/send`, {

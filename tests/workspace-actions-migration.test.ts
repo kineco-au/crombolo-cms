@@ -17,13 +17,13 @@ import {
   linkedWorkspacesMigration,
   migrate,
   pageRequestsRemovedMigration,
+  publishedNamesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   WorkspaceFileRepository,
   WorkspaceRepository,
   workspaceActionsMigration,
   workspaceHoldsMigration,
-  workspaceNowLiveMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoWorkspaceActions } from './support/db.ts'
 
@@ -124,7 +124,7 @@ describe(`migration 153, before and after (${dialectUnderTest})`, () => {
         entryWorkMigration.to,
         formsTablesDroppedMigration.to,
         workspaceHoldsMigration.to,
-        workspaceNowLiveMigration.to,
+        publishedNamesMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

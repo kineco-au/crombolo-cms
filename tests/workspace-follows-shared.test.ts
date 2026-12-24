@@ -169,7 +169,7 @@ async function site() {
   const detail = async (response: Response) =>
     ((await response.json()) as { detail?: string }).detail
   const merge = async (key: string) => {
-    const merged = await send('POST', `${WORKSPACES}/${key}/merge`, {})
+    const merged = await send('POST', `${WORKSPACES}/${key}/publish`, {})
     expect(merged.status, await merged.clone().text()).toBe(200)
   }
   const pageFile = () => readFileSync(join(root, PAGE_FILE), 'utf8')

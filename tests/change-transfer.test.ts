@@ -249,7 +249,7 @@ async function site(
     return (await response.json()) as { key: string }
   }
   const merge = async (key: string, accept: string[] = []) => {
-    const response = await send('POST', `${WORKSPACES}/${key}/merge`, { accept })
+    const response = await send('POST', `${WORKSPACES}/${key}/publish`, { accept })
     expect(response.status, await response.clone().text()).toBe(200)
   }
   const changes = async () =>
@@ -669,14 +669,16 @@ describe(`a change moved between sites (${dialectUnderTest})`, () => {
       const { workspace } = (await staged.json()) as { workspace: string }
       // The merge asks, with what each side has; until answered it is refused, naming it.
       const plan = (await (
-        await target.send('GET', `${WORKSPACES}/${workspace}/merge`)
+        await target.send('GET', `${WORKSPACES}/${workspace}/publish`)
       ).json()) as {
         conflicts: Array<{ key: string; field: string; mine: unknown; theirs: unknown }>
       }
       expect(plan.conflicts).toMatchObject([
         { key: HOME, field: 'title||', mine: 'Spring sale', theirs: 'Ours' },
       ])
-      const refused = await target.send('POST', `${WORKSPACES}/${workspace}/merge`, { accept: [] })
+      const refused = await target.send('POST', `${WORKSPACES}/${workspace}/publish`, {
+        accept: [],
+      })
       expect(refused.status).toBe(409)
       expect(await target.fieldValue(HOME, 'title')).toBe('Ours')
 
@@ -1139,14 +1141,14 @@ describe(`a staged change read by the site’s editors (${dialectUnderTest}, sto
       staged: true,
       member: false,
     })
-    for (const read of ['', '/changes', '/diff', '/merge', '/conflicts', '/pages', '/errors'])
+    for (const read of ['', '/changes', '/diff', '/publish', '/conflicts', '/pages', '/errors'])
       expect((await ask(editor, 'GET', `${at}${read}`)).status, read).toBe(200)
     expect((await ask(editor, 'POST', `${at}/check`, {})).status).toBe(200)
     expect((await ask(editor, 'GET', `${at}/render?path=/`)).status).toBe(200)
     const opened = await ask(editor, 'POST', `${at}/open`, { path: '/' })
     expect(opened.status, await opened.clone().text()).toBe(200)
 
-    expect((await ask(editor, 'POST', `${at}/merge`, {})).status).toBeGreaterThanOrEqual(400)
+    expect((await ask(editor, 'POST', `${at}/publish`, {})).status).toBeGreaterThanOrEqual(400)
     expect((await ask(editor, 'DELETE', at)).status).toBe(404)
     expect((await ask(editor, 'PATCH', at, { name: 'Mine' })).status).toBeGreaterThanOrEqual(400)
     expect((await ask(editor, 'POST', `${at}/links`, { days: 1 })).status).toBeGreaterThanOrEqual(
@@ -1460,7 +1462,7 @@ describe('story 434: workspaces that make the same page, and a type staged elsew
     )
     expect(renamed.status, await renamed.clone().text()).toBe(200)
     await target.merge(first.workspace)
-    const refused = await target.send('POST', `${WORKSPACES}/${again.workspace}/merge`, {})
+    const refused = await target.send('POST', `${WORKSPACES}/${again.workspace}/publish`, {})
     expect(refused.status).toBe(409)
     expect(JSON.stringify(await refused.json())).toContain('Proof page Y')
   }, 30_000)
@@ -1546,7 +1548,7 @@ async function promote(s: Site, bundles: Bytes[]) {
     const staged = await s.put(bundle, `?stage=true&into=${workspace}`)
     expect([200, 409], await staged.clone().text()).toContain(staged.status)
   }
-  const merged = await s.send('POST', `${WORKSPACES}/${workspace}/merge`, { accept: [] })
+  const merged = await s.send('POST', `${WORKSPACES}/${workspace}/publish`, { accept: [] })
   return { workspace, merged }
 }
 
@@ -1603,7 +1605,7 @@ describe(`a staged change that conflicts goes back to where it was made (${diale
     const { source, target, a, h, workspace } = await conflicting({ styles: true })
     // The merge report names the change here behind each conflict.
     const report = (await (
-      await target.send('GET', `${WORKSPACES}/${workspace}/merge`)
+      await target.send('GET', `${WORKSPACES}/${workspace}/publish`)
     ).json()) as {
       conflicts: Array<{ key: string; lastChange: { key: string } | null }>
       files: { conflicts: Array<{ path: string; lastChange: { key: string } | null }> }
@@ -1811,7 +1813,7 @@ describe(`no merge loops (${dialectUnderTest}, story 458)`, () => {
     const there = await stagedBack(source, back)
     await source.edit(HOME, { title: 'Spring sale!' })
     const x = await newest(source)
-    const refused = await source.send('POST', `${WORKSPACES}/${there}/merge`, { accept: [] })
+    const refused = await source.send('POST', `${WORKSPACES}/${there}/publish`, { accept: [] })
     expect(refused.status).toBe(409)
     await answer(source, there, { 'title||': 'mine' })
     await source.merge(there)
@@ -2101,7 +2103,9 @@ describe(`who may see a page moves with its changes (${dialectUnderTest}, story 
     expect(said.notes?.[0]?.says).toContain('"Platinum"')
     const staged = await target.put(a.bundle, '?stage=true')
     const { workspace } = (await staged.json()) as { workspace: string }
-    const view = (await (await target.send('GET', `${WORKSPACES}/${workspace}/merge`)).json()) as {
+    const view = (await (
+      await target.send('GET', `${WORKSPACES}/${workspace}/publish`)
+    ).json()) as {
       notes?: Array<{ group: string }>
     }
     expect(view.notes?.map((n) => n.group)).toEqual(['Platinum'])
@@ -2203,7 +2207,7 @@ describe(`who may see a page moves with its changes (${dialectUnderTest}, story 
     // Locked where it is staged: nothing is settled there.
     expect(await protect(target, ['Gold'], workspace, 'PUT')).toBe(409)
     const report = (await (
-      await target.send('GET', `${WORKSPACES}/${workspace}/merge`)
+      await target.send('GET', `${WORKSPACES}/${workspace}/publish`)
     ).json()) as { conflicts: Array<{ field: string; lastChange: { key: string } | null }> }
     expect(report.conflicts.map((c) => [c.field, c.lastChange?.key])).toEqual([['@access', h.key]])
 
@@ -2375,7 +2379,7 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
     const body = (await staged.json()) as { workspace?: string; skipped: string[] }
     expect(body.skipped).toEqual([])
 
-    const refused = await target.send('POST', `${WORKSPACES}/${body.workspace}/merge`, {})
+    const refused = await target.send('POST', `${WORKSPACES}/${body.workspace}/publish`, {})
     expect(refused.status).toBe(409)
     const said = JSON.stringify(await refused.json())
     expect(said).toContain('misplaced-pages')
@@ -2604,7 +2608,9 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
     const staged = await target.put(bundle, '?stage=true')
     expect(staged.status, await staged.clone().text()).toBe(200)
     const { workspace } = (await staged.json()) as { workspace: string }
-    const view = (await (await target.send('GET', `${WORKSPACES}/${workspace}/merge`)).json()) as {
+    const view = (await (
+      await target.send('GET', `${WORKSPACES}/${workspace}/publish`)
+    ).json()) as {
       findings: Array<{ id: string; name: string }>
       files: {
         problems: string[]
@@ -2672,10 +2678,12 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
     const staged = await target.put(bundle, '?stage=true')
     const { workspace } = (await staged.json()) as { workspace: string }
     await note(target, SECOND, 'Made meanwhile')
-    const view = (await (await target.send('GET', `${WORKSPACES}/${workspace}/merge`)).json()) as {
+    const view = (await (
+      await target.send('GET', `${WORKSPACES}/${workspace}/publish`)
+    ).json()) as {
       findings: Array<{ id: string }>
     }
-    const merged = await target.send('POST', `${WORKSPACES}/${workspace}/merge`, {
+    const merged = await target.send('POST', `${WORKSPACES}/${workspace}/publish`, {
       accept: [...view.findings.map((f) => f.id), 'type-retired', 'file-removed'],
     })
     expect(merged.status).toBe(409)
@@ -2750,7 +2758,9 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
     const staged = await target.put(bundle, '?stage=true')
     expect(staged.status, await staged.clone().text()).toBe(200)
     const { workspace } = (await staged.json()) as { workspace: string }
-    const view = (await (await target.send('GET', `${WORKSPACES}/${workspace}/merge`)).json()) as {
+    const view = (await (
+      await target.send('GET', `${WORKSPACES}/${workspace}/publish`)
+    ).json()) as {
       notes?: Array<{ key: string; says: string }>
     }
     expect(view.notes?.map((n) => n.key)).toEqual([HOME])
@@ -2872,7 +2882,7 @@ describe(`a change finds what the ones staged before it brought (${dialectUnderT
     // Taken on as it stands, the workspace's change leaves the branch out.
     const onward = await target.remote(`workspaces/${workspace}/change`)
     expect(onward.status).toBe(200)
-    const refused = await target.send('POST', `${WORKSPACES}/${workspace}/merge`, { accept: [] })
+    const refused = await target.send('POST', `${WORKSPACES}/${workspace}/publish`, { accept: [] })
     expect(refused.status).toBe(409)
     expect(await refused.text()).toContain('moved to the recycle bin')
     await target.merge(workspace, ['page-deleted'])
@@ -3255,7 +3265,7 @@ describe(`a change's media waits for the merge (${dialectUnderTest}, story 659)`
       body: JSON.stringify({ userKey }),
     })
     expect(added.status, await added.clone().text()).toBe(200)
-    const preview = await who.json<{ refusals: string[] }>(`${WORKSPACES}/${workspace}/merge`)
+    const preview = await who.json<{ refusals: string[] }>(`${WORKSPACES}/${workspace}/publish`)
     expect(preview.refusals.join(' ')).toContain(
       'replaces the file of a media item you may not change',
     )
@@ -3361,7 +3371,7 @@ describe(`an opened staged change merged on approval (${dialectUnderTest}, story
     expect((await target.send('POST', `${WORKSPACES}/${workspace}/editable`)).status).toBe(200)
     await target.edit(HOME, { intro: 'Spring intro' }, workspace)
     const { findings } = (await (
-      await target.send('GET', `${WORKSPACES}/${workspace}/merge`)
+      await target.send('GET', `${WORKSPACES}/${workspace}/publish`)
     ).json()) as { findings: Array<{ id: string }> }
     const sent = await target.send('POST', `${WORKSPACES}/${workspace}/send`, {
       accept: findings.map((f) => f.id),
@@ -3377,7 +3387,7 @@ describe(`an opened staged change merged on approval (${dialectUnderTest}, story
     })
     expect(approved.status, await approved.clone().text()).toBe(200)
     const decided = (await approved.json()) as { state: string; changeKey: string | null }
-    expect(decided.state).toBe('merged')
+    expect(decided.state).toBe('published')
     expect(decided.changeKey).toBe(workspace)
     expect(await target.fieldValue(HOME, 'title')).toBe('Spring sale')
     expect(await target.fieldValue(HOME, 'intro')).toBe('Spring intro')
@@ -3607,7 +3617,7 @@ describe(`a type and the pages nested under it arrive in one go (${dialectUnderT
     const w = await s.opened('Section')
     await section(s, (run) => run(w.key))
     await allowing(s, [], w.key)
-    const refused = await s.send('POST', `${WORKSPACES}/${w.key}/merge`, { accept: [] })
+    const refused = await s.send('POST', `${WORKSPACES}/${w.key}/publish`, { accept: [] })
     expect(refused.status).toBe(409)
     const said = ((await refused.json()) as { blockers: string[] }).blockers
     expect(said).toEqual(
@@ -3735,7 +3745,7 @@ export const varied = pageType({
       conflicts: Array<{ says: string }>
     }
     const merge = async (accepted: string[]) => {
-      const response = await s.remote(`workspaces/${said.workspace}/merge`, {
+      const response = await s.remote(`workspaces/${said.workspace}/publish`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ accept: accepted }),

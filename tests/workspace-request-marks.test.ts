@@ -203,7 +203,7 @@ async function site() {
   }
   const send = async (key: string, note?: string) => {
     const findings = (
-      await people.editor.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${key}/merge`)
+      await people.editor.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${key}/publish`)
     ).findings.map((f) => f.id)
     const sent = await ok(
       await call(people.editor, 'POST', `${WORKSPACES}/${key}/send`, {
@@ -404,7 +404,7 @@ describe(`a request in the Inbox, with each item marked (${dialectUnderTest}, st
     })
     expect(changed.rejected).toBe(0)
     const approved = await s.ok(await s.decide(s.people.legal, third, 'approve'))
-    expect(((await approved.json()) as InFull).state).toBe('merged')
+    expect(((await approved.json()) as InFull).state).toBe('published')
   })
 
   test('the Inbox lists one item per workspace request and counts it once', async () => {
@@ -578,7 +578,7 @@ describe(`the workspace shows what was accepted and rejected (${dialectUnderTest
     })
     expect(full.rejected).toBe(0)
     const approved = await s.ok(await s.decide(s.people.legal, second, 'approve'))
-    expect(((await approved.json()) as InFull).state).toBe('merged')
+    expect(((await approved.json()) as InFull).state).toBe('published')
   })
 
   test('an approver looks round the waiting workspace in the back office, read only', async () => {

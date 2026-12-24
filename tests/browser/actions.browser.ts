@@ -235,12 +235,12 @@ test('a workspace’s changed action is listed first in its merge, and merged in
     await settle(page)
     await expect(workspaceSwitch(page)).toContainText(name, { timeout: 20_000 })
     const place = page.locator('crombolo-workspaces-page')
-    await expect(place.getByRole('button', { name: 'Merge into Main', exact: true })).toBeEnabled({
+    await expect(place.getByRole('button', { name: 'Publish', exact: true })).toBeEnabled({
       timeout: 20_000,
     })
-    await expect(workspaceControl(page, 'Merge into Main')).toBeEnabled({ timeout: 20_000 })
-    await workspaceControl(page, 'Merge into Main').click()
-    await expect(page).toHaveURL(/view=merge/)
+    await expect(workspaceControl(page, 'Publish')).toBeEnabled({ timeout: 20_000 })
+    await workspaceControl(page, 'Publish').click()
+    await expect(page).toHaveURL(/view=publish/)
 
     const merging = page.locator('crombolo-workspaces-page .merge')
     const actions = merging.locator('.field.actions')
@@ -254,10 +254,10 @@ test('a workspace’s changed action is listed first in its merge, and merged in
 
     await page
       .locator('crombolo-workspaces-page')
-      .getByRole('button', { name: 'Merge into Main', exact: true })
+      .getByRole('button', { name: 'Publish', exact: true })
       .click()
     await confirmPublish(page)
-    await expect(page).toHaveURL(/view=merged&change=[0-9a-f-]+/, { timeout: 15_000 })
+    await expect(page).toHaveURL(/view=published&change=[0-9a-f-]+/, { timeout: 15_000 })
     expect(await read()).toBe(changed)
   } finally {
     const back = await page.request.put(at, { data: { content: mains } })

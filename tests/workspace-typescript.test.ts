@@ -274,7 +274,7 @@ async function site(config: Partial<CromboloConfig> = {}) {
     })
   }
   const merge = (key: string, body: unknown = {}) =>
-    h.post(`${BACKOFFICE}/crombolo/api/workspaces/${key}/merge`, body)
+    h.post(`${BACKOFFICE}/crombolo/api/workspaces/${key}/publish`, body)
   return { h, at, opened, saveType, merge }
 }
 

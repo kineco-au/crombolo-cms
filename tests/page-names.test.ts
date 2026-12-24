@@ -162,7 +162,7 @@ async function site() {
   const opened = async (name: string) =>
     ((await (await send('POST', WORKSPACES, { name })).json()) as { key: string }).key
   const mergeAnswer = (key: string, accept: string[] = []) =>
-    h.post(`${WORKSPACES}/${key}/merge`, { accept })
+    h.post(`${WORKSPACES}/${key}/publish`, { accept })
   const merge = async (key: string, accept: string[] = []) => {
     const response = await mergeAnswer(key, accept)
     expect(response.status, await response.clone().text()).toBe(200)

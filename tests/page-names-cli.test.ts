@@ -87,10 +87,10 @@ describe('a page beside one of its name, from the command line', () => {
     ok('workspace', 'open', 'Spring')
     make('/Contact', '--workspace', 'Spring')
     make('/Contact')
-    expect(ok('workspace', 'merge', 'Spring', '--dry-run')).toContain(
+    expect(ok('workspace', 'publish', 'Spring', '--dry-run')).toContain(
       said('Contact', 'Contact (1)'),
     )
-    const merged = json<{ warnings: string[] }>('workspace', 'merge', 'Spring', '--yes')
+    const merged = json<{ warnings: string[] }>('workspace', 'publish', 'Spring', '--yes')
     expect(merged.warnings).toEqual([said('Contact', 'Contact (1)')])
   }, 120_000)
 

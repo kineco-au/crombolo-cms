@@ -8,10 +8,10 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   EDITOR_VALUES,
-  mergeWorkspace,
   PUBLISHED,
   PUBLISHING_WORDS,
   publish,
+  publishWorkspace,
   saveDraft,
   schedule,
   unpublish,
@@ -78,7 +78,7 @@ describe('the calls (story 785)', () => {
     await schedule(PAGE, { publishAt: new Date('2030-01-01T09:00:00Z') })
     await unpublish(PAGE, { send: false, dryRun: true })
     await saveDraft(PAGE, { into: { name: 'Spring' } })
-    await mergeWorkspace('a1b2', { withoutApproval: 'Recall' })
+    await publishWorkspace('a1b2', { withoutApproval: 'Recall' })
     expect(sent.map((s) => [s.url, s.body])).toEqual([
       [
         '/umbraco/crombolo/api/publishing/publish',
@@ -90,7 +90,10 @@ describe('the calls (story 785)', () => {
       ],
       ['/umbraco/crombolo/api/publishing/unpublish', { page: PAGE, send: false, dryRun: true }],
       ['/umbraco/crombolo/api/publishing/save-draft', { into: { name: 'Spring' }, page: PAGE }],
-      ['/umbraco/crombolo/api/publishing/merge', { workspace: 'a1b2', withoutApproval: 'Recall' }],
+      [
+        '/umbraco/crombolo/api/publishing/publish',
+        { workspace: 'a1b2', withoutApproval: 'Recall' },
+      ],
     ])
     expect(sent.every((s) => !('crombolo-workspace' in s.headers))).toBe(true)
   })

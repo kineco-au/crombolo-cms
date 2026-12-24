@@ -49,7 +49,7 @@ const temp = (name: string) => {
 }
 
 /** A server on a site of its own with the page type, its logs kept in the site at debug. */
-async function site(name: string, config: { mainMergeOnly?: boolean } = {}) {
+async function site(name: string, config: { mainWorkspaceOnly?: boolean } = {}) {
   const root = temp(name)
   mkdirSync(join(root, 'media'), { recursive: true })
   writeFiles(root, {
@@ -69,7 +69,7 @@ async function site(name: string, config: { mainMergeOnly?: boolean } = {}) {
       logsDir: join(root, 'logs'),
       logLevel: 'debug',
       workspaces: true,
-      ...(config.mainMergeOnly ? { mainMergeOnly: true } : {}),
+      ...(config.mainWorkspaceOnly ? { mainWorkspaceOnly: true } : {}),
     },
     keepDatabase: false,
   })
@@ -234,9 +234,9 @@ const logFiles = (root: string) => {
 describe(`a sealed site file into a merge-only Main (story 710, ${dialectUnderTest})`, () => {
   test('staged and merged with its passphrase, its pages and media as the open file’s', async () => {
     const made = await files()
-    const plain = await site('import-sealed-plain', { mainMergeOnly: true })
-    const fromOpen = await imported(plain.h, made.open, { merge: true })
-    expect(fromOpen.staged?.merged?.changeId).toBeTruthy()
+    const plain = await site('import-sealed-plain', { mainWorkspaceOnly: true })
+    const fromOpen = await imported(plain.h, made.open, { toMain: true })
+    expect(fromOpen.staged?.publishedToMain?.changeId).toBeTruthy()
     const want = await heldIn(plain.h, plain.root, made.home, made.mediaKey)
     expect(want).toEqual({
       roots: expect.arrayContaining(['Home']),
@@ -247,21 +247,21 @@ describe(`a sealed site file into a merge-only Main (story 710, ${dialectUnderTe
     open.splice(open.indexOf(plain.h), 1)
     await plain.h.db.close()
 
-    const sealed = await site('import-sealed-into', { mainMergeOnly: true })
-    const fromSealed = await imported(sealed.h, made.sealed, { merge: true }, PASSPHRASE)
+    const sealed = await site('import-sealed-into', { mainWorkspaceOnly: true })
+    const fromSealed = await imported(sealed.h, made.sealed, { toMain: true }, PASSPHRASE)
     expect(fromSealed.problems).toEqual([])
     const staged = fromSealed.staged as NonNullable<typeof fromSealed.staged>
     expect(staged.notSent).toBeUndefined()
-    expect(staged.merged?.changeId).toBeTruthy()
+    expect(staged.publishedToMain?.changeId).toBeTruthy()
     expect(await heldIn(sealed.h, sealed.root, made.home, made.mediaKey)).toEqual(want)
   }, 180_000)
 
   test('left in its workspace, the media it holds there are decrypted', async () => {
     const made = await files()
-    const { h, root } = await site('import-sealed-left', { mainMergeOnly: true })
+    const { h, root } = await site('import-sealed-left', { mainWorkspaceOnly: true })
     const result = await imported(h, made.sealed, {}, PASSPHRASE)
     const staged = result.staged as NonNullable<typeof result.staged>
-    expect(staged.merged).toBeUndefined()
+    expect(staged.publishedToMain).toBeUndefined()
     const workspace = await new WorkspaceRepository(h.server.db).byKey(staged.workspace.key)
     expect(workspace?.state).toBe('open')
     const held = join(
@@ -276,7 +276,7 @@ describe(`a sealed site file into a merge-only Main (story 710, ${dialectUnderTe
 
   test('a wrong or missing passphrase is refused as without the stager, nothing staged', async () => {
     const made = await files()
-    const { h } = await site('import-sealed-refused', { mainMergeOnly: true })
+    const { h } = await site('import-sealed-refused', { mainWorkspaceOnly: true })
     const refusal = async (asked: object | undefined, passphrase?: string) => {
       try {
         await imported(h, made.sealed, asked, passphrase)
@@ -287,12 +287,12 @@ describe(`a sealed site file into a merge-only Main (story 710, ${dialectUnderTe
     }
     for (const passphrase of ['not the passphrase', undefined]) {
       const without = await refusal(undefined, passphrase)
-      expect(await refusal({ merge: true }, passphrase)).toBe(without)
+      expect(await refusal({ toMain: true }, passphrase)).toBe(without)
     }
-    expect(await refusal({ merge: true }, 'not the passphrase')).toBe(
+    expect(await refusal({ toMain: true }, 'not the passphrase')).toBe(
       'The passphrase does not open this bundle; nothing was read from it.',
     )
-    expect(await refusal({ merge: true })).toBe(
+    expect(await refusal({ toMain: true })).toBe(
       'This bundle is encrypted: give the passphrase it was exported with. Nothing was written.',
     )
     const workspaces = await h.server.db.q.selectFrom('workspace').select('id').execute()
@@ -301,19 +301,21 @@ describe(`a sealed site file into a merge-only Main (story 710, ${dialectUnderTe
 
   test('the passphrase is kept nowhere: not in a row, its workspace, change, audit or log', async () => {
     const made = await files()
-    const { h, root } = await site('import-sealed-secret', { mainMergeOnly: true })
+    const { h, root } = await site('import-sealed-secret', { mainWorkspaceOnly: true })
     const before = await h.server.db.q.selectFrom('audit_entry').select('id').execute()
     const lines = captureConsole()
     let result: Awaited<ReturnType<typeof imported>>
     try {
-      result = await imported(h, made.sealed, { merge: true }, PASSPHRASE)
+      result = await imported(h, made.sealed, { toMain: true }, PASSPHRASE)
     } finally {
       for (const spy of spies.splice(0)) spy.mockRestore()
     }
-    expect(result.staged?.merged?.changeId).toBeTruthy()
+    expect(result.staged?.publishedToMain?.changeId).toBeTruthy()
     const rows = await everyRow(h)
     expect(rows.toLowerCase()).toContain(String(result.staged?.workspace.key).toLowerCase())
-    expect(rows.toLowerCase()).toContain(String(result.staged?.merged?.changeId).toLowerCase())
+    expect(rows.toLowerCase()).toContain(
+      String(result.staged?.publishedToMain?.changeId).toLowerCase(),
+    )
     const audit = await h.server.db.q.selectFrom('audit_entry').select('id').execute()
     expect(audit.length).toBeGreaterThan(before.length)
     expect(rows).not.toContain(PASSPHRASE)

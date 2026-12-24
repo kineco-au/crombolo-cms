@@ -141,7 +141,7 @@ export const members = pageType({ name: 'Members', allowAtRoot: true })
     const { key } = (await response.json()) as { key: string }
     await change(key)
     const own = (await (await send('POST', `${WORKSPACES}/${key}/check`, {})).json()) as Checked
-    expect((await send('POST', `${WORKSPACES}/${key}/merge`, {})).status).toBe(200)
+    expect((await send('POST', `${WORKSPACES}/${key}/publish`, {})).status).toBe(200)
     await Bun.sleep(5)
     return own
   }

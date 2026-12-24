@@ -33,7 +33,7 @@ type Run = { code: number | null; out: string; err: string }
 describe('the command line on the publishing request (story 785)', () => {
   let here: LocalSite
   const base = { CROMBOLO_CLI_ACCESS: 'sign-in', CROMBOLO_WORKSPACES: 'true' }
-  const on = { ...base, CROMBOLO_MAIN_MERGE_ONLY: 'true' }
+  const on = { ...base, CROMBOLO_MAIN_WORKSPACE_ONLY: 'true' }
   const run = (...args: string[]) => cli(here, args, on)
   const ok = (done: Run) => {
     expect(done.code, done.out + done.err).toBe(0)
@@ -73,7 +73,7 @@ describe('the command line on the publishing request (story 785)', () => {
 
   test('a page made in a workspace goes live with its merge; one made in Main is a draft', async () => {
     ok(run('content', 'new', '/Offers', '--type', 'note', '--workspace', 'Spring'))
-    ok(run('workspace', 'merge', 'Spring', '--yes'))
+    ok(run('workspace', 'publish', 'Spring', '--yes'))
     expect((await page('/Offers')).published).toBe(true)
     ok(cli(here, ['content', 'new', '/Prices', '--type', 'note'], base))
     expect((await page('/Prices')).published).toBe(false)
@@ -82,10 +82,19 @@ describe('the command line on the publishing request (story 785)', () => {
   test('--dry-run with --merge says what the site would do, writing nothing', async () => {
     const before = await workspaces()
     const dry = ok(
-      run('content', 'update', '/Prices', '--set', 'body=Ten', '--publish', '--merge', '--dry-run'),
+      run(
+        'content',
+        'update',
+        '/Prices',
+        '--set',
+        'body=Ten',
+        '--publish',
+        '--to-main',
+        '--dry-run',
+      ),
     )
     expect(dry.out).toContain('would save')
-    expect(dry.out).toContain('It would go into Main by a merge.')
+    expect(dry.out).toContain('It would go into Main from a workspace.')
     expect(await workspaces()).toEqual(before)
     expect((await page('/Prices')).published).toBe(false)
   }, 120_000)
@@ -101,7 +110,7 @@ describe('the command line on the publishing request (story 785)', () => {
         ).n ?? 0,
       ),
     )
-    ok(run('content', 'update', '/Hours', '--set', 'body=Ten', '--publish', '--merge'))
+    ok(run('content', 'update', '/Hours', '--set', 'body=Ten', '--publish', '--to-main'))
     const entries = await withSiteDb(here, (db) =>
       db.q
         .selectFrom('audit_entry')
@@ -123,11 +132,11 @@ describe('the command line on the publishing request (story 785)', () => {
 
   test('content publish and unpublish --dry-run ask the site, writing nothing', async () => {
     const before = await workspaces()
-    const publish = ok(run('content', 'publish', '/Hours', '--merge', '--dry-run'))
+    const publish = ok(run('content', 'publish', '/Hours', '--to-main', '--dry-run'))
     expect(publish.out).toContain('would publish "Hours"')
-    expect(publish.out).toContain('It would go into Main by a merge.')
+    expect(publish.out).toContain('It would go into Main from a workspace.')
     expect(publish.out).toContain('Nothing was changed (--dry-run).')
-    const down = ok(run('content', 'unpublish', '/Hours', '--merge', '--dry-run', '--json'))
+    const down = ok(run('content', 'unpublish', '/Hours', '--to-main', '--dry-run', '--json'))
     expect(JSON.parse(down.out)).toMatchObject({
       pages: [{ name: 'Hours' }],
       merged: null,
@@ -135,7 +144,7 @@ describe('the command line on the publishing request (story 785)', () => {
     })
     const direct = run('content', 'publish', '/Hours', '--dry-run')
     expect(direct.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(direct.err).toContain('Main takes changes only by a merge')
+    expect(direct.err).toContain('Main takes changes only from a workspace')
     expect(await workspaces()).toEqual(before)
     expect((await page('/Prices')).published).toBe(false)
     expect((await page('/Hours')).published).toBe(true)

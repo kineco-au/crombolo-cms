@@ -26,7 +26,7 @@ describe('the import sent for approval (story 695)', () => {
     )
     expect(sentSays('Spring', ['A', 'B', 'C'])).toContain('waiting for A, B and C.')
     expect(heldSays('Spring')).toBe(
-      'Spring holds the import. Main is unchanged until it is merged.',
+      'Spring holds the import. Main is unchanged until it is published.',
     )
   })
 

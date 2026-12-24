@@ -197,7 +197,7 @@ describe(`a workspace's media (${dialectUnderTest})`, () => {
     const cookie = await holder(sale.key)
     expect(await served(`http://${label(sale.key)}.preview.test${banner.src}`, cookie)).toBe(200)
 
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
     expect((await send('GET', `${V1}/media/${banner.key}`)).status).toBe(200)
     expect(await served(`http://localhost${banner.src}`)).toBe(200)
   })
@@ -210,7 +210,7 @@ describe(`a workspace's media (${dialectUnderTest})`, () => {
     expect(newer).not.toBe(logo.src)
     expect(await srcOf(logo.key)).toBe(logo.src)
     expect(await served(`http://localhost${newer}`)).toBe(404)
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
     expect(await srcOf(logo.key)).toBe(newer)
     expect(await served(`http://localhost${newer}`)).toBe(200)
   })
@@ -221,7 +221,7 @@ describe(`a workspace's media (${dialectUnderTest})`, () => {
     const sale = await opened('Spring sale')
     await replace(logo.key, sale.key)
     await replace(logo.key)
-    const refused = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const refused = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
     expect(refused.status).toBe(409)
     const plan = (await refused.json()) as { conflicts: Array<{ key: string; field: string }> }
     expect(plan.conflicts).toEqual([
@@ -237,10 +237,10 @@ describe(`a workspace's media (${dialectUnderTest})`, () => {
       const rebrand = await opened('Rebrand')
       const first = await replace(logo.key, sale.key)
       const second = await replace(logo.key, rebrand.key)
-      expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+      expect((await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
       expect(await srcOf(logo.key)).toBe(first)
 
-      const refused = await send('POST', `${WORKSPACES}/${rebrand.key}/merge`, {})
+      const refused = await send('POST', `${WORKSPACES}/${rebrand.key}/publish`, {})
       expect(refused.status).toBe(409)
       expect(((await refused.json()) as { conflicts: unknown[] }).conflicts).toEqual([
         expect.objectContaining({ key: logo.key, field: 'umbracoFile||' }),
@@ -250,7 +250,7 @@ describe(`a workspace's media (${dialectUnderTest})`, () => {
         answers: { 'umbracoFile||': side },
       })
       expect(answered.status, await answered.clone().text()).toBe(200)
-      const merged = await send('POST', `${WORKSPACES}/${rebrand.key}/merge`, {})
+      const merged = await send('POST', `${WORKSPACES}/${rebrand.key}/publish`, {})
       expect(merged.status, await merged.clone().text()).toBe(200)
       expect(await srcOf(logo.key)).toBe(side === 'mine' ? second : first)
     }
@@ -277,7 +277,7 @@ describe(`a workspace's media (${dialectUnderTest})`, () => {
       variants: Array<{ name: string }>
     }
     expect(shared.variants[0]?.name).toBe('Logo')
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
     const merged = (await (await send('GET', `${V1}/media/${logo.key}`)).json()) as {
       variants: Array<{ name: string }>
     }
@@ -314,7 +314,7 @@ describe(`a workspace's media (${dialectUnderTest})`, () => {
       (await send('PUT', `${V1}/media/${logo.key}/move`, { target }, sale.key)).status
     expect(await move({ id: folder })).toBe(200)
     expect(await move(null)).toBe(200)
-    await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
     const inside = (await (
       await send('GET', `${V1}/tree/media/children?parentId=${folder}&skip=0&take=10`)
     ).json()) as { total: number }

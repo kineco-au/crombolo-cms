@@ -373,9 +373,9 @@ describe('on a hosted site, with --profile', () => {
       key,
     )
     const plan = await site.h.json<{ findings?: Array<{ id: string }> }>(
-      `${workspaces}/${key}/merge`,
+      `${workspaces}/${key}/publish`,
     )
-    await send('POST', `${workspaces}/${key}/merge`, {
+    await send('POST', `${workspaces}/${key}/publish`, {
       accept: (plan.findings ?? []).map((f) => f.id),
     })
     return home
@@ -386,7 +386,7 @@ describe('on a hosted site, with --profile', () => {
     const home = await mergedHome(now.site)
     const text = await now.run('content', 'history', home)
     expect(text.code, text.err).toBe(0)
-    expect(text.out).toContain('merged from Spring campaign by Administrator')
+    expect(text.out).toContain('published from Spring campaign by Administrator')
     expect(text.out).not.toContain('sent by')
 
     const before = await hosted(async (path, answer) => {

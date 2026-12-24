@@ -342,7 +342,7 @@ describe('a linked workspace from the command line (story 730)', () => {
     ok(
       'b',
       'workspace',
-      'merge',
+      'publish',
       'Spring there',
       '--without-approval',
       '--reason',

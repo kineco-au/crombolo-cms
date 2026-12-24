@@ -114,11 +114,11 @@ test('a page is taken down and brought back from its bar, and the workspace says
   await edit(page, offers)
   await expect(more(page)).toHaveCount(0)
 
-  await page.goto(`/crombolo/section/content/workspaces?workspace=${key}&view=merge`)
+  await page.goto(`/crombolo/section/content/workspaces?workspace=${key}&view=publish`)
   await settle(page)
   // Main's own draft of the page never published is asked about (story 782).
   await page.locator('crombolo-workspaces-page').getByRole('checkbox').check()
-  await page.getByRole('button', { name: 'Merge into Main', exact: true }).last().click()
+  await page.getByRole('button', { name: 'Publish', exact: true }).last().click()
   const asked = page.locator('umb-confirm-modal')
   await expect(asked).toContainText('Go live')
   await expect(asked).toContainText('2 pages')

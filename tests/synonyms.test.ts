@@ -225,7 +225,7 @@ describe(`on a site (${dialectUnderTest})`, () => {
     await h.server.jobs.runSearchIndexing()
     expect(provider.sent.at(-1)?.groups).toHaveLength(1)
 
-    const merged = await h.post(`${WORKSPACES}/${key}/merge`, {})
+    const merged = await h.post(`${WORKSPACES}/${key}/publish`, {})
     expect(merged.status, await merged.clone().text()).toBeLessThan(300)
     expect((await listed()).items).toHaveLength(2)
     expect(wordsIn(await databaseFileText(h.server.db, SETTINGS_SYNONYMS_FILE))).toHaveLength(2)

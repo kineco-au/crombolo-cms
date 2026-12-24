@@ -167,7 +167,7 @@ describe(`changes (${dialectUnderTest})`, () => {
       ).status,
     ).toBe(200)
     expect(
-      (await send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${sale.key}/merge`, {})).status,
+      (await send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${sale.key}/publish`, {})).status,
     ).toBe(200)
 
     const [latest] = await list(h)
@@ -269,7 +269,7 @@ describe(`changes (${dialectUnderTest})`, () => {
     const { h, send, opened, saveView } = await site()
     const sale = await opened('Spring sale')
     await saveView('/parts/heading.tsx', 'export default () => <h1>Sale on</h1>\n', sale.key)
-    await send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${sale.key}/merge`, {})
+    await send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${sale.key}/publish`, {})
     await saveView('/parts/heading.tsx', 'export default () => <h1>Hello</h1>\n')
     const versions = await h.json<{ versions: Array<{ changeId: string; kind: string }> }>(
       `${CHANGES}/versions?path=${encodeURIComponent('components/parts/heading.tsx')}`,
@@ -288,7 +288,7 @@ describe(`changes (${dialectUnderTest})`, () => {
     const heading = () => readFileSync(join(root, 'components', 'parts', 'heading.tsx'), 'utf8')
     const sale = await opened('Spring sale')
     await saveView('/parts/heading.tsx', 'export default () => <h1>Sale on</h1>\n', sale.key)
-    await send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${sale.key}/merge`, {})
+    await send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${sale.key}/publish`, {})
     const merged = (await list(h))[0]?.id as string
     await saveView('/parts/heading.tsx', 'export default () => <h1>Hello</h1>\n')
     const edit = (await list(h))[0]?.id as string
@@ -428,7 +428,7 @@ describe(`story 493: the site's files are listed by hash (${dialectUnderTest})`,
     const sale = await opened('Spring sale')
     await saveView('/parts/heading.tsx', 'export default () => <h1>Sale</h1>\n', sale.key)
     expect(
-      (await send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${sale.key}/merge`, {})).status,
+      (await send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${sale.key}/publish`, {})).status,
     ).toBe(200)
     expect((await files.list()).get('components/parts/heading.tsx')).toBe(
       fileHash('export default () => <h1>Sale</h1>\n'),
@@ -443,10 +443,13 @@ describe(`story 493: the site's files are listed by hash (${dialectUnderTest})`,
     await saveView('/parts/heading.tsx', 'export default () => <h1>Sale</h1>\n', sale.key)
     writeFileSync(join(root, 'css', 'site.css'), 'body { color: navy; }\n')
     expect(
-      (await send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${sale.key}/merge`, {})).status,
+      (await send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${sale.key}/publish`, {})).status,
     ).toBe(200)
     const changes = await list(h)
-    const merge = await detail(h, changes.find((c) => c.kind === 'merge')?.id as string)
+    const merge = await detail(
+      h,
+      changes.find((c) => c.kind === 'published-workspace')?.id as string,
+    )
     expect(merge.files.map((f) => f.path)).toEqual(['components/parts/heading.tsx'])
     const outside = await detail(h, changes.find((c) => c.kind === 'outside')?.id as string)
     expect(outside.files.map((f) => f.path)).toEqual(['stylesheets/site.css'])

@@ -345,7 +345,7 @@ async function site() {
     }
   }
   const merge = (workspace: string, accept: string[] = []) =>
-    send('POST', `${WORKSPACES}/${workspace}/merge`, { accept })
+    send('POST', `${WORKSPACES}/${workspace}/publish`, { accept })
   /** Staged and merged, as a change already held here goes. */
   const stageAndMerge = async (bundle: Bytes) => {
     const staged = await put(bundle, '?stage=true')
@@ -513,7 +513,7 @@ describe(`a change to an extension's items and its version (${dialectUnderTest},
     expect(staged.status, JSON.stringify(staged.body)).toBe(200)
     expect(staged.body.waiting?.map((w) => w.says)).toEqual([words])
     const workspace = staged.body.workspace as string
-    const view = (await (await b.send('GET', `${WORKSPACES}/${workspace}/merge`)).json()) as {
+    const view = (await (await b.send('GET', `${WORKSPACES}/${workspace}/publish`)).json()) as {
       waiting?: string[]
     }
     expect(view.waiting).toEqual([words])
@@ -524,7 +524,7 @@ describe(`a change to an extension's items and its version (${dialectUnderTest},
 
     // Upgraded, Apply goes through with nothing sent again.
     await b.install(V2_PACKAGE())
-    const released = (await (await b.send('GET', `${WORKSPACES}/${workspace}/merge`)).json()) as {
+    const released = (await (await b.send('GET', `${WORKSPACES}/${workspace}/publish`)).json()) as {
       waiting?: string[]
     }
     expect(released.waiting).toBeUndefined()
@@ -594,14 +594,14 @@ describe(`a change to an extension's items and its version (${dialectUnderTest},
     const says = `"Widget, renamed": made with ${name} 1.0.0; ${name} 2.0.0 is installed now.`
     const findings = async (workspace: string) =>
       (
-        (await (await a.send('GET', `${WORKSPACES}/${workspace}/merge`)).json()) as {
+        (await (await a.send('GET', `${WORKSPACES}/${workspace}/publish`)).json()) as {
           findings: Array<{ id: string; says: string }>
         }
       ).findings
 
     // Its conflict with the upgrade answered, the page is based on what is installed now.
     expect((await findings(answered)).map((f) => f.id)).toContain(`extension-upgraded:${WIDGET}`)
-    const plan = (await (await a.send('GET', `${WORKSPACES}/${answered}/merge`)).json()) as {
+    const plan = (await (await a.send('GET', `${WORKSPACES}/${answered}/publish`)).json()) as {
       conflicts: Array<{ key: string; field: string }>
     }
     const settled = await a.send('POST', `${WORKSPACES}/${answered}/conflicts`, {
@@ -647,7 +647,7 @@ describe(`a change to an extension's items and its version (${dialectUnderTest},
     const product = (await new ContentTypeRepository(a.db).byAlias('product'))?.key as string
     const findings = async () =>
       (
-        (await (await a.send('GET', `${WORKSPACES}/${key}/merge`)).json()) as {
+        (await (await a.send('GET', `${WORKSPACES}/${key}/publish`)).json()) as {
           findings: Array<{ id: string; says: string }>
         }
       ).findings

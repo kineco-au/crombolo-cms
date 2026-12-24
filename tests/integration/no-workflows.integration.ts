@@ -74,7 +74,7 @@ const APPROVAL_EVENTS = [
   'Crombolo.ApprovalStalled',
   'Crombolo.ApprovalFinished',
   'Crombolo.ApprovalSkipped',
-  'Crombolo.MergedWithoutApproval',
+  'Crombolo.PublishedWithoutApproval',
 ]
 
 const opened: Array<{ site: StartedSite; hooks: Receiver }> = []
@@ -222,8 +222,8 @@ function asBefore(name: string, workflows: (site: StartedSite) => Promise<void>)
     await site.done('content', 'update', '/Home', '--set', 'title=Spring', '--workspace', 'Spring')
     nothingOfApprovals(await site.done('workspace', 'status', 'Spring'))
     const send = await site.refused(ERROR_KINDS.conflict.exitCode, 'workspace', 'send', 'Spring')
-    expect(send).toContain('No workflow covers this workspace: merge it instead.')
-    await site.done('workspace', 'merge', 'Spring', '--yes')
+    expect(send).toContain('No workflow covers this workspace: publish it instead.')
+    await site.done('workspace', 'publish', 'Spring', '--yes')
     await site.serves('/', 'Spring')
   }, 300_000)
 
@@ -249,7 +249,7 @@ function asBefore(name: string, workflows: (site: StartedSite) => Promise<void>)
     )
     expect(changed).not.toContain('new owner')
     site.as(WREN)
-    await site.done('workspace', 'merge', 'Wren', '--yes')
+    await site.done('workspace', 'publish', 'Wren', '--yes')
     await site.serves('/news', 'News, by Wren')
   }, 300_000)
 

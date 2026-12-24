@@ -288,7 +288,7 @@ describe(`a reverted change leaves a page served as it was (${dialectUnderTest},
     const opened = await s.h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Mine' })
     const workspace = ((await opened.json()) as { key: string }).key
     await s.save(key, 'Mine', workspace)
-    const merged = await s.h.post(`${BACKOFFICE}/crombolo/api/workspaces/${workspace}/merge`, {})
+    const merged = await s.h.post(`${BACKOFFICE}/crombolo/api/workspaces/${workspace}/publish`, {})
     expect(merged.status, await merged.clone().text()).toBe(200)
     expect(await s.serves(key)).toEqual({ page: 'Mine' })
     const merge = await s.latest()

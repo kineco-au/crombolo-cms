@@ -301,7 +301,7 @@ class Site {
       key: string
     }
     await work(workspace.key)
-    const merged = await this.call('POST', `${WORKSPACES}/${workspace.key}/merge`, { accept })
+    const merged = await this.call('POST', `${WORKSPACES}/${workspace.key}/publish`, { accept })
     expect(merged.status, await merged.clone().text()).toBe(200)
     const list = (await (await this.send(`${REMOTE}/changes`)).json()) as {
       items: Array<{ id: string; key: string; name: string }>
@@ -386,7 +386,7 @@ describe('a change moved between two running copies of a site', () => {
     expect(looked.html).toContain('Spring sale')
     expect(await served.live()).not.toContain('Spring sale')
 
-    const merged = await served.call('POST', `${WORKSPACES}/${workspace}/merge`, { accept: [] })
+    const merged = await served.call('POST', `${WORKSPACES}/${workspace}/publish`, { accept: [] })
     expect(merged.status, await merged.clone().text()).toBe(200)
     await served.liveSays('Spring sale')
     const held = (await (await served.send(`${REMOTE}/changes/held?keys=${sale.key}`)).json()) as {
@@ -407,7 +407,7 @@ describe('a change moved between two running copies of a site', () => {
     // Story 439: the conflict waits with both values, is answered for the change, and applies.
     const home = await served.home()
     const plan = (await (
-      await served.call('GET', `${WORKSPACES}/${said.workspace}/merge`)
+      await served.call('GET', `${WORKSPACES}/${said.workspace}/publish`)
     ).json()) as { conflicts: Array<{ field: string; mine: unknown; theirs: unknown }> }
     expect(plan.conflicts).toMatchObject([{ field: 'title||', mine: 'Summer', theirs: 'Ours' }])
     // Story 457: a staged change is settled only once opened to work in.
@@ -418,7 +418,7 @@ describe('a change moved between two running copies of a site', () => {
       answers: { 'title||': 'mine' },
     })
     expect(answered.status, await answered.clone().text()).toBe(200)
-    const applied = await served.call('POST', `${WORKSPACES}/${said.workspace}/merge`, {
+    const applied = await served.call('POST', `${WORKSPACES}/${said.workspace}/publish`, {
       accept: [],
     })
     expect(applied.status, await applied.clone().text()).toBe(200)
@@ -441,7 +441,7 @@ describe('a change moved between two running copies of a site', () => {
     const second = await served.put(made2, `?stage=true&into=${workspace}`)
     expect(second.status, await second.clone().text()).toBe(200)
     expect((await served.live('/offers/')).includes('Half price')).toBe(false)
-    const merged = await served.call('POST', `${WORKSPACES}/${workspace}/merge`, { accept: [] })
+    const merged = await served.call('POST', `${WORKSPACES}/${workspace}/publish`, { accept: [] })
     expect(merged.status, await merged.clone().text()).toBe(200)
     for (let n = 0; n < 60 && !(await served.live('/offers/')).includes('Half price'); n++)
       await Bun.sleep(500)
@@ -464,7 +464,7 @@ describe('a change moved between two running copies of a site', () => {
     }
     expect(new Set(stagings).size).toBe(2)
     for (const workspace of stagings) {
-      const merged = await served.call('POST', `${WORKSPACES}/${workspace}/merge`, { accept: [] })
+      const merged = await served.call('POST', `${WORKSPACES}/${workspace}/publish`, { accept: [] })
       expect(merged.status, await merged.clone().text()).toBe(200)
     }
     const roots = (await (
@@ -494,7 +494,7 @@ describe('a change moved between two running copies of a site', () => {
     expect(staged.status, await staged.clone().text()).toBe(200)
     const { workspace } = (await staged.json()) as { workspace: string }
     const merge = (accept: string[]) =>
-      served.send(`${REMOTE}/workspaces/${workspace}/merge`, {
+      served.send(`${REMOTE}/workspaces/${workspace}/publish`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ accept }),

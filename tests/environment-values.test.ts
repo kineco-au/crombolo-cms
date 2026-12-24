@@ -176,7 +176,7 @@ async function site(extra: Record<string, unknown> = {}) {
     return (await response.json()) as { key: string }
   }
   const merge = async (key: string, accept: string[] = []) => {
-    const response = await send('POST', `${WORKSPACES}/${key}/merge`, { accept })
+    const response = await send('POST', `${WORKSPACES}/${key}/publish`, { accept })
     expect(response.status, await response.clone().text()).toBe(200)
   }
   const changes = async () =>

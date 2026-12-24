@@ -118,7 +118,7 @@ async function site() {
     return ((await read.json()) as { groups: Array<{ name: string }> }).groups.map((g) => g.name)
   }
   const merge = async (workspace: string, accept: string[] = []) =>
-    send('POST', `${WORKSPACES}/${workspace}/merge`, { accept })
+    send('POST', `${WORKSPACES}/${workspace}/publish`, { accept })
   const visit = (url: string, cookie?: string) =>
     h.server.fetch(new Request(url, { headers: cookie ? { cookie } : {}, redirect: 'manual' }))
   return { h, send, page, opened, home, login, denied, rule, groupsOn, merge, visit }
@@ -146,7 +146,7 @@ describe(`who may see a page, in a workspace (${dialectUnderTest}, story 460)`, 
     expect(changed.status).toBe(200)
     expect(await s.groupsOn(s.home, work)).toEqual(['Gold', 'Subscribers'])
 
-    const preview = (await (await s.send('GET', `${WORKSPACES}/${work}/merge`)).json()) as {
+    const preview = (await (await s.send('GET', `${WORKSPACES}/${work}/publish`)).json()) as {
       pages: Array<{ key: string; changes: string[] }>
     }
     expect(preview.pages.find((p) => p.key === s.home)?.changes).toEqual(['who may see it'])
@@ -252,7 +252,7 @@ describe(`who may see a page, in a workspace (${dialectUnderTest}, story 460)`, 
     const s = await site()
     const work = await s.opened('Platinum')
     await s.send('POST', `${V1}/document/${s.home}/public-access`, s.rule(['Platinum']), work)
-    const preview = (await (await s.send('GET', `${WORKSPACES}/${work}/merge`)).json()) as {
+    const preview = (await (await s.send('GET', `${WORKSPACES}/${work}/publish`)).json()) as {
       notes?: Array<{ key: string; group: string }>
     }
     expect(preview.notes?.map((n) => [n.key, n.group])).toEqual([[s.home, 'Platinum']])

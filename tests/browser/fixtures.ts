@@ -52,7 +52,7 @@ export const CLOSED_SITE_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_B
 export const CART_SITE_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 6}`
 
 /**
- * Story 703: a site `serve.ts` boots whose Main takes changes only by a merge, holding the
+ * Story 703: a site `serve.ts` boots whose Main takes changes only from a workspace, holding the
  * pages named below, published in Main.
  */
 export const MERGE_ONLY_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 8}`

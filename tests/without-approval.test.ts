@@ -54,7 +54,7 @@ interface Shown {
   state: string
   outcome: string | null
   changeKey: string | null
-  can: { mergeWithoutApproval: boolean }
+  can: { publishWithoutApproval: boolean }
   workflows: Array<{
     workflow: { alias: string; name: string }
     state: string
@@ -169,7 +169,7 @@ async function site(config: Record<string, unknown> = {}) {
   }
   const findings = async (key: string) =>
     (
-      await people.editor.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${key}/merge`)
+      await people.editor.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${key}/publish`)
     ).findings.map((f) => f.id)
   const send = async (key: string) =>
     ok(
@@ -264,8 +264,8 @@ describe(`a waiting workspace merged without approval (${dialectUnderTest}, stor
     const s = await site()
     const { key, page } = await s.workspace('Recall notice', 'Recall')
     await s.send(key)
-    expect((await s.request(s.admin, key))?.can.mergeWithoutApproval).toBe(true)
-    expect((await s.request(s.people.editor, key))?.can.mergeWithoutApproval).toBe(false)
+    expect((await s.request(s.admin, key))?.can.publishWithoutApproval).toBe(true)
+    expect((await s.request(s.people.editor, key))?.can.publishWithoutApproval).toBe(false)
 
     const said = async (who: Harness, body: Record<string, unknown>) => {
       const answer = await s.without(who, key, body)
@@ -289,7 +289,7 @@ describe(`a waiting workspace merged without approval (${dialectUnderTest}, stor
       await s.ok(await s.without(s.admin, key, { reason: 'Product recall' }))
     ).json()) as { workflows: string[]; request: Shown }
     expect(done.workflows).toEqual(['Legal'])
-    expect(done.request.state).toBe('merged')
+    expect(done.request.state).toBe('published')
     expect(done.request.outcome).toContain('Not approved')
     expect(done.request.outcome).toContain('Product recall')
     expect(done.request.workflows.map((w) => w.state)).toEqual(['not-approved'])
@@ -313,11 +313,11 @@ describe(`a waiting workspace merged without approval (${dialectUnderTest}, stor
     ])
     // The audit log too, not as approved.
     const audited = await s.audit(key)
-    const merged = audited.find((a) => a.action === 'Merged without approval')
+    const merged = audited.find((a) => a.action === 'Published without approval')
     expect(merged?.detail).toBe(
       'Merged "Recall notice" without the approval of "Legal": Product recall',
     )
-    expect(audited.map((a) => a.action)).not.toContain('Merged on approval')
+    expect(audited.map((a) => a.action)).not.toContain('Published on approval')
     expect(audited.find((a) => a.action === 'Merge')?.detail).toContain('without the approval of')
 
     // Its approver is told once, in their Inbox; the administrator is not.
@@ -377,7 +377,7 @@ describe(`a waiting workspace merged without approval (${dialectUnderTest}, stor
     const refused = await s.without(s.admin, key, { reason: 'Fix' })
     expect(refused.status).toBe(409)
     const answer = (await refused.json()) as { message: string; blockers: string[] }
-    expect(answer.message).toBe('It cannot be merged as it is.')
+    expect(answer.message).toBe('It cannot be published as it is.')
     expect(answer.blockers.length).toBeGreaterThan(0)
     expect((await s.request(s.admin, key))?.state).toBe('waiting')
   })
@@ -388,7 +388,7 @@ describe(`a waiting workspace merged without approval (${dialectUnderTest}, stor
     const done = (await (
       await s.ok(await s.without(s.admin, key, { reason: 'Storm closure' }))
     ).json()) as { request: Shown }
-    expect(done.request.state).toBe('merged')
+    expect(done.request.state).toBe('published')
     expect(done.request.workflows.map((w) => w.state)).toEqual(['not-approved'])
     expect(await s.published(page)).toBe('Published')
     expect(await s.told(s.people.legal)).toHaveLength(1)
@@ -482,10 +482,10 @@ describe(`publishing without approval in Main (${dialectUnderTest}, story 672)`,
 
 describe(`a site that turns it off (${dialectUnderTest}, story 672)`, () => {
   test('not offered, and refused, on a workspace and in Main', async () => {
-    const s = await site({ mergeWithoutApproval: false })
+    const s = await site({ publishWithoutApproval: false })
     const { key } = await s.workspace('Recall notice', 'Recall')
     await s.send(key)
-    expect((await s.request(s.admin, key))?.can.mergeWithoutApproval).toBe(false)
+    expect((await s.request(s.admin, key))?.can.publishWithoutApproval).toBe(false)
     const refused = await s.without(s.admin, key, { reason: 'Recall' })
     expect(refused.status).toBe(403)
     expect(((await refused.json()) as { message: string }).message).toBe(WITHOUT_APPROVAL_WORDS.off)

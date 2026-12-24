@@ -124,7 +124,7 @@ async function packed(root: string, structure = false) {
 async function remote(
   remoteSettings: Partial<RemoteSettings>,
   runtimeInstalls = true,
-  config: { mainMergeOnly?: boolean } = {},
+  config: { mainWorkspaceOnly?: boolean } = {},
 ) {
   const root = siteDirectory()
   const h = await signedInServer({
@@ -370,7 +370,7 @@ describe(`applying a bundle to a remote (${dialectUnderTest})`, () => {
   }, 30_000)
 
   test('under Main merge-only, a bundle nothing covers is left in a workspace for its owner (story 695)', async () => {
-    const { h, apply } = await remote({ access: 'content' }, true, { mainMergeOnly: true })
+    const { h, apply } = await remote({ access: 'content' }, true, { mainWorkspaceOnly: true })
     const bytes = await packed(siteDirectory('From the bundle'))
     const staged = await apply(h, bytes, { publish: true, skipWorkflows: true })
     expect(staged.status, await staged.clone().text()).toBe(200)
@@ -386,52 +386,66 @@ describe(`applying a bundle to a remote (${dialectUnderTest})`, () => {
     expect(roots.items.map((item) => item.variants[0]?.name)).not.toContain('Home')
   }, 30_000)
 
-  test('under Main merge-only, merge: true merges a bundle nothing covers, on the import’s rights (story 700)', async () => {
-    const { h, apply } = await remote({ access: 'content' }, true, { mainMergeOnly: true })
+  test('where Main takes changes only from a workspace, toMain: true publishes a bundle nothing covers, on the import’s rights (story 700)', async () => {
+    const { h, apply } = await remote({ access: 'content' }, true, { mainWorkspaceOnly: true })
     const bytes = await packed(siteDirectory('From the bundle'))
     const deployer = await deployers(h, false)
-    const left = await apply(deployer, bytes, { publish: true, merge: true })
+    const left = await apply(deployer, bytes, { publish: true, toMain: true })
     expect(left.status, await left.clone().text()).toBe(200)
     expect(await left.json()).toMatchObject({
       staged: true,
       request: null,
-      merged: null,
+      publishedToMain: null,
       notSent: {
         message: 'You may not make every change it holds.',
         items: ['This needs "Apply changes from another copy of the site".'],
       },
     })
-    // Answers an older site still sends for its merge are ignored (story 786).
+    // Answers a client still sends for the questions of before are ignored (story 786).
     const merged = await apply(h, bytes, {
       publish: true,
-      merge: true,
+      toMain: true,
       choices: { 'releases.release': 'wait' },
     })
     expect(merged.status, await merged.clone().text()).toBe(200)
     const body = (await merged.json()) as {
       staged: boolean
       request: unknown
-      merged: { changeId: string } | null
+      publishedToMain: { changeId: string } | null
     }
     expect(body).toMatchObject({ staged: true, request: null })
-    expect(body.merged?.changeId).toBeTruthy()
-    expect(body.merged).not.toHaveProperty('choices')
+    expect(body.publishedToMain?.changeId).toBeTruthy()
+    expect(body.publishedToMain).not.toHaveProperty('choices')
     const roots = await h.json<{ items: Array<{ variants: Array<{ name: string }> }> }>(
       `${V1}/tree/document/root?take=10`,
     )
     expect(roots.items.map((item) => item.variants[0]?.name)).toContain('Home')
   }, 30_000)
 
-  test('without Main merge-only, merge: true changes nothing (story 700)', async () => {
+  test('where Main takes changes of its own, toMain: true changes nothing (story 700)', async () => {
     const { h, apply } = await remote({ access: 'content' })
     const applied = await apply(h, await packed(siteDirectory('From the bundle')), {
       publish: true,
-      merge: true,
+      toMain: true,
     })
     expect(applied.status, await applied.clone().text()).toBe(200)
     const body = (await applied.json()) as { runId: string | null; staged?: boolean }
     expect(body.staged).toBeUndefined()
     expect(body.runId).toBeTruthy()
+  }, 30_000)
+
+  test('a bundle sent with `merge`, as before 0.111, is refused naming `toMain`, writing nothing (story 794)', async () => {
+    const { h, apply } = await remote({ access: 'content' }, true, { mainWorkspaceOnly: true })
+    const refused = await apply(h, await packed(siteDirectory('From the bundle')), {
+      publish: true,
+      merge: true,
+    })
+    expect(refused.status).toBe(400)
+    expect(await refused.text()).toContain('`merge` is now `toMain`')
+    const { items } = await h.json<{ items: Array<{ key: string }> }>(
+      `${BACKOFFICE}/crombolo/api/workspaces`,
+    )
+    expect(items.filter((w) => w.key !== 'main')).toEqual([])
   }, 30_000)
 
   test('a request cannot vouch for its own bundle (story 319)', async () => {

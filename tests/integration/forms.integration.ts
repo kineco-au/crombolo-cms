@@ -587,7 +587,7 @@ describe('a form, from making it to its entry (story 753)', () => {
     expect(await live()).toContain('Main has it.')
     expect((await entries('feedback')).map(answers)).toEqual([note])
 
-    expect(await site.done('workspace', 'merge', SPACE, '--yes')).toContain('merged')
+    expect(await site.done('workspace', 'publish', SPACE, '--yes')).toContain('merged')
     await site.serves('/feedback', 'How was it?')
     expect(await live()).toContain('Mood is required')
     const merged = { ...note, mood: 'Cross' }

@@ -152,7 +152,7 @@ async function site() {
   }
   const send = async (key: string, at?: string) => {
     const plan = await ok<{ findings: Array<{ id: string }> }>(
-      call(people.editor, 'GET', `${WORKSPACES}/${key}/merge`),
+      call(people.editor, 'GET', `${WORKSPACES}/${key}/publish`),
     )
     return (
       await ok<{ key: string }>(
@@ -288,11 +288,11 @@ describe(`approvers in a workspace's comments (${dialectUnderTest}, story 675)`,
     await s.ok(s.edit(s.people.editor, privacy, 'Privacy', 'Privacy draft', made.key))
     await s.ok(s.say(s.people.editor, privacy, made.key, { text: 'Still open' }))
     const plan = await s.ok<{ findings: Array<{ id: string }> }>(
-      s.call(s.people.editor, 'GET', `${WORKSPACES}/${made.key}/merge`),
+      s.call(s.people.editor, 'GET', `${WORKSPACES}/${made.key}/publish`),
     )
     expect(plan.findings.filter((f) => f.id.startsWith('open-comments'))).toEqual([])
     await s.ok(
-      s.call(s.people.editor, 'POST', `${WORKSPACES}/${made.key}/merge`, {
+      s.call(s.people.editor, 'POST', `${WORKSPACES}/${made.key}/publish`, {
         accept: ['open-comments'],
       }),
     )

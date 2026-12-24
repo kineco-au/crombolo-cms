@@ -93,13 +93,13 @@ describe('a workspace’s middleware from the command line (story 771)', () => {
     const diff = ok('workspace', 'diff', 'Spring')
     for (const line of lines) expect(diff).toMatch(line)
     expect(diff.indexOf('  middleware ')).toBeLessThan(diff.indexOf('  file '))
-    const dry = ok('workspace', 'merge', 'Spring', '--dry-run')
+    const dry = ok('workspace', 'publish', 'Spring', '--dry-run')
     for (const line of lines) expect(dry).toMatch(line)
 
     const off = ok('components', 'middleware', 'disable', 'Old shop', '--workspace', 'Spring')
     expect(off).toContain('in Spring')
     ok(...enable)
-    ok('workspace', 'merge', 'Spring', '--yes')
+    ok('workspace', 'publish', 'Spring', '--yes')
     expect(readFileSync(join(site(), 'components/middleware/gift.ts'), 'utf8')).toContain('Page')
     // Off still, on the live site.
     expect(json('components', 'middleware', 'disable', 'Old shop')).toMatchObject({

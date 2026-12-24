@@ -324,7 +324,7 @@ describe(`a covered item is rolled back through a workspace (${dialectUnderTest}
     await s.ok(await s.rollBack(first?.id as string, space))
     await s.save(key, 'Terms', 'three')
     const plan = await s.editor.json<{ conflicts: Array<{ key: string; field: string }> }>(
-      `${WORKSPACES}/${space}/merge`,
+      `${WORKSPACES}/${space}/publish`,
     )
     expect(plan.conflicts).toContainEqual(
       expect.objectContaining({ key, words: 'body', mine: 'one', theirs: 'three' }),

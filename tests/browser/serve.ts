@@ -580,9 +580,9 @@ export default Tasks
 )
 
 // Story 785: a panel of the site's own that publishes through `@crombolo/crombolo/publishing`,
-// on this site and the one whose Main takes changes only by a merge; publishing.browser.ts.
+// on this site and the one whose Main takes changes only from a workspace; publishing.browser.ts.
 const PUBLISHING_PANEL = `import {
-  mergeWorkspace,
+  publishWorkspace,
   publish,
   saveDraft,
   schedule,
@@ -632,7 +632,7 @@ class Publishing extends HTMLElement {
       button('Try publish', () => publish(page.value, { dryRun: true })),
       button('Schedule', () => schedule(page.value, { publishAt: at.value })),
       button('Unpublish', () => unpublish(page.value)),
-      button('Merge workspace', () => mergeWorkspace(workspace.value)),
+      button('Merge workspace', () => publishWorkspace(workspace.value)),
       said,
     )
   }
@@ -1156,7 +1156,7 @@ const cartSite = await createServer(
 Bun.serve(cartSite.serveOptions)
 console.log(`its cart site on http://127.0.0.1:${port + 6} (site ${cartRoot})`)
 
-// Story 703: a site whose Main takes changes only by a merge, holding published pages;
+// Story 703: a site whose Main takes changes only from a workspace, holding published pages;
 // publish-to-main.browser.ts.
 const mergeOnlyRoot = mkdtempSync(join(repo, 'output', 'browser-site-'))
 cpSync(join(repo, 'apps/site/schema'), join(mergeOnlyRoot, 'schema'), { recursive: true })
@@ -1179,7 +1179,7 @@ const mergeOnlySite = await createServer(
       immutableAssets: true,
       secureCookies: false,
       workspaces: true,
-      mainMergeOnly: true,
+      mainWorkspaceOnly: true,
       backoffice: { panels: [PUBLISHING_PANEL_CONFIG] },
     },
     mergeOnlyRoot,

@@ -143,7 +143,7 @@ describe('turning workflows off and on from the command line (story 687)', () =>
     )
     const status = ok(run('workspace', 'status', 'Summer'))
     expect(status.out).not.toMatch(/approv|workflow/i)
-    ok(run('workspace', 'merge', 'Summer', '--yes'))
+    ok(run('workspace', 'publish', 'Summer', '--yes'))
     expect(ok(run('content', 'show', '/Summer')).out).toContain('published')
     expect(ok(run('inbox')).out).not.toMatch(/approv|Legal/)
     expect(ok(run('upgrade', 'check')).out).not.toMatch(/workflow|approv/i)

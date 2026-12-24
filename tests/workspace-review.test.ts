@@ -111,7 +111,7 @@ describe('story 666: a workspace’s request in the Inbox', () => {
     expect(itemId(listed)).toBe('workspace:r1')
     expect(itemNamed('workspace:r1')).toEqual({ kind: 'workspace', key: 'r1' })
     expect(stateTag(listed)).toEqual(['warning', 'Waiting'])
-    expect(stateTag({ ...listed, state: 'merged' })).toEqual(['positive', 'Approved'])
+    expect(stateTag({ ...listed, state: 'published' })).toEqual(['positive', 'Approved'])
     expect(stateTag({ ...listed, state: 'sent-back' })).toEqual(['danger', 'Sent back'])
   })
 
@@ -184,7 +184,7 @@ describe('story 666: a workspace’s request in the Inbox', () => {
   })
 
   test('nothing to decide once it is decided, or for someone it does not wait on', () => {
-    expect(reviewModel({ ...full(), state: 'merged' }, now, 'UTC')).toMatchObject({
+    expect(reviewModel({ ...full(), state: 'published' }, now, 'UTC')).toMatchObject({
       mayApprove: false,
       maySendBack: false,
     })
@@ -228,7 +228,7 @@ describe('story 666: a workspace’s request in the Inbox', () => {
   })
 
   test('an approval that merges the workspace the tab is in leaves it for Main', () => {
-    const merged = { state: 'merged', workspace: { key: 'w1', name: 'Summer' } }
+    const merged = { state: 'published', workspace: { key: 'w1', name: 'Summer' } }
     expect(closedHere(merged, { key: 'w1', name: 'Summer' })).toBe(true)
     expect(closedHere(merged, { key: 'w2', name: 'Winter' })).toBe(false)
     expect(closedHere(merged, null)).toBe(false)

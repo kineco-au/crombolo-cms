@@ -133,7 +133,7 @@ describe(`the designers in a workspace (${dialectUnderTest})`, () => {
     expect(await aliases(sale.key)).toEqual(['contactUs', 'jobApplication'])
     expect(await aliases()).toEqual(['contactUs'])
 
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
     expect(readFileSync(file('forms', 'jobApplication.tsx'), 'utf8')).toContain(
       'export const JobApplication = defineForm(',
     )
@@ -151,8 +151,8 @@ describe(`the designers in a workspace (${dialectUnderTest})`, () => {
     expect(removed.status).toBe(200)
     expect(existsSync(file('forms', 'contactUs.tsx'))).toBe(true)
     // Removing a definition loses it, so the merge asks for that to be accepted.
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(409)
-    const merged = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(409)
+    const merged = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {
       accept: ['file-removed:components/forms/contactUs.tsx'],
     })
     expect(merged.status).toBe(200)
@@ -233,7 +233,7 @@ describe(`blueprints in a workspace (${dialectUnderTest})`, () => {
       200,
     )
 
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
     expect(await names()).toEqual(['Sale page'])
   }, 20_000)
 
@@ -259,8 +259,8 @@ describe(`blueprints in a workspace (${dialectUnderTest})`, () => {
     expect(await names()).toEqual(['Old page', 'Plain page'])
 
     // A delete is accepted first, as a page's is.
-    expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(409)
-    const merged = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {
+    expect((await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(409)
+    const merged = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {
       accept: ['page-deleted'],
     })
     expect(merged.status).toBe(200)
@@ -304,10 +304,10 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
     const saved = await send('PUT', type, { ...model, properties }, sale.key)
     expect(saved.status, await saved.clone().text()).toBe(200)
 
-    const refused = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
+    const refused = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
     expect(refused.status).toBe(409)
     expect(await blockers(refused)).toContain('property-retired:contactUsAnswers.note')
-    const merged = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {
+    const merged = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {
       accept: ['property-retired'],
     })
     expect(merged.status).toBe(200)
@@ -396,10 +396,10 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
       one.key,
     )
     expect(saved.status, await saved.clone().text()).toBe(200)
-    const asked = await send('POST', `${WORKSPACES}/${one.key}/merge`, {})
+    const asked = await send('POST', `${WORKSPACES}/${one.key}/publish`, {})
     expect(asked.status).toBe(409)
     expect(await asked.text()).toContain("1 item loses another language's text")
-    const merged = await send('POST', `${WORKSPACES}/${one.key}/merge`, {
+    const merged = await send('POST', `${WORKSPACES}/${one.key}/publish`, {
       accept: ['property-made-invariant:news.title'],
     })
     expect(merged.status, await merged.clone().text()).toBe(200)
@@ -411,11 +411,11 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
 
     const unused = await opened('No French')
     expect((await send('DELETE', `${V1}/language/fr-FR`, undefined, unused.key)).status).toBe(200)
-    expect((await send('POST', `${WORKSPACES}/${unused.key}/merge`, {})).status).toBe(200)
+    expect((await send('POST', `${WORKSPACES}/${unused.key}/publish`, {})).status).toBe(200)
 
     const used = await opened('No Danish')
     expect((await send('DELETE', `${V1}/language/da-DK`, undefined, used.key)).status).toBe(200)
-    const refused = await send('POST', `${WORKSPACES}/${used.key}/merge`, {})
+    const refused = await send('POST', `${WORKSPACES}/${used.key}/publish`, {})
     expect(refused.status).toBe(409)
     expect(await blockers(refused)).toContain('language-values-dropped:da-DK')
   }, 30_000)

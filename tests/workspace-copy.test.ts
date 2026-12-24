@@ -156,7 +156,7 @@ async function site(config: Record<string, unknown> = {}) {
     (await (await send('GET', `${WORKSPACES}/${workspace}/files`)).json()) as {
       changes: Array<{ path: string; name: string; added: boolean }>
     }
-  const merge = (workspace: string) => send('POST', `${WORKSPACES}/${workspace}/merge`, {})
+  const merge = (workspace: string) => send('POST', `${WORKSPACES}/${workspace}/publish`, {})
   /** A type made in a workspace, as the back office makes one. */
   const article = async (workspace: string) => {
     const own = (await readType(typeKey, workspace)) as TypeModel
@@ -456,7 +456,7 @@ describe(`copying refused (${dialectUnderTest})`, () => {
     expect((await s.merge(summer.key)).status).toBe(200)
     const merged = await s.copy(sale.key, { to: summer.key, page: home })
     expect(merged.status).toBe(409)
-    expect((await s.answer(merged)).message).toBe('Summer events was merged already.')
+    expect((await s.answer(merged)).message).toBe('Summer events was published already.')
   })
 
   test('for someone not in both, or without the right to the item', async () => {
@@ -509,7 +509,7 @@ describe(`copying refused (${dialectUnderTest})`, () => {
     expect((await s.merge(sale.key)).status).toBe(200)
     const merged = await s.copy(sale.key, { to: summer.key, page: home })
     expect(merged.status).toBe(409)
-    expect((await s.answer(merged)).message).toBe('This workspace was merged already.')
+    expect((await s.answer(merged)).message).toBe('This workspace was published already.')
     expect(await s.titleOf(home, summer.key)).toBe('Spring sale')
     expect(await s.changes(summer.key)).toEqual([])
   })

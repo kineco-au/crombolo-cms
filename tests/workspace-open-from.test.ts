@@ -245,7 +245,7 @@ describe('the workspace and its copy there (story 732)', () => {
   }, 60_000)
 
   test('on a site whose Main takes only merges', async () => {
-    const { here, there } = await pair({ mainMergeOnly: true })
+    const { here, there } = await pair({ mainWorkspaceOnly: true })
     await opens(here, there)
   }, 60_000)
 
