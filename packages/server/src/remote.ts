@@ -101,7 +101,6 @@ import {
   type ImportStageOutcome,
   ImportStagingRefused,
   type ImportToStage,
-  importChoicesOf,
 } from './import-staging.ts'
 import { answerInbox, createInbox, INBOX, INBOX_FILTERS, INBOX_TRANSLATIONS } from './inbox.ts'
 import { MediaFileStore, mediaStoreFor } from './media-files.ts'
@@ -1201,7 +1200,6 @@ export function createRemote(options: RemoteOptions): Remote {
           ? raw.workspace.trim().slice(0, 255)
           : undefined,
       editable: raw.editable === true,
-      choices: importChoicesOf(raw.choices),
       merge: raw.merge === true,
       label: typeof raw.label === 'string' ? raw.label.slice(0, 200) : undefined,
       resolutions,
@@ -1395,7 +1393,6 @@ export function createRemote(options: RemoteOptions): Remote {
                 stage: options.stager(principal, {
                   ...(asked.workspace ? { workspace: asked.workspace } : {}),
                   editable: asked.editable,
-                  ...(asked.choices ? { choices: asked.choices } : {}),
                   ...(asked.merge ? { merge: true } : {}),
                 }),
               }

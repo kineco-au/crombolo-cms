@@ -286,14 +286,6 @@ export interface WebhookFacts extends RaisedWebhookEvent {
     /** Story 413: who approved it, and through which workflow. */
     approvedBy?: { key: string; name: string }
     workflow?: string
-    /** Story 696: on a workspace's merge, each extension's choice, defaults included. */
-    choices?: Array<{
-      key: string
-      label: string
-      option: string
-      optionLabel: string
-      default: boolean
-    }>
   }
   /** Story 400: the workspace a workspace event is about, as it was then. */
   workspace?: {
@@ -356,16 +348,6 @@ export function siteEventOf(facts: WebhookFacts): SiteEventDelivery {
 /** An event as the site's delivery carries it: with where its change was made (story 725). */
 export type SiteEventDelivery = SiteContentEvent & { place?: InterceptPlace }
 
-/** Story 696: a merge's choices as a payload names them. Pure. */
-const choicesOf = (choices: NonNullable<NonNullable<WebhookFacts['change']>['choices']>) =>
-  choices.map((c) => ({
-    Key: c.key,
-    Label: c.label,
-    Option: c.option,
-    OptionLabel: c.optionLabel,
-    Default: c.default,
-  }))
-
 /** A workspace event as a payload names it (story 400). Pure. */
 const workspaceOf = (facts: WebhookFacts) => {
   const w = facts.workspace as NonNullable<WebhookFacts['workspace']>
@@ -375,11 +357,7 @@ const workspaceOf = (facts: WebhookFacts) => {
     ...(facts.tool ? { Tool: { Id: facts.tool.id, Name: facts.tool.name } } : {}),
     ...(facts.change
       ? {
-          Change: {
-            Key: facts.change.key,
-            Name: facts.change.name,
-            ...(facts.change.choices?.length ? { Choices: choicesOf(facts.change.choices) } : {}),
-          },
+          Change: { Key: facts.change.key, Name: facts.change.name },
         }
       : {}),
     ...(facts.items

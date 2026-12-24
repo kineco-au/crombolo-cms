@@ -6,6 +6,26 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A merge asks no question of an extension's or the site's own (786).** `mergeChoices`, in an extension or
+  `crombolo.config.ts`, is gone with nothing in its place, so merging a workspace, *Send for approval*, the Inbox,
+  *Publish to Main* and *Schedule publish* no longer ask it. *Publish to Main* always has that name, and shows on a
+  site that declared several questions too. `crombolo status` now also names each setting the site still has that is
+  no longer read. No migration.
+
+### Upgrade notes
+
+- **What breaks (786).** An extension or a site's code that read an answer finds none: `Choices` is gone from
+  `Crombolo.WorkspaceMerged`, and `choices` from a change, its bundle, the audit log and every answer of the API and
+  the command line. Gone too are `--choice` on `workspace merge` and `send`, `content publish`, `unpublish` and
+  `update`, `site import` and `apply`, and `translation merge`; `crombolo approvals choose`;
+  `GET workspaces/choices`; the remote protocol's `merge-choices`; and, from the packages, `MergeChoice` and the
+  `choices` option of `importStager`.
+- **What to remove (786).** `mergeChoices` from `crombolo.config.ts` and from your extensions, and `--choice` from
+  scripts, which is refused as an unknown flag. A `mergeChoices` left behind stops nothing: it is ignored, and
+  `crombolo upgrade check`, `crombolo status` and the start-up log name it.
+- **Workspaces waiting for approval (786)** are approved and merged as any other, their answers unused. Answers
+  already recorded stay in the database and are no longer shown.
+
 ## v0.110.0 — 2026-12-24
 
 Not tried beside 0.109.0: 0.110.0 declares breaking migrations.

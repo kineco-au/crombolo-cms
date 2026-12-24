@@ -42,7 +42,6 @@ import {
 } from './identity-providers.ts'
 import type { MediaStore } from './media-store.ts'
 import { containerMemory, workspaceProcessShare } from './memory-limit.ts'
-import type { MergeChoice } from './merge-choices.ts'
 import type { JobSchedule } from './owner-jobs.ts'
 import type { ProvenancePolicy, SignaturePolicy } from './provenance.ts'
 import type { SchemaStore } from './schema-store.ts'
@@ -282,13 +281,15 @@ export function replacedLinkSetting(): string | undefined {
 
 /**
  * Story 670: the settings this release no longer reads that the site still sets, by the name
- * it sets them with. The site starts all the same; `crombolo upgrade check` names them.
+ * it sets them with. The site starts all the same; `crombolo status` and `crombolo upgrade
+ * check` name them.
  */
 export function retiredSettings(config: object): string[] {
   const out: string[] = []
   // Read directly: it is no longer a setting, only a name to report.
   if (Bun.env.CROMBOLO_WORKSPACES_REQUIRED !== undefined) out.push('CROMBOLO_WORKSPACES_REQUIRED')
   if ('workspacesRequired' in config) out.push('workspacesRequired (crombolo.config.ts)')
+  if ('mergeChoices' in config) out.push('mergeChoices (crombolo.config.ts)')
   return out
 }
 
@@ -296,6 +297,8 @@ export function retiredSettings(config: object): string[] {
 export function retiredSettingAdvice(name: string): string {
   if (name === 'CROMBOLO_WORKSPACES_REQUIRED') return 'set CROMBOLO_MAIN_MERGE_ONLY in its place'
   if (name.startsWith('workspacesRequired')) return 'set mainMergeOnly in its place'
+  if (name.startsWith('mergeChoices'))
+    return "remove it, as a merge asks no questions of the site's own now"
   return 'remove it'
 }
 
@@ -678,11 +681,6 @@ export interface CromboloConfig {
    * workflows covering a change. `CROMBOLO_MERGE_WITHOUT_APPROVAL`, on unless set to `false`.
    */
   mergeWithoutApproval: boolean
-  /**
-   * Story 702: what the site asks whoever merges a workspace, as an extension's `mergeChoices`
-   * (story 696), each key `site.<key>`, listed after the extensions' own.
-   */
-  mergeChoices?: readonly MergeChoice[]
   /**
    * Whether Main takes changes only by a merge: every direct write to Main is refused, as if a
    * workflow covered it, administrators included. `CROMBOLO_MAIN_MERGE_ONLY`, off unless `true`.

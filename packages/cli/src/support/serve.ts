@@ -208,8 +208,6 @@ export interface StartOptions extends TransferFlagValues {
   /** Story 695: that workspace, by name, and whether it is opened to work in. */
   workspace?: string
   editable?: boolean
-  /** Story 696: `--choice` values for that workspace's merge. */
-  choice?: string[]
 }
 
 /** What a started site answers on, and the sign-in a development start printed. */
@@ -503,7 +501,6 @@ async function importStartupBundles(
     owner: options.owner,
     workspace: options.workspace,
     editable: options.editable,
-    choice: options.choice,
   })
   /** Story 695: staged as the owner, who must be named; the start stops without one. */
   const stage = async (target: string, input: ImportToStage) => {

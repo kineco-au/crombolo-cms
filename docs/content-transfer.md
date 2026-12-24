@@ -487,7 +487,7 @@ An import that carries a page, media or Library item or file a workflow covers i
 it is staged whole into a workspace, locked, and sent for approval, and Main is unchanged until
 the last approval merges it. Under Main merge-only every import is staged, and one nothing covers
 is left in its workspace for its owner to merge; with `--merge` (story 700) it is merged at once
-as whoever ran the import, with its `--choice` answers, where they hold the import's rights.
+as whoever ran the import, where they hold the import's rights.
 A sealed site file is staged as an open one, given its passphrase (story 710): the import
 opens it and the stager is handed what it opened, its values and its media files' bytes, never
 the passphrase, which goes no further than the import. A wrong or missing passphrase is refused

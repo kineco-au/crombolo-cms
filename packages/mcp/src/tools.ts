@@ -119,7 +119,6 @@ export const UNDOABLE_VERBS: ReadonlySet<string> = new Set([
   'send',
   'collect',
   'mark',
-  'choose',
   'merge',
   'apply',
   'sync',

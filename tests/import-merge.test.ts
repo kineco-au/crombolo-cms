@@ -1,7 +1,7 @@
 /**
  * Story 700: under Main merge-only, an import asked to merge (`merge: true`, `--merge`) is
- * staged and, when nothing in it is covered, merged at once as its importer, with its choices
- * on the change; a covered one is sent as before; one whose importer lacks the import's rights
+ * staged and, when nothing in it is covered, merged at once as its importer; a
+ * covered one is sent as before; one whose importer lacks the import's rights
  * is left, saying why; without merge-only it changes nothing. Through the exported stager.
  * Story 707: a staged import and its stager share one database pool.
  */
@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { contentImport, importStager } from '@crombolo/cli'
 import * as data from '@crombolo/data'
 import { ChangeRepository, ContentTypeRepository, WorkspaceRepository } from '@crombolo/data'
-import { exportSite, type MergeChoice, type ServerBundle } from '@crombolo/server'
+import { exportSite, type ServerBundle } from '@crombolo/server'
 import { siteDeclaring } from './support/bundles.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
@@ -56,32 +56,12 @@ export const pageCheck = workflow({
 })
 `
 
-const RELEASE: MergeChoice = {
-  key: 'release',
-  label: 'Release',
-  options: [
-    { key: 'now', label: 'Publish now' },
-    { key: 'wait', label: 'Wait for the next release' },
-  ],
-  default: 'now',
-}
-const NOTIFY: MergeChoice = {
-  key: 'notify',
-  label: 'Tell subscribers',
-  options: [
-    { key: 'yes', label: 'Yes' },
-    { key: 'no', label: 'No' },
-  ],
-  default: 'no',
-}
-
 /** A server on a site of its own, with the page type, and the workflow where asked. */
 async function site(
   name: string,
   config: {
     mainMergeOnly?: boolean
     workflow?: boolean
-    mergeChoices?: MergeChoice[]
     files?: Record<string, string>
   } = {},
 ) {
@@ -103,7 +83,6 @@ async function site(
     id: 'releases',
     section: 'settings',
     capabilities: [],
-    mergeChoices: [RELEASE, NOTIFY],
   } as unknown as ServerBundle
   const h = await signedInServer({
     server: { asBefore669: true },
@@ -117,7 +96,6 @@ async function site(
       workspaces: true,
       bundles: [releases],
       ...(config.mainMergeOnly ? { mainMergeOnly: true } : {}),
-      ...(config.mergeChoices ? { mergeChoices: config.mergeChoices } : {}),
     },
     keepDatabase: false,
   })
@@ -182,13 +160,10 @@ async function imported(
 }
 
 describe(`an import merged at once under Main merge-only (story 700, ${dialectUnderTest})`, () => {
-  test('nothing covered: merged as its importer, its choices on the change', async () => {
+  test('nothing covered: merged as its importer', async () => {
     const out = await bundle()
     const h = await site('import-merge', { mainMergeOnly: true })
-    const result = await imported(h, out, {
-      merge: true,
-      choices: { 'releases.release': 'wait' },
-    })
+    const result = await imported(h, out, { merge: true })
     expect(result.staged).toBeTruthy()
     const staged = result.staged as NonNullable<typeof result.staged>
     expect(staged.request).toBeNull()
@@ -196,10 +171,7 @@ describe(`an import merged at once under Main merge-only (story 700, ${dialectUn
     expect(staged.merged?.changeId).toBeTruthy()
     expect(await roots(h)).toContain('Home')
     const change = await new ChangeRepository(h.server.db).byId(staged.merged?.changeId as string)
-    expect(change?.choices?.map((c) => [c.key, c.option, c.default])).toEqual([
-      ['releases.release', 'wait', false],
-      ['releases.notify', 'no', true],
-    ])
+    expect(change?.workspaceKey).toBe(staged.workspace.key)
     const workspace = await new WorkspaceRepository(h.server.db).byKey(staged.workspace.key)
     expect(workspace?.state).not.toBe('open')
     const audit = await h.server.db.q
@@ -250,29 +222,6 @@ describe(`an import merged at once under Main merge-only (story 700, ${dialectUn
     expect(result.staged).toBeUndefined()
     expect(result.runId).toBeTruthy()
     expect(await roots(h)).toContain('Home')
-  }, 90_000)
-})
-
-describe(`an import's staged workspace with the site's own choice (story 702, ${dialectUnderTest})`, () => {
-  test('importStager takes it, after the extension’s, and it is on the change', async () => {
-    const out = await bundle()
-    const h = await site('import-merge-site-choice', {
-      mainMergeOnly: true,
-      mergeChoices: [{ ...RELEASE, key: 'when' }],
-    })
-    const refused = imported(h, out, { merge: true, choices: { 'site.colour': 'red' } })
-    await expect(refused).rejects.toThrow('There is no choice called "site.colour".')
-    const result = await imported(h, out, {
-      merge: true,
-      choices: { 'site.when': 'wait' },
-    })
-    const staged = result.staged as NonNullable<typeof result.staged>
-    const change = await new ChangeRepository(h.server.db).byId(staged.merged?.changeId as string)
-    expect(change?.choices?.map((c) => [c.key, c.option, c.default])).toEqual([
-      ['releases.release', 'now', true],
-      ['releases.notify', 'no', true],
-      ['site.when', 'wait', false],
-    ])
   }, 90_000)
 })
 

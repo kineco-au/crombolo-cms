@@ -1,12 +1,11 @@
 /**
  * Story 703: `--merge` on the content commands that save or publish. Where Main takes changes
  * only by a merge, the change is made in a workspace named after the page and merged at once as
- * whoever is signed in, with `--choice`; refused, writing nothing, where a workflow covers it,
+ * whoever is signed in; refused, writing nothing, where a workflow covers it,
  * where the person may not merge it, and on a site whose Main is not merge-only.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { ObjectTypes } from '@crombolo/core'
 import {
   ChangeRepository,
@@ -51,16 +50,6 @@ export const legalReview = workflow({
 })
 `
 
-const RELEASE = {
-  key: 'release',
-  label: 'Release',
-  options: [
-    { key: 'now', label: 'Publish now' },
-    { key: 'wait', label: 'Wait for the next release' },
-  ],
-  default: 'now',
-}
-
 type Run = { code: number | null; out: string; err: string }
 
 describe('--merge from the command line (story 703)', () => {
@@ -80,10 +69,6 @@ describe('--merge from the command line (story 703)', () => {
 
   beforeAll(async () => {
     here = localSite('publish-to-main-cli')
-    writeFileSync(
-      join(here.dir, 'crombolo.config.ts'),
-      `export default { mergeChoices: [${JSON.stringify(RELEASE)}] }\n`,
-    )
     writeFiles(here.dir, {
       'components/content-types/note.type.ts': type(
         'note',
@@ -94,7 +79,7 @@ describe('--merge from the command line (story 703)', () => {
       'components/workflows/legalReview.ts': WORKFLOW,
     })
     expect(cli(here, ['types', 'sync']).code).toBe(0)
-    const h = await serveSite(here, { workspaces: true, mergeChoices: [RELEASE] })
+    const h = await serveSite(here, { workspaces: true })
     try {
       const groups = new UserGroupRepository(h.server.db)
       const writer = (await groups.byAlias('writer')) as NonNullable<
@@ -132,23 +117,12 @@ describe('--merge from the command line (story 703)', () => {
   }, 120_000)
   afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
 
-  test('publishes through a workspace named after the page, merged at once with the choice', async () => {
+  test('publishes through a workspace named after the page, merged at once', async () => {
     await as('editor@example.com')
     const done = ok(
-      run(
-        'content',
-        'update',
-        '/Hours',
-        '--set',
-        'body=Eight to eight',
-        '--publish',
-        '--merge',
-        '--choice',
-        'site.release=wait',
-      ),
+      run('content', 'update', '/Hours', '--set', 'body=Eight to eight', '--publish', '--merge'),
     )
     expect(done.out).toContain('Hours was merged into Main.')
-    expect(done.out).toContain('Release  Wait for the next release')
     expect(done.out).not.toContain('crombolo workspace merge')
     const shown = ok(run('content', 'show', '/Hours', '-o', 'json'))
     expect(shown.out).toContain('Eight to eight')
@@ -157,18 +131,13 @@ describe('--merge from the command line (story 703)', () => {
     const json = JSON.parse(
       ok(run('content', 'publish', '/Hours', '--merge', '-o', 'json')).out,
     ) as {
-      merged: {
-        workspace: string
-        changeId: string
-        choices: Array<{ option: string; default: boolean }>
-      }
+      merged: { workspace: string; changeId: string }
     }
-    expect(json.merged.workspace).toBe('Hours')
-    expect(json.merged.choices).toEqual([expect.objectContaining({ option: 'now', default: true })])
+    expect(json.merged).toEqual({ workspace: 'Hours', changeId: expect.any(String) })
     const change = await withSiteDb(here, (db) =>
       new ChangeRepository(db).byId(json.merged.changeId),
     )
-    expect(change?.choices?.[0]?.option).toBe('now')
+    expect(change?.name).toBe('Hours')
   }, 120_000)
 
   test('refused, writing nothing, where a workflow covers it or it is not theirs to merge', async () => {
@@ -204,13 +173,10 @@ describe('--merge from the command line (story 703)', () => {
       )
     })
 
-  test('content unpublish --merge takes it down in one step, with its choice (story 778)', async () => {
+  test('content unpublish --merge takes it down in one step (story 778)', async () => {
     await as('editor@example.com')
-    const done = ok(
-      run('content', 'unpublish', '/Hours', '--merge', '--choice', 'site.release=wait'),
-    )
+    const done = ok(run('content', 'unpublish', '/Hours', '--merge'))
     expect(done.out).toContain('Hours was merged into Main.')
-    expect(done.out).toContain('Release  Wait for the next release')
     expect((await pages('/Hours'))[0]?.published).toBe(false)
     ok(run('content', 'publish', '/Hours', '--merge'))
 
@@ -225,8 +191,6 @@ describe('--merge from the command line (story 703)', () => {
     expect(off.code, off.out + off.err).toBe(0)
     expect(JSON.parse(off.out).merged).toBeNull()
     expect(await workspaces()).toEqual(before)
-    const alone = run('content', 'unpublish', '/Hours', '--choice', 'site.release=wait')
-    expect(alone.code).toBe(ERROR_KINDS.usage.exitCode)
     ok(run('content', 'publish', '/Hours', '--merge'))
   }, 120_000)
 
@@ -276,18 +240,12 @@ describe('--merge from the command line (story 703)', () => {
     expect(await workspaces()).toEqual(before)
   }, 180_000)
 
-  test('a site whose Main is not merge-only ignores it, publishing in Main; --choice needs --merge', async () => {
+  test('a site whose Main is not merge-only ignores it, publishing in Main', async () => {
     await as('editor@example.com')
     const before = await workspaces()
-    const off = cli(
-      here,
-      ['content', 'publish', '/Hours', '--merge', '--choice', 'site.release=wait', '-o', 'json'],
-      base,
-    )
+    const off = cli(here, ['content', 'publish', '/Hours', '--merge', '-o', 'json'], base)
     expect(off.code, off.out + off.err).toBe(0)
     expect(JSON.parse(off.out).merged).toBeNull()
     expect(await workspaces()).toEqual(before)
-    const alone = run('content', 'publish', '/Hours', '--choice', 'site.release=wait')
-    expect(alone.code).toBe(ERROR_KINDS.usage.exitCode)
   }, 120_000)
 })

@@ -1,6 +1,5 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { choiceFlag, choicesField } from '../../support/merge-choices.ts'
 import type { WorkSite } from '../../support/work-site.ts'
 import { workspaceNamed } from '../../support/work-site.ts'
 import {
@@ -26,7 +25,6 @@ export default class WorkspaceMerge extends BaseCommand {
     '<%= config.bin %> workspace merge "Spring sale" --yes --accept-lossy route-removed',
     '<%= config.bin %> workspace merge "Spring sale,Footer" --yes',
     '<%= config.bin %> workspace merge "Recall notice" --without-approval --reason "Product recall" --yes',
-    '<%= config.bin %> workspace merge "Spring sale" --choice releases.release=wait --yes',
   ]
   static override args = {
     workspaces: Args.string({
@@ -52,7 +50,6 @@ export default class WorkspaceMerge extends BaseCommand {
       helpValue: '<text>',
       dependsOn: ['without-approval'],
     }),
-    choice: choiceFlag,
   }
   static override access = 'site' as const
   static override section = 'site' as const
@@ -71,7 +68,6 @@ export default class WorkspaceMerge extends BaseCommand {
       { name: 'middleware', type: 'array', items: { type: 'object' } },
       // Story 723: the action modules it merges, or would, with their actions' ids.
       { name: 'actions', type: 'array', items: { type: 'object' } },
-      choicesField,
       {
         name: 'warnings',
         type: 'array',

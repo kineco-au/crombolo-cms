@@ -374,8 +374,6 @@
       "type JobInfo",
       "type JobSchedule",
       "type JobStatus",
-      "type MergeChoice",
-      "type MergeChoiceOption",
       "type OwnerJobs",
       "type Principal",
       "type ProviderOverrideInput",

@@ -22,12 +22,9 @@ export default class ContentUnpublish extends BaseCommand {
     '--culture per culture; --at and --until schedule it instead.',
     '--workspace does it in a workspace, opened if there is none; a page a workflow covers is changed only there, and the workspace is sent for approval with `crombolo workspace send`.',
     'A Library element, named `library:/…`, is unpublished now. A menu reaches templates and the Delivery API only once it is published.',
-    '--merge, where Main takes changes only by a merge, takes it down in a workspace named after the page and merges that into Main at once, with --choice for the merge; refused, writing nothing, where a workflow covers it or you may not merge it.',
+    '--merge, where Main takes changes only by a merge, takes it down in a workspace named after the page and merges that into Main at once; refused, writing nothing, where a workflow covers it or you may not merge it.',
   ].join('\n\n')
-  static override examples = [
-    '<%= config.bin %> content unpublish "/Home/Visit us"',
-    '<%= config.bin %> content unpublish "/Home/Visit us" --merge --choice site.release=wait',
-  ]
+  static override examples = ['<%= config.bin %> content unpublish "/Home/Visit us"']
   static override args = publishArgs
   static override flags = { ...publishFlags, ...mergeAtOnceFlags }
   static override access = 'site' as const

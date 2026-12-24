@@ -10,7 +10,6 @@ import {
   ACCESS_PREFIX,
   type Arrival,
   appendCacheInstruction,
-  type ChangeChoice,
   type ChangeItemInput,
   ChangeRepository,
   type ContentKind,
@@ -93,8 +92,6 @@ export interface WorkspaceMergeOptions {
    * (story 730) goes on changing where it came from, so it is not recorded as held.
    */
   appliedChanges?: ReadonlyArray<{ key: string; name: string | null; linked?: true }>
-  /** Story 696: the extensions' choices, defaults included, recorded on its change and its event. */
-  choices?: readonly ChangeChoice[]
   /** Story 462: findings the server makes of a workspace, by its id, accepted as the merge's own. */
   findings?: ReadonlyMap<number, readonly MergeFinding[]>
   /**
@@ -221,7 +218,6 @@ async function recordChange(
   })
   for (const change of applied) if (!isHeld(change.key)) await changes.applied(change, id)
   await changes.items(id, items)
-  if (options.choices && options.choices.length > 0) await changes.setChoices(id, options.choices)
   const runs = new TransferRunRepository(tx)
   await runs.recordAll(
     pages.map((page) => ({
@@ -877,11 +873,7 @@ export async function runWorkspaceMerge(
           for (const workspace of list)
             await workspaces.announceMerged(
               workspace.id,
-              {
-                key: made.key,
-                name: made.name,
-                ...(made.choices ? { choices: made.choices } : {}),
-              },
+              { key: made.key, name: made.name },
               options.userKey ?? null,
             )
         }

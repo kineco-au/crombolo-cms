@@ -13,6 +13,7 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { createExtensionRegistry } from '@crombolo/backoffice-host/registry'
 import { ObjectTypes } from '@crombolo/core'
 import {
   type AfterStanding,
@@ -29,18 +30,24 @@ import {
   readState,
   sql,
   TransferRunRepository,
-  UserGroupRepository,
 } from '@crombolo/data'
 import { loadActions } from '@crombolo/render'
 import { loadSchemaDirectory } from '@crombolo/schema'
 import { overlapWarning, readBackOfficeOverlap } from './back-office-nodes.ts'
-import { type CromboloConfig, describeDatabase, VERSION, workspacesOn } from './config.ts'
+import {
+  type CromboloConfig,
+  describeDatabase,
+  retiredSettingAdvice,
+  retiredSettings,
+  VERSION,
+  workspacesOn,
+} from './config.ts'
 import { BundleConfigurationError, pendingTablesSteps, tablesChainsFor } from './custom-tables.ts'
 import { frameworkStanding } from './database.ts'
 import { type EmailAvailability, emailAvailability, resolveEmailPort } from './email.ts'
 import { siteEmail } from './email-settings.ts'
+import { bundlesWithMergeChoices, mergeChoicesIgnored } from './extension-shape.ts'
 import { liveInterceptions } from './intercepted.ts'
-import { choiceGroupProblems, declaredChoices, SITE_CHOICES } from './merge-choices.ts'
 import { type SettingsAttention, settingsAttention } from './settings-attention.ts'
 import { MEMORY_WORDS } from './site-memory.ts'
 import { assertViewRuntime } from './view-runtime.ts'
@@ -119,8 +126,8 @@ export interface SiteStatus {
   /** Anything that would stop this site working, in the order worth fixing. */
   problems: string[]
   /**
-   * Story 704: what is worth fixing but stops nothing, such as a merge choice's default for a
-   * user group the site does not have. Changes nothing the command exits with.
+   * What is worth fixing but stops nothing, such as a setting no longer read. Changes nothing
+   * the command exits with.
    */
   warnings: string[]
   /**
@@ -231,6 +238,16 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
   attend()
   // Story 708: a webhook file left after the upgrade moved it into the database.
   status.warnings.push(...webhookFilesLeft(config.schemaDir).map(webhookFileLeftSays))
+  // A setting gone, which the site still sets (story 670), and an extension's mergeChoices (786).
+  status.warnings.push(
+    ...retiredSettings(config).map(
+      (name) => `${name} is no longer read: ${retiredSettingAdvice(name)}.`,
+    ),
+    ...bundlesWithMergeChoices(
+      config.bundles,
+      createExtensionRegistry(config.siteDir, { cache: false }).bundles().bundles,
+    ).map(mergeChoicesIgnored),
+  )
   // Story 727: the rules for where to intercept, asked as the live site would ask them.
   const live = liveInterceptions(
     config.interceptIn,
@@ -303,16 +320,6 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
       status.problems.push('the database is not installed yet; `crombolo start` will install it')
       return status
     }
-    // Story 704: a merge choice's default for a user group the site does not have.
-    status.warnings.push(
-      ...choiceGroupProblems(
-        declaredChoices([
-          ...config.bundles,
-          { id: SITE_CHOICES, mergeChoices: config.mergeChoices },
-        ]),
-        (await new UserGroupRepository(db).all().catch(() => [])).map((g) => g.alias),
-      ),
-    )
     // Story 340: e-mail may be set up in Settings, which only the database knows.
     status.email = emailAvailability(await siteEmail(db, config).catch(() => undefined))
     try {

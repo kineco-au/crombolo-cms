@@ -401,7 +401,12 @@ describe(`applying a bundle to a remote (${dialectUnderTest})`, () => {
         items: ['This needs "Apply changes from another copy of the site".'],
       },
     })
-    const merged = await apply(h, bytes, { publish: true, merge: true })
+    // Answers an older site still sends for its merge are ignored (story 786).
+    const merged = await apply(h, bytes, {
+      publish: true,
+      merge: true,
+      choices: { 'releases.release': 'wait' },
+    })
     expect(merged.status, await merged.clone().text()).toBe(200)
     const body = (await merged.json()) as {
       staged: boolean
@@ -410,6 +415,7 @@ describe(`applying a bundle to a remote (${dialectUnderTest})`, () => {
     }
     expect(body).toMatchObject({ staged: true, request: null })
     expect(body.merged?.changeId).toBeTruthy()
+    expect(body.merged).not.toHaveProperty('choices')
     const roots = await h.json<{ items: Array<{ variants: Array<{ name: string }> }> }>(
       `${V1}/tree/document/root?take=10`,
     )

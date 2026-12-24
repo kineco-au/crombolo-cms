@@ -1430,103 +1430,18 @@ where the work is done, to the approver looking round and to whoever works in it
   mark, workflow, note and *(changed since)*; with `-o json` each change carries `workflows`,
   `mark`, `note`, `by`, `at` and `changedSince`.
 
-### An extension's choices on a merge (story 696)
+### A merge asks no question of an extension's or the site's own (story 786)
 
-An extension may ask something of every merge (`mergeChoices`,
-[extensions](extensions.md#choices-on-a-merge)): "Release: Publish now or Wait for the next
-release". The CMS asks it and records the answer; what it means is the extension's.
+Until 0.110.0 an extension or `crombolo.config.ts` could declare `mergeChoices`, a question asked at every
+merge, whose answer was recorded on the change (stories 696, 702, 704). It is gone.
 
-- **Asked at every merge:** a merge (`POST /{key}/merge`), *Send for approval*
-  (`POST /{key}/send`), an administrator's merge without approval (story 672) and an import's
-  staged workspace (story 695) each take `choices: { "<choice>": "<option>" }`; a choice left
-  out takes its default. An unknown choice or option is refused, 400, naming it ("There is no
-  choice called "releases.colour".", ""later" is not an option of "releases.release": choose
-  "now" or "wait"."). `GET /choices` lists what is declared, and the merge plan, the send check
-  and a dry run each answer `choices`. With none declared nothing changes: no `choices` is
-  asked or answered.
-- **Recorded on the change** the merge makes (`content_transfer_run.choices`, migration 150):
-  `[{ key, label, option, optionLabel, default }]`, each choice as it was declared then,
-  defaults included and saying so. The Management API's change, the remote protocol's change
-  listing and bundle, `Crombolo.WorkspaceMerged` (`change.choices`; its webhook's
-  `Change.Choices`) and the audit log's merge entry ("Release: Wait for the next release; Tell
-  subscribers: No (default)") each carry it.
-- **Held on the request while it waits** (`workspace_request.choices`): only the answers given,
-  and who changed them last. Its sender, or an approver at its current stage, changes them until
-  the last approval merges it (`POST /{key}/choices`, the Inbox's
-  `POST approvals/workspace/{key}/choices`, the remote protocol's
-  `approvals/workspaces/{ref}/choose`); each change is in the audit log, *Changed choices*. The
-  request answers `choices` (each with its `option` and `byDefault`), `choicesChangedBy` and
-  `can.choose`. Changing them is not a change to the workspace, so it is allowed while it waits.
-- **Settled at the merge against what is declared then** (`settleChoices`): an answer still
-  valid is kept; a new choice, or one whose option has gone, takes its default; a choice no
-  longer declared, or whose extension is off, is dropped. The merge never waits on one.
-- **Carried between sites:** a change bundle carries its choices; applied on another site, a
-  choice declared there and answered where it was made keeps that answer, one declared only
-  there takes its default, and one declared only where it was made is kept as it came.
-- **In the back office:** a radio group per choice under *Publish* in *Send for approval* and in
-  the merge view, at its default (`merge-choices.js`); the grid's quick merge opens the merge
-  view where one is declared. In the Inbox each choice is a menu on the request, with "Changed
-  by <name>" once someone changed it.
-- **From the command line:** `crombolo workspace merge|send … --choice <choice>=<option>`,
-  repeatable, and `crombolo approvals choose <workspace> --choice …`; the merge, a dry run and
-  `-o json` say what was or would be recorded. `crombolo site import|apply` take `--choice` for
-  an import's staged workspace.
-
-#### The site's own choices (story 702)
-
-The code composing the site asks the same, without packaging an extension, in
-`crombolo.config.ts`:
-
-```ts
-export default defineConfig({
-  mergeChoices: [
-    {
-      key: 'release',
-      label: 'Release',
-      options: [
-        { key: 'now', label: 'Publish now' },
-        { key: 'wait', label: 'Wait for the next release' },
-      ],
-      default: 'now',
-    },
-  ],
-})
-```
-
-- **Its key is `site.<key>`**, fixed: `site.release` above, wherever it is answered or read
-  (`--choice site.release=wait`). It never meets an extension's, whose keys carry the
-  extension's id; while the config declares any, an installed extension whose id is `site` is
-  refused at start-up (`siteChoiceProblems`).
-- **Checked at start-up** as an extension's are: a declaration that is not as above stops the
-  server, naming why ("mergeChoices in crombolo.config.ts: choice "release" needs two or more
-  options.").
-- **Asked and recorded as an extension's**, everywhere above: the config's choices join the same
-  list (`siteChoices`, after the extensions', in the order declared), so `GET /choices`, the
-  merge view, *Send for approval*, the Inbox, the change, `Crombolo.WorkspaceMerged`, the audit
-  log, an import's staged workspace and the command line take them with nothing of their own.
-
-#### A default per user group (story 704)
-
-A choice, the site's or an extension's, may give `defaults` beside `default`: user group aliases
-mapped to option keys (`{ editor: 'wait', publisher: 'now' }`).
-
-- **Whoever merges gets their group's**: the option of the first group listed that they are in
-  (`groupDefaults`, aliases matched without case), otherwise `default`. `GET /choices`, the
-  merge plan and the send check answer each choice's `default` as the person asking sees it, so
-  the merge view and *Send for approval* start there; a merge, an import's staged workspace or a
-  change applied from another site that leaves a choice out records that default, saying
-  `default: true`.
-- **A sent workspace keeps its sender's**, taken at the send (decision 1): the request holds the
-  sender's defaults (`workspace_request.choices.defaults`, in the same JSON, no migration), the
-  Inbox shows them, and the last approval records them whoever gives it. An administrator's merge
-  without approval of a waiting request takes them too; of one never sent, the administrator's.
-  A request sent before 704 holds none and takes `default`.
-- **Checked at start-up:** an option that is not the choice's own stops the server, or refuses
-  an extension started later, naming it. A group the site does not have (`choiceGroupProblems`,
-  against the user groups in the database), such as one deleted in the back office, stops
-  nothing (decision 2): its entry is skipped, so the person gets the next group listed, else
-  `default`; it is a warning in the start-up log, again for an extension started later, and in
-  `crombolo status` (`warnings`, which never changes the exit).
+- **One left behind** stops nothing: it is ignored, and named in the start-up log, `crombolo status`
+  (`warnings`) and `crombolo upgrade check` (`retiredSettings` for the config's, `mergeChoices` for each
+  extension's). An installed extension's is found in its source (`bundlesWithMergeChoices`).
+- **`choices` in a request** from a site of an earlier release is ignored.
+- **Answers already recorded** stay in the database, in `content_transfer_run.choices` and
+  `workspace_request.choices` (migration 150), for servers of the release before running beside this one.
+  Nothing reads or writes them. A workspace sent with some is approved and merged as any other.
 
 ## A new owner when rights are taken away (story 682)
 
@@ -1617,29 +1532,24 @@ needs no prompt: the change goes to Main as a merge, by that person.
 
 - **The button** takes the place of Umbraco's *Save and publish* (`publish-to-main.js`, a
   workspace action overwriting `Umb.WorkspaceAction.Document.SaveAndPublish` while its condition
-  holds, built as Umbraco's own split button). With no merge choice declared it reads *Publish
-  to Main*; with one, it is labelled by the person's default for it (story 704) and its menu
-  holds the choice's options. With more than one, it does not show.
-- **The rest of its menu** (story 778), below the options and a line: *Schedule publish*, *Publish with
+  holds, built as Umbraco's own split button), and reads *Publish to Main*.
+- **Its menu** (story 778): *Schedule publish*, *Publish with
   descendants* and *Unpublish*, each through its usual dialog and to Main in the same one step.
-  *Unpublish* shows only to those who may. *Schedule publish* asks the one merge choice below its
-  times, the person's default picked (`schedule-question.js`, in the place the fork's dialog keeps for
-  it), and the merge is sent the answer; the other two leave it to its default. *Publish with
+  *Unpublish* shows only to those who may. *Publish with
   descendants* accepts that the pages go with the drafts they hold in Main (`publishes-shared-draft`),
   as publishing them there would. The button holds only its own menu, never Umbraco's items.
 - **What it does** (`publish-to-main-model.js`): opens a workspace named after the page, as
   *Create workspace*'s field starts; makes the save and publish there through the covered
-  prompt's interceptors (`inWorkspace`); merges it at once (`POST /{key}/merge`), the main click
-  leaving the choice to its default, a menu option sending `choices`; then reloads the page and
+  prompt's interceptors (`inWorkspace`); merges it at once (`POST /{key}/merge`); then reloads the page and
   stays in Main. The workspace, the change, the audit log's merge entry and
   `Crombolo.WorkspaceMerged` are as if made by hand. Nothing is sent for approval.
 - **Whether it shows:** `GET /publish-to-main/{page}` answers `{ direct, unpublish, page }`: Main is
   merge-only, no workflow covers the page, the person may update and publish it where it stands,
-  no more than one choice is declared, and it is not CI. `GET /mine` answers `mainMergeOnly`,
+  and it is not CI. `GET /mine` answers `mainMergeOnly`,
   and only then is the button registered. A page not saved yet keeps Umbraco's button.
 - **Fallbacks keep 669's prompt:** *Save* alone (since story 716, *Save* holds *Save as new
   workspace* and *Save into workspace* instead), a page a workflow covers, one the person may
-  not publish, more than one choice declared, a page not saved yet. The prompt is titled
+  not publish, a page not saved yet. The prompt is titled
   *New workspace*, with an info box under the title giving the reason: "Main takes changes only
   by a merge, so this change needs a new workspace.", or "<Workflow> covers this page, so this
   change needs a new workspace." The merge-only refusal names a covering workflow
@@ -1650,13 +1560,13 @@ needs no prompt: the change goes to Main as a merge, by that person.
   saved leaves it there too. Where nothing was saved, a cancelled dialog or a refused save, the
   workspace is discarded and the page keeps what was typed.
 - **From the command line:** `crombolo content publish <page> --merge`, `content unpublish <page>
-  --merge` (story 778) and `content update … --merge`, with `--choice <choice>=<option>`: a workspace named after the page, the change made
+  --merge` (story 778) and `content update … --merge`: a workspace named after the page, the change made
   there, merged at once as whoever is signed in (`support/merge-at-once.ts`), as `site import
   --merge` merges an import. Refused, writing nothing, where a workflow covers the page (or a
   page below it, with `--descendants`), where the person may not make or merge the change (the
-  workspace is discarded). On a site whose Main is not merge-only `--merge` and `--choice` are
+  workspace is discarded). On a site whose Main is not merge-only `--merge` is
   ignored, as for `site import --merge`, and the change is made in Main. A conflict leaves the
-  change in its workspace, naming it. `-o json` answers `merged: { workspace, changeId, choices }`.
+  change in its workspace, naming it. `-o json` answers `merged: { workspace, changeId }`.
 
 An extension's routes and screens (story 459) are sent the tab's workspace too, and what
 they write through `api` lands there, in the person's rights; one naming none lands in

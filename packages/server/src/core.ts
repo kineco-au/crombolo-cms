@@ -131,6 +131,7 @@ import {
   rememberStores,
 } from './extension-fields.ts'
 import type { ExtensionProcess } from './extension-process.ts'
+import { bundlesWithMergeChoices, mergeChoicesIgnored } from './extension-shape.ts'
 import { switchOffUntrusted } from './grant-trust.ts'
 import { heldSends, type LetGo, queueSends } from './held-sends.ts'
 import {
@@ -148,12 +149,6 @@ import { MediaFileStore } from './media-files.ts'
 import { mediaStoreFromEnvironment } from './media-store.ts'
 import { unknownClaimProperties } from './member-claims.ts'
 import { membersSourceFor } from './members-remote.ts'
-import {
-  choiceGroupProblems,
-  declaredChoices,
-  SITE_CHOICES,
-  siteChoiceProblems,
-} from './merge-choices.ts'
 import { createNodeOperations } from './node-operations.ts'
 import { OutboundRefused, pinnedFetch } from './outbound-address.ts'
 import {
@@ -372,13 +367,6 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     ]
     if (site.length > 0)
       throw new Error(`The site's own tables cannot be used:\n- ${site.join('\n- ')}`)
-    // Story 702: an extension called `site` would ask under the config's own prefix.
-    const choices = siteChoiceProblems(config.mergeChoices, [
-      ...bundlePackages.map((pkg) => pkg.id),
-      ...config.bundles.map((bundle) => bundle.id),
-    ])
-    if (choices.length > 0)
-      throw new Error(`The site's merge choices cannot be asked:\n- ${choices.join('\n- ')}`)
   }
   let chains = tablesChains(config, config.bundles, bundlePackages)
   // Every node opens every owner's tables: a `web` node answers extensions' public routes
@@ -1090,21 +1078,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       )
     bundleMediaFolders = resolved.folders
   }
-  /**
-   * Story 704: a merge choice's default for a user group the site does not have is skipped,
-   * and said in the log; `crombolo status` says it too.
-   */
-  const warnChoiceGroups = async (bundles: Parameters<typeof declaredChoices>[0]) => {
-    const missing = choiceGroupProblems(
-      declaredChoices(bundles),
-      (await new UserGroupRepository(db).all()).map((g) => g.alias),
-    )
-    for (const problem of missing) log.warning('{problem}', { problem })
-  }
-  await warnChoiceGroups([
-    ...config.bundles,
-    { id: SITE_CHOICES, mergeChoices: config.mergeChoices },
-  ])
+  for (const id of bundlesWithMergeChoices(config.bundles, bundlePackages))
+    log.warning('{ignored}', { ignored: mergeChoicesIgnored(id) })
 
   let routeTable: LiveRouteTable | undefined
   /** The extension's tables, made and migrated where this node owns writes, as at boot. */
@@ -1178,13 +1153,13 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       const problems = [
         ...validateServerBundles([bundle], [pkg], VERSION),
         ...bundleEventProblems([bundle]),
-        ...siteChoiceProblems(config.mergeChoices, [pkg.id]),
         ...(routeTable?.problems(bundleSiteRoutes(bundle)) ?? []),
       ]
       const media = await resolveBundleMediaFolders(db, [bundle], name)
       problems.push(...media.problems)
       if (problems.length > 0) throw new Error(problems.join(' '))
-      await warnChoiceGroups([bundle])
+      for (const id of bundlesWithMergeChoices([bundle], [pkg]))
+        log.warning('{ignored}', { ignored: mergeChoicesIgnored(id) })
       const chain = await tablesOf(bundle, pkg)
       // Nothing awaited from here, so no request sees it half mounted.
       const mounted = bundles.add(bundle, pkg)

@@ -126,15 +126,6 @@ export interface ChangeBundleApproval {
   notApproved?: { by: { key: string; name: string }; reason: string }
 }
 
-/** Story 696: an extension's choice on a merge, by its namespaced key, with the option taken. */
-export interface ChangeBundleChoice {
-  key: string
-  label: string
-  option: string
-  optionLabel: string
-  default: boolean
-}
-
 export interface ChangeBundle {
   key: string
   name: string | null
@@ -157,11 +148,6 @@ export interface ChangeBundle {
    * only the pages those workflows cover. Absent for a change no workflow let through.
    */
   approvals?: ChangeBundleApproval[]
-  /**
-   * Story 696: each extension's choice on the merge that made it, `default` where nobody
-   * answered it. Absent for a change no merge with a choice made.
-   */
-  choices?: ChangeBundleChoice[]
   /**
    * Story 458: changes whose effect it carries, each recorded as applied where it is
    * applied. Absent in a bundle written before 0.86.0.

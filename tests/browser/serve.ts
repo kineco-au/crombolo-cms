@@ -65,7 +65,6 @@ import {
   MERGE_ONLY_MENU_CHILD,
   MERGE_ONLY_MENU_PAGE,
   MERGE_ONLY_PAGE,
-  MERGE_ONLY_RELEASE,
   PLAUSIBLE_URL,
 } from './fixtures.ts'
 import { servePlausible } from './plausible.ts'
@@ -1085,74 +1084,67 @@ const cartSite = await createServer(
 Bun.serve(cartSite.serveOptions)
 console.log(`its cart site on http://127.0.0.1:${port + 6} (site ${cartRoot})`)
 
-// Story 703: two sites whose Main takes changes only by a merge, one asking a merge choice and
-// one asking none; publish-to-main.browser.ts. Each holds a published page in Main.
-const mergeOnlySites = await Promise.all(
-  [
-    { at: port + 8, siteName: 'Merge only', mergeChoices: [MERGE_ONLY_RELEASE] },
-    { at: port + 9, siteName: 'Merge only plain', mergeChoices: [] },
-  ].map(async ({ at, siteName, mergeChoices }) => {
-    const dir = mkdtempSync(join(repo, 'output', 'browser-site-'))
-    cpSync(join(repo, 'apps/site/schema'), join(dir, 'schema'), { recursive: true })
-    cpSync(join(repo, 'apps/site/components'), join(dir, 'components'), { recursive: true })
-    const site = await createServer(
-      loadConfig(
-        {
-          port: at,
-          siteName,
-          siteDir: dir,
-          sqliteFile: join(dir, 'site.sqlite'),
-          schemaDir: join(dir, 'schema'),
-          componentsDir: join(dir, 'components'),
-          mediaDir: join(dir, 'media'),
-          adminLogin: BROWSER_ADMIN.login,
-          adminPassword: BROWSER_ADMIN.password,
-          development: true,
-          immutableAssets: true,
-          secureCookies: false,
-          workspaces: true,
-          mainMergeOnly: true,
-          mergeChoices,
-        },
-        dir,
-      ),
-    )
-    const docs = new DocumentRepository(site.db, { nodeState: site.schema.nodeState })
-    const home = (await new ContentTypeRepository(site.db).byAlias('homePage'))?.key as string
-    for (const name of [MERGE_ONLY_PAGE, MERGE_ONLY_FAILING_PAGE, MERGE_ONLY_MENU_PAGE]) {
-      const made = await docs.create({
+// Story 703: a site whose Main takes changes only by a merge, holding published pages;
+// publish-to-main.browser.ts.
+const mergeOnlyRoot = mkdtempSync(join(repo, 'output', 'browser-site-'))
+cpSync(join(repo, 'apps/site/schema'), join(mergeOnlyRoot, 'schema'), { recursive: true })
+cpSync(join(repo, 'apps/site/components'), join(mergeOnlyRoot, 'components'), { recursive: true })
+const mergeOnlySite = await createServer(
+  loadConfig(
+    {
+      port: port + 8,
+      siteName: 'Merge only',
+      siteDir: mergeOnlyRoot,
+      sqliteFile: join(mergeOnlyRoot, 'site.sqlite'),
+      schemaDir: join(mergeOnlyRoot, 'schema'),
+      componentsDir: join(mergeOnlyRoot, 'components'),
+      mediaDir: join(mergeOnlyRoot, 'media'),
+      adminLogin: BROWSER_ADMIN.login,
+      adminPassword: BROWSER_ADMIN.password,
+      development: true,
+      immutableAssets: true,
+      secureCookies: false,
+      workspaces: true,
+      mainMergeOnly: true,
+    },
+    mergeOnlyRoot,
+  ),
+)
+{
+  const docs = new DocumentRepository(mergeOnlySite.db, {
+    nodeState: mergeOnlySite.schema.nodeState,
+  })
+  const home = (await new ContentTypeRepository(mergeOnlySite.db).byAlias('homePage'))
+    ?.key as string
+  for (const name of [MERGE_ONLY_PAGE, MERGE_ONLY_FAILING_PAGE, MERGE_ONLY_MENU_PAGE]) {
+    const made = await docs.create({
+      key: crypto.randomUUID(),
+      contentTypeKey: home,
+      parentKey: null,
+      variants: [{ culture: null, segment: null, name }],
+      values: [{ alias: 'title', culture: null, segment: null, value: name }],
+    })
+    await docs.publish(made.key, null)
+    if (name === MERGE_ONLY_MENU_PAGE)
+      await docs.create({
         key: crypto.randomUUID(),
         contentTypeKey: home,
-        parentKey: null,
-        variants: [{ culture: null, segment: null, name }],
-        values: [{ alias: 'title', culture: null, segment: null, value: name }],
+        parentKey: made.key,
+        variants: [{ culture: null, segment: null, name: MERGE_ONLY_MENU_CHILD }],
+        values: [{ alias: 'title', culture: null, segment: null, value: MERGE_ONLY_MENU_CHILD }],
       })
-      await docs.publish(made.key, null)
-      if (name === MERGE_ONLY_MENU_PAGE)
-        await docs.create({
-          key: crypto.randomUUID(),
-          contentTypeKey: home,
-          parentKey: made.key,
-          variants: [{ culture: null, segment: null, name: MERGE_ONLY_MENU_CHILD }],
-          values: [{ alias: 'title', culture: null, segment: null, value: MERGE_ONLY_MENU_CHILD }],
-        })
-    }
-    site.cache.invalidate()
-    Bun.serve(site.serveOptions)
-    console.log(`its ${siteName.toLowerCase()} site on http://127.0.0.1:${at} (site ${dir})`)
-    return { site, dir }
-  }),
-)
+  }
+  mergeOnlySite.cache.invalidate()
+}
+Bun.serve(mergeOnlySite.serveOptions)
+console.log(`its merge only site on http://127.0.0.1:${port + 8} (site ${mergeOnlyRoot})`)
 
 // A process signs its forms with one key, which is that of the last site to start here: the suite's own is put back.
 const formKey = await formSigningSecret(server.db)
 setActionFormSigner((form, place) => signActionForm(formKey, form, place))
 
 const stop = async () => {
-  for (const { site, dir } of mergeOnlySites) {
-    await site.close()
-    rmSync(dir, { recursive: true, force: true })
-  }
+  await mergeOnlySite.close()
   await cartSite.close()
   await shopWeb.close()
   await shopSite.close()
@@ -1163,6 +1155,7 @@ const stop = async () => {
   rmSync(closedRoot, { recursive: true, force: true })
   rmSync(shopRoot, { recursive: true, force: true })
   rmSync(cartRoot, { recursive: true, force: true })
+  rmSync(mergeOnlyRoot, { recursive: true, force: true })
   rmSync(root, { recursive: true, force: true })
   process.exit(0)
 }

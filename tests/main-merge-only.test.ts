@@ -26,7 +26,6 @@ import {
 import {
   type CromboloConfig,
   loadConfig,
-  type MergeChoice,
   REMOTE_API_PATH,
   retiredSettingAdvice,
 } from '@crombolo/server'
@@ -110,7 +109,7 @@ afterAll(() => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true })
 })
 
-async function site(options: { mergeOnly: boolean; workflow?: boolean; choices?: MergeChoice[] }) {
+async function site(options: { mergeOnly: boolean; workflow?: boolean; leftover?: object }) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'main-merge-only-'))
   made.push(root)
@@ -137,7 +136,7 @@ async function site(options: { mergeOnly: boolean; workflow?: boolean; choices?:
       schemaWritable: true,
       workspaces: true,
       mainMergeOnly: options.mergeOnly,
-      ...(options.choices ? { mergeChoices: options.choices } : {}),
+      ...options.leftover,
       remote: {
         enabled: true,
         environment: 'production',
@@ -641,16 +640,6 @@ describe(`Main takes changes only by a merge (${dialectUnderTest})`, () => {
   })
 })
 
-const RELEASE: MergeChoice = {
-  key: 'release',
-  label: 'Release',
-  options: [
-    { key: 'now', label: 'Publish now' },
-    { key: 'wait', label: 'Wait for the next release' },
-  ],
-  default: 'now',
-}
-
 describe(`Publish to Main in one step (${dialectUnderTest}, story 703)`, () => {
   const direct = (who: Harness, key: string) =>
     who.json<{ direct: boolean; unpublish?: boolean; page?: string }>(
@@ -658,7 +647,7 @@ describe(`Publish to Main in one step (${dialectUnderTest}, story 703)`, () => {
     )
 
   test('a page no workflow covers that the person could publish goes; the rest fall back', async () => {
-    const s = await site({ mergeOnly: true, workflow: true, choices: [RELEASE] })
+    const s = await site({ mergeOnly: true, workflow: true })
     const editor = await signInAsGroup(s.admin, 'editor')
     const writer = await signInAsGroup(s.admin, 'writer')
     const legal = await signInAsGroup(s.admin, 'legal')
@@ -703,7 +692,7 @@ describe(`Publish to Main in one step (${dialectUnderTest}, story 703)`, () => {
     )
 
     // The one step as the back office makes it: a workspace named after the page, the save and
-    // publish made there, merged at once with the option picked.
+    // publish made there, merged at once.
     const space = await s.workspace('Hours', editor)
     const update = {
       template: null,
@@ -720,23 +709,15 @@ describe(`Publish to Main in one step (${dialectUnderTest}, story 703)`, () => {
       s.inside(space),
     )
     expect(published.status, await published.clone().text()).toBe(200)
-    const merged = await s.call(editor, 'POST', `${WORKSPACES}/${space}/merge`, {
-      accept: [],
-      choices: { 'site.release': 'wait' },
-    })
+    const merged = await s.call(editor, 'POST', `${WORKSPACES}/${space}/merge`, { accept: [] })
     expect(merged.status, await merged.clone().text()).toBe(200)
-    const done = (await merged.json()) as { choices: Array<{ option: string; default: boolean }> }
-    expect(done.choices).toEqual([expect.objectContaining({ option: 'wait', default: false })])
     expect(await s.body(hours)).toBe('Mon–Fri 8:00–20:00')
   })
 
-  test('two merge choices fall back to the prompt; off, nothing changes', async () => {
-    const two = await site({
-      mergeOnly: true,
-      choices: [RELEASE, { ...RELEASE, key: 'notify', label: 'Tell subscribers' }],
-    })
+  test('whatever mergeChoices the config still has (story 786); off, nothing changes', async () => {
+    const two = await site({ mergeOnly: true, leftover: { mergeChoices: [{}, {}] } })
     const [page] = (await two.merged({ name: 'Two' })) as [string]
-    expect((await direct(two.admin, page)).direct).toBe(false)
+    expect((await direct(two.admin, page)).direct).toBe(true)
 
     const off = await site({ mergeOnly: false })
     expect(
@@ -763,8 +744,8 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
     return answer
   }
 
-  test('a schedule merged into Main publishes and takes down there, recorded with its answer', async () => {
-    const s = await site({ mergeOnly: true, choices: [RELEASE] })
+  test('a schedule merged into Main publishes and takes down there, recorded as any merge is', async () => {
+    const s = await site({ mergeOnly: true })
     const [hours] = (await s.merged({ name: 'Hours' })) as [string]
     const space = await s.workspace('Hours')
     const soon = new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_000)
@@ -784,10 +765,7 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
     })
     const docs = new DocumentRepository(s.admin.server.db)
     expect(await docs.scheduleEntries(hours)).toEqual([])
-    const merged = await s.call(s.admin, 'POST', `${WORKSPACES}/${space}/merge`, {
-      accept: [],
-      choices: { 'site.release': 'wait' },
-    })
+    const merged = await s.call(s.admin, 'POST', `${WORKSPACES}/${space}/merge`, { accept: [] })
     expect(merged.status, await merged.clone().text()).toBe(200)
     const done = (await merged.json()) as { changeId: string }
     expect(await docs.scheduleEntries(hours)).toEqual([
@@ -796,7 +774,7 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
 
     // Recorded as a merge made by hand is.
     const change = await new ChangeRepository(s.admin.server.db).byId(done.changeId)
-    expect(change?.choices).toEqual([expect.objectContaining({ option: 'wait', default: false })])
+    expect(change?.workspaceKey).toBe(space)
     const audited = await s.admin.server.db.q
       .selectFrom('audit_entry')
       .select('action')
@@ -824,8 +802,8 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
     expect(await published(s, hours)).toBe(false)
   }, 60_000)
 
-  test('unpublish reaches Main in one merge at the choice’s default; who may not is told so', async () => {
-    const s = await site({ mergeOnly: true, choices: [RELEASE] })
+  test('unpublish reaches Main in one merge; who may not is told so', async () => {
+    const s = await site({ mergeOnly: true })
     const [hours] = (await s.merged({ name: 'Hours' })) as [string]
     const groups = new UserGroupRepository(s.admin.server.db)
     const editors = (await groups.byAlias('editor')) as NonNullable<
@@ -851,9 +829,6 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
     expect(await published(s, hours)).toBe(true)
     const merged = await s.merge(space)
     expect(merged.status, await merged.clone().text()).toBe(200)
-    expect(((await merged.json()) as { choices: unknown[] }).choices).toEqual([
-      expect.objectContaining({ option: RELEASE.default, default: true }),
-    ])
     expect(await published(s, hours)).toBe(false)
   }, 60_000)
 

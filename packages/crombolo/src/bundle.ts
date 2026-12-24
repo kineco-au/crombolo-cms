@@ -67,8 +67,6 @@ export type {
   JobInfo,
   JobSchedule,
   JobStatus,
-  MergeChoice,
-  MergeChoiceOption,
   OwnerJobs,
   Principal,
   ProviderOverrideInput,

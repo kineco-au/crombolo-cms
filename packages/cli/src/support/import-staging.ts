@@ -9,7 +9,6 @@ import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { importStager } from '../operations/import-stager.ts'
 import { signedInPerson } from './acting.ts'
-import { choiceFlag, choicesOf } from './merge-choices.ts'
 import type { Io } from './site.ts'
 
 export const skipWorkflowsFlag = Flags.boolean({
@@ -32,7 +31,6 @@ export const importWorkspaceFlags = {
   editable: Flags.boolean({
     summary: 'open the workspace the import goes into to work in, rather than locked',
   }),
-  choice: choiceFlag,
 }
 
 /** The workspace an import went into, and the request it was sent as. */
@@ -160,15 +158,11 @@ export function localStager(
     editable?: boolean
     owner?: string
     server?: ServerHandle
-    /** Story 696: `--choice` values, for the merge of the workspace it goes into. */
-    choice?: readonly string[]
     /** Story 700: `--merge`. */
     merge?: boolean
   },
 ) {
-  const { choice, ...rest } = asked
-  const choices = choicesOf(choice)
-  return importStager(config, { ...rest, ...(choices ? { choices } : {}) })
+  return importStager(config, asked)
 }
 
 /** Story 707: under Main merge-only, the stager's server, for the import to share. */

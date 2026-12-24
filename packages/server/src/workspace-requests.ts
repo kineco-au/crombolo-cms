@@ -28,7 +28,6 @@ import {
 } from '@crombolo/core'
 import {
   ApprovalRepository,
-  type ChangeChoice,
   ChangeRepository,
   type Db,
   isWorkspaceMember,
@@ -58,19 +57,6 @@ import {
 } from './approvals.ts'
 import { areaOfFile, type FileArea } from './change-areas.ts'
 import { isWorkflowKey } from './definition-tree.ts'
-import {
-  ChoiceRefused,
-  changedChoices,
-  choicesWords,
-  choiceView,
-  type DeclaredChoice,
-  groupDefaults,
-  readChoices,
-  settleChoices,
-  shownChoices,
-  userGroupsOf,
-  withDefaults,
-} from './merge-choices.ts'
 import { principalOf } from './principal.ts'
 import { type Told, withoutApprovalRefused } from './without-approval.ts'
 import {
@@ -713,14 +699,7 @@ export interface WorkspaceRequestView {
    * What the person asking may do with it now; story 672: `mergeWithoutApproval`, an
    * administrator's *Publish without approval*.
    */
-  can: { withdraw: boolean; decide: boolean; mergeWithoutApproval: boolean; choose?: boolean }
-  /**
-   * Story 696: each choice the site's extensions ask at its merge, at its answer or default;
-   * absent where none is declared.
-   */
-  choices?: Array<ReturnType<typeof choiceView>>
-  /** Story 696: who changed its choices since it was sent, where anyone did. */
-  choicesChangedBy?: { key: string; name: string } | null
+  can: { withdraw: boolean; decide: boolean; mergeWithoutApproval: boolean }
   /**
    * Story 666: each item's marks standing on the workspace, at each stage that made one,
    * which sending it back carries to whoever works in it.
@@ -846,8 +825,6 @@ export interface InProgress {
 export interface WorkspaceRequestsOptions {
   db: Db
   approvals: () => Approvals | undefined
-  /** Story 696: the choices the site's extensions ask at a merge, as they are now. */
-  choices?: () => readonly DeclaredChoice[]
   /**
    * Story 695: why this person may not send a locked staged workspace, an import's: the
    * import's rights stand in for its sender. Undefined when they may. Without it, none is sent.
@@ -883,13 +860,9 @@ export interface WorkspaceRequestsOptions {
       withoutApproval?: { reason: string }
       /** Story 700: an import nothing covers, merged at once as its importer. */
       imported?: boolean
-      /** Story 696: the choices answered, settled against those declared at the merge. */
-      choices?: Readonly<Record<string, string>>
-      /** Story 704: the defaults its sender's groups gave at the send, for a sent workspace. */
-      defaults?: Readonly<Record<string, string>>
     },
   ): Promise<
-    | { ok: true; changeId: string; choices?: ChangeChoice[]; warnings?: string[] }
+    | { ok: true; changeId: string; warnings?: string[] }
     | { ok: false; refusals: string[]; blockers: string[] }
   >
   /** Story 672: whether this site lets an administrator publish without approval. */
@@ -918,7 +891,6 @@ const SAID = {
   decided: 'This request has already been decided.',
   notTheirs: 'Only the person who sent it can withdraw it.',
   noStage: 'There is no stage waiting for your decision on this workspace.',
-  notChooser: 'Only whoever sent it, or an approver at its stage now, can change its choices.',
   past: 'Pick a time in the future.',
   sendRefused: 'You may not make every change it holds.',
   sendBlocked: 'It cannot be sent as it is.',
@@ -961,8 +933,6 @@ interface SendAsked {
   accept?: readonly string[]
   /** Story 671: the workflows to skip, by alias, name or key. */
   skip?: readonly string[]
-  /** Story 696: the choices answered, checked already; the rest take their defaults. */
-  choices?: Readonly<Record<string, string>>
 }
 
 /** What sending found it may go ahead with. */
@@ -990,12 +960,6 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
   const records = (tx: Db = db) => new WorkspaceRequestRepository(tx)
   const workspaces = new WorkspaceRepository(db)
   const auth = new AuthService(new AuthStore(db))
-  const declared = () => options.choices?.() ?? []
-  /** Story 704: what a request records of its sender's group defaults, taken at the send. */
-  const senderDefaults = (principal: Principal): { defaults?: Record<string, string> } => {
-    const picked = groupDefaults(declared(), userGroupsOf(principal))
-    return Object.keys(picked).length > 0 ? { defaults: picked } : {}
-  }
 
   const engine = (): Approvals => {
     const found = options.approvals()
@@ -1163,7 +1127,6 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     ])
     const person = (key: string) => ({ key, name: people.get(normaliseUuid(key)) ?? key })
     const waiting = request.state === 'waiting'
-    const choices = withDefaults(declared(), request.choices.defaults)
     const decides = waiting && parts.some((p) => p.can.approve.length + p.can.sendBack.length > 0)
     const sender = normaliseUuid(principal.id) === request.sentBy
     return {
@@ -1207,19 +1170,12 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       can: {
         withdraw: waiting && sender,
         decide: decides,
-        ...(choices.length > 0 ? { choose: waiting && (sender || decides) && !principal.ci } : {}),
         mergeWithoutApproval:
           waiting &&
           principal.isAdmin &&
           (await withoutApprovalRefused(db, principal, options.withoutApproval?.() === true)) ===
             undefined,
       },
-      ...(choices.length > 0
-        ? {
-            choices: shownChoices(choices, request.choices.answers).map(choiceView),
-            choicesChangedBy: request.choices.changedBy,
-          }
-        : {}),
       marks: marks.map((m) => {
         const workflow = parts.find((p) => p.workflow.alias === m.workflow)?.workflow
         const stage = workflow?.stages.find((st) => st.alias === m.stage)
@@ -1532,8 +1488,6 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       publishAt: request.publishAt,
       approvals: through,
       skipped,
-      choices: request.choices.answers,
-      defaults: request.choices.defaults ?? {},
     })
     // Story 705: merged by another meanwhile (an administrator's, of one that never merged).
     if (!merged.ok && (await workspaces.byId(workspace.id))?.state === 'merged') return
@@ -1569,7 +1523,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       principal,
       allSkipped ? 'Merged' : 'Merged on approval',
       workspace,
-      `Merged "${workspace.name}", sent by ${sender.name}, ${allSkipped ? 'through' : 'approved through'} ${through}${request.publishAt && request.publishAt.getTime() > Date.now() ? `; what it publishes goes live at ${describeTime(request.publishAt)}` : ''}${merged.choices?.length ? `; ${choicesWords(merged.choices)}` : ''}`,
+      `Merged "${workspace.name}", sent by ${sender.name}, ${allSkipped ? 'through' : 'approved through'} ${through}${request.publishAt && request.publishAt.getTime() > Date.now() ? `; what it publishes goes live at ${describeTime(request.publishAt)}` : ''}`,
     )
   }
 
@@ -1708,11 +1662,6 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           note,
           publishAt: at,
           accepted,
-          choices: {
-            answers: { ...(asked.choices ?? {}) },
-            changedBy: null,
-            ...senderDefaults(principal),
-          },
         })
         const complete = await engine().startWorkspace(
           principal,
@@ -1777,13 +1726,10 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         rehearse?: boolean
         /** Story 687: workflows being turned off, by an administrator already checked. */
         turningOff?: boolean
-        /** Story 696: the choices answered, over those its waiting request holds. */
-        choices?: Readonly<Record<string, string>>
       },
     ): Promise<{
       workflows: string[]
       request: WorkspaceRequestView | null
-      choices?: ChangeChoice[]
       warnings?: string[]
     }> {
       const reason = asked.reason.trim()
@@ -1818,15 +1764,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       if (rehearsed.blockers.length > 0)
         throw new RequestRefused(SAID.mergeBlocked, 409, rehearsed.blockers)
       const names = passedOver.map((w) => w.name)
-      const answers = { ...(waiting?.choices.answers ?? {}), ...(asked.choices ?? {}) }
-      // Story 704: a waiting request keeps its sender's defaults; otherwise whoever merges.
-      const defaults = waiting
-        ? (waiting.choices.defaults ?? {})
-        : groupDefaults(declared(), userGroupsOf(principal))
-      if (asked.rehearse) {
-        const would = settleChoices(withDefaults(declared(), defaults), answers)
-        return { workflows: names, request: null, ...(would.length > 0 ? { choices: would } : {}) }
-      }
+      if (asked.rehearse) return { workflows: names, request: null }
       if (waiting && stuck) {
         await mergeApproved(principal, waiting, workspace)
         return {
@@ -1870,8 +1808,6 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           approvals: without,
           skipped: unapproved,
           withoutApproval: { reason },
-          choices: answers,
-          defaults,
         })
         .catch(async (error: unknown) => {
           await giveBack()
@@ -1920,7 +1856,6 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
             note: null,
             publishAt: null,
             accepted,
-            choices: { answers, changedBy: null, ...senderDefaults(principal) },
           })
           await engine().startWorkspace(
             principal,
@@ -1947,7 +1882,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         principal,
         'Merged without approval',
         workspace,
-        `Merged "${workspace.name}" without the approval of ${without}: ${reason}${merged.choices?.length ? `; ${choicesWords(merged.choices)}` : ''}`,
+        `Merged "${workspace.name}" without the approval of ${without}: ${reason}`,
       )
       await options.tell?.({
         subject: { kind: 'workspace', key: workspace.key, name: workspace.name },
@@ -1958,19 +1893,18 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       return {
         workflows: passedOver.map((w) => w.name),
         request: await view(principal, (await records().byId(request.id)) as WorkspaceRequest),
-        ...(merged.choices?.length ? { choices: merged.choices } : {}),
         ...(merged.warnings ? { warnings: merged.warnings } : {}),
       }
     },
 
     /**
      * Story 700: a locked import's workspace nothing covers, merged at once as its importer,
-     * on the import's rights, with its choices. Refused as a merge is; left as it was.
+     * on the import's rights. Refused as a merge is; left as it was.
      */
     async mergeImported(
       principal: Principal,
       workspace: Workspace,
-      asked: { accept?: readonly string[]; choices?: Readonly<Record<string, string>> },
+      asked: { accept?: readonly string[] },
     ): Promise<{ changeId: string }> {
       if (workspace.state !== 'open')
         throw new ApprovalRefused('This workspace was merged already.', 409)
@@ -1981,7 +1915,6 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         approvals: '',
         skipped: [],
         imported: true,
-        ...(asked.choices ? { choices: asked.choices } : {}),
       })
       if (!merged.ok)
         throw merged.refusals.length > 0
@@ -2197,41 +2130,6 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     },
 
     /** Its sender takes it back: the workspace opens again as it was. */
-    /** Story 696: the answers asked for, each checked against the choices declared now. */
-    choicesAsked(raw: unknown): Record<string, string> {
-      return readChoices(raw, declared())
-    },
-
-    /**
-     * Story 696: its choices changed while it waits, by its sender or an approver at its stage
-     * now; the request shows who changed them last, and the audit log records each change.
-     */
-    async choose(
-      principal: Principal,
-      workspace: Workspace,
-      given: Readonly<Record<string, string>>,
-    ): Promise<WorkspaceRequestView> {
-      const request = await waitingOf(workspace)
-      if (Object.keys(given).length === 0) throw new ChoiceRefused('Give a choice to change.')
-      const shown = await view(principal, request, workspace)
-      if (!shown.can.choose) throw new ApprovalRefused(SAID.notChooser, 403)
-      const by = { key: normaliseUuid(principal.id), name: principal.name }
-      const next = changedChoices(request.choices, given, by)
-      await records().setChoices(request.id, next)
-      const now = shownChoices(withDefaults(declared(), next.defaults), next.answers).filter(
-        (c) => c.key in given,
-      )
-      await audit(
-        principal,
-        'Changed choices',
-        workspace,
-        `Changed the choices for "${workspace.name}": ${now
-          .map((c) => `${c.label}: ${c.options.find((o) => o.key === c.option)?.label ?? c.option}`)
-          .join('; ')}`,
-      )
-      return view(principal, (await records().byId(request.id)) as WorkspaceRequest, workspace)
-    },
-
     async withdraw(principal: Principal, workspace: Workspace): Promise<WorkspaceRequestView> {
       if (principal.ci) throw new ApprovalRefused('CI cannot withdraw a request.', 403)
       const request = await waitingOf(workspace)
