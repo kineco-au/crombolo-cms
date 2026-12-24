@@ -205,9 +205,8 @@ export const onInit = async (host, extensionRegistry) => {
   registerCoveredSave(extensionRegistry)
   // Story 703: where Main takes changes only by a merge, Publish goes there in one step.
   if (mine.mainMergeOnly) {
-    const choices = await workspacesApi.choices().catch(() => undefined)
     const { registerPublishToMain } = await import('./publish-to-main.js')
-    if (choices) registerPublishToMain(extensionRegistry, choices)
+    registerPublishToMain(extensionRegistry)
   }
   // Story 682: a change taking someone's rights away hands their open workspaces over.
   const { installHandoverPrompt } = await import('./handover-prompt.js')

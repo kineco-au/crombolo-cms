@@ -21,8 +21,6 @@ export interface ImportStagerOptions {
   owner?: string
   /** Opened to work in at once, rather than locked. */
   editable?: boolean
-  /** The extensions' choices for its merge, `{ "<choice>": "<option>" }`. */
-  choices?: Readonly<Record<string, string>>
   /** Under Main merge-only, merged at once when nothing in it is covered. */
   merge?: boolean
   /** A server already made for this site, used rather than one made here. */
@@ -52,9 +50,6 @@ export function importStager(config: CromboloConfig, asked: ImportStagerOptions 
     return server.importStaging.stager(principal, {
       ...(asked.workspace ? { workspace: asked.workspace } : {}),
       ...(asked.editable ? { editable: true } : {}),
-      ...(asked.choices && Object.keys(asked.choices).length > 0
-        ? { choices: { ...asked.choices } }
-        : {}),
       ...(asked.merge ? { merge: true } : {}),
     })(input)
   }

@@ -12,7 +12,6 @@ import { bootstrapDatabase, coveredInMain, openWorkspaceFor } from '@crombolo/se
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { heldIn, ownerHere } from './in-workspace.ts'
-import { choicesOf, type RecordedChoice, sayChoices } from './merge-choices.ts'
 import { DRAFT_HERE, DRAFT_THERE } from './pages.ts'
 import { type Io, siteConfig } from './site.ts'
 import { workSite } from './work-site.ts'
@@ -23,24 +22,16 @@ export const mergeAtOnceFlags = {
       'when Main takes changes only by a merge, make it in a workspace named after the page and merge that into Main at once; otherwise ignored',
     exclusive: ['workspace'],
   }),
-  choice: Flags.string({
-    summary:
-      'with --merge: a choice for the merge, as <choice>=<option>; repeatable; its default where left out',
-    multiple: true,
-    helpValue: '<choice>=<option>',
-    dependsOn: ['merge'],
-  }),
 }
 
 export const mergedField = {
   name: 'merged',
   type: 'object',
   nullable: true,
-  description: 'with --merge: the workspace merged into Main, the change it made and its choices',
+  description: 'with --merge: the workspace merged into Main and the change it made',
   fields: [
     { name: 'workspace', type: 'string' },
     { name: 'changeId', type: 'string' },
-    { name: 'choices', type: 'array', items: { type: 'object' } },
   ],
 } as const
 
@@ -48,7 +39,6 @@ export const mergedField = {
 export interface Merged {
   workspace: string
   changeId: string
-  choices: RecordedChoice[]
 }
 
 /** A Library item is not merged at once: it is Main's, or a workspace's (story 684). */
@@ -76,7 +66,6 @@ export async function withMergeAtOnce<T extends object>(
   ref: string,
   flags: {
     merge?: boolean
-    choice?: string[]
     workspace?: string
     descendants?: boolean
     'dry-run'?: boolean
@@ -86,7 +75,6 @@ export async function withMergeAtOnce<T extends object>(
   if (!flags.merge) return { ...(await work(io, flags.workspace)), merged: null }
   const config = await siteConfig()
   if (!config.mainMergeOnly) return { ...(await work(io, undefined)), merged: null }
-  const choices = choicesOf(flags.choice)
   const opened = await openFor(config, ref, flags)
   if (!opened) return { ...(await work(io, undefined)), merged: null }
   const discard = async () => {
@@ -112,14 +100,12 @@ export async function withMergeAtOnce<T extends object>(
     blockers?: string[]
     items?: string[]
     changeId?: string
-    choices?: RecordedChoice[]
   }
   let status: number
   try {
     const response = await site.call('POST', `workspaces/${opened.key}/merge`, {
       // Story 778: the pages below go with the drafts they hold in Main, as published there.
       accept: flags.descendants ? ['publishes-shared-draft'] : [],
-      ...(choices ? { choices } : {}),
     })
     status = response.status
     answer = (await response.json().catch(() => ({}))) as typeof answer
@@ -128,7 +114,7 @@ export async function withMergeAtOnce<T extends object>(
   }
   const reasons = [...(answer.refusals ?? []), ...(answer.blockers ?? []), ...(answer.items ?? [])]
   const said = reasons.length > 0 ? reasons.join(' ') : (answer.message ?? answer.title ?? '')
-  // Not theirs to merge, or a choice it does not know: nothing stays written.
+  // Not theirs to merge: nothing stays written.
   if (status === 400 || status === 403) {
     await discard().catch(() => {})
     throw new CliError(status === 400 ? 'usage' : 'refused', `${said} Nothing was written.`)
@@ -140,14 +126,9 @@ export async function withMergeAtOnce<T extends object>(
       { hint: `\`crombolo workspace merge "${opened.name}"\` merges it once that is settled.` },
     )
   io.say(`\n  ${opened.name} was merged into Main.`)
-  sayChoices(io, answer.choices)
   return {
     ...done,
-    merged: {
-      workspace: opened.name,
-      changeId: answer.changeId ?? '',
-      choices: answer.choices ?? [],
-    },
+    merged: { workspace: opened.name, changeId: answer.changeId ?? '' },
   }
 }
 

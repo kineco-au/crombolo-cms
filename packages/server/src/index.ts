@@ -149,8 +149,10 @@ export { denoArguments, netHosts, processReads } from './extension-process.ts'
 export * from './extension-root.ts'
 export { normaliseScreenResult, safeScreenHref, screenValues } from './extension-screens.ts'
 export {
+  bundlesWithMergeChoices,
   extensionPackageProblems,
   extensionSourceProblems,
+  mergeChoicesIgnored,
   retiredFormsIn,
 } from './extension-shape.ts'
 export { extensionSqlProblem } from './extension-sql.ts'
@@ -260,7 +262,6 @@ export {
   type MemoryWatch,
   type MemoryWatchOptions,
 } from './memory-watch.ts'
-export * from './merge-choices.ts'
 export * from './middleware.ts'
 export { COMPONENT_MIDDLEWARE } from './middleware-api.ts'
 export { middlewareOffline } from './middleware-offline.ts'

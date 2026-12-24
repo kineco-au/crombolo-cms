@@ -12,8 +12,6 @@ import { changedActionRows } from './actions-model.js'
 import { ask } from './ask.js'
 import { actionButtons } from './dialog-actions.js'
 import { filterPillStyles } from './filter-pills.js'
-import { choiceGroupStyles, choiceGroups } from './merge-choices.js'
-import { choicesBody } from './merge-choices-model.js'
 import { middlewareSection } from './middleware-changes.js'
 import { askLost, routesSection, routesSectionStyles } from './route-changes.js'
 import { lostRoutes } from './routes-model.js'
@@ -365,7 +363,6 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         settled: was?.settled ?? [],
         says: was?.says ?? '',
         done: false,
-        picks: was?.picks ?? {},
       }
     } catch (error) {
       this._merge = {
@@ -468,11 +465,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     this._merge = { ...this._merge, says: 'Merging…' }
     this.#mergingKey = view.key
     try {
-      const done = await workspacesApi.merge(
-        view.key,
-        [...this._merge.accepted, ...lost],
-        choicesBody(this._merge.plan.choices, this._merge.picks),
-      )
+      const done = await workspacesApi.merge(view.key, [...this._merge.accepted, ...lost])
       // The workspace is closed: a tab that was in it is in Main from here.
       if (here()?.key === view.key) await this.#leaveClosed()
       if (done.changeId) {
@@ -711,9 +704,6 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
 
   /** Merges a workspace with no conflicts from Main's grid; what must be settled first opens its merge. */
   async #mergeFromGrid(row) {
-    // Story 696: what the site's extensions ask is answered in the merge itself.
-    if ((await workspacesApi.choices().catch(() => [])).length > 0)
-      return showWorkspace(row.key, 'merge')
     // Story 769: an address that goes, or a protection turned off, is said in the merge itself.
     const { routes = [], middleware = [] } = await workspacesApi.diff(row.key).catch(() => ({}))
     // Story 771: so is what changes of the middleware, which may run on every page.
@@ -1027,8 +1017,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
 
   /** The merge, or with `readOnly` every change it would make, with nothing to settle or accept. */
   #merging(view, readOnly = false) {
-    const { plan, diff, accepted, settled, says, done, picks } = this._merge
-    const choices = plan.choices ?? []
+    const { plan, diff, accepted, settled, says, done } = this._merge
     const conflicts = plan.conflicts ?? []
     // Story 730: those with its copy on another site, settled beside those with Main.
     const linked = plan.linked ?? []
@@ -1071,13 +1060,6 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       </div>
       ${routesSection(diff.routes)}
       ${middlewareSection(diff.middleware)}
-      ${
-        readOnly
-          ? nothing
-          : choiceGroups(choices, picks ?? {}, (key, option) => {
-              this._merge = { ...this._merge, picks: { ...(picks ?? {}), [key]: option } }
-            })
-      }
       ${
         !readOnly && upgrade.length > 0
           ? html`<div class="field wide">
@@ -1271,7 +1253,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
           ? html`${says ? html`<span slot="footer-info" class="hint" role="status">${says}</span>` : nothing}
               ${actionButtons(
                 { kind: 'secondary', label: 'Back', onClick: () => showWorkspace(view.key) },
-                ready && choices.length === 0
+                ready
                   ? {
                       kind: 'primary',
                       label: 'Merge into Main',
@@ -1343,7 +1325,6 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   }
 
   static styles = [
-    choiceGroupStyles,
     filterPillStyles,
     ...routesSectionStyles,
     css`

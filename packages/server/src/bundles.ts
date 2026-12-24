@@ -114,12 +114,6 @@ import { normaliseScreenResult } from './extension-screens.ts'
 import type { BundleIdentityProviders } from './identity-provider-overrides.ts'
 import { type KeyedItem, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
 import { type LiveSiteAnswers, type LiveSiteHandlers, liveSiteAnswersOf } from './live-site.ts'
-import {
-  choiceProblems,
-  type DeclaredChoice,
-  declaredChoices,
-  type MergeChoice,
-} from './merge-choices.ts'
 import { type JobInfo, type JobSchedule, jobProblems, type OwnerJobs } from './owner-jobs.ts'
 import { any, type Gate, type RouteTable, routeTable } from './route-table.ts'
 import type { DeclaredRoute } from './routes.ts'
@@ -404,11 +398,6 @@ export interface ServerBundle<
    * answering, and a label and link between the two sides. docs/extensions.md, "The live site".
    */
   liveSite?: BundleLiveSite<C, T>
-  /**
-   * Story 696: questions it asks whoever merges a workspace, each answered there and recorded
-   * on the change the merge makes. docs/extensions.md, "Choices on a merge".
-   */
-  mergeChoices?: readonly MergeChoice[]
 }
 
 /** Which side of the back office a screen is shown on (story 545). */
@@ -564,8 +553,6 @@ export function validateServerBundles(
       problems.push(`Bundle "${label}" screens: ${problem}.`)
     for (const problem of liveSiteProblems(bundle.liveSite))
       problems.push(`Bundle "${label}" liveSite: ${problem}.`)
-    for (const problem of choiceProblems(bundle.mergeChoices))
-      problems.push(`Bundle "${label}" mergeChoices: ${problem}.`)
     const retired = retiredFormsOf(bundle)
     if (retired) problems.push(`Bundle "${label}" cannot run here: ${formsRetired(retired)}.`)
     for (const problem of bundleFieldProblems(bundle))
@@ -1127,8 +1114,6 @@ export interface ServerBundles {
    * asked at once under its time limit; one that fails or is late answers nothing.
    */
   liveSiteAnswers(principal: Principal, request: Request): Promise<LiveSiteAnswers[]>
-  /** Story 696: the choices each bundle that is on asks at a merge, in install order. */
-  mergeChoices(): DeclaredChoice[]
   /** The back-office routes below `basePath`, each bundle's own matched inside them. */
   readonly routes: RouteTable<BundleCall>
 }
@@ -1450,9 +1435,6 @@ export function createServerBundles(options: ServerBundlesOptions): ServerBundle
         )
     },
     routes,
-    mergeChoices() {
-      return declaredChoices(live.filter((bundle) => !options.isOn || options.isOn(bundle.id)))
-    },
     liveSiteAnswers(principal, request) {
       const caller = backOfficeCaller(principal, request)
       return Promise.all(

@@ -131,7 +131,6 @@ export default class SiteApply extends BaseCommand {
       'skip-workflows'?: boolean
       workspace?: string
       editable?: boolean
-      choice?: string[]
       merge?: boolean
       save?: boolean
       /** The site's own content files, built here (story 060). */
@@ -207,7 +206,6 @@ export default class SiteApply extends BaseCommand {
     const stager = localStager(config, {
       workspace: flags.workspace,
       editable: flags.editable,
-      choice: flags.choice,
       merge: flags.merge,
     })
     const result = await orStagingRefused(async () =>

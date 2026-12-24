@@ -1,7 +1,6 @@
 /**
  * Story 703: where Main takes changes only by a merge, publishing a page no workflow covers goes
- * to Main in one step. With one merge choice declared the button is split, its menu the choice's
- * options; with none it reads *Publish to Main*. Story 716: Save holds *Save as new workspace*
+ * to Main in one step, by *Publish to Main*. Story 716: Save holds *Save as new workspace*
  * and *Save into workspace*, for an administrator too; a failed merge leaves the change in its workspace, switched
  * to, saying why. Story 778: its menu also schedules, publishes the pages below and unpublishes.
  */
@@ -13,7 +12,6 @@ import {
   MERGE_ONLY_MENU_CHILD,
   MERGE_ONLY_MENU_PAGE,
   MERGE_ONLY_PAGE,
-  MERGE_ONLY_PLAIN_URL,
   MERGE_ONLY_URL,
   settle,
   test,
@@ -71,24 +69,19 @@ const titleIn = async (page: Page, site: string, key: string, workspace?: string
     ).json()) as { values: Array<{ alias: string; value: unknown }> }
   ).values.find((v) => v.alias === 'title')?.value
 
-test('with one merge choice, Publish is a split button whose menu picks the option, and the tab stays in Main', async ({
+test('Publish to Main takes the place of Save and publish, and the tab stays in Main', async ({
   page,
 }) => {
   await signInTo(page, MERGE_ONLY_URL)
   const { key, title } = await openPage(page, MERGE_ONLY_URL, MERGE_ONLY_PAGE)
-  const main = page.getByTestId(ACTION)
-  await expect(main).toHaveText('Publish now')
+  const button = page.getByTestId(ACTION)
+  await expect(button).toHaveText('Publish to Main')
   await expect(page.getByTestId(UMBRACO_ACTION)).toHaveCount(0)
-
-  await title.fill('Mon–Fri 8:00–20:00')
-  const action = page.locator('crombolo-covered-action').filter({ has: main })
-  await action.locator('umb-workspace-action-menu').getByRole('button').click()
-  await expect(page.getByText('Publish now', { exact: true }).last()).toBeVisible()
-  await page.getByText('Wait for the next release', { exact: true }).last().click()
-
+  await title.fill('Open every day')
+  await button.click()
   await expect
     .poll(() => titleIn(page, MERGE_ONLY_URL, key), { timeout: 30_000 })
-    .toBe('Mon–Fri 8:00–20:00')
+    .toBe('Open every day')
   await expect(workspaceSwitch(page)).toContainText('Main')
   const merged = (
     (await (await page.request.get(`${MERGE_ONLY_URL}${WORKSPACES}?all=true`)).json()) as {
@@ -98,26 +91,13 @@ test('with one merge choice, Publish is a split button whose menu picks the opti
   expect(merged.every((w) => w.state === 'merged')).toBe(true)
 })
 
-test('with no merge choice, it reads Publish to Main', async ({ page }) => {
-  await signInTo(page, MERGE_ONLY_PLAIN_URL)
-  const { key, title } = await openPage(page, MERGE_ONLY_PLAIN_URL, MERGE_ONLY_PAGE)
-  const button = page.getByTestId(ACTION)
-  await expect(button).toHaveText('Publish to Main')
-  await title.fill('Open every day')
-  await button.click()
-  await expect
-    .poll(() => titleIn(page, MERGE_ONLY_PLAIN_URL, key), { timeout: 30_000 })
-    .toBe('Open every day')
-  await expect(workspaceSwitch(page)).toContainText('Main')
-})
-
 test('Save holds the two choices, with no plain Save even for an administrator (story 716)', async ({
   page,
   diagnostics,
 }) => {
   diagnostics.allowed.push('provideAt is not a function', 'Tree context is not set')
-  await signInTo(page, MERGE_ONLY_PLAIN_URL)
-  const { title } = await openPage(page, MERGE_ONLY_PLAIN_URL, MERGE_ONLY_FAILING_PAGE)
+  await signInTo(page, MERGE_ONLY_URL)
+  const { title } = await openPage(page, MERGE_ONLY_URL, MERGE_ONLY_FAILING_PAGE)
   await title.fill('A draft')
   const save = page.getByTestId(
     'workspace-action:Crombolo.WorkspaceAction.Document.CoveredSaveMenu',
@@ -137,8 +117,8 @@ test('a failed merge leaves the change in its workspace, switched to, saying why
   page,
   diagnostics,
 }) => {
-  await signInTo(page, MERGE_ONLY_PLAIN_URL)
-  const { key, title } = await openPage(page, MERGE_ONLY_PLAIN_URL, MERGE_ONLY_FAILING_PAGE)
+  await signInTo(page, MERGE_ONLY_URL)
+  const { key, title } = await openPage(page, MERGE_ONLY_URL, MERGE_ONLY_FAILING_PAGE)
   // The merge answers as it does when Main changed the page since.
   diagnostics.allowed.push('/merge')
   await page.route(/\/crombolo\/api\/workspaces\/[^/]+\/merge$/, (route) =>
@@ -161,12 +141,12 @@ test('a failed merge leaves the change in its workspace, switched to, saying why
   ).toBeVisible({ timeout: 30_000 })
   await page.unroute(/\/crombolo\/api\/workspaces\/[^/]+\/merge$/)
   const workspace = (
-    (await (await page.request.get(`${MERGE_ONLY_PLAIN_URL}${WORKSPACES}`)).json()) as {
+    (await (await page.request.get(`${MERGE_ONLY_URL}${WORKSPACES}`)).json()) as {
       items: Array<{ key: string; name: string; state: string }>
     }
   ).items.find((w) => w.name === MERGE_ONLY_FAILING_PAGE && w.state === 'open')?.key as string
-  expect(await titleIn(page, MERGE_ONLY_PLAIN_URL, key, workspace)).toBe('Closed on Mondays')
-  expect(await titleIn(page, MERGE_ONLY_PLAIN_URL, key)).toBe(MERGE_ONLY_FAILING_PAGE)
+  expect(await titleIn(page, MERGE_ONLY_URL, key, workspace)).toBe('Closed on Mondays')
+  expect(await titleIn(page, MERGE_ONLY_URL, key)).toBe(MERGE_ONLY_FAILING_PAGE)
 })
 
 /** The button with its menu, whichever of its labels shows. */
@@ -197,8 +177,8 @@ const openWorkspaces = async (page: Page, site: string) =>
   ).items.filter((w) => w.name === MERGE_ONLY_MENU_PAGE && w.state === 'open')
 
 /** What each merge the page makes is sent with. */
-function mergesOf(page: Page): Array<{ choices?: Record<string, string> }> {
-  const sent: Array<{ choices?: Record<string, string> }> = []
+function mergesOf(page: Page): unknown[] {
+  const sent: unknown[] = []
   page.on('request', (request) => {
     if (/\/workspaces\/[^/]+\/merge$/.test(request.url())) sent.push(request.postDataJSON())
   })
@@ -210,65 +190,55 @@ const inAnHour = () => {
   return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 }
 
-for (const [asks, site] of [
-  ['asked the merge choice', MERGE_ONLY_URL],
-  ['with nothing asked', MERGE_ONLY_PLAIN_URL],
-] as const)
-  test(`Schedule publish goes to Main in one step, ${asks}; cancelled, it leaves nothing (story 778)`, async ({
-    page,
-  }) => {
-    await signInTo(page, site)
-    const { key, title } = await openPage(page, site, MERGE_ONLY_MENU_PAGE)
-    const merges = mergesOf(page)
-    await title.fill('From Monday')
-    await openMenu(page)
-    await expect(button(page).getByRole('menuitem')).toHaveCount(site === MERGE_ONLY_URL ? 5 : 3)
-    for (const name of [
-      ...(site === MERGE_ONLY_URL ? ['Publish now', 'Wait for the next release'] : []),
-      'Schedule publish',
-      'Publish with descendants',
-      'Unpublish',
-    ])
-      await expect(menuItem(page, name)).toBeVisible()
-    await page.screenshot({ path: `output/publish-to-main-menu-${asks.split(' ')[0]}.png` })
-    await menuItem(page, 'Schedule publish').click()
-    const dialog = page.locator('umb-document-schedule-modal')
-    await expect(dialog.locator('input[type="datetime-local"]').first()).toBeVisible({
+test('Schedule publish goes to Main in one step, asking only the times; cancelled, it leaves nothing (story 778)', async ({
+  page,
+}) => {
+  const site = MERGE_ONLY_URL
+  await signInTo(page, site)
+  const { key, title } = await openPage(page, site, MERGE_ONLY_MENU_PAGE)
+  const merges = mergesOf(page)
+  await title.fill('From Monday')
+  await openMenu(page)
+  await expect(button(page).getByRole('menuitem')).toHaveCount(3)
+  for (const name of ['Schedule publish', 'Publish with descendants', 'Unpublish'])
+    await expect(menuItem(page, name)).toBeVisible()
+  await page.screenshot({ path: `output/publish-to-main-menu.png` })
+  await menuItem(page, 'Schedule publish').click()
+  const dialog = page.locator('umb-document-schedule-modal')
+  await expect(dialog.locator('input[type="datetime-local"]').first()).toBeVisible({
+    timeout: 30_000,
+  })
+  await expect(dialog.getByRole('radio')).toHaveCount(0)
+  // Story 786: the place the dialog keeps for a question is empty and takes no room.
+  expect(
+    await dialog
+      .locator('crombolo-schedule-question')
+      .evaluateAll((all) =>
+        all.map((one) => [one.matches(':defined'), one.childNodes.length, one.clientHeight]),
+      ),
+  ).toEqual([[false, 0, 0]])
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect.poll(() => openWorkspaces(page, site), { timeout: 30_000 }).toEqual([])
+  await expect(title).toHaveValue('From Monday')
+  expect(merges).toEqual([])
+
+  await openMenu(page)
+  await menuItem(page, 'Schedule publish').click()
+  await dialog.locator('input[type="datetime-local"]').first().fill(inAnHour())
+  await page.screenshot({ path: `output/schedule-to-main.png` })
+  await dialog.getByRole('button', { name: 'Schedule publish', exact: true }).click()
+  await expect
+    .poll(async () => (await variantOf(page, site, key)).scheduledPublishDate, {
       timeout: 30_000,
     })
-    const radios = dialog.getByRole('radio')
-    await expect(radios).toHaveCount(site === MERGE_ONLY_URL ? 2 : 0)
-    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
-    await expect(dialog).toBeHidden()
-    await expect.poll(() => openWorkspaces(page, site), { timeout: 30_000 }).toEqual([])
-    await expect(title).toHaveValue('From Monday')
-    expect(merges).toEqual([])
+    .not.toBeNull()
+  expect(merges).toEqual([{ accept: [] }])
+  await expect(workspaceSwitch(page)).toContainText('Main')
+  expect(await titleIn(page, site, key)).toBe('From Monday')
+})
 
-    await openMenu(page)
-    await menuItem(page, 'Schedule publish').click()
-    await dialog.locator('input[type="datetime-local"]').first().fill(inAnHour())
-    if (site === MERGE_ONLY_URL) {
-      await expect(dialog.getByRole('group', { name: 'Release' })).toBeVisible()
-      await expect(dialog.getByRole('radio', { name: 'Publish now' })).toBeChecked()
-      await dialog.getByRole('radio', { name: 'Wait for the next release' }).check()
-    }
-    await page.screenshot({ path: `output/schedule-to-main-${asks.split(' ')[0]}.png` })
-    await dialog.getByRole('button', { name: 'Schedule publish', exact: true }).click()
-    await expect
-      .poll(async () => (await variantOf(page, site, key)).scheduledPublishDate, {
-        timeout: 30_000,
-      })
-      .not.toBeNull()
-    expect(merges).toEqual([
-      expect.objectContaining(
-        site === MERGE_ONLY_URL ? { choices: { 'site.release': 'wait' } } : { accept: [] },
-      ),
-    ])
-    await expect(workspaceSwitch(page)).toContainText('Main')
-    expect(await titleIn(page, site, key)).toBe('From Monday')
-  })
-
-test('Publish with descendants, then Unpublish, go to Main in one step at the default (story 778)', async ({
+test('Publish with descendants, then Unpublish, go to Main in one step (story 778)', async ({
   page,
 }) => {
   const site = MERGE_ONLY_URL
@@ -305,6 +275,6 @@ test('Publish with descendants, then Unpublish, go to Main in one step at the de
     .poll(async () => (await variantOf(page, site, key)).state, { timeout: 30_000 })
     .toBe('Draft')
   await expect(workspaceSwitch(page)).toContainText('Main')
-  expect(merges.some((m) => m.choices)).toBe(false)
+  expect(merges).toEqual([{ accept: ['publishes-shared-draft'] }, { accept: [] }])
   expect(await openWorkspaces(page, site)).toEqual([])
 })

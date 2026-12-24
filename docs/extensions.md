@@ -459,56 +459,8 @@ window.addEventListener(WORKSPACE_CHOSEN, (event) => mark(event.detail.key))
   `{ key, resolve, reject }`; the back office cancels it to take it on. Uncancelled, nothing
   took it, and it rejects as "Workspaces are off here."
 
-## Choices on a merge
-
-Story 696. An extension asks something of every workspace merge with `mergeChoices`, in what
-it registers: each choice a key, a label, two or more options (each a key and a label) and a
-default among them. The person merging answers it; the answer is recorded on the change the
-merge makes, and the extension reads it there, from `Crombolo.WorkspaceMerged` or the change
-itself, to do what it means.
-
-```ts
-export function releases() {
-  return {
-    id: 'releases',
-    section: 'settings',
-    capabilities: [],
-    mergeChoices: [
-      {
-        key: 'release',
-        label: 'Release',
-        options: [
-          { key: 'now', label: 'Publish now' },
-          { key: 'wait', label: 'Wait for the next release' },
-        ],
-        default: 'now',
-      },
-    ],
-  }
-}
-```
-
-- **Its key is the extension's:** `releases.release` above, `<extension id>.<key>`, so two
-  extensions never ask the same thing. A key is lowercase letters, digits and dashes, up to 40;
-  a declaration that is not as above is refused when the extension starts, naming why.
-- **Known when it starts.** The CMS reads the choices from what the extension registers, so a
-  merge never waits on it. An extension that is off, or failed to start, asks nothing.
-- **Asked, not checked.** The CMS keeps the answer; what it means is the extension's. A merge
-  is never refused for one: left out, the default is taken, and the record says so.
-- **A default per user group** (story 704): `defaults` beside `default` maps user group aliases
-  to option keys, such as `{ editor: 'wait', publisher: 'now' }`. Whoever merges gets the option
-  of the first group listed that they are in, otherwise `default`. For a workspace sent for
-  approval it is its sender's, taken at the send: the last approval records it whoever gives it.
-  An option that is not the choice's own refuses to start, naming it. A group the site does not
-  have, such as one deleted since, is skipped, and named in the start-up log and in
-  `crombolo status`.
-
-The site's own code asks the same way without an extension: `mergeChoices` in
-`crombolo.config.ts`, each key `site.<key>`, listed after the extensions' (story 702). While it
-declares any, an installed extension whose id is `site` is refused at start-up.
-
-docs/workspaces.md, "An extension's choices on a merge", has where each is asked and how it is
-recorded.
+An extension cannot ask a question at a workspace's merge (story 786). `mergeChoices`, which did, is
+ignored and named in the start-up log, `crombolo status` and `crombolo upgrade check`: remove it.
 
 ## Watching one
 

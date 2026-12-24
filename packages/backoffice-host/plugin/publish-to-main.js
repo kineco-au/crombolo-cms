@@ -1,9 +1,9 @@
 /**
  * Story 703: *Publish to Main* in place of *Save and publish*, where Main takes changes only by a
  * merge and the page goes there in one step (`publish-to-main-model.js`). Built as Umbraco's own
- * Save and publish is: a workspace action, split by a menu of workspace action menu items, one
- * per option of the one merge choice declared, then (story 778) *Schedule publish*, *Publish with
- * descendants* and *Unpublish*. Registered by `workspaces.js`.
+ * Save and publish is: a workspace action, split by a menu of workspace action menu items:
+ * (story 778) *Schedule publish*, *Publish with descendants* and *Unpublish*. Registered by
+ * `workspaces.js`.
  */
 import { UMB_ACTION_EVENT_CONTEXT } from '@umbraco-cms/backoffice/action'
 import {
@@ -22,22 +22,9 @@ import {
 import { sharedCoveredPrompt } from './covered-prompt.js'
 import { CromboloCoveredActionElement, PUBLISHING } from './covered-save.js'
 import { sayNotPublished } from './publish-to-main-line.js'
-import {
-  acceptedBy,
-  buttonOf,
-  publishToMain,
-  publishToMainManifests,
-  questionOf,
-} from './publish-to-main-model.js'
-import { askInSchedule } from './schedule-question.js'
+import { acceptedBy, publishToMain, publishToMainManifests } from './publish-to-main-model.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import { currentWorkspace, workspacesApi } from './workspace-client.js'
-
-/** The button the site's choices give this person, set as it is registered. */
-let button
-
-/** Story 778: the merge choice *Schedule publish* asks in its dialog. */
-let question
 
 /** Each page's name in Main, as the server gave it, for the workspace named after it. */
 const names = new Map()
@@ -90,7 +77,7 @@ async function reloadTree(host, context, does) {
   if (does === 'descendants') events?.dispatchEvent(new UmbRequestReloadChildrenOfEntityEvent(item))
 }
 
-async function publish(host, { option, does } = {}) {
+async function publish(host, { does } = {}) {
   const context = await host.getContext(UMB_DOCUMENT_WORKSPACE_CONTEXT)
   const publishing = await host.getContext(UMB_DOCUMENT_PUBLISHING_WORKSPACE_CONTEXT)
   if (!context || !publishing) return
@@ -98,11 +85,8 @@ async function publish(host, { option, does } = {}) {
   const prompt = sharedCoveredPrompt()
   await publishToMain({
     page: names.get(unique) ?? context.getName?.() ?? '',
-    option,
-    button,
     open: (name) => workspacesApi.open(name),
     inWorkspace: async (key) => {
-      const answered = does === 'schedule' && question ? askInSchedule(question) : undefined
       let stopped = false
       const done = await prompt.inWorkspace(key, async () => {
         try {
@@ -111,9 +95,9 @@ async function publish(host, { option, does } = {}) {
           stopped = true
         }
       })
-      return { ...done, stopped, option: answered?.() }
+      return { ...done, stopped }
     },
-    merge: (key, more) => workspacesApi.merge(key, acceptedBy(does), more),
+    merge: (key) => workspacesApi.merge(key, acceptedBy(does)),
     discard: (key) => workspacesApi.discard(key),
     stay: async () => {
       await context.reload()
@@ -132,21 +116,19 @@ export class CromboloPublishToMainAction extends UmbWorkspaceActionBase {
   }
 }
 
-export class CromboloPublishToMainOptionAction extends UmbWorkspaceActionMenuItemBase {
+export class CromboloPublishToMainItemAction extends UmbWorkspaceActionMenuItemBase {
   async execute() {
     await publish(this, this.args?.meta)
   }
 }
 
-/** Registers the button, its menu and its condition, for the choices this person sees. */
-export function registerPublishToMain(extensionRegistry, choices) {
-  button = buttonOf(choices) ?? undefined
-  question = questionOf(choices)
+/** Registers the button, its menu and its condition. */
+export function registerPublishToMain(extensionRegistry) {
   extensionRegistry.registerMany(
-    publishToMainManifests(choices, {
+    publishToMainManifests({
       condition: CromboloPublishToMainCondition,
       action: CromboloPublishToMainAction,
-      option: CromboloPublishToMainOptionAction,
+      item: CromboloPublishToMainItemAction,
       element: CromboloCoveredActionElement,
     }),
   )

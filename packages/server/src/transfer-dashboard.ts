@@ -28,7 +28,6 @@ import {
   type ImportStageOutcome,
   ImportStagingRefused,
   type ImportToStage,
-  importChoicesOf,
 } from './import-staging.ts'
 import { any, type Gate, type Params, routeTable } from './route-table.ts'
 
@@ -237,7 +236,6 @@ async function transferAction(
                 ? { workspace: body.workspace.trim().slice(0, 255) }
                 : {}),
               editable: body.editable === true,
-              ...(importChoicesOf(body.choices) ? { choices: importChoicesOf(body.choices) } : {}),
             }),
           }
         : {}),

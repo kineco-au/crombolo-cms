@@ -199,7 +199,7 @@ export default class Status extends BaseCommand {
     // Story 623: said, never counted as a problem, so the exit is unchanged.
     if (report.backOffice) this.say(`\n  ⚠ ${report.backOffice.warning}`)
     for (const problem of report.problems) this.say(`\n  ⚠ ${problem}`)
-    // Story 704: said, never counted as a problem.
+    // Said, never counted as a problem.
     for (const warning of report.warnings) this.say(`\n  ⚠ ${warning}`)
     this.say(
       '\n`crombolo site show` says what the site is: its languages, types, forms and groups.',

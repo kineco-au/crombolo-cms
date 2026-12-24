@@ -1,4 +1,10 @@
-import { retiredSettingAdvice, retiredSettings } from '@crombolo/server'
+import { createExtensionRegistry } from '@crombolo/backoffice-host/registry'
+import {
+  bundlesWithMergeChoices,
+  mergeChoicesIgnored,
+  retiredSettingAdvice,
+  retiredSettings,
+} from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
@@ -322,6 +328,13 @@ export default class UpgradeCheck extends BaseCommand {
         items: { type: 'string' },
       },
       {
+        name: 'mergeChoices',
+        type: 'array',
+        description:
+          'each extension that still asks questions at a merge, which are no longer asked (story 786)',
+        items: { type: 'string' },
+      },
+      {
         name: 'bundleForms',
         type: 'array',
         items: {
@@ -390,6 +403,11 @@ export default class UpgradeCheck extends BaseCommand {
       const retired = retiredSettings(config)
       for (const name of retired)
         this.say(`  setting  ${name} is no longer read: ${retiredSettingAdvice(name)}`)
+      const mergeChoices = bundlesWithMergeChoices(
+        config.bundles,
+        createExtensionRegistry(config.siteDir, { cache: false }).bundles().bundles,
+      )
+      for (const id of mergeChoices) this.say(`  extension  ${mergeChoicesIgnored(id)}`)
       const blocking =
         report.blocking ||
         actions.blocks.length > 0 ||
@@ -421,6 +439,7 @@ export default class UpgradeCheck extends BaseCommand {
         sameNames: report.sameNames,
         unstatedSkip,
         retiredSettings: retired,
+        mergeChoices,
       }
     }
     const fix = await ops.upgradeFix(config, { set, backupTaken: flags['backup-taken'] })

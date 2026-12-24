@@ -29,8 +29,9 @@ function files(dir: string, out: string[] = []): string[] {
   for (const name of names) {
     if (name === 'node_modules' || name.startsWith('.')) continue
     const path = join(dir, name)
-    if (statSync(path).isDirectory()) files(path, out)
-    else if (CODE.test(name)) out.push(path)
+    const found = statSync(path, { throwIfNoEntry: false })
+    if (found?.isDirectory()) files(path, out)
+    else if (found && CODE.test(name)) out.push(path)
   }
   return out
 }
@@ -97,6 +98,29 @@ export function retiredFormsIn(directory: string): RetiredForms | undefined {
     }
   return declares ? out : undefined
 }
+
+const MERGE_CHOICES = /\bmergeChoices['"]?\s*[:,}]/
+
+/**
+ * Story 786: the bundles that still ask questions at a merge, by id: those the site's config
+ * imports, by what they declare, and the installed ones, by their source.
+ */
+export function bundlesWithMergeChoices(
+  wired: ReadonlyArray<{ id: string }>,
+  installed: ReadonlyArray<{ id: string; directory: string }>,
+): string[] {
+  const declaring = wired.filter(
+    (bundle) => (bundle as { mergeChoices?: unknown }).mergeChoices !== undefined,
+  )
+  const written = installed.filter((pkg) =>
+    files(pkg.directory).some((file) => MERGE_CHOICES.test(readFileSync(file, 'utf8'))),
+  )
+  return [...new Set([...declaring, ...written].map(({ id }) => id))]
+}
+
+/** Story 786: what is said of each of them. */
+export const mergeChoicesIgnored = (id: string) =>
+  `The extension "${id}" still has mergeChoices, which is no longer read: a merge asks no questions of an extension's now. Remove it, or ask its author to.`
 
 /** A site route's path as written: `route('/shop/cart', …)`, a string with nothing computed in it. */
 const SITE_ROUTE = /\broute\s*(?:<[^>]*>)?\s*\(\s*(['"`])(\/[^'"`$]*)\1/g

@@ -27,7 +27,7 @@ export default class ContentUpdate extends BaseCommand {
     'Saved as a draft, as the back office’s Save is: what is published stays until the page is published again, which --publish does.',
     'Values are given in the shorthand content files use. A value its property cannot take is refused with the reason, and nothing is saved.',
     '--workspace changes it in an open workspace, and the site stays as it is until that is merged.',
-    '--merge, where Main takes changes only by a merge, makes the change in a workspace named after the page and merges that into Main at once, with --choice for the merge; refused, writing nothing, where a workflow covers it or you may not merge it.',
+    '--merge, where Main takes changes only by a merge, makes the change in a workspace named after the page and merges that into Main at once; refused, writing nothing, where a workflow covers it or you may not merge it.',
     'A Library element is named `library:/<folder>/<name>`, or by its key; a Library folder takes --name alone.',
   ].join('\n\n')
   static override examples = [

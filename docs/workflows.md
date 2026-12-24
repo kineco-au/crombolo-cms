@@ -477,7 +477,7 @@ before.
 A deploy nobody watches (`crombolo site import|apply --merge`, here or `--profile`; `merge: true`
 in `Crombolo-Options` on the remote's `bundles` route; `merge: true` to `importStager` in code) is
 staged as above, then, when nothing in its workspace is covered, merged at once as its importer,
-with its `--choice` answers (story 696) recorded on the change and *Merge* in the audit log
+with *Merge* in the audit log
 ("as it was imported"). When anything is covered it is sent for approval exactly as without
 `--merge`. Off merge-only `--merge` is taken and ignored. The Changes dashboard does not offer it.
 
@@ -489,7 +489,7 @@ with its `--choice` answers (story 696) recorded on the change and *Merge* in th
   make every change it holds.", with the refusal in `items`). `--editable` opens it only then.
 - **What happened** is in the answer: `merged: { changeId }`, or `request` (sent), or `notSent`
   (left), on the command line's `-o json`, `contentImport`'s `staged` and the remote's answer.
-- **From code:** `importStager(config, { workspace?, owner?, editable?, choices?, merge?, server? })`
+- **From code:** `importStager(config, { workspace?, owner?, editable?, merge?, server? })`
   from `@crombolo/cli` returns `{ stage, server, close }`, passed as `contentImport`'s `stage`; it
   makes a server in the process only when an import has to be staged, and stages as `owner`, the
   person signed in, or the site's administrator. The command line's `localStager` is built on it.
@@ -660,10 +660,6 @@ being sent on its own at its merge.
   `approvedBy` (who and when, on its visit now) in the engine's view; for a request no longer
   waiting, each stage's last visit in the run that ended it — a visit counts unless a stage
   before it ran again after it — and `sentBack` on the stage that sent it back.
-- **An extension's choices** (story 696) are answered as it is sent, held on the request, and
-  changed by its sender or an approver at its current stage until the last approval merges it
-  with them; an administrator's merge without approval and an import's staged workspace take
-  them too, the defaults where none is given ([workspaces](workspaces.md#an-extensions-choices-on-a-merge-story-696)).
 
 ## Skipping a workflow (story 671)
 

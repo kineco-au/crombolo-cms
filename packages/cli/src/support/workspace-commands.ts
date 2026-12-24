@@ -6,7 +6,6 @@
 
 import { CliError } from '../errors.ts'
 import { problemOf } from '../remote/client.ts'
-import { choicesOf, type RecordedChoice, sayChoices } from './merge-choices.ts'
 import type { Io } from './site.ts'
 import type { WorkSite } from './work-site.ts'
 
@@ -137,8 +136,6 @@ export interface Merged {
   outcome?: 'conflicts_found' | 'lossy_unaccepted'
   /** Whether nothing changed: a dry run, or a refusal. */
   changedNothing: boolean
-  /** Story 696: each extension's choice it records, or would. */
-  choices: RecordedChoice[]
   /** Story 739: the names Main gained since, each with the one its page has instead. */
   warnings?: string[]
   /** Story 782: the workspace held nothing Main did not have already. */
@@ -150,16 +147,10 @@ export async function mergeWorkspaces(
   io: Io,
   site: WorkSite,
   keys: string[],
-  flags: { 'dry-run'?: boolean; yes?: boolean; 'accept-lossy'?: string[]; choice?: string[] },
+  flags: { 'dry-run'?: boolean; yes?: boolean; 'accept-lossy'?: string[] },
 ): Promise<Merged> {
   const rehearse = flags['dry-run'] || !flags.yes
-  const choices = choicesOf(flags.choice)
-  const body = {
-    accept: flags['accept-lossy'] ?? [],
-    rehearse,
-    workspaces: keys,
-    ...(choices ? { choices } : {}),
-  }
+  const body = { accept: flags['accept-lossy'] ?? [], rehearse, workspaces: keys }
   const response = await site.call(
     'POST',
     keys.length === 1 ? `workspaces/${keys[0]}/merge` : 'workspaces/merge',
@@ -171,11 +162,9 @@ export async function mergeWorkspaces(
     title?: string
     message?: string
     changeId?: string
-    choices?: RecordedChoice[]
     warnings?: string[]
     nothingToDo?: boolean
   }
-  // Story 696: a choice or option the site does not know.
   if (response.status === 400)
     throw new CliError('usage', answer.message ?? answer.title ?? 'The site refused it.')
   if (!response.ok) {
@@ -188,10 +177,8 @@ export async function mergeWorkspaces(
       changeId: null,
       outcome: blockers.some((b) => /accept/i.test(b)) ? 'lossy_unaccepted' : 'conflicts_found',
       changedNothing: true,
-      choices: [],
     }
   }
-  const chosen = answer.choices ?? []
   const warnings = answer.warnings ?? []
   const nothing = answer.nothingToDo ? { nothingToDo: true as const } : {}
   if (rehearse) {
@@ -200,27 +187,23 @@ export async function mergeWorkspaces(
         ? '  it would change nothing in Main'
         : `  it would merge${flags.yes ? '' : ': --yes merges it'}`,
     )
-    sayChoices(io, chosen)
     for (const warning of warnings) io.say(`  ${warning}`)
     return {
       merged: false,
       blockers: [],
       changeId: null,
       changedNothing: true,
-      choices: chosen,
       warnings,
       ...nothing,
     }
   }
   io.say(answer.nothingToDo ? '  merged: it changed nothing in Main' : '  merged')
-  sayChoices(io, chosen)
   for (const warning of warnings) io.say(`  ${warning}`)
   return {
     merged: true,
     blockers: [],
     changeId: answer.changeId ?? null,
     changedNothing: false,
-    choices: chosen,
     warnings,
     ...nothing,
   }
@@ -239,16 +222,13 @@ export async function mergeWithoutApproval(
     yes?: boolean
     'accept-lossy'?: string[]
     reason: string
-    choice?: string[]
   },
 ): Promise<Merged> {
   const rehearse = flags['dry-run'] || !flags.yes
-  const choices = choicesOf(flags.choice)
   const response = await site.call('POST', `workspaces/${key}/without-approval`, {
     reason: flags.reason,
     accept: flags['accept-lossy'] ?? [],
     rehearse,
-    ...(choices ? { choices } : {}),
   })
   if (!response.ok) {
     const problem = await problemOf(response)
@@ -267,33 +247,27 @@ export async function mergeWithoutApproval(
       changeId: null,
       outcome: blockers.some((b) => /accept/i.test(b)) ? 'lossy_unaccepted' : 'conflicts_found',
       changedNothing: true,
-      choices: [],
     }
   }
   const answer = (await response.json()) as {
     workflows?: string[]
     request?: { changeKey: string | null } | null
-    choices?: RecordedChoice[]
     warnings?: string[]
   }
   const without = (answer.workflows ?? []).map((w) => `"${w}"`).join(', ')
-  const chosen = answer.choices ?? []
   if (rehearse) {
     io.say(
       `  it would merge without the approval of ${without}${flags.yes ? '' : ': --yes merges it'}`,
     )
-    sayChoices(io, chosen)
-    return { merged: false, blockers: [], changeId: null, changedNothing: true, choices: chosen }
+    return { merged: false, blockers: [], changeId: null, changedNothing: true }
   }
   io.say(`  merged without the approval of ${without}`)
-  sayChoices(io, chosen)
   for (const warning of answer.warnings ?? []) io.say(`  ${warning}`)
   return {
     merged: true,
     blockers: [],
     changeId: answer.request?.changeKey ?? null,
     changedNothing: false,
-    choices: chosen,
     warnings: answer.warnings ?? [],
   }
 }

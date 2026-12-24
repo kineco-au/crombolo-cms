@@ -940,9 +940,6 @@ export function isolatedBundle(process: ExtensionProcess): ServerBundle {
         }
       : {}),
     ...(d.media ? { media: d.media as ServerBundle['media'] } : {}),
-    ...(d.mergeChoices === undefined
-      ? {}
-      : { mergeChoices: d.mergeChoices as ServerBundle['mergeChoices'] }),
     ...((d.screens ?? []).length > 0
       ? {
           screens: Object.fromEntries(

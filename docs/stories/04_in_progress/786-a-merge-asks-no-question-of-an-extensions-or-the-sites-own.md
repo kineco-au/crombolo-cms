@@ -32,18 +32,18 @@ Taken as defaults, not asked:
 
 ## Acceptance criteria
 
-- [ ] The merge, *Send for approval*, the Inbox, *Publish to Main* and *Schedule publish* ask no such
+- [x] The merge, *Send for approval*, the Inbox, *Publish to Main* and *Schedule publish* ask no such
       question. *Publish to Main*'s menu keeps its other actions.
-- [ ] `mergeChoices` is gone from the config's and the extension's types, and one left behind is ignored
+- [x] `mergeChoices` is gone from the config's and the extension's types, and one left behind is ignored
       and named as above.
-- [ ] `--choice` is gone from every command, as is `crombolo approvals choose`, and `choices` from their
+- [x] `--choice` is gone from every command, as is `crombolo approvals choose`, and `choices` from their
       output. `cli:spec` updated.
-- [ ] `GET workspaces/choices`, the request's choice route and the `merge-choices` capability are gone. A
+- [x] `GET workspaces/choices`, the request's choice route and the `merge-choices` capability are gone. A
       merge, a send or a staged import that still carries `choices` works, ignoring them.
-- [ ] `Crombolo.WorkspaceMerged`, the change, its bundle and the audit log no longer carry answers.
-- [ ] A workspace sent for approval with an answer before the upgrade is approved and merged as any other.
-- [ ] Nothing of it is left in the code but the migration and what names a leftover `mergeChoices`.
-- [ ] Tests, `docs/extensions.md`, `docs/configuration.md`, `docs/workspaces.md`,
+- [x] `Crombolo.WorkspaceMerged`, the change, its bundle and the audit log no longer carry answers.
+- [x] A workspace sent for approval with an answer before the upgrade is approved and merged as any other.
+- [x] Nothing of it is left in the code but the migration and what names a leftover `mergeChoices`.
+- [x] Tests, `docs/extensions.md`, `docs/configuration.md`, `docs/workspaces.md`,
       `docs/remote-protocol.md`, `docs/api/surface.json`, and release notes that say what breaks and what
       to remove.
 
@@ -56,3 +56,24 @@ Taken as defaults, not asked:
 - The fork's schedule dialog keeps a place for the question
   (`document-schedule-modal.element.ts`). Taking it out needs the fork branch pushed first.
 - Built before `785`, which would otherwise carry the question into its calls.
+
+## Implementation
+
+- **What is left of it** is named, not read. `retiredSettings` (`config.ts`) has *mergeChoices
+  (crombolo.config.ts)*, whatever it holds. `bundlesWithMergeChoices` (`extension-shape.ts`) finds an
+  extension's: by what a bundle the config imports declares, and in an installed one's source, so nothing is
+  started to find it. The start-up log warns of each, also for an extension started later.
+- **`crombolo status`** lists them in `warnings`. It now lists every retired setting there, such as
+  `workspacesRequired`, which only the log and `upgrade check` named.
+- **`crombolo upgrade check`** has the config's in `retiredSettings` and the extensions' in a new
+  `mergeChoices`, a list of their ids. It blocks nothing, and `--fix` leaves it.
+- ***Publish to Main*** always has that name, and its menu holds *Schedule publish*, *Publish with
+  descendants* and *Unpublish*. A site that declared more than one question now has the button too.
+- **The fork's schedule dialog** still makes a `crombolo-schedule-question`. Nothing defines it, so it is
+  an empty element that takes no room.
+- **The database** is as it was: migration 150 and both `choices` columns stay, and nothing reads or writes
+  them.
+- **Tests:** `tests/merge-choices-left.test.ts` (what is left behind and named, `choices` still sent, a
+  workspace sent with an answer before the upgrade, `--choice` refused), `tests/remote-apply.test.ts` (a
+  staged import that carries them), and `tests/publish-to-main.test.ts` and
+  `tests/browser/publish-to-main.browser.ts` (the button, its menu and the schedule dialog).

@@ -9,13 +9,7 @@
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { commentCount } from './comments-model.js'
 import { commentsApi, commentsState } from './comments-state.js'
-import { changedBy } from './merge-choices-model.js'
-import {
-  chooseWorkspace,
-  decideWorkspace,
-  markWorkspaceItem,
-  workspaceRequestInFull,
-} from './workflow-client.js'
+import { decideWorkspace, markWorkspaceItem, workspaceRequestInFull } from './workflow-client.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import { tabWorkspace, workspacesApi } from './workspace-client.js'
 import { itemPath, MARKED_WORDS } from './workspace-marked.js'
@@ -104,45 +98,6 @@ export class CromboloWorkspaceReview extends LitElement {
     this._busy = false
     if (answer.ok) this._full = answer
     else this._said = answer.message ?? 'That did not work.'
-  }
-
-  /** Story 696: a choice for its merge changed, by its sender or an approver now. */
-  async #choose(key, option) {
-    this._busy = true
-    this._said = ''
-    const answer = await chooseWorkspace(this.#key, { [key]: option })
-    this._busy = false
-    if (answer.ok) this._full = answer
-    else {
-      this._said = answer.message ?? 'That did not work.'
-      await this.#load()
-    }
-  }
-
-  #choices() {
-    const choices = this._full.choices ?? []
-    if (choices.length === 0) return nothing
-    const may = this._full.can?.choose === true
-    const by = this._full.choicesChangedBy
-    return html`<div class="choices">
-      ${choices.map(
-        (choice) => html`<div class="choice-row">
-          <uui-label for=${`choice-${choice.key}`}>${choice.label}</uui-label>
-          <uui-select
-            id=${`choice-${choice.key}`}
-            label=${choice.label}
-            ?disabled=${!may || this._busy}
-            .options=${choice.options.map((o) => ({
-              name: o.label,
-              value: o.key,
-              selected: o.key === choice.option,
-            }))}
-            @change=${(event) => this.#choose(choice.key, event.target.value)}
-          ></uui-select>
-        </div>`,
-      )}
-      ${by ? html`<small>${changedBy(by)}</small>` : nothing}
-    </div>`
   }
 
   async #decide(verb, said) {
@@ -276,7 +231,6 @@ export class CromboloWorkspaceReview extends LitElement {
           <h2>${shown.title}</h2>
           <small>${shown.sent}</small>
           ${shown.note ? html`<p>${shown.note}</p>` : nothing}
-          ${this.#choices()}
         </div>
         ${
           shown.mayLook && shown.waiting
@@ -370,21 +324,6 @@ export class CromboloWorkspaceReview extends LitElement {
         display: flex;
         flex-direction: column;
         gap: 2px;
-      }
-      .choices {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: var(--uui-size-space-2) var(--uui-size-space-4);
-        margin-top: var(--uui-size-space-3);
-      }
-      .choice-row {
-        display: flex;
-        align-items: center;
-        gap: var(--uui-size-space-3);
-      }
-      .choices small {
-        color: var(--uui-color-text-alt);
       }
       h2,
       p {

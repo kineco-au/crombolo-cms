@@ -330,18 +330,6 @@ export const approvalsRoutes = routeTable<Call>([
       })),
     })
   }),
-  // Story 696: its choices changed, by its sender or an approver at its stage now.
-  write('POST', 'workspace/:key/choices', 'allowed', async ({ request, ctx }, { key }) => {
-    const found = await requestWorkspace(ctx, key as string)
-    if (found instanceof Response) return found
-    const b = await bodyOf(request)
-    await found.requests.choose(
-      ctx.principal,
-      found.workspace,
-      found.requests.choicesAsked(b.choices),
-    )
-    return json({ ok: true, ...(await found.requests.inFull(ctx.principal, key as string)) })
-  }),
   write('POST', 'workspace/:key/approve', 'allowed', workspaceDecide('approve')),
   write('POST', 'workspace/:key/send-back', 'allowed', workspaceDecide('send-back')),
   // Whether the Inbox's approvals say a workflow is set up.

@@ -52,26 +52,16 @@ export const CLOSED_SITE_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_B
 export const CART_SITE_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 6}`
 
 /**
- * Story 703: two sites `serve.ts` boots whose Main takes changes only by a merge: one asking
- * the merge choice below, one asking none. Each holds the pages named below, published in Main.
+ * Story 703: a site `serve.ts` boots whose Main takes changes only by a merge, holding the
+ * pages named below, published in Main.
  */
 export const MERGE_ONLY_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 8}`
-export const MERGE_ONLY_PLAIN_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 9}`
 export const MERGE_ONLY_PAGE = 'Summer opening hours'
 /** A page a test changes in Main while it is being published, so its merge fails. */
 export const MERGE_ONLY_FAILING_PAGE = 'Winter opening hours'
 /** A published page with a draft below it, for the rest of the button's menu (story 778). */
 export const MERGE_ONLY_MENU_PAGE = 'Autumn opening hours'
 export const MERGE_ONLY_MENU_CHILD = 'Autumn closures'
-export const MERGE_ONLY_RELEASE = {
-  key: 'release',
-  label: 'Release',
-  options: [
-    { key: 'now', label: 'Publish now' },
-    { key: 'wait', label: 'Wait for the next release' },
-  ],
-  default: 'now',
-}
 
 /** The closed site's published home page, which `serve.ts` makes. */
 export const CLOSED_SITE_HOME = 'Closed home'

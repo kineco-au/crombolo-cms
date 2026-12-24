@@ -178,7 +178,6 @@ export default class SiteImport extends BaseCommand {
     const stager = localStager(config, {
       workspace: flags.workspace,
       editable: flags.editable,
-      choice: flags.choice,
       merge: flags.merge,
     })
     const imported = await orStagingRefused(async () =>

@@ -11,7 +11,7 @@ import { Locks } from '../locks.ts'
 import { deleteKeyValue } from '../migrations.ts'
 import { inChunks } from '../read-ahead.ts'
 import { ChangeSourceRepository } from './change-sources.ts'
-import type { ChangeApproval, ChangeChoice } from './changes.ts'
+import type { ChangeApproval } from './changes.ts'
 import { type ContentKind, deleteNodeRows } from './documents.ts'
 import { LinkedWorkspaceRepository } from './linked-workspaces.ts'
 import { dropWorkspaceComments } from './page-comments.ts'
@@ -46,8 +46,6 @@ export interface StagedChange {
   covered?: { publish: string[]; unpublish: string[] }
   /** Story 676: the workflows that let it through where it was made, recorded with its merge. */
   approvals?: ChangeApproval[]
-  /** Story 696: the extensions' choices on the merge where it was made, carried to its merge here. */
-  choices?: ChangeChoice[]
   /** Story 458: the changes whose effect it carries, recorded as applied with it. */
   includes?: string[]
   /**
@@ -891,7 +889,7 @@ export class WorkspaceRepository {
   /** Story 400: a merge closed it, making `change`: raises `WorkspaceMerged`, in the merge's transaction. */
   async announceMerged(
     id: number,
-    change: { key: string; name: string | null; choices?: ChangeChoice[] },
+    change: { key: string; name: string | null },
     by: string | null,
   ): Promise<void> {
     const merged = await this.byId(id)

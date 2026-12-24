@@ -50,9 +50,6 @@ export const WORKFLOW_WORKSPACES = 'workflow-workspaces'
 /** Story 666: offered where a workspace's request is shown with its items, and each is marked. */
 export const WORKSPACE_MARKS = 'workspace-marks'
 
-/** Story 696: offered where a waiting workspace's choices for its merge are changed. */
-export const MERGE_CHOICES = 'merge-choices'
-
 const CODES: Record<number, string> = {
   400: 'invalid',
   403: 'forbidden',
@@ -87,7 +84,7 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
     request: Request,
     principal: Principal,
     ref: string,
-    verb: 'approve' | 'send-back' | 'withdraw' | 'choose',
+    verb: 'approve' | 'send-back' | 'withdraw',
   ): Promise<Response> {
     const requests = options.workspaceRequests?.()
     const workspace = requests ? await requests.waitingWorkspace(ref) : undefined
@@ -101,11 +98,6 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
     const said = await body(request)
     try {
       if (verb === 'withdraw') return Response.json(await requests.withdraw(principal, workspace))
-      // Story 696: its choices changed, by its sender or an approver at its stage now.
-      if (verb === 'choose')
-        return Response.json(
-          await requests.choose(principal, workspace, requests.choicesAsked(said.choices)),
-        )
       return Response.json(
         await requests.decide(principal, workspace, verb, {
           ...(text(said.workflow) ? { workflow: text(said.workflow) } : {}),
@@ -259,13 +251,7 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
       return onWorkspace(request, principal, ref as string, false)
     }),
     any('approvals/workspaces/:ref/:verb', 'allowed', ({ request, principal }, { ref, verb }) => {
-      if (
-        verb !== 'approve' &&
-        verb !== 'send-back' &&
-        verb !== 'withdraw' &&
-        verb !== 'mark' &&
-        verb !== 'choose'
-      )
+      if (verb !== 'approve' && verb !== 'send-back' && verb !== 'withdraw' && verb !== 'mark')
         return undefined
       if (!hasSection(principal, 'site'))
         return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
@@ -281,7 +267,7 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
     get capabilities(): string[] {
       return [
         ...(options.workspaceRequests?.()
-          ? [APPROVAL_REQUESTS, WORKSPACE_APPROVALS, WORKSPACE_MARKS, MERGE_CHOICES]
+          ? [APPROVAL_REQUESTS, WORKSPACE_APPROVALS, WORKSPACE_MARKS]
           : [APPROVAL_REQUESTS]),
         WORKFLOW_WORKSPACES,
         ...(options.workflowsSwitch?.() ? [WORKFLOWS_SWITCH] : []),

@@ -782,11 +782,7 @@ export const workspacesApi = {
           method: 'POST',
           body: { page: conflict.key, answers: { [conflict.field]: side }, linked: true },
         }),
-  /** Story 696: `choices`, `{ "<choice>": "<option>" }`, where the site's extensions ask any. */
-  merge: (key, accept, more = {}) =>
-    call(`/${key}/merge`, { method: 'POST', body: { accept, ...more } }),
-  /** Story 696: the choices the site's extensions ask at a merge. */
-  choices: () => call('/choices').then((body) => body.choices ?? []),
+  merge: (key, accept) => call(`/${key}/merge`, { method: 'POST', body: { accept } }),
   /** Story 703: whether Save and publish of a page in Main goes there in one step, `{ direct, page }`. */
   publishToMain: (page) => call(`/publish-to-main/${page}`),
   /**
