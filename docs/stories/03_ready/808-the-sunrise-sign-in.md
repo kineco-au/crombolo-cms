@@ -23,14 +23,20 @@ Chosen by the maintainer, 2026-12-24: <https://claude.ai/artifact/9x9PyZHA1QM4N7
   the sun. The logo, the fields and the button stand on the sky, with no card.
 - **The dialog:** a dark card over the page the person was on, blurred and dimmed, with the pastry
   coming up from behind the card.
-- **On a phone** the same, with the pastry lower and smaller. A refusal is shown between the fields.
+- **On a phone** the same, with the pastry lower and smaller.
 
-Still to be drawn, and approved before they are built:
+The rest, drawn 2026-12-24 and not yet approved:
 
-- the page's other states: the forgotten password, choosing a password (an invitation or a reset), the
-  code for two-factor, and identity providers' buttons, alone and under the fields;
-- the dialog's: waiting, a sign-in that did not complete, and a person with no password here;
-- a window too short for the form and the pastry both.
+- **Artboard 61, the page's other states:** the forgotten password, choosing a password, the two-factor
+  code, and identity providers' buttons. The pastry sits lower when a step needs more room. A refusal
+  is above the button, as it is today. No words are new.
+- **Artboard 62, the dialog's:** waiting, a wrong password, a sign-in that did not complete, the
+  two-factor code, a person who signs in with a provider, and *Not you?* with unsaved changes. New
+  words: "Sign in as someone else?", "Your unsaved changes on this page will be lost.", "Cancel" and
+  "Continue".
+- **Artboard 63, small windows and high contrast:** in a short window the fields go on one line and
+  the top of the pastry shows; with no room for it, it goes and the sky stays. High contrast has no
+  picture.
 
 ## Decisions
 
