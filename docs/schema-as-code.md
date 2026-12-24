@@ -720,7 +720,7 @@ nothing for them yet.
 
 **The editor table.** What each editor's data type editor shows and fills in is
 `packages/schema/src/editors.gen.ts`, generated from the vendored back office's
-manifests by `bun run editors:table`. `tests/editors-table.test.ts` regenerates it
+manifests by `bun run generate`. `tests/editors-table.test.ts` regenerates it
 and fails when it differs, so a new `backoffice-dist` shows what changed; it also
 fails when an editor the back office offers has no preset, or a preset writes a
 setting its editor does not have.

@@ -36,8 +36,9 @@ until a proposal is accepted.
 | [Workflows: steps that do things, with approval as one kind of step](workflow-steps.md) | proposed, decisions to be confirmed | 2026-12-20 |
 | [Server actions: changed in a workspace, with operations its developer can have intercepted off the live site](actions-in-workspaces.md) | accepted, stories `722`–`728`, `733` and `734`; decisions open in each | 2026-12-22 |
 | [Forms: a form is a component over a type and an action](forms-through-actions.md) | accepted, stories `740`–`753`; decisions open in each | 2026-12-23 |
-| [Preview: tools for a developer, behind a switch](developer-tools-in-preview.md) | proposed | 2026-12-23 |
+| [Preview: tools for a developer, behind a switch](developer-tools-in-preview.md) | accepted, stories `799`–`807`; decisions open in each | 2026-12-23 |
 | [Recipes: start a page from a working example](page-recipes.md) | proposed | 2026-12-23 |
 | [Route handlers and middleware: listed in the back office, then kept with the site's components](routes-in-components.md) | accepted, stories `767`–`773` | 2026-12-23 |
 | [Scheduled releases: a workspace merged at a time, and several together](scheduled-releases.md) | accepted, stories `787`–`792`; decisions open in each | 2026-12-24 |
 | [Publishing from a site's own back-office code](publishing-in-back-office-code.md) | the calls accepted, story `785`; the rest proposed | 2026-12-24 |
+| [Debugging: breakpoints in a site's own code, on the developer's machine](debugging-a-site-locally.md) | parked, before its trial | 2026-12-24 |

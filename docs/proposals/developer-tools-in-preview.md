@@ -1,6 +1,23 @@
 # Preview: tools for a developer, behind a switch
 
-**Status:** proposed · **Date:** 2026-12-23
+**Status:** accepted, stories `799`–`807`; decisions open in each · **Date:** 2026-12-23, reviewed 2026-12-24
+
+**Written up as stories 2026-12-24.** The detail lives in them from here on.
+
+| Story | What |
+|---|---|
+| `799` | The developer render, the report and `crombolo content inspect` |
+| `800` | The switch, the panel and Components |
+| `801` | Page data |
+| `802` | Activity |
+| `803` | What the page and its actions logged (open decision 12) |
+| `804` | Timing |
+| `805` | Route |
+| `806` | Problems, the code's alone (open decision 10) |
+| `807` | The page's head (open decision 13) |
+
+**Not written up:** *Where is this from*, and problems with the content. Each is for a proposal of its
+own (open decisions 10 and 11), which the maintainer has not yet decided.
 
 Give the preview a switch for developers. With it on, the page is rendered with each component's
 place marked, and the preview's toolbar opens a panel of tools beside the page: the components the
@@ -38,7 +55,8 @@ in the back office's template editor, in a workspace on a hosted site, has the p
 - The preview's toolbar gets a developer switch, beside the visitor switch, for a person who has the
   Code section (`code`). Nobody else is shown it.
 - On, the preview reloads as a *developer render* and the toolbar opens a panel beside the page, which
-  can be put at the side or the bottom, and resized. Off, the preview is as it is today, byte for byte.
+  can be put at the side or the bottom, resized, or opened in a window of its own, so the page keeps
+  its width. Off, the preview is as it is today, byte for byte.
 - The choice is kept in a cookie signed for that person, as the visitor switch's is
   (`crombolo-preview-member`). The site honours it only in a back-office preview, for that same person
   signed in, with Code. A preview link (story 368), a workspace's site and the live site never read it.
@@ -147,6 +165,8 @@ groups, with a stand-in who is nobody. This proposal adds nothing to it; see ope
   through the CSSOM, and talks to the toolbar with `postMessage`, answering only the back office's
   origin.
 - It reads nothing from the page and sends nothing but a marker's number and its rectangle.
+- A panel in a window of its own is the back office's page too. It talks to the toolbar it was opened
+  from, which goes on talking to the frame, and closes with the preview.
 
 **Nothing changes for anyone else.**
 
@@ -161,8 +181,14 @@ and `-o json`. It is what an agent, or a check in CI ("no page has problems"), w
 
 ## Alternatives considered
 
-- **A browser extension,** as React's developer tools are. Each developer installs it, in each
-  browser, and it is released apart from the CMS. Declined.
+- **A browser extension,** as React's developer tools are. Pages are drawn on the server, so the
+  browser is sent finished markup: an extension sees no component, prop or timing unless the server
+  records them and hands them over, which is the larger part of this work either way. It would replace
+  only the panel, and each developer installs it, in each browser, released apart from the CMS, with
+  one extension to work with every release in use and a sign-in of its own to each site. What it does
+  better is room, as a tab in the browser's own tools, which the panel's own window answers, and
+  pages opened outside the back office (open decision 5). Declined for now: one could be written later
+  over the same report, with nothing here wasted.
 - **A toolbar drawn in the page,** as Astro's and Next's are in development. It needs no back office,
   but puts its own markup and styles in the site's page, under the site's content security policy and
   beside its CSS, and a developer on a hosted site is in the back office already. It could be added
@@ -197,16 +223,43 @@ and `-o json`. It is what an agent, or a check in CI ("no page has problems"), w
 
 ## Recommendation
 
-Build it in three cuts, each useful alone.
+Build it in four cuts, each useful alone. The report comes before any screen: it is the difficult
+part, and the command shows it works before a panel is designed round it.
 
-1. **The switch, the developer render and Components,** with the command. This settles the markers,
-   the report and the script, which everything else uses.
-2. **Page data and Activity.** Both are lists over things the server already knows.
-3. **Problems, Timing and Route,** then **Where is this from** last, once the markers have been lived
+1. **The developer render, the report and the command.** `crombolo content inspect` prints what drew
+   a page, with its props and times. This settles the markers and the report, which everything else
+   uses, and is of use at once to an agent and in CI.
+2. **The switch, the panel and Components,** with the script, the outline and the picker.
+3. **Page data and Activity.** Both are lists over things the server already knows.
+4. **Problems, Timing and Route,** then **Where is this from** last, once the markers have been lived
    with.
 
-The panel is significant new interface, so its design board is approved before the first cut is
+The panel is significant new interface, so its design board is approved before the second cut is
 planned.
+
+## Found on review, 2026-12-24
+
+Read against the code. Each is to be settled before stories are written.
+
+- **A site on several servers.** A report "kept on the server" is on the one that drew the page, and
+  the panel's request may reach another. It is kept in the database, as a preview's temporary records
+  are, or the panel's request has to be answered by the server that holds it. The same holds for
+  Activity.
+- **What a report may hold.** Props are whatever a template passes: a member, a key, a function, a
+  whole page. They are cut to a size, a value under a name the log already hides (`password`, `token`,
+  `secret`, `key`) is withheld, and what cannot be written out is named by its kind.
+- **Islands.** A marker inside an island's markup is one the browser's copy does not draw, and it may
+  not take the server's markup over cleanly. No marker is written inside an island.
+- **Comments are not quite nothing.** `:empty` no longer matches an element holding only a comment,
+  and a script that walks child nodes meets them. The test that a page is the same with the tools on
+  compares what a browser lays out as well as the markup.
+- **A template that throws.** The error page names the components that were rendering. The tools open
+  on it too, with the tree as far as it got and the one that threw marked.
+- **The tracker's cost.** It runs today only where error details are shown. A developer render on a
+  production site turns it on for that request alone, and what it adds is measured and written here.
+- **Two kinds of problem in one list.** A missing component or a type error is the developer's.
+  A picture with no alternative text or a heading out of order is mostly the editor's, who is not
+  shown this panel (open decision 10).
 
 ## Open decisions
 
@@ -228,18 +281,30 @@ planned.
 8. **A date to preview at,** to see a page with its scheduled release or expiry applied. Left out here.
 9. **Opening a file on disk** from the tree in development (`vscode://file/…`), beside the link to the
    back office's editor.
+10. **Where content problems are shown.** Recommended: Problems keeps to what a developer mends, and
+    alternative text and headings go to the editor, in a proposal of their own.
+11. **Whether *Where is this from* stays in this proposal.** It is the costliest part, marks values
+    as well as components, and answers an editor's question more than a developer's (open decision 4).
+    Recommended: a proposal of its own, built on these markers.
+12. **What the page logged.** A developer on a hosted site has no terminal: what the page's code and
+    its actions wrote to the log during this preview, shown with the component or the post that wrote
+    it. Recommended: add it, with Activity.
+13. **The page's head.** Its title, description, canonical address, other languages' addresses,
+    sharing tags and structured data, with what is missing. Recommended: add it, as a small tool.
 
 ## Outline of the work
 
 - **The developer render.** The signed cookie and its checks; the tracker numbering components and
-  writing markers; markers removed where a comment is not one; the report, kept and aged out; the
-  endpoint; a workspace's process returning its report; deferred parts' own reports. Tests that a
-  page with the tools on is the page with them off once the markers are taken out, for Harbourstone's
-  and the demo's every template.
+  writing markers; markers removed where a comment is not one, and none in an island; the report, cut
+  and withheld as above, kept where every server reads it and aged out; the endpoint; a workspace's
+  process returning its report; deferred parts' own reports. Tests that a page with the tools on is
+  the page with them off once the markers are taken out, for Harbourstone's and the demo's every
+  template.
 - **The command.** `crombolo content inspect`, local and by `--profile`, with its reference and tests.
+  Built with the developer render, before the panel.
 - **The toolbar and Components.** The switch as a `previewApp`; the panel, its place and size
-  remembered per browser; `tools.js`, the outline and the picker; the tree with counts, details and
-  the link to the editor; the workspace's mark. Design board first.
+  remembered per browser, and its own window; `tools.js`, the outline and the picker; the tree with
+  counts, details and the link to the editor; the workspace's mark. Design board first.
 - **Page data.** Values, language and fallback from the model's readers; dictionary items read and
   missing; a block's values.
 - **Activity.** What a preview's posts already record, gathered per preview, with what was sent and

@@ -2,6 +2,7 @@
 
 - Run formatting checks and unit tests - all warnings and errors must be fixed
 - For new features there must be covering unit tests
+- After a change to a command, a setting, a guide, a template or the supported API, run `bun run generate` and commit what it changes
 - Changes to the repo structure, architecture, or core tool chain should be documented in `docs/development.md`; the README stays an introduction and getting started
 - Story docs and the index table in `docs/stories/README.md` updated with the implementation details and the latest state - completed stories moved to `05_completed`, unblocked stories moved to `03_ready`
 - A completed story's row moves from `docs/stories/README.md` to `docs/stories/completed.md`, under the same epic, with its state `done`
@@ -27,6 +28,8 @@
 - Run the bun wrapper scripts don't invoke the test frameworks directly
 - Local tests should be run through the docker containers not on the local system
 - Run tests in the background and report when complete
+- `bun run docker:test:affected` picks and runs the tests a change is likeliest to break (`--list` to see them);
+  it misses some, so add those you know of (`docs/testing.md`)
 - Only run the database dialect tests when the changes impact the data layer
 - Don't run the browser playwright tests unless either asked to or explicitly needed to verify changes which can't be verified by the other tests
 

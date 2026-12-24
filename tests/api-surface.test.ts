@@ -11,6 +11,7 @@ import {
   readSurface,
   SNAPSHOT,
   type Surface,
+  surfaceChanges,
   UMBRELLA,
 } from '../scripts/api-surface.ts'
 import { ROOT } from '../scripts/packages.ts'
@@ -32,8 +33,26 @@ describe('the supported surface', () => {
   test('is what the snapshot says, with no wildcard exports', () => {
     const { surface, problems } = currentSurface()
     expect(problems).toEqual([])
-    // A deliberate change runs `bun run api:snapshot` and commits the result.
-    expect(surface).toEqual(snapshot())
+    expect(surface, 'a deliberate change runs `bun run generate`').toEqual(snapshot())
+  })
+
+  test('says each name added, removed or marked (story 798)', () => {
+    const before: Surface = {
+      a: { names: ['kept', 'type Gone', 'was'], deprecated: ['was'] },
+      old: { names: ['x'], deprecated: [] },
+    }
+    const after: Surface = {
+      a: { names: ['kept', 'type New', 'was'], deprecated: [], mayChange: ['kept'] },
+    }
+    expect(surfaceChanges(before, after)).toEqual([
+      '+ a: type New',
+      '- a: type Gone',
+      '~ a: was is no longer @deprecated',
+      '~ a: kept is now @mayChange',
+      '- old, the whole entry point',
+      '- old: x',
+    ])
+    expect(surfaceChanges(after, after)).toEqual([])
   })
 
   test('marks what may change in a minor release (story 785)', () => {

@@ -101,6 +101,9 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `581` | Media that varies by language | should | XL | ready | 277 |
 | `582` | Click a part of the preview to edit it | should | L | ready | 466 |
+| `808` | The sunrise sign-in | should | M | backlog | — |
+| `809` | Sign in again without a pop-up | should | M | backlog | 808 |
+| `810` | The approval pages match the sign-in | could | S | backlog | 808 |
 
 ### Epic D — Members and identity
 
@@ -206,6 +209,15 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
+| `799` | A page says what drew it | should | L | ready | — |
+| `800` | Developer tools in preview, with the component tree | should | L | backlog | 799 |
+| `801` | The data a page was given | should | M | backlog | 799, 800 |
+| `802` | What a preview's posts did | should | M | backlog | 800 |
+| `803` | What a page and its actions logged | should | M | backlog | 799, 800 |
+| `804` | What a page cost to draw | could | M | backlog | 799, 800 |
+| `805` | How an address was answered | could | S | backlog | 799, 800 |
+| `806` | A page's problems in one list | could | M | backlog | 799, 800 |
+| `807` | What a page's head says | could | S | backlog | 799, 800 |
 
 ### Epic P — The command line
 
@@ -266,8 +278,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `649` | An action in a worker reaches the site through the server | could | L | backlog | 644 |
 | `776` | The command line's tests share a start | should | M | in progress | — |
 | `796` | Named test files run in parallel | should | S | in progress | — |
-| `797` | The tests a change affects are picked for you | should | M | in progress | 796 |
-| `798` | One command writes every generated file | should | S | in progress | — |
 
 ### Epic S — Workspaces and changes
 

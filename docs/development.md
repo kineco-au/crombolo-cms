@@ -203,6 +203,39 @@ its handler runs. The Management API's write operations are classified by operat
 `tests/locked-writes.test.ts`. What each class covers is in
 [`docs/configuration.md`](configuration.md), "What a locked site takes".
 
+### Generated files
+
+After a change to a command, a setting, a guide, a template, the supported API or the vendored
+back office, run:
+
+```bash
+bun run generate           # bring every generated file up to date, naming each one it changed
+bun run generate --check   # write nothing; exit 1 naming each one out of date
+```
+
+It takes about two seconds and runs these in order, each of which still runs alone, with
+`--check` too:
+
+| Command | Writes | Held by |
+|---|---|---|
+| `editors:table` | `packages/schema/src/editors.gen.ts` | `tests/editors-table.test.ts` |
+| `localizations:build` | `packages/backoffice-host/plugin/localizations/` | `tests/generate.test.ts` |
+| `api:snapshot` | `docs/api/surface.json` | `tests/api-surface.test.ts` |
+| `cli:spec` | `docs/cli/clispec.json`, `docs/cli/commands.md` | `tests/cli-spec.test.ts` |
+| `docs:config` | the settings tables in `docs/configuration.md` | `tests/settings-list.test.ts` |
+| `build:template` | the demo's Documentation and Walkthroughs pages, and its list of templates | `tests/docs-site.test.ts` |
+
+- **A change to the API is listed in full:** each name added (`+`), removed (`-`) or marked (`~`).
+  It is what extensions and sites rely on, so be sure it is meant ([api](api.md)).
+- **One that fails stops it.** It is named with its error, and nothing after it runs.
+- **`--check` cannot write:** each script works out its files' text, and only `generateStep`
+  (`scripts/generated.ts`) writes them, which with `--check` compares instead. It is not part of
+  `bun run check`.
+- **A leftover `packages/cli/oclif.manifest.json` is removed:** it would be read in place of the commands.
+
+Two are left out. `db:types` needs a Postgres database: run it after a migration. `generate:types`
+writes to `packages/contracts/generated/`, which is not committed: run it when the API contracts change.
+
 ### The guides in the Crombolo demo
 
 The guides and walkthroughs are Markdown in `sites/crombolo-demo/docs/`. `bun run build:template`
@@ -298,14 +331,14 @@ Design documents, in reading order; planned work is in the stories:
 | [packaging-and-upgrades](packaging-and-upgrades.md) | environments, the upgrade process, releasing to npm; what each release changed, and what to do on upgrading, in [release-notes](release-notes.md) |
 | [schema-at-runtime](schema-at-runtime.md) | the shared schema store, and importing at runtime |
 | [content-transfer](content-transfer.md) | the bundle format, and moving content between environments; imports compare three ways against what was last applied |
-| [configuration](configuration.md) | every environment variable, and every script; the variable tables are generated from `packages/server/src/settings.ts` by `bun run docs:config` |
+| [configuration](configuration.md) | every environment variable, and every script; the variable tables are generated from `packages/server/src/settings.ts` by `bun run generate` |
 | [logging](logging.md) | the log files and what each line holds, the console as text or as JSON lines for a log collector, and why a container wants JSON |
 | [operations](operations.md) | media storage, redirects, git, security, members; running a cluster: a worker for the jobs, health during upgrades, pausing editing, the commands as functions; the backoffice's health checks and troubleshooting in [diagnostics](diagnostics.md); [webhooks](webhooks.md) |
 | [remote-protocol](remote-protocol.md) | a site as a remote: device sign-in for the command line, pulls and pushes of whole-site files, and the conformance suite |
 | [mcp](mcp.md) | a person's own agent on the site: `crombolo mcp` on stdio, the `/crombolo/mcp` endpoint and its OAuth sign-in, the sets of tools and their hints |
 | [next-integration](next-integration.md) | what `@crombolo/next-integration` offers a Next.js front end: reads, caching, preview, members, middleware, components and images |
 | [api](api.md) | the supported API: the entry points of `@crombolo/crombolo`, the compatibility promise, and how a snapshot and an import boundary hold it |
-| [cli](cli/commands.md) | the command line's spec: every command, its arguments, flags, outputs, errors and exit codes, with [clispec.json](cli/clispec.json) for a machine; generated from the commands by `bun run cli:spec`, and a test fails when it is stale |
+| [cli](cli/commands.md) | the command line's spec: every command, its arguments, flags, outputs, errors and exit codes, with [clispec.json](cli/clispec.json) for a machine; generated from the commands by `bun run generate`, and a test fails when it is stale |
 | [bundles](bundles.md) | site packages, which move a site and are applied with `crombolo site`, and extensions, installed as npm dependencies with `crombolo bundle` instead of App_Plugins; bundles with a server half; and a site's [content files](bundles.md#content-files) under `content/`: the format, the shorthand per editor, and `crombolo site apply` |
 | [extension threat model](extension-threat-model.md) | what an installed extension could reach, what stops it, and the stories that confine it (306–313) |
 | [extensions](extensions.md) | each installed extension in a Deno process of its own: what it may read and reach, the channel, its tables, failures |

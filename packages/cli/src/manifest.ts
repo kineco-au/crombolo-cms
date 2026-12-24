@@ -8,8 +8,14 @@ import { Config, type Interfaces } from '@oclif/core'
 export const CLI_DIR = join(import.meta.dir, '..')
 export const MANIFEST_FILE = join(CLI_DIR, 'oclif.manifest.json')
 
+/** Throws when a command cannot be loaded: oclif itself only warns, and leaves it out. */
 export async function buildManifest(): Promise<Interfaces.Manifest> {
   const config = await Config.load(CLI_DIR)
+  const loaded = new Set(config.commands.map((command) => command.id))
+  const missing = [...config.plugins.values()]
+    .flatMap((plugin) => plugin.commandIDs)
+    .filter((id) => !loaded.has(id))
+  if (missing.length > 0) throw new Error(`could not load the commands ${missing.join(', ')}`)
   const commands = Object.fromEntries(
     config.commands
       .map((command) => [command.id, command] as const)

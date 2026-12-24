@@ -346,6 +346,6 @@ test('an undone merge writes nothing more', () => {
   undo.undo()
   expect(written).toEqual([])
   expect(() => undo.keep(() => () => {})).toThrow(
-    'The merge was undone, so it writes nothing more.',
+    'Publishing it was undone, so it writes nothing more.',
   )
 })

@@ -130,8 +130,8 @@ Drawn and approved by the maintainer, 2026-12-24, with its words: <https://claud
 - [ ] The Management API and the remote protocol have each operation.
 - [ ] The *Releases* tab is a section of its own, given by user group. At the upgrade each group that has
       *Workspaces* has it.
-- [ ] **The command line:** `crombolo release new`, `list`, `show`, `rename`, `add`, `remove`, `publish`
-      (with `--at` and `--dry-run`), `unschedule` and `delete`, with `--profile` and `-o json`. `cli:spec`
+- [ ] **The command line:** `crombolo release new`, `list`, `show`, `rename`, `add`, `remove`, `settle`
+      (with `--take`), `publish` (with `--at` and `--dry-run`), `unschedule` and `delete`, with `--profile` and `-o json`. `cli:spec`
       updated.
 - [ ] The back office is as drawn, with its words.
 - [ ] Tests on SQLite and Postgres, a browser test of a release made, waited for and published,
