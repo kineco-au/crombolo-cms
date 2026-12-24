@@ -702,6 +702,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `795` | An export to content files writes what is live, not edits still unpublished | must | S | done | 163, 793 |
 | `794` | A workspace is published, not merged, in every name and word | should | L | done | 793 |
 | `792` | A toast says where a change was saved | should | S | done | 716, 777 |
+| `788` | A workspace is scheduled, and published at its time | should | L | done | 785, 787, 793, 794 |
 
 
 ### Epic T — Types and templates

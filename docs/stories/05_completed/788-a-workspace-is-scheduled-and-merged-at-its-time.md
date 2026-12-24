@@ -126,8 +126,8 @@ artboard 43.
 - [x] **The command line:** `crombolo workspace publish --at <time>`, with `--dry-run`;
       `crombolo workspace unschedule`; `workspace list --scheduled`; the time and any reason in
       `workspace status`. With `--profile` and `-o json`. `cli:spec` updated.
-- [ ] The back office is as drawn, with its words.
-- [ ] Tests on SQLite and Postgres, a browser test of scheduling, changing the time and taking it off,
+- [x] The back office is as drawn, with its words.
+- [x] Tests on SQLite and Postgres, a browser test of scheduling, changing the time and taking it off,
       `docs/workspaces.md`, `docs/workflows.md`, `docs/webhooks.md`, release notes.
 
 ## Implementation
