@@ -267,7 +267,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `776` | The command line's tests share a start | should | M | in progress | — |
 | `796` | Named test files run in parallel | should | S | in progress | — |
 | `797` | The tests a change affects are picked for you | should | M | in progress | 796 |
-| `798` | One command writes every generated file | should | S | ready | — |
+| `798` | One command writes every generated file | should | S | in progress | — |
 
 ### Epic S — Workspaces and changes
 
@@ -300,7 +300,7 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
-| `789` | Scheduled workspaces are checked against each other, and a change in their way is warned of | should | L | backlog | 788 |
+| `789` | Scheduled workspaces are checked against each other, and a change in their way is warned of | should | L | in progress | 788 |
 | `790` | A release puts workspaces together | should | L | backlog | 787, 788, 789, 794 |
 | `791` | What is scheduled is listed | should | M | backlog | 788, 790 |
 
