@@ -456,7 +456,9 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
         body: JSON.stringify(body),
       })
     const listed = async () =>
-      JSON.stringify(await s.admin.json(WORKSPACES)).match(/"key":"[^"]+","name":"[^"]+"/g)?.sort()
+      JSON.stringify(await s.admin.json(WORKSPACES))
+        .match(/"key":"[^"]+","name":"[^"]+"/g)
+        ?.sort()
     const before = await listed()
     const [warned] = await inTheWay(await ask())
     expect(warned).toMatchObject({ workspace: { name: 'Sale' }, items: [{ what: 'Body' }] })
