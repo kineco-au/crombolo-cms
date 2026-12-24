@@ -749,7 +749,9 @@ describe(`on a site (${dialectUnderTest})`, () => {
       message: 'Plausible has had too many requests.',
     })
     expect(new Date(busy.askedAt as string).getFullYear()).toBe(2026)
-    const quiet = plausibleAt.asked.length
+    // The first refusal answers for the five questions sent at once: the others may still be arriving.
+    const quiet = asked + 2 * 5
+    for (let n = 0; n < 200 && plausibleAt.asked.length < quiet; n++) await Bun.sleep(10)
     await h.json(`${API}/page?page=${ferry}&days=7`)
     expect(plausibleAt.asked.length).toBe(quiet)
 

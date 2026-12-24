@@ -348,7 +348,12 @@ test('Preview saves and opens a page of the type, and its menu lists the type’
   await expect.poll(() => previewed.url()).toContain('preview')
   await previewed.close()
 
-  await page.locator('umb-workspace-action-menu').getByRole('button').click()
+  // Save has a menu of its own beside it (story 777).
+  await page
+    .locator('umb-workspace-action-menu')
+    .filter({ has: page.locator('crombolo-type-preview-pages') })
+    .getByRole('button', { name: 'View more options' })
+    .click()
   await expect(page.locator('crombolo-type-preview-pages').getByText(name)).toBeVisible()
 })
 
