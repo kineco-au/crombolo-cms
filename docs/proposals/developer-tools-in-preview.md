@@ -1,6 +1,23 @@
 # Preview: tools for a developer, behind a switch
 
-**Status:** proposed · **Date:** 2026-12-23, reviewed 2026-12-24
+**Status:** accepted, stories `799`–`807`; decisions open in each · **Date:** 2026-12-23, reviewed 2026-12-24
+
+**Written up as stories 2026-12-24.** The detail lives in them from here on.
+
+| Story | What |
+|---|---|
+| `799` | The developer render, the report and `crombolo content inspect` |
+| `800` | The switch, the panel and Components |
+| `801` | Page data |
+| `802` | Activity |
+| `803` | What the page and its actions logged (open decision 12) |
+| `804` | Timing |
+| `805` | Route |
+| `806` | Problems, the code's alone (open decision 10) |
+| `807` | The page's head (open decision 13) |
+
+**Not written up:** *Where is this from*, and problems with the content. Each is for a proposal of its
+own (open decisions 10 and 11), which the maintainer has not yet decided.
 
 Give the preview a switch for developers. With it on, the page is rendered with each component's
 place marked, and the preview's toolbar opens a panel of tools beside the page: the components the
