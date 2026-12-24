@@ -260,6 +260,20 @@ export async function workspaceDictionary(db: Db, workspaceId: number) {
 }
 
 /**
+ * Story 789: writes Main's dictionary in `tx`, which is to be undone where it is in the way of
+ * a scheduled workspace and nobody said to go ahead.
+ */
+export async function heldDictionary<T>(tx: Db, write: () => Promise<T>): Promise<T> {
+  if (!(await anythingScheduled(tx))) return write()
+  const before = await sharedDictionaryLines(tx)
+  const done = await write()
+  await filesInTheWay(tx, [
+    { path: WORKSPACE_DICTIONARY, before, after: await sharedDictionaryLines(tx) },
+  ])
+  return done
+}
+
+/**
  * Main's dictionary port, each write by someone recorded as their change (story 392):
  * the dictionary as the file holds it, before and after.
  */

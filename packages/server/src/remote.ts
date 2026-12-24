@@ -62,6 +62,7 @@ import { type BundleAdmin, settingsIn } from './bundle-admin.ts'
 import { userKeyOf } from './bundle-api.ts'
 import { codeChanges, installedCode, planCode } from './bundle-code-install.ts'
 import {
+  askOfRevert,
   checkBundleContent,
   installBundleContent,
   readBundle,
@@ -1727,6 +1728,7 @@ export function createRemote(options: RemoteOptions): Remote {
         title: "Reverting that run changes this site's structure",
         detail: 'It needs CROMBOLO_REMOTE_ACCESS=all and Crombolo.Remote.ApplyTypes.',
       })
+    await askOfRevert(db, config, runId)
     const result = await revertRun(db, runId, {
       force: body.force === true,
       nodeId: config.nodeId,

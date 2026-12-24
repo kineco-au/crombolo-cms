@@ -38,6 +38,7 @@ import {
   mainFields,
   mainStamps,
   mainWriter,
+  NodeRepository,
   namesBeneath,
   type ScheduledAnswer,
   type ScheduledChange,
@@ -485,6 +486,40 @@ const asks = (writer: MainWriter | undefined): writer is MainWriter & { asked: u
   writer?.asked !== undefined && !writer.goesAhead
 
 const checkpoint: MainCheckpoint = {
+  async ahead(db, roots, moved) {
+    const waiting = await scheduledNow(db)
+    if (waiting.length === 0) return
+    const held = await nodesHeld(
+      db,
+      waiting.map((s) => s.id),
+    )
+    const stamps = await mainStamps(
+      db,
+      [...held.values()].flatMap((own) => [...own]),
+    )
+    const nodes = new Map(
+      (await new NodeRepository(db).byIds([...stamps.keys()])).map((n) => [n.id, n.path]),
+    )
+    const within = (id: number) =>
+      roots.some((root) =>
+        moved
+          ? root.id === id
+          : root.id === id || (nodes.get(id) ?? '').startsWith(`${root.path},`),
+      )
+    const workspaces = new WorkspaceRepository(db)
+    const found: Array<{ workspace: Workspace; clashes: Clash[] }> = []
+    for (const [id, own] of held) {
+      const clashes = [...own].flatMap((node): Clash[] => {
+        const was = stamps.get(node)
+        return was && !was.trashed && within(node)
+          ? [{ kind: was.kind, key: was.key, name: was.name, field: moved ? '@place' : '@deleted' }]
+          : []
+      })
+      const workspace = clashes.length > 0 ? await workspaces.byId(id) : undefined
+      if (workspace) found.push({ workspace, clashes })
+    }
+    await decide(db, mainWriter(), found)
+  },
   async begin(tx, tree) {
     const writer = mainWriter()
     const holding = given.get(tx.locks)
@@ -564,7 +599,11 @@ const checkpoint: MainCheckpoint = {
             const touch = touches.items.get(node)
             const change = await changeOf(node, was)
             const name = was.name
-            if (touch)
+            // Deleted for good, its change in the workspace went with it.
+            if (!change.after && !touch) {
+              if (!was.trashed)
+                clashes.push({ kind: was.kind, key: was.key, name, field: '@deleted' })
+            } else if (touch)
               for (const field of clashesWithMain(touch, change))
                 clashes.push({ kind: was.kind, key: was.key, name, field })
             else if (touches.beneath.has(node) && (!change.after || change.after.trashed))

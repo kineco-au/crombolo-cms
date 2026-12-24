@@ -136,6 +136,7 @@ export default class SiteRevert extends BaseCommand {
     const { db } = await bootstrapDatabase(config)
     try {
       const started = performance.now()
+      await ops.askOfRevert(db, config, runId)
       const result = await revertRun(db, runId, {
         resolutions,
         resolveAll: flags['resolve-all'] as RevertResolution | undefined,

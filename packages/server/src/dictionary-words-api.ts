@@ -11,6 +11,7 @@ import {
   DictionaryRepository,
   LanguageRepository,
 } from '@crombolo/data'
+import { heldDictionary } from './adapters/workspace-dictionary.ts'
 import { any, type Gate, read, routeTable } from './route-table.ts'
 
 export interface DictionaryWordsOptions {
@@ -116,10 +117,12 @@ async function oneItem(
       else next.delete(isoCode.toLowerCase())
     }
     const result = await db.transaction(async (tx) => {
-      const done = await new DictionaryRepository(tx).update(item.key, {
-        name: item.name,
-        translations: [...next.values()],
-      })
+      const done = await heldDictionary(tx, () =>
+        new DictionaryRepository(tx).update(item.key, {
+          name: item.name,
+          translations: [...next.values()],
+        }),
+      )
       if (done === 'Success')
         await appendCacheInstruction(tx, {
           kind: 'content',

@@ -19,6 +19,7 @@ import {
   DictionaryRepository,
   type DictionaryTranslation,
 } from '@crombolo/data'
+import { heldDictionary } from './adapters/workspace-dictionary.ts'
 import { readUdt, type UdtItem, writeUdtAll } from './udt.ts'
 
 export interface DictionaryImportOutcome {
@@ -105,7 +106,7 @@ export async function writingDictionary<T extends { ok: boolean }>(
 ): Promise<T> {
   try {
     return await db.transaction(async (tx) => {
-      const outcome = await write(tx)
+      const outcome = await heldDictionary(tx, () => write(tx))
       if (options.dryRun || !outcome.ok) throw new Undone(outcome)
       if (changed(outcome))
         await appendCacheInstruction(tx, {

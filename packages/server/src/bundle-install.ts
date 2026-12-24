@@ -68,6 +68,7 @@ import {
   writeResolutions,
 } from '@crombolo/transfer'
 import { recordAudit } from './adapters/audit.ts'
+import { heldDictionary } from './adapters/workspace-dictionary.ts'
 import { type BackupResult, backupBefore } from './backup.ts'
 import {
   type CodeInstall,
@@ -99,6 +100,7 @@ import {
   RUN_BACKUP_DIR,
   replacementsNeedingPermission,
   restoreSectionFiles,
+  revertWrites,
   runFileSections,
   type SectionFile,
   type SectionOptions,
@@ -106,6 +108,7 @@ import {
   type SectionResult,
   stageBackups,
   stagedConfig,
+  stagedWrites,
   stageSections,
   stylesheetCodeChanges,
   swappedSections,
@@ -132,6 +135,7 @@ import { workflowsCovering } from './kinds-in-main.ts'
 import { mediaStoreFor, placeBlobs } from './media-files.ts'
 import { type MembersSource, MembersSourceError, membersSourceFor } from './members-remote.ts'
 import { type ProvenanceResult, provenanceProblem, verifyProvenance } from './provenance.ts'
+import { anythingScheduled, filesInTheWay } from './scheduled-in-main.ts'
 import { componentAliasesIn, syncSchemaDirectory } from './schema.ts'
 import { publishSchema } from './schema-store.ts'
 import { applySiteData, type SiteDataApplied } from './site-data.ts'
@@ -1249,6 +1253,7 @@ async function installBundleContentAs(
         db.transaction(async (tx) => {
           // Story 383: replacing a site that holds pages is a change marked as replacing everything.
           const replacing = replace ? await new ChangeRepository(tx).holdsPages() : false
+          if (staged) await filesInTheWay(tx, stagedWrites(config, staged))
           const pruned = replace ? await pruneSite(tx, set, replace, config.nodeId) : []
           if (staged?.next.schema || (staged?.next.components && carriesTypes)) {
             const report = await syncSchemaDirectory(
@@ -1272,16 +1277,18 @@ async function installBundleContentAs(
           if (carriesDictionary || replace) {
             const repo = new DictionaryRepository(tx)
             keepDictionary(runDir, writeDictionaryUdt(await dictionaryToUdt(repo)))
-            if (replace) for (const root of await repo.children(null)) await repo.delete(root.key)
-            for (const path of carried.carries.dictionary ?? []) {
-              const file = carried.files.get(path)
-              if (!file) continue
-              const outcome = await importDictionaryUdt(tx, readFileSync(file, 'utf8'))
-              dictionary = {
-                imported: (dictionary?.imported ?? 0) + outcome.imported,
-                skipped: [...(dictionary?.skipped ?? []), ...outcome.skipped],
+            await heldDictionary(tx, async () => {
+              if (replace) for (const root of await repo.children(null)) await repo.delete(root.key)
+              for (const path of carried.carries.dictionary ?? []) {
+                const file = carried.files.get(path)
+                if (!file) continue
+                const outcome = await importDictionaryUdt(tx, readFileSync(file, 'utf8'))
+                dictionary = {
+                  imported: (dictionary?.imported ?? 0) + outcome.imported,
+                  skipped: [...(dictionary?.skipped ?? []), ...outcome.skipped],
+                }
               }
-            }
+            })
           }
           // Story 459: its root page, once the schema its type may come in is here.
           const root = extension?.field.root
@@ -1438,6 +1445,33 @@ export interface RevertedSections extends RestoredFiles {
   media?: string[]
 }
 
+/** Puts the dictionary back as a run found it. */
+async function putDictionaryBack(tx: Db, kept: string): Promise<void> {
+  const repo = new DictionaryRepository(tx)
+  for (const root of await repo.children(null)) await repo.delete(root.key)
+  await importDictionaryUdt(tx, kept)
+}
+
+/**
+ * Story 789: refuses the files and dictionary a run's revert writes where they are in the way
+ * of a scheduled workspace, before anything is put back.
+ */
+export async function askOfRevert(db: Db, config: CromboloConfig, runId: string): Promise<void> {
+  if (!(await anythingScheduled(db))) return
+  await filesInTheWay(db, revertWrites(config, runId))
+  const kept = keptDictionary(config, runId)
+  if (kept === undefined) return
+  const undone = new Error('undone')
+  await db
+    .transaction(async (tx) => {
+      await heldDictionary(tx, () => putDictionaryBack(tx, kept))
+      throw undone
+    })
+    .catch((error) => {
+      if (error !== undone) throw error
+    })
+}
+
 /**
  * What an install did beyond its content, undone once `revertRun` has put the
  * content back (story 105): the folders swapped back, the schema re-synced to
@@ -1470,12 +1504,7 @@ export async function revertSections(
     if (config.schemaStore) await publishSchema(config.schemaStore, config.schemaDir)
   }
   const kept = keptDictionary(config, runId)
-  if (kept !== undefined)
-    await db.transaction(async (tx) => {
-      const repo = new DictionaryRepository(tx)
-      for (const root of await repo.children(null)) await repo.delete(root.key)
-      await importDictionaryUdt(tx, kept)
-    })
+  if (kept !== undefined) await db.transaction((tx) => putDictionaryBack(tx, kept))
   await reconcileSiteFiles(db, siteFiles, {
     ...(revertRunId ? { run: revertRunId } : {}),
     by: config.nodeId,

@@ -22,7 +22,15 @@ import {
   userActor,
 } from '@crombolo/content'
 import { type DocumentValue, normaliseUuid, ObjectTypes } from '@crombolo/core'
-import { type Db, DocumentRepository, NodeRepository, type Workspace } from '@crombolo/data'
+import {
+  type Db,
+  DocumentRepository,
+  goingAhead,
+  InTheWayError,
+  NodeRepository,
+  type Workspace,
+} from '@crombolo/data'
+import { ACCEPT_SCHEDULED } from './scheduled-in-main.ts'
 import { coveredInMain, withoutApprovalInMain } from './workspace-requests.ts'
 
 export const PUBLISHING_ACTIONS = [
@@ -996,6 +1004,8 @@ export function createPublishing(deps: PublishingDeps) {
       return answer
     } catch (error) {
       const thrown = error as Thrown & { merge?: boolean }
+      // Story 789: asked first, so nothing is written until they say to go ahead.
+      if (error instanceof InTheWayError) holds = false
       if (!holds) throw error
       // Not theirs to merge: nothing stays written, as with the merge route's own refusal.
       if (thrown.merge && (thrown.status === 400 || thrown.status === 403)) {
@@ -1132,16 +1142,18 @@ export function createPublishing(deps: PublishingDeps) {
         return Response.json({ message: 'There is no such action.' }, { status: 404 })
       const asked = publishingAsked(action as PublishingAction, body)
       if (typeof asked === 'string') return Response.json({ message: asked }, { status: 400 })
-      const answer =
+      const run = () =>
         action === 'workspace'
-          ? await mergeAction(principal, asked)
-          : await pageAction(
+          ? mergeAction(principal, asked)
+          : pageAction(
               principal,
               action as Exclude<PublishingAction, 'workspace'>,
               asked,
               callerWorkspace,
             )
-      return Response.json(answer)
+      return Response.json(
+        await (asked.accept.includes(ACCEPT_SCHEDULED) ? goingAhead(run) : run()),
+      )
     },
   }
 }

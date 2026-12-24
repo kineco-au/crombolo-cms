@@ -5,6 +5,8 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 export interface AmbientTransaction<T> {
   owner: object
   tx: T | undefined
+  /** A lock's own transaction, which nothing is written in (story 789). */
+  lockOnly?: boolean
 }
 
 export const ambient = new AsyncLocalStorage<AmbientTransaction<unknown>>()

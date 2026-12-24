@@ -39,7 +39,12 @@ import {
   DELEGATE_NEEDS_PERSON,
   declaredPermissions,
 } from './bundle-grants.ts'
-import { CommandError, installBundleContent, revertSections } from './bundle-install.ts'
+import {
+  askOfRevert,
+  CommandError,
+  installBundleContent,
+  revertSections,
+} from './bundle-install.ts'
 import { componentsWritten } from './bundle-sections.ts'
 import { siteLayouts } from './components.ts'
 import { type CromboloConfig, contentLocked } from './config.ts'
@@ -634,6 +639,7 @@ export function createBundleAdmin(options: {
       if (dropContent) {
         const run = await new TransferRunRepository(db).appliedForPackage(name)
         if (run) {
+          await askOfRevert(db, config, run.id)
           const reverted = await revertRun(db, run.id, {
             nodeId: config.nodeId,
             backOfficePath: config.backOfficePath,

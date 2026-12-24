@@ -386,12 +386,23 @@ class PostgresDb implements Db {
    * transaction Postgres has already aborted.
    */
   transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T> {
-    return this.transactionWith({}, fn)
+    return this.#begun({}, false, fn)
   }
 
-  /** A transaction that begins with `settings` set for it too, in the same statement as its limits. */
-  async transactionWith<T>(
+  /**
+   * A lock's own transaction, begun with `settings` set in the same statement as its limits:
+   * what is written under the lock is written, and looked at, in another (story 789).
+   */
+  transactionWith<T>(
     settings: Readonly<Record<string, string>>,
+    fn: (tx: Db) => Promise<T>,
+  ): Promise<T> {
+    return this.#begun(settings, true, fn)
+  }
+
+  async #begun<T>(
+    settings: Readonly<Record<string, string>>,
+    lockOnly: boolean,
     fn: (tx: Db) => Promise<T>,
   ): Promise<T> {
     if (this.#inTransaction) return fn(this)
@@ -404,7 +415,7 @@ class PostgresDb implements Db {
         await sql.unsafe(setLocal({ ...POSTGRES_TRANSACTION_LIMITS, ...settings }))
         for (const statement of this.#prelude) await sql.unsafe(statement)
         const tx = new PostgresDb(sql, this.locks, true, undefined, this.#readOnly)
-        const store = { owner: this, tx: tx as unknown }
+        const store = { owner: this, tx: tx as unknown, lockOnly }
         try {
           const done = await untilCutOff(
             () => ambient.run(store, () => throughCheckpoint(tx, locksHeld(), () => fn(tx))),

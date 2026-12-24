@@ -13,6 +13,8 @@ export type ContentTree = 'content' | 'media'
 export interface MainCheckpoint {
   /** Main as it stands before a write under `tree`'s lock; undefined where there is nothing to hold it to. */
   begin(tx: Db, tree: ContentTree): Promise<MainWatch | undefined>
+  /** Asks now of branches a job will write once the request has answered. */
+  ahead?(db: Db, roots: ReadonlyArray<{ id: number; path: string }>, moved: boolean): Promise<void>
 }
 
 export interface MainWatch {
@@ -37,7 +39,7 @@ const treeOf = (lock: LockId): ContentTree | undefined =>
 export async function beginAtCheckpoint(lock: LockId): Promise<void> {
   const tree = treeOf(lock)
   const store = ambient.getStore()
-  if (!tree || !store?.tx) return
+  if (!tree || !store?.tx || store.lockOnly) return
   const tx = store.tx as Db
   const checkpoint = checkpoints.get(tx.locks)
   if (!checkpoint) return
@@ -67,6 +69,13 @@ export async function throughCheckpoint<T>(
     },
   }
 }
+
+/** Asks of branches handed to a job: taken away, or `moved`. */
+export const askAhead = async (
+  db: Db,
+  roots: ReadonlyArray<{ id: number; path: string }>,
+  moved = false,
+): Promise<void> => checkpoints.get(db.locks)?.ahead?.(db, roots, moved)
 
 /** Looks now, for a write about to be undone on purpose: a rehearsal. */
 export async function lookAtCheckpoint(): Promise<void> {

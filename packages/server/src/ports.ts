@@ -303,14 +303,11 @@ function localizationIn(
     existsSync(ts) ? readFileSync(ts, 'utf8') : writeLanguagesFile(await shared.allLanguages())
   /** Story 789: the languages as they would be, before any is saved. */
   const held = async (languages: Awaited<ReturnType<typeof shared.allLanguages>>) => {
-    if (await anythingScheduled(db))
-      await filesInTheWay(db, [
-        {
-          path: file(),
-          before: writeLanguagesFile(await shared.allLanguages()),
-          after: writeLanguagesFile(languages),
-        },
-      ])
+    if (!(await anythingScheduled(db))) return
+    const now = existsSync(ts) ? readFileSync(ts, 'utf8') : null
+    await filesInTheWay(db, [
+      { path: file(), before: now, after: writeLanguagesFile(languages, now ?? undefined) },
+    ])
   }
   const recorded: LocalizationPort = {
     ...shared,

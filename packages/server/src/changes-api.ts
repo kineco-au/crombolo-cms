@@ -32,6 +32,7 @@ import { recordAudit } from './adapters/audit.ts'
 import { isWorkflowKey } from './definition-tree.ts'
 import { openPageSaid } from './members-remote.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
+import { filesInTheWay } from './scheduled-in-main.ts'
 import type { SharedCheck } from './shared-check.ts'
 import { FileMergeRefused, type WorkspaceSchema } from './workspace-schema.ts'
 
@@ -271,6 +272,10 @@ export function createChangesApi(
 
         // Then its files, each as it was before the change.
         if (items.length > 0 && schema) {
+          await filesInTheWay(
+            tx,
+            items.map((i) => ({ path: i.path, before: i.after, after: i.before })),
+          )
           const done = await schema.apply(
             tx,
             {
