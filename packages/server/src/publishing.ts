@@ -30,7 +30,7 @@ import {
   NodeRepository,
   type Workspace,
 } from '@crombolo/data'
-import { ACCEPT_SCHEDULED } from './scheduled-in-main.ts'
+import { ACCEPT_SCHEDULED, askBeforeServing } from './scheduled-in-main.ts'
 import { coveredInMain, withoutApprovalInMain } from './workspace-requests.ts'
 
 export const PUBLISHING_ACTIONS = [
@@ -438,6 +438,8 @@ export function createPublishing(deps: PublishingDeps) {
           ? docs
           : docs.inWorkspace(workspaceId)
         ).byKey(key)
+        if (workspaceId === undefined && !once && action !== 'save-draft' && action !== 'unpublish')
+          await askBeforeServing(db, key, { values: input.values })
         const whole = { ...input, contentTypeKey: current?.contentTypeKey ?? input.contentTypeKey }
         const result = once
           ? await ops.saveAndPublish(actor, key, whole, cultures, { overwrite: true })

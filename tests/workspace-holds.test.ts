@@ -10,9 +10,9 @@ import {
   cromboloPlan,
   DbDate,
   migrate,
+  scheduledClashesMigration,
   WorkspaceRepository,
   WorkspaceRequestRepository,
-  scheduledClashesMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
 import { webhookPayload } from '../packages/server/src/webhooks.ts'

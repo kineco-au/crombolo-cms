@@ -17,10 +17,10 @@ import {
   jobPlacesMigration,
   linkedWorkspacesMigration,
   migrate,
+  scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   UserGroupRepository,
-  scheduledClashesMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
 import { migratedDb, undoGroupSharedFields } from './support/db.ts'

@@ -26,13 +26,13 @@ import {
   ownWorkspacesNamedMigration,
   pageRequestsRemovedMigration,
   rolledBackToMigration,
+  scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   seedIdentity,
   WorkspaceRepository,
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
-  scheduledClashesMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoOwnWorkspacesNamed } from './support/db.ts'

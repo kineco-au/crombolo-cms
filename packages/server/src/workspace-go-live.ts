@@ -914,7 +914,8 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
                   async () => void (await check(workspace, new Date())),
                 )
             }
-          }),
+            // The timer looks at them soon, whatever stopped this.
+          }).catch(() => {}),
       ),
 
     /** Story 789: refuses an approval that would give it a time before one it clashes with. */

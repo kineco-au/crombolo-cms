@@ -21,13 +21,13 @@ import {
   openPageRequestsRefusal,
   pageRequestsOpen,
   pageRequestsRemovedMigration,
+  scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   WorkspaceRepository,
   WorkspaceRequestRepository,
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
-  scheduledClashesMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoPageRequestsRemoved } from './support/db.ts'

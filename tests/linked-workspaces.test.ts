@@ -16,10 +16,10 @@ import {
   LinkedWorkspaceRepository,
   linkedWorkspacesMigration,
   migrate,
+  scheduledClashesMigration,
   UserGroupRepository,
   WorkspaceFileRepository,
   WorkspaceRepository,
-  scheduledClashesMigration,
 } from '@crombolo/data'
 import { encodePng, REMOTE_API_PATH } from '@crombolo/server'
 import { beside, dropBesides } from './support/beside.ts'

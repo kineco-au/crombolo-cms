@@ -21,6 +21,7 @@ import {
   migrate,
   pageRequestsRemovedMigration,
   readKeyValue,
+  scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   WEBHOOK_FILES_TO_MOVE,
@@ -30,7 +31,6 @@ import {
   webhookChangesInWorkspaces,
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
-  scheduledClashesMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
 import {

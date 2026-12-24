@@ -20,7 +20,7 @@ import {
   valueHash,
   type WantedName,
 } from '@crombolo/content'
-import { problemDetails, problemResponse, sameValue } from '@crombolo/core'
+import { type DocumentValue, problemDetails, problemResponse, sameValue } from '@crombolo/core'
 import {
   afterWrite,
   ChangeRepository,
@@ -40,6 +40,7 @@ import {
   mainWriter,
   NodeRepository,
   namesBeneath,
+  type RollbackScope,
   type ScheduledAnswer,
   type ScheduledChange,
   setMainCheckpoint,
@@ -735,6 +736,85 @@ export async function filesInTheWay(db: Db, writes: readonly FileWrite[]): Promi
   await decide(db, writer, found)
   const ids = found.flatMap(({ workspace }) => (workspace.state === 'open' ? [workspace.id] : []))
   if (ids.length > 0) afterWrite(() => given.get(db.locks)?.told?.(ids))
+}
+
+/** What an item of Main's is about to serve: a version of it, or values as an editor sends them. */
+export type AboutToServe =
+  | { version: number; scope?: RollbackScope }
+  | { values: readonly DocumentValue[] }
+
+/**
+ * Asks before an item is saved to be published in a second step, so a refusal writes nothing.
+ * The publish is looked at too, as any write is.
+ */
+export async function askBeforeServing(db: Db, key: string, next: AboutToServe): Promise<void> {
+  const writer = mainWriter()
+  if (!asks(writer)) return
+  const waiting = await scheduledNow(db)
+  if (waiting.length === 0) return
+  const node = await new NodeRepository(db).byKey(key)
+  const stamp = node && (await mainStamps(db, [node.id])).get(node.id)
+  if (!stamp) return
+  const held = await nodesHeld(
+    db,
+    waiting.map((s) => s.id),
+  )
+  const documents = new DocumentRepository(db, given.get(db.locks)?.repository).ofKind(stamp.kind)
+  const now = await mainFields(db, documents, stamp, true)
+  if ('version' in next) {
+    const { cultures, properties } = next.scope ?? {}
+    const then = await mainFields(
+      db,
+      documents,
+      {
+        ...stamp,
+        head: next.version,
+      },
+      true,
+    )
+    for (const field of new Set([...now.keys(), ...then.keys()])) {
+      const [alias, culture] = field.split('|')
+      if (cultures && !cultures.includes(culture ?? '')) continue
+      if (properties && !properties.some((p) => p.alias === alias && (p.culture ?? '') === culture))
+        continue
+      if (then.has(field)) now.set(field, then.get(field))
+      else now.delete(field)
+    }
+  } else {
+    const draft = await documents.byKey(key)
+    const same = (a: DocumentValue, b: DocumentValue) =>
+      a.alias === b.alias &&
+      (a.culture ?? '') === (b.culture ?? '') &&
+      (a.segment ?? '') === (b.segment ?? '') &&
+      (a.environment ?? '') === (b.environment ?? '')
+    for (const v of next.values)
+      if (!sameValue(v.value, draft?.values.find((d) => same(d, v))?.value))
+        now.set(
+          `${v.alias}|${v.culture ?? ''}|${v.segment ?? ''}${v.environment ? `|${v.environment}` : ''}`,
+          v.value,
+        )
+  }
+  const change: MainChange = {
+    before: stamp,
+    after: { ...stamp, live: true },
+    served: { before: await mainFields(db, documents, stamp), after: now },
+  }
+  const found: Array<{ workspace: Workspace; clashes: Clash[] }> = []
+  for (const [id, own] of held) {
+    if (!own.has(stamp.id)) continue
+    const workspace = await new WorkspaceRepository(db).byId(id)
+    if (!workspace) continue
+    const answers = await new WorkspaceGoLiveRepository(db).answers(id)
+    const touch = (await touchesIn(db, workspace, answers)).items.get(stamp.id)
+    const settled = settledBy(answers)
+    const clashes = (touch ? clashesWithMain(touch, change) : []).flatMap((field): Clash[] =>
+      settled(stamp.key, field)?.theirs === valueHash(now.get(field))
+        ? []
+        : [{ kind: stamp.kind, key: stamp.key, name: stamp.name, field }],
+    )
+    if (clashes.length > 0) found.push({ workspace, clashes })
+  }
+  await decide(db, writer, found)
 }
 
 /** Whether anything is scheduled, for a write that must work out what it changes to be asked of. */

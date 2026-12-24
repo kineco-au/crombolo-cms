@@ -3,8 +3,9 @@
  * settled as one is scheduled, and warned of before anything is written.
  */
 import { describe, expect, test } from 'bun:test'
+import { Locks, UserGroupRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
-import { type Harness, V1 } from './support/harness.ts'
+import { type Harness, ORIGIN, V1 } from './support/harness.ts'
 import { API, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
 
 const HOUR = 3600_000
@@ -395,5 +396,214 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
     await s.ok(await s.merge(s.people.editor, second, { accept: ['scheduled'] }))
     expect((await s.inMain(policy)).body).toBe('Policy two')
     await until(async () => (await goLive(s, first))?.state === 'cannot-publish')
+  })
+
+  test('undoing a change, and rolling a page back, are refused the same', async () => {
+    const s = await site()
+    const page = await home(s)
+    const first = await workspace(s, 'First', [[page, { body: 'second', more: 'first' }]])
+    const { changeId } = (await (await s.ok(await s.merge(s.people.editor, first))).json()) as {
+      changeId: string
+    }
+    const key = await workspace(s, 'Sale', [[page, { body: 'sale', more: 'first' }]])
+    await s.ok(await schedule(s, key, inHours(30)))
+    const undo = (headers = {}) =>
+      s.admin.call(`${API}/changes/${changeId}/revert`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...headers },
+        body: '{}',
+      })
+    await inTheWay(await undo())
+    expect(await values(s, page)).toMatchObject({ body: 'second' })
+    const history = (await (
+      await s.ok(await s.remote(s.admin, 'GET', `content/${page}/history`))
+    ).json()) as { versions: Array<{ id: string; published?: boolean }> }
+    const oldest = history.versions.at(-1)?.id
+    await inTheWay(
+      await s.remote(s.admin, 'POST', `content/versions/${oldest}/rollback`, { publish: true }),
+    )
+    expect(await values(s, page)).toMatchObject({ body: 'second' })
+    await s.ok(await undo(GO))
+    expect(await values(s, page)).toMatchObject({ body: 'first' })
+    await until(async () => (await goLive(s, key))?.state === 'cannot-publish')
+  })
+
+  test('a service account is refused as a person is, and told no name; told to go ahead, it writes', async () => {
+    const s = await site()
+    const { page, key, at } = await sale(s)
+    const editors = await new UserGroupRepository(s.db).byAlias('editor')
+    const accounts = `${API}/service-accounts`
+    const account = (await (
+      await s.admin.post(accounts, { name: 'Importer', groupKeys: [editors?.key] })
+    ).json()) as { key: string }
+    const client = (await (
+      await s.admin.post(`${accounts}/${account.key}/clients`, {})
+    ).json()) as { clientId: string; secret: string }
+    const { access_token } = (await (
+      await s.admin.server.fetch(
+        new Request(`${ORIGIN}${V1}/security/back-office/token`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            grant_type: 'client_credentials',
+            client_id: client.clientId,
+            client_secret: client.secret,
+          }).toString(),
+        }),
+      )
+    ).json()) as { access_token: string }
+    const revision = async () =>
+      (
+        await s.admin.server.fetch(
+          new Request(`${ORIGIN}${V1}/document/${page}`, {
+            headers: { authorization: `Bearer ${access_token}` },
+          }),
+        )
+      ).headers.get('etag') as string
+    const send = (method: string, path: string, body: unknown, headers = {}) =>
+      s.admin.server.fetch(
+        new Request(`${ORIGIN}${path}`, {
+          method,
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${access_token}`,
+            ...headers,
+          },
+          body: JSON.stringify(body),
+        }),
+      )
+    const write = async (headers = {}) =>
+      send(
+        'PUT',
+        `${V1}/document/${page}/update-and-publish`,
+        {
+          template: null,
+          values: [{ alias: 'body', culture: null, segment: null, value: 'imported' }],
+          variants: [{ culture: null, segment: null, name: 'Home' }],
+          cultures: [],
+        },
+        { 'if-match': await revision(), ...headers },
+      )
+    const answer = await write()
+    expect(await answer.clone().text()).not.toContain('Sale')
+    const [warned] = await inTheWay(answer)
+    expect(warned).toEqual({
+      at: at.toISOString(),
+      by: 'editor@example.com',
+      items: [expect.objectContaining({ name: 'Home', what: 'Body' })],
+    })
+    await s.ok(await write(GO))
+    expect(await values(s, page)).toMatchObject({ body: 'imported' })
+    await until(async () => (await goLive(s, key))?.state === 'cannot-publish')
+  })
+
+  test('a page of Main’s going live at its own time is let through, and the scheduler told', async () => {
+    const s = await site()
+    const { page, key } = await sale(s)
+    await s.ok(await save(s, page, { body: 'fix', more: 'first' }, undefined, s.admin))
+    const timed = {
+      publishSchedules: [{ culture: null, schedule: { publishTime: inHours(2).toISOString() } }],
+    }
+    const set = (headers = {}) =>
+      s.admin.call(`${V1}/document/${page}/publish`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', ...headers },
+        body: JSON.stringify(timed),
+      })
+    await inTheWay(await set())
+    await s.ok(await set(GO))
+    await s.admin.server.jobs.runScheduledPublishing(after(inHours(2)))
+    expect(await values(s, page)).toMatchObject({ body: 'fix', state: 'Published' })
+    await until(async () => (await goLive(s, key))?.state === 'cannot-publish')
+  })
+
+  test('made as the scheduled one is being published, neither order loses a value unsaid', async () => {
+    const s = await site()
+    const { page, key, at } = await sale(s)
+    // The write asked for first, and Main's lock got by the scheduled one.
+    const locked = Promise.withResolvers<void>()
+    const asked = Promise.withResolvers<void>()
+    const going = s.db.locks.withLock(Locks.ContentTree, async () => {
+      locked.resolve()
+      await asked.promise
+      await Bun.sleep(150)
+      return run(s, after(at))
+    })
+    await locked.promise
+    const write = s.admin.call(`${V1}/document/${page}/update-and-publish`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'if-match': '*' },
+      body: JSON.stringify({
+        template: null,
+        values: [
+          { alias: 'body', culture: null, segment: null, value: 'fix' },
+          { alias: 'more', culture: null, segment: null, value: 'first' },
+        ],
+        variants: [{ culture: null, segment: null, name: 'Home' }],
+        cultures: [],
+      }),
+    })
+    asked.resolve()
+    const { published } = await going
+    const answer = await write
+    expect(published).toEqual([key])
+    const [warned] = await inTheWay(answer)
+    expect(warned).toMatchObject({ workspace: { name: 'Sale' }, items: [{ what: 'Body' }] })
+    expect((await s.inMain(page)).body).toBe('sale')
+  })
+
+  test('the message, webhook and e-mail of one that cannot be published name no workspace its scheduler may not open', async () => {
+    const s = await site()
+    const page = await home(s)
+    const secret = await workspace(s, 'Secret sale', [[page, { body: 'hidden', more: 'first' }]])
+    const made = await s.ok(
+      await s.call(s.people.other, 'POST', WORKSPACES, { name: 'Two', visibility: 'members' }),
+      201,
+    )
+    const { key: two } = (await made.json()) as { key: string }
+    await s.ok(await save(s, page, { body: 'two', more: 'first' }, two, s.people.other))
+    await s.ok(await schedule(s, two, inHours(5), {}, s.people.other))
+    await s.ok(await schedule(s, secret, inHours(3), { accept: ['scheduled'] }))
+    const view = await goLive(s, two, s.people.other)
+    expect(view).toMatchObject({ state: 'cannot-publish' })
+    expect(view?.reason).toBe('editor@example.com changes Home before it')
+    // An administrator may open both.
+    expect((await goLive(s, two, s.admin))?.reason).toBe('Secret sale changes Home before it')
+    const inbox = await (await s.people.other.call(`${API}/inbox`)).text()
+    expect(inbox).toContain('editor@example.com changes Home')
+    const rows = await s.db.q.selectFrom('content_event').select('facts').execute()
+    const facts = rows.map((r) => String(r.facts)).filter((f) => f.includes('before it'))
+    expect(facts.length).toBeGreaterThan(0)
+    for (const said of [inbox, ...facts, JSON.stringify(s.emails)])
+      expect(said).not.toMatch(/Secret|hidden/)
+  })
+
+  test('with nothing scheduled, a write reads only whether anything is', async () => {
+    const s = await site()
+    const page = await home(s)
+    const seen = async (work: () => Promise<unknown>) => {
+      const proto = Object.getPrototypeOf(s.db) as Record<string, (...a: unknown[]) => unknown>
+      const own = { query: proto.query, run: proto.run }
+      const out: string[] = []
+      for (const name of ['query', 'run'] as const)
+        proto[name] = function (this: unknown, ...args: unknown[]) {
+          out.push(String(args[0]))
+          return own[name]?.apply(this, args)
+        }
+      try {
+        await work()
+      } finally {
+        Object.assign(proto, own)
+      }
+      return out.filter((sql) => /go_live/.test(sql))
+    }
+    const statements = await seen(async () => {
+      await s.ok(await save(s, page, { body: 'fix', more: 'first' }, undefined, s.admin))
+      await s.ok(await publish(s, page, s.admin))
+      await s.ok(await s.admin.put(`${API}/seo/settings`, { siteName: 'Harbour' }))
+    })
+    expect(statements.length).toBeGreaterThan(0)
+    for (const sql of statements)
+      expect(sql).toMatch(/^select "id", "go_live_token", "go_live_state" from "workspace" where/)
   })
 })

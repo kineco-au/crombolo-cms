@@ -18,6 +18,7 @@ import {
   keepScratchRecord,
   migrate,
   SCRATCH_LASTS_MS,
+  scheduledClashesMigration,
   scratchMemberBy,
   scratchRecord,
   scratchRecordPeopleMigration,
@@ -26,7 +27,6 @@ import {
   scratchRecordsOf,
   sweepScratchRecords,
   touchScratchVisit,
-  scheduledClashesMigration,
 } from '@crombolo/data'
 import {
   dialectUnderTest,

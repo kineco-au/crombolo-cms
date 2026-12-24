@@ -15,10 +15,10 @@ import {
   jobPlacesMigration,
   linkedWorkspacesMigration,
   migrate,
+  scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   workspaceActionsMigration,
-  scheduledClashesMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoJobPlaces } from './support/db.ts'

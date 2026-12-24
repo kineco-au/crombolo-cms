@@ -17,12 +17,12 @@ import {
   linkedWorkspacesMigration,
   migrate,
   pageRequestsRemovedMigration,
+  scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   WorkspaceFileRepository,
   WorkspaceRepository,
   workspaceActionsMigration,
-  scheduledClashesMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoWorkspaceActions } from './support/db.ts'
