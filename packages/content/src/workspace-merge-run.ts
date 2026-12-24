@@ -263,7 +263,7 @@ async function recordChange(
   await changes.items(id, items)
   const runs = new TransferRunRepository(tx)
   await runs.recordAll(
-    pages.map((page) => ({
+    oncePerPage(pages).map((page) => ({
       runId: id,
       nodeKey: page.key,
       kind: page.kind,
@@ -287,6 +287,25 @@ interface PageChange {
   beforePublishedEventId: number | null
   servedBefore?: ServedLanguage[]
   eventId: number | null
+}
+
+/** A page several of the workspaces changed, once: as it was before the first, and after the last. Pure. */
+function oncePerPage(pages: readonly PageChange[]): PageChange[] {
+  const out = new Map<string, PageChange>()
+  for (const page of pages) {
+    const first = out.get(page.key)
+    out.set(
+      page.key,
+      first
+        ? {
+            ...first,
+            action: page.action === 'recycle' ? page.action : first.action,
+            eventId: page.eventId,
+          }
+        : page,
+    )
+  }
+  return [...out.values()]
 }
 
 class Rehearsed extends Error {}
