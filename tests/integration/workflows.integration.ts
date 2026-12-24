@@ -79,18 +79,9 @@ interface Request {
 let site: StartedSite
 const hooks = new Receiver()
 
-/** Changes a page's title in a workspace, publishing it there. */
+/** Changes a page's title in a workspace. */
 const change = (page: string, title: string, workspace: string) =>
-  site.done(
-    'content',
-    'update',
-    page,
-    '--set',
-    `title=${title}`,
-    '--publish',
-    '--workspace',
-    workspace,
-  )
+  site.done('content', 'update', page, '--set', `title=${title}`, '--workspace', workspace)
 
 const title = async (page: string) =>
   (

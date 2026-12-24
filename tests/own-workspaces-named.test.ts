@@ -120,7 +120,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
 
     await undoOwnWorkspacesNamed(db)
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         approvalNoticesMigration.to,
         ownWorkspacesNamedMigration.to,

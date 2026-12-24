@@ -219,9 +219,15 @@ function liveness(
 
   const everywhere = changed.some((f) => cultureOf(f) === null)
   const down = (c: WorkspacePageMerge['cultures'][number]) => !c.mine && c.base === true
+  // Its type varies by language here alone: Main has the page in none, live as its first language.
+  const varied =
+    page.published.theirs &&
+    page.fields.every((f) => !f.field.startsWith('@name:') || f.theirs === null)
+  const theirs = (c: WorkspacePageMerge['cultures'][number]) =>
+    c.theirs || (varied && c.base === true)
   const pageLive = page.made
     ? page.published.base === null
-    : page.cultures.some((c) => c.here || (c.theirs && !down(c)))
+    : page.cultures.some((c) => c.here || (theirs(c) && !down(c)))
   const on: string[] = []
   const off: string[] = []
   const stays: string[] = []
@@ -229,7 +235,7 @@ function liveness(
   for (const c of page.cultures) {
     if (c.here) on.push(c.iso)
     else if (down(c)) {
-      if (c.theirs) off.push(c.iso)
+      if (theirs(c)) off.push(c.iso)
     } else if (
       whole &&
       (page.made ||
@@ -240,7 +246,7 @@ function liveness(
         c.base === null &&
         (page.made || page.fields.some((f) => f.field === `@name:${c.iso}` && f.theirs === null))
       if (waits(c.iso)) later.push(c.iso)
-      else if (added ? pageLive : c.theirs) on.push(c.iso)
+      else if (added ? pageLive : theirs(c)) on.push(c.iso)
       else stays.push(c.iso)
     }
   }

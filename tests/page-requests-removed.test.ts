@@ -135,7 +135,7 @@ describe(`migration 152, before and after (${dialectUnderTest})`, () => {
     // Back to before 152, as a site on the release before has it.
     await undoPageRequestsRemoved(db)
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         webhooksInDatabaseMigration.to,
         pageRequestsRemovedMigration.to,

@@ -249,7 +249,7 @@ describe(`migration 162 (${dialectUnderTest}, story 765)`, () => {
       'AddWorkspaceNowLive',
     ])
     expect(await readState(db)).toBe(STATE_WORKSPACE_NOW_LIVE)
-    expect((await readLedger(db)).at(-2)).toMatchObject({ name: 'DropOldForms', kind: 'contract' })
+    expect((await readLedger(db)).at(-3)).toMatchObject({ name: 'DropOldForms', kind: 'contract' })
     await gone(db)
     expect(await oldFormsHeld(db)).toEqual({ library: [], runs: [] })
   })

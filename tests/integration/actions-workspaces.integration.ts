@@ -586,7 +586,7 @@ describe('an action changed in a workspace, end to end (stories 722 to 724)', ()
     await site.save('/actions/greeting.ts', GREETING('beside'), await open('Beside'))
     await site.done(
       ...['content', 'update', '/Home/Account', '--set', 'title=Your account'],
-      ...['--publish', '--workspace', 'Beside'],
+      ...['--workspace', 'Beside'],
     )
     const sentWith = await site.json<{ workflows: Array<{ workflow: { alias: string } }> }>(
       ...['workspace', 'send', 'Beside'],

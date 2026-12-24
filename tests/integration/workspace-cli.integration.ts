@@ -245,7 +245,6 @@ describe('a workspace from the command line, to a running site', () => {
       '/Home',
       '--set',
       'title=Spring sale',
-      '--publish',
       '--workspace',
       'Spring sale',
     )
@@ -280,7 +279,6 @@ describe('a workspace from the command line, to a running site', () => {
       '/Home',
       '--set',
       'title=Spring sale, extended',
-      '--publish',
       '--workspace',
       'Spring sale',
     )
@@ -338,16 +336,7 @@ describe('a workspace from the command line, to a running site', () => {
     }
     expect(home.values.find((v) => v.property === 'title')?.value).toBe('Spring sale, extended')
 
-    await crombolo(
-      'content',
-      'update',
-      '/Home',
-      '--set',
-      'title=Summer',
-      '--publish',
-      '--workspace',
-      'Summer',
-    )
+    await crombolo('content', 'update', '/Home', '--set', 'title=Summer', '--workspace', 'Summer')
     expect(await crombolo('workspace', 'push', 'Summer', '--yes')).toMatchObject({
       to: 'served › production (main)',
       workspace: opened.partner,

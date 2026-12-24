@@ -46,7 +46,7 @@ import { migratedDb, undoWebhooksInDatabase } from './support/db.ts'
 async function before151(db: Db): Promise<void> {
   await undoWebhooksInDatabase(db)
   await db.exec(
-    'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [
       mergeChoicesMigration.to,
       webhooksInDatabaseMigration.to,

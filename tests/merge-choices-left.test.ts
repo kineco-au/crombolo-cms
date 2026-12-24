@@ -194,6 +194,7 @@ test('the command line merges asking nothing, and a site’s refusal is a usage 
         sent.push(asked)
         return Response.json(body, { status })
       },
+      json: async () => ({ pages: [] }),
     }) as never
   const merged = await mergeWorkspaces(
     io,

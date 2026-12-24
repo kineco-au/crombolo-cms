@@ -1,6 +1,7 @@
 /**
  * Pages in several languages changed in a workspace and merged (story 628): each language is
- * taken from the side that changed it, conflicts on its own, and goes live on its own.
+ * taken from the side that changed it, conflicts on its own, and goes live or stays down on its
+ * own (story 793).
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { previewWorkspaceMerge } from '@crombolo/content'
@@ -30,7 +31,7 @@ async function site() {
 }
 
 describe(`languages merged from a workspace (${dialectUnderTest})`, () => {
-  test('a language published there goes live at the merge, and not before', async () => {
+  test('a language changed there goes live at the merge, and not before', async () => {
     const s = await site()
     await s.spring.docs.update(
       s.input(s.home, { ...NAMES, [DA]: 'Forår' }, { ...TITLES, [DA]: 'Forårstilbud' }),
@@ -49,27 +50,26 @@ describe(`languages merged from a workspace (${dialectUnderTest})`, () => {
     })
   })
 
-  test('a change left a draft there is a draft once merged, and the live text stays', async () => {
+  test('a change only saved there goes live with the merge', async () => {
     const s = await site()
     await s.spring.docs.update(s.input(s.home, NAMES, { ...TITLES, [DA]: 'Kladde' }))
     expect(await s.merge(s.spring)).toMatchObject({ ok: true })
-    expect(await s.draft(s.home)).toMatchObject({ [`title@${DA}`]: 'Kladde' })
     expect(await s.live(s.home)).toMatchObject({
       [`title@${EN}`]: 'Welcome',
-      [`title@${DA}`]: 'Velkommen',
+      [`title@${DA}`]: 'Kladde',
     })
+    expect((await s.languages(s.home))[DA]).toEqual(['Hjem', 'Published'])
   })
 
-  test('both languages changed there and one published: the other waits as a draft', async () => {
+  test('both languages changed there and one down in Main: the other stays down with its change', async () => {
     const s = await site()
-    await s.spring.docs.update(s.input(s.home, NAMES, { [EN]: 'Spring', [DA]: 'Forår' }))
-    await s.spring.docs.publish(s.home, [EN])
-    expect(await s.merge(s.spring)).toMatchObject({ ok: true })
-    expect(await s.live(s.home)).toMatchObject({
-      [`title@${EN}`]: 'Spring',
-      [`title@${DA}`]: 'Velkommen',
-    })
+    await s.unpublish(s.home, [DA])
+    const spring = await s.workspace('Later')
+    await spring.docs.update(s.input(s.home, NAMES, { [EN]: 'Spring', [DA]: 'Forår' }))
+    expect(await s.merge(spring)).toMatchObject({ ok: true })
+    expect(await s.live(s.home)).toEqual({ [`title@${EN}`]: 'Spring', footer: 'Footer' })
     expect(await s.draft(s.home)).toMatchObject({ [`title@${DA}`]: 'Forår' })
+    expect((await s.languages(s.home))[DA]).toEqual(['Hjem', 'Draft'])
   })
 
   test('a language added there is live with the merge, beside the one there was', async () => {
@@ -149,7 +149,7 @@ describe(`languages merged from a workspace (${dialectUnderTest})`, () => {
     })
   })
 
-  test('a page made there in two languages keeps both, live in the one published', async () => {
+  test('a page made there in two languages is live in both', async () => {
     const s = await site()
     const offers = await s.spring.docs.create(
       s.input(
@@ -159,14 +159,17 @@ describe(`languages merged from a workspace (${dialectUnderTest})`, () => {
         s.home,
       ),
     )
-    await s.spring.docs.publish(offers.key, [DA])
     expect(await s.repo().byKey(offers.key)).toBeUndefined()
     expect(await s.merge(s.spring)).toMatchObject({ ok: true })
     expect(await s.languages(offers.key)).toEqual({
-      [EN]: ['Offers', 'Draft'],
+      [EN]: ['Offers', 'Published'],
       [DA]: ['Tilbud', 'Published'],
     })
-    expect(await s.live(offers.key)).toEqual({ [`title@${DA}`]: 'Tilbud', footer: 'Footer' })
+    expect(await s.live(offers.key)).toEqual({
+      [`title@${EN}`]: 'Offers',
+      [`title@${DA}`]: 'Tilbud',
+      footer: 'Footer',
+    })
   })
 
   test('a page copied there has both languages, and merges with them', async () => {
@@ -174,7 +177,7 @@ describe(`languages merged from a workspace (${dialectUnderTest})`, () => {
     const copy = (await s.spring.docs.copy(s.home, null, { includeDescendants: false })) as string
     expect(await s.merge(s.spring)).toMatchObject({ ok: true })
     const merged = await s.languages(copy)
-    expect([merged[EN]?.[1], merged[DA]?.[1]]).toEqual(['Draft', 'Draft'])
+    expect([merged[EN]?.[1], merged[DA]?.[1]]).toEqual(['Published', 'Published'])
     expect(merged[DA]?.[0]).toStartWith('Hjem')
     expect(await s.draft(copy)).toEqual(await s.draft(s.home))
   })
@@ -220,7 +223,11 @@ describe(`languages both sides changed (${dialectUnderTest})`, () => {
       const field = (await s.conflicts())[0]?.field as string
       await s.spring.docs.rebaseWorkspacePage(s.home, { [field]: answer })
       expect(await s.conflicts()).toEqual([])
-      expect(await s.merge(s.spring)).toMatchObject({ ok: true })
+      // Main's own draft of the page is asked about first (story 782).
+      const { findings } = await previewWorkspaceMerge(s.db, undefined, s.spring)
+      expect(findings.map((f) => f.id.split(':')[0])).toEqual(['publishes-shared-draft'])
+      const accepted = findings.map((f) => f.id)
+      expect(await s.merge(s.spring, accepted)).toMatchObject({ ok: true })
       expect(await s.draft(s.home)).toMatchObject({
         [`title@${EN}`]: 'Spring',
         [`title@${DA}`]: expected,
