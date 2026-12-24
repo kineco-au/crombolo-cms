@@ -688,6 +688,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `777` | Save offers a workspace where Main can be changed | should | M | done | — |
 | `778` | *Publish to Main* schedules, publishes with descendants and unpublishes | should | M | done | — |
 | `769` | A workspace holds and answers its own routes | should | L | done | 767 |
+| `771` | A workspace tries its own middleware | should | L | done | 769, 770 |
 
 
 ### Epic T — Types and templates

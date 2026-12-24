@@ -298,7 +298,6 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
-| `771` | A workspace tries its own middleware | should | L | in progress | 769, 770 |
 
 ### Epic T — Types and templates
 
