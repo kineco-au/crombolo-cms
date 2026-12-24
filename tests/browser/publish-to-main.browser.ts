@@ -244,6 +244,46 @@ test('a failed merge leaves the change in its workspace, switched to, saying why
   expect(await titleIn(page, MERGE_ONLY_URL, key)).toBe(MERGE_ONLY_FAILING_PAGE)
 })
 
+/** What a request with no answer says: a save's own words for a lost connection. */
+const lost = (page: Page) =>
+  page.locator('uui-toast-notification').filter({ hasText: 'Connection lost' })
+
+for (const [what, action] of [
+  ['Publish to Main', 'publish'],
+  ['Save as new workspace', 'save-draft'],
+] as const)
+  test(`${what}, its request cut off, says so and keeps what was typed (story 785)`, async ({
+    page,
+    diagnostics,
+  }) => {
+    diagnostics.allowed.push(
+      'ERR_FAILED',
+      'UmbTryExecuteController',
+      'provideAt is not a function',
+      'Tree context is not set',
+    )
+    await signInTo(page, MERGE_ONLY_URL)
+    const { key, title } = await openPage(page, MERGE_ONLY_URL, MERGE_ONLY_PAGE)
+    const was = await titleIn(page, MERGE_ONLY_URL, key)
+    await page.route(new RegExp(`/crombolo/api/publishing/${action}$`), (route) => route.abort())
+    await title.fill('Never arrived')
+    if (action === 'publish') await page.getByTestId(ACTION).click()
+    else {
+      await page
+        .getByTestId('workspace-action:Crombolo.WorkspaceAction.Document.CoveredSaveMenu')
+        .click()
+      await page.getByRole('menuitem', { name: 'Save as new workspace' }).click()
+      const dialog = page.getByRole('dialog', { name: 'New workspace' })
+      await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    }
+    await expect(lost(page)).toHaveCount(1, { timeout: 30_000 })
+    await expect(lost(page)).toContainText('it may have completed on the server')
+    await expect(page.getByText('Your change is kept here.')).toHaveCount(0)
+    await expect(title).toHaveValue('Never arrived')
+    await expect(workspaceSwitch(page)).toContainText('Main')
+    expect(await titleIn(page, MERGE_ONLY_URL, key)).toBe(was)
+  })
+
 /** The button with its menu, whichever of its labels shows. */
 const button = (page: Page) =>
   page.locator('crombolo-covered-action').filter({ has: page.getByTestId(ACTION) })
@@ -324,6 +364,77 @@ test('Schedule publish goes to Main in one step, asking only the times; cancelle
   expect(sent.steps).toEqual([])
   await expect(workspaceSwitch(page)).toContainText('Main')
   expect(await titleIn(page, site, key)).toBe('From Monday')
+})
+
+test('Publish with descendants over a page a workflow covers keeps the change in its workspace, saying why (story 785)', async ({
+  page,
+}) => {
+  const site = MERGE_ONLY_URL
+  await signInTo(page, site)
+  const { key, title } = await openPage(page, site, MERGE_ONLY_MENU_PAGE)
+  const was = await titleIn(page, site, key)
+  const sent = sentBy(page)
+  const child = (
+    (await (
+      await page.request.get(`${site}${API}/tree/document/children?parentId=${key}&skip=0&take=10`)
+    ).json()) as { items: Array<{ id: string }> }
+  ).items[0]?.id as string
+  const workflow = `${site}/crombolo/crombolo/api/approvals/workflows/below${child.slice(0, 8)}`
+  const covered = await page.request.put(workflow, {
+    data: {
+      workflow: {
+        alias: `below${child.slice(0, 8)}`,
+        name: 'Closures check',
+        appliesTo: { branches: [child], contentTypes: [] },
+        publishersMaySkip: false,
+        selfApproval: 'allowed',
+        comments: 'optional',
+        unpublish: true,
+        onChange: 'keep',
+        stages: [
+          {
+            alias: 'review',
+            name: 'Review',
+            approvers: ['admin'],
+            required: 'one',
+            next: [],
+            sendBack: 'editor',
+            position: { x: 0, y: 0 },
+          },
+        ],
+      },
+    },
+  })
+  expect(covered.ok(), await covered.text()).toBe(true)
+  try {
+    await title.fill('All month')
+    await openMenu(page)
+    await menuItem(page, 'Publish with descendants').click()
+    const branch = page.locator('umb-document-publish-with-descendants-modal')
+    await branch.locator('#includeUnpublishedDescendants').click()
+    await branch.getByRole('button', { name: 'Publish with descendants', exact: true }).click()
+    await expect(workspaceSwitch(page)).toContainText(MERGE_ONLY_MENU_PAGE, { timeout: 30_000 })
+    await expect(
+      page.getByText(
+        'Not published to Main: A workflow covers this workspace: send it for approval. Your change is kept here.',
+      ),
+    ).toBeVisible({ timeout: 30_000 })
+    await expect(title).toHaveValue('All month', { timeout: 30_000 })
+    expect(sent.asked()).toEqual([{ action: 'publish', below: true }])
+    expect(sent.requests[0]?.body.send).toBe(false)
+    expect(sent.steps).toEqual([])
+    expect(await titleIn(page, site, key)).toBe(was)
+    const kept = (
+      (await (await page.request.get(`${site}${WORKSPACES}`)).json()) as {
+        items: Array<{ key: string; name: string; state: string; sent?: unknown }>
+      }
+    ).items.filter((w) => w.name === MERGE_ONLY_MENU_PAGE && w.state === 'open')
+    expect(kept.map((w) => Boolean(w.sent))).toEqual([false])
+    const discarded = await page.request.delete(`${site}${WORKSPACES}/${kept[0]?.key}`)
+    expect(discarded.ok(), await discarded.text()).toBe(true)
+  } finally {
+    await page.request.delete(workflow, { data: { accept: ['workflow-requests-withdrawn'] } })
+  }
 })
 
 test('Publish with descendants, then Unpublish, go to Main in one step (story 778)', async ({

@@ -533,6 +533,27 @@ export function createPublishing(deps: PublishingDeps) {
     const mergeOnly = deps.mergeOnly()
     const named = (p: { key: string; name: string }) => ({ key: p.key, name: p.name })
     const listed: PublishedPage[] = pages.map((p) => ({ ...named(p), changed: false }))
+    const intoMain = async (w: Workspace, takes: Place[]): Promise<PublishingAnswer> => {
+      const merged = await deps.merge(w, principal, {
+        accept: asked.below ? ['publishes-shared-draft'] : [],
+      })
+      if (merged.status >= 200 && merged.status < 300)
+        return {
+          outcome: 'done',
+          route: 'merge',
+          name,
+          pages: listed,
+          workspace: placeOf(w),
+          changeId: typeof merged.body.changeId === 'string' ? merged.body.changeId : null,
+          takes,
+          warnings: Array.isArray(merged.body.warnings) ? (merged.body.warnings as string[]) : [],
+        }
+      throw Object.assign(new Error(mergeWords(merged.body)), {
+        status: merged.status,
+        items: itemsOf(merged.body),
+        merge: true,
+      })
+    }
     // Saved into a new workspace by name: held there, nothing merged.
     if (action === 'save-draft' && asked.into && 'name' in asked.into) {
       const into = asked.into.name
@@ -629,6 +650,9 @@ export function createPublishing(deps: PublishingDeps) {
         listed,
         dry,
         async (w) => {
+          // The covered page below was a draft left out of the branch, so nothing here is covered.
+          if (mergeOnly && asked.includeUnpublished === false && !(await deps.covered(w)))
+            return intoMain(w, (await draftsTaken(pages, action, asked)).pages)
           const workflows = await deps.workflowsOf(w)
           const first = workflows[0] ?? covered.workflow
           if (asked.send)
@@ -671,27 +695,7 @@ export function createPublishing(deps: PublishingDeps) {
       exists,
       listed,
       dry,
-      async (w) => {
-        const merged = await deps.merge(w, principal, {
-          accept: asked.below ? ['publishes-shared-draft'] : [],
-        })
-        if (merged.status >= 200 && merged.status < 300)
-          return {
-            outcome: 'done',
-            route: 'merge',
-            name,
-            pages: listed,
-            workspace: placeOf(w),
-            changeId: typeof merged.body.changeId === 'string' ? merged.body.changeId : null,
-            takes: takes.pages,
-            warnings: Array.isArray(merged.body.warnings) ? (merged.body.warnings as string[]) : [],
-          }
-        throw Object.assign(new Error(mergeWords(merged.body)), {
-          status: merged.status,
-          items: itemsOf(merged.body),
-          merge: true,
-        })
-      },
+      (w) => intoMain(w, takes.pages),
       undefined,
       takes.pages,
     )

@@ -4,6 +4,7 @@
  * key; what the switch offers; and the calls the switch and its panels make.
  */
 
+import { unreachable } from './connection-guard-model.js'
 import { currentSide } from './sides.js'
 import { CHOSEN_KEY, readStored, writeStored } from './workspace-contract.js'
 
@@ -785,7 +786,10 @@ export const workspacesApi = {
   merge: (key, accept) => call(`/${key}/merge`, { method: 'POST', body: { accept } }),
   /** Story 703: whether Save and publish of a page in Main goes there in one step, `{ direct, page }`. */
   publishToMain: (page) => call(`/publish-to-main/${page}`),
-  /** Story 785: one publishing action from Main, its answer; a body it cannot read, refused. */
+  /**
+   * Story 785: one publishing action from Main, its answer; a body it cannot read, refused.
+   * Throws as `fetch` does where no answer came, a gateway's for a server it can't reach included.
+   */
   publishing: async (action, body) => {
     const response = await fetch(`${base()}/crombolo/api/publishing/${action}`, {
       method: 'POST',
@@ -793,8 +797,9 @@ export const workspacesApi = {
       headers: { accept: 'application/json', 'content-type': 'application/json' },
       body: JSON.stringify(body),
     })
-    const said = await response.json().catch(() => ({}))
+    const said = await response.json().catch(() => undefined)
     if (response.ok && said?.outcome) return said
+    if (unreachable(response) || (response.ok && !said)) throw new TypeError(`${response.status}`)
     return {
       outcome: 'refused',
       reasons: [String(said?.message ?? `The server answered ${response.status}.`)],

@@ -328,8 +328,8 @@ workspace, so the dialog above no longer follows a button that promised somethin
   administrator's too, and the publish button is story 703's.
 - **A site's own code, the command line and *Publish to Main*** publish through one request that
   keeps the same rules (story 785, [`workspaces.md`](workspaces.md), "One request for each
-  publishing action"): what a workflow covers is sent for approval or refused, never published
-  past it.
+  publishing action"): what a workflow covers is sent for approval, kept in its workspace (*Publish
+  to Main*) or refused (`--merge`), never published past it.
 - **The server's answer.** `GET <backoffice>/crombolo/api/workspaces/save-choices?page=<key>`, or
   `?parent=<key>&type=<key>&name=<name>` for a page being made, answers `{ covered, saveInMain,
   publish, offered, into }`: `publish` is `keep` (the bar as it is), `skip`, `reason` or `none`, and

@@ -215,17 +215,21 @@ Built in four commits on `story-785`, the time on a merge in a commit of its own
   toasts the Management API's answers carried (*Document saved*, *Publishing scheduled*,
   *<n> published*, each warning) are said from the answer (`SERVER_SAID`), and Umbraco's own after
   them. To write as Umbraco's did, the request takes `schedules` (each language's times, published
-  as Umbraco's publish with times) and `includeUnpublished` (a branch publish); a page a workflow
-  covers is refused, as with `--merge` (`ifCovered: 'refuse'`). The preview of *Save and preview*'s
+  as Umbraco's publish with times) and `includeUnpublished` (a branch publish); what a workflow
+  covers is kept, unsent (`send: false`), the tab moving to its workspace with the line in the
+  merge's own words; a covered page below that the branch leaves out, being unpublished, holds
+  nothing back. The preview of *Save and preview*'s
   *Save as new workspace* is opened in the workspace through the covered prompt's `inWorkspace`.
   The *Save as new workspace* of media, Library items, types and code and settings (story 720) is
   not a page's, and stays each screen's own save sent into the workspace it opens.
 - **What a person sees that is not as before:** a merge refused as not the person's to make (`400`,
   `403`; the button shows only where it is theirs) now discards the workspace and says why, where
-  it was kept and switched to; a page below one a workflow covers, with *Publish with descendants*,
-  is refused writing nothing, where the merge refused it before and kept it; the merge's own
-  warnings now show with the save's. The Management API's `Umb-Notifications` toasts are said by
-  the button from the answer, not by the server's header.
+  it was kept and switched to; the merge's own warnings now show with the save's. The Management
+  API's `Umb-Notifications` toasts are said by the button from the answer, not by the server's
+  header.
+- **A request that gets no answer** (offline, cut off, a gateway's page) is said by Umbraco's
+  `tryExecute`, in the words of a save's lost connection, and leaves what was typed; nothing that
+  fails after a good answer (the reload, the tree, a preview) is said as a failed publish.
 - **The time on a merge** was built on `7a5545fc1` and is not merged (decision 5).
 - **Tests:** `tests/publishing.test.ts` (each route, outcomes, dry run, refusals, a request cut off, a
   workflow, without approval, each of *No new way round anything*, a time on a merge refused, and the

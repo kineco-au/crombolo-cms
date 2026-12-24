@@ -15,6 +15,7 @@ import {
   UserGroupRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
+import { COVERED } from '../packages/server/src/workspaces.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -562,6 +563,75 @@ describe('a time is not part of a merge (story 785)', () => {
   }, 60_000)
 })
 
+describe("what the buttons' requests leave where a workflow covers (story 785)", () => {
+  test('a covered page below: the change kept, unsent, the drafts below with it, as the merge refused it', async () => {
+    const s = await site({ mergeOnly: true })
+    const parent = await s.page('Hours')
+    const warning = await s.page('Warning', s.policyType, parent)
+    const child = await s.page('Holidays', s.noteType, parent)
+    await s.ask(s.admin, 'save-draft', { page: child, values: s.values('Draft', 'Holidays') })
+    const kept = await s.ask(s.editor, 'publish', {
+      page: parent,
+      values: s.values('Typed', 'Hours'),
+      below: true,
+      includeUnpublished: true,
+      send: false,
+    })
+    expect(kept).toMatchObject({ outcome: 'needs-approval', workflow: { name: 'Sign-off' } })
+    expect(kept.workspace?.name).toBe('Hours')
+    const key = kept.workspace?.key as string
+    const held = await new WorkspaceRepository(s.db).byKey(key)
+    expect(held?.state).toBe('open')
+    expect(held?.sent ?? false).toBe(false)
+    expect(await s.body(parent)).toBe('Hours text')
+    const docs = new DocumentRepository(s.db).inWorkspace(held?.id as number)
+    expect((await docs.byKey(parent))?.edited).toBe(false)
+    expect((await docs.byKey(child))?.edited).toBe(false)
+    expect((await s.doc(child))?.edited).toBe(true)
+    expect(kept.pages?.filter((p) => p.changed).map((p) => p.key)).toContain(child)
+    expect(kept.pages?.map((p) => p.key)).toContain(warning)
+    const merge = await s.editor.call(`${WORKSPACES}/${key}/merge`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ accept: ['publishes-shared-draft'] }),
+    })
+    expect(merge.status).toBe(409)
+    expect(((await merge.json()) as { message: string }).message).toBe(COVERED)
+  }, 60_000)
+
+  test('a covered draft below that is left out holds nothing back', async () => {
+    const s = await site({ mergeOnly: true })
+    const parent = await s.page('Hours')
+    const warning = await s.page('Warning', s.policyType, parent)
+    expect((await s.ask(s.editor, 'unpublish', { page: warning })).outcome).toBe('done')
+    const done = await s.ask(s.editor, 'publish', {
+      page: parent,
+      values: s.values('Typed', 'Hours'),
+      below: true,
+      includeUnpublished: false,
+      send: false,
+    })
+    expect(done, JSON.stringify(done)).toMatchObject({ outcome: 'done', route: 'merge' })
+    expect(await s.body(parent)).toBe('Typed')
+    expect((await s.doc(warning))?.published).toBe(false)
+  }, 60_000)
+
+  test('a page covered since it was opened is kept too; its take-down is judged as one', async () => {
+    const s = await site({ mergeOnly: true })
+    const key = await s.page('Recall', s.policyType)
+    const kept = await s.ask(s.editor, 'publish', {
+      page: key,
+      values: s.values('Changed', 'Recall'),
+      send: false,
+    })
+    expect(kept).toMatchObject({ outcome: 'needs-approval', workspace: { name: 'Recall' } })
+    expect((await s.openWorkspaces()).map((w) => Boolean(w.sent))).toEqual([false])
+    const down = await s.ask(s.editor, 'unpublish', { page: key, send: false })
+    expect(down).toMatchObject({ outcome: 'done', route: 'merge' })
+    expect((await s.doc(key))?.published).toBe(false)
+  }, 60_000)
+})
+
 describe("the buttons' writes, as the built-in ones wrote them (story 785)", () => {
   test('the audit log, the change, its history and the events of each are as before', async () => {
     const s = await site({ mergeOnly: true })
@@ -682,7 +752,7 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
       publish: async (key, name, text) => {
         const done = await s.ask(who, 'publish', {
           page: key,
-          ifCovered: 'refuse',
+          send: false,
           values: typed(key, name, text),
         })
         expect(done.outcome, JSON.stringify(done)).toBe('done')
@@ -690,7 +760,7 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
       schedule: async (key, name, text) => {
         const done = await s.ask(who, 'schedule', {
           page: key,
-          ifCovered: 'refuse',
+          send: false,
           values: typed(key, name, text),
           schedules: [{ culture: null, publishAt: at, unpublishAt: null }],
         })
@@ -699,7 +769,7 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
       descendants: async (key, name, text) => {
         const done = await s.ask(who, 'publish', {
           page: key,
-          ifCovered: 'refuse',
+          send: false,
           values: typed(key, name, text),
           below: true,
           includeUnpublished: true,
@@ -707,7 +777,7 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
         expect(done.outcome, JSON.stringify(done)).toBe('done')
       },
       unpublish: async (key) => {
-        const done = await s.ask(who, 'unpublish', { page: key, ifCovered: 'refuse' })
+        const done = await s.ask(who, 'unpublish', { page: key, send: false })
         expect(done.outcome, JSON.stringify(done)).toBe('done')
       },
     }

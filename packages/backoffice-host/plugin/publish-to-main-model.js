@@ -18,6 +18,8 @@ export const UMBRACO_SAVE_AND_PUBLISH = 'Umb.WorkspaceAction.Document.SaveAndPub
 export const PUBLISH_TO_MAIN_WORDS = {
   plain: 'Publish to Main',
   notPublished: (reason) => `Not published to Main: ${reason} Your change is kept here.`,
+  /** As the merge refuses a workspace a workflow covers (`COVERED`, `workspaces.ts`). */
+  covered: 'A workflow covers this workspace: send it for approval.',
 }
 
 /** Why it was not published, as one sentence or several. Pure. */
@@ -28,8 +30,8 @@ export function reasonOf(reasons) {
 
 /**
  * The one request each does, from what is typed (`values`, the Management API's model of the
- * page) and what its dialog asked. A page a workflow covers is refused, writing nothing, as
- * *Publish to Main* shows only where none does. Pure.
+ * page) and what its dialog asked. What a workflow covers is kept in its workspace, never sent
+ * for approval. Pure.
  *
  * @param {string | undefined} does
  * @param {{ page: string, values?: object, cultures?: string[], schedules?: object[], includeUnpublished?: boolean }} asked
@@ -40,7 +42,7 @@ export function publishRequest(
 ) {
   const body = {
     page: String(page),
-    ifCovered: 'refuse',
+    send: false,
     ...(cultures.length > 0 ? { cultures } : {}),
   }
   if (does === 'unpublish') return { action: 'unpublish', body }
@@ -89,10 +91,17 @@ export const keptRequest = ({ page, values, name }) => ({
 
 /**
  * What follows the request's answer: `stay` in Main, `move` to the workspace that keeps the
- * change, saying why where the merge refused it, or `nothing`, saying why. Pure.
+ * change, saying why where the merge refused it or a workflow covers it, or `nothing`, saying
+ * why. Pure.
  */
 export function afterAnswer(answer) {
   if (answer?.outcome === 'done') return { next: 'stay' }
+  if (answer?.outcome === 'needs-approval' && answer.workspace)
+    return {
+      next: 'move',
+      to: answer.workspace.key,
+      said: PUBLISH_TO_MAIN_WORDS.notPublished(PUBLISH_TO_MAIN_WORDS.covered),
+    }
   const kept = answer?.keptIn?.key
   const said = reasonOf(answer?.reasons)
   if (kept)

@@ -1546,8 +1546,9 @@ needs no prompt: the change goes to Main as a merge, by that person.
   save and publish there, merges it at once and discards what it opened where nothing was kept;
   the button then reloads the page and stays in Main, saying what Umbraco and the server's answers
   said before. The workspace, the change, the audit log and `Crombolo.WorkspaceMerged` are as the
-  steps the browser made before (`tests/publishing.test.ts` compares them). A page a workflow
-  covers is refused, writing nothing (`ifCovered: 'refuse'`); nothing is sent for approval.
+  steps the browser made before (`tests/publishing.test.ts` compares them). Nothing is sent for
+  approval (`send: false`): what a workflow covers, a page below with *Publish with descendants* or
+  one covered since it was opened, is kept in its workspace as a failed merge is, below.
 - **Whether it shows:** `GET /publish-to-main/{page}` answers `{ direct, unpublish, page }`: Main is
   merge-only, no workflow covers the page, the person may update and publish it where it stands,
   and it is not CI. `GET /mine` answers `mainMergeOnly`,
@@ -1559,14 +1560,16 @@ needs no prompt: the change goes to Main as a merge, by that person.
   by a merge, so this change needs a new workspace.", or "<Workflow> covers this page, so this
   change needs a new workspace." The merge-only refusal names a covering workflow
   (`covered.workflow`) for it. Inside a named workspace nothing changes.
-- **A failed merge** (a conflict, a refusal) leaves the change in its workspace and switches the
+- **A failed merge** (a conflict, a refusal, a workflow covering part of it) leaves the change in its workspace and switches the
   tab there, the page saying "Not published to Main: <reason> Your change is kept here."
   (`publish-to-main-line.js`, in the screen banner). A publish refused once the page was saved
   leaves it there too, and one Umbraco's checks stop is saved as typed in a workspace named after
   the page (a `save-draft` request), the tab moving there, as Umbraco saves a page whose publish it
   stops. Where nothing was saved, a cancelled dialog or a refused save, no workspace is left and
   the page keeps what was typed. A merge refused as not the person's to make (`400`, `403`)
-  discards the workspace, as the command line's `--merge` does, and says why.
+  discards the workspace, as the command line's `--merge` does, and says why. A request that gets
+  no answer says *Connection lost* as any save does, that it may have completed, and leaves what
+  was typed.
 - **From the command line:** `crombolo content publish <page> --merge`, `content unpublish <page>
   --merge` (story 778) and `content update … --merge`: a workspace named after the page, the change made
   there, merged at once as whoever is signed in, as `site import
@@ -1593,12 +1596,13 @@ the workspace routes). The command line's `--merge` and `@crombolo/crombolo/publ
 - **The body:** `page` (none for a new one, whose `values.id` is its key), `values` (the
   Management API's model of a page, languages and uploads included), `cultures`, `below`,
   `publishAt` and `unpublishAt` for `schedule`, `into`, `workspace` for `merge`, `send`, `note`,
-  `withoutApproval`, `dryRun`, and `ifCovered: 'refuse'`, which the command line and *Publish to
-  Main* send so a page a workflow covers is refused rather than sent. Two more are the back
+  `withoutApproval`, `dryRun`, and `ifCovered: 'refuse'`, which the command line sends so a page
+  a workflow covers is refused rather than sent. Two more are the back
   office's, so its buttons write as Umbraco's did: `schedules`, each language's
   `{ culture, publishAt, unpublishAt }`, publishes with those times as Umbraco's *Schedule
   publish* does; `includeUnpublished` with `below` publishes the branch as Umbraco's *Publish with
-  descendants* does, its unpublished pages too or not. Without them a schedule sets the times and
+  descendants* does, its unpublished pages too or not (a covered one left out holds nothing back).
+  Without them a schedule sets the times and
   `below` publishes each page, as the command line always has.
 - **A time sent with `merge`** (`publishAt` or `unpublishAt`) is refused with a `400`, *A merge
   takes no time: it goes into Main now.*, and nothing is merged. A merge that waits is the

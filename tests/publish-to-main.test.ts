@@ -10,12 +10,14 @@ import {
   keptRequest,
   PUBLISH_TO_MAIN_ACTION,
   PUBLISH_TO_MAIN_CONDITION,
+  PUBLISH_TO_MAIN_WORDS,
   publishRequest,
   publishToMainManifests,
   reasonOf,
   schedulesOf,
   UMBRACO_SAVE_AND_PUBLISH,
 } from '../packages/backoffice-host/plugin/publish-to-main-model.js'
+import { COVERED } from '../packages/server/src/workspaces.ts'
 
 describe('the button (story 703)', () => {
   test('takes the place of Save and publish, its menu its own', () => {
@@ -89,7 +91,7 @@ describe('the one step, one request (stories 703, 785)', () => {
   test('the page and what is typed in it, published in one request, and the tab stays', () => {
     expect(publishRequest(undefined, { page: 'abc', values })).toEqual({
       action: 'publish',
-      body: { page: 'abc', ifCovered: 'refuse', values },
+      body: { page: 'abc', send: false, values },
     })
     expect(afterAnswer(merged)).toEqual({ next: 'stay' })
   })
@@ -107,6 +109,26 @@ describe('the one step, one request (stories 703, 785)', () => {
       to: 'ws',
       said: 'Not published to Main: Main changed this page since. Your change is kept here.',
     })
+  })
+
+  test('what a workflow covers is kept in its workspace, switched to, in the words of the merge', () => {
+    expect(PUBLISH_TO_MAIN_WORDS.covered).toBe(COVERED)
+    expect(
+      afterAnswer({
+        outcome: 'needs-approval',
+        name: 'Summer opening hours',
+        workflow: { name: 'Sign-off' },
+        workflows: ['Sign-off'],
+        workspace: { key: 'ws', name: 'Summer opening hours' },
+        pages: [],
+      }),
+    ).toEqual({
+      next: 'move',
+      to: 'ws',
+      said: 'Not published to Main: A workflow covers this workspace: send it for approval. Your change is kept here.',
+    })
+    for (const does of [undefined, 'schedule', 'descendants', 'unpublish'])
+      expect(publishRequest(does, { page: 'abc', values }).body).toMatchObject({ send: false })
   })
 
   test('refused before anything was saved, nothing is kept; refused after, it is, switched to', () => {
@@ -147,7 +169,7 @@ describe('the one step, one request (stories 703, 785)', () => {
     const schedules = [{ culture: null, publishAt: '2027-01-01T09:00:00.000Z', unpublishAt: null }]
     expect(publishRequest('schedule', { page: 'abc', values, schedules })).toEqual({
       action: 'schedule',
-      body: { page: 'abc', ifCovered: 'refuse', values, schedules },
+      body: { page: 'abc', send: false, values, schedules },
     })
     expect(
       publishRequest('descendants', {
@@ -160,7 +182,7 @@ describe('the one step, one request (stories 703, 785)', () => {
       action: 'publish',
       body: {
         page: 'abc',
-        ifCovered: 'refuse',
+        send: false,
         cultures: ['en-GB'],
         values,
         below: true,
@@ -169,7 +191,7 @@ describe('the one step, one request (stories 703, 785)', () => {
     })
     expect(publishRequest('unpublish', { page: 'abc', cultures: ['en-GB'] })).toEqual({
       action: 'unpublish',
-      body: { page: 'abc', ifCovered: 'refuse', cultures: ['en-GB'] },
+      body: { page: 'abc', send: false, cultures: ['en-GB'] },
     })
     for (const does of ['schedule', 'unpublish', undefined])
       expect(publishRequest(does, { page: 'abc', values }).body).not.toHaveProperty('below')

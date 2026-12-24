@@ -27,6 +27,7 @@ import { UmbLocalizationController } from '@umbraco-cms/backoffice/localization-
 import { UMB_DISCARD_CHANGES_MODAL, umbOpenModal } from '@umbraco-cms/backoffice/modal'
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
 import { UmbPreviewController } from '@umbraco-cms/backoffice/preview'
+import { tryExecute } from '@umbraco-cms/backoffice/resources'
 import {
   UmbVariantId,
   umbExpandVariantIdsWithSegmentOptions,
@@ -60,6 +61,18 @@ async function teller(host) {
         peek('warning', { headline: SERVER_SAID.headline, message })
     },
   }
+}
+
+/**
+ * The request's answer, or undefined where none came: said as Umbraco says a save's lost
+ * connection, since it may have been written all the same.
+ */
+async function answerTo(host, { action, body }) {
+  const { data } = await tryExecute(
+    host,
+    workspacesApi.publishing(action, body).then((answer) => ({ data: answer })),
+  )
+  return data
 }
 
 /** The editor's page as the request takes it: what is typed in the languages being written. */
@@ -233,7 +246,7 @@ async function follow(host, { context, publishing, does, answer, done }) {
   // The work itself was done, in Main or in the workspace that keeps it, as Umbraco says.
   if (step.next === 'stay' || step.said) done?.(tell)
   if (step.next === 'stay') {
-    await reopenInMain(host, context, publishing)
+    await reopenInMain(host, context, publishing).catch(() => {})
     await reloadTree(host, context, does)
     return
   }
@@ -250,7 +263,8 @@ let unpublishing
 export class CromboloPublishToMainUnpublishing extends UmbControllerBase {
   async unpublish(unique, variantIds) {
     const asked = publishRequest('unpublish', { page: unique, cultures: culturesOf(variantIds) })
-    const answer = await workspacesApi.publishing(asked.action, asked.body)
+    const answer = await answerTo(this, asked)
+    if (!answer) return { error: new Error() }
     if (unpublishing) unpublishing.answer = answer
     const step = afterAnswer(answer)
     return step.next === 'stay' || step.said ? {} : { error: new Error(step.told ?? '') }
@@ -342,10 +356,11 @@ export async function publishInOneStep(host, { context, publishing, does, name }
             : undefined
         let answer
         try {
-          answer = await workspacesApi.publishing(request.action, request.body)
+          answer = await answerTo(host, request)
         } finally {
           waiting?.close?.()
         }
+        if (!answer) return
         await follow(host, {
           context,
           publishing,
@@ -361,7 +376,8 @@ export async function publishInOneStep(host, { context, publishing, does, name }
           return
         }
         const kept = keptRequest({ page, values, name })
-        const answer = await workspacesApi.publishing(kept.action, kept.body)
+        const answer = await answerTo(host, kept)
+        if (!answer) return
         if (answer.outcome !== 'done' || !answer.workspace?.key) {
           await follow(host, { context, publishing, does, answer })
           return
@@ -374,7 +390,7 @@ export async function publishInOneStep(host, { context, publishing, does, name }
       },
     )
   } catch {
-    // Umbraco's own checks said why already; nothing was written.
+    // One of Umbraco's checks stopped it, and said why.
   }
 }
 
@@ -437,11 +453,15 @@ export async function saveAsNewInOneStep(host, { context, name, preview }) {
     await context.askServerToValidate(saveData, variantIds)
     if (!preview) await context._validateVariantsAndLog(variantIds).catch(() => {})
     const isNew = context.getIsNew() === true
-    const answer = await workspacesApi.publishing('save-draft', {
-      ...(isNew ? {} : { page: String(unique) }),
-      values: valuesOf(context, saveData),
-      into: { name },
+    const answer = await answerTo(host, {
+      action: 'save-draft',
+      body: {
+        ...(isNew ? {} : { page: String(unique) }),
+        values: valuesOf(context, saveData),
+        into: { name },
+      },
     })
+    if (!answer) return 'nothing'
     const tell = await teller(host)
     const into = answer.outcome === 'done' ? answer.workspace?.key : undefined
     if (!into) {
@@ -456,23 +476,28 @@ export async function saveAsNewInOneStep(host, { context, name, preview }) {
     tell.server('positive', isNew ? SERVER_SAID.created : SERVER_SAID.saved)
     tell.warnings(answer)
     const made = answer.pages?.[0]?.key ?? unique
-    await context.performCreateOrUpdate(variantIds, saveData, {
-      create: async () => ({ ...saveData, unique: made }),
-      update: async () => saveData,
-    })
+    // Saved by now: nothing after it stops the tab moving there.
+    await context
+      .performCreateOrUpdate(variantIds, saveData, {
+        create: async () => ({ ...saveData, unique: made }),
+        update: async () => saveData,
+      })
+      .catch(() => {})
     if (preview)
-      await sharedCoveredPrompt().inWorkspace(into, () =>
-        new UmbPreviewController(host).preview({
-          unique: made,
-          urlProviderAlias: 'umbDocumentUrlProvider',
-          culture: variantIds[0]?.culture ?? null,
-          segment: variantIds[0]?.segment ?? null,
-        }),
-      )
+      await sharedCoveredPrompt()
+        .inWorkspace(into, () =>
+          new UmbPreviewController(host).preview({
+            unique: made,
+            urlProviderAlias: 'umbDocumentUrlProvider',
+            culture: variantIds[0]?.culture ?? null,
+            segment: variantIds[0]?.segment ?? null,
+          }),
+        )
+        .catch(() => {})
     await switchWorkspace(into, { force: true })
     return 'moved'
   } catch {
-    // Umbraco's own checks said why already; nothing was written.
+    // One of Umbraco's checks stopped it, and said why.
     return 'nothing'
   }
 }
