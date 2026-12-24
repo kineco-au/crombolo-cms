@@ -121,13 +121,10 @@ async function site(config: Record<string, unknown>) {
         headers: { cookie: h.cookie(), ...(init.headers as Record<string, string>) },
       }),
     )
-  const publish = async (key: string, workspace?: string) => {
-    const published = await send(
-      'PUT',
-      `${V1}/document/${key}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      workspace,
-    )
+  const publish = async (key: string) => {
+    const published = await send('PUT', `${V1}/document/${key}/publish`, {
+      publishSchedules: [{ culture: null }],
+    })
     expect(published.status, await published.clone().text()).toBe(200)
   }
   const page = async (
@@ -148,7 +145,7 @@ async function site(config: Record<string, unknown>) {
     )
     expect(created.status, await created.clone().text()).toBe(201)
     const key = created.headers.get('umb-generated-resource') as string
-    await publish(key, options.workspace)
+    if (!options.workspace) await publish(key)
     return key
   }
   const edit = async (key: string, title: string, workspace?: string) => {
@@ -158,7 +155,7 @@ async function site(config: Record<string, unknown>) {
     const values = document.values.map((v) => (v.alias === 'title' ? { ...v, value: title } : v))
     const saved = await send('PUT', `${V1}/document/${key}`, { ...document, values }, workspace)
     expect(saved.status, await saved.clone().text()).toBe(200)
-    await publish(key, workspace)
+    if (!workspace) await publish(key)
   }
   const workspace = async (name: string) => {
     const response = await send('POST', WORKSPACES, { name })

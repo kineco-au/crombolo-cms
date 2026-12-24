@@ -138,13 +138,12 @@ function browser(h: Harness) {
   }
 }
 
-/** A page's title made and published in the workspace. */
+/** A page's title changed, in the workspace or published in Main. */
 async function retitle(
   send: Awaited<ReturnType<typeof site>>['send'],
   home: string,
   workspace: string,
   name: string,
-  publish = true,
 ) {
   const document = (await (
     await send('GET', `${V1}/document/${home}`, undefined, workspace)
@@ -159,15 +158,12 @@ async function retitle(
       )
     ).status,
   ).toBe(200)
-  if (publish)
+  if (!workspace)
     expect(
       (
-        await send(
-          'PUT',
-          `${V1}/document/${home}/publish`,
-          { publishSchedules: [{ culture: null }] },
-          workspace,
-        )
+        await send('PUT', `${V1}/document/${home}/publish`, {
+          publishSchedules: [{ culture: null }],
+        })
       ).status,
     ).toBe(200)
 }
@@ -328,10 +324,10 @@ describe(`a workspace's site (${dialectUnderTest})`, () => {
     expect(await sharedPage()).toContain('Hello')
   }, 20_000)
 
-  test('a page changed there but not published shows as Main had it published when the workspace began', async () => {
+  test('a page saved there shows as it goes live, whatever Main publishes meanwhile', async () => {
     const { h, send, opened, home } = await site()
     const sale = await opened('Spring sale')
-    await retitle(send, home, sale.key, 'Draft in sale', false)
+    await retitle(send, home, sale.key, 'Saved in sale')
     // Main publishes a newer version meanwhile.
     await retitle(send, home, '', 'Newer in Main')
     const made = (await (
@@ -343,7 +339,7 @@ describe(`a workspace's site (${dialectUnderTest})`, () => {
       `http://${label(sale.key)}.preview.test/umbraco/delivery/api/v2/content/item/`,
     )
     const body = (await shown.json()) as { name: string }
-    expect(body.name).toBe('Home')
+    expect(body.name).toBe('Saved in sale')
   })
 
   test('a change made there is seen by the next look, however long its pages take to read', async () => {
@@ -409,7 +405,7 @@ describe(`a workspace's site (${dialectUnderTest})`, () => {
   test("the preview link takes a workspace: it shows the workspace's draft (story 721)", async () => {
     const { h, send, opened, home, saveView } = await site()
     const sale = await opened('Spring sale')
-    await retitle(send, home, sale.key, 'Sale home', false)
+    await retitle(send, home, sale.key, 'Sale home')
     await saveView('/parts/heading.tsx', 'export default () => <h1>Sale heading</h1>\n', sale.key)
     const link = (await (
       await send('POST', `${BACKOFFICE}/crombolo/api/preview-link`, {

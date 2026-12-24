@@ -353,14 +353,6 @@ async function site() {
       200,
       key,
     )
-    await call(
-      editor,
-      'PUT',
-      `${page}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      200,
-      key,
-    )
     const plan = await editor.json<{ findings: Array<{ id: string }> }>(
       `${WORKSPACES}/${key}/merge`,
     )

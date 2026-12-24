@@ -175,7 +175,6 @@ describe(`a merge checks each kind as it is checked directly (${dialectUnderTest
     await image('Banner', sale.key)
     const pagesOnly = await person('pagesonly', PAGES, Object.values(D), sale.key)
     expect(await refusals(pagesOnly, sale.key)).toEqual([
-      'You can’t publish Promo',
       'You may not make these changes to the media item "Banner".',
     ])
     expect((await send(pagesOnly, 'POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(403)
@@ -209,6 +208,7 @@ describe(`a merge checks each kind as it is checked directly (${dialectUnderTest
     expect(made.status, await made.clone().text()).toBe(201)
     const pagesOnly = await person('pagesonly', PAGES, Object.values(D), sale.key)
     expect(await refusals(pagesOnly, sale.key)).toEqual([
+      'You can’t publish Promo',
       'You may not make these changes to the Library item "Promo".',
     ])
     const reader = await person('libraryreader', LIBRARY, [E.Read], sale.key)

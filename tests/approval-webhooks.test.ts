@@ -8,6 +8,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
 import { readWebhookFile } from '@crombolo/server'
+import { bringBack } from './support/bring-back.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -171,12 +172,7 @@ describe(`approval webhooks (${dialectUnderTest})`, () => {
         key: string
       }
     ).key
-    const published = await editor.call(`${V1}/document/${key}/publish`, {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json', 'crombolo-workspace': space },
-      body: JSON.stringify({ publishSchedules: [{ culture: null }] }),
-    })
-    expect(published.status, await published.clone().text()).toBe(200)
+    await bringBack(editor, key, space)
     expect(
       (
         await editor.post(`${WORKSPACES}/${space}/send`, {

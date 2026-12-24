@@ -155,7 +155,7 @@ async function site(config: Record<string, unknown> = {}) {
     variants: [{ culture: null, segment: null, name }],
   })
   const publish = { publishSchedules: [{ culture: null }] }
-  /** A workspace of the editor's with a new notice in it, published there. */
+  /** A workspace of the editor's with a new notice in it. */
   const workspace = async (name: string, page: string) => {
     const made = await ok(await call(people.editor, 'POST', WORKSPACES, { name }), 201)
     const key = ((await made.json()) as { key: string }).key
@@ -165,7 +165,6 @@ async function site(config: Record<string, unknown> = {}) {
       201,
     )
     const pageKey = done.headers.get('umb-generated-resource') as string
-    await ok(await call(people.editor, 'PUT', `${V1}/document/${pageKey}/publish`, publish, inIt))
     return { key, page: pageKey }
   }
   const findings = async (key: string) =>

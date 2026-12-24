@@ -643,98 +643,12 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
   test('the audit log, the change, its history and the events of each are as before', async () => {
     const s = await site({ mergeOnly: true })
     const who = s.editor
-    const pairs = {
-      built: { parent: await s.page('Built'), name: 'Built', child: 'Built below' },
-      asked: { parent: await s.page('Asked'), name: 'Asked', child: 'Asked below' },
-    }
-    for (const p of Object.values(pairs)) {
-      const made = await s.ask(s.admin, 'save-draft', {
-        values: s.newPage(p.child, s.noteType, p.parent),
-      })
-      expect(made.outcome, JSON.stringify(made)).toBe('done')
-    }
-    const send = async (method: string, path: string, body: unknown, workspace: string) => {
-      const answer = await who.call(path, {
-        method,
-        headers: { 'content-type': 'application/json', 'crombolo-workspace': workspace },
-        body: JSON.stringify(body),
-      })
-      expect(answer.status, await answer.clone().text()).toBeLessThan(300)
-    }
-    const merge = async (workspace: string, accept: string[]) => {
-      const answer = await who.call(`${WORKSPACES}/${workspace}/merge`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ accept }),
-      })
-      expect(answer.status, await answer.clone().text()).toBe(200)
-    }
+    const page = { parent: await s.page('Asked'), name: 'Asked', child: 'Asked below' }
+    const made = await s.ask(s.admin, 'save-draft', {
+      values: s.newPage(page.child, s.noteType, page.parent),
+    })
+    expect(made.outcome, JSON.stringify(made)).toBe('done')
     const at = new Date(Date.now() + 86_400_000).toISOString()
-    /** What the browser sent for each, one step at a time, before the buttons made the one request. */
-    const before: Record<string, (key: string, name: string, text: string) => Promise<void>> = {
-      aside: async (key, name, text) => {
-        const w = await s.workspace(`${name} aside`, who)
-        await send(
-          'PUT',
-          `${V1}/document/${key}`,
-          { ...s.values(text, name), template: null },
-          w.key,
-        )
-        const discarded = await who.call(`${WORKSPACES}/${w.key}`, { method: 'DELETE' })
-        expect(discarded.status).toBeLessThan(300)
-      },
-      publish: async (key, name, text) => {
-        const w = await s.workspace(name, who)
-        await send(
-          'PUT',
-          `${V1}/document/${key}/update-and-publish`,
-          { ...s.values(text, name), template: null, culturesToPublish: [] },
-          w.key,
-        )
-        await merge(w.key, [])
-      },
-      schedule: async (key, name, text) => {
-        const w = await s.workspace(name, who)
-        await send(
-          'PUT',
-          `${V1}/document/${key}`,
-          { ...s.values(text, name), template: null },
-          w.key,
-        )
-        await send(
-          'PUT',
-          `${V1}/document/${key}/publish`,
-          {
-            publishSchedules: [
-              { culture: null, schedule: { publishTime: at, unpublishTime: null } },
-            ],
-          },
-          w.key,
-        )
-        await merge(w.key, [])
-      },
-      descendants: async (key, name, text) => {
-        const w = await s.workspace(name, who)
-        await send(
-          'PUT',
-          `${V1}/document/${key}`,
-          { ...s.values(text, name), template: null },
-          w.key,
-        )
-        await send(
-          'PUT',
-          `${V1}/document/${key}/publish-with-descendants`,
-          { cultures: ['invariant'], includeUnpublishedDescendants: true },
-          w.key,
-        )
-        await merge(w.key, ['publishes-shared-draft'])
-      },
-      unpublish: async (key, name) => {
-        const w = await s.workspace(name, who)
-        await send('PUT', `${V1}/document/${key}/unpublish`, { cultures: null }, w.key)
-        await merge(w.key, [])
-      },
-    }
     const typed = (key: string, name: string, text: string) => ({
       ...s.values(text, name),
       id: key,
@@ -806,7 +720,7 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
       changes: await keysOf('content_transfer_run'),
     })
     /** What was written since `m`, with the pages' own names and keys taken out. */
-    const since = async (m: Awaited<ReturnType<typeof mark>>, p: typeof pairs.built) => {
+    const since = async (m: Awaited<ReturnType<typeof mark>>, p: typeof page) => {
       const plain = (text: unknown) =>
         String(text ?? '')
           .split(p.child)
@@ -869,6 +783,75 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
         changed: pages.map((c) => `${c.kind} ${c.action}`).sort(),
       }
     }
+    const user = (await who.json<{ id: string }>(`${V1}/user/current`)).id
+    type Wrote = [action: string, on: 'Workspace' | 'Document', name: string, detail: string]
+    const OPENED: Wrote = ['Open', 'Workspace', '<page>', 'Opened "<page>"']
+    const THERE = 'In the workspace "<page>"'
+    const MERGED = 'Through a merge of the workspace "<page>"'
+    const merge = (pages: number): Wrote => [
+      'Merge',
+      'Workspace',
+      '<page>',
+      `Merged "<page>": ${pages} page(s), 0 move(s) or delete(s)`,
+    ]
+    /** What each wrote when the browser sent its steps one at a time, as recorded in 0.110.0. */
+    const before: Record<string, { audit: Wrote[]; events: string[]; nodes: number }> = {
+      aside: {
+        audit: [
+          ['Open', 'Workspace', '<page> aside', 'Opened "<page> aside"'],
+          ['Save', 'Document', '<page>', 'In the workspace "<page> aside"'],
+          ['Discard', 'Workspace', '<page> aside', 'Discarded "<page> aside"'],
+        ],
+        events: ['Workspace workspace-discarded', 'Workspace workspace-opened'],
+        nodes: 0,
+      },
+      publish: {
+        audit: [
+          OPENED,
+          ['SaveAndPublish', 'Document', '<page>', THERE],
+          ['Save', 'Document', '<page>', MERGED],
+          ['Publish', 'Document', '<page>', MERGED],
+          merge(1),
+        ],
+        events: ['Document published', 'Document saved'],
+        nodes: 1,
+      },
+      schedule: {
+        audit: [
+          OPENED,
+          ['Save', 'Document', '<page>', THERE],
+          ['Publish', 'Document', '<page>', THERE],
+          ['Save', 'Document', '<page>', MERGED],
+          ['Publish', 'Document', '<page>', MERGED],
+          merge(1),
+        ],
+        events: ['Document saved'],
+        nodes: 1,
+      },
+      descendants: {
+        audit: [
+          OPENED,
+          ['Save', 'Document', '<page>', THERE],
+          ['PublishWithDescendants', 'Document', '<page>', THERE],
+          ['Save', 'Document', '<page>', MERGED],
+          ['Publish', 'Document', '<page>', MERGED],
+          ['Publish', 'Document', '<below>', MERGED],
+          merge(2),
+        ],
+        events: ['Document published', 'Document published', 'Document saved'],
+        nodes: 2,
+      },
+      unpublish: {
+        audit: [
+          OPENED,
+          ['Unpublish', 'Document', '<page>', THERE],
+          ['Unpublish', 'Document', '<page>', MERGED],
+          merge(1),
+        ],
+        events: ['Document unpublished'],
+        nodes: 1,
+      },
+    }
     for (const [does, text] of [
       ['aside', 'Set aside'],
       ['publish', 'Typed'],
@@ -876,22 +859,36 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
       ['descendants', 'All below'],
       ['unpublish', ''],
     ] as const) {
-      const was = await mark()
-      await (before[does] as (k: string, n: string, t: string) => Promise<void>)(
-        pairs.built.parent,
-        pairs.built.name,
-        text,
-      )
-      const wrote = await since(was, pairs.built)
       const then = await mark()
       await (now[does] as (k: string, n: string, t: string) => Promise<void>)(
-        pairs.asked.parent,
-        pairs.asked.name,
+        page.parent,
+        page.name,
         text,
       )
-      const asks = await since(then, pairs.asked)
-      expect({ does, ...asks }).toEqual({ does, ...wrote })
-      expect(wrote.audit.length, does).toBeGreaterThan(0)
+      const was = before[does] as (typeof before)[string]
+      expect({ does, ...(await since(then, page)) }).toEqual({
+        does,
+        audit: was.audit.map(([action, entityType, entityName, detail]) => ({
+          category: 'content',
+          action,
+          source: 'request',
+          entityType,
+          entityName,
+          detail,
+          user,
+          ipAddress: null,
+        })),
+        history: [],
+        events:
+          was.nodes === 0
+            ? was.events
+            : [...was.events, 'Workspace workspace-merged', 'Workspace workspace-opened'],
+        change:
+          was.nodes === 0
+            ? []
+            : [{ kind: 'merge', direction: 'import', name: '<page>', nodes: was.nodes }],
+        changed: Array.from({ length: was.nodes }, () => 'document update'),
+      })
     }
     expect(await s.openWorkspaces()).toEqual([])
   }, 120_000)

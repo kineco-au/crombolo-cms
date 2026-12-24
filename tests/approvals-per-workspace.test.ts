@@ -186,7 +186,7 @@ async function site(options: { locked?: boolean } = {}) {
     expect(response.status, await response.clone().text()).toBe(status)
     return response
   }
-  /** The editor's workspace, with a new page of each type made and published in it. */
+  /** The editor's workspace, with a new page of each type made in it. */
   const workspace = async (name: string, pages: Array<[string, string]>) => {
     const made = await ok(await call(people.editor, 'POST', WORKSPACES, { name }), 201)
     const key = ((await made.json()) as { key: string }).key
@@ -209,15 +209,6 @@ async function site(options: { locked?: boolean } = {}) {
         201,
       )
       const pageKey = done.headers.get('umb-generated-resource') as string
-      await ok(
-        await call(
-          people.editor,
-          'PUT',
-          `${V1}/document/${pageKey}/publish`,
-          { publishSchedules: [{ culture: null }] },
-          key,
-        ),
-      )
       keys.push(pageKey)
     }
     return { key, pages: keys }

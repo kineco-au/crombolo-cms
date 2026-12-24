@@ -2535,7 +2535,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     // is here is published, when it is what the change published.
     const goes = after.published && !page.draft
     const alike = contentOf(stateOf(now)) === contentOf(after)
-    let back = live.back ?? (binned && goes ? null : undefined)
+    let back = live.back === undefined && binned && goes ? null : live.back
     if (page.before && goes && taken.size === 0) {
       const cultures = page.publishes?.cultures ?? null
       const waits = now.published

@@ -130,12 +130,10 @@ async function site(extra: Record<string, unknown> = {}) {
     )
     expect(created.status, await created.clone().text()).toBe(201)
     const key = created.headers.get('umb-generated-resource') as string
-    const published = await send(
-      'PUT',
-      `${V1}/document/${key}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      options.workspace ? { 'crombolo-workspace': options.workspace } : {},
-    )
+    if (options.workspace) return key
+    const published = await send('PUT', `${V1}/document/${key}/publish`, {
+      publishSchedules: [{ culture: null }],
+    })
     expect(published.status).toBe(200)
     return key
   }
@@ -166,12 +164,10 @@ async function site(extra: Record<string, unknown> = {}) {
       headers,
     )
     expect(saved.status, await saved.clone().text()).toBe(200)
-    const published = await send(
-      'PUT',
-      `${V1}/document/${key}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      headers,
-    )
+    if (workspace) return
+    const published = await send('PUT', `${V1}/document/${key}/publish`, {
+      publishSchedules: [{ culture: null }],
+    })
     expect(published.status).toBe(200)
   }
   const opened = async (name: string) => {

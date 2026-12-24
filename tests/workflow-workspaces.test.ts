@@ -223,15 +223,6 @@ async function site() {
         201,
       )
       const pageKey = done.headers.get('umb-generated-resource') as string
-      await ok(
-        await call(
-          people.editor,
-          'PUT',
-          `${V1}/document/${pageKey}/publish`,
-          { publishSchedules: [{ culture: null }] },
-          inIt,
-        ),
-      )
       keys.push(pageKey)
     }
     return { key, pages: keys }

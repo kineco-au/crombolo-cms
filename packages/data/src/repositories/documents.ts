@@ -3887,7 +3887,12 @@ export class DocumentRepository {
         if (!node || !repo.sees(node)) return undefined
         await repo.#assertRevision(node.id, options.expectedRevision)
         if (repo.#workspace !== undefined)
-          return repo.#publishInWorkspace(node, cultures, options.answer)
+          return repo.#publishInWorkspace(
+            node,
+            cultures,
+            options.answer,
+            options.beneathUnpublished,
+          )
         if (options.expectedHead !== undefined) {
           const head = (await repo.#headEvent(node.id))?.id
           if (head !== options.expectedHead)

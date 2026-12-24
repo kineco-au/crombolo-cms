@@ -106,14 +106,10 @@ async function site(options: { host?: string | null } = {}) {
     const saved = await send(h, 'PUT', `${V1}/document/${key}`, body(name, value), workspace)
     expect(saved.status, await saved.clone().text()).toBe(200)
   }
-  const publish = async (key: string, workspace?: string) => {
-    const published = await send(
-      h,
-      'PUT',
-      `${V1}/document/${key}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      workspace,
-    )
+  const publish = async (key: string) => {
+    const published = await send(h, 'PUT', `${V1}/document/${key}/publish`, {
+      publishSchedules: [{ culture: null }],
+    })
     expect(published.status, await published.clone().text()).toBe(200)
   }
   const page = async (name: string, parent: string | null, workspace?: string) => {
@@ -147,7 +143,6 @@ async function site(options: { host?: string | null } = {}) {
     const key = await opened('Spring sale', by)
     if (by !== h) await share(key, h, by)
     await title(home, 'Home', 'Sale published', key)
-    await publish(home, key)
     await title(home, 'Home', 'Sale draft', key)
     const view = await send(
       h,

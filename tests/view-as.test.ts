@@ -14,6 +14,7 @@ import {
   type UserGroupRecord,
   UserGroupRepository,
 } from '@crombolo/data'
+import { bringBack } from './support/bring-back.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   ADMIN,
@@ -331,12 +332,7 @@ describe(`viewing the back office as a group (${dialectUnderTest})`, () => {
       const made = await admin.post(WORKSPACES, { name: `Send ${crypto.randomUUID().slice(0, 8)}` })
       expect(made.status, await made.clone().text()).toBe(201)
       const space = ((await made.json()) as { key: string }).key
-      const published = await admin.call(`${V1}/document/${key}/publish`, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json', 'crombolo-workspace': space },
-        body: JSON.stringify({ publishSchedules: [{ culture: null }] }),
-      })
-      expect(published.status, await published.clone().text()).toBe(200)
+      await bringBack(admin, key, space)
       const response = await admin.post(`${WORKSPACES}/${space}/send`, {
         accept: (
           await admin.json<{ findings: Array<{ id: string }> }>(`${WORKSPACES}/${space}/merge`)

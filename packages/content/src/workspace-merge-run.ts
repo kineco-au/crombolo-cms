@@ -1166,14 +1166,17 @@ async function apply(
         for (const culture of cultures ?? [null])
           out.said.push({ key: page.key, name: called, did, culture })
       }
+      let invalid = false
       if (page.made || names || pagePlan.take.some((f) => f.field !== '@access')) {
         const save: SaveDocumentInput = { ...saveOf(pagePlan, options.userId), keepNames: true }
         if (names) save.variants = names.map((name) => ({ ...name, segment: null }))
         // Story 456: blocks the merged definitions no longer offer where the workspace put them.
         const taken = new Set(pagePlan.take.flatMap((f) => (f.value ? [f.value.alias] : [])))
         for (const error of await shared.validate(save, null, 'blocks'))
-          if (page.made || taken.has(error.alias))
+          if (page.made || taken.has(error.alias)) {
+            invalid = true
             out.refuse(`"${pagePlan.name}": ${error.alias}: ${error.messages.join(' ')}`)
+          }
         await shared.update(save, { answer: false })
         await out.later({ type: page.made ? 'created' : 'saved', key: page.key })
         say('changed', null)
@@ -1198,7 +1201,7 @@ async function apply(
         out.timed.set(page.key, held)
       }
       if (pagePlan.publish && at) timed(pagePlan.publish.cultures, 'publish')
-      else if (pagePlan.publish) {
+      else if (pagePlan.publish && !invalid) {
         const cultures = pagePlan.publish.cultures
         const why = await refusal(page.key, 'publish')
         if (why) out.refuse(`"${pagePlan.name}": ${why}`)

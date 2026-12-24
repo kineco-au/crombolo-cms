@@ -288,16 +288,6 @@ describe('a workspace on a running site, end to end', () => {
       sale.key,
     )
     expect(put.status, await put.clone().text()).toBe(200)
-    expect(
-      (
-        await call(
-          'PUT',
-          `${API}/document/${home}/publish`,
-          { publishSchedules: [{ culture: null }] },
-          sale.key,
-        )
-      ).status,
-    ).toBe(200)
 
     // The template the page imports changes there, and the page renders with it.
     const banner = await call(
@@ -453,13 +443,6 @@ describe('a workspace on a running site, end to end', () => {
         workspace,
       )
       expect(saved.status, await saved.clone().text()).toBe(200)
-      const published = await call(
-        'PUT',
-        `${API}/document/${home}/publish`,
-        { publishSchedules: [{ culture: null }] },
-        workspace,
-      )
-      expect(published.status, await published.clone().text()).toBe(200)
     }
     const copy = await open('Copy edits')
     // The footnote an earlier test made required, the same on both sides.

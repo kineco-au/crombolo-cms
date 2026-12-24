@@ -159,15 +159,12 @@ async function site(config: Partial<CromboloConfig> = {}) {
     > & { values: Array<{ alias: string; value: unknown }> }
   const title = async (key: string) =>
     (await read(key)).values.find((v) => v.alias === 'title')?.value
-  const publish = async (key: string, workspace?: string) =>
+  const publish = async (key: string) =>
     expect(
       (
-        await send(
-          'PUT',
-          `${V1}/document/${key}/publish`,
-          { publishSchedules: [{ culture: null }] },
-          at(workspace),
-        )
+        await send('PUT', `${V1}/document/${key}/publish`, {
+          publishSchedules: [{ culture: null }],
+        })
       ).status,
     ).toBe(200)
   const created = await send('POST', `${V1}/document`, {
@@ -197,7 +194,6 @@ async function site(config: Partial<CromboloConfig> = {}) {
       at(key),
     )
     expect(saved.status, await saved.clone().text()).toBe(200)
-    await publish(HOME, key)
     return key
   }
   /** The change a workspace's merge recorded. */

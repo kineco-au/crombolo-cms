@@ -130,17 +130,12 @@ async function site() {
       },
       options.workspace,
     ).then(async (response) => {
-      if (options.live !== false) await publish(id, options.workspace)
+      if (options.live !== false && !options.workspace) await publish(id)
       return { id, response }
     })
   }
-  const publish = (id: string, workspace?: string) =>
-    send(
-      'PUT',
-      `${V1}/document/${id}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      workspace,
-    )
+  const publish = (id: string) =>
+    send('PUT', `${V1}/document/${id}/publish`, { publishSchedules: [{ culture: null }] })
   const read = async (id: string, workspace?: string) =>
     (await (await send('GET', `${V1}/document/${id}`, undefined, workspace)).json()) as {
       values: Array<{ alias: string; value: unknown }>
@@ -451,7 +446,6 @@ describe(`a page beside one of its name (${dialectUnderTest})`, () => {
     const page = await here.make('Team')
     const workspace = await here.opened('Spring')
     await here.rename(page.id, 'Staff', workspace)
-    await here.publish(page.id, workspace)
     const { changeId } = await here.merge(workspace)
     await here.make('Team')
     await here.send('POST', `${BACKOFFICE}/crombolo/api/changes/${changeId}/revert`, {})
@@ -524,7 +518,6 @@ describe(`between two copies of a site (${dialectUnderTest})`, () => {
       ])
       const workspace = await source.opened('Rename')
       await source.rename(which === 'older' ? first : second, 'Staff', workspace)
-      await source.publish(which === 'older' ? first : second, workspace)
       changes.push(await source.take((await source.merge(workspace)).changeId))
       const there = await source.below()
       expect(await pagesOfOneName(source.db)).toEqual([])

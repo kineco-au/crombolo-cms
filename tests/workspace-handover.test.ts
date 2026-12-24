@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { DocumentPermissions as D } from '@crombolo/core'
 import { ContentTypeRepository, UserGroupRepository, WorkspaceRepository } from '@crombolo/data'
 import { newOwnersOf, REMOTE_API_PATH } from '@crombolo/server'
+import { bringBack } from './support/bring-back.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -181,12 +182,12 @@ async function site() {
         .fallbackPermissions
     return { people, regrant, verbs }
   }
-  /** `who`'s own workspace, with the page changed in it and, when asked, published. */
+  /** `who`'s own workspace, with the page changed in it and, when asked, to go live. */
   const workspace = async (
     who: Harness,
     name: string,
     page: string,
-    publish = true,
+    live = true,
   ): Promise<string> => {
     const made = await ok(await call(who, 'POST', WORKSPACES, { name }), 201)
     const key = ((await made.json()) as { key: string }).key
@@ -204,16 +205,7 @@ async function site() {
         inIt,
       ),
     )
-    if (publish)
-      await ok(
-        await call(
-          who,
-          'PUT',
-          `${V1}/document/${page}/publish`,
-          { publishSchedules: [{ culture: null }] },
-          inIt,
-        ),
-      )
+    if (live) await bringBack(who, page, key)
     return key
   }
   const send = async (who: Harness, key: string) => {

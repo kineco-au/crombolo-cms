@@ -215,13 +215,8 @@ describe(`a workspace follows Main's types (${dialectUnderTest})`, () => {
   test('a workspace takes a value for a property merged in from another, and builds its types with it', async () => {
     const { opened, addProperty, aliases, page, save, read, merge, makeType, send } = await site()
     const home = await page('Home', { title: 'Welcome' })
-    const publish = (workspace?: string) =>
-      send(
-        'PUT',
-        `${V1}/document/${home}/publish`,
-        { publishSchedules: [{ culture: null }] },
-        workspace,
-      )
+    const publish = () =>
+      send('PUT', `${V1}/document/${home}/publish`, { publishSchedules: [{ culture: null }] })
     expect((await publish()).status).toBe(200)
     const mine = (await opened('Mine')).key
     expect((await save(home, { title: 'Hello' }, mine)).status).toBe(200)
@@ -232,8 +227,6 @@ describe(`a workspace follows Main's types (${dialectUnderTest})`, () => {
     const saved = await save(home, { title: 'Hello', enquiry: 'Contact us' }, mine)
     expect(saved.status, await saved.clone().text()).toBe(200)
     expect(await read(home, mine)).toMatchObject({ enquiry: 'Contact us' })
-    const published = await publish(mine)
-    expect(published.status, await published.clone().text()).toBe(200)
     await merge(mine)
     expect(await read(home)).toMatchObject({ title: 'Hello', enquiry: 'Contact us' })
 
