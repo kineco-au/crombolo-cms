@@ -243,9 +243,9 @@ describe('a command that does not end as it should fails alone', () => {
     fine(here)
     // One given up on by its test is still running: the next has a process of its own.
     const running = commandBeside(never, at(here, { limit: 5_000 }))
+    const refused = expect(running).rejects.toThrow('did not end in 5 s')
     fine(here)
-    expect(running).rejects.toThrow('did not end in 5 s')
-    await running.catch(() => {})
+    await refused
     fine(here)
   })
 

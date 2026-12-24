@@ -25,6 +25,7 @@ point at `docs/stories/`.
   - `crombolo jobs drop` takes the site's and its extensions' jobs alone.
   - `crombolo upgrade check -o json` has no `forms.library.forms`.
 - **Tests that only read the source are removed, or run it (775).** Nothing changes on a site.
+- **The command line's tests share a start (776).** Nothing changes on a site.
 - **A site's routes are kept in `components/routes/` (767).** Each named export made with `route()` is a route, read with
   the components: a save changes what every node answers, with no restart. Components has a Routes row that lists every
   address the site answers, an extension's too, with who may call it, what it turns off and the page it hides; the
