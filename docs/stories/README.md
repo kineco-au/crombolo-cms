@@ -298,6 +298,8 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
+| `783` | A merge's event says what became of each page | should | S | backlog | — |
+| `784` | An editor finds their own draft of a page, and who else has one | should | M | backlog | 384, 670, 703, 777 |
 
 ### Epic T — Types and templates
 
