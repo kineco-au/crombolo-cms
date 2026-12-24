@@ -9,6 +9,7 @@ import type { Page } from '@playwright/test'
 import {
   BROWSER_ADMIN,
   expect,
+  expectSavedIn,
   MERGE_ONLY_FAILING_PAGE,
   MERGE_ONLY_MENU_CHILD,
   MERGE_ONLY_MENU_PAGE,
@@ -16,6 +17,7 @@ import {
   MERGE_ONLY_URL,
   settle,
   test,
+  toasts,
   workspaceSwitch,
 } from './fixtures.ts'
 
@@ -113,6 +115,9 @@ test('Publish to Main takes the place of Save and publish, and the tab stays in 
   const sent = sentBy(page)
   await title.fill('Open every day')
   await button.click()
+  // Story 792: one that goes live says only what it says now.
+  await expect(toasts(page).filter({ hasText: /published/i })).toBeVisible({ timeout: 30_000 })
+  await expect(toasts(page).filter({ hasText: 'Saved in' })).toHaveCount(0)
   await expect
     .poll(() => titleIn(page, MERGE_ONLY_URL, key), { timeout: 30_000 })
     .toBe('Open every day')
@@ -155,6 +160,7 @@ test('Save holds the two choices, with no plain Save even for an administrator (
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(dialog).toBeHidden()
   await expect(title).toHaveValue('A draft')
+  await expect(toasts(page)).toHaveCount(0)
 })
 
 test('Save as new workspace saves what is typed there in one request, and the tab moves there (story 785)', async ({
@@ -174,6 +180,7 @@ test('Save as new workspace saves what is typed there in one request, and the ta
   const name = `Aside ${Math.random().toString(36).slice(2, 7)}`
   await dialog.getByRole('textbox', { name: 'Name' }).fill(name)
   await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+  await expectSavedIn(page, name)
   await expect(workspaceSwitch(page)).toContainText(name, { timeout: 30_000 })
   await expect(title).toHaveValue('Set aside', { timeout: 30_000 })
   expect(sent.asked()).toEqual([{ action: 'save-draft', below: false }])
@@ -226,6 +233,7 @@ test('a failed merge leaves the change in its workspace, switched to, saying why
   })
   await title.fill('Closed on Mondays')
   await page.getByTestId(ACTION).click()
+  await expectSavedIn(page, MERGE_ONLY_FAILING_PAGE)
   await expect(workspaceSwitch(page)).toContainText(MERGE_ONLY_FAILING_PAGE, { timeout: 30_000 })
   await expect(
     page.getByText(
@@ -413,6 +421,7 @@ test('Publish with descendants over a page a workflow covers keeps the change in
     const branch = page.locator('umb-document-publish-with-descendants-modal')
     await branch.locator('#includeUnpublishedDescendants').click()
     await branch.getByRole('button', { name: 'Publish with descendants', exact: true }).click()
+    await expectSavedIn(page, MERGE_ONLY_MENU_PAGE)
     await expect(workspaceSwitch(page)).toContainText(MERGE_ONLY_MENU_PAGE, { timeout: 30_000 })
     await expect(
       page.getByText(

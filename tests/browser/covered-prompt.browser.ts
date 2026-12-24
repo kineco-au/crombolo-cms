@@ -5,7 +5,7 @@
  * with the reason in an info box. Story 716: a page covered when it opens has its own bar
  * (`covered-save.browser.ts`); one covered while it is open is still caught, by this prompt.
  */
-import { expect, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
+import { expect, expectSavedIn, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
@@ -88,6 +88,7 @@ test('Save on a page covered while it is open asks for a workspace, and the chan
     await expect(prompt.getByRole('button', { name: 'Cancel' })).toBeVisible()
     await field.fill(workspaceName)
     await prompt.getByRole('button', { name: 'Create workspace' }).click()
+    await expectSavedIn(page, workspaceName)
 
     await expect(workspaceSwitch(page)).toContainText(workspaceName, { timeout: 30_000 })
     const workspace = (

@@ -6,7 +6,7 @@
  * Umbraco's bar.
  */
 import type { Browser, Page } from '@playwright/test'
-import { expect, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
+import { expect, expectSavedIn, settle, signIn, test, toasts, workspaceSwitch } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
@@ -161,7 +161,14 @@ test('an editor: Save and Save and preview hold the two choices, no publish butt
     const field = dialog.getByRole('textbox', { name: 'Name' })
     await expect(field).toHaveValue(name)
     await field.fill(`${name} changes`)
+    // Story 792: read out as the back office reads its toasts.
+    const readOut = priya
+      .locator('#umb-sr-announcer')
+      .getByText(`Saved in ${name} changes`)
+      .waitFor({ state: 'attached', timeout: 30_000 })
     await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await expectSavedIn(priya, `${name} changes`)
+    await readOut
 
     await expect(workspaceSwitch(priya)).toContainText(`${name} changes`, { timeout: 30_000 })
     const workspace = await workspaceNamed(priya, `${name} changes`)
@@ -242,6 +249,7 @@ test('Save into workspace offers the editor’s own; one already changing the pa
     await expect(dialog.getByRole('alert')).toBeHidden()
     await expect(dialog).toContainText('Yours · 0 changes')
     await save.click()
+    await expectSavedIn(priya, HARBOUR)
 
     await expect(workspaceSwitch(priya)).toContainText(HARBOUR, { timeout: 30_000 })
     expect(await titleOf(priya, key, harbour)).toBe('Typed in Main')
@@ -358,6 +366,11 @@ test('an administrator keeps a plain Save, which keeps the draft in Main; Publis
 
     await title.fill('Draft in Main')
     await button(page, 'Save').click()
+    // Story 792: a plain save says what it did.
+    await expect(toasts(page).filter({ hasText: 'Document saved' })).toBeVisible({
+      timeout: 30_000,
+    })
+    await expect(toasts(page).filter({ hasText: 'Saved in' })).toHaveCount(0)
     await expect.poll(() => titleOf(page, key), { timeout: 30_000 }).toBe('Draft in Main')
     await expect(page.getByRole('dialog', { name: 'New workspace' })).toHaveCount(0)
     const state = async () =>

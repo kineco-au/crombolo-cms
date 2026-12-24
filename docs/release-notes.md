@@ -6,6 +6,11 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A toast says where a change was saved (792).** Where a change made in Main goes into a workspace, *Saved in
+  <workspace>* shows in place of *Document saved*: *Save as new workspace*, *Save into workspace*, a change a workflow
+  covers, and a publish kept because it could not go live. After a site's own button leaves its change in a workspace,
+  the tab stays in Main and the toast has *Open*. A site's own code that listens for `crombolo:published` now also hears a
+  refusal whose work a workspace keeps (`keptIn`).
 - **A workspace is published, not merged, in every name and word (794).** The back office, the command line, the
   e-mails and the audit log say *Publish* for making a workspace live, and so does every name a program meets: the
   routes, the events, the fields and states answered, the permission, the command, the flag and the settings. The old

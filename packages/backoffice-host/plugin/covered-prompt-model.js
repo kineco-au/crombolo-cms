@@ -150,7 +150,15 @@ export function asTheClientReads(response) {
  * can be sent again in the workspace made for it. The switch follows once the back office's
  * own save is done (Save and publish is two calls), and its requests go there meanwhile.
  */
-export function coveredPrompt({ ask, open, send, switchTo, chosen, settle }) {
+export function coveredPrompt({
+  ask,
+  open,
+  send,
+  switchTo,
+  chosen,
+  settle,
+  quietly = (run) => run(),
+}) {
   const copies = new WeakMap()
   let moving
   let skipping
@@ -216,11 +224,12 @@ export function coveredPrompt({ ask, open, send, switchTo, chosen, settle }) {
       const again = asTheClientReads(await send(copy))
       if (!again.ok) return again
       moving = opened.key
-      void settle()
-        .then(() => switchTo(opened.key))
-        .finally(() => {
+      // Story 792: what the save says once it is answered gives way to where it was saved.
+      void quietly(() => settle().then(() => switchTo(opened.key, opened.name ?? name))).finally(
+        () => {
           moving = undefined
-        })
+        },
+      )
       return again
     } finally {
       asking = false

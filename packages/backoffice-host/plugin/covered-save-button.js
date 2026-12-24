@@ -21,7 +21,7 @@ import {
   withoutApprovalHeaders,
 } from './covered-save-model.js'
 import { KINDS } from './dialog-actions.js'
-import { switchWorkspace } from './workspace-choosing.js'
+import { moveToSaved, quietly } from './saved-in.js'
 import { currentWorkspace, workspacesApi } from './workspace-client.js'
 
 const inMain = () => {
@@ -70,7 +70,6 @@ export class CromboloCoveredSaveElement extends UmbLitElement {
     // A save that fails says so on the screen; the write's answer decides what follows.
     const run = () => Promise.resolve(this.save?.()).catch(() => {})
     const prompt = sharedCoveredPrompt()
-    const moveTo = (key) => switchWorkspace(key, { force: true })
     if (does === 'without') {
       const reason = await askReason(W.without)
       if (reason) await prompt.marked(withoutApprovalHeaders(reason), run)
@@ -79,28 +78,32 @@ export class CromboloCoveredSaveElement extends UmbLitElement {
     if (does === 'new') {
       const name = await askName(this.named ?? '')
       if (!name) return
-      await saveAsNew({
-        name,
-        open: (given) => workspacesApi.open(given),
-        inWorkspace: (key) => prompt.inWorkspace(key, run),
-        discard: (key) => workspacesApi.discard(key),
-        moveTo,
-      })
+      await quietly(() =>
+        saveAsNew({
+          name,
+          open: (given) => workspacesApi.open(given),
+          inWorkspace: (key) => prompt.inWorkspace(key, run),
+          discard: (key) => workspacesApi.discard(key),
+          moveTo: (key) => moveToSaved({ key, name }),
+        }),
+      )
       return
     }
     const workspaces = await readInto(this, askedOfKind(this.kind, this.item))
     if (!workspaces) return
     const picked = await askWhich(workspaces, location.href, 'item')
     if (!picked) return
-    await saveInto({
-      key: picked.key,
-      inWorkspace: (key) =>
-        prompt.inWorkspace(key, run, {
-          [SAVED_FROM_MAIN_HEADER]: 'true',
-          ...(this.item ? { [SAVED_ITEM_HEADER]: this.item } : {}),
-        }),
-      moveTo,
-    })
+    await quietly(() =>
+      saveInto({
+        key: picked.key,
+        inWorkspace: (key) =>
+          prompt.inWorkspace(key, run, {
+            [SAVED_FROM_MAIN_HEADER]: 'true',
+            ...(this.item ? { [SAVED_ITEM_HEADER]: this.item } : {}),
+          }),
+        moveTo: () => moveToSaved(picked),
+      }),
+    )
   }
 
   #toggled(event) {

@@ -5,6 +5,7 @@
  */
 import { UmbContextConsumerController } from '@umbraco-cms/backoffice/context-api'
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
+import { savesDone } from './saved-in.js'
 
 const EVERY_MS = 15_000
 
@@ -36,6 +37,7 @@ export const onInit = (host) => {
     const show = async () => {
       for (const notice of await takeNotices()) {
         const { color, data } = shownAs(notice)
+        await savesDone()
         notifications.peek(color, { data })
       }
     }

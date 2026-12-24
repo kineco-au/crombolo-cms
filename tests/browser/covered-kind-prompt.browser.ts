@@ -3,7 +3,7 @@
  * titled by the kind; Create workspace saves the change there and switches to it, and Main
  * keeps the setting as it was. The workflow is taken away after, for the rest of the suite.
  */
-import { expect, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
+import { expect, expectSavedIn, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
 
 const SEO = '/crombolo/crombolo/api/seo/settings'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
@@ -69,6 +69,7 @@ test('Save on a covered setting in Main asks for a workspace, and the change is 
     await expect(prompt.getByRole('button', { name: 'Cancel' })).toBeVisible()
     await prompt.getByRole('textbox', { name: 'Workspace' }).fill(workspaceName)
     await prompt.getByRole('button', { name: 'Create workspace' }).click()
+    await expectSavedIn(page, workspaceName)
 
     // Settings has no workspace switch: the tab is in the workspace, shown once Content is open.
     await expect

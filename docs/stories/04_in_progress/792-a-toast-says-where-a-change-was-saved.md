@@ -52,19 +52,39 @@ Anywhere else the build finds a change kept in a workspace with the tab left in 
 
 ## Acceptance criteria
 
-- [ ] Each row above shows "Saved in <workspace>" once, with *Open* where it says, and *Open* shows the
+- [x] Each row above shows "Saved in <workspace>" once, with *Open* where it says, and *Open* shows the
       item in that workspace.
-- [ ] "Document saved", and its like for the other kinds, does not show beside it. A plain save says what
+- [x] "Document saved", and its like for the other kinds, does not show beside it. A plain save says what
       it did before.
-- [ ] A publish that goes live shows no such toast; one that is kept shows it with the line.
-- [ ] It is seen after the tab has moved, a page that reloads to do so included.
-- [ ] It is the back office's own toast, never the browser's `alert`, and is read out by a screen reader.
-- [ ] A save that is refused or cancelled does not show it.
-- [ ] No operation is added, so there is no command.
-- [ ] A browser test of each row, release notes.
+- [x] A publish that goes live shows no such toast; one that is kept shows it with the line.
+- [x] It is seen after the tab has moved, a page that reloads to do so included.
+- [x] It is the back office's own toast, never the browser's `alert`, and is read out by a screen reader.
+- [x] A save that is refused or cancelled does not show it.
+- [x] No operation is added, so there is no command.
+- [x] A browser test of each row, release notes.
 
 ## Notes
 
 - `UMB_NOTIFICATION_CONTEXT` and `peek` are how the plugin's other screens show one
   (`created-notifications.js`).
 - `covered-save.js` moves the tab with `switchWorkspace`; `publish-to-main-line.js` writes the line.
+
+## Implementation
+
+- **The toast** is `saved-in.js`, a layout of its own in the back office's notifications, so it fades and is
+  read out as they are. What it decides is `saved-in-model.js`. `workspaces.js` installs it.
+- **A tab that moves:** `moveToSaved` switches, then says it, for *Save as new workspace* and *Save into
+  workspace* (`covered-save.js`, `covered-save-button.js`, `publishing-steps.js`), the covered prompt
+  (`covered-prompt.js`) and a kept publish (`follow`). What is to be said is in `sessionStorage` over the
+  switch, for a page that reloads on the way. Where the switch fails, the toast has *Open*.
+- **In place of the save's own:** `quietly` closes each success toast shown while the save runs, through the
+  notification context's list. Warnings and errors stay. A kept publish no longer says it was published,
+  scheduled or unpublished.
+- **A site's own button:** `publishing.js` says it on `crombolo:published`, where the tab is in Main.
+  *Open* opens the page in that workspace in a tab of its own. A refusal with `keptIn` now raises the event too.
+- **Every write the covered prompt sends again** shows it, not only a save: a move, a sort or a delete in the tree.
+- **Left as it is:** an import into a workspace (story `695`), whose screen names the workspace and has *Open the
+  workspace*.
+- **Tests:** `tests/saved-in.test.ts` and `tests/publishing-contract.test.ts`; in the browser suite
+  `covered-save`, `covered-save-kinds`, `covered-prompt`, `covered-kind-prompt`, `publish-to-main` and
+  `publishing`. All six pass. Saying it after a page reload is held by the unit tests.
