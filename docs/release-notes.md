@@ -6,6 +6,18 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **An approved workspace can wait to be merged (787).** Whoever sends a workspace, or any approver at any stage,
+  can hold it: *Hold once approved* in *Send for approval* and in the Inbox, `--hold` on `crombolo workspace send`
+  and `approvals approve`. Its last approval then leaves it approved and read only, with nothing in Main, until
+  someone who may merge it presses *Publish*, or `crombolo workspace merge`; it is merged as its sender. Where Main
+  has changed in its way nothing is written and it stays approved. *Change it*, or `crombolo workspace reopen --yes`,
+  opens it again and takes its approvals away. Its sender and whoever held it are told it is ready, in the Inbox and
+  by e-mail. A request approved after the time set on it now waits in the same way, where it was merged at once.
+  New: the event `Crombolo.ApprovalReady`, the request state `approved`, `approvedAt` on a workspace,
+  `crombolo inbox --kind ready`, and `workspace-holds` on the remote protocol. In *Send for approval*, *Publish* is
+  now *Go live* and *At a time* is *At a scheduled time*.
+- **Migration 163** (`AddWorkspaceHolds`) only adds: `held_by`, `approved_at` and `passed_at` on
+  `workspace_request`, and `kind` on `approval_notice`. Requests waiting at the upgrade are decided as they were sent.
 - **A site's own code publishes as the back office's buttons do (785).** `@crombolo/crombolo/publishing` exports
   `saveDraft`, `publish`, `schedule`, `unpublish` and `mergeWorkspace`. Each is one request, taking the route the
   site's buttons take: in Main, by a merge where Main takes changes only by one, or in the tab's workspace, and
@@ -33,6 +45,8 @@ point at `docs/stories/`.
 
 ### Upgrade notes
 
+- **Reading a request's state (787).** An integration that reads `state` from a workspace's request may now find
+  `approved`: approved, and not merged yet. Without a hold or a time that passed, the last approval still merges.
 - **What breaks (786).** An extension or a site's code that read an answer finds none: `Choices` is gone from
   `Crombolo.WorkspaceMerged`, and `choices` from a change, its bundle, the audit log and every answer of the API and
   the command line. Gone too are `--choice` on `workspace merge` and `send`, `content publish`, `unpublish` and

@@ -549,6 +549,7 @@ Each step of a workspace's request raises a webhook another system can hear, onc
 request, naming the workspace, every workflow its request runs and the pages it touches:
 `Crombolo.ApprovalSent`, `ApprovalStageReached`, `ApprovalApproved`, `ApprovalSentBack`,
 `ApprovalWithdrawn`, `ApprovalSkipped` (a workflow its sender skipped, story 671),
+`ApprovalReady` (approved and waiting to be merged, story 787),
 `MergedWithoutApproval` (an administrator's, story 672) and `ApprovalFinished` (merged at the
 last approval, or with every workflow skipped). Each carries the facts and never a note, a
 comment or a reason ([`webhooks.md`](webhooks.md)). A webhook may be narrowed to some
@@ -643,7 +644,8 @@ being sent on its own at its merge.
   merges at once cannot both write. SQLite has one writer and is left alone, as `rowLock` does.
 - **The last approval merges it,** as its sender, rehearsed again first: a conflict or
   finding that has come up since sends it back, naming it, and nothing is written. Its
-  publishes and take-downs happen in that merge, approved.
+  publishes and take-downs happen in that merge, approved. Held, or approved after its time, it
+  waits instead ([below](#held-once-approved-story-787)).
 - **A time on the request** (`--at`) merges it at the last approval and schedules each
   publish and take-down for that time, as a page's schedule; a workflow without `scheduling`
   refuses a time. Everything else is live at the merge.
@@ -663,6 +665,46 @@ being sent on its own at its merge.
   `approvedBy` (who and when, on its visit now) in the engine's view; for a request no longer
   waiting, each stage's last visit in the run that ended it — a visit counts unless a stage
   before it ran again after it — and `sentBack` on the stage that sent it back.
+
+## Held once approved (story 787)
+
+A workspace's request can be held, so its last approval does not merge it: it is `approved`,
+waiting to be merged by hand, and still read only.
+
+- **Who holds it.** Its sender as they send it (`hold` on the send, `--hold`), or any approver at
+  any stage as they approve (`hold` on the approval, `--hold`). `workspace_request.held_by`
+  (migration 163) is the first who asked. A hold is never taken off: it ends with the request,
+  merged, withdrawn or sent back.
+- **A time that passed.** One with `publishAt`, not held, whose last approval comes after that
+  time, waits in the same way: `publish_at` is cleared and kept as `passed_at`. Approved before
+  its time and not held, it merges and is scheduled as before. Held with a time to come, the
+  merge by hand schedules what it publishes for then; once that time has passed too, it goes live
+  at the merge.
+- **Approved and waiting** (`approved_at`, since when; no limit): nothing is in Main. Every change
+  to it is refused, *Approved, so it can't be changed.* It can no longer be decided, sent, deleted
+  or merged without approval, nor merged together with others: *"X" is approved: merge it on its
+  own.*
+- **Who merges it** (`WorkspaceRequests.mergeHeld`, the workspace's own `merge` route): someone
+  working in it, or an administrator, where one with a staged change also needs *Apply changes*
+  as any merge of it does. They must also be able to make each of its changes themselves, except
+  what a workflow approved; else it is refused, naming what they may not do. An approver who is
+  not in it may not merge it.
+- **As whom.** It is written as its sender, as the merge at the last approval is, so the sender's
+  rights are checked again, and a sender who can no longer sign in stops it. The change records
+  each workflow and who approved it. The audit log's *Merged on approval* names who pressed it.
+- **Refused, it stays approved.** The merge is rehearsed against Main as it is then. A conflict, a
+  finding not accepted at the send, or a right lost writes nothing and is answered in words. It
+  runs on the approvals it has: a workflow changed or turned off since asks nothing more.
+- **Opened to change** (`POST workspaces/{key}/reopen`), by anyone working in it: the request ends
+  `withdrawn`, *Opened to change by <name>.*, its approvals with it, and it is sent from the
+  start. Its sender's withdraw does the same.
+- **Told once.** Its sender and whoever held it each have an Inbox item, "<name> is approved and
+  ready to publish" (`approval_notice.kind` `ready`), and an e-mail where the site sends them; one
+  person who is both is told once. Merged, opened or withdrawn, the item is read for them.
+  `POST <backoffice>/crombolo/api/inbox/ready/{id}/read`; `crombolo inbox --kind ready`.
+- **Turning workflows off** asks nothing about an approved workspace, which needs no more
+  approval. One still waiting and held, accepted there by an administrator, is merged.
+- **At the upgrade** a request already waiting is held by nobody, and is decided as it was sent.
 
 ## Skipping a workflow (story 671)
 
@@ -806,6 +848,9 @@ typed reason, always recorded, and the approvers passed over are told.
 - **Published without approval** (story 672) — a *Not approved* item, for each approver
   passed over: what was published, who did it, which workflows and why, with *Mark as read*.
   Its pill, *Not approved*, is shown only to someone who has been told.
+- **Approved and ready** (story 787) — an *Approved* item for a held workspace's sender and
+  whoever held it: *Open* and *Mark as read*. An approver holds one with *Hold once approved*,
+  above *Approve*; held already, it says *Held once approved, by <name>*.
 - **A workspace handed over** (story 682) — a *Workspaces* item, for whoever was made its
   owner when someone's rights were taken away: its name, whom it was from and who handed it
   over, *Open workspace* and *Mark as read*. Unread, it waits on them and is counted.
@@ -902,8 +947,8 @@ signed in (`crombolo login`):
   *--for-approval is retired: make the change with --workspace <name>, then send it with
   `crombolo workspace send <name>`.* A covered change in Main is refused naming the workflow
   and `--workspace <name>`, which opens the workspace when there is none.
-- `crombolo workspace send <workspace> [--note] [--at] [--accept-lossy]` sends a workspace
-  for approval, and `crombolo workspace withdraw <workspace>` takes it back (story 664).
+- `crombolo workspace send <workspace> [--note] [--at] [--hold] [--accept-lossy]` sends a
+  workspace for approval, and `crombolo workspace withdraw <workspace>` takes it back (story 664).
   `--without-approval <workflow>`, repeatable, skips a workflow that lets the person signed in
   skip it (story 671); with every one skipped it is merged at once. `content new|update|publish|
   unpublish|unschedule` and `content block …` take `--without-approval` for a covered change in
@@ -913,6 +958,10 @@ signed in (`crombolo login`):
   the configuration when turning all of them off.
 - `crombolo approvals list` lists the workspaces waiting for approval. `--waiting-for-me`
   keeps those on a stage the reader may decide, and `--history` lists the decided ones.
+- `--hold` on `workspace send` and `approvals approve` holds it once approved (story 787). Then
+  `crombolo workspace merge <workspace>` merges it, and `crombolo workspace reopen <workspace>
+  --yes` opens it to change. `workspace list` says since when it is approved, and
+  `workspace status` who holds it and what Main changed since.
 - `crombolo approvals approve|send-back <workspace> [--workflow] [--stage] [--note]` decides a
   workspace's request by its name or key, `--workflow` choosing where the reader may decide
   several, and `crombolo approvals withdraw <workspace>` takes it back, as `workspace
