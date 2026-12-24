@@ -378,17 +378,16 @@ describe('the checks ask each rule as the live site would (story 727)', () => {
   })
 
   test('each new generation warns again', async () => {
-    const root = componentsSite()
     const warned: string[] = []
     const generations = actionGenerations({
       warn: (message) => warned.push(message),
       error: () => {},
       siteRule: notUat,
     })
-    expect(await generations.check({ dir: join(root, 'components') })).toEqual([])
+    expect(await generations.check({ dir: join(componentsSite(), 'components') })).toEqual([])
     const once = warned.filter((line) => line.includes('interceptIn')).length
     expect(once).toBe(4)
-    await generations.check({ dir: join(root, 'components') })
+    await generations.check({ dir: join(componentsSite(), 'components') })
     expect(warned.filter((line) => line.includes('interceptIn')).length).toBe(once * 2)
   })
 
