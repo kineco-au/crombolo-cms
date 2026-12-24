@@ -14,8 +14,9 @@ point at `docs/stories/`.
   in a minor release until 1.0, marked `mayChange` in `docs/api/surface.json`. The server's request is
   `POST <backoffice>/crombolo/api/publishing/{action}`, and `publishing/{action}` on the remote protocol;
   `--merge` on `content publish`, `content unpublish` and `content update` now uses it, with the same words and
-  exit codes, and `content publish` and `content unpublish` gain `--dry-run`. The audit log's entries for a
-  `--merge` now carry the source `request`. No migration.
+  exit codes, and `content publish` and `content unpublish` gain `--dry-run`. *Publish to Main*, its menu and a page's
+  *Save as new workspace* make it too, looking and saying as before, so a tab closed halfway no longer leaves a
+  workspace open. A time sent with `merge` is refused, saying why. No migration.
 - **A page leads back to your own drafts of it (784).** A page, media item or Library item says at the top of its
   screen which of your workspaces change it, latest first, with *Open it there*, and who else changed it in the last
   week, naming their workspace only where you may open it. *Save as new workspace* says when you have one already.

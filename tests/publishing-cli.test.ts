@@ -88,6 +88,37 @@ describe('the command line on the publishing request (story 785)', () => {
     expect((await page('/Prices')).published).toBe(false)
   }, 120_000)
 
+  test("--merge is recorded as the command line's: its workspace and its writes, the merge as the site's", async () => {
+    const last = await withSiteDb(here, async (db) =>
+      Number(
+        (
+          await db.q
+            .selectFrom('audit_entry')
+            .select((eb) => eb.fn.max('id').as('n'))
+            .executeTakeFirstOrThrow()
+        ).n ?? 0,
+      ),
+    )
+    ok(run('content', 'update', '/Hours', '--set', 'body=Ten', '--publish', '--merge'))
+    const entries = await withSiteDb(here, (db) =>
+      db.q
+        .selectFrom('audit_entry')
+        .select(['action', 'source', 'entity_type', 'detail'])
+        .where('id', '>', last)
+        .orderBy('id')
+        .execute(),
+    )
+    const sourceOf = (action: string, type: string) =>
+      entries.filter((e) => e.action === action && e.entity_type === type).map((e) => e.source)
+    expect(sourceOf('Open', 'Workspace')).toEqual(['cli'])
+    expect(sourceOf('Merge', 'Workspace')).toEqual(['request'])
+    const writes = entries.filter((e) =>
+      String(e.detail ?? '').startsWith('In the workspace "Hours"'),
+    )
+    expect(writes.length).toBeGreaterThan(0)
+    expect(new Set(writes.map((e) => e.source))).toEqual(new Set(['cli']))
+  }, 120_000)
+
   test('content publish and unpublish --dry-run ask the site, writing nothing', async () => {
     const before = await workspaces()
     const publish = ok(run('content', 'publish', '/Hours', '--merge', '--dry-run'))

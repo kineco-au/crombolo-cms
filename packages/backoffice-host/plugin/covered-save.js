@@ -49,6 +49,7 @@ import {
 } from './covered-save-model.js'
 import { actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
+import { saveAsNewInOneStep } from './publishing-steps.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import { currentWorkspace, workspacesApi } from './workspace-client.js'
 import { agoWords, DRAFT_WORDS, draftLines, draftsKnown } from './workspace-drafts-model.js'
@@ -381,13 +382,8 @@ async function saveElsewhere(host, { does, preview }) {
       page ? pageAddress(document.baseURI, page) : undefined,
     )
     if (!name) return
-    await saveAsNew({
-      name,
-      open: (given) => workspacesApi.open(given),
-      inWorkspace: (key) => prompt.inWorkspace(key, run),
-      discard: (key) => workspacesApi.discard(key),
-      moveTo,
-    })
+    // Story 785: the one publishing request saves it there.
+    await saveAsNewInOneStep(host, { context, name, preview })
     return
   }
   const asked = askedOf(asOf(context))

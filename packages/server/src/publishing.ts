@@ -10,6 +10,7 @@ import type { Principal } from '@crombolo/api-management/domain'
 import { mayChangeAt } from '@crombolo/api-management/domain'
 import type { CoveredWrite } from '@crombolo/content'
 import {
+  type ActorOrigin,
   type DocumentInput,
   type DocumentOperations,
   type Refusal,
@@ -86,6 +87,10 @@ export interface PublishingAsked {
   below: boolean
   publishAt: Date | null
   unpublishAt: Date | null
+  /** The back office's *Schedule publish*: each language's own times, as Umbraco's publish takes them. */
+  schedules: ScheduleEntry[] | null
+  /** The back office's *Publish with descendants*: a branch publish, its drafts below included or not. */
+  includeUnpublished: boolean | null
   into: { key: string } | { name: string } | null
   workspace: string | null
   send: boolean
@@ -105,6 +110,23 @@ const timeOf = (value: unknown): Date | null | 'invalid' => {
   return Number.isNaN(at.getTime()) ? 'invalid' : at
 }
 
+/** Each language's times, as the back office's schedule dialog gives them. Pure. */
+function schedulesOf(value: unknown): ScheduleEntry[] | null | 'invalid' {
+  if (!Array.isArray(value) || value.length === 0) return null
+  const out: ScheduleEntry[] = []
+  for (const item of value as Array<Record<string, unknown>>) {
+    const publishTime = timeOf(item?.publishAt)
+    const unpublishTime = timeOf(item?.unpublishAt)
+    if (publishTime === 'invalid' || unpublishTime === 'invalid') return 'invalid'
+    out.push({
+      culture: typeof item?.culture === 'string' && item.culture ? item.culture : null,
+      publishTime,
+      unpublishTime,
+    })
+  }
+  return out
+}
+
 /** The request's body as what it asks, or why it cannot be read. Pure. */
 export function publishingAsked(
   action: PublishingAction,
@@ -120,11 +142,15 @@ export function publishingAsked(
     return 'A new page needs its type.'
   const publishAt = timeOf(body.publishAt)
   const unpublishAt = timeOf(body.unpublishAt)
+  if (action === 'merge' && (publishAt || unpublishAt))
+    return 'A merge takes no time: it goes into Main now.'
   if (publishAt === 'invalid' || unpublishAt === 'invalid')
     return 'Give the time as an ISO date and time.'
   for (const at of [publishAt, unpublishAt])
     if (at && at.getTime() <= now) return 'Pick a time in the future.'
-  if (action === 'schedule' && !publishAt && !unpublishAt)
+  const schedules = schedulesOf(body.schedules)
+  if (schedules === 'invalid') return 'Give the time as an ISO date and time.'
+  if (action === 'schedule' && !publishAt && !unpublishAt && !schedules)
     return 'Say when, with publishAt or unpublishAt.'
   const into = body.into as Record<string, unknown> | undefined
   const workspace = typeof body.workspace === 'string' ? body.workspace : null
@@ -141,6 +167,9 @@ export function publishingAsked(
     below: body.below === true,
     publishAt,
     unpublishAt,
+    schedules: action === 'schedule' ? schedules : null,
+    includeUnpublished:
+      typeof body.includeUnpublished === 'boolean' ? body.includeUnpublished : null,
     into:
       typeof into?.key === 'string'
         ? { key: into.key }
@@ -197,6 +226,8 @@ export function inputOf(key: string, values: Record<string, unknown>): DocumentI
 /** What the publishing request needs of the workspace routes it sits beside. */
 export interface PublishingDeps {
   db: Db
+  /** Where the request came from, for the audit log: the back office's or the command line's. */
+  origin?: Omit<ActorOrigin, 'via'>
   documents(workspace?: Workspace): DocumentOperations | undefined
   mergeOnly(): boolean
   withoutApprovalOn(): boolean
@@ -343,7 +374,7 @@ export function createPublishing(deps: PublishingDeps) {
     | { ok: true; key: string; saved: boolean; pages: PublishedPage[]; warnings: string[] }
     | { ok: false; saved: boolean; refusal: Refusal }
   > {
-    const actor = userActor(principal, {}, actorOptions)
+    const actor = userActor(principal, deps.origin ?? {}, actorOptions)
     const warnings: string[] = []
     let saved = false
     let done = false
@@ -380,7 +411,16 @@ export function createPublishing(deps: PublishingDeps) {
     const targets =
       (await targetsOf(pageKey, asked.below && action !== 'save-draft', workspaceId)) ?? []
     let changed = new Set<string>(done || action === 'save-draft' ? [pageKey] : [])
-    if (!done && action === 'publish' && !asked.below) {
+    if (!done && action === 'publish' && asked.below && asked.includeUnpublished !== null) {
+      const result = await ops.publishBranch(actor, pageKey, cultures, asked.includeUnpublished)
+      if (!result.ok) return { ok: false, saved, refusal: result }
+      changed = new Set(result.published.map(normaliseUuid))
+      warnings.push(...result.failed.map((f) => f.reason))
+    } else if (action === 'schedule' && asked.schedules) {
+      const result = await ops.publish(actor, pageKey, { cultures, schedules: asked.schedules })
+      if (!result.ok) return { ok: false, saved, refusal: result }
+      changed.add(pageKey)
+    } else if (!done && action === 'publish' && !asked.below) {
       const result = await ops.publish(actor, pageKey, { cultures })
       if (!result.ok) return { ok: false, saved, refusal: result }
       changed.add(pageKey)
@@ -493,6 +533,27 @@ export function createPublishing(deps: PublishingDeps) {
     const mergeOnly = deps.mergeOnly()
     const named = (p: { key: string; name: string }) => ({ key: p.key, name: p.name })
     const listed: PublishedPage[] = pages.map((p) => ({ ...named(p), changed: false }))
+    const intoMain = async (w: Workspace, takes: Place[]): Promise<PublishingAnswer> => {
+      const merged = await deps.merge(w, principal, {
+        accept: asked.below ? ['publishes-shared-draft'] : [],
+      })
+      if (merged.status >= 200 && merged.status < 300)
+        return {
+          outcome: 'done',
+          route: 'merge',
+          name,
+          pages: listed,
+          workspace: placeOf(w),
+          changeId: typeof merged.body.changeId === 'string' ? merged.body.changeId : null,
+          takes,
+          warnings: Array.isArray(merged.body.warnings) ? (merged.body.warnings as string[]) : [],
+        }
+      throw Object.assign(new Error(mergeWords(merged.body)), {
+        status: merged.status,
+        items: itemsOf(merged.body),
+        merge: true,
+      })
+    }
     // Saved into a new workspace by name: held there, nothing merged.
     if (action === 'save-draft' && asked.into && 'name' in asked.into) {
       const into = asked.into.name
@@ -589,6 +650,9 @@ export function createPublishing(deps: PublishingDeps) {
         listed,
         dry,
         async (w) => {
+          // The covered page below was a draft left out of the branch, so nothing here is covered.
+          if (mergeOnly && asked.includeUnpublished === false && !(await deps.covered(w)))
+            return intoMain(w, (await draftsTaken(pages, action, asked)).pages)
           const workflows = await deps.workflowsOf(w)
           const first = workflows[0] ?? covered.workflow
           if (asked.send)
@@ -631,27 +695,7 @@ export function createPublishing(deps: PublishingDeps) {
       exists,
       listed,
       dry,
-      async (w) => {
-        const merged = await deps.merge(w, principal, {
-          accept: asked.below ? ['publishes-shared-draft'] : [],
-        })
-        if (merged.status >= 200 && merged.status < 300)
-          return {
-            outcome: 'done',
-            route: 'merge',
-            name,
-            pages: listed,
-            workspace: placeOf(w),
-            changeId: typeof merged.body.changeId === 'string' ? merged.body.changeId : null,
-            takes: takes.pages,
-            warnings: Array.isArray(merged.body.warnings) ? (merged.body.warnings as string[]) : [],
-          }
-        throw Object.assign(new Error(mergeWords(merged.body)), {
-          status: merged.status,
-          items: itemsOf(merged.body),
-          merge: true,
-        })
-      },
+      (w) => intoMain(w, takes.pages),
       undefined,
       takes.pages,
     )

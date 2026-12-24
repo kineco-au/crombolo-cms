@@ -3,27 +3,21 @@
  * merge and the page goes there in one step (`publish-to-main-model.js`). Built as Umbraco's own
  * Save and publish is: a workspace action, split by a menu of workspace action menu items:
  * (story 778) *Schedule publish*, *Publish with descendants* and *Unpublish*. Registered by
- * `workspaces.js`.
+ * `workspaces.js`. Story 785: each asks what Umbraco's own asks, checks the page as it does, then
+ * makes the one publishing request with what is typed (`publishing-steps.js`).
  */
-import { UMB_ACTION_EVENT_CONTEXT } from '@umbraco-cms/backoffice/action'
 import {
   UMB_DOCUMENT_PUBLISHING_WORKSPACE_CONTEXT,
   UMB_DOCUMENT_WORKSPACE_CONTEXT,
 } from '@umbraco-cms/backoffice/document'
-import {
-  UmbRequestReloadChildrenOfEntityEvent,
-  UmbRequestReloadStructureForEntityEvent,
-} from '@umbraco-cms/backoffice/entity-action'
 import { UmbConditionBase } from '@umbraco-cms/backoffice/extension-registry'
 import {
   UmbWorkspaceActionBase,
   UmbWorkspaceActionMenuItemBase,
 } from '@umbraco-cms/backoffice/workspace'
-import { sharedCoveredPrompt } from './covered-prompt.js'
-import { CromboloCoveredActionElement, PUBLISHING } from './covered-save.js'
-import { sayNotPublished } from './publish-to-main-line.js'
-import { acceptedBy, publishToMain, publishToMainManifests } from './publish-to-main-model.js'
-import { switchWorkspace } from './workspace-choosing.js'
+import { CromboloCoveredActionElement } from './covered-save.js'
+import { publishToMainManifests } from './publish-to-main-model.js'
+import { PUBLISH_TO_MAIN_REPOSITORY, publishInOneStep } from './publishing-steps.js'
 import { currentWorkspace, workspacesApi } from './workspace-client.js'
 
 /** Each page's name in Main, as the server gave it, for the workspace named after it. */
@@ -69,44 +63,16 @@ export class CromboloPublishToMainCondition extends UmbConditionBase {
   }
 }
 
-/** The tree's rows as Main has them now, the merge being done. */
-async function reloadTree(host, context, does) {
-  const events = await host.getContext(UMB_ACTION_EVENT_CONTEXT).catch(() => undefined)
-  const item = { entityType: context.getEntityType(), unique: context.getUnique() }
-  events?.dispatchEvent(new UmbRequestReloadStructureForEntityEvent(item))
-  if (does === 'descendants') events?.dispatchEvent(new UmbRequestReloadChildrenOfEntityEvent(item))
-}
-
 async function publish(host, { does } = {}) {
   const context = await host.getContext(UMB_DOCUMENT_WORKSPACE_CONTEXT)
   const publishing = await host.getContext(UMB_DOCUMENT_PUBLISHING_WORKSPACE_CONTEXT)
   if (!context || !publishing) return
   const unique = context.getUnique()
-  const prompt = sharedCoveredPrompt()
-  await publishToMain({
-    page: names.get(unique) ?? context.getName?.() ?? '',
-    open: (name) => workspacesApi.open(name),
-    inWorkspace: async (key) => {
-      let stopped = false
-      const done = await prompt.inWorkspace(key, async () => {
-        try {
-          await (does ? PUBLISHING[does].run(publishing) : publishing.saveAndPublish())
-        } catch {
-          stopped = true
-        }
-      })
-      return { ...done, stopped }
-    },
-    merge: (key) => workspacesApi.merge(key, acceptedBy(does)),
-    discard: (key) => workspacesApi.discard(key),
-    stay: async () => {
-      await context.reload()
-      await reloadTree(host, context, does)
-    },
-    moveTo: async (key, said) => {
-      if (said) sayNotPublished(unique, key, said)
-      await switchWorkspace(key, { force: true })
-    },
+  await publishInOneStep(host, {
+    context,
+    publishing,
+    does,
+    name: names.get(unique) ?? context.getName?.() ?? '',
   })
 }
 
@@ -122,14 +88,15 @@ export class CromboloPublishToMainItemAction extends UmbWorkspaceActionMenuItemB
   }
 }
 
-/** Registers the button, its menu and its condition. */
+/** Registers the button, its menu, its condition and what its *Unpublish* takes a page down with. */
 export function registerPublishToMain(extensionRegistry) {
-  extensionRegistry.registerMany(
-    publishToMainManifests({
+  extensionRegistry.registerMany([
+    ...publishToMainManifests({
       condition: CromboloPublishToMainCondition,
       action: CromboloPublishToMainAction,
       item: CromboloPublishToMainItemAction,
       element: CromboloCoveredActionElement,
     }),
-  )
+    PUBLISH_TO_MAIN_REPOSITORY,
+  ])
 }

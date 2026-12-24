@@ -430,7 +430,12 @@ const viewOf = (
   updatedAt: workspace.updatedAt.toISOString(),
 })
 
-type Client = { ipAddress: string | null; forwardedFor: string | null }
+type Client = {
+  ipAddress: string | null
+  forwardedFor: string | null
+  /** Story 785: the command line's own, through the publishing request. */
+  source?: 'cli'
+}
 
 /** Story 447: Main as the workspace routes answer it, first in their list. */
 export const MAIN_VIEW = {
@@ -1294,7 +1299,7 @@ export function createWorkspacesApi(
     recordAudit(db, {
       category: 'content',
       action,
-      source: 'request',
+      source: client.source ?? 'request',
       userKey: by.id,
       userName: by.name,
       entityType: 'Workspace',
@@ -2610,10 +2615,18 @@ export function createWorkspacesApi(
       ? lockedRefusal(options.editedAt?.())
       : undefined
 
+  /** The merge and discard a command line's `--merge` asked of the site, as it did before story 785. */
+  const asRequest = ({ ipAddress, forwardedFor }: Client): Client => ({ ipAddress, forwardedFor })
+
   /** Story 785: the publishing request, with what it needs of these routes, for one caller. */
   const publishingFor = (client: Client) =>
     createPublishing({
       db,
+      origin: {
+        source: client.source ?? 'request',
+        ipAddress: client.ipAddress,
+        forwardedFor: client.forwardedFor,
+      },
       documents: (workspace) => options.documents?.(workspace),
       mergeOnly: () => options.mergeOnly?.() === true,
       withoutApprovalOn: () => options.withoutApproval?.() === true,
@@ -2643,7 +2656,7 @@ export function createWorkspacesApi(
         await workspaces.discard(found.id, principal.id)
         options.onClosed?.(found.key)
         options.onDiscardedFiles?.(files)
-        await audit(principal, 'Discard', found, `Discarded "${found.name}"`, client)
+        await audit(principal, 'Discard', found, `Discarded "${found.name}"`, asRequest(client))
       },
       merge: async (found, principal, asked) => {
         const fresh = (await workspaces.byKey(found.key)) ?? found
@@ -2660,7 +2673,7 @@ export function createWorkspacesApi(
                   accept: asked.accept,
                   ...(asked.rehearse ? { rehearse: true } : {}),
                 },
-                client,
+                asRequest(client),
               )))
         return {
           status: answered.status,
