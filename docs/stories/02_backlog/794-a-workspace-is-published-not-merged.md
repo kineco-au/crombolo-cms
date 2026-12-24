@@ -97,7 +97,7 @@ To be approved before any is written. *Name* stands for the workspace's.
 | "Not approved: merged by *who*. Reason: *reason*" | "Not approved: published by *who*. Reason: *reason*" |
 | "*Page* was unpublished in Main since; the merge publishes it again." | as story `793` leaves it |
 | "Only an administrator merges a change to the site's own code or settings." | "Only an administrator publishes a change to the site's own code or settings." |
-| "A merge takes no time: it goes into Main now." | "Publishing a workspace takes no time: it goes live now." |
+| "A merge takes no time: it goes into Main now." | "A workspace is published now: leave out the time." |
 | *Merged*, *Merged on approval*, *Merged without approval* (the audit log) | *Published*, *Published on approval*, *Published without approval* |
 | "Not published to Main: *reason* Your change is kept here." | as it is |
 | `crombolo workspace merge`, `--merge` | "This is now `crombolo workspace publish`.", "`--merge` is now `--to-main`." |
