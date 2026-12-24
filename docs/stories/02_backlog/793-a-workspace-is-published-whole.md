@@ -45,32 +45,32 @@ they are; taking those away is the alternative "no drafts in Main at all" that
 
 ## A page's buttons in a workspace
 
-Asked for by the maintainer, 2026-12-24: the save options in a workspace are to be simpler.
+Asked for by the maintainer, 2026-12-24: the save options in a workspace are to be simpler. The table
+below was agreed the same day, and is to be drawn.
 
 A page in a workspace keeps Umbraco's bar today: *Save and preview*, *Save*, and *Save and publish* with
 *Schedule publish*, *Publish with descendants* and *Unpublish* in its menu. With nothing in a workspace
 to publish, most of it has no meaning there.
 
-| Today | Suggested |
+| Today | Agreed |
 |---|---|
 | *Save* | *Save*, the one main button |
 | *Save and preview* | *Save and preview*, beside it |
 | *Save and publish* | gone |
 | *Publish with descendants* | gone: every page the workspace changed goes live with it |
-| *Schedule publish* | gone, once a workspace can be scheduled (story `788`); open decision 6 |
-| *Unpublish* | in a small menu, with *Publish* in its place on a page that is not live; open decisions 1 and 2 |
+| *Schedule publish* | gone, once a workspace can be scheduled (story `788`) |
+| *Unpublish* | in a small menu, with *Publish* in its place on a page that is not live |
 
 Media, Library items, types and code in a workspace have *Save* alone, as most do today. Publishing, and
 sending for approval, are the workspace's own buttons at the top of the screen.
 
 ## Open decisions
 
-0. **What a page's bar holds in a workspace.** Suggested above. To be drawn and approved.
-
-1. **Taking a page down.** Recommended: *Unpublish* stays in a workspace, and the page comes down when the
-   workspace is published. Without it a workspace could never take a page off the live site.
-2. **A page that is not live in Main, changed in a workspace.** Recommended: it stays not live unless the
-   workspace turns it on, with *Publish* offered on such a page alone; a page made in the workspace is
+1. **Taking a page down.** Taken with the buttons: *Unpublish* stays in a workspace, and the page comes
+   down when the workspace is published.
+2. **A page that is not live in Main, changed in a workspace.** Taken with the buttons, in outline: it
+   stays not live unless the workspace turns it on, with *Publish* offered on such a page alone. Still
+   recommended and not asked: a page made in the workspace is
    live unless it is turned off there. The alternative is that everything changed goes live, a page
    someone only corrected included.
 3. **Languages.** Recommended: as decision 2, language by language. A language that is live gets its
@@ -82,8 +82,9 @@ sending for approval, are the workspace's own buttons at the top of the screen.
 5. **Workflows.** Recommended: a workflow that covers publishing a kind of page covers every change to one
    in a workspace, as every change now publishes.
 6. **A page's own schedule set in a workspace** (story `414`): the page goes into Main with its time and
-   waits there, which is a draft in Main. Recommended: kept as the one exception for now, said in the
-   summary as scheduled, and decided again with story `788`, which schedules the workspace.
+   waits there, which is a draft in Main. Taken with the buttons: *Schedule publish* goes from a
+   workspace once story `788` lets the workspace be scheduled. Until then it is kept, and said in the
+   summary as scheduled.
 7. **Workspaces open at the upgrade** that hold pages only saved. Recommended: they follow the new rule,
    each says once which pages will now go live when it is published, and `crombolo upgrade check` counts
    them. The alternative is to leave those pages as drafts in Main at their merge, the old way, for
