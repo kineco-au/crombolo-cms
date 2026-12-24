@@ -115,6 +115,7 @@ describe('what the In progress tab says (story 693)', () => {
       ['All (3)', true],
       ['Waiting (1)', false],
       ['Sent back (1)', false],
+      ['Approved (0)', false],
       ['Scheduled (1)', false],
     ])
     expect(inFilter(rows, 'sent-back').map((r: Row) => r.name)).toEqual(['Opening hours'])

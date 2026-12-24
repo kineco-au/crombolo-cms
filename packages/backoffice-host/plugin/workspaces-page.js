@@ -15,6 +15,7 @@ import { filterPillStyles } from './filter-pills.js'
 import { middlewareSection } from './middleware-changes.js'
 import { askLost, routesSection, routesSectionStyles } from './route-changes.js'
 import { lostRoutes } from './routes-model.js'
+import { changeApproved, publishApproved } from './workspace-approved.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import {
   colourOf,
@@ -41,7 +42,13 @@ import {
 } from './workspace-switch.js'
 import './workspace-request.js'
 import { recordToggles, recordWords, shownRecords } from './workspace-records-model.js'
-import { SEND_LABEL, VIEW_REQUEST } from './workspace-request-model.js'
+import {
+  APPROVED_LABEL,
+  CHANGE_LABEL,
+  PUBLISH_LABEL,
+  SEND_LABEL,
+  VIEW_REQUEST,
+} from './workspace-request-model.js'
 import { UNDO_LABEL, undoChange } from './workspace-undo.js'
 import {
   chosenChange,
@@ -702,6 +709,26 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     return this.#save(() => workspacesApi.describe(view.key, String(description ?? '')))
   }
 
+  /** Story 787: an approved workspace merged by hand. */
+  async #publish(workspace) {
+    this._status = ''
+    try {
+      await publishApproved(workspace)
+    } catch (error) {
+      this._status = error.message
+    }
+  }
+
+  /** Story 787: opened to change, once the person says so. */
+  async #change(workspace) {
+    this._status = ''
+    try {
+      await changeApproved(this, workspace)
+    } catch (error) {
+      this._status = error.message
+    }
+  }
+
   /** Merges a workspace with no conflicts from Main's grid; what must be settled first opens its merge. */
   async #mergeFromGrid(row) {
     // Story 769: an address that goes, or a protection turned off, is said in the merge itself.
@@ -773,11 +800,11 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
               look="primary"
               color="positive"
               compact
-              label=${`Merge ${row.name} into Main`}
+              label=${row.approved ? `${PUBLISH_LABEL} ${row.name}` : `Merge ${row.name} into Main`}
               title=${row.merge.why}
               ?disabled=${!row.merge.enabled}
-              @click=${() => this.#mergeFromGrid(row)}
-            >Merge</uui-button>
+              @click=${() => (row.approved ? this.#publish(row) : this.#mergeFromGrid(row))}
+            >${row.approved ? PUBLISH_LABEL : 'Merge'}</uui-button>
           </uui-table-cell>
         </uui-table-row>`,
       )}
@@ -890,7 +917,9 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
               />`
             : html`<h2>${view.name}</h2>`
         }
+        ${view.approvedAt ? html`<uui-tag look="secondary" color="positive">${APPROVED_LABEL}</uui-tag>` : nothing}
       </div>
+      ${view.approvedAt ? html`<crombolo-approved-workspace .workspace=${view}></crombolo-approved-workspace>` : nothing}
       ${
         view.conflicts === 0 && changes.length > 0
           ? html`<div class="conflict clear" role="status">
@@ -900,7 +929,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
           : nothing
       }
       ${
-        view.conflicts > 0
+        view.conflicts > 0 && !view.approvedAt
           ? html`<div class="conflict" role="status">
               <strong>${view.conflicts} conflict${view.conflicts === 1 ? '' : 's'} with Main</strong>
               ${merge.enabled ? html`<button type="button" class="link" @click=${() => showWorkspace(view.key, 'merge')}>Settle and merge</button>` : nothing}
@@ -969,9 +998,22 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                 disabled: !merge.enabled,
                 onClick: () => showWorkspace(view.key, 'merge'),
               },
+        // Story 787: approved and waiting, it is merged from here or opened to change.
+        view.approvedAt &&
+          view.member && {
+            kind: 'secondary',
+            label: CHANGE_LABEL,
+            onClick: () => this.#change(view),
+          },
+        view.approvedAt &&
+          view.mayMerge && {
+            kind: 'primary',
+            label: PUBLISH_LABEL,
+            onClick: () => this.#publish(view),
+          },
         !inIt &&
           view.member && {
-            kind: 'primary',
+            kind: view.approvedAt ? 'secondary' : 'primary',
             label: 'Switch to this workspace',
             onClick: () => this.#enter(view),
           },
@@ -1315,8 +1357,10 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     const view = this.#view()
     // Story 668: sending it for approval, and its request, are views of their own.
     const asked = view ? chosenView() : undefined
-    if (asked === 'send' || asked === 'request')
-      return html`<crombolo-workspace-request .workspace=${view} mode=${asked}></crombolo-workspace-request>`
+    // Story 787: one approved is merged as it was approved, with nothing to settle.
+    const followed = asked === 'request' || (asked === 'merge' && view.approvedAt)
+    if (asked === 'send' || followed)
+      return html`<crombolo-workspace-request .workspace=${view} mode=${followed ? 'request' : 'send'}></crombolo-workspace-request>`
     const shown = view && this._merge?.key === view.key ? chosenView() : undefined
     const merging = shown === 'merge' || shown === 'changes'
     return html`<umb-body-layout>

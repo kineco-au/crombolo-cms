@@ -3,7 +3,7 @@
  * workflow with its stage and state, its items grouped under it and marked at the approver's
  * stage, what no workflow covers, and whether a rejection holds Approve back. Pure.
  */
-import { partRow, whenWords } from './workspace-request-model.js'
+import { HOLD_LABEL, partRow, whenWords } from './workspace-request-model.js'
 
 export const REVIEW_WORDS = {
   heading: 'Workspace for approval',
@@ -13,6 +13,7 @@ export const REVIEW_WORDS = {
   accept: 'Accept',
   reject: 'Reject',
   note: 'Note',
+  hold: HOLD_LABEL,
   approve: 'Approve',
   sendBack: 'Send back',
   compare: 'Compare',
@@ -79,7 +80,7 @@ const rowOf = (item, mine) => {
  * @param {any} full
  * @param {Date} [now]
  * @param {string} [timeZone]
- * @returns {{ heading: string, title: string, sent: string, note: string, cards: ReviewCard[], groups: ReviewGroup[], uncovered: ReviewRow[], waiting: boolean, mayLook: boolean, blocked: boolean, blockedSays: string, mayApprove: boolean, maySendBack: boolean }}
+ * @returns {{ heading: string, title: string, sent: string, note: string, cards: ReviewCard[], groups: ReviewGroup[], uncovered: ReviewRow[], waiting: boolean, mayLook: boolean, blocked: boolean, blockedSays: string, held: string, mayHold: boolean, mayApprove: boolean, maySendBack: boolean }}
  */
 export function reviewModel(full, now = new Date(), timeZone = undefined) {
   const groups = full.groups ?? []
@@ -127,6 +128,10 @@ export function reviewModel(full, now = new Date(), timeZone = undefined) {
     mayLook: full.mayLook === true,
     blocked: rejected > 0,
     blockedSays: rejected > 0 ? blockedWords(rejected) : '',
+    // Story 787: asked for once, a hold stays.
+    held:
+      full.state === 'waiting' && full.heldBy ? `Held once approved, by ${full.heldBy.name}` : '',
+    mayHold: full.state === 'waiting' && mayApprove && !full.heldBy,
     mayApprove: full.state === 'waiting' && mayApprove,
     maySendBack: full.state === 'waiting' && maySendBack,
   }

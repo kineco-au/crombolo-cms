@@ -28,6 +28,8 @@ const KINDS = {
   handover: { pill: 'Workspaces', one: 'Workspace' },
   // Story 672: published without the approval of a workflow the reader approves.
   'not-approved': { pill: 'Not approved', one: 'Not approved' },
+  // Story 787: approved and waiting to be merged, told to its sender and whoever held it.
+  ready: { pill: 'Approved', one: 'Approved' },
   received: { pill: 'Received files' },
 }
 
@@ -55,7 +57,9 @@ export function chosenIn(pathname, search, side = 'here') {
       : { kind: 'entry', show: 'you', page: 1 }
   const asked = query.get('kind') ?? ''
   const allowed =
-    side === 'live' ? ['entry', 'received'] : ['approval', 'entry', 'comment', 'translation']
+    side === 'live'
+      ? ['entry', 'received']
+      : ['approval', 'ready', 'entry', 'comment', 'translation']
   const kind = allowed.includes(asked) ? asked : side === 'live' ? 'entry' : ''
   const show = SHOWS.some(([id]) => id === query.get('show')) ? query.get('show') : 'you'
   const chosen = { kind, show, page: Math.max(1, Number(query.get('page')) || 1) }
@@ -107,7 +111,7 @@ export function pillsFor(side, counts) {
   const kinds =
     side === 'live'
       ? ['entry', 'received']
-      : ['comment', 'entry', 'approval', 'not-approved', 'translation', 'handover']
+      : ['comment', 'entry', 'approval', 'ready', 'not-approved', 'translation', 'handover']
   const held = kinds.filter((kind) => kind === 'received' || counts[kind] !== undefined)
   const pills = held.map((kind) => ({ kind, label: KINDS[kind].pill, count: counts[kind] }))
   if (side === 'live' || held.length < 2) return pills
@@ -118,6 +122,7 @@ export function pillsFor(side, counts) {
 /** Story 666: a workspace's request, as its tag says it. */
 const WORKSPACE_STATES = {
   waiting: ['warning', 'Waiting'],
+  approved: ['positive', 'Approved'],
   merged: ['positive', 'Approved'],
   'sent-back': ['danger', 'Sent back'],
   withdrawn: ['default', 'Withdrawn'],
@@ -160,11 +165,14 @@ export const handoverSays = (item) => `From ${item.from.name}`
 /** Story 672: the workflows a publish without approval passed over, and why. */
 export const notApprovedSays = (item) => `${item.workflows.join(', ')}. ${item.reason}`
 
+/** Story 787: what follows a workspace's name once it is approved and waits to be merged. */
+export const READY_SAYS = 'is approved and ready to publish'
+
 /** An item's state as its tag says it: a colour and words; undefined where there is nothing to say. */
 export function stateTag(item) {
   if (item.kind === 'translation') return TRANSLATION_STATES[item.state]
   if (item.kind === 'workspace') return WORKSPACE_STATES[item.state] ?? ['default', item.state]
-  if (item.kind === 'comment' || item.kind === 'handover' || item.kind === 'not-approved')
+  if (['comment', 'handover', 'not-approved', 'ready'].includes(item.kind))
     return item.state === 'read' ? ['default', 'Read'] : ['warning', 'Unread']
   // An entry of a form nobody reviews waits for nobody.
   if (item.state === 'submitted' && item.reviewed === false) return undefined
@@ -183,6 +191,7 @@ export function rowOf(item) {
     return { title: item.workspace.name, says: 'Workspace for approval', who: item.sentBy.name }
   if (item.kind === 'handover')
     return { title: item.workspace.name, says: handoverSays(item), who: item.by?.name ?? '' }
+  if (item.kind === 'ready') return { title: item.workspace.name, says: READY_SAYS, who: '' }
   return { title: item.subject.name, says: notApprovedSays(item), who: item.by.name }
 }
 
@@ -193,7 +202,9 @@ export const itemId = (item) =>
 /** What an address's item is, and the key it is read by; undefined when it names none. */
 export function itemNamed(id) {
   const found =
-    /^(approval|workspace|entry|comment|translation|handover|not-approved):([^/]+)/.exec(id ?? '')
+    /^(approval|workspace|entry|comment|translation|handover|not-approved|ready):([^/]+)/.exec(
+      id ?? '',
+    )
   return found ? { kind: found[1], key: found[2] } : undefined
 }
 

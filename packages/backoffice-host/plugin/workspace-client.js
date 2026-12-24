@@ -101,7 +101,7 @@ export function mergeRows(workspaces) {
     .filter((w) => w.state === 'open')
     .map((w) => {
       const status =
-        w.conflicts > 0
+        w.conflicts > 0 && !w.approvedAt
           ? {
               icon: 'icon-alert',
               tone: 'danger',
@@ -109,16 +109,30 @@ export function mergeRows(workspaces) {
             }
           : w.staged
             ? { icon: 'icon-download-alt', tone: 'warning', label: 'Staged from another site' }
-            : !w.member
-              ? { icon: 'icon-eye', tone: 'default', label: 'Yours to look at' }
-              : { icon: 'icon-check', tone: 'positive', label: 'Ready to merge' }
+            : w.sent
+              ? w.approvedAt
+                ? { icon: 'icon-check', tone: 'positive', label: 'Approved' }
+                : { icon: 'icon-time', tone: 'default', label: 'Waiting for approval' }
+              : !w.member
+                ? { icon: 'icon-eye', tone: 'default', label: 'Yours to look at' }
+                : { icon: 'icon-check', tone: 'positive', label: 'Ready to merge' }
       const merge =
-        w.conflicts > 0
+        w.conflicts > 0 && !w.approvedAt
           ? { enabled: false, why: 'Settle its conflicts in the workspace first.' }
           : !w.mayMerge
             ? { enabled: false, why: 'You may not merge this workspace.' }
-            : { enabled: true, why: `Merge ${w.name} into Main` }
-      return { key: w.key, name: w.name, colour: colourOf(w.key), status, merge }
+            : {
+                enabled: true,
+                why: `${w.approvedAt ? 'Publish' : 'Merge'} ${w.name}${w.approvedAt ? '' : ' into Main'}`,
+              }
+      return {
+        key: w.key,
+        name: w.name,
+        colour: colourOf(w.key),
+        status,
+        merge,
+        ...(w.approvedAt ? { approved: true } : {}),
+      }
     })
 }
 
@@ -217,9 +231,10 @@ export function menuFor({ current, workspaces, changes, state = 'open' }) {
     const view = workspaces.find((w) => w.key === current.key)
     if (state !== 'open')
       items.push({ action: 'request', section: 'actions', label: 'View request' })
-    const send = state !== 'waiting' && view?.covered && view.member && changes > 0
+    const decided = state === 'waiting' || state === 'approved'
+    const send = !decided && view?.covered && view.member && changes > 0
     if (send) items.push({ action: 'send', section: 'actions', label: 'Send for approval' })
-    else if (state !== 'waiting' && mayMergeHere(current, workspaces) && changes > 0)
+    else if (!decided && mayMergeHere(current, workspaces) && changes > 0)
       items.push({
         action: 'merge',
         section: 'actions',
@@ -625,6 +640,20 @@ export function workspaceRows({ current, workspaces }) {
           : w.conflicts > 0
             ? `${w.conflicts} conflict${w.conflicts === 1 ? '' : 's'}`
             : '',
+        // Story 787: one sent says so, whose it is and how much it changes.
+        ...(w.sent
+          ? {
+              tag: w.approvedAt
+                ? { says: 'Approved', color: 'positive' }
+                : { says: 'Waiting for approval', color: 'default' },
+              about: [
+                w.owner,
+                w.changes === undefined ? '' : `${w.changes} change${w.changes === 1 ? '' : 's'}`,
+              ]
+                .filter(Boolean)
+                .join(' · '),
+            }
+          : {}),
       })),
   ]
 }
@@ -821,9 +850,11 @@ export const workspacesApi = {
   shareOptions: () => call('/share-options'),
   address: (key, path = '/') => call(`/${key}/open`, { method: 'POST', body: { path } }),
   touched: (page) => call(`/touched/${page}`),
-  /** Story 668: sent for approval, `{ note, at }`; with `check`, only asked. */
+  /** Story 668: sent for approval, `{ note, at, skip, hold }`; with `check`, only asked. */
   send: (key, body) => call(`/${key}/send`, { method: 'POST', body }),
   withdraw: (key) => call(`/${key}/withdraw`, { method: 'POST' }),
+  /** Story 787: an approved one opened to change, its approvals taken away. */
+  reopen: (key) => call(`/${key}/reopen`, { method: 'POST' }),
   /** Story 672: an administrator merges it without approval, saying why. */
   mergeWithoutApproval: (key, reason, accept = []) =>
     call(`/${key}/without-approval`, { method: 'POST', body: { reason, accept } }),

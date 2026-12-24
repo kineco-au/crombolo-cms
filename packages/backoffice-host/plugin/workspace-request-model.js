@@ -10,15 +10,27 @@ export const WITHDRAW_LABEL = 'Withdraw'
 export const VIEW_REQUEST = 'View request'
 export const SEE_CHANGES = 'See changes'
 export const READ_ONLY_LINE = "Waiting for approval, so it can't be changed."
+/** Story 787: approved and waiting to be merged. */
+export const APPROVED_LABEL = 'Approved'
+export const APPROVED_READ_ONLY_LINE = "Approved, so it can't be changed."
+export const PUBLISH_LABEL = 'Publish'
+export const CHANGE_LABEL = 'Change it'
+export const HOLD_LABEL = 'Hold once approved'
+
+/** Why the tab's workspace cannot be changed, from its marks. */
+export const readOnlyLine = (marks) =>
+  marks?.approved === true ? APPROVED_READ_ONLY_LINE : READ_ONLY_LINE
 /** The site's own words for someone else's request, said beside a Withdraw they may not use. */
 export const NOT_THEIRS = 'Only the person who sent it can withdraw it.'
 
 /**
- * Where a workspace stands: `waiting` while sent, `sent-back` when its last request came
- * back, else `open`. `answer` is `GET workspaces/{key}/request`'s, where it was read.
+ * Where a workspace stands: `waiting` while sent, `approved` once approved and not merged,
+ * `sent-back` when its last request came back, else `open`. `answer` is `GET workspaces/{key}/request`'s, where it was read.
  */
 export function requestState(view, answer) {
-  if (view?.sent || answer?.request) return 'waiting'
+  if (answer?.request) return answer.request.state === 'approved' ? 'approved' : 'waiting'
+  if (view?.approvedAt) return 'approved'
+  if (view?.sent) return 'waiting'
   return answer?.past?.[0]?.state === 'sent-back' ? 'sent-back' : 'open'
 }
 
@@ -30,9 +42,22 @@ export const shownRequest = (answer) =>
 export const barLabel = (name, state) =>
   state === 'waiting'
     ? `${name} · ${WAITING_LABEL}`
-    : state === 'sent-back'
-      ? `${name} · ${SENT_BACK_LABEL}`
-      : name
+    : state === 'approved'
+      ? `${name} · ${APPROVED_LABEL}`
+      : state === 'sent-back'
+        ? `${name} · ${SENT_BACK_LABEL}`
+        : name
+
+/**
+ * Story 787: what the reader may do with an approved workspace, as its bar's buttons.
+ *
+ * @param {any} request
+ * @returns {Array<{ action: 'publish' | 'change', label: string, icon: string }>}
+ */
+export const approvedButtons = (request) => [
+  ...(request?.can?.merge ? [{ action: 'publish', label: PUBLISH_LABEL, icon: 'icon-globe' }] : []),
+  ...(request?.can?.reopen ? [{ action: 'change', label: CHANGE_LABEL, icon: 'icon-edit' }] : []),
+]
 
 /**
  * The bar's main button where it is not Merge: Withdraw while it waits, Send for approval
@@ -116,7 +141,8 @@ export const refusalOf = (error) => ({
 
 /**
  * What Send posts: the note, the time picked (`datetime-local`, the browser's own
- * time) as an ISO time, or none to publish when approved, and the workflows skipped.
+ * time) as an ISO time, or none to publish when approved, the workflows skipped, and whether
+ * it is held once approved.
  *
  * @param {{ note?: string, when?: string, at?: string, skip?: readonly string[] }} asked
  */
@@ -126,6 +152,7 @@ export function sendBody({ note = '', when = 'approved', at = '', skip = [] }) {
     note: String(note).trim(),
     at: time && !Number.isNaN(time.getTime()) ? time.toISOString() : null,
     skip: [...skip],
+    ...(when === 'hold' ? { hold: true } : {}),
   }
 }
 
@@ -147,6 +174,50 @@ export function whenWords(iso, now = new Date(), timeZone = undefined) {
   if (day(at) === day(now)) return `today ${time}`
   const date = partsOf(at, timeZone, { weekday: 'long', day: 'numeric', month: 'long' })
   return `${date.replace(',', '')}, ${time}`
+}
+
+/** A day as short as it can be said: "today 15:40", or "2 Jan". */
+export const shortDay = (iso, now = new Date(), timeZone = undefined) => {
+  const said = whenWords(iso, now, timeZone)
+  return said === '' || said.startsWith('today ')
+    ? said
+    : partsOf(new Date(iso), timeZone, { day: 'numeric', month: 'short' })
+}
+
+const andList = (names) =>
+  names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+
+/**
+ * Story 787: an approved workspace as its screen says it: who approved it and when, who holds
+ * it and how much it changes, and what is in the way of its merge.
+ *
+ * @param {any} request
+ * @param {number} [changes]
+ * @param {Date} [now]
+ * @param {string} [timeZone]
+ * @returns {{ approved: string, held: string, warnings: string[] }}
+ */
+export function approvedModel(request, changes = 0, now = new Date(), timeZone = undefined) {
+  const by = (request.workflows ?? [])
+    .filter((w) => w.state === 'approved' || w.state === 'scheduled')
+    .map((w) => w.workflow.name)
+  const passed = request.passedAt ? new Date(request.passedAt) : undefined
+  return {
+    approved: `${APPROVED_LABEL}${by.length > 0 ? ` by ${andList(by)}` : ''}, ${shortDay(request.approvedAt, now, timeZone)}`,
+    held: request.heldBy
+      ? `Held by ${request.heldBy.name} · ${counted(changes, 'change', 'changes')}`
+      : '',
+    warnings: [
+      ...(request.changedInMain?.length > 0
+        ? [`Main has changed since: ${request.changedInMain.join(', ')}`]
+        : []),
+      ...(passed
+        ? [
+            `Its time has passed: ${partsOf(passed, timeZone, { day: 'numeric', month: 'short', year: 'numeric' })}, ${partsOf(passed, timeZone, { hour: '2-digit', minute: '2-digit', hour12: false })}`,
+          ]
+        : []),
+    ],
+  }
 }
 
 const lastOf = (history, kind) => [...(history ?? [])].reverse().find((h) => h.kind === kind)
@@ -262,7 +333,7 @@ export function requestModel(request, now = new Date(), timeZone = undefined) {
   const part = back ? request.workflows.find((w) => w.state === 'sent-back') : undefined
   const by = part ? lastOf(part.history, 'sent-back') : undefined
   return {
-    heading: back ? SENT_BACK_LABEL : WAITING_LABEL,
+    heading: back ? SENT_BACK_LABEL : request.state === 'approved' ? APPROVED_LABEL : WAITING_LABEL,
     sent: `Sent by ${request.sentBy.name}, ${whenWords(request.sentAt, now, timeZone)}`,
     publishes:
       request.publishAt && !back ? `Publishes ${whenWords(request.publishAt, now, timeZone)}` : '',

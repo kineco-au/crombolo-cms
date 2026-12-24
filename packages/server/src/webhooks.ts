@@ -443,6 +443,7 @@ const workspaceApprovalOf = (a: WorkspaceApprovalFacts) => ({
   ...(a.by ? { By: { Key: a.by.key, Name: a.by.name } } : {}),
   At: a.at,
   ...(a.publishAt ? { PublishAt: a.publishAt } : {}),
+  ...(a.heldBy ? { HeldBy: { Key: a.heldBy.key, Name: a.heldBy.name } } : {}),
   ...(a.outcome ? { Outcome: a.outcome } : {}),
 })
 

@@ -19,6 +19,7 @@ import {
   workspaceHoldsMigration,
 } from '@crombolo/data'
 import { type EmailMessage, REMOTE_API_PATH } from '@crombolo/server'
+import { webhookPayload } from '../packages/server/src/webhooks.ts'
 import { dialectUnderTest, undoWorkspaceHolds } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -264,9 +265,10 @@ async function site() {
         .execute()
     ).map((e) => ({
       alias: String(e.kind).replace('approval:', ''),
+      facts: String(e.facts),
       said: (
         JSON.parse(String(e.facts)) as {
-          webhook: {
+          webhook: Parameters<typeof webhookPayload>[0] & {
             workspaceApproval: {
               heldBy?: { name: string }
               by?: { name: string }
@@ -350,6 +352,18 @@ describe(`an approved workspace held (${dialectUnderTest}, story 787)`, () => {
       mayMerge: true,
       approvedAt: shown.approvedAt,
     })
+    expect(
+      await s.people.editor.json<{ sent: boolean; approved: boolean }>(
+        `${WORKSPACES}/${key}/marks`,
+      ),
+    ).toMatchObject({ sent: true, approved: true })
+    const { items } = await s.people.editor.json<{
+      items: Array<{ key: string; owner?: string; changes?: number }>
+    }>(WORKSPACES)
+    expect(items.find((w) => w.key === key)).toMatchObject({
+      owner: 'editor@example.com',
+      changes: 1,
+    })
     const refused = await s.edit(privacy, 'Privacy later', key)
     expect(refused.status).toBe(409)
     expect(await refused.text()).toContain("Approved, so it can't be changed.")
@@ -402,6 +416,15 @@ describe(`an approved workspace held (${dialectUnderTest}, story 787)`, () => {
     expect(told?.said).toMatchObject({
       heldBy: { name: 'editor@example.com' },
       by: { name: 'legal@example.com' },
+    })
+    expect(
+      webhookPayload(JSON.parse(told?.facts as string).webhook, 'default' as never),
+    ).toMatchObject({
+      Approval: {
+        Workspace: { Name: 'Launch' },
+        HeldBy: { Name: 'editor@example.com' },
+        By: { Name: 'legal@example.com' },
+      },
     })
 
     const other = await s.page('policy', 'Terms')

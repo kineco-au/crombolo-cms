@@ -1,12 +1,13 @@
 /**
  * Story 693: a workflow's *In progress* tab, for administrators: each workspace waiting at a
- * stage of it, sent back by it, or approved and scheduled, filtered by where it stands. Pure.
+ * stage of it, sent back by it, approved and not merged, or approved and scheduled, filtered by where it stands. Pure.
  */
 
 export const IN_PROGRESS_FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'waiting', label: 'Waiting' },
   { id: 'sent-back', label: 'Sent back' },
+  { id: 'approved', label: 'Approved' },
   { id: 'scheduled', label: 'Scheduled' },
 ]
 
@@ -27,7 +28,7 @@ export function shownMoment(iso, locale) {
 
 /** The Stage column: each stage waiting with how many of how many, the one that sent it back. */
 export const stageWords = (row) =>
-  row.state === 'scheduled'
+  row.state === 'scheduled' || row.state === 'approved'
     ? 'Approved'
     : row.stages
         .map((s) =>
@@ -41,11 +42,17 @@ export const stateWords = (row, locale) =>
     ? 'Waiting'
     : row.state === 'sent-back'
       ? 'Sent back'
-      : `Scheduled · ${shownMoment(row.publishAt, locale)}`
+      : row.state === 'approved'
+        ? 'Approved'
+        : `Scheduled · ${shownMoment(row.publishAt, locale)}`
 
 /** The tag's colour for a state, in uui's. */
 export const stateColor = (row) =>
-  row.state === 'sent-back' ? 'danger' : row.state === 'scheduled' ? 'positive' : 'default'
+  row.state === 'sent-back'
+    ? 'danger'
+    : row.state === 'scheduled' || row.state === 'approved'
+      ? 'positive'
+      : 'default'
 
 /** The rows a filter shows. */
 export const inFilter = (rows, filter) =>

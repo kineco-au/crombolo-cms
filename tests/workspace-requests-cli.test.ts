@@ -98,6 +98,7 @@ describe('a workspace sent for approval from the command line (story 664)', () =
         'Hours',
         'Leaflets',
         'Openings',
+        'Fees',
       ]) {
         const made = await h.post(`${V1}/document`, {
           documentType: { id: type },
@@ -168,6 +169,53 @@ describe('a workspace sent for approval from the command line (story 664)', () =
       ['Spring sale', 'merged'],
     ])
   }, 120_000)
+
+  test('held by its sender or an approver, it waits approved, is opened, and is merged by hand (story 787)', async () => {
+    type Held = Shown & { heldBy: { name: string } | null; approvedAt: string | null }
+    await as('editor@example.com')
+    changed('Held', 'Fees')
+    expect(send('Held', '--hold').out).toContain('held once approved by editor@example.com')
+    await as('legal@example.com')
+    const approved = run('approvals', 'approve', 'Held')
+    expect(approved.code, approved.err).toBe(0)
+    expect(approved.out).toContain('approved since')
+    expect(approved.out).not.toContain('merged')
+
+    await as('editor@example.com')
+    expect(run('workspace', 'list').out).toMatch(/Held .*approved since/)
+    const listed = json<{ items: Array<{ name: string; approvedAt?: string | null }> }>(
+      run('workspace', 'list', '-o', 'json'),
+    )
+    expect(listed.items.find((w) => w.name === 'Held')?.approvedAt).toBeTruthy()
+    const status = json<{ approvals: { state: string; heldBy: { name: string } } }>(
+      run('workspace', 'status', 'Held', '-o', 'json'),
+    )
+    expect(status.approvals).toMatchObject({
+      state: 'approved',
+      heldBy: { name: 'editor@example.com' },
+    })
+    const edit = run('content', 'update', '/Fees', '--set', 'body=Later', '--workspace', 'Held')
+    expect(edit.code).not.toBe(0)
+    expect(edit.err).toContain("Approved, so it can't be changed.")
+
+    // Opening it asks, and takes its approval away.
+    const asks = run('workspace', 'reopen', 'Held', '-o', 'json')
+    expect(asks.code).toBe(ERROR_KINDS.confirmation_required.exitCode)
+    const opened = json<Held>(run('workspace', 'reopen', 'Held', '--yes', '-o', 'json'))
+    expect(opened.state).toBe('withdrawn')
+    expect(send('Held').code).toBe(0)
+    await as('legal@example.com')
+    const held = json<Held>(run('approvals', 'approve', 'Held', '--hold', '-o', 'json'))
+    expect(held).toMatchObject({ state: 'approved', heldBy: { name: 'legal@example.com' } })
+
+    await as('editor@example.com')
+    const merged = run('workspace', 'merge', 'Held', '--yes')
+    expect(merged.code, merged.out + merged.err).toBe(0)
+    const history = json<{ workspaces: Held[] }>(
+      run('approvals', 'list', '--history', '-o', 'json'),
+    )
+    expect(history.workspaces.find((w) => w.workspace.name === 'Held')?.state).toBe('merged')
+  }, 180_000)
 
   test('sent back with a note, and withdrawn by its sender', async () => {
     await as('editor@example.com')

@@ -371,6 +371,9 @@ export interface WorkspaceView {
   sent: boolean
   /** Story 787: since when it is approved and waiting to be merged; null otherwise. */
   approvedAt: string | null
+  /** Story 787: in the list, for one sent or approved: its owner's name and its number of changes. */
+  owner?: string
+  changes?: number
   /** Story 667: listed because the person asking decides its waiting request, to look round it. */
   reviewing?: boolean
   /**
@@ -2904,6 +2907,20 @@ export function createWorkspacesApi(
         for (const w of listed)
           if (mayMerge(w, principal, mayApply) && (await coveredByWorkflow(w, stored)))
             covered.add(w.id)
+        const sent = new Map<number, { owner: string; changes: number }>()
+        const asked = listed.filter((w) => w.sent)
+        const owners = new Map(
+          (await new UserRepository(db).byKeys([...new Set(asked.map((w) => w.ownerKey))])).map(
+            (u) => [normaliseUuid(u.key), u.name],
+          ),
+        )
+        const heldFiles = new WorkspaceFileRepository(db)
+        for (const w of asked)
+          sent.set(w.id, {
+            owner: owners.get(w.ownerKey) ?? 'Its owner',
+            changes:
+              (await workspaces.changes(w.id)).length + (await heldFiles.changes(w.id)).length,
+          })
         // Story 447: Main first, so a list of places to work starts with it.
         return json({
           items: [
@@ -2912,6 +2929,7 @@ export function createWorkspacesApi(
               ...viewOf(w, principal, counts.get(w.id) ?? 0, mayApply, covered.has(w.id)),
               ...linkedTo(w, links),
               ...(reviewing.has(w.id) ? { reviewing: true } : {}),
+              ...sent.get(w.id),
             })),
           ],
         })
@@ -3291,6 +3309,8 @@ export function createWorkspacesApi(
               })),
               // Story 668: waiting for approval, which the item screens and the Changes view say.
               sent: found.sent === true,
+              // Story 787: approved and waiting to be merged, read only as well.
+              approved: Boolean(found.approvedAt),
               // Story 667: each change's workflows and the mark standing on it, once it was sent.
               review: await requests.review(found),
             }),
