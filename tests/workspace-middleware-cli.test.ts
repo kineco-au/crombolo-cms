@@ -6,10 +6,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 let root: string
 const site = () => join(root, 'a')
 
@@ -28,10 +27,7 @@ const env = () => ({
   CROMBOLO_SCHEMA_WRITABLE: 'true',
 })
 
-const run = (...args: string[]) => {
-  const proc = Bun.spawnSync(['bun', BIN, ...args], { cwd: site(), env: env(), stdin: 'ignore' })
-  return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString() }
-}
+const run = (...args: string[]) => command(args, { cwd: site(), env: env() })
 const ok = (...args: string[]) => {
   const done = run(...args)
   expect(done.code, `${args.join(' ')}\n${done.out}${done.err}`).toBe(0)

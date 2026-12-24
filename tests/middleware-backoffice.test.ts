@@ -23,6 +23,7 @@ import {
 } from '../packages/backoffice-host/plugin/middleware-model.js'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ACTION_NAME_SAID } from '../packages/server/src/action-modules.ts'
+import { commandBeside } from './support/command.ts'
 import {
   BACKOFFICE,
   bootServer,
@@ -673,33 +674,14 @@ export default defineConfig({
       const { token } = (await (
         await s.h.post(`${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'ci' })
       ).json()) as { token: string }
-      // Spawned, not run synchronously: the server answering it is in this process.
-      const run = async (profile: string, does: string, name: string) => {
-        const proc = Bun.spawn(
-          [
-            'bun',
-            join(process.cwd(), 'packages/cli/bin/crombolo.ts'),
-            ...['components', 'middleware', does, name, '--profile', profile, '-o', 'json'],
-          ],
+      const run = (profile: string, does: string, name: string) =>
+        commandBeside(
+          ['components', 'middleware', does, name, '--profile', profile, '-o', 'json'],
           {
             cwd: s.root,
-            stdin: 'ignore',
-            stdout: 'pipe',
-            stderr: 'pipe',
-            env: {
-              ...(process.env as Record<string, string>),
-              CROMBOLO_PROFILES_FILE: profiles,
-              CROMBOLO_TOKEN: token,
-            },
+            env: { ...process.env, CROMBOLO_PROFILES_FILE: profiles, CROMBOLO_TOKEN: token },
           },
         )
-        const [out, err, code] = await Promise.all([
-          new Response(proc.stdout).text(),
-          new Response(proc.stderr).text(),
-          proc.exited,
-        ])
-        return { code, out, err }
-      }
       const off = await run('prod', 'disable', 'Region')
       expect(off.code, off.err).toBe(0)
       expect(JSON.parse(off.out)).toMatchObject({ name: 'Region', on: false, changed: true })
