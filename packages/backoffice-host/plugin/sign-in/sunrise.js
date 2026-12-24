@@ -24,13 +24,11 @@ export function isHighContrast() {
 export const markContrast = (element) => element.toggleAttribute('high-contrast', isHighContrast())
 
 /**
- * The pastry, `--crombolo-sunrise-radius` across its half. A background, not an image:
- * one that is blocked leaves no broken picture.
+ * The pastry, `--crombolo-sunrise-pastry` across. A background, not an image: one that is
+ * blocked leaves no broken picture.
  */
 export const pastry = () => html`
-  <div class="pastry" aria-hidden="true">
-    <div style="background-image: url(${GRAPHICS}login-pastry)"></div>
-  </div>
+  <div class="pastry" aria-hidden="true" style="background-image: url(${GRAPHICS}login-pastry)"></div>
 `
 
 export const sunriseStyles = css`
@@ -104,16 +102,11 @@ export const sunriseStyles = css`
   }
   .pastry {
     position: absolute;
-    left: 50%;
-    width: calc(2 * var(--crombolo-sunrise-radius));
-    height: calc(2 * var(--crombolo-sunrise-radius));
-    margin-left: calc(-1 * var(--crombolo-sunrise-radius));
-    border-radius: 50%;
-    pointer-events: none;
-  }
-  .pastry div {
-    height: 100%;
+    left: calc(50% - var(--crombolo-sunrise-pastry) / 2);
+    width: var(--crombolo-sunrise-pastry);
+    aspect-ratio: 1;
     background-size: 100%;
+    pointer-events: none;
   }
   @media (forced-colors: active) {
     .pastry {

@@ -338,7 +338,7 @@ class CromboloLoginElement extends LitElement {
             ${body}
           </div>
         </main>
-        ${plain ? nothing : html`<div id="sun">${pastry()}</div>`}
+        ${plain ? nothing : html`<div id="sun"><div id="bands"></div>${pastry()}</div>`}
       </div>
     `
   }
@@ -423,7 +423,9 @@ class CromboloLoginElement extends LitElement {
     sunriseStyles,
     css`
       :host {
-        --crombolo-sunrise-radius: min(55px + 45vw, 161px + 24.7vw);
+        /* The radius of the sun, which the sky's bands are drawn round. */
+        --sun: min(55px + 45vw, 161px + 24.7vw);
+        --crombolo-sunrise-pastry: calc(2 * var(--sun));
         --slice: 37.8vh;
         --logo: 46px;
         display: block;
@@ -458,17 +460,21 @@ class CromboloLoginElement extends LitElement {
         max-height: var(--slice);
         container-type: size;
       }
-      #sun .pastry {
-        top: 0;
+      #bands {
+        position: absolute;
+        left: calc(50% - var(--sun));
+        width: calc(2 * var(--sun));
+        aspect-ratio: 1;
+        border-radius: 50%;
         background: var(--crombolo-sunrise-band-four);
         box-shadow:
-          0 0 0 calc(0.2 * var(--crombolo-sunrise-radius)) var(--crombolo-sunrise-band-four),
-          0 0 0 calc(0.48 * var(--crombolo-sunrise-radius)) var(--crombolo-sunrise-band-three),
-          0 0 0 calc(0.86 * var(--crombolo-sunrise-radius)) var(--crombolo-sunrise-band-two),
-          0 0 0 calc(1.3 * var(--crombolo-sunrise-radius)) var(--crombolo-sunrise-band-one);
+          0 0 0 calc(0.2 * var(--sun)) var(--crombolo-sunrise-band-four),
+          0 0 0 calc(0.48 * var(--sun)) var(--crombolo-sunrise-band-three),
+          0 0 0 calc(0.86 * var(--sun)) var(--crombolo-sunrise-band-two),
+          0 0 0 calc(1.3 * var(--sun)) var(--crombolo-sunrise-band-one);
       }
       @container (max-height: 39px) {
-        .pastry div {
+        .pastry {
           display: none;
         }
       }
@@ -567,7 +573,7 @@ class CromboloLoginElement extends LitElement {
       /* A short window: the fields and the button on one line. */
       @media (max-height: 480px) and (min-width: 440px) {
         :host {
-          --crombolo-sunrise-radius: 36vw;
+          --sun: 36vw;
           --logo: 28px;
         }
         #form {

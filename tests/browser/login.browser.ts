@@ -51,7 +51,7 @@ async function expectClear(page: Page) {
   }
   const covered = await page.locator('crombolo-login').evaluate((login) => {
     const root = login.shadowRoot as ShadowRoot
-    const picture = root.querySelector('.pastry div') as HTMLElement
+    const picture = root.querySelector('.pastry') as HTMLElement
     if (getComputedStyle(picture).display === 'none') return []
     const sun = picture.getBoundingClientRect()
     const [x, y] = [sun.left + sun.width / 2, sun.top + sun.height / 2]
