@@ -352,6 +352,18 @@ pages, which needs Content; neither is ever CI's. `access` is the site's
 `push` is already false where the environment is protected and the person
 lacks the permission for that.
 
+### In the way of a scheduled workspace
+
+From 0.111.0 (story 789), any request that would change in Main what a scheduled workspace changes is refused
+and writes nothing: applying a bundle, publishing a workspace, a revert, a rollback, media and the
+schema files among them. It answers 409 as `application/problem+json`, with `operationStatus: 'ScheduledChange'` and `scheduled`,
+each `{ at, by, workspace?, items: [{ kind, key, name, field?, what? }], published? }`; `workspace` is there only for
+someone who may open it. The same request with the header `Crombolo-Accept: scheduled` goes ahead, and whoever scheduled it is
+told. An earlier site ignores the header.
+
+A push, which answers with a job, sends the header too: without it the job ends `refused`, its `problem` the same `409`. As
+others read the site's jobs, a job names no workspace.
+
 ## Jobs
 
 Pulls and pushes are **jobs**. Starting one answers `202` with the job.
@@ -740,6 +752,11 @@ caller, and the answer is `200` with `goLive`, or 409 with `blockers`, 403 or 40
 …/workspaces/{key}/unschedule` takes the time off. A workspace carries `goLive`, `{ at, by, state, reason,
 mayUnschedule }`. A client asked for a time sends nothing to a site without the capability, which
 would publish at once or schedule only its pages; `at` on `workspaces/{key}/send` needs it too.
+
+From 0.111.0 (story 789), one that changes what a workspace scheduled before it changes is 409 with
+`conflicts`, each `{ id, kind, key, name, field, what, with: { at, by, workspace? }, mine, theirs? }`; the
+same request with `answers`, `{ <id>: 'mine' | 'theirs' }`, settles them. `workspace` and `theirs` are there only
+for someone who may open the other. An approved one settled answers `reopened: true`, and is sent for approval again.
 
 A site offering `workspace-holds` (story 787) takes `hold: true` on an approval and on
 `workspaces/{key}/send`, which holds the workspace once approved: its last approval leaves it

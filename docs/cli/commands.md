@@ -9359,12 +9359,13 @@ crombolo workspace resolve "Spring sale" linked:components/banner.tsx --theirs
 Send a workspace for approval: the last approval publishes it, unless it is held. Each run acts again.
 
 ```
-crombolo workspace send <workspace> [--profile <profile>] [--env <env>] [--include-private] [--note <note>] [--at <at>] [--hold] [--dry-run] [--without-approval <without-approval>] [--accept-lossy <accept-lossy>]
+crombolo workspace send <workspace> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--note <note>] [--at <at>] [--hold] [--dry-run] [--without-approval <without-approval>] [--accept-lossy <accept-lossy>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |

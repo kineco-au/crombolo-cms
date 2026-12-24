@@ -28737,6 +28737,12 @@
           "description": "the workspace, by its name or key, or main for what the site holds"
         },
         {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
           "name": "--profile",
           "type": "string",
           "description": "a hosted site, by its profile, rather than this folder’s"
